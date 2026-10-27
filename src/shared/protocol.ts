@@ -1,0 +1,83 @@
+// Messages exchanged between the canvas shell and the inspector script injected
+// into the proxied app. Both sides run on the proxy's origin and talk over
+// window.postMessage; every message carries CHANNEL so unrelated messages from
+// the app are ignored.
+
+export const CHANNEL = 'canvas';
+
+/** CSS properties the panel can tweak in phase 1. */
+export const STYLE_PROPS = [
+  'font-size',
+  'line-height',
+  'font-weight',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'gap',
+] as const;
+
+export type StyleProp = (typeof STYLE_PROPS)[number];
+
+export type InspectMode = 'inspect' | 'interact';
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Everything the shell knows about the selected element. */
+export interface ElementSnapshot {
+  /** Inspector-assigned id, unique across page loads. Never written to the DOM. */
+  id: string;
+  tag: string;
+  /** A best-effort CSS selector; ` >>> ` marks a shadow-root boundary. */
+  selector: string;
+  classes: string;
+  text: string;
+  /** outerHTML with long text and deep children trimmed. */
+  html: string;
+  /** Current computed values (including any live overrides). */
+  styles: Record<StyleProp, string>;
+  display: string;
+  rect: Rect;
+  /** Short labels from the root down to the parent, for the breadcrumb. */
+  ancestors: string[];
+  /** Props that currently carry a live override. */
+  overridden: StyleProp[];
+}
+
+export type InspectorMessage =
+  | { type: 'ready'; url: string; title: string }
+  | { type: 'navigated'; url: string; title: string }
+  | { type: 'selected'; element: ElementSnapshot }
+  | { type: 'deselected' }
+  /**
+   * A zoom gesture (pinch, or ⌘/Ctrl + wheel) over the page, forwarded so the
+   * shell's canvas zooms instead of the page. `x`/`y` are page client coords.
+   */
+  | { type: 'zoom-gesture'; deltaY: number; x: number; y: number }
+  /** Space pressed/released in the page: the shell pans while it is held. */
+  | { type: 'pan-key'; down: boolean };
+
+export type ShellMessage =
+  | { type: 'set-mode'; mode: InspectMode }
+  /** Apply a live override; `value: null` removes it. */
+  | { type: 'set-style'; id: string; prop: StyleProp; value: string | null }
+  /** Remove overrides from one element, or from every element when `id` is omitted. */
+  | { type: 'reset'; id?: string }
+  | { type: 'select'; id: string }
+  | { type: 'select-parent' }
+  | { type: 'deselect' };
+
+export type Envelope<M> = M & { channel: typeof CHANNEL };
+
+export function isEnvelope<M>(data: unknown): data is Envelope<M> {
+  return typeof data === 'object' && data !== null && (data as { channel?: unknown }).channel === CHANNEL;
+}
