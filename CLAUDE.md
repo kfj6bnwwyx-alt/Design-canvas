@@ -13,4 +13,4 @@ A framework-agnostic visual canvas: load any running web app (React, Angular, Vu
 
 ## Status
 
-Phase 0: spec only, no code yet. The shell stack is still undecided (see "Open decisions" in SPEC.md).
+Phase 1 done: proxy (`server/`), injected inspector (`src/inspector/`), Vite + React shell with an infinite pan/zoom canvas, live tweaks and a pending-edits list (`src/shell/`). Edits carry raw CSS values. Next is phase 2 (framework detection and scale snapping, behind `CssScale` in `src/shell/scale.ts`). See README.md for commands; `npm test` and `npm run typecheck` must pass.

@@ -7,6 +7,7 @@ A framework-agnostic visual canvas for tweaking a running web app (text size, pa
 - **Any framework.** React, Angular, Vue, Svelte and plain HTML all work with no per-framework setup.
 - **Basic visual tweaks.** Font size, line height, font weight, padding, margin and gap to start.
 - **Respect the CSS framework.** When the project uses Tailwind or Bootstrap, tweaks snap to that framework's scale and are expressed as class changes (`p-3 → p-4`), not raw pixels.
+- **Infinite canvas.** The app sits in a device-sized frame on a canvas you can pan and zoom, like a design tool.
 - **Save to the LLM first.** Edits leave the canvas as structured data that Claude Code applies to source. Writing directly to the codebase is a later, optional phase.
 
 ## Non-goals (for now)
@@ -19,7 +20,8 @@ A framework-agnostic visual canvas for tweaking a running web app (text size, pa
 
 ```
 ┌─ Canvas app ─────────────────────────────┐
-│  iframe → proxied dev server             │
+│  pan/zoom canvas → frame → iframe        │
+│    → proxied dev server                  │
 │  inspector panel (font size, padding…)   │
 │  pending-edits list  →  [Send to Claude] │
 └───────────────┬──────────────────────────┘
@@ -31,6 +33,15 @@ A framework-agnostic visual canvas for tweaking a running web app (text size, pa
 
 ### 1. Proxy + iframe
 The canvas runs a local proxy in front of the target app's dev server (any port and any framework). It injects the inspector script into served HTML and passes HMR/websocket traffic through. The canvas shows the proxied app in an iframe.
+
+The proxy serves the canvas itself under `/__canvas/` on the same port, so the shell and the app share one origin.
+
+### 1b. Infinite canvas
+The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 768×1024, Mobile 390×844) on a pannable, zoomable canvas, drawn with a CSS transform so the page keeps its real width and media queries.
+- Pan: scroll or drag the background, middle-drag, or hold Space and drag.
+- Zoom: pinch or ⌘/Ctrl + scroll around the cursor, ⌘+/⌘−, ⇧1 to fit, ⇧0 for 100%.
+- Over the frame, plain scrolling scrolls the page. The inspector forwards pinch/⌘-scroll and Space to the shell so canvas gestures work over the page too.
+- Later: several frames side by side (one per breakpoint) showing the same app.
 
 ### 2. Inspector (injected script)
 - Hover outlines the element; click selects it.
@@ -94,9 +105,10 @@ Phases 1–3 make the first usable version.
 
 ## Open decisions
 
-- Shell tech: a web app run with `npx canvas`, or a desktop wrapper (Electron/Tauri)?
-- Stack for the shell UI (likely Vite + React + TypeScript).
-- Name.
+- ~~Shell tech~~: a local web app started by a `canvas` CLI (decided in phase 1). A desktop wrapper can come later.
+- ~~Stack for the shell UI~~: Vite + React + TypeScript (decided in phase 1).
+- Name. (`canvas` is taken on npm, so the package is `visual-canvas` for now.)
+- Multiple frames: one per breakpoint at once, or one frame you resize?
 
 ## Prior art to review
 
