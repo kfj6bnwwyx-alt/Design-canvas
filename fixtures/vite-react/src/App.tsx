@@ -1,0 +1,40 @@
+import { useState } from 'react';
+
+const ORDERS = [
+  { id: 1042, customer: 'Ada Lovelace', total: '$128.00' },
+  { id: 1043, customer: 'Grace Hopper', total: '$64.50' },
+  { id: 1044, customer: 'Alan Turing', total: '$312.20' },
+];
+
+export function App() {
+  // State the canvas must never disturb: clicks in Inspect mode don't reach it.
+  const [count, setCount] = useState(0);
+  return (
+    <main className="page">
+      <header className="hero">
+        <h1>Dashboard</h1>
+        <p className="lede">A tiny React app to try the canvas against.</p>
+      </header>
+      <section className="card">
+        <div className="card-header">Recent orders</div>
+        <ul className="orders">
+          {ORDERS.map((o) => (
+            <li key={o.id} className="order">
+              <span className="order-id">#{o.id}</span>
+              <span>{o.customer}</span>
+              <span className="order-total">{o.total}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="actions">
+        <button className="button" onClick={() => setCount((c) => c + 1)}>
+          Clicked {count} times
+        </button>
+        <a className="link" href="#about">
+          About
+        </a>
+      </div>
+    </main>
+  );
+}
