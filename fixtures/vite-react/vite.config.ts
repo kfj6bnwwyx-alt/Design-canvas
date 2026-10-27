@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 
-// A sample target app for the canvas. Uses the repo's root node_modules.
+// A sample target app for the canvas. Uses the repo's root node_modules, but
+// its own dep cache so it never shares one with the canvas shell's Vite.
 export default defineConfig({
   plugins: [react()],
+  cacheDir: fileURLToPath(new URL('../../node_modules/.vite-fixture-react', import.meta.url)),
   server: { port: 5173, strictPort: true },
 });
