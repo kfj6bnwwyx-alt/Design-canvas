@@ -49,11 +49,27 @@ npm start -- --target http://localhost:5500 --port 4401
 
 ## Using the canvas
 
-- **Inspect mode** (default): hover outlines elements; click selects one. Clicks don't reach the app, so its state never changes. **Interact mode** gives the page back so you can navigate or open menus. Press `I` to toggle.
-- **Tweak** font size, line height, weight, padding, margin and gap in the side panel. Type a value and press Enter, use `↑`/`↓` (Shift steps by 10), or drag a field's label sideways. The ⛓ button links the four sides.
-- **Previews are throwaway.** They're `!important` inline styles on the live element. *Reset element*, *Reset all*, or discarding an edit removes them and restores the original inline style. Reloading the page drops them too, but the edit list stays.
-- **Pending edits** record each element's changes (`from → to`) in the payload shape from SPEC.md. *Copy JSON* puts them on the clipboard.
-- **Canvas navigation.** The app sits in a device frame on an infinite canvas. Scroll or drag the background to pan, or hold `Space` and drag anywhere. Pinch, or `⌘`/`Ctrl` + scroll, to zoom (this works over the page too). Scrolling over the page itself still scrolls the page. `⇧1` fits the frame, `⇧0` goes to 100%, `⌘+`/`⌘−` zoom in steps. Pick the frame size (Desktop, Laptop, Tablet, Mobile) in the toolbar.
+Canvas navigation follows Figma. Press `?` in the canvas for the full list.
+
+| Input | Does |
+|---|---|
+| `V` / `H` / `I` | Inspect tool / Hand tool / Interact with the page |
+| Scroll, two-finger drag | Pan (`Shift` + scroll pans sideways) |
+| Pinch, `⌘`/`Ctrl` + scroll | Zoom at the cursor |
+| `Space` + drag, middle-drag, Hand tool drag | Pan |
+| `⌘ +` / `⌘ −` (or `+` / `−`) | Zoom in / out |
+| `⇧0` / `⇧1` / `⇧2` | Zoom to 100% / fit / selection |
+| Click empty canvas, `Esc` | Clear the selection |
+| `⇧↵` / `↵` | Select parent / first child |
+| `⌘ \` | Show / hide the UI |
+
+These shortcuts work whether focus is in the canvas UI or in the page.
+
+- **Inspect** (`V`, the default): hover outlines elements, click selects. Clicks and scrolling don't reach the app, so its state never changes; scrolling pans the canvas. **Interact** (`I`) gives the page back: clicks, plain keys and scrolling go to the app, while pinch, `⌘` shortcuts, Space and middle-drag still drive the canvas.
+- **Tweak** font size, line height, weight, padding, margin and gap in the side panel. Type a value and press Enter, use `↑`/`↓` (Shift steps by 10), or drag a field's letter sideways. The link button sets all four sides at once. The gap row only appears for flex and grid containers.
+- **Previews are throwaway.** They're `!important` inline styles on the live element. The reset buttons (per element in the panel header, or all in the Edits header) and discarding an edit remove them and restore the original inline style. Reloading the page drops them, but the edit list stays.
+- **Edits** record each element's changes (`from → to`) in the payload shape from SPEC.md. The copy button puts them on the clipboard as JSON.
+- **Frame size**: pick Desktop, Laptop, Tablet or Mobile in the toolbar. The zoom menu next to it lists the zoom commands.
 
 ## How it works
 
