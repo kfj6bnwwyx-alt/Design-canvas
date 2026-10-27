@@ -1,0 +1,69 @@
+import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
+import type { ElementSnapshot } from '../shared/protocol.ts';
+
+/** An edit plus the inspector id of the live element it came from (not part of the payload). */
+export interface TrackedEdit {
+  elementId: string;
+  edit: Edit;
+}
+
+export interface EditContext {
+  framework: Framework;
+  css: CssFramework;
+  /**
+   * The payload id for an element's edit. Must return the same id for the same
+   * element: React may run state updaters twice.
+   */
+  idFor: (elementId: string) => string;
+}
+
+export function formatEditId(n: number): string {
+  return `e_${String(n).padStart(2, '0')}`;
+}
+
+/** The value a prop had before any change in this session, if it has been changed. */
+export function originalValue(edits: TrackedEdit[], elementId: string, prop: string): string | undefined {
+  return edits.find((t) => t.elementId === elementId)?.edit.changes.find((c) => c.prop === prop)?.from;
+}
+
+/**
+ * Record `prop` going from `from` to `to` on `el`. One edit per element; a
+ * prop changed twice keeps its first `from`. A change back to the original
+ * value drops it, and an edit with no changes left is dropped.
+ */
+export function recordChange(
+  edits: TrackedEdit[],
+  el: ElementSnapshot,
+  prop: string,
+  from: string,
+  to: string,
+  ctx: EditContext,
+): TrackedEdit[] {
+  const existing = edits.find((t) => t.elementId === el.id);
+  const prior = existing?.edit.changes ?? [];
+  const had = prior.find((c) => c.prop === prop);
+  const original = had?.from ?? from;
+  let changes: Change[];
+  if (original === to) changes = prior.filter((c) => c !== had);
+  else if (had) changes = prior.map((c) => (c === had ? { ...c, to } : c));
+  else changes = [...prior, { prop, from: original, to }];
+
+  if (!existing) {
+    if (!changes.length) return edits;
+    const edit: Edit = {
+      id: ctx.idFor(el.id),
+      framework: ctx.framework,
+      css: ctx.css,
+      element: { source: null, selector: el.selector, classes: el.classes, text: el.text, html: el.html },
+      changes,
+      status: 'pending',
+    };
+    return [...edits, { elementId: el.id, edit }];
+  }
+  if (!changes.length) return edits.filter((t) => t !== existing);
+  return edits.map((t) => (t === existing ? { ...t, edit: { ...t.edit, changes } } : t));
+}
+
+export function toPayload(edits: TrackedEdit[]): Edit[] {
+  return edits.map((t) => t.edit);
+}
