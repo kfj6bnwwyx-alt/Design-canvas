@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fixture-react",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "fixture:react"],
+      "port": 5173
+    },
+    {
+      "name": "canvas",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start", "--", "--target", "http://localhost:5173"],
+      "port": 4400
+    }
+  ]
+}
