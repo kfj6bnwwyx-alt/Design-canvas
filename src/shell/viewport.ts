@@ -1,6 +1,8 @@
 // Pan/zoom math for the infinite canvas. The world (holding the device frame
 // at its origin) is drawn with `translate(x, y) scale(z)`.
 
+import type { Wheel } from '../shared/input.ts';
+
 export interface View {
   x: number;
   y: number;
@@ -35,9 +37,18 @@ export function zoomAt(v: View, px: number, py: number, z: number): View {
   return { x: px - (px - v.x) * k, y: py - (py - v.y) * k, z: nz };
 }
 
-/** Wheel/pinch delta to a zoom multiplier; pinches send small deltas, wheels large ones. */
+/**
+ * Wheel/pinch delta to a zoom multiplier. Pinches send small deltas; a mouse
+ * wheel notch (~100px) is capped so one notch zooms about 25%.
+ */
 export function wheelFactor(deltaY: number): number {
-  return Math.exp(-Math.max(-50, Math.min(50, deltaY)) * 0.01);
+  return Math.exp(-Math.max(-22, Math.min(22, deltaY)) * 0.01);
+}
+
+/** Scroll pans; pinch or ⌘/Ctrl + scroll zooms around the viewport point (px, py). */
+export function applyWheel(v: View, w: Wheel, px: number, py: number): View {
+  if (w.zoom) return zoomAt(v, px, py, v.z * wheelFactor(w.dy));
+  return { ...v, x: v.x - w.dx, y: v.y - w.dy };
 }
 
 /** The next preset zoom level up (dir 1) or down (dir -1). */
@@ -46,9 +57,20 @@ export function stepZoom(z: number, dir: 1 | -1): number {
   return next ?? (dir > 0 ? MAX_ZOOM : MIN_ZOOM);
 }
 
-/** Centre the frame in the viewport, scaled down (never up) to fit with some margin. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Centre a world-space box in the viewport, scaled to fit with some margin. */
+export function fitRect(r: Box, vw: number, vh: number, pad = 40, maxZoom = MAX_ZOOM): View {
+  const z = clamp(Math.min(maxZoom, (vw - pad * 2) / Math.max(r.width, 1), (vh - pad * 2) / Math.max(r.height, 1)));
+  return { x: vw / 2 - (r.x + r.width / 2) * z, y: vh / 2 - (r.y + r.height / 2) * z, z };
+}
+
+/** Zoom to fit the frame and its label, never past 100%. */
 export function fitView(device: Device, vw: number, vh: number, pad = 40): View {
-  const h = device.height + LABEL_SPACE;
-  const z = clamp(Math.min(1, (vw - pad * 2) / device.width, (vh - pad * 2) / h));
-  return { x: (vw - device.width * z) / 2, y: (vh - h * z) / 2 + LABEL_SPACE * z, z };
+  return fitRect({ x: 0, y: -LABEL_SPACE, width: device.width, height: device.height + LABEL_SPACE }, vw, vh, pad, 1);
 }

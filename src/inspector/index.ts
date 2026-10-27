@@ -7,6 +7,7 @@ import {
   type InspectorMessage,
   type ShellMessage,
 } from '../shared/protocol.ts';
+import { keyBelongsToTarget, matchShortcut, normalizeWheel } from '../shared/input.ts';
 import { Overlay } from './overlay.ts';
 import { Overrides } from './overrides.ts';
 import { parentOf, snapshot } from './snapshot.ts';
@@ -73,6 +74,33 @@ function start(): void {
     return el;
   };
 
+  // Middle-drag pans the canvas from anywhere, page included. Registered
+  // before the Inspect-mode blocker below, which would otherwise swallow it.
+  let middle: { x: number; y: number } | null = null;
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.button !== 1) return;
+      e.preventDefault(); // no autoscroll
+      e.stopImmediatePropagation();
+      middle = { x: e.screenX, y: e.screenY };
+      // Keep receiving moves after the pointer leaves the frame.
+      document.documentElement.setPointerCapture(e.pointerId);
+    },
+    true,
+  );
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!middle) return;
+      // screen deltas: page client coords shift as the canvas pans under the pointer
+      send({ type: 'pan-by', dx: e.screenX - middle.x, dy: e.screenY - middle.y });
+      middle = { x: e.screenX, y: e.screenY };
+    },
+    true,
+  );
+  window.addEventListener('pointerup', (e) => e.button === 1 && (middle = null), true);
+  window.addEventListener('auxclick', (e) => e.button === 1 && e.preventDefault(), true);
   // Capture phase on window, so the app's own handlers never see clicks meant for selection.
   const block = (e: Event) => {
     if (mode !== 'inspect') return;
@@ -100,41 +128,43 @@ function start(): void {
     true,
   );
   document.addEventListener('pointerleave', () => (hovered = null));
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (mode === 'inspect' && e.key === 'Escape' && selected) {
-        block(e);
-        select(null);
-      }
-    },
-    true,
-  );
-
-  // Canvas navigation gestures belong to the shell, even with the pointer over the page.
+  // Canvas navigation belongs to the shell even with the pointer or focus in
+  // the page. In Interact mode the page keeps plain scrolling and plain keys.
   window.addEventListener(
     'wheel',
     (e) => {
-      if (!e.ctrlKey && !e.metaKey) return; // plain scrolling still scrolls the page
+      const wheel = normalizeWheel(e);
+      if (mode === 'interact' && !wheel.zoom) return;
       e.preventDefault();
-      send({ type: 'zoom-gesture', deltaY: e.deltaY, x: e.clientX, y: e.clientY });
+      send({ type: 'wheel', wheel, x: e.clientX, y: e.clientY });
     },
     { passive: false, capture: true },
   );
-  // Space still types, and still presses a focused button.
-  const usesSpace = (t: EventTarget | null) =>
-    t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName));
-  for (const type of ['keydown', 'keyup'] as const) {
-    window.addEventListener(
-      type,
-      (e) => {
-        if (e.code !== 'Space' || e.repeat || usesSpace(e.target)) return;
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.repeat && e.code === 'Space') return e.preventDefault();
+      if (keyBelongsToTarget(e.target, e)) return;
+      if (e.code === 'Space') {
         e.preventDefault(); // no page scroll while panning
-        send({ type: 'pan-key', down: type === 'keydown' });
-      },
-      true,
-    );
-  }
+        send({ type: 'pan-key', down: true });
+        return;
+      }
+      const action = matchShortcut(e);
+      if (!action || (mode === 'interact' && !e.metaKey && !e.ctrlKey)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      send({ type: 'shortcut', action });
+    },
+    true,
+  );
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.code === 'Space') send({ type: 'pan-key', down: false });
+    },
+    true,
+  );
 
   window.addEventListener('message', (e: MessageEvent) => {
     if (e.source !== window.parent || e.origin !== location.origin || !isEnvelope<ShellMessage>(e.data)) return;
@@ -164,6 +194,11 @@ function start(): void {
       case 'select': {
         const el = lookup(msg.id);
         if (el?.isConnected) select(el);
+        break;
+      }
+      case 'select-child': {
+        const child = selected?.firstElementChild ?? selected?.shadowRoot?.firstElementChild;
+        if (child) select(child);
         break;
       }
       case 'select-parent': {

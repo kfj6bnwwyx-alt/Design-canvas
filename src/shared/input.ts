@@ -1,0 +1,128 @@
+// Canvas keyboard and wheel conventions, following Figma. Shared by the shell
+// and the inspector so a shortcut behaves the same wherever focus is.
+
+export type Action =
+  | 'tool-inspect'
+  | 'tool-hand'
+  | 'tool-interact'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-100'
+  | 'zoom-fit'
+  | 'zoom-selection'
+  | 'deselect'
+  | 'select-parent'
+  | 'select-child'
+  | 'toggle-ui'
+  | 'help';
+
+export interface KeyLike {
+  key: string;
+  code: string;
+  shiftKey: boolean;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+}
+
+/** The shortcut list, for the help overlay. `⌘` reads as Ctrl off macOS. */
+export const SHORTCUTS: { keys: string; label: string }[] = [
+  { keys: 'V', label: 'Inspect tool' },
+  { keys: 'H', label: 'Hand tool' },
+  { keys: 'I', label: 'Interact with the page' },
+  { keys: 'Space + drag', label: 'Pan' },
+  { keys: 'Middle-drag', label: 'Pan' },
+  { keys: 'Scroll', label: 'Pan (Shift: sideways)' },
+  { keys: '⌘ + scroll / pinch', label: 'Zoom' },
+  { keys: '⌘ + / ⌘ −', label: 'Zoom in / out' },
+  { keys: '⇧0', label: 'Zoom to 100%' },
+  { keys: '⇧1', label: 'Zoom to fit' },
+  { keys: '⇧2', label: 'Zoom to selection' },
+  { keys: 'Esc', label: 'Clear selection' },
+  { keys: '⇧↵ / ↵', label: 'Select parent / child' },
+  { keys: '⌘ \\', label: 'Show / hide UI' },
+  { keys: '?', label: 'Keyboard shortcuts' },
+];
+
+export function matchShortcut(e: KeyLike): Action | null {
+  if (e.altKey) return null;
+  if (e.metaKey || e.ctrlKey) {
+    if (e.shiftKey) return null;
+    if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
+    if (e.code === 'Minus' || e.key === '-') return 'zoom-out';
+    if (e.code === 'Backslash' || e.key === '\\') return 'toggle-ui';
+    return null;
+  }
+  // `?` is Shift + / on US layouts but not everywhere; trust the character.
+  if (e.key === '?') return 'help';
+  if (e.shiftKey) {
+    switch (e.code) {
+      case 'Digit0':
+        return 'zoom-100';
+      case 'Digit1':
+        return 'zoom-fit';
+      case 'Digit2':
+        return 'zoom-selection';
+      case 'Enter':
+        return 'select-parent';
+      case 'Slash':
+        return 'help';
+    }
+    return e.key === '+' ? 'zoom-in' : null;
+  }
+  switch (e.key.toLowerCase()) {
+    case 'v':
+      return 'tool-inspect';
+    case 'h':
+      return 'tool-hand';
+    case 'i':
+      return 'tool-interact';
+    case '=':
+    case '+':
+      return 'zoom-in';
+    case '-':
+      return 'zoom-out';
+    case 'escape':
+      return 'deselect';
+    case 'enter':
+      return 'select-child';
+  }
+  return null;
+}
+
+export function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+/**
+ * True when the key belongs to whatever has focus: typing (zoom and UI combos
+ * still reach the canvas), or Space/Enter pressing a focused button.
+ */
+export function keyBelongsToTarget(target: EventTarget | null, e: KeyLike): boolean {
+  if (isTyping(target)) return !(e.metaKey || e.ctrlKey);
+  return target instanceof HTMLElement && target.tagName === 'BUTTON' && (e.code === 'Space' || e.key === 'Enter');
+}
+
+export interface Wheel {
+  dx: number;
+  dy: number;
+  /** Pinch on a trackpad arrives as ctrl + wheel. */
+  zoom: boolean;
+}
+
+/** Wheel deltas in px, with Shift turning a vertical mouse wheel sideways. */
+export function normalizeWheel(e: {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}): Wheel {
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
+  let dx = e.deltaX * unit;
+  let dy = e.deltaY * unit;
+  const zoom = e.ctrlKey || e.metaKey;
+  if (!zoom && e.shiftKey && dx === 0) [dx, dy] = [dy, 0];
+  return { dx, dy, zoom };
+}

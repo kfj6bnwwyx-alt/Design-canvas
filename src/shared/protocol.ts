@@ -3,6 +3,8 @@
 // window.postMessage; every message carries CHANNEL so unrelated messages from
 // the app are ignored.
 
+import type { Action, Wheel } from './input.ts';
+
 export const CHANNEL = 'canvas';
 
 /** CSS properties the panel can tweak in phase 1. */
@@ -59,10 +61,14 @@ export type InspectorMessage =
   | { type: 'selected'; element: ElementSnapshot }
   | { type: 'deselected' }
   /**
-   * A zoom gesture (pinch, or ⌘/Ctrl + wheel) over the page, forwarded so the
-   * shell's canvas zooms instead of the page. `x`/`y` are page client coords.
+   * A wheel the canvas owns (pan, or pinch/⌘-scroll zoom) that happened over
+   * the page. `x`/`y` are page client coords.
    */
-  | { type: 'zoom-gesture'; deltaY: number; x: number; y: number }
+  | { type: 'wheel'; wheel: Wheel; x: number; y: number }
+  /** A canvas shortcut pressed while focus was in the page. */
+  | { type: 'shortcut'; action: Action }
+  /** A middle-button drag in the page, in page px: the shell pans by it. */
+  | { type: 'pan-by'; dx: number; dy: number }
   /** Space pressed/released in the page: the shell pans while it is held. */
   | { type: 'pan-key'; down: boolean };
 
@@ -74,6 +80,7 @@ export type ShellMessage =
   | { type: 'reset'; id?: string }
   | { type: 'select'; id: string }
   | { type: 'select-parent' }
+  | { type: 'select-child' }
   | { type: 'deselect' };
 
 export type Envelope<M> = M & { channel: typeof CHANNEL };

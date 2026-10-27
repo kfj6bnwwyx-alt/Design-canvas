@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { EditSink } from './delivery.ts';
 import { toPayload, type TrackedEdit } from './edits.ts';
+import { CloseIcon, CopyIcon, ResetIcon } from './icons.tsx';
 
 interface Props {
   edits: TrackedEdit[];
@@ -22,23 +23,26 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
   return (
     <section className="edits">
       <header className="edits-head">
-        <h2>
-          Pending edits <span className="count">{edits.length}</span>
-        </h2>
+        <h3>
+          Edits {edits.length > 0 && <span className="count">{edits.length}</span>}
+        </h3>
+        <button className="icon" onClick={onResetAll} disabled={!edits.length} title="Reset all" aria-label="Reset all">
+          <ResetIcon />
+        </button>
+        <button className={`icon${sent ? ' done' : ''}`} onClick={send} disabled={!edits.length} title={sent ? 'Copied' : sink.label} aria-label={sink.label}>
+          <CopyIcon />
+        </button>
       </header>
-      {edits.length === 0 ? (
-        <p className="empty">Changes you make show up here, ready to send to Claude.</p>
-      ) : (
+      {edits.length > 0 && (
         <ol className="edit-list">
           {edits.map((t) => (
             <li key={t.edit.id} className={t.elementId === selectedId ? 'is-selected' : undefined}>
               <div className="edit-head">
                 <button className="edit-target" onClick={() => onSelect(t.elementId)} title={t.edit.element.selector}>
-                  <span className="edit-id">{t.edit.id}</span>
                   <code>{t.edit.element.selector}</code>
                 </button>
-                <button className="icon" onClick={() => onRemove(t)} title="Discard this edit and its preview" aria-label="Discard edit">
-                  ×
+                <button className="icon" onClick={() => onRemove(t)} title="Discard edit" aria-label="Discard edit">
+                  <CloseIcon />
                 </button>
               </div>
               <ul className="changes">
@@ -46,7 +50,6 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
                   <li key={c.prop}>
                     <span className="prop">{c.prop}</span>
                     <span className="from">{c.from}</span>
-                    <span className="arrow">→</span>
                     <span className="to">{c.to}</span>
                   </li>
                 ))}
@@ -55,14 +58,6 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
           ))}
         </ol>
       )}
-      <footer className="edits-foot">
-        <button className="btn ghost" onClick={onResetAll} disabled={!edits.length}>
-          Reset all
-        </button>
-        <button className="btn primary" onClick={send} disabled={!edits.length}>
-          {sent ? 'Copied' : sink.label}
-        </button>
-      </footer>
     </section>
   );
 }

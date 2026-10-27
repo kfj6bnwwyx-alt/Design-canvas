@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import { LinkIcon, ParentIcon, ResetIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
 import type { CssScale } from './scale.ts';
 
@@ -20,69 +21,38 @@ const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
 export function SelectionPanel({ el, scale, changed, onChange, onSelectParent, onReset }: Props) {
   const px = (prop: StyleProp) => (n: number) => onChange(prop, `${n}px`);
   const step = (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s);
-  const hasGap = /flex|grid/.test(el.display);
+  const firstClass = el.classes.split(' ')[0];
 
   return (
     <section className="selection">
-      <header className="selection-head">
-        <div className="crumbs" title={el.ancestors.join(' › ')}>
-          {el.ancestors.slice(-2).map((a, i) => (
-            <span key={i} className="crumb">
-              {a}
-            </span>
-          ))}
-        </div>
-        <div className="selection-title">
-          <code className="tag-name">{el.tag}</code>
-          <span className="dims">
-            {Math.round(el.rect.width)}×{Math.round(el.rect.height)}
-          </span>
-          <span className="grow" />
-          <button className="btn ghost small" onClick={onSelectParent} disabled={!el.ancestors.length}>
-            ↑ Parent
-          </button>
-        </div>
-        <dl className="facts">
-          <dt>selector</dt>
-          <dd>
-            <code>{el.selector}</code>
-          </dd>
-          {el.classes && (
-            <>
-              <dt>class</dt>
-              <dd>
-                <code>{el.classes}</code>
-              </dd>
-            </>
-          )}
-          {el.text && (
-            <>
-              <dt>text</dt>
-              <dd className="text">{el.text}</dd>
-            </>
-          )}
-        </dl>
+      <header className="sel-head" title={[el.selector, el.text].filter(Boolean).join('\n')}>
+        <code className="sel-name">
+          {el.tag}
+          {firstClass && <span>.{firstClass}</span>}
+        </code>
+        <span className="dims">
+          {Math.round(el.rect.width)}×{Math.round(el.rect.height)}
+        </span>
+        <button className="icon" onClick={onSelectParent} disabled={!el.ancestors.length} title="Select parent  ⇧↵" aria-label="Select parent">
+          <ParentIcon />
+        </button>
+        <button
+          className="icon"
+          onClick={onReset}
+          disabled={!changed.size && !el.overridden.length}
+          title="Reset this element"
+          aria-label="Reset this element"
+        >
+          <ResetIcon />
+        </button>
       </header>
 
-      <Group title="Typography">
-        <div className="row">
-          <NumberField
-            label="Size"
-            value={el.styles['font-size']}
-            onChange={px('font-size')}
-            step={step('font-size')}
-            changed={changed.has('font-size')}
-          />
-          <NumberField
-            label="Line"
-            title="line-height (px)"
-            value={el.styles['line-height']}
-            onChange={px('line-height')}
-            step={step('line-height')}
-            changed={changed.has('line-height')}
-          />
-          <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`}>
-            <span className="field-label static">Weight</span>
+      <div className="group">
+        <h3>Text</h3>
+        <div className="row three">
+          <NumberField label="Size" value={el.styles['font-size']} onChange={px('font-size')} step={step('font-size')} changed={changed.has('font-size')} title="font-size" />
+          <NumberField label="LH" value={el.styles['line-height']} onChange={px('line-height')} step={step('line-height')} changed={changed.has('line-height')} title="line-height (px)" />
+          <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`} title="font-weight">
             <select value={el.styles['font-weight']} onChange={(e) => onChange('font-weight', e.target.value)}>
               {!WEIGHTS.includes(el.styles['font-weight']) && <option>{el.styles['font-weight']}</option>}
               {WEIGHTS.map((w) => (
@@ -91,86 +61,64 @@ export function SelectionPanel({ el, scale, changed, onChange, onSelectParent, o
             </select>
           </label>
         </div>
-      </Group>
+      </div>
 
-      <Group title="Spacing">
-        <BoxSides name="padding" el={el} changed={changed} onChange={onChange} px={px} step={step} />
-        <BoxSides name="margin" el={el} changed={changed} onChange={onChange} px={px} step={step} />
-        <div className="row">
-          <NumberField
-            label="Gap"
-            title={hasGap ? 'gap (row and column)' : 'gap applies to flex and grid containers'}
-            value={el.styles.gap}
-            onChange={px('gap')}
-            step={step('gap')}
-            changed={changed.has('gap')}
-            disabled={!hasGap}
-          />
-        </div>
-      </Group>
-
-      <footer className="selection-foot">
-        <button className="btn ghost" onClick={onReset} disabled={!changed.size && !el.overridden.length}>
-          Reset element
-        </button>
-      </footer>
+      <div className="group">
+        <h3>Spacing</h3>
+        <Sides name="padding" el={el} changed={changed} onChange={onChange} step={step} />
+        <Sides name="margin" el={el} changed={changed} onChange={onChange} step={step} />
+        {/flex|grid/.test(el.display) && (
+          <div className="sides">
+            <span className="sides-label" title="gap">
+              Gap
+            </span>
+            <NumberField label="" value={el.styles.gap} onChange={px('gap')} step={step('gap')} changed={changed.has('gap')} title="gap (row and column)" />
+          </div>
+        )}
+      </div>
     </section>
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="group">
-      <h3>{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-interface BoxProps {
+interface SidesProps {
   name: 'padding' | 'margin';
   el: ElementSnapshot;
   changed: Set<string>;
   onChange: (prop: StyleProp, value: string) => void;
-  px: (prop: StyleProp) => (n: number) => void;
   step: (prop: StyleProp) => (v: number, s: number) => number;
 }
 
-/** Four sides; with the link on, editing one side sets all four. */
-function BoxSides({ name, el, changed, onChange, px, step }: BoxProps) {
+/** One row of four sides; with the link on, editing one side sets all four. */
+function Sides({ name, el, changed, onChange, step }: SidesProps) {
   const [linked, setLinked] = useState(false);
   return (
-    <div className="box">
-      <div className="box-head">
-        <span className={`swatch ${name}`} />
-        <span>{name === 'padding' ? 'Padding' : 'Margin'}</span>
-        <button
-          className={`link${linked ? ' on' : ''}`}
-          onClick={() => setLinked(!linked)}
-          title={linked ? 'Sides linked: editing one sets all four' : 'Link all four sides'}
-          aria-pressed={linked}
-        >
-          {linked ? '⛓ linked' : '⛓'}
-        </button>
-      </div>
-      <div className="row four">
-        {SIDES.map((side) => {
-          const prop = `${name}-${side}` as StyleProp;
-          return (
-            <NumberField
-              key={side}
-              label={SIDE_LABEL[side]}
-              title={prop}
-              value={el.styles[prop]}
-              onChange={
-                linked ? (n) => SIDES.forEach((s) => onChange(`${name}-${s}` as StyleProp, `${n}px`)) : px(prop)
-              }
-              step={step(prop)}
-              changed={changed.has(prop)}
-            />
-          );
-        })}
-      </div>
+    <div className="sides">
+      <span className={`sides-label ${name}`} title={name}>
+        {name === 'padding' ? 'Pad' : 'Mar'}
+      </span>
+      {SIDES.map((side) => {
+        const prop = `${name}-${side}` as StyleProp;
+        return (
+          <NumberField
+            key={side}
+            label={SIDE_LABEL[side]}
+            title={prop}
+            value={el.styles[prop]}
+            onChange={(n) => (linked ? SIDES.map((s) => `${name}-${s}` as StyleProp) : [prop]).forEach((p) => onChange(p, `${n}px`))}
+            step={step(prop)}
+            changed={changed.has(prop)}
+          />
+        );
+      })}
+      <button
+        className={`icon link${linked ? ' on' : ''}`}
+        onClick={() => setLinked(!linked)}
+        title={linked ? 'Sides linked' : 'Link all four sides'}
+        aria-pressed={linked}
+        aria-label="Link sides"
+      >
+        <LinkIcon />
+      </button>
     </div>
   );
 }
