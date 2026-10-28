@@ -24,6 +24,14 @@ export const DEVICES: Device[] = [
   { name: 'Mobile', width: 390, height: 844, media: '(max-width: 767.98px)' },
 ];
 
+/** New screens start at this size. */
+export const DEFAULT_DEVICE: Device = DEVICES[1];
+
+/** A device by name; unknown names (e.g. from an older saved board) get the default. */
+export function deviceByName(name: string | undefined): Device {
+  return DEVICES.find((d) => d.name === name) ?? DEFAULT_DEVICE;
+}
+
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 4;
 /** Space above the frame for its label, in world px. */

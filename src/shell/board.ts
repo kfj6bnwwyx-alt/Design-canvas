@@ -2,7 +2,7 @@
 // device size) and sticky notes, positioned in world px. Saved per target app
 // in the browser so a layout survives reloads.
 import type { Size } from './camera.ts';
-import { type Box, DEVICES, type Device, LABEL_SPACE } from './viewport.ts';
+import { type Box, DEFAULT_DEVICE, type Device, deviceByName, LABEL_SPACE } from './viewport.ts';
 
 export interface FrameModel {
   id: string;
@@ -41,11 +41,11 @@ export function samePage(a: string, b: string): boolean {
 }
 
 export function deviceOf(frame: FrameModel): Device {
-  return DEVICES.find((d) => d.name === frame.device) ?? DEVICES[1];
+  return deviceByName(frame.device);
 }
 
 export function defaultBoard(): Board {
-  return { frames: [{ id: newId('f'), path: '/', device: DEVICES[1].name, x: 0, y: 0 }], stickies: [] };
+  return { frames: [{ id: newId('f'), path: '/', device: DEFAULT_DEVICE.name, x: 0, y: 0 }], stickies: [] };
 }
 
 /** A new frame to the right of everything, top-aligned with the frames. */

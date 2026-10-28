@@ -1,0 +1,95 @@
+import { useMemo, useState } from 'react';
+import type { StyleProp } from '../shared/protocol.ts';
+import { type Board, samePage } from './board.ts';
+import type { Inspectors } from './bridge.ts';
+import { type EditContext, formatEditId, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
+import type { CssScale } from './scale.ts';
+import type { ElementSelection } from './selection.ts';
+import { useLatest } from './useLatest.ts';
+
+/**
+ * Pending edits and their live previews. A change previews in every screen
+ * showing the same page; screens that load a page later get its edits replayed.
+ */
+export function useEdits(
+  board: Board | null,
+  inspectors: Inspectors,
+  scale: CssScale,
+  framework: EditContext['framework'],
+) {
+  const [edits, setEdits] = useState<TrackedEdit[]>([]);
+  const latest = useLatest(edits);
+
+  // Payload ids are stable per element (React may run state updaters twice).
+  const context: EditContext = useMemo(() => {
+    const ids = new Map<string, string>();
+    return {
+      framework,
+      css: scale.css,
+      idFor: (elementId) => {
+        const known = ids.get(elementId);
+        if (known) return known;
+        const id = formatEditId(ids.size + 1);
+        ids.set(elementId, id);
+        return id;
+      },
+    };
+  }, [framework, scale.css]);
+
+  const frames = board?.frames ?? [];
+
+  const change = ({ frameId, el }: ElementSelection, prop: StyleProp, value: string, scope: Scope | null) => {
+    const original = originalValue(edits, el.id, prop, scope) ?? el.styles[prop];
+    // Going back to the original value removes the override instead of pinning it.
+    const msg = {
+      type: 'set-style',
+      id: el.id,
+      selector: el.selector,
+      prop,
+      value: value === original ? null : value,
+      media: scope?.media ?? null,
+    } as const;
+    for (const f of frames) {
+      if (f.id === frameId || samePage(f.path, el.page)) inspectors.send(f.id, msg);
+    }
+    const from = scale.describe(prop, el.styles[prop]);
+    setEdits((list) => recordChange(list, el, prop, from, scale.describe(prop, value), context, scope, frameId));
+  };
+
+  /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
+  const resetElement = (elementId: string) => {
+    for (const f of frames) inspectors.send(f.id, { type: 'reset', id: elementId });
+    setEdits((list) => list.filter((t) => t.elementId !== elementId));
+  };
+
+  const resetAll = () => {
+    for (const f of frames) inspectors.send(f.id, { type: 'reset' });
+    setEdits([]);
+  };
+
+  /** Re-apply the edits for `page` in a screen that just loaded it; elements are found by selector. */
+  const replay = (frameId: string, page: string) => {
+    for (const t of latest.current) {
+      if (!samePage(t.edit.element.page, page)) continue;
+      for (const c of t.edit.changes) {
+        inspectors.send(frameId, {
+          type: 'set-style',
+          id: t.elementId,
+          selector: t.edit.element.selector,
+          prop: c.prop as StyleProp,
+          value: c.to,
+          media: c.media ?? null,
+        });
+      }
+    }
+  };
+
+  /** Props changed on an element within one scope, for the panel's markers. */
+  const changedProps = (elementId: string, scope: Scope | null): Set<string> => {
+    const t = edits.find((e) => e.elementId === elementId);
+    const inScope = t?.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) ?? [];
+    return new Set(inScope.map((c) => c.prop));
+  };
+
+  return { edits, change, resetElement, resetAll, replay, changedProps };
+}

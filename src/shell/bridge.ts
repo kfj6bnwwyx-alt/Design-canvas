@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
+import { useLatest } from './useLatest.ts';
 
 export interface Inspectors {
   /** Ref callback for each frame's iframe. */
@@ -11,8 +12,7 @@ export interface Inspectors {
 /** postMessage links to the inspectors running inside every canvas frame. */
 export function useInspectors(onMessage: (frameId: string, msg: InspectorMessage) => void): Inspectors {
   const frames = useRef(new Map<string, HTMLIFrameElement>());
-  const handler = useRef(onMessage);
-  handler.current = onMessage;
+  const handler = useLatest(onMessage);
 
   useEffect(() => {
     const listen = (e: MessageEvent) => {
@@ -23,7 +23,7 @@ export function useInspectors(onMessage: (frameId: string, msg: InspectorMessage
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, []);
+  }, [handler]);
 
   const register = useCallback((frameId: string, el: HTMLIFrameElement | null) => {
     if (el) frames.current.set(frameId, el);

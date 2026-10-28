@@ -1,0 +1,93 @@
+import type { StyleProp } from '../shared/protocol.ts';
+import type { Board, Sticky } from './board.ts';
+import { clipboardSink } from './delivery.ts';
+import { EditsList } from './EditsList.tsx';
+import type { Scope, TrackedEdit } from './edits.ts';
+import { FramePanel, StickyPanel } from './ItemPanels.tsx';
+import { SelectionPanel } from './SelectionPanel.tsx';
+import type { CssScale } from './scale.ts';
+import type { Selection } from './selection.ts';
+
+interface Props {
+  board: Board;
+  selection: Selection | null;
+  host: string;
+  connected: Record<string, boolean>;
+  activeConnected: boolean;
+  edits: TrackedEdit[];
+  scale: CssScale;
+  scope: Scope | null;
+  scopeDevice: string;
+  changed: Set<string>;
+  onScopeChange: (scoped: boolean) => void;
+  onStyle: (prop: StyleProp, value: string) => void;
+  onSelectParent: () => void;
+  onResetElement: (elementId: string) => void;
+  onResetAll: () => void;
+  onSelectEdit: (t: TrackedEdit) => void;
+  onFrameDevice: (frameId: string, device: string) => void;
+  onNavigate: (frameId: string, path: string) => void;
+  onStickyChange: (id: string, patch: Partial<Sticky>) => void;
+  onEditSticky: (id: string) => void;
+  onDelete: () => void;
+  onHelp: () => void;
+}
+
+/** The right panel: the selection's properties, then the pending edits. */
+export function Panel(props: Props) {
+  const { board, selection } = props;
+  const frame = selection?.kind === 'frame' ? board.frames.find((f) => f.id === selection.id) : undefined;
+  const sticky = selection?.kind === 'sticky' ? board.stickies.find((s) => s.id === selection.id) : undefined;
+
+  return (
+    <aside className="panel">
+      {selection?.kind === 'element' ? (
+        <SelectionPanel
+          el={selection.el}
+          scale={props.scale}
+          changed={props.changed}
+          scope={props.scope}
+          device={props.scopeDevice}
+          onScopeChange={props.onScopeChange}
+          onChange={props.onStyle}
+          onSelectParent={props.onSelectParent}
+          onReset={() => props.onResetElement(selection.el.id)}
+        />
+      ) : frame ? (
+        <FramePanel
+          // Remount per screen and page so the path draft starts fresh.
+          key={`${frame.id}:${frame.path}`}
+          frame={frame}
+          host={props.host}
+          connected={!!props.connected[frame.id]}
+          canDelete={board.frames.length > 1}
+          onDevice={(name) => props.onFrameDevice(frame.id, name)}
+          onNavigate={(path) => props.onNavigate(frame.id, path)}
+          onDelete={props.onDelete}
+        />
+      ) : sticky ? (
+        <StickyPanel
+          sticky={sticky}
+          onColor={(color) => props.onStickyChange(sticky.id, { color })}
+          onEdit={() => props.onEditSticky(sticky.id)}
+          onDelete={props.onDelete}
+        />
+      ) : (
+        <p className="placeholder">
+          {props.activeConnected ? 'Nothing selected' : 'Waiting for the page…'}
+          <button type="button" className="link-btn" onClick={props.onHelp}>
+            Shortcuts <kbd>?</kbd>
+          </button>
+        </p>
+      )}
+      <EditsList
+        edits={props.edits}
+        selectedId={selection?.kind === 'element' ? selection.el.id : null}
+        sink={clipboardSink}
+        onSelect={props.onSelectEdit}
+        onRemove={(t) => props.onResetElement(t.elementId)}
+        onResetAll={props.onResetAll}
+      />
+    </aside>
+  );
+}
