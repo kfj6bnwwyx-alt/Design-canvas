@@ -42,7 +42,8 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 - Tools: Inspect (V) owns clicks and scrolling over the page; Interact (I) hands clicks, plain keys and scrolling back to the page. The inspector forwards canvas gestures and shortcuts so they work with the pointer or focus in the page. One shortcut table (`src/shared/input.ts`) serves both sides.
 - Switching device animates: the frame size and the camera spring together (critically damped, ~350ms for most of the move, interruptible; reduced motion jumps). Zoom commands use the same spring; direct manipulation never animates.
 - Keep the chrome small: a 36px toolbar, a 240px panel, icon buttons with shortcut tooltips.
-- Later: several frames side by side (one per breakpoint) showing the same app.
+- A board of several frames (any page, any device), each with its own iframe and inspector, plus sticky notes. Frames move by dragging their name; *Tidy up* lines them up. The layout persists per target in browser storage. One element selection across the board; edits remember their frame and record the element's `page`.
+- Later: mirror a live preview into every frame showing the same page (match the element by selector); include stickies in what's sent to Claude as free-form notes; persist edits; save the board into the target project.
 
 ### 2. Inspector (injected script)
 - Hover outlines the element; click selects it.
@@ -68,6 +69,7 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
   "css": "tailwind",
   "element": {
     "source": "src/app/card/card.component.html:42",
+    "page": "/orders",
     "selector": "app-card > .header",
     "classes": "p-3 text-sm font-medium",
     "text": "Recent orders",
@@ -111,7 +113,7 @@ Phases 1–3 make the first usable version.
 - ~~Shell tech~~: a local web app started by a `canvas` CLI (decided in phase 1). A desktop wrapper can come later.
 - ~~Stack for the shell UI~~: Vite + React + TypeScript (decided in phase 1).
 - Name. (`canvas` is taken on npm, so the package is `visual-canvas` for now.)
-- Multiple frames: one per breakpoint at once, or one frame you resize?
+- ~~Multiple frames~~: a board of frames you add, move and resize (decided).
 
 ## Prior art to review
 
