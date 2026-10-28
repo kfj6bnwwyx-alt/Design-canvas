@@ -40,6 +40,7 @@ The proxy serves the canvas itself under `/__canvas/` on the same port, so the s
 The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 768×1024, Mobile 390×844) on a pannable, zoomable canvas, drawn with a CSS transform so the page keeps its real width and media queries.
 - Input follows Figma: scroll pans (Shift: sideways); pinch or ⌘/Ctrl + scroll zooms at the cursor; Space + drag, middle-drag or the hand tool (H) pans; ⌘+/⌘− zoom; ⇧0 100%, ⇧1 fit, ⇧2 selection; Esc or clicking empty canvas deselects; ⇧↵/↵ select parent/child; ⌘\ hides the UI; ? lists shortcuts.
 - Tools: Inspect (V) owns clicks and scrolling over the page; Interact (I) hands clicks, plain keys and scrolling back to the page. The inspector forwards canvas gestures and shortcuts so they work with the pointer or focus in the page. One shortcut table (`src/shared/input.ts`) serves both sides.
+- Switching device animates: the frame size and the camera spring together (critically damped, ~350ms for most of the move, interruptible; reduced motion jumps). Zoom commands use the same spring; direct manipulation never animates.
 - Keep the chrome small: a 36px toolbar, a 240px panel, icon buttons with shortcut tooltips.
 - Later: several frames side by side (one per breakpoint) showing the same app.
 
@@ -79,6 +80,8 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
   "status": "pending"
 }
 ```
+
+Breakpoint edits: a change can be limited to the active device's width range. It then carries `"breakpoint": "Tablet"` and `"media": "(min-width: 768px) and (max-width: 1279.98px)"`, and its live preview only applies while the frame matches. Phase 1 uses fixed device ranges; phase 2 snaps them to the project's own breakpoints (Tailwind screens → `md:p-4`).
 
 ### 6. Delivery to the LLM
 - **MCP server** run by the canvas, with tools `get_pending_edits`, `mark_applied(id)` and `mark_failed(id, reason)`. You press **Send**, then Claude Code pulls the edits and applies them.

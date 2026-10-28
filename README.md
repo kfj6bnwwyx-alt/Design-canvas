@@ -67,9 +67,10 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 
 - **Inspect** (`V`, the default): hover outlines elements, click selects. Clicks and scrolling don't reach the app, so its state never changes; scrolling pans the canvas. **Interact** (`I`) gives the page back: clicks, plain keys and scrolling go to the app, while pinch, `⌘` shortcuts, Space and middle-drag still drive the canvas.
 - **Tweak** font size, line height, weight, padding, margin and gap in the side panel. Type a value and press Enter, use `↑`/`↓` (Shift steps by 10), or drag a field's letter sideways. The link button sets all four sides at once. The gap row only appears for flex and grid containers.
+- **Per-viewport edits.** The switch at the top of the panel picks where a change applies: *All widths*, or *Laptop only* (whichever frame size is active). A scoped change only previews while the frame is in that device's width range (Mobile < 768, Tablet 768–1279, Laptop 1280–1439, Desktop ≥ 1440), and it's tagged with its breakpoint in the edits list and payload.
 - **Previews are throwaway.** They're `!important` inline styles on the live element. The reset buttons (per element in the panel header, or all in the Edits header) and discarding an edit remove them and restore the original inline style. Reloading the page drops them, but the edit list stays.
 - **Edits** record each element's changes (`from → to`) in the payload shape from SPEC.md. The copy button puts them on the clipboard as JSON.
-- **Frame size**: pick Desktop, Laptop, Tablet or Mobile in the toolbar. The zoom menu next to it lists the zoom commands.
+- **Frame size**: pick Desktop, Laptop, Tablet or Mobile in the toolbar. The frame springs to its new size while the camera refits, so you see the page reflow; zoom commands animate the same way. Scrolling or dragging mid-animation takes the camera straight away, and reduced-motion users get an instant switch. The zoom menu next to it lists the zoom commands.
 
 ## How it works
 
