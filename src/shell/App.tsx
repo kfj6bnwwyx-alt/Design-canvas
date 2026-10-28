@@ -4,7 +4,8 @@ import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '
 import { useInspector } from './bridge.ts';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
-import { formatEditId, originalValue, recordChange, type EditContext, type TrackedEdit } from './edits.ts';
+import { CameraSpring, type Shot, type Size } from './camera.ts';
+import { formatEditId, originalValue, recordChange, type EditContext, type Scope, type TrackedEdit } from './edits.ts';
 import { CursorIcon, HandIcon, PlayIcon, ReloadIcon } from './icons.tsx';
 import { rawCss } from './scale.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
@@ -26,6 +27,9 @@ export function App() {
   const viewport = useRef<HTMLElement>(null);
   const [device, setDevice] = useState(DEVICES[1]);
   const [view, setView] = useState<View>({ x: 0, y: 0, z: 1 });
+  // The frame's drawn size; springs towards the device's size when it changes.
+  const [size, setSize] = useState<Size>({ width: DEVICES[1].width, height: DEVICES[1].height });
+  const [scoped, setScoped] = useState(false);
   const [tool, setTool] = useState<Tool>('inspect');
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
@@ -41,6 +45,37 @@ export function App() {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const runRef = useRef<(a: Action) => void>(() => {});
+
+  const shotRef = useRef<Shot>({ view, size });
+  shotRef.current = { view, size };
+  // Where the camera is heading, so repeated zoom steps build on the target.
+  const aimRef = useRef<Shot>(shotRef.current);
+  const camera = useMemo(
+    () =>
+      new CameraSpring((step) => {
+        if (step.view) setView(step.view);
+        setSize(step.size);
+      }),
+    [],
+  );
+  useEffect(() => () => camera.cancel(), [camera]);
+  /** Direct manipulation (wheel, drag, pinch) takes the camera at once; a frame resize carries on. */
+  const userSetView = useCallback(
+    (update: (v: View) => View) => {
+      camera.releaseView();
+      setView(update);
+    },
+    [camera],
+  );
+  const animateTo = (to: Partial<Shot>) => {
+    const r = viewport.current?.getBoundingClientRect();
+    if (!r) return;
+    const from = shotRef.current;
+    const base = camera.running ? aimRef.current : from;
+    aimRef.current = { view: to.view ?? base.view, size: to.size ?? base.size };
+    camera.animate(from, aimRef.current, r.width, r.height);
+  };
+  const scope: Scope | null = scoped ? { breakpoint: device.name, media: device.media } : null;
 
   useEffect(() => {
     fetch('/__canvas/api/config')
@@ -71,11 +106,11 @@ export function App() {
         const f = frame.current?.getBoundingClientRect();
         const vp = viewport.current?.getBoundingClientRect();
         if (!f || !vp) break;
-        setView((v) => applyWheel(v, msg.wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
+        userSetView((v) => applyWheel(v, msg.wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
         break;
       }
       case 'pan-by':
-        setView((v) => ({ ...v, x: v.x + msg.dx, y: v.y + msg.dy }));
+        userSetView((v) => ({ ...v, x: v.x + msg.dx, y: v.y + msg.dy }));
         break;
       case 'pan-key':
         setSpaceHeld(msg.down);
@@ -90,16 +125,33 @@ export function App() {
   useEffect(() => send({ type: 'set-mode', mode }), [mode, send]);
 
   const viewportSize = () => viewport.current?.getBoundingClientRect() ?? null;
-  const fit = useCallback(() => {
-    const r = viewport.current?.getBoundingClientRect();
-    if (r) setView(fitView(device, r.width, r.height));
-  }, [device]);
-  // Fit on load, on device change, and when hiding/showing UI resizes the stage.
-  useEffect(fit, [fit, uiHidden]);
-
-  const zoomTo = (z: number) => {
+  const deviceSize = { width: device.width, height: device.height };
+  const fit = () => {
     const r = viewportSize();
-    if (r) setView((v) => zoomAt(v, r.width / 2, r.height / 2, z));
+    if (r) animateTo({ view: fitView(device, r.width, r.height), size: deviceSize });
+  };
+
+  // Switching device springs the frame to its new size while the camera
+  // refits; the first fit, and refits after hiding the UI, jump.
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (fitted.current) fit();
+  }, [device]);
+  useEffect(() => {
+    const r = viewportSize();
+    if (!r) return;
+    camera.cancel();
+    fitted.current = true;
+    aimRef.current = { view: fitView(device, r.width, r.height), size: deviceSize };
+    setView(aimRef.current.view);
+    setSize(aimRef.current.size);
+  }, [uiHidden]);
+
+  const zoomTo = (z: (current: number) => number) => {
+    const r = viewportSize();
+    if (!r) return;
+    const base = camera.running ? aimRef.current.view : view;
+    animateTo({ view: zoomAt(base, r.width / 2, r.height / 2, z(base.z)) });
   };
 
   const run = (action: Action) => {
@@ -111,17 +163,17 @@ export function App() {
       case 'tool-interact':
         return setTool('interact');
       case 'zoom-in':
-        return zoomTo(stepZoom(view.z, 1));
+        return zoomTo((z) => stepZoom(z, 1));
       case 'zoom-out':
-        return zoomTo(stepZoom(view.z, -1));
+        return zoomTo((z) => stepZoom(z, -1));
       case 'zoom-100':
-        return zoomTo(1);
+        return zoomTo(() => 1);
       case 'zoom-fit':
         return fit();
       case 'zoom-selection': {
         const r = viewportSize();
         // The frame sits at the world origin, so page coords are world coords.
-        if (r && selection) setView(fitRect(selection.rect, r.width, r.height, 64));
+        if (r && selection) animateTo({ view: fitRect(selection.rect, r.width, r.height, 64) });
         return;
       }
       case 'deselect':
@@ -178,11 +230,11 @@ export function App() {
 
   const change = (prop: StyleProp, value: string) => {
     if (!selection) return;
-    const original = originalValue(edits, selection.id, prop) ?? selection.styles[prop];
+    const original = originalValue(edits, selection.id, prop, scope) ?? selection.styles[prop];
     // Going back to the original value removes the override instead of pinning it.
-    send({ type: 'set-style', id: selection.id, prop, value: value === original ? null : value });
+    send({ type: 'set-style', id: selection.id, prop, value: value === original ? null : value, media: scope?.media ?? null });
     setEdits((list) =>
-      recordChange(list, selection, prop, scale.describe(prop, selection.styles[prop]), scale.describe(prop, value), ctx),
+      recordChange(list, selection, prop, scale.describe(prop, selection.styles[prop]), scale.describe(prop, value), ctx, scope),
     );
   };
 
@@ -207,8 +259,9 @@ export function App() {
 
   const changed = useMemo(() => {
     const t = selection && edits.find((e) => e.elementId === selection.id);
-    return new Set(t ? t.edit.changes.map((c) => c.prop) : []);
-  }, [edits, selection]);
+    const inScope = t ? t.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) : [];
+    return new Set(inScope.map((c) => c.prop));
+  }, [edits, selection, scope?.media]);
 
   return (
     <div className={`app${uiHidden ? ' ui-hidden' : ''}`}>
@@ -265,8 +318,9 @@ export function App() {
         viewport={viewport}
         src={frameSrc}
         device={device}
+        size={size}
         view={view}
-        setView={setView}
+        setView={userSetView}
         tool={tool}
         spaceHeld={spaceHeld}
         onBackgroundClick={() => send({ type: 'deselect' })}
@@ -279,6 +333,9 @@ export function App() {
               el={selection}
               scale={scale}
               changed={changed}
+              scope={scope}
+              device={device.name}
+              onScopeChange={setScoped}
               onChange={change}
               onSelectParent={() => send({ type: 'select-parent' })}
               onReset={() => resetElement(selection.id)}

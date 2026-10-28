@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
+import type { Size } from './camera.ts';
 import { applyWheel, type Device, type View } from './viewport.ts';
 
 export type Tool = 'inspect' | 'hand' | 'interact';
@@ -9,6 +10,8 @@ interface Props {
   viewport: RefObject<HTMLElement | null>;
   src: string;
   device: Device;
+  /** Drawn frame size: animates towards the device's size on a switch. */
+  size: Size;
   view: View;
   setView: (update: (v: View) => View) => void;
   tool: Tool;
@@ -25,7 +28,7 @@ const CLICK_SLOP = 3;
  * Figma conventions: scroll pans (Shift: sideways), pinch or ⌘/Ctrl + scroll
  * zooms at the cursor, Space + drag / middle-drag / the hand tool pans.
  */
-export function Stage({ frame, viewport, src, device, view, setView, tool, spaceHeld, onBackgroundClick }: Props) {
+export function Stage({ frame, viewport, src, device, size, view, setView, tool, spaceHeld, onBackgroundClick }: Props) {
   const drag = useRef<{ x: number; y: number; moved: number; pan: boolean } | null>(null);
   const [panning, setPanning] = useState(false);
   const canPan = spaceHeld || tool === 'hand';
@@ -84,9 +87,9 @@ export function Stage({ frame, viewport, src, device, view, setView, tool, space
       onAuxClick={(e) => e.preventDefault()}
     >
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-        <div className="device" style={{ width: device.width, height: device.height }}>
+        <div className="device" style={{ width: size.width, height: size.height }}>
           <div className="device-label">
-            {device.name} · {device.width}×{device.height}
+            {device.name} · {Math.round(size.width)}×{Math.round(size.height)}
           </div>
           <iframe ref={frame} src={src} title="Target app" />
           {/* Lets drags (and wheels) over the page reach the canvas instead. */}
