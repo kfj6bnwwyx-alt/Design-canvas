@@ -103,6 +103,8 @@ Breakpoint edits: a change can be limited to the active device's width range. It
 
 Phases 1–3 make the first usable version.
 
+Optional, unscheduled: [docs/plan-collaboration.md](docs/plan-collaboration.md) plans multiplayer, hosting and commenting on top of phases 2–3.
+
 ## Known hard cases
 
 - Classes built at runtime (`clsx`, conditionals, props). Flag these as "ambiguous" in the payload and let the LLM decide.
