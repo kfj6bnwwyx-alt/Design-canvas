@@ -43,7 +43,8 @@ What already helps: edits are replayed into any frame by selector (mirroring), t
 4. **CRDT for the board, plain records for comments.**
    - The board and edits change concurrently and want offline merging, so they go in a Yjs document.
    - Comments are append-mostly, so they go in Postgres rows pushed over the same socket.
-5. **The host applies edits.** Only someone with the repo checked out (the session host) runs Claude Code. Guests propose edits, the host (or an "editor" role) approves them, and the host's MCP server pulls the approved ones. Statuses (`proposed → approved → applied / failed`) sync back so everyone sees the outcome.
+5. **The host applies edits.** Only someone with the repo checked out (the session host) runs Claude Code. Guests propose edits, the host (or an "editor" role) approves them, and the host's MCP server pulls the approved ones. Statuses (`proposed → approved → applied → verified`, or `failed`) sync back so everyone sees the outcome. `verified` comes from the host's canvas re-checking the element after reload (SPEC section 6), not from Claude's report, so guests can trust it.
+6. **The context layer is shared, the repo isn't.** The host's CLI builds the project context (SPEC section 7) and publishes it to the board. Guests, and a guest's own Claude, read it without the repo: tokens, breakpoints, component names and files, but never source.
 
 ## Architecture (hosted)
 
@@ -77,8 +78,8 @@ These refactors pay off even if nothing hosted ever ships:
 | A | Seams above, durable anchors, persisted edits with status | No | ~1 week |
 | B | Comments, single-player: comment tool, pins, threads panel, resolve. Stored in the target repo as `.canvas/comments.json` via the CLI, so comments can be committed and shared through git | No | 1–1.5 weeks |
 | C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits" | No | 3–5 days |
-| D | Hosted backend: auth, projects, Postgres, realtime Yjs sync of board and edits, presence (cursors, avatars, selections), comments synced live | Yes | 3–4 weeks |
-| E | Live sessions through the relay: tunnel from the CLI, share link, roles, edit approval | Yes | ~2 weeks |
+| D | Hosted backend: auth, projects, Postgres, realtime Yjs sync of board and edits, presence (cursors, avatars, selections), comments synced live, activity log | Yes | 3–4 weeks |
+| E | Live sessions through the relay: tunnel from the CLI, share link, roles, edit approval, guest MCP endpoint | Yes | 2–2.5 weeks |
 | F | Review mode against deployed previews; link a board to a GitHub PR and post a comment summary | Yes | 2–3 weeks |
 
 **Recommended stopping point:** A, B and C give most of the value (durable comments, git-shareable reviews, Claude acting on feedback) with zero infrastructure. Go further only if you need real-time collaboration with people who don't run the repo.
@@ -119,6 +120,26 @@ These refactors pay off even if nothing hosted ever ships:
 - **Undo.** Yjs `UndoManager` scoped to your own changes.
 - **Limits.** Cap screens per board and live guests per session at first, because every guest's frames hit the host's dev server through the tunnel.
 
+## Activity log in detail
+
+- **What it records.** One event per change of state: an edit proposed, approved, applied, verified or failed; a comment thread opened or resolved; a session started or ended; someone joining or being removed. Each event has an author (a person or Claude), a time, the anchor, and for applied edits the commit SHA they landed in.
+- **Where it lives.** Append-only rows in Postgres, pushed over the same socket as comments. Single-player keeps it in `.canvas/activity.jsonl` next to the comments, so it's committed with them.
+- **What it's for:**
+  - an audit trail: who changed this padding, who approved it, and which commit has it;
+  - undo across sessions: revert an applied edit by sending its inverse, which the log already holds;
+  - the PR summary in phase F, built from the log rather than reconstructed;
+  - an *Activity* view in the right panel, filterable by person and page.
+- **Seam.** `EditStore` and `CommentStore` (phase A) emit events; an `ActivityLog` writes them. Nothing else writes to the log.
+
+## Guest MCP endpoint
+
+Today only the host's machine runs MCP. In a live session the relay also serves an MCP endpoint per session (`https://k3f9.canvas.dev/__canvas/mcp`), behind the same sign-in, so a guest can point their own Claude at the board without the repo:
+
+- **Read:** the project context (decision 6), the board, pending edits, comment threads and the activity log.
+- **Write, within the guest's role:** propose edits, comment, reply. Proposals go through the same approval as edits made in the canvas.
+- **Never:** source code, the host's file system, or marking edits applied. Only the host's MCP applies.
+- Tokens are per person and per session, and die with the session.
+
 ## Hosting in detail
 
 - **Roles:** *owner/host* (applies edits, controls the session), *editor* (edits and approves), *commenter*, *viewer*. Interact mode is off for guests by default: their clicks reach the host's real dev backend and database.
@@ -158,3 +179,4 @@ These refactors pay off even if nothing hosted ever ships:
 3. Who can approve edits for Claude: only the host, or editors too?
 4. Can guests ever use Interact mode against the host's app?
 5. Open source plus a hosted option, or hosted-only?
+6. Can a guest's Claude propose edits through the guest MCP, or only read and comment?

@@ -58,6 +58,7 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 - **Tailwind:** read the theme scale (v3 config or v4 CSS `@theme`); sliders step through scale values; changes are class swaps.
 - **Bootstrap:** spacing `0–5` and `fs-1…6` utilities.
 - **None / plain CSS:** raw values, recorded as a CSS property change.
+- **Guardrails:** flag an edit that leaves the scale (`padding: 17px` in a Tailwind project) or overrides a design token, in the inspector and in the pending-edits list, before it's sent. A flag warns; it never blocks.
 
 ### 4. Source mapping (optional, improves accuracy)
 - With no mapping, an edit carries the selector, classes, text and DOM snippet, and the LLM greps for the element.
@@ -85,23 +86,43 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 }
 ```
 
+Status moves `pending → applied → verified`, or to `failed` with a reason (section 6).
+
 Breakpoint edits: a change can be limited to the active device's width range. It then carries `"breakpoint": "Tablet"` and `"media": "(min-width: 768px) and (max-width: 1279.98px)"`, and its live preview only applies while the frame matches. Phase 1 uses fixed device ranges; phase 2 snaps them to the project's own breakpoints (Tailwind screens → `md:p-4`).
 
 ### 6. Delivery to the LLM
-- **MCP server** run by the canvas, with tools `get_pending_edits`, `mark_applied(id)` and `mark_failed(id, reason)`. You press **Send**, then Claude Code pulls the edits and applies them.
+- **MCP server** run by the canvas, with tools `get_pending_edits`, `mark_applied(id)` and `mark_failed(id, reason)`. You press **Send**, then Claude Code pulls the edits and applies them. It also serves the context layer (section 7) as MCP resources.
 - **Fallbacks:** write `.canvas/edits.json` in the target project; copy a ready-made prompt to the clipboard (works with any LLM).
+- **Verification.** Claude's `mark_applied` is a claim, not the result. After it, the canvas waits for the app to reload (HMR), re-finds the element and compares its computed styles with the requested change, in every frame whose device matches the edit's breakpoint. A match marks the edit `verified`; a mismatch marks it `failed` with the difference (`padding: wanted 16px, got 12px`) so it can be sent again. An edit Claude never reports on is checked the same way on the next reload.
+
+### 7. Context layer
+What Claude needs to apply an edit the way the project would, gathered in one place instead of rediscovered by grepping on every edit.
+
+- **Project context,** built by the CLI on start and cached in `.canvas/context.json` (refreshed when the config files it reads change):
+  - framework and CSS framework (section 3);
+  - the scale and design tokens: Tailwind theme, CSS custom properties, Bootstrap variables;
+  - breakpoints;
+  - a component index: component name → file, from the source plugins (section 4) where present, otherwise from the file tree;
+  - pointers to the project's own convention docs (`CLAUDE.md`, `AGENTS.md`, `DESIGN.md`, a style guide) if they exist.
+- **Edit context,** attached to each edit when it's sent:
+  - the component and `file:line`, when known;
+  - how many other elements on the page render from the same component or match the same selector, so Claude (or you) can tell "this one" from "all of them" (see Known hard cases);
+  - the token each value comes from and goes to (`spacing.3 → spacing.4`);
+  - before and after screenshots, cropped to the element.
+- **Delivery:** MCP resources `canvas://context` and `canvas://edits/{id}/context`, so Claude pulls only what an edit needs. The `.canvas/edits.json` and clipboard fallbacks inline the same data.
+- The guardrails (section 3) read the scale and tokens from here.
 
 ## Phases
 
 | Phase | Deliverable | Estimate |
 |---|---|---|
 | 1 | Proxy + iframe + inspector with live tweaks | 1–2 weeks |
-| 2 | Framework detection, snapping to the scale, pending-edits list | ~1 week |
-| 3 | MCP server + Claude Code applying edits | 3–5 days |
+| 2 | Framework detection, snapping to the scale, guardrails, pending-edits list | ~1 week |
+| 3 | MCP server + Claude Code applying edits, context layer, verification after apply | 1.5–2 weeks |
 | 4 | `file:line` source plugins (React, Vue; Angular after) | 1–2 weeks |
 | 5 | Optional: write simple Tailwind class swaps directly, without the LLM | 1–2 weeks |
 
-Phases 1–3 make the first usable version.
+Phases 1–3 make the first usable version. Phase 4 makes the context layer sharper (exact `file:line` and component names) but isn't needed for it.
 
 Optional, unscheduled: [docs/plan-collaboration.md](docs/plan-collaboration.md) plans multiplayer, hosting and commenting on top of phases 2–3.
 
