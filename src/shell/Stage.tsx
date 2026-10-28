@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
-import { deviceOf, sizeOf, STICKY_COLORS, type Board, type CanvasItem, type FrameModel, type Sticky, type StickyColor } from './board.ts';
+import { deviceOf, sizeOf, type Board, type CanvasItem, type FrameModel, type Sticky } from './board.ts';
 import type { Size } from './camera.ts';
 import { applyWheel, type View } from './viewport.ts';
 
@@ -19,6 +19,7 @@ interface Props {
   activeFrameId: string;
   selected: CanvasItem | null;
   editingSticky: string | null;
+  connected: Record<string, boolean>;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
   /** A click on empty canvas, as in Figma, clears the selection. */
   onBackgroundClick: () => void;
@@ -90,7 +91,7 @@ export function Stage(props: Props) {
    */
   const itemDrag = (item: CanvasItem, origin: { x: number; y: number }) => (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || canPan) return;
-    if (e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement).closest('.swatches')) return;
+    if (e.target instanceof HTMLTextAreaElement) return;
     e.stopPropagation();
     e.preventDefault();
     props.onSelect(item);
@@ -137,6 +138,7 @@ export function Stage(props: Props) {
             frame={f}
             size={sizeOf(f, sizes)}
             active={f.id === props.activeFrameId}
+            connected={!!props.connected[f.id]}
             selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
             shield={shield}
             register={props.register}
@@ -163,13 +165,14 @@ interface FrameViewProps {
   frame: FrameModel;
   size: Size;
   active: boolean;
+  connected: boolean;
   selected: boolean;
   shield: boolean;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
   onLabelPointerDown: (e: PointerEvent<HTMLElement>) => void;
 }
 
-function FrameView({ frame, size, active, selected, shield, register, onLabelPointerDown }: FrameViewProps) {
+function FrameView({ frame, size, active, connected, selected, shield, register, onLabelPointerDown }: FrameViewProps) {
   // The page navigates itself (links, history); later path changes come from
   // the shell replacing the location, so src stays what it was at mount.
   const [src] = useState(frame.path);
@@ -179,7 +182,8 @@ function FrameView({ frame, size, active, selected, shield, register, onLabelPoi
       className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}`}
       style={{ left: frame.x, top: frame.y, width: size.width, height: size.height }}
     >
-      <div className="device-label" onPointerDown={onLabelPointerDown} title="Drag to move">
+      <div className="device-label" onPointerDown={onLabelPointerDown} title="Click to select, drag to move">
+        <span className={`dot${connected ? ' on' : ''}`} />
         <span className="device-name">{deviceOf(frame).name}</span>
         <span className="device-meta">
           {Math.round(size.width)}×{Math.round(size.height)} · {frame.path}
@@ -208,18 +212,6 @@ function StickyNote({ sticky, selected, editing, onPointerDown, onEdit, onChange
       onPointerDown={onPointerDown}
       onDoubleClick={() => onEdit(sticky.id)}
     >
-      {selected && !editing && (
-        <div className="swatches" onPointerDown={(e) => e.stopPropagation()}>
-          {STICKY_COLORS.map((c: StickyColor) => (
-            <button
-              key={c}
-              className={`swatch-dot ${c}${c === sticky.color ? ' on' : ''}`}
-              onClick={() => onChange({ color: c })}
-              aria-label={`${c} note`}
-            />
-          ))}
-        </div>
-      )}
       {editing ? (
         <textarea
           autoFocus

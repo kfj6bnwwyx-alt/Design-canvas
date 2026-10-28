@@ -21,7 +21,8 @@ import { CameraSpring, SizeSpring, type Size } from './camera.ts';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
 import { formatEditId, originalValue, recordChange, type EditContext, type Scope, type TrackedEdit } from './edits.ts';
-import { CursorIcon, FrameIcon, HandIcon, PlayIcon, ReloadIcon, StickyIcon, TidyIcon } from './icons.tsx';
+import { CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
+import { FramePanel, StickyPanel } from './ItemPanels.tsx';
 import { rawCss } from './scale.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { Stage, type Tool } from './Stage.tsx';
@@ -59,7 +60,6 @@ export function App() {
   const [help, setHelp] = useState(false);
   const [tidying, setTidying] = useState(false);
   const [scoped, setScoped] = useState(false);
-  const [pathDraft, setPathDraft] = useState('/');
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const viewport = useRef<HTMLElement>(null);
 
@@ -76,6 +76,8 @@ export function App() {
   const active = board?.frames.find((f) => f.id === activeId) ?? board?.frames[0];
   const selFrame = selection && board?.frames.find((f) => f.id === selection.frameId);
   const scopeDevice = deviceOf(selFrame ?? active ?? { id: '', path: '/', device: '', x: 0, y: 0 });
+  const selectedFrame = selected?.kind === 'frame' ? board?.frames.find((f) => f.id === selected.id) : undefined;
+  const selectedSticky = selected?.kind === 'sticky' ? board?.stickies.find((s) => s.id === selected.id) : undefined;
   const scope: Scope | null = scoped ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
 
   useEffect(() => {
@@ -98,10 +100,6 @@ export function App() {
     const t = setTimeout(() => saveBoard(target, board), 300);
     return () => clearTimeout(t);
   }, [target, board]);
-
-  useEffect(() => {
-    if (active) setPathDraft(active.path);
-  }, [active?.id, active?.path]);
 
   const updateFrame = (id: string, patch: Partial<Board['frames'][number]>) =>
     setBoard((b) => b && { ...b, frames: b.frames.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
@@ -421,12 +419,11 @@ export function App() {
     setEdits([]);
   };
 
-  const navigate = (to: string) => {
-    if (!active) return;
+  const navigate = (frameId: string, to: string) => {
     const p = to.startsWith('/') ? to : `/${to}`;
-    setConnected((c) => ({ ...c, [active.id]: false }));
-    updateFrame(active.id, { path: p });
-    inspectors.iframe(active.id)?.contentWindow?.location.replace(p);
+    setConnected((c) => ({ ...c, [frameId]: false }));
+    updateFrame(frameId, { path: p });
+    inspectors.iframe(frameId)?.contentWindow?.location.replace(p);
   };
 
   const changed = useMemo(() => {
@@ -462,42 +459,20 @@ export function App() {
             <button className="tool" onClick={addSticky} title="Add a sticky note  S" aria-label="Add a sticky note">
               <StickyIcon />
             </button>
-            {board.frames.length > 1 && (
-              <button className="tool" onClick={tidy} title="Tidy up frames  ⌃⌥T" aria-label="Tidy up frames">
-                <TidyIcon />
-              </button>
-            )}
-          </div>
-          <form
-            className="address"
-            onSubmit={(e) => {
-              e.preventDefault();
-              navigate(pathDraft);
-            }}
-          >
-            <span
-              className={`dot${connected[active.id] ? ' on' : ''}`}
-              title={connected[active.id] ? 'Inspector connected' : 'Waiting for the page'}
-            />
-            <span className="origin">{target && target !== 'unknown' ? new URL(target).host : '…'}</span>
-            <input value={pathDraft} onChange={(e) => setPathDraft(e.target.value)} spellCheck={false} aria-label="Path of the active screen" />
-            <button type="button" className="icon" onClick={() => navigate(pathDraft)} title="Reload the page" aria-label="Reload">
-              <ReloadIcon />
+            <span className="tool-sep" />
+            <button
+              className="tool"
+              onClick={tidy}
+              disabled={board.frames.length < 2}
+              title="Tidy up screens into a row  ⌃⌥T"
+              aria-label="Tidy up screens"
+            >
+              <TidyIcon />
             </button>
-          </form>
-          <select
-            className="menu-select"
-            value={active.device}
-            onChange={(e) => setDevice(active.id, e.target.value)}
-            aria-label="Size of the active screen"
-            title="Size of the active screen"
-          >
-            {DEVICES.map((d) => (
-              <option key={d.name} value={d.name}>
-                {d.name} {d.width}×{d.height}
-              </option>
-            ))}
-          </select>
+          </div>
+          <div className="board-title" title={target ?? ''}>
+            {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
+          </div>
           <ZoomMenu zoom={view.z} canZoomToSelection={!!(selection || selected)} run={run} />
         </header>
       )}
@@ -513,6 +488,7 @@ export function App() {
         activeFrameId={active.id}
         selected={selected}
         editingSticky={editingSticky}
+        connected={connected}
         register={inspectors.register}
         onBackgroundClick={clearSelection}
         onSelect={selectItem}
@@ -535,9 +511,26 @@ export function App() {
               onSelectParent={() => inspectors.send(selection.frameId, { type: 'select-parent' })}
               onReset={() => resetElement(selection.el.id)}
             />
+          ) : selectedFrame ? (
+            <FramePanel
+              frame={selectedFrame}
+              host={target ?? ''}
+              connected={!!connected[selectedFrame.id]}
+              canDelete={board.frames.length > 1}
+              onDevice={(name) => setDevice(selectedFrame.id, name)}
+              onNavigate={(path) => navigate(selectedFrame.id, path)}
+              onDelete={deleteSelected}
+            />
+          ) : selectedSticky ? (
+            <StickyPanel
+              sticky={selectedSticky}
+              onColor={(color) => updateSticky(selectedSticky.id, { color })}
+              onEdit={() => setEditingSticky(selectedSticky.id)}
+              onDelete={deleteSelected}
+            />
           ) : (
             <p className="placeholder">
-              {connected[active.id] ? 'Select an element' : 'Waiting for the page…'}
+              {connected[active.id] ? 'Nothing selected' : 'Waiting for the page…'}
               <button className="link-btn" onClick={() => setHelp(true)}>
                 Shortcuts <kbd>?</kbd>
               </button>
