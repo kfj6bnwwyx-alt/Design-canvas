@@ -136,8 +136,20 @@ function start(): void {
     },
     true,
   );
-  window.addEventListener('pointerup', (e) => e.button === 1 && (middle = null), true);
-  window.addEventListener('auxclick', (e) => e.button === 1 && e.preventDefault(), true);
+  window.addEventListener(
+    'pointerup',
+    (e) => {
+      if (e.button === 1) middle = null;
+    },
+    true,
+  );
+  window.addEventListener(
+    'auxclick',
+    (e) => {
+      if (e.button === 1) e.preventDefault();
+    },
+    true,
+  );
   // Capture phase on window, so the app's own handlers never see clicks meant for selection.
   const block = (e: Event) => {
     if (mode !== 'inspect') return;

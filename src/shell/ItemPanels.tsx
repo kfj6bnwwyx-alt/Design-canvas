@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { deviceOf, type FrameModel, STICKY_COLORS, type Sticky, type StickyColor } from './board.ts';
 import { ReloadIcon } from './icons.tsx';
 import { DEVICES } from './viewport.ts';
@@ -15,8 +15,8 @@ interface FrameProps {
 
 /** Properties of the selected frame (screen): its size and the page it shows. */
 export function FramePanel({ frame, host, connected, canDelete, onDevice, onNavigate, onDelete }: FrameProps) {
+  // The parent keys this panel by frame and path, so the draft starts fresh when either changes.
   const [draft, setDraft] = useState(frame.path);
-  useEffect(() => setDraft(frame.path), [frame.id, frame.path]);
   const device = deviceOf(frame);
 
   return (
@@ -72,6 +72,7 @@ export function FramePanel({ frame, host, connected, canDelete, onDevice, onNavi
       </div>
       <footer className="panel-foot">
         <button
+          type="button"
           className="text-btn danger"
           onClick={onDelete}
           disabled={!canDelete}
@@ -103,6 +104,7 @@ export function StickyPanel({ sticky, onColor, onEdit, onDelete }: StickyProps) 
         <div className="swatches" role="radiogroup" aria-label="Note colour">
           {STICKY_COLORS.map((c) => (
             <button
+              type="button"
               key={c}
               role="radio"
               aria-checked={c === sticky.color}
@@ -115,10 +117,10 @@ export function StickyPanel({ sticky, onColor, onEdit, onDelete }: StickyProps) 
         </div>
       </div>
       <footer className="panel-foot">
-        <button className="text-btn" onClick={onEdit} title="Double-click the note">
+        <button type="button" className="text-btn" onClick={onEdit} title="Double-click the note">
           Edit text
         </button>
-        <button className="text-btn danger" onClick={onDelete} title="Delete note  ⌫">
+        <button type="button" className="text-btn danger" onClick={onDelete} title="Delete note  ⌫">
           Delete note
         </button>
       </footer>

@@ -19,8 +19,20 @@
       "correctness": {
         "useExhaustiveDependencies": "error",
         "useHookAtTopLevel": "error"
+      },
+      "a11y": {
+        // Segmented controls and tool pickers are buttons with role="radio" in a
+        // role="radiogroup": the WAI-ARIA pattern, not a <fieldset> of radio inputs.
+        "useSemanticElements": "off"
       }
     }
   },
+  "overrides": [
+    {
+      // Tests assert on values they just set up.
+      "includes": ["**/*.test.ts"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    }
+  ],
   "assist": { "actions": { "source": { "organizeImports": "on" } } }
 }

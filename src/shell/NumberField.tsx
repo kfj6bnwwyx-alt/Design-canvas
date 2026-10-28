@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
 
 interface Props {
   label: string;
@@ -22,18 +22,20 @@ export function NumberField({ label, value, onChange, step, changed, disabled, t
   const parsed = parseFloat(value);
   const numeric = Number.isFinite(parsed) ? round(parsed) : null;
   const [draft, setDraft] = useState<string | null>(null);
-  const scrub = useRef<{ x: number; start: number; last: number } | null>(null);
-  // The last value sent but not yet echoed back by the inspector, so fast
-  // repeated steps build on each other instead of on the stale prop.
-  const sent = useRef<number | null>(null);
-
-  useEffect(() => {
+  // A typed draft is dropped when the value changes underneath it.
+  const [draftFor, setDraftFor] = useState(value);
+  if (draftFor !== value) {
+    setDraftFor(value);
     setDraft(null);
-    sent.current = null;
-  }, [value]);
+  }
+  const scrub = useRef<{ x: number; start: number; last: number } | null>(null);
+  // The last value sent and the prop it was based on: until the inspector
+  // echoes it back, fast repeated steps build on it instead of the stale prop.
+  const sent = useRef<{ n: number; base: string } | null>(null);
+  const current = () => (sent.current?.base === value ? sent.current.n : numeric);
 
   const emit = (n: number) => {
-    sent.current = n;
+    sent.current = { n, base: value };
     onChange(n);
   };
 
@@ -50,7 +52,7 @@ export function NumberField({ label, value, onChange, step, changed, disabled, t
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     const dir = e.key === 'ArrowUp' ? 1 : -1;
-    emit(step(sent.current ?? numeric ?? 0, dir * (e.shiftKey ? 10 : 1)));
+    emit(step(current() ?? 0, dir * (e.shiftKey ? 10 : 1)));
   };
 
   const onPointerDown = (e: PointerEvent<HTMLSpanElement>) => {

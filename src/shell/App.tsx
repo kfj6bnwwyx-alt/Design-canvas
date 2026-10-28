@@ -545,6 +545,7 @@ export function App() {
             />
           ) : selectedFrame ? (
             <FramePanel
+              key={`${selectedFrame.id}:${selectedFrame.path}`}
               frame={selectedFrame}
               host={target ?? ''}
               connected={!!connected[selectedFrame.id]}

@@ -67,12 +67,12 @@ export function tidyUp(frames: FrameModel[]): FrameModel[] {
   const ordered = [...frames].sort((a, b) => a.x - b.x || a.y - b.y);
   const top = Math.min(...frames.map((f) => f.y));
   let x = ordered[0].x;
-  const placed = new Map<string, FrameModel>();
+  const placed = new Map<string, { x: number; y: number }>();
   for (const f of ordered) {
-    placed.set(f.id, { ...f, x, y: top });
+    placed.set(f.id, { x, y: top });
     x += deviceOf(f).width + FRAME_GAP;
   }
-  return frames.map((f) => placed.get(f.id)!);
+  return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
 }
 
 /** World-space box around everything (frame labels included), for zoom to fit. */

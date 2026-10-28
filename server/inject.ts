@@ -25,6 +25,6 @@ export function injectInspector(html: string): string {
 export function wantsInjection(headers: Record<string, string | string[] | undefined>): boolean {
   const dest = headers['sec-fetch-dest'];
   if (typeof dest === 'string') return dest === 'document' || dest === 'iframe';
-  const accept = headers['accept'];
+  const accept = headers.accept;
   return typeof accept === 'string' && accept.includes('text/html');
 }

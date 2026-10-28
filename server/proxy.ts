@@ -110,7 +110,7 @@ export class TargetProxy {
       headers: this.upstreamHeaders(req, false),
     });
     upstream.on('upgrade', (up, upSocket, upHead) => {
-      socket.write(statusLine(up) + rawHeaders(up.rawHeaders) + '\r\n');
+      socket.write(`${statusLine(up) + rawHeaders(up.rawHeaders)}\r\n`);
       if (upHead.length) socket.write(upHead);
       if (head.length) upSocket.write(head);
       upSocket.on('error', () => socket.destroy());
@@ -119,7 +119,7 @@ export class TargetProxy {
     });
     // The target answered with a normal response (e.g. 400/404) instead of upgrading.
     upstream.on('response', (up) => {
-      socket.write(statusLine(up) + rawHeaders(up.rawHeaders) + '\r\n');
+      socket.write(`${statusLine(up) + rawHeaders(up.rawHeaders)}\r\n`);
       up.pipe(socket);
     });
     upstream.on('error', () => socket.destroy());

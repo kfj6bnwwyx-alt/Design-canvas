@@ -28,28 +28,23 @@ export class Overrides {
 
   set(el: Element, prop: StyleProp, value: string | null, media: string | null = null): void {
     if (!(el instanceof HTMLElement || el instanceof SVGElement)) return;
-    let props = this.entries.get(el);
     const key = media ?? '';
-    if (value === null) {
-      const entry = props?.get(prop);
-      if (!props || !entry) return;
-      entry.values.delete(key);
-      if (!entry.values.size) {
-        restore(el, prop, entry.original);
-        props.delete(prop);
-        if (!props.size) this.entries.delete(el);
-        return;
-      }
-    } else {
-      if (!props) this.entries.set(el, (props = new Map()));
-      let entry = props.get(prop);
-      if (!entry) {
-        const original = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
-        props.set(prop, (entry = { original, values: new Map() }));
-      }
-      entry.values.set(key, value);
+    const props = this.entries.get(el) ?? new Map<StyleProp, Entry>();
+    const entry = props.get(prop) ?? {
+      original: { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) },
+      values: new Map(),
+    };
+    if (value === null) entry.values.delete(key);
+    else entry.values.set(key, value);
+
+    if (entry.values.size) {
+      props.set(prop, entry);
+      resolve(el, prop, entry);
+    } else if (props.delete(prop)) {
+      restore(el, prop, entry.original);
     }
-    resolve(el, prop, props.get(prop)!);
+    if (props.size) this.entries.set(el, props);
+    else this.entries.delete(el);
   }
 
   props(el: Element): StyleProp[] {

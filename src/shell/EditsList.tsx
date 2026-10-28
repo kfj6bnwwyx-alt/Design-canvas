@@ -24,10 +24,18 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
     <section className="edits">
       <header className="edits-head">
         <h3>Edits {edits.length > 0 && <span className="count">{edits.length}</span>}</h3>
-        <button className="icon" onClick={onResetAll} disabled={!edits.length} title="Reset all" aria-label="Reset all">
+        <button
+          type="button"
+          className="icon"
+          onClick={onResetAll}
+          disabled={!edits.length}
+          title="Reset all"
+          aria-label="Reset all"
+        >
           <ResetIcon />
         </button>
         <button
+          type="button"
           className={`icon${sent ? ' done' : ''}`}
           onClick={send}
           disabled={!edits.length}
@@ -42,10 +50,21 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
           {edits.map((t) => (
             <li key={t.edit.id} className={t.elementId === selectedId ? 'is-selected' : undefined}>
               <div className="edit-head">
-                <button className="edit-target" onClick={() => onSelect(t)} title={t.edit.element.selector}>
+                <button
+                  type="button"
+                  className="edit-target"
+                  onClick={() => onSelect(t)}
+                  title={t.edit.element.selector}
+                >
                   <code>{t.edit.element.selector}</code>
                 </button>
-                <button className="icon" onClick={() => onRemove(t)} title="Discard edit" aria-label="Discard edit">
+                <button
+                  type="button"
+                  className="icon"
+                  onClick={() => onRemove(t)}
+                  title="Discard edit"
+                  aria-label="Discard edit"
+                >
                   <CloseIcon />
                 </button>
               </div>

@@ -206,6 +206,7 @@ interface StickyProps {
 
 function StickyNote({ sticky, selected, editing, onPointerDown, onEdit, onChange }: StickyProps) {
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       className={`sticky ${sticky.color}${selected ? ' is-selected' : ''}`}
       style={{ left: sticky.x, top: sticky.y }}
@@ -214,6 +215,7 @@ function StickyNote({ sticky, selected, editing, onPointerDown, onEdit, onChange
     >
       {editing ? (
         <textarea
+          // biome-ignore lint/a11y/noAutofocus: editing a note starts typing in it, as in FigJam
           autoFocus
           value={sticky.text}
           placeholder="Add a note"

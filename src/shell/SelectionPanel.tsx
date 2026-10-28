@@ -50,6 +50,7 @@ export function SelectionPanel({
           {Math.round(el.rect.width)}×{Math.round(el.rect.height)}
         </span>
         <button
+          type="button"
           className="icon"
           onClick={onSelectParent}
           disabled={!el.ancestors.length}
@@ -59,6 +60,7 @@ export function SelectionPanel({
           <ParentIcon />
         </button>
         <button
+          type="button"
           className="icon"
           onClick={onReset}
           disabled={!changed.size && !el.overridden.length}
@@ -70,10 +72,17 @@ export function SelectionPanel({
       </header>
 
       <div className="scope" role="radiogroup" aria-label="Edits apply to">
-        <button role="radio" aria-checked={!scope} className={!scope ? 'on' : ''} onClick={() => onScopeChange(false)}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!scope}
+          className={!scope ? 'on' : ''}
+          onClick={() => onScopeChange(false)}
+        >
           All widths
         </button>
         <button
+          type="button"
           role="radio"
           aria-checked={!!scope}
           className={scope ? 'on' : ''}
@@ -162,15 +171,16 @@ function Sides({ name, el, changed, onChange, step }: SidesProps) {
             label={SIDE_LABEL[side]}
             title={prop}
             value={el.styles[prop]}
-            onChange={(n) =>
-              (linked ? SIDES.map((s) => `${name}-${s}` as StyleProp) : [prop]).forEach((p) => onChange(p, `${n}px`))
-            }
+            onChange={(n) => {
+              for (const p of linked ? SIDES.map((s) => `${name}-${s}` as StyleProp) : [prop]) onChange(p, `${n}px`);
+            }}
             step={step(prop)}
             changed={changed.has(prop)}
           />
         );
       })}
       <button
+        type="button"
         className={`icon link${linked ? ' on' : ''}`}
         onClick={() => setLinked(!linked)}
         title={linked ? 'Sides linked' : 'Link all four sides'}

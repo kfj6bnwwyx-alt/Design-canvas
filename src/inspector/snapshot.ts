@@ -122,7 +122,7 @@ function trimmedHtml(el: Element): string {
   clone.querySelectorAll('*').forEach((c) => {
     if (depthWithin(c, clone) >= 2 && c.children.length) c.innerHTML = '…';
   });
-  clone.querySelectorAll('svg *').forEach((c) => c.remove());
+  for (const c of clone.querySelectorAll('svg *')) c.remove();
   const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
   for (let t = walker.nextNode(); t; t = walker.nextNode()) {
     t.textContent = clip(normalize(t.textContent ?? ''), 80);

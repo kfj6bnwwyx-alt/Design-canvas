@@ -64,7 +64,10 @@ export class Overlay {
   }
 
   private tagFor(el: Element | null): void {
-    if (!el) return place(this.tag, null);
+    if (!el) {
+      place(this.tag, null);
+      return;
+    }
     const r = el.getBoundingClientRect();
     this.tag.textContent = `${label(el)}  ${Math.round(r.width)}×${Math.round(r.height)}`;
     this.tag.style.display = 'block';

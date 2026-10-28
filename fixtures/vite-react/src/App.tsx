@@ -28,7 +28,7 @@ export function App() {
         </ul>
       </section>
       <div className="actions">
-        <button className="button" onClick={() => setCount((c) => c + 1)}>
+        <button type="button" className="button" onClick={() => setCount((c) => c + 1)}>
           Clicked {count} times
         </button>
         <a className="link" href="#about">

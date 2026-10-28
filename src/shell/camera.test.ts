@@ -29,7 +29,7 @@ function run(ms: number): void {
     now += 1000 / 60;
     const due = frames;
     frames = [];
-    due.forEach((cb) => cb(now));
+    for (const cb of due) cb(now);
   }
 }
 

@@ -17,7 +17,10 @@ const ctx = (): EditContext => {
   return {
     framework: 'unknown',
     css: 'none',
-    idFor: (id) => ids.get(id) ?? (ids.set(id, formatEditId(ids.size + 1)), ids.get(id)!),
+    idFor: (id) => {
+      if (!ids.has(id)) ids.set(id, formatEditId(ids.size + 1));
+      return ids.get(id) ?? '';
+    },
   };
 };
 
