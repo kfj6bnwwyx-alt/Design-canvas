@@ -41,9 +41,11 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 - Input follows Figma: scroll pans (Shift: sideways); pinch or ⌘/Ctrl + scroll zooms at the cursor; Space + drag, middle-drag or the hand tool (H) pans; ⌘+/⌘− zoom; ⇧0 100%, ⇧1 fit, ⇧2 selection; Esc or clicking empty canvas deselects; ⇧↵/↵ select parent/child; ⌘\ hides the UI; ? lists shortcuts.
 - Tools: Inspect (V) owns clicks and scrolling over the page; Interact (I) hands clicks, plain keys and scrolling back to the page. The inspector forwards canvas gestures and shortcuts so they work with the pointer or focus in the page. One shortcut table (`src/shared/input.ts`) serves both sides.
 - Switching device animates: the frame size and the camera spring together (critically damped, ~350ms for most of the move, interruptible; reduced motion jumps). Zoom commands use the same spring; direct manipulation never animates.
+- Controls are grouped by scope: the top bar is canvas-wide (tools, insert, arrange, zoom); the right panel shows the selection's properties (element styles, screen size and page, note colour). No floating popovers over the canvas besides frame names.
 - Keep the chrome small: a 36px toolbar, a 240px panel, icon buttons with shortcut tooltips.
 - A board of several frames (any page, any device), each with its own iframe and inspector, plus sticky notes. Frames move by dragging their name; *Tidy up* lines them up. The layout persists per target in browser storage. One element selection across the board; edits remember their frame and record the element's `page`.
-- Later: mirror a live preview into every frame showing the same page (match the element by selector); include stickies in what's sent to Claude as free-form notes; persist edits; save the board into the target project.
+- Previews mirror into every frame showing the same page (element found by selector) and replay when a frame loads that page.
+- Later: include stickies in what's sent to Claude as free-form notes; persist edits; save the board into the target project.
 
 ### 2. Inspector (injected script)
 - Hover outlines the element; click selects it.
