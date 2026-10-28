@@ -1,5 +1,6 @@
-// Pan/zoom math for the infinite canvas. The world (holding the device frame
-// at its origin) is drawn with `translate(x, y) scale(z)`.
+// Pan/zoom math for the infinite canvas, plus the device sizes screens use.
+// The world (screens and notes, positioned in world px) is drawn with
+// `translate(x, y) scale(z)`.
 
 import type { Wheel } from '../shared/input.ts';
 
@@ -32,8 +33,8 @@ export function deviceByName(name: string | undefined): Device {
   return DEVICES.find((d) => d.name === name) ?? DEFAULT_DEVICE;
 }
 
-export const MIN_ZOOM = 0.1;
-export const MAX_ZOOM = 4;
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 4;
 /** Space above the frame for its label, in world px. */
 export const LABEL_SPACE = 28;
 const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -51,7 +52,7 @@ export function zoomAt(v: View, px: number, py: number, z: number): View {
  * Wheel/pinch delta to a zoom multiplier. Pinches send small deltas; a mouse
  * wheel notch (~100px) is capped so one notch zooms about 25%.
  */
-export function wheelFactor(deltaY: number): number {
+function wheelFactor(deltaY: number): number {
   return Math.exp(-Math.max(-22, Math.min(22, deltaY)) * 0.01);
 }
 
@@ -78,9 +79,4 @@ export interface Box {
 export function fitRect(r: Box, vw: number, vh: number, pad = 40, maxZoom = MAX_ZOOM): View {
   const z = clamp(Math.min(maxZoom, (vw - pad * 2) / Math.max(r.width, 1), (vh - pad * 2) / Math.max(r.height, 1)));
   return { x: vw / 2 - (r.x + r.width / 2) * z, y: vh / 2 - (r.y + r.height / 2) * z, z };
-}
-
-/** Zoom to fit the frame and its label, never past 100%. */
-export function fitView(device: Device, vw: number, vh: number, pad = 40): View {
-  return fitRect({ x: 0, y: -LABEL_SPACE, width: device.width, height: device.height + LABEL_SPACE }, vw, vh, pad, 1);
 }

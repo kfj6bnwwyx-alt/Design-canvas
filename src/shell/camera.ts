@@ -16,7 +16,7 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
  * Springs a vector of numbers towards a target. `eps` is the settle threshold
  * per channel; on settling the values snap exactly to the target.
  */
-export class Spring {
+class Spring {
   private raf = 0;
   private last = 0;
   private pos: number[] = [];

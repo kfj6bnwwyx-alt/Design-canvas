@@ -64,7 +64,7 @@ function clip(s: string, n: number): string {
  * tag + classes with :nth-of-type where siblings are ambiguous, up to four
  * levels. Shadow-root boundaries are joined with ` >>> `.
  */
-export function selectorFor(el: Element): string {
+function selectorFor(el: Element): string {
   const parts: string[] = [];
   let node: Element | null = el;
   let depth = 0;

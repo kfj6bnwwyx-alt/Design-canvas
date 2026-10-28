@@ -44,7 +44,7 @@ export function deviceOf(frame: FrameModel): Device {
   return deviceByName(frame.device);
 }
 
-export function defaultBoard(): Board {
+function defaultBoard(): Board {
   return { frames: [{ id: newId('f'), path: '/', device: DEFAULT_DEVICE.name, x: 0, y: 0 }], stickies: [] };
 }
 

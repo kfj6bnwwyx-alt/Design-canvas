@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyWheel, fitRect, fitView, LABEL_SPACE, stepZoom, zoomAt } from './viewport.ts';
+import { applyWheel, fitRect, LABEL_SPACE, stepZoom, zoomAt } from './viewport.ts';
 
 describe('zoomAt', () => {
   it('keeps the point under the cursor fixed', () => {
@@ -15,15 +15,13 @@ describe('zoomAt', () => {
   });
 });
 
-describe('fitView', () => {
-  it('scales down and centres, never scales up', () => {
-    const d = { name: 'Laptop', width: 1280, height: 800, media: '' };
-    const v = fitView(d, 720, 500, 40);
+describe('fitRect with a zoom cap (zoom to fit)', () => {
+  it('scales down and centres, never past the cap', () => {
+    const frame = { x: 0, y: -LABEL_SPACE, width: 1280, height: 800 + LABEL_SPACE };
+    const v = fitRect(frame, 720, 500, 40, 1);
     expect(v.z).toBeCloseTo(0.5);
     expect(v.x).toBeCloseTo(40);
-    expect(fitView({ name: 'm', width: 100, height: 100, media: '' }, 1000, 1000).z).toBe(1);
-    const tall = fitView(d, 2000, 2000);
-    expect(tall.y - LABEL_SPACE).toBeCloseTo((2000 - 800 - LABEL_SPACE) / 2);
+    expect(fitRect({ x: 0, y: 0, width: 100, height: 100 }, 1000, 1000, 40, 1).z).toBe(1);
   });
 });
 
