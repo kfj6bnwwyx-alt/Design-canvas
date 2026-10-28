@@ -95,9 +95,11 @@ The shell and the proxied app share one origin, so there's no cross-origin ifram
 | Path | What it is |
 |---|---|
 | `server/` | The CLI and proxy: routing, HTML injection, websocket tunnelling. No runtime dependencies. |
-| `src/inspector/` | The script injected into the page: selection, overlay, overrides, snapshots. |
-| `src/shell/` | The React UI: canvas stage, panel, edits list. |
-| `src/shared/` | The message protocol and the edit payload types. |
+| `src/shared/` | Types and rules both sides use: the message protocol, the edit payload, shortcuts and wheel handling. |
+| `src/inspector/` | The script injected into each page. `index.ts` wires `registry` (element ids, mirrors), `previews` (live overrides), `picker` (hover, select, overlay) and `gestures` (forwarding canvas input to the shell). |
+| `src/shell/` | The React UI. `App.tsx` composes hooks (`useBoard`, `useCamera`, `useEdits`, `useShortcuts`) and components (`Stage`, `Toolbar`, `Panel`, `ShortcutsHelp`). Pure logic lives in plain modules (`board`, `edits`, `viewport`, `camera`) with unit tests. |
+| `src/shell/styles/` | Global tokens and shared controls, loaded first. Each component imports its own CSS next to it. |
+| `e2e/` | Playwright flows against the fixture through a built canvas. |
 | `fixtures/` | Sample targets: a Vite React app and a plain HTML site. |
 
 Seams for later phases: `src/shell/scale.ts` (`CssScale`, Tailwind/Bootstrap snapping, phase 2), `src/shell/delivery.ts` (`EditSink`, MCP server and `.canvas/edits.json`, phase 3), and `EditElement.source` (`file:line` mapping, phase 4).
@@ -110,10 +112,29 @@ npm run dev -- --target http://localhost:5173
 
 This runs the server with `tsx watch`, serves the shell through Vite with HMR, and rebuilds the inspector on each page load.
 
+Checks (all should pass before a commit):
+
 ```bash
-npm test
+npm run lint
 ```
 
 ```bash
 npm run typecheck
 ```
+
+```bash
+npm test
+```
+
+```bash
+npm run test:e2e
+```
+
+- `npm run lint` is Biome (linting, hook dependency rules, formatting check). `npm run format` applies its fixes. Deliberate exceptions are documented in `biome.jsonc` or next to the code.
+- `npm test` runs unit and integration tests with Vitest: pure logic, the proxy against a fake upstream, and the inspector's DOM logic under happy-dom.
+- `npm run test:e2e` builds the canvas and drives it in your installed Google Chrome against the React fixture, on ports 4410 and 5174 so it doesn't clash with servers you have running.
+
+Conventions:
+- Logic that can be a plain function lives outside components and gets a unit test; components and hooks compose it.
+- Long-lived listeners read the current handler through `useLatest` instead of freezing it in `useCallback([])`.
+- Live previews stay throwaway: inline overrides only, never the app's own state.

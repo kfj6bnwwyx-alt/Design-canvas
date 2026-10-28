@@ -13,4 +13,10 @@ A framework-agnostic visual canvas: load any running web app (React, Angular, Vu
 
 ## Status
 
-Phase 1 done: proxy (`server/`), injected inspector (`src/inspector/`), Vite + React shell with an infinite pan/zoom canvas, live tweaks and a pending-edits list (`src/shell/`). Edits carry raw CSS values. Next is phase 2 (framework detection and scale snapping, behind `CssScale` in `src/shell/scale.ts`). See README.md for commands; `npm test` and `npm run typecheck` must pass.
+Phase 1 done, plus the infinite canvas, a board of screens and sticky notes, breakpoint-scoped edits and previews mirrored across screens. Edits carry raw CSS values. Next is phase 2 (framework detection and scale snapping, behind `CssScale` in `src/shell/scale.ts`). An optional collaboration plan is in `docs/plan-collaboration.md`.
+
+## Working in this repo
+
+- `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. See README.md "Developing the canvas" for what each covers and the code conventions.
+- Keep `App.tsx` a composition of hooks and components; put new logic in a plain module with a unit test, or in the hook that owns that state.
+- Add a Playwright flow in `e2e/` for any new user-facing flow that crosses the shell/inspector boundary.
