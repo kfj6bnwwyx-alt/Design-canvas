@@ -1,4 +1,4 @@
-import { STYLE_PROPS, type ElementSnapshot, type StyleProp } from '../shared/protocol.ts';
+import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;

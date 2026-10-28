@@ -2,7 +2,7 @@
 // device size) and sticky notes, positioned in world px. Saved per target app
 // in the browser so a layout survives reloads.
 import type { Size } from './camera.ts';
-import { DEVICES, LABEL_SPACE, type Box, type Device } from './viewport.ts';
+import { type Box, DEVICES, type Device, LABEL_SPACE } from './viewport.ts';
 
 export interface FrameModel {
   id: string;

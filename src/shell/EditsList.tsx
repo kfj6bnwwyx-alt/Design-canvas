@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { EditSink } from './delivery.ts';
-import { toPayload, type TrackedEdit } from './edits.ts';
+import { type TrackedEdit, toPayload } from './edits.ts';
 import { CloseIcon, CopyIcon, ResetIcon } from './icons.tsx';
 
 interface Props {
@@ -23,13 +23,17 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
   return (
     <section className="edits">
       <header className="edits-head">
-        <h3>
-          Edits {edits.length > 0 && <span className="count">{edits.length}</span>}
-        </h3>
+        <h3>Edits {edits.length > 0 && <span className="count">{edits.length}</span>}</h3>
         <button className="icon" onClick={onResetAll} disabled={!edits.length} title="Reset all" aria-label="Reset all">
           <ResetIcon />
         </button>
-        <button className={`icon${sent ? ' done' : ''}`} onClick={send} disabled={!edits.length} title={sent ? 'Copied' : sink.label} aria-label={sink.label}>
+        <button
+          className={`icon${sent ? ' done' : ''}`}
+          onClick={send}
+          disabled={!edits.length}
+          title={sent ? 'Copied' : sink.label}
+          aria-label={sink.label}
+        >
           <CopyIcon />
         </button>
       </header>

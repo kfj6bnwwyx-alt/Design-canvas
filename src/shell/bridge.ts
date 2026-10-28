@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { CHANNEL, isEnvelope, type InspectorMessage, type ShellMessage } from '../shared/protocol.ts';
+import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 
 export interface Inspectors {
   /** Ref callback for each frame's iframe. */

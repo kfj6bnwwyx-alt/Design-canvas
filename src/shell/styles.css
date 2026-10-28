@@ -30,7 +30,11 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 11px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font:
+    11px / 1.4 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -330,11 +334,15 @@ kbd {
 
 .device {
   position: absolute;
-  box-shadow: 0 0 0 calc(1px / var(--z)) #2e3137, 0 12px 40px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 0 calc(1px / var(--z)) #2e3137,
+    0 12px 40px rgba(0, 0, 0, 0.45);
 }
 
 .device.is-selected {
-  box-shadow: 0 0 0 calc(2px / var(--z)) var(--accent), 0 12px 40px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 0 calc(2px / var(--z)) var(--accent),
+    0 12px 40px rgba(0, 0, 0, 0.45);
 }
 
 /* Frame names stay the same size on screen at any zoom, as in Figma. */
@@ -385,7 +393,9 @@ kbd {
 /* Tidy up glides frames into place. */
 .is-tidying .device,
 .is-tidying .sticky {
-  transition: left 400ms cubic-bezier(0.2, 0.8, 0.2, 1), top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition:
+    left 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -403,9 +413,14 @@ kbd {
   min-height: 160px;
   padding: 14px 16px;
   border-radius: 2px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 20px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 8px 20px rgba(0, 0, 0, 0.25);
   color: #1d1d1f;
-  font: 15px/1.4 system-ui, -apple-system, sans-serif;
+  font:
+    15px / 1.4 system-ui,
+    -apple-system,
+    sans-serif;
   cursor: default;
 }
 
@@ -642,7 +657,9 @@ kbd {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .scope button.on {

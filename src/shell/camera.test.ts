@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CameraSpring, type Size, SizeSpring } from './camera.ts';
 import type { View } from './viewport.ts';
-import { CameraSpring, SizeSpring, type Size } from './camera.ts';
 
 // A fake 60fps clock driving requestAnimationFrame by hand.
 let frames: ((t: number) => void)[] = [];

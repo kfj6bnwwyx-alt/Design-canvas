@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
-import { deviceOf, sizeOf, type Board, type CanvasItem, type FrameModel, type Sticky } from './board.ts';
+import { type Board, type CanvasItem, deviceOf, type FrameModel, type Sticky, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { applyWheel, type View } from './viewport.ts';
 

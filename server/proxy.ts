@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
-import zlib from 'node:zlib';
 import type { Duplex } from 'node:stream';
+import zlib from 'node:zlib';
 import { injectInspector, wantsInjection } from './inject.ts';
 
 type Headers = http.IncomingHttpHeaders;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchShortcut, normalizeWheel, type KeyLike } from './input.ts';
+import { type KeyLike, matchShortcut, normalizeWheel } from './input.ts';
 
 const key = (key: string, code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
   key,

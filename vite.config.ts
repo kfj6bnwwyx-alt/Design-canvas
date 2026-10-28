@@ -1,6 +1,6 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
 // The canvas shell UI. Served by the proxy under /__canvas/ so it shares an
 // origin with the proxied app (no cross-origin iframe).

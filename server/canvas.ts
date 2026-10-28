@@ -1,10 +1,10 @@
-import http from 'node:http';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
-import { TargetProxy } from './proxy.ts';
 import { INSPECTOR_PATH } from './inject.ts';
+import { TargetProxy } from './proxy.ts';
 
 export const BASE = '/__canvas/';
 
@@ -17,7 +17,9 @@ export interface CanvasOptions {
 
 // In dev this file runs from server/, built it runs from dist/server/.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = (await exists(path.join(HERE, '../package.json'))) ? path.resolve(HERE, '..') : path.resolve(HERE, '../..');
+const REPO = (await exists(path.join(HERE, '../package.json')))
+  ? path.resolve(HERE, '..')
+  : path.resolve(HERE, '../..');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -124,5 +126,8 @@ function fail(res: http.ServerResponse, err: Error): void {
 }
 
 async function exists(file: string): Promise<boolean> {
-  return fs.stat(file).then((s) => s.isFile(), () => false);
+  return fs.stat(file).then(
+    (s) => s.isFile(),
+    () => false,
+  );
 }

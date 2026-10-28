@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { startCanvas, BASE } from './canvas.ts';
+import { BASE, startCanvas } from './canvas.ts';
 
 const USAGE = `Usage: canvas --target <url> [--port 4400]
 

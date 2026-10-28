@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deviceOf, STICKY_COLORS, type FrameModel, type Sticky, type StickyColor } from './board.ts';
+import { deviceOf, type FrameModel, STICKY_COLORS, type Sticky, type StickyColor } from './board.ts';
 import { ReloadIcon } from './icons.tsx';
 import { DEVICES } from './viewport.ts';
 
@@ -48,15 +48,35 @@ export function FramePanel({ frame, host, connected, canDelete, onDevice, onNavi
             onNavigate(draft);
           }}
         >
-          <span className={`dot${connected ? ' on' : ''}`} title={connected ? `Connected to ${host}` : 'Waiting for the page'} />
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} aria-label="Page path" title={host} />
-          <button type="button" className="icon" onClick={() => onNavigate(draft)} title="Load / reload" aria-label="Reload">
+          <span
+            className={`dot${connected ? ' on' : ''}`}
+            title={connected ? `Connected to ${host}` : 'Waiting for the page'}
+          />
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            spellCheck={false}
+            aria-label="Page path"
+            title={host}
+          />
+          <button
+            type="button"
+            className="icon"
+            onClick={() => onNavigate(draft)}
+            title="Load / reload"
+            aria-label="Reload"
+          >
             <ReloadIcon />
           </button>
         </form>
       </div>
       <footer className="panel-foot">
-        <button className="text-btn danger" onClick={onDelete} disabled={!canDelete} title={canDelete ? 'Delete screen  ⌫' : 'The last screen stays'}>
+        <button
+          className="text-btn danger"
+          onClick={onDelete}
+          disabled={!canDelete}
+          title={canDelete ? 'Delete screen  ⌫' : 'The last screen stays'}
+        >
           Delete screen
         </button>
       </footer>

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import type { Scope } from './edits.ts';
 import { LinkIcon, ParentIcon, ResetIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
-import type { Scope } from './edits.ts';
 import type { CssScale } from './scale.ts';
 
 interface Props {
@@ -24,7 +24,17 @@ const WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900'];
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
 
-export function SelectionPanel({ el, scale, changed, scope, device, onScopeChange, onChange, onSelectParent, onReset }: Props) {
+export function SelectionPanel({
+  el,
+  scale,
+  changed,
+  scope,
+  device,
+  onScopeChange,
+  onChange,
+  onSelectParent,
+  onReset,
+}: Props) {
   const px = (prop: StyleProp) => (n: number) => onChange(prop, `${n}px`);
   const step = (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s);
   const firstClass = el.classes.split(' ')[0];
@@ -39,7 +49,13 @@ export function SelectionPanel({ el, scale, changed, scope, device, onScopeChang
         <span className="dims">
           {Math.round(el.rect.width)}×{Math.round(el.rect.height)}
         </span>
-        <button className="icon" onClick={onSelectParent} disabled={!el.ancestors.length} title="Select parent  ⇧↵" aria-label="Select parent">
+        <button
+          className="icon"
+          onClick={onSelectParent}
+          disabled={!el.ancestors.length}
+          title="Select parent  ⇧↵"
+          aria-label="Select parent"
+        >
           <ParentIcon />
         </button>
         <button
@@ -71,8 +87,22 @@ export function SelectionPanel({ el, scale, changed, scope, device, onScopeChang
       <div className="group">
         <h3>Text</h3>
         <div className="row three">
-          <NumberField label="Size" value={el.styles['font-size']} onChange={px('font-size')} step={step('font-size')} changed={changed.has('font-size')} title="font-size" />
-          <NumberField label="LH" value={el.styles['line-height']} onChange={px('line-height')} step={step('line-height')} changed={changed.has('line-height')} title="line-height (px)" />
+          <NumberField
+            label="Size"
+            value={el.styles['font-size']}
+            onChange={px('font-size')}
+            step={step('font-size')}
+            changed={changed.has('font-size')}
+            title="font-size"
+          />
+          <NumberField
+            label="LH"
+            value={el.styles['line-height']}
+            onChange={px('line-height')}
+            step={step('line-height')}
+            changed={changed.has('line-height')}
+            title="line-height (px)"
+          />
           <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`} title="font-weight">
             <select value={el.styles['font-weight']} onChange={(e) => onChange('font-weight', e.target.value)}>
               {!WEIGHTS.includes(el.styles['font-weight']) && <option>{el.styles['font-weight']}</option>}
@@ -93,7 +123,14 @@ export function SelectionPanel({ el, scale, changed, scope, device, onScopeChang
             <span className="sides-label" title="gap">
               Gap
             </span>
-            <NumberField label="" value={el.styles.gap} onChange={px('gap')} step={step('gap')} changed={changed.has('gap')} title="gap (row and column)" />
+            <NumberField
+              label=""
+              value={el.styles.gap}
+              onChange={px('gap')}
+              step={step('gap')}
+              changed={changed.has('gap')}
+              title="gap (row and column)"
+            />
           </div>
         )}
       </div>
@@ -125,7 +162,9 @@ function Sides({ name, el, changed, onChange, step }: SidesProps) {
             label={SIDE_LABEL[side]}
             title={prop}
             value={el.styles[prop]}
-            onChange={(n) => (linked ? SIDES.map((s) => `${name}-${s}` as StyleProp) : [prop]).forEach((p) => onChange(p, `${n}px`))}
+            onChange={(n) =>
+              (linked ? SIDES.map((s) => `${name}-${s}` as StyleProp) : [prop]).forEach((p) => onChange(p, `${n}px`))
+            }
             step={step(prop)}
             changed={changed.has(prop)}
           />

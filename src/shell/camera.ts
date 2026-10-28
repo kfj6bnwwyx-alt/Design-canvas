@@ -62,7 +62,8 @@ export class Spring {
       const a = -STIFFNESS * (this.pos[i] - this.target[i]) - DAMPING * this.vel[i];
       this.vel[i] += a * dt;
       this.pos[i] += this.vel[i] * dt;
-      if (Math.abs(this.pos[i] - this.target[i]) > this.eps[i] || Math.abs(this.vel[i]) > this.eps[i] * 10) settled = false;
+      if (Math.abs(this.pos[i] - this.target[i]) > this.eps[i] || Math.abs(this.vel[i]) > this.eps[i] * 10)
+        settled = false;
     }
     if (settled) {
       this.pos = [...this.target];

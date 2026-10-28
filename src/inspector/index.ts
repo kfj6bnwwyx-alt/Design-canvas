@@ -1,13 +1,8 @@
 // Injected into every proxied HTML page. Inert unless the page is the canvas
 // shell's iframe.
-import {
-  CHANNEL,
-  isEnvelope,
-  type InspectMode,
-  type InspectorMessage,
-  type ShellMessage,
-} from '../shared/protocol.ts';
+
 import { keyBelongsToTarget, matchShortcut, normalizeWheel } from '../shared/input.ts';
+import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { Overlay } from './overlay.ts';
 import { Overrides } from './overrides.ts';
 import { parentOf, resolveSelector, snapshot } from './snapshot.ts';

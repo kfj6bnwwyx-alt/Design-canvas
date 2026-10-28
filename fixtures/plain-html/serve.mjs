@@ -1,6 +1,7 @@
 // Minimal static server for the plain-HTML fixture: node fixtures/plain-html/serve.mjs [port]
-import http from 'node:http';
+
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 

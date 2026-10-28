@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, FRAME_GAP, placeFrame, samePage, tidyUp, type Board, type FrameModel } from './board.ts';
+import { type Board, boundsOf, FRAME_GAP, type FrameModel, placeFrame, samePage, tidyUp } from './board.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });

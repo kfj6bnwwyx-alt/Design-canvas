@@ -25,14 +25,20 @@ export interface Scope {
   media: string;
 }
 
-const sameChange = (c: Change, prop: string, scope: Scope | null) => c.prop === prop && (c.media ?? null) === (scope?.media ?? null);
+const sameChange = (c: Change, prop: string, scope: Scope | null) =>
+  c.prop === prop && (c.media ?? null) === (scope?.media ?? null);
 
 export function formatEditId(n: number): string {
   return `e_${String(n).padStart(2, '0')}`;
 }
 
 /** The value a prop had (in this scope) before any change in this session, if it has been changed. */
-export function originalValue(edits: TrackedEdit[], elementId: string, prop: string, scope: Scope | null): string | undefined {
+export function originalValue(
+  edits: TrackedEdit[],
+  elementId: string,
+  prop: string,
+  scope: Scope | null,
+): string | undefined {
   return edits.find((t) => t.elementId === elementId)?.edit.changes.find((c) => sameChange(c, prop, scope))?.from;
 }
 
@@ -59,7 +65,11 @@ export function recordChange(
   let changes: Change[];
   if (original === to) changes = prior.filter((c) => c !== had);
   else if (had) changes = prior.map((c) => (c === had ? { ...c, to } : c));
-  else changes = [...prior, { prop, from: original, to, ...(scope && { breakpoint: scope.breakpoint, media: scope.media }) }];
+  else
+    changes = [
+      ...prior,
+      { prop, from: original, to, ...(scope && { breakpoint: scope.breakpoint, media: scope.media }) },
+    ];
 
   if (!existing) {
     if (!changes.length) return edits;
@@ -67,7 +77,14 @@ export function recordChange(
       id: ctx.idFor(el.id),
       framework: ctx.framework,
       css: ctx.css,
-      element: { source: null, page: el.page, selector: el.selector, classes: el.classes, text: el.text, html: el.html },
+      element: {
+        source: null,
+        page: el.page,
+        selector: el.selector,
+        classes: el.classes,
+        text: el.text,
+        html: el.html,
+      },
       changes,
       status: 'pending',
     };

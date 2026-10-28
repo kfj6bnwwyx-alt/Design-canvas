@@ -1,32 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isTyping, keyBelongsToTarget, matchShortcut, SHORTCUTS, type Action } from '../shared/input.ts';
+import { type Action, isTyping, keyBelongsToTarget, matchShortcut, SHORTCUTS } from '../shared/input.ts';
 import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import {
+  type Board,
   boundsOf,
+  type CanvasItem,
   deviceOf,
   loadBoard,
   newId,
   placeFrame,
+  STICKY_SIZE,
+  type Sticky,
   samePage,
   saveBoard,
   sizeOf,
-  STICKY_SIZE,
   tidyUp,
-  type Board,
-  type CanvasItem,
-  type Sticky,
 } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import { CameraSpring, SizeSpring, type Size } from './camera.ts';
+import { CameraSpring, type Size, SizeSpring } from './camera.ts';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
-import { formatEditId, originalValue, recordChange, type EditContext, type Scope, type TrackedEdit } from './edits.ts';
-import { CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
+import { type EditContext, formatEditId, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
 import { FramePanel, StickyPanel } from './ItemPanels.tsx';
-import { rawCss } from './scale.ts';
+import { CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { Stage, type Tool } from './Stage.tsx';
-import { applyWheel, DEVICES, fitRect, LABEL_SPACE, stepZoom, zoomAt, type Box, type View } from './viewport.ts';
+import { rawCss } from './scale.ts';
+import { applyWheel, type Box, DEVICES, fitRect, LABEL_SPACE, stepZoom, type View, zoomAt } from './viewport.ts';
 
 // Phase 2 replaces these with framework detection and a matching scale.
 const scale = rawCss;
@@ -411,13 +411,29 @@ export function App() {
     const { frameId, el } = selection;
     const original = originalValue(edits, el.id, prop, scope) ?? el.styles[prop];
     // Going back to the original value removes the override instead of pinning it.
-    const msg = { type: 'set-style', id: el.id, selector: el.selector, prop, value: value === original ? null : value, media: scope?.media ?? null } as const;
+    const msg = {
+      type: 'set-style',
+      id: el.id,
+      selector: el.selector,
+      prop,
+      value: value === original ? null : value,
+      media: scope?.media ?? null,
+    } as const;
     // Preview in every frame showing this page; the others find the element by selector.
     for (const f of board?.frames ?? []) {
       if (f.id === frameId || samePage(f.path, el.page)) inspectors.send(f.id, msg);
     }
     setEdits((list) =>
-      recordChange(list, el, prop, scale.describe(prop, el.styles[prop]), scale.describe(prop, value), ctx, scope, frameId),
+      recordChange(
+        list,
+        el,
+        prop,
+        scale.describe(prop, el.styles[prop]),
+        scale.describe(prop, value),
+        ctx,
+        scope,
+        frameId,
+      ),
     );
   };
 
@@ -466,7 +482,9 @@ export function App() {
           register={inspectors.register}
           onBackgroundClick={clearSelection}
           onSelect={selectItem}
-          onMove={(item, x, y) => (item.kind === 'frame' ? updateFrame(item.id, { x, y }) : updateSticky(item.id, { x, y }))}
+          onMove={(item, x, y) =>
+            item.kind === 'frame' ? updateFrame(item.id, { x, y }) : updateSticky(item.id, { x, y })
+          }
           onEditSticky={setEditingSticky}
           onStickyChange={updateSticky}
         />
@@ -568,7 +586,15 @@ export function App() {
 
 const withLabel = (s: Size) => ({ width: s.width, height: s.height + LABEL_SPACE });
 
-function ZoomMenu({ zoom, canZoomToSelection, run }: { zoom: number; canZoomToSelection: boolean; run: (a: Action) => void }) {
+function ZoomMenu({
+  zoom,
+  canZoomToSelection,
+  run,
+}: {
+  zoom: number;
+  canZoomToSelection: boolean;
+  run: (a: Action) => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -587,7 +613,13 @@ function ZoomMenu({ zoom, canZoomToSelection, run }: { zoom: number; canZoomToSe
   ];
   return (
     <div className="zoom-menu" ref={ref}>
-      <button className="menu-select" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title="Zoom">
+      <button
+        className="menu-select"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Zoom"
+      >
         {Math.round(zoom * 100)}%
       </button>
       {open && (
