@@ -7,6 +7,7 @@ import { FramePanel, StickyPanel } from './ItemPanels.tsx';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import type { CssScale } from './scale.ts';
 import type { Selection } from './selection.ts';
+import './Panel.css';
 
 interface Props {
   board: Board;

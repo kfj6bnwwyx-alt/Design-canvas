@@ -1,4 +1,5 @@
 import { SHORTCUTS } from '../shared/input.ts';
+import './ShortcutsHelp.css';
 
 /** The `?` overlay listing every canvas shortcut. */
 export function ShortcutsHelp({ onClose }: { onClose: () => void }) {

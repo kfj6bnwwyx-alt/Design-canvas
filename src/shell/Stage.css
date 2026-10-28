@@ -1,0 +1,203 @@
+/* The infinite canvas: screens, sticky notes and the floating board title. */
+
+/* Floating controls over the canvas */
+
+.stage-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.board-title {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  max-width: 40%;
+  overflow: hidden;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(30, 31, 34, 0.7);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.ui-hidden .board-title {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-title {
+    transition: none;
+  }
+}
+
+.stage {
+  /* Fills .stage-wrap; the floating controls sit over it. */
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  overflow: hidden;
+  background-color: #141517;
+  background-image: radial-gradient(circle, #2a2d33 1px, transparent 1.2px);
+  touch-action: none;
+}
+
+.stage.can-pan {
+  cursor: grab;
+}
+
+.stage.is-panning {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.device {
+  position: absolute;
+  box-shadow:
+    0 0 0 calc(1px / var(--z)) #2e3137,
+    0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.device.is-selected {
+  box-shadow:
+    0 0 0 calc(2px / var(--z)) var(--accent),
+    0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Frame names stay the same size on screen at any zoom, as in Figma. */
+.device-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  display: flex;
+  gap: calc(6px / var(--z));
+  max-width: 100%;
+  padding-bottom: calc(6px / var(--z));
+  color: var(--muted);
+  font-size: calc(11px / var(--z));
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.device-label:hover .device-name,
+.device.is-active .device-name {
+  color: var(--text);
+}
+
+.device.is-selected .device-name {
+  color: var(--accent);
+}
+
+.device-label .dot {
+  align-self: center;
+  width: calc(6px / var(--z));
+  height: calc(6px / var(--z));
+}
+
+.device-meta {
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+}
+
+.device iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.sticky {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  border-radius: 2px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 8px 20px rgba(0, 0, 0, 0.25);
+  color: #1d1d1f;
+  font:
+    15px / 1.4 system-ui,
+    -apple-system,
+    sans-serif;
+  cursor: default;
+}
+
+.sticky.yellow {
+  background: #ffe58a;
+}
+
+.sticky.pink {
+  background: #ffb8d2;
+}
+
+.sticky.blue {
+  background: #a9d6ff;
+}
+
+.sticky.green {
+  background: #b5ebb0;
+}
+
+.sticky.is-selected {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(2px / var(--z));
+}
+
+.sticky p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sticky p.empty {
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.sticky textarea {
+  display: block;
+  flex: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.shield {
+  position: absolute;
+  inset: 0;
+}
+
+/* Tidy up glides frames into place. */
+.is-tidying .device,
+.is-tidying .sticky {
+  transition:
+    left 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-tidying .device,
+  .is-tidying .sticky {
+    transition: none;
+  }
+}

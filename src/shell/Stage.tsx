@@ -1,8 +1,9 @@
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
-import { type Board, type CanvasItem, deviceOf, type FrameModel, type Sticky, sizeOf } from './board.ts';
+import { type Board, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, type Sticky, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { applyWheel, type View } from './viewport.ts';
+import './Stage.css';
 
 export type Tool = 'inspect' | 'hand' | 'interact';
 
@@ -209,7 +210,7 @@ function StickyNote({ sticky, selected, editing, onPointerDown, onEdit, onChange
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       className={`sticky ${sticky.color}${selected ? ' is-selected' : ''}`}
-      style={{ left: sticky.x, top: sticky.y }}
+      style={{ left: sticky.x, top: sticky.y, width: STICKY_SIZE.width, minHeight: STICKY_SIZE.height }}
       onPointerDown={onPointerDown}
       onDoubleClick={() => onEdit(sticky.id)}
     >

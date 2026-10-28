@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import type { Action } from '../shared/input.ts';
 import { CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
 import type { Tool } from './Stage.tsx';
+import './Toolbar.css';
 
 const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }[] = [
   { tool: 'inspect', label: 'Inspect', key: 'V', Icon: CursorIcon },
@@ -10,6 +11,7 @@ const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }
 ];
 
 interface Props {
+  ref?: Ref<HTMLDivElement>;
   tool: Tool;
   zoom: number;
   canTidy: boolean;
@@ -20,9 +22,9 @@ interface Props {
 }
 
 /** The floating canvas toolbar: tools | insert | arrange | zoom. */
-export function Toolbar({ tool, zoom, canTidy, canZoomToSelection, hidden, onTool, run }: Props) {
+export function Toolbar({ ref, tool, zoom, canTidy, canZoomToSelection, hidden, onTool, run }: Props) {
   return (
-    <div className="toolbar" role="toolbar" aria-label="Canvas tools" inert={hidden}>
+    <div ref={ref} className="toolbar" role="toolbar" aria-label="Canvas tools" inert={hidden}>
       <div className="tools" role="radiogroup" aria-label="Tool">
         {TOOLS.map(({ tool: t, label, key, Icon }) => (
           <button

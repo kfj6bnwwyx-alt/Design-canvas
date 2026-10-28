@@ -20,11 +20,12 @@ import { applyWheel, type Box, LABEL_SPACE, stepZoom } from './viewport.ts';
 const scale = rawCss;
 const FRAMEWORK = 'unknown';
 
-/** Height kept clear at the bottom of the canvas for the floating toolbar when fitting. */
-const TOOLBAR_INSET = 56;
+/** Breathing room between fitted content and the floating toolbar. */
+const TOOLBAR_GAP = 8;
 
 export function App() {
   const viewport = useRef<HTMLElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<string | null>(null);
   const [activeId, setActiveId] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -38,7 +39,13 @@ export function App() {
 
   const boards = useBoard(target);
   const { board, sizes } = boards;
-  const camera = useCamera(viewport, uiHidden ? 0 : TOOLBAR_INSET);
+  // Fitting keeps clear of the floating toolbar, measured rather than assumed.
+  // Layout offsets ignore the slide-in transform, so this holds mid-animation too.
+  const camera = useCamera(viewport, () => {
+    const bar = toolbar.current;
+    const stage = viewport.current;
+    return uiHidden || !bar || !stage ? 0 : stage.clientHeight - bar.offsetTop + TOOLBAR_GAP;
+  });
   const inspectors = useInspectors(onMessage);
   const edits = useEdits(board, inspectors, scale, FRAMEWORK);
   useShortcuts(run, setSpaceHeld);
@@ -277,6 +284,7 @@ export function App() {
           {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
         </div>
         <Toolbar
+          ref={toolbar}
           tool={tool}
           zoom={camera.view.z}
           canTidy={board.frames.length > 1}

@@ -7,9 +7,10 @@ import { type Box, fitRect, type View, zoomAt } from './viewport.ts';
  * The canvas camera: direct manipulation sets it immediately; commands
  * (fit, zoom steps, zoom to selection) spring to it.
  *
- * `bottomInset` is the strip kept clear for the floating toolbar when fitting.
+ * `bottomInset` returns the strip to keep clear at the bottom (under the
+ * floating toolbar) when fitting.
  */
-export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: number) {
+export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: () => number) {
   const [view, setView] = useState<View>({ x: 0, y: 0, z: 1 });
   const latest = useLatest(view);
   const spring = useMemo(() => new CameraSpring(setView), []);
@@ -39,7 +40,7 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
   /** The view that fits `box`, or null before the viewport is laid out. */
   const fitting = (box: Box | null, maxZoom: number, pad = 40): View | null => {
     const r = rect();
-    return r && box ? fitRect(box, r.width, r.height - bottomInset, pad, maxZoom) : null;
+    return r && box ? fitRect(box, r.width, r.height - bottomInset(), pad, maxZoom) : null;
   };
 
   /** Zoom about the viewport centre. Repeated steps build on where a running animation is heading. */
