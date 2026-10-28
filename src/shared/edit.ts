@@ -19,6 +19,13 @@ export interface Change {
   /** Raw CSS values in phase 1 (`16px`); framework classes later (`p-3`). */
   from: string;
   to: string;
+  /**
+   * Set when the change only applies at one viewport range, e.g. `Tablet`
+   * with `(min-width: 768px) and (max-width: 1279px)`. Absent = all widths.
+   * Phase 2 maps these onto the project's own breakpoints (`md:p-4`).
+   */
+  breakpoint?: string;
+  media?: string;
 }
 
 export interface Edit {

@@ -17,19 +17,28 @@ export interface EditContext {
   idFor: (elementId: string) => string;
 }
 
+/** A breakpoint a change is limited to; null means all widths. */
+export interface Scope {
+  breakpoint: string;
+  media: string;
+}
+
+const sameChange = (c: Change, prop: string, scope: Scope | null) => c.prop === prop && (c.media ?? null) === (scope?.media ?? null);
+
 export function formatEditId(n: number): string {
   return `e_${String(n).padStart(2, '0')}`;
 }
 
-/** The value a prop had before any change in this session, if it has been changed. */
-export function originalValue(edits: TrackedEdit[], elementId: string, prop: string): string | undefined {
-  return edits.find((t) => t.elementId === elementId)?.edit.changes.find((c) => c.prop === prop)?.from;
+/** The value a prop had (in this scope) before any change in this session, if it has been changed. */
+export function originalValue(edits: TrackedEdit[], elementId: string, prop: string, scope: Scope | null): string | undefined {
+  return edits.find((t) => t.elementId === elementId)?.edit.changes.find((c) => sameChange(c, prop, scope))?.from;
 }
 
 /**
- * Record `prop` going from `from` to `to` on `el`. One edit per element; a
- * prop changed twice keeps its first `from`. A change back to the original
- * value drops it, and an edit with no changes left is dropped.
+ * Record `prop` going from `from` to `to` on `el`, for all widths or one
+ * breakpoint. One edit per element; a prop changed twice in the same scope
+ * keeps its first `from`. A change back to the original value drops it, and
+ * an edit with no changes left is dropped.
  */
 export function recordChange(
   edits: TrackedEdit[],
@@ -38,15 +47,16 @@ export function recordChange(
   from: string,
   to: string,
   ctx: EditContext,
+  scope: Scope | null = null,
 ): TrackedEdit[] {
   const existing = edits.find((t) => t.elementId === el.id);
   const prior = existing?.edit.changes ?? [];
-  const had = prior.find((c) => c.prop === prop);
+  const had = prior.find((c) => sameChange(c, prop, scope));
   const original = had?.from ?? from;
   let changes: Change[];
   if (original === to) changes = prior.filter((c) => c !== had);
   else if (had) changes = prior.map((c) => (c === had ? { ...c, to } : c));
-  else changes = [...prior, { prop, from: original, to }];
+  else changes = [...prior, { prop, from: original, to, ...(scope && { breakpoint: scope.breakpoint, media: scope.media }) }];
 
   if (!existing) {
     if (!changes.length) return edits;

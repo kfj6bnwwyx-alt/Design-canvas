@@ -17,11 +17,11 @@ describe('zoomAt', () => {
 
 describe('fitView', () => {
   it('scales down and centres, never scales up', () => {
-    const d = { name: 'Laptop', width: 1280, height: 800 };
+    const d = { name: 'Laptop', width: 1280, height: 800, media: '' };
     const v = fitView(d, 720, 500, 40);
     expect(v.z).toBeCloseTo(0.5);
     expect(v.x).toBeCloseTo(40);
-    expect(fitView({ name: 'm', width: 100, height: 100 }, 1000, 1000).z).toBe(1);
+    expect(fitView({ name: 'm', width: 100, height: 100, media: '' }, 1000, 1000).z).toBe(1);
     const tall = fitView(d, 2000, 2000);
     expect(tall.y - LABEL_SPACE).toBeCloseTo((2000 - 800 - LABEL_SPACE) / 2);
   });

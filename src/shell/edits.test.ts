@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { formatEditId, recordChange, toPayload, type EditContext, type TrackedEdit } from './edits.ts';
+import { formatEditId, originalValue, recordChange, toPayload, type EditContext, type TrackedEdit } from './edits.ts';
 
 const el = (id: string) =>
   ({ id, selector: '.card > .header', classes: 'header', text: 'Recent orders', html: '<div class="header">Recent orders</div>' }) as ElementSnapshot;
@@ -56,5 +56,20 @@ describe('recordChange', () => {
 
   it('ignores a no-op change on an untouched element', () => {
     expect(recordChange([], el('a'), 'font-size', '14px', '14px', ctx())).toEqual([]);
+  });
+
+  it('keeps breakpoint changes apart from all-widths ones', () => {
+    const c = ctx();
+    const tablet = { breakpoint: 'Tablet', media: '(min-width: 768px) and (max-width: 1279px)' };
+    let edits = recordChange([], el('a'), 'padding-top', '12px', '16px', c);
+    edits = recordChange(edits, el('a'), 'padding-top', '16px', '24px', c, tablet);
+    expect(edits[0].edit.changes).toEqual([
+      { prop: 'padding-top', from: '12px', to: '16px' },
+      { prop: 'padding-top', from: '16px', to: '24px', ...tablet },
+    ]);
+    expect(originalValue(edits, 'a', 'padding-top', tablet)).toBe('16px');
+    expect(originalValue(edits, 'a', 'padding-top', null)).toBe('12px');
+    edits = recordChange(edits, el('a'), 'padding-top', '24px', '16px', c, tablet);
+    expect(edits[0].edit.changes).toEqual([{ prop: 'padding-top', from: '12px', to: '16px' }]);
   });
 });

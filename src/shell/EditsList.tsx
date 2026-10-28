@@ -47,8 +47,11 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
               </div>
               <ul className="changes">
                 {t.edit.changes.map((c) => (
-                  <li key={c.prop}>
-                    <span className="prop">{c.prop}</span>
+                  <li key={c.prop + (c.media ?? '')}>
+                    <span className="prop" title={c.media}>
+                      {c.prop}
+                      {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
+                    </span>
                     <span className="from">{c.from}</span>
                     <span className="to">{c.to}</span>
                   </li>

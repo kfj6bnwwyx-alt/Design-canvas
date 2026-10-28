@@ -13,13 +13,15 @@ export interface Device {
   name: string;
   width: number;
   height: number;
+  /** The viewport range this device stands for, for breakpoint-scoped edits. */
+  media: string;
 }
 
 export const DEVICES: Device[] = [
-  { name: 'Desktop', width: 1440, height: 900 },
-  { name: 'Laptop', width: 1280, height: 800 },
-  { name: 'Tablet', width: 768, height: 1024 },
-  { name: 'Mobile', width: 390, height: 844 },
+  { name: 'Desktop', width: 1440, height: 900, media: '(min-width: 1440px)' },
+  { name: 'Laptop', width: 1280, height: 800, media: '(min-width: 1280px) and (max-width: 1439.98px)' },
+  { name: 'Tablet', width: 768, height: 1024, media: '(min-width: 768px) and (max-width: 1279.98px)' },
+  { name: 'Mobile', width: 390, height: 844, media: '(max-width: 767.98px)' },
 ];
 
 export const MIN_ZOOM = 0.1;

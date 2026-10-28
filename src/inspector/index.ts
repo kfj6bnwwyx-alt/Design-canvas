@@ -177,7 +177,7 @@ function start(): void {
       case 'set-style': {
         const el = lookup(msg.id);
         if (!el) break;
-        overrides.set(el, msg.prop, msg.value);
+        overrides.set(el, msg.prop, msg.value, msg.media);
         if (el === selected) report();
         break;
       }
@@ -220,6 +220,15 @@ function start(): void {
     overlay.draw(hovered, selected);
     requestAnimationFrame(frame);
   };
+
+  // The frame resizes when the canvas switches device (animated): re-resolve
+  // breakpoint overrides every step, re-report the selection once it settles.
+  let settle = 0;
+  window.addEventListener('resize', () => {
+    overrides.refresh();
+    clearTimeout(settle);
+    settle = window.setTimeout(report, 80);
+  });
 
   // SPA navigation: poll rather than patch the app's history API.
   let lastUrl = location.href;

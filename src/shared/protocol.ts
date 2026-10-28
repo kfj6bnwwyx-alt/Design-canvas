@@ -74,8 +74,11 @@ export type InspectorMessage =
 
 export type ShellMessage =
   | { type: 'set-mode'; mode: InspectMode }
-  /** Apply a live override; `value: null` removes it. */
-  | { type: 'set-style'; id: string; prop: StyleProp; value: string | null }
+  /**
+   * Apply a live override; `value: null` removes it. With `media`, the override
+   * only applies while the frame matches that query (a breakpoint edit).
+   */
+  | { type: 'set-style'; id: string; prop: StyleProp; value: string | null; media: string | null }
   /** Remove overrides from one element, or from every element when `id` is omitted. */
   | { type: 'reset'; id?: string }
   | { type: 'select'; id: string }

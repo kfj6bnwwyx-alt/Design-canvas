@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { LinkIcon, ParentIcon, ResetIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
+import type { Scope } from './edits.ts';
 import type { CssScale } from './scale.ts';
 
 interface Props {
@@ -9,6 +10,11 @@ interface Props {
   scale: CssScale;
   /** Props with a pending change on this element. */
   changed: Set<string>;
+  /** Null: edits apply at all widths. Otherwise only at the current device's range. */
+  scope: Scope | null;
+  /** The current device, which a scoped edit is limited to. */
+  device: string;
+  onScopeChange: (scoped: boolean) => void;
   onChange: (prop: StyleProp, value: string) => void;
   onSelectParent: () => void;
   onReset: () => void;
@@ -18,7 +24,7 @@ const WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900'];
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
 
-export function SelectionPanel({ el, scale, changed, onChange, onSelectParent, onReset }: Props) {
+export function SelectionPanel({ el, scale, changed, scope, device, onScopeChange, onChange, onSelectParent, onReset }: Props) {
   const px = (prop: StyleProp) => (n: number) => onChange(prop, `${n}px`);
   const step = (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s);
   const firstClass = el.classes.split(' ')[0];
@@ -46,6 +52,21 @@ export function SelectionPanel({ el, scale, changed, onChange, onSelectParent, o
           <ResetIcon />
         </button>
       </header>
+
+      <div className="scope" role="radiogroup" aria-label="Edits apply to">
+        <button role="radio" aria-checked={!scope} className={!scope ? 'on' : ''} onClick={() => onScopeChange(false)}>
+          All widths
+        </button>
+        <button
+          role="radio"
+          aria-checked={!!scope}
+          className={scope ? 'on' : ''}
+          onClick={() => onScopeChange(true)}
+          title="Only while the frame is in this device's width range"
+        >
+          {device} only
+        </button>
+      </div>
 
       <div className="group">
         <h3>Text</h3>
