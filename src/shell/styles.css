@@ -12,7 +12,6 @@
   --padding: rgba(120, 200, 120, 0.8);
   --margin: rgba(246, 165, 80, 0.8);
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --toolbar: 36px;
   --panel: 240px;
   color-scheme: dark;
 }
@@ -60,13 +59,12 @@ kbd {
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--panel);
-  grid-template-rows: var(--toolbar) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 
 .app.ui-hidden {
   grid-template-columns: 1fr;
-  grid-template-rows: 1fr;
 }
 
 /* Shared controls */
@@ -117,13 +115,77 @@ kbd {
 
 /* Toolbar */
 
+/* Floating controls over the canvas */
+
+.stage-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stage-wrap > .stage {
+  position: absolute;
+  inset: 0;
+}
+
 .toolbar {
-  grid-column: 1 / -1;
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 6px;
-  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(30, 31, 34, 0.88);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  transform: translateX(-50%);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 160ms ease;
+}
+
+/* ⌘\ slides the toolbar off the bottom edge rather than cutting it. */
+.ui-hidden .toolbar {
+  opacity: 0;
+  transform: translate(-50%, calc(100% + 16px));
+  pointer-events: none;
+}
+
+.toolbar .menu {
+  top: auto;
+  bottom: calc(100% + 10px);
+  transform-origin: bottom right;
+}
+
+.board-title {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  max-width: 40%;
+  overflow: hidden;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(30, 31, 34, 0.7);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.ui-hidden .board-title {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar,
+  .board-title {
+    transition: none;
+  }
 }
 
 .tools {
@@ -168,15 +230,6 @@ kbd {
 .tool.on {
   background: var(--accent);
   color: #fff;
-}
-
-.board-title {
-  flex: 1;
-  overflow: hidden;
-  color: var(--muted);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dot {

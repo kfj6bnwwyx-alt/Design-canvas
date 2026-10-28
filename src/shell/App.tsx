@@ -38,6 +38,9 @@ const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }
   { tool: 'interact', label: 'Interact with the page', key: 'I', Icon: PlayIcon },
 ];
 
+/** Height kept clear at the bottom of the canvas for the floating toolbar when fitting. */
+const TOOLBAR_INSET = 56;
+
 interface Selection {
   frameId: string;
   el: ElementSnapshot;
@@ -129,9 +132,11 @@ export function App() {
     const r = viewportBox();
     if (r) camera.animate(viewRef.current, to, r.width, r.height);
   };
+  // Fitting leaves the strip under the floating toolbar clear.
   const fitBox = (box: Box | null, maxZoom: number, pad = 40) => {
     const r = viewportBox();
-    return r && box ? fitRect(box, r.width, r.height, pad, maxZoom) : null;
+    const inset = uiHidden ? 0 : TOOLBAR_INSET;
+    return r && box ? fitRect(box, r.width, r.height - inset, pad, maxZoom) : null;
   };
 
   const onMessage = useCallback((frameId: string, msg: InspectorMessage) => {
@@ -206,13 +211,21 @@ export function App() {
     // Only on mode change; new frames get the mode when they report ready.
   }, [mode, inspectors]);
 
-  // Fit everything when the board first loads and after hiding/showing the UI.
+  // Fit everything when the board first loads (instantly) and after hiding or
+  // showing the UI (animated, alongside the toolbar sliding away).
   const loaded = !!board;
+  const firstFit = useRef(true);
   useEffect(() => {
     if (!board) return;
-    camera.cancel();
     const v = fitBox(boundsOf(board, sizes), 1);
-    if (v) setView(v);
+    if (!v) return;
+    if (firstFit.current) {
+      firstFit.current = false;
+      camera.cancel();
+      setView(v);
+    } else {
+      animateView(v);
+    }
   }, [loaded, uiHidden]);
 
   const setDevice = (frameId: string, name: string) => {
@@ -436,8 +449,31 @@ export function App() {
 
   return (
     <div className={`app${uiHidden ? ' ui-hidden' : ''}${tidying ? ' is-tidying' : ''}`}>
-      {!uiHidden && (
-        <header className="toolbar">
+      {/* The canvas fills the whole column; the controls float over it. */}
+      <div className="stage-wrap">
+        <Stage
+          viewport={viewport}
+          board={board}
+          sizes={sizes}
+          view={view}
+          setView={userSetView}
+          tool={tool}
+          spaceHeld={spaceHeld}
+          activeFrameId={active.id}
+          selected={selected}
+          editingSticky={editingSticky}
+          connected={connected}
+          register={inspectors.register}
+          onBackgroundClick={clearSelection}
+          onSelect={selectItem}
+          onMove={(item, x, y) => (item.kind === 'frame' ? updateFrame(item.id, { x, y }) : updateSticky(item.id, { x, y }))}
+          onEditSticky={setEditingSticky}
+          onStickyChange={updateSticky}
+        />
+        <div className="board-title" title={target ?? ''}>
+          {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
+        </div>
+        <div className="toolbar" role="toolbar" aria-label="Canvas tools" inert={uiHidden}>
           <div className="tools" role="radiogroup" aria-label="Tool">
             {TOOLS.map(({ tool: t, label, key, Icon }) => (
               <button
@@ -452,50 +488,28 @@ export function App() {
                 <Icon />
               </button>
             ))}
-            <span className="tool-sep" />
-            <button className="tool" onClick={addFrame} title="Add a screen  F" aria-label="Add a screen">
-              <FrameIcon />
-            </button>
-            <button className="tool" onClick={addSticky} title="Add a sticky note  S" aria-label="Add a sticky note">
-              <StickyIcon />
-            </button>
-            <span className="tool-sep" />
-            <button
-              className="tool"
-              onClick={tidy}
-              disabled={board.frames.length < 2}
-              title="Tidy up screens into a row  ⌃⌥T"
-              aria-label="Tidy up screens"
-            >
-              <TidyIcon />
-            </button>
           </div>
-          <div className="board-title" title={target ?? ''}>
-            {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
-          </div>
+          <span className="tool-sep" />
+          <button className="tool" onClick={addFrame} title="Add a screen  F" aria-label="Add a screen">
+            <FrameIcon />
+          </button>
+          <button className="tool" onClick={addSticky} title="Add a sticky note  S" aria-label="Add a sticky note">
+            <StickyIcon />
+          </button>
+          <span className="tool-sep" />
+          <button
+            className="tool"
+            onClick={tidy}
+            disabled={board.frames.length < 2}
+            title="Tidy up screens into a row  ⌃⌥T"
+            aria-label="Tidy up screens"
+          >
+            <TidyIcon />
+          </button>
+          <span className="tool-sep" />
           <ZoomMenu zoom={view.z} canZoomToSelection={!!(selection || selected)} run={run} />
-        </header>
-      )}
-
-      <Stage
-        viewport={viewport}
-        board={board}
-        sizes={sizes}
-        view={view}
-        setView={userSetView}
-        tool={tool}
-        spaceHeld={spaceHeld}
-        activeFrameId={active.id}
-        selected={selected}
-        editingSticky={editingSticky}
-        connected={connected}
-        register={inspectors.register}
-        onBackgroundClick={clearSelection}
-        onSelect={selectItem}
-        onMove={(item, x, y) => (item.kind === 'frame' ? updateFrame(item.id, { x, y }) : updateSticky(item.id, { x, y }))}
-        onEditSticky={setEditingSticky}
-        onStickyChange={updateSticky}
-      />
+        </div>
+      </div>
 
       {!uiHidden && (
         <aside className="panel">
