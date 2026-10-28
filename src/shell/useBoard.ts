@@ -12,6 +12,7 @@ import {
   tidyUp,
 } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
+import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
 
 const SAVE_DELAY = 300;
@@ -37,6 +38,17 @@ export function useBoard(target: string | null) {
     const t = setTimeout(() => saveBoard(target, board), SAVE_DELAY);
     return () => clearTimeout(t);
   }, [target, board]);
+
+  // Flush on reload or close, so a change made just before isn't lost to the debounce.
+  const latest = useLatest(board);
+  useEffect(() => {
+    if (!target) return;
+    const flush = () => {
+      if (latest.current) saveBoard(target, latest.current);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [target, latest]);
 
   useEffect(() => {
     const running = springs.current;

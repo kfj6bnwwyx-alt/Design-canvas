@@ -1,0 +1,136 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import zlib from 'node:zlib';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TargetProxy } from './proxy.ts';
+
+const PAGE = '<!doctype html><html><head><title>t</title></head><body>hi</body></html>';
+
+let upstream: http.Server;
+let proxyServer: http.Server;
+let proxyUrl: string;
+let upstreamOrigin: string;
+
+/** A stand-in dev server covering the cases the proxy must handle. */
+function startUpstream() {
+  const server = http.createServer((req, res) => {
+    switch (req.url) {
+      case '/page':
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'x-frame-options': 'DENY',
+          'content-security-policy': "default-src 'self'",
+        });
+        return res.end(PAGE);
+      case '/gzip':
+        res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' });
+        return res.end(zlib.gzipSync(PAGE));
+      case '/redirect':
+        res.writeHead(302, { location: `${upstreamOrigin}/page` });
+        return res.end();
+      case '/headers':
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ host: req.headers.host, origin: req.headers.origin }));
+      case '/binary':
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        return res.end(Buffer.from([0, 1, 2, 255]));
+      default:
+        res.writeHead(404).end();
+    }
+  });
+  // A raw upgrade that echoes, standing in for an HMR websocket.
+  server.on('upgrade', (_req, socket) => {
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: canvas-test\r\nConnection: Upgrade\r\n\r\n');
+    socket.write('hello');
+    socket.on('data', (d) => socket.write(`echo:${d}`));
+  });
+  return server;
+}
+
+const listen = (server: http.Server) =>
+  new Promise<number>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)),
+  );
+
+beforeAll(async () => {
+  upstream = startUpstream();
+  upstreamOrigin = `http://127.0.0.1:${await listen(upstream)}`;
+  const proxy = new TargetProxy(upstreamOrigin);
+  proxyServer = http.createServer((req, res) => proxy.web(req, res));
+  proxyServer.on('upgrade', (req, socket, head) => proxy.upgrade(req, socket, head));
+  proxyUrl = `http://127.0.0.1:${await listen(proxyServer)}`;
+});
+
+afterAll(() => {
+  proxyServer.close();
+  upstream.close();
+});
+
+const document = { 'sec-fetch-dest': 'document', accept: 'text/html' };
+
+describe('TargetProxy', () => {
+  it('injects the inspector into page loads and strips frame-blocking headers', async () => {
+    const res = await fetch(`${proxyUrl}/page`, { headers: document });
+    const body = await res.text();
+    expect(body).toContain('<head><script src="/__canvas/inspector.js" data-canvas-inspector defer></script>');
+    expect(res.headers.get('x-frame-options')).toBeNull();
+    expect(res.headers.get('content-security-policy')).toBeNull();
+    expect(Number(res.headers.get('content-length'))).toBe(Buffer.byteLength(body));
+  });
+
+  it("leaves HTML fetched by the app's own code alone", async () => {
+    const res = await fetch(`${proxyUrl}/page`, { headers: { 'sec-fetch-dest': 'empty', accept: 'text/html' } });
+    expect(await res.text()).toBe(PAGE);
+  });
+
+  it('decompresses gzipped pages before injecting', async () => {
+    const res = await fetch(`${proxyUrl}/gzip`, { headers: document });
+    expect(res.headers.get('content-encoding')).toBeNull();
+    expect(await res.text()).toContain('data-canvas-inspector');
+  });
+
+  it('rewrites redirects to the target back onto the proxy', async () => {
+    const res = await fetch(`${proxyUrl}/redirect`, { redirect: 'manual' });
+    expect(res.headers.get('location')).toBe('/page');
+  });
+
+  it('presents requests to the target as its own (host and origin)', async () => {
+    const res = await fetch(`${proxyUrl}/headers`, { headers: { origin: proxyUrl } });
+    expect(await res.json()).toEqual({ host: new URL(upstreamOrigin).host, origin: upstreamOrigin });
+  });
+
+  it('passes other responses through byte for byte', async () => {
+    const res = await fetch(`${proxyUrl}/binary`);
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([0, 1, 2, 255]);
+  });
+
+  it('tunnels websocket upgrades both ways', async () => {
+    const received: string[] = [];
+    const socket = await new Promise<import('node:stream').Duplex>((resolve, reject) => {
+      const req = http.request(`${proxyUrl}/hmr`, { headers: { connection: 'Upgrade', upgrade: 'canvas-test' } });
+      // Bytes that arrive with the 101 response come in `head`.
+      req.on('upgrade', (_res, s, head) => {
+        received.push(String(head));
+        resolve(s);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    socket.on('data', (d) => received.push(String(d)));
+    await new Promise((r) => setTimeout(r, 50));
+    socket.write('ping');
+    await new Promise((r) => setTimeout(r, 50));
+    socket.destroy();
+    expect(received.join('')).toBe('helloecho:ping');
+  });
+
+  it('explains an unreachable target instead of hanging', async () => {
+    const dead = new TargetProxy('http://127.0.0.1:1');
+    const server = http.createServer((req, res) => dead.web(req, res));
+    const url = `http://127.0.0.1:${await listen(server)}`;
+    const res = await fetch(`${url}/`, { headers: document });
+    server.close();
+    expect(res.status).toBe(502);
+    expect(await res.text()).toContain("Canvas can't reach");
+  });
+});

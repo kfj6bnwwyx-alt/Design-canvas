@@ -1,0 +1,23 @@
+import { defineConfig } from '@playwright/test';
+
+// End-to-end flows: the built canvas in front of the React fixture, driven in
+// the installed Google Chrome (no browser download). Ports differ from the dev
+// defaults, and the fixture gets its own Vite cache, so a run never clashes
+// with servers you have open. Each test gets a fresh context (empty storage).
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 30_000,
+  use: { baseURL: 'http://localhost:4410', channel: 'chrome', viewport: { width: 1400, height: 900 } },
+  webServer: [
+    {
+      command: 'vite fixtures/vite-react --port 5174 --strictPort',
+      env: { CANVAS_FIXTURE_CACHE: 'node_modules/.vite-fixture-e2e' },
+      url: 'http://localhost:5174',
+    },
+    {
+      command: 'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410',
+      url: 'http://localhost:4410/__canvas/',
+      timeout: 120_000,
+    },
+  ],
+});
