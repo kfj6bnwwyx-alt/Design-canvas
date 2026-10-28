@@ -85,6 +85,22 @@ export function selectorFor(el: Element): string {
   return parts.join(' > ').replace(/ >>> > /g, ' >>> ');
 }
 
+/** Find the element a `selectorFor()` selector names, descending through ` >>> ` shadow roots. */
+export function resolveSelector(selector: string): Element | null {
+  let root: ParentNode = document;
+  let el: Element | null = null;
+  for (const part of selector.split(' >>> ')) {
+    try {
+      el = root.querySelector(part);
+    } catch {
+      return null; // not a valid selector here
+    }
+    if (!el) return null;
+    root = el.shadowRoot ?? el;
+  }
+  return el;
+}
+
 function segment(el: Element): string {
   const tag = el.tagName.toLowerCase();
   const cls = classesOf(el)

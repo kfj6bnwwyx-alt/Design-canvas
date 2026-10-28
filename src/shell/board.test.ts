@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, FRAME_GAP, placeFrame, tidyUp, type Board, type FrameModel } from './board.ts';
+import { boundsOf, FRAME_GAP, placeFrame, samePage, tidyUp, type Board, type FrameModel } from './board.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });
@@ -13,6 +13,13 @@ describe('placeFrame', () => {
   it('uses the animated size while a frame is resizing', () => {
     const board: Board = { frames: [frame('a', 0, 0)], stickies: [] };
     expect(placeFrame(board, '/', 'Mobile', { a: { width: 1000, height: 800 } }).x).toBe(1000 + FRAME_GAP);
+  });
+});
+
+describe('samePage', () => {
+  it('ignores the hash but not the query', () => {
+    expect(samePage('/orders#top', '/orders')).toBe(true);
+    expect(samePage('/orders?page=2', '/orders')).toBe(false);
   });
 });
 

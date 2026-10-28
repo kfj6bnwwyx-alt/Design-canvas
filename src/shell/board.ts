@@ -35,6 +35,11 @@ export const STICKY_SIZE = { width: 200, height: 160 };
 
 export const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
+/** Two paths show the same page when they match without their #hash. */
+export function samePage(a: string, b: string): boolean {
+  return a.split('#')[0] === b.split('#')[0];
+}
+
 export function deviceOf(frame: FrameModel): Device {
   return DEVICES.find((d) => d.name === frame.device) ?? DEVICES[1];
 }

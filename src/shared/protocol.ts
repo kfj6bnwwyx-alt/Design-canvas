@@ -79,8 +79,10 @@ export type ShellMessage =
   /**
    * Apply a live override; `value: null` removes it. With `media`, the override
    * only applies while the frame matches that query (a breakpoint edit).
+   * `id` may belong to another frame or an earlier page load (a mirrored or
+   * replayed edit): the element is then found by `selector`.
    */
-  | { type: 'set-style'; id: string; prop: StyleProp; value: string | null; media: string | null }
+  | { type: 'set-style'; id: string; selector: string; prop: StyleProp; value: string | null; media: string | null }
   /** Remove overrides from one element, or from every element when `id` is omitted. */
   | { type: 'reset'; id?: string }
   | { type: 'select'; id: string }

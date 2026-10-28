@@ -10,7 +10,7 @@ import {
 import { keyBelongsToTarget, matchShortcut, normalizeWheel } from '../shared/input.ts';
 import { Overlay } from './overlay.ts';
 import { Overrides } from './overrides.ts';
-import { parentOf, snapshot } from './snapshot.ts';
+import { parentOf, resolveSelector, snapshot } from './snapshot.ts';
 
 declare global {
   interface Window {
@@ -56,6 +56,48 @@ function start(): void {
     return id;
   };
   const lookup = (id: string) => byId.get(id)?.deref() ?? null;
+  // Elements standing in for another frame's (or an earlier load's) element,
+  // keyed by that element's id, so later changes and resets find them.
+  const mirrors = new Map<string, WeakRef<Element>>();
+  const mirrorOf = (id: string, selector?: string) => {
+    const known = mirrors.get(id)?.deref();
+    if (known?.isConnected) return known;
+    const el = selector ? resolveSelector(selector) : null;
+    if (el) mirrors.set(id, new WeakRef(el));
+    return el;
+  };
+
+  // Edits replayed on load often arrive before the app has rendered (React and
+  // friends mount after DOMContentLoaded). Hold them and retry as the DOM fills in.
+  type SetStyle = Extract<ShellMessage, { type: 'set-style' }>;
+  let pending: SetStyle[] = [];
+  let watcher: MutationObserver | null = null;
+  const applyStyle = (msg: SetStyle): boolean => {
+    const el = lookup(msg.id) ?? mirrorOf(msg.id, msg.selector);
+    if (!el) return false;
+    overrides.set(el, msg.prop, msg.value, msg.media);
+    if (el === selected) report();
+    return true;
+  };
+  const retryPending = () => {
+    pending = pending.filter((m) => !applyStyle(m));
+    if (!pending.length) {
+      watcher?.disconnect();
+      watcher = null;
+    }
+  };
+  const hold = (msg: SetStyle) => {
+    pending.push(msg);
+    if (watcher) return;
+    watcher = new MutationObserver(retryPending);
+    watcher.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(() => {
+      // The element never showed up (the page changed): give up quietly.
+      pending = [];
+      watcher?.disconnect();
+      watcher = null;
+    }, 10_000);
+  };
 
   const report = () => {
     if (selected) send({ type: 'selected', element: snapshot(selected, idOf(selected), overrides.props(selected)) });
@@ -174,15 +216,12 @@ function start(): void {
         mode = msg.mode;
         hovered = null;
         break;
-      case 'set-style': {
-        const el = lookup(msg.id);
-        if (!el) break;
-        overrides.set(el, msg.prop, msg.value, msg.media);
-        if (el === selected) report();
+      case 'set-style':
+        if (!applyStyle(msg)) hold(msg);
         break;
-      }
       case 'reset': {
-        const el = msg.id ? lookup(msg.id) : null;
+        pending = msg.id ? pending.filter((m) => m.id !== msg.id) : [];
+        const el = msg.id ? (lookup(msg.id) ?? mirrorOf(msg.id)) : null;
         if (msg.id) {
           if (el) overrides.reset(el);
         } else {

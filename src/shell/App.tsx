@@ -7,6 +7,7 @@ import {
   loadBoard,
   newId,
   placeFrame,
+  samePage,
   saveBoard,
   sizeOf,
   STICKY_SIZE,
@@ -69,6 +70,8 @@ export function App() {
   const runRef = useRef<(a: Action) => void>(() => {});
   const viewRef = useRef(view);
   viewRef.current = view;
+  const editsRef = useRef(edits);
+  editsRef.current = edits;
 
   const active = board?.frames.find((f) => f.id === activeId) ?? board?.frames[0];
   const selFrame = selection && board?.frames.find((f) => f.id === selection.frameId);
@@ -140,6 +143,7 @@ export function App() {
         setSelection((s) => (s?.frameId === frameId ? null : s));
         updateFrame(frameId, { path: pathOf(msg.url) });
         inspectors.send(frameId, { type: 'set-mode', mode: modeRef.current });
+        replay(frameId, pathOf(msg.url));
         break;
       case 'navigated':
         updateFrame(frameId, { path: pathOf(msg.url) });
@@ -177,6 +181,27 @@ export function App() {
     // `inspectors` and `userSetView` are stable.
   }, []);
   const inspectors = useInspectors(onMessage);
+
+  /**
+   * Re-apply the recorded edits for `page` in a frame that just loaded it: a
+   * new frame, one that navigated there, or the original after a reload.
+   * The elements are found again by selector.
+   */
+  function replay(frameId: string, page: string) {
+    for (const t of editsRef.current) {
+      if (!samePage(t.edit.element.page, page)) continue;
+      for (const c of t.edit.changes) {
+        inspectors.send(frameId, {
+          type: 'set-style',
+          id: t.elementId,
+          selector: t.edit.element.selector,
+          prop: c.prop as StyleProp,
+          value: c.to,
+          media: c.media ?? null,
+        });
+      }
+    }
+  }
 
   useEffect(() => {
     board?.frames.forEach((f) => inspectors.send(f.id, { type: 'set-mode', mode }));
@@ -375,14 +400,19 @@ export function App() {
     const { frameId, el } = selection;
     const original = originalValue(edits, el.id, prop, scope) ?? el.styles[prop];
     // Going back to the original value removes the override instead of pinning it.
-    inspectors.send(frameId, { type: 'set-style', id: el.id, prop, value: value === original ? null : value, media: scope?.media ?? null });
+    const msg = { type: 'set-style', id: el.id, selector: el.selector, prop, value: value === original ? null : value, media: scope?.media ?? null } as const;
+    // Preview in every frame showing this page; the others find the element by selector.
+    for (const f of board?.frames ?? []) {
+      if (f.id === frameId || samePage(f.path, el.page)) inspectors.send(f.id, msg);
+    }
     setEdits((list) =>
       recordChange(list, el, prop, scale.describe(prop, el.styles[prop]), scale.describe(prop, value), ctx, scope, frameId),
     );
   };
 
-  const resetElement = (frameId: string, elementId: string) => {
-    inspectors.send(frameId, { type: 'reset', id: elementId });
+  const resetElement = (elementId: string) => {
+    // Every frame: mirrors of the element may be anywhere.
+    board?.frames.forEach((f) => inspectors.send(f.id, { type: 'reset', id: elementId }));
     setEdits((list) => list.filter((t) => t.elementId !== elementId));
   };
 
@@ -503,7 +533,7 @@ export function App() {
               onScopeChange={setScoped}
               onChange={change}
               onSelectParent={() => inspectors.send(selection.frameId, { type: 'select-parent' })}
-              onReset={() => resetElement(selection.frameId, selection.el.id)}
+              onReset={() => resetElement(selection.el.id)}
             />
           ) : (
             <p className="placeholder">
@@ -518,7 +548,7 @@ export function App() {
             selectedId={selection?.el.id ?? null}
             sink={clipboardSink}
             onSelect={(t) => inspectors.send(t.frameId, { type: 'select', id: t.elementId })}
-            onRemove={(t) => resetElement(t.frameId, t.elementId)}
+            onRemove={(t) => resetElement(t.elementId)}
             onResetAll={resetAll}
           />
         </aside>
