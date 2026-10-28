@@ -3,6 +3,8 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
 export interface TrackedEdit {
+  /** The canvas frame the element lives in. */
+  frameId: string;
   elementId: string;
   edit: Edit;
 }
@@ -48,6 +50,7 @@ export function recordChange(
   to: string,
   ctx: EditContext,
   scope: Scope | null = null,
+  frameId = '',
 ): TrackedEdit[] {
   const existing = edits.find((t) => t.elementId === el.id);
   const prior = existing?.edit.changes ?? [];
@@ -64,11 +67,11 @@ export function recordChange(
       id: ctx.idFor(el.id),
       framework: ctx.framework,
       css: ctx.css,
-      element: { source: null, selector: el.selector, classes: el.classes, text: el.text, html: el.html },
+      element: { source: null, page: el.page, selector: el.selector, classes: el.classes, text: el.text, html: el.html },
       changes,
       status: 'pending',
     };
-    return [...edits, { elementId: el.id, edit }];
+    return [...edits, { frameId, elementId: el.id, edit }];
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
   return edits.map((t) => (t === existing ? { ...t, edit: { ...t.edit, changes } } : t));

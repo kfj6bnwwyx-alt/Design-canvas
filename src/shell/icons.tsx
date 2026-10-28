@@ -63,3 +63,23 @@ export const CloseIcon = () => (
     <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
   </Icon>
 );
+
+export const FrameIcon = () => (
+  <Icon>
+    <path d="M5 2.5v11M11 2.5v11M2.5 5h11M2.5 11h11" />
+  </Icon>
+);
+
+export const StickyIcon = () => (
+  <Icon>
+    <path d="M3 3.5A.5.5 0 0 1 3.5 3h9a.5.5 0 0 1 .5.5V9.5L9.5 13h-6a.5.5 0 0 1-.5-.5v-9zM13 9.5H10a.5.5 0 0 0-.5.5v3" />
+  </Icon>
+);
+
+export const TidyIcon = () => (
+  <Icon>
+    <rect x="2.5" y="4" width="3" height="8" rx=".5" />
+    <rect x="6.5" y="4" width="3" height="8" rx=".5" />
+    <rect x="10.5" y="4" width="3" height="8" rx=".5" />
+  </Icon>
+);

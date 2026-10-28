@@ -45,6 +45,8 @@ export interface ElementSnapshot {
   text: string;
   /** outerHTML with long text and deep children trimmed. */
   html: string;
+  /** The page it's on: path, query and hash. */
+  page: string;
   /** Current computed values (including any live overrides). */
   styles: Record<StyleProp, string>;
   display: string;

@@ -14,6 +14,10 @@ export type Action =
   | 'select-parent'
   | 'select-child'
   | 'toggle-ui'
+  | 'add-frame'
+  | 'add-sticky'
+  | 'delete'
+  | 'tidy-up'
   | 'help';
 
 export interface KeyLike {
@@ -30,6 +34,11 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'V', label: 'Inspect tool' },
   { keys: 'H', label: 'Hand tool' },
   { keys: 'I', label: 'Interact with the page' },
+  { keys: 'F', label: 'Add a screen (frame)' },
+  { keys: 'S', label: 'Add a sticky note' },
+  { keys: 'Drag a frame’s name', label: 'Move the frame' },
+  { keys: '⌫', label: 'Delete selected frame or sticky' },
+  { keys: '⌃⌥T', label: 'Tidy up frames' },
   { keys: 'Space + drag', label: 'Pan' },
   { keys: 'Middle-drag', label: 'Pan' },
   { keys: 'Scroll', label: 'Pan (Shift: sideways)' },
@@ -45,7 +54,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
 ];
 
 export function matchShortcut(e: KeyLike): Action | null {
-  if (e.altKey) return null;
+  if (e.altKey) return e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyT' ? 'tidy-up' : null;
   if (e.metaKey || e.ctrlKey) {
     if (e.shiftKey) return null;
     if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
@@ -77,6 +86,13 @@ export function matchShortcut(e: KeyLike): Action | null {
       return 'tool-hand';
     case 'i':
       return 'tool-interact';
+    case 'f':
+      return 'add-frame';
+    case 's':
+      return 'add-sticky';
+    case 'backspace':
+    case 'delete':
+      return 'delete';
     case '=':
     case '+':
       return 'zoom-in';

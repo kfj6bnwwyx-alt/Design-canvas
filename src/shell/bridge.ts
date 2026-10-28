@@ -1,25 +1,40 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { CHANNEL, isEnvelope, type InspectorMessage, type ShellMessage } from '../shared/protocol.ts';
 
-/** postMessage link to the inspector running inside the canvas iframe. */
-export function useInspector(
-  frame: RefObject<HTMLIFrameElement | null>,
-  onMessage: (msg: InspectorMessage) => void,
-): (msg: ShellMessage) => void {
+export interface Inspectors {
+  /** Ref callback for each frame's iframe. */
+  register: (frameId: string, el: HTMLIFrameElement | null) => void;
+  send: (frameId: string, msg: ShellMessage) => void;
+  iframe: (frameId: string) => HTMLIFrameElement | undefined;
+}
+
+/** postMessage links to the inspectors running inside every canvas frame. */
+export function useInspectors(onMessage: (frameId: string, msg: InspectorMessage) => void): Inspectors {
+  const frames = useRef(new Map<string, HTMLIFrameElement>());
   const handler = useRef(onMessage);
   handler.current = onMessage;
 
   useEffect(() => {
     const listen = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.origin !== location.origin) return;
-      if (isEnvelope<InspectorMessage>(e.data)) handler.current(e.data);
+      if (e.origin !== location.origin || !isEnvelope<InspectorMessage>(e.data)) return;
+      for (const [id, el] of frames.current) {
+        if (el.contentWindow === e.source) return handler.current(id, e.data);
+      }
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [frame]);
+  }, []);
 
-  return useCallback(
-    (msg: ShellMessage) => frame.current?.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, location.origin),
-    [frame],
-  );
+  const register = useCallback((frameId: string, el: HTMLIFrameElement | null) => {
+    if (el) frames.current.set(frameId, el);
+    else frames.current.delete(frameId);
+  }, []);
+
+  const send = useCallback((frameId: string, msg: ShellMessage) => {
+    frames.current.get(frameId)?.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, location.origin);
+  }, []);
+
+  const iframe = useCallback((frameId: string) => frames.current.get(frameId), []);
+
+  return { register, send, iframe };
 }

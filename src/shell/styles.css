@@ -148,6 +148,13 @@ kbd {
   color: var(--text);
 }
 
+.tool-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
 .tool.on {
   background: var(--accent);
   color: #fff;
@@ -279,19 +286,43 @@ kbd {
 }
 
 .device {
-  position: relative;
-  box-shadow: 0 0 0 1px #2e3137, 0 12px 40px rgba(0, 0, 0, 0.45);
+  position: absolute;
+  box-shadow: 0 0 0 calc(1px / var(--z)) #2e3137, 0 12px 40px rgba(0, 0, 0, 0.45);
 }
 
+.device.is-selected {
+  box-shadow: 0 0 0 calc(2px / var(--z)) var(--accent), 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Frame names stay the same size on screen at any zoom, as in Figma. */
 .device-label {
   position: absolute;
   bottom: 100%;
   left: 0;
-  padding-bottom: 8px;
+  display: flex;
+  gap: calc(6px / var(--z));
+  max-width: 100%;
+  padding-bottom: calc(6px / var(--z));
   color: var(--muted);
-  font-size: 13px;
+  font-size: calc(11px / var(--z));
   white-space: nowrap;
-  pointer-events: none;
+  cursor: default;
+  user-select: none;
+}
+
+.device-label:hover .device-name,
+.device.is-active .device-name {
+  color: var(--text);
+}
+
+.device.is-selected .device-name {
+  color: var(--accent);
+}
+
+.device-meta {
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
 }
 
 .device iframe {
@@ -300,6 +331,119 @@ kbd {
   height: 100%;
   border: 0;
   background: #fff;
+}
+
+/* Tidy up glides frames into place. */
+.is-tidying .device,
+.is-tidying .sticky {
+  transition: left 400ms cubic-bezier(0.2, 0.8, 0.2, 1), top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-tidying .device,
+  .is-tidying .sticky {
+    transition: none;
+  }
+}
+
+/* Sticky notes */
+
+.sticky {
+  position: absolute;
+  width: 200px;
+  min-height: 160px;
+  padding: 14px 16px;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 20px rgba(0, 0, 0, 0.25);
+  color: #1d1d1f;
+  font: 15px/1.4 system-ui, -apple-system, sans-serif;
+  cursor: default;
+}
+
+.sticky.yellow {
+  background: #ffe58a;
+}
+
+.sticky.pink {
+  background: #ffb8d2;
+}
+
+.sticky.blue {
+  background: #a9d6ff;
+}
+
+.sticky.green {
+  background: #b5ebb0;
+}
+
+.sticky.is-selected {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(2px / var(--z));
+}
+
+.sticky p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sticky p.empty {
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.sticky textarea {
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.swatches {
+  position: absolute;
+  bottom: calc(100% + 8px / var(--z));
+  left: 0;
+  display: flex;
+  gap: calc(4px / var(--z));
+  padding: calc(4px / var(--z));
+  border-radius: calc(6px / var(--z));
+  background: #26282c;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.swatch-dot {
+  width: calc(16px / var(--z));
+  height: calc(16px / var(--z));
+  padding: 0;
+  border: calc(2px / var(--z)) solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch-dot.on {
+  border-color: #fff;
+}
+
+.swatch-dot.yellow {
+  background: #ffe58a;
+}
+
+.swatch-dot.pink {
+  background: #ffb8d2;
+}
+
+.swatch-dot.blue {
+  background: #a9d6ff;
+}
+
+.swatch-dot.green {
+  background: #b5ebb0;
 }
 
 .shield {

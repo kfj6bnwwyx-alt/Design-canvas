@@ -1,36 +1,46 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
+import { deviceOf, sizeOf, STICKY_COLORS, type Board, type CanvasItem, type FrameModel, type Sticky, type StickyColor } from './board.ts';
 import type { Size } from './camera.ts';
-import { applyWheel, type Device, type View } from './viewport.ts';
+import { applyWheel, type View } from './viewport.ts';
 
 export type Tool = 'inspect' | 'hand' | 'interact';
 
 interface Props {
-  frame: RefObject<HTMLIFrameElement | null>;
   viewport: RefObject<HTMLElement | null>;
-  src: string;
-  device: Device;
-  /** Drawn frame size: animates towards the device's size on a switch. */
-  size: Size;
+  board: Board;
+  /** Frame sizes mid-animation. */
+  sizes: Record<string, Size>;
   view: View;
   setView: (update: (v: View) => View) => void;
   tool: Tool;
   /** Space is held (in the shell or, forwarded, in the page). */
   spaceHeld: boolean;
+  activeFrameId: string;
+  selected: CanvasItem | null;
+  editingSticky: string | null;
+  register: (frameId: string, el: HTMLIFrameElement | null) => void;
   /** A click on empty canvas, as in Figma, clears the selection. */
   onBackgroundClick: () => void;
+  onSelect: (item: CanvasItem) => void;
+  onMove: (item: CanvasItem, x: number, y: number) => void;
+  onEditSticky: (id: string | null) => void;
+  onStickyChange: (id: string, patch: Partial<Sticky>) => void;
 }
 
 const CLICK_SLOP = 3;
 
 /**
- * An infinite, pannable, zoomable canvas holding the app in a device frame.
- * Figma conventions: scroll pans (Shift: sideways), pinch or ⌘/Ctrl + scroll
- * zooms at the cursor, Space + drag / middle-drag / the hand tool pans.
+ * An infinite, pannable, zoomable canvas of frames (the app at a device size)
+ * and sticky notes. Figma conventions: scroll pans (Shift: sideways), pinch or
+ * ⌘/Ctrl + scroll zooms at the cursor, Space + drag / middle-drag / the hand
+ * tool pans, and a frame moves by dragging its name.
  */
-export function Stage({ frame, viewport, src, device, size, view, setView, tool, spaceHeld, onBackgroundClick }: Props) {
+export function Stage(props: Props) {
+  const { viewport, board, sizes, view, setView, tool, spaceHeld, onBackgroundClick } = props;
   const drag = useRef<{ x: number; y: number; moved: number; pan: boolean } | null>(null);
   const [panning, setPanning] = useState(false);
+  const [moving, setMoving] = useState(false);
   const canPan = spaceHeld || tool === 'hand';
 
   // Native listener: React's onWheel is passive and can't stop the browser zooming.
@@ -38,6 +48,7 @@ export function Stage({ frame, viewport, src, device, size, view, setView, tool,
     const el = viewport.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return; // scroll a long note
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const w = normalizeWheel(e);
@@ -73,7 +84,37 @@ export function Stage({ frame, viewport, src, device, size, view, setView, tool,
     if (d && !d.pan && d.moved < CLICK_SLOP) onBackgroundClick();
   };
 
+  /**
+   * Select on press and move while dragging (in world px). Ignored while
+   * panning is armed so Space/hand drags still pan over items.
+   */
+  const itemDrag = (item: CanvasItem, origin: { x: number; y: number }) => (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || canPan) return;
+    if (e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement).closest('.swatches')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    props.onSelect(item);
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const start = { x: e.clientX, y: e.clientY };
+    const move = (ev: globalThis.PointerEvent) => {
+      if (!moving) setMoving(true);
+      props.onMove(item, origin.x + (ev.clientX - start.x) / view.z, origin.y + (ev.clientY - start.y) / view.z);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      setMoving(false);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+
   const grid = 24 * view.z;
+  // Shields stop the pages swallowing pointer events while panning or moving things.
+  const shield = canPan || panning || moving;
   return (
     <main
       ref={viewport}
@@ -86,16 +127,111 @@ export function Stage({ frame, viewport, src, device, size, view, setView, tool,
       // Middle-click autoscroll would fight middle-drag panning.
       onAuxClick={(e) => e.preventDefault()}
     >
-      <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-        <div className="device" style={{ width: size.width, height: size.height }}>
-          <div className="device-label">
-            {device.name} · {Math.round(size.width)}×{Math.round(size.height)}
-          </div>
-          <iframe ref={frame} src={src} title="Target app" />
-          {/* Lets drags (and wheels) over the page reach the canvas instead. */}
-          {(canPan || panning) && <div className="shield" />}
-        </div>
+      <div
+        className="world"
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ['--z' as string]: view.z }}
+      >
+        {board.frames.map((f) => (
+          <FrameView
+            key={f.id}
+            frame={f}
+            size={sizeOf(f, sizes)}
+            active={f.id === props.activeFrameId}
+            selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
+            shield={shield}
+            register={props.register}
+            onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}
+          />
+        ))}
+        {board.stickies.map((s) => (
+          <StickyNote
+            key={s.id}
+            sticky={s}
+            selected={props.selected?.kind === 'sticky' && props.selected.id === s.id}
+            editing={props.editingSticky === s.id}
+            onPointerDown={itemDrag({ kind: 'sticky', id: s.id }, s)}
+            onEdit={props.onEditSticky}
+            onChange={(patch) => props.onStickyChange(s.id, patch)}
+          />
+        ))}
       </div>
     </main>
+  );
+}
+
+interface FrameViewProps {
+  frame: FrameModel;
+  size: Size;
+  active: boolean;
+  selected: boolean;
+  shield: boolean;
+  register: (frameId: string, el: HTMLIFrameElement | null) => void;
+  onLabelPointerDown: (e: PointerEvent<HTMLElement>) => void;
+}
+
+function FrameView({ frame, size, active, selected, shield, register, onLabelPointerDown }: FrameViewProps) {
+  // The page navigates itself (links, history); later path changes come from
+  // the shell replacing the location, so src stays what it was at mount.
+  const [src] = useState(frame.path);
+  const ref = useCallback((el: HTMLIFrameElement | null) => register(frame.id, el), [frame.id, register]);
+  return (
+    <div
+      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}`}
+      style={{ left: frame.x, top: frame.y, width: size.width, height: size.height }}
+    >
+      <div className="device-label" onPointerDown={onLabelPointerDown} title="Drag to move">
+        <span className="device-name">{deviceOf(frame).name}</span>
+        <span className="device-meta">
+          {Math.round(size.width)}×{Math.round(size.height)} · {frame.path}
+        </span>
+      </div>
+      <iframe ref={ref} src={src} title={`${frame.device} ${frame.path}`} />
+      {shield && <div className="shield" />}
+    </div>
+  );
+}
+
+interface StickyProps {
+  sticky: Sticky;
+  selected: boolean;
+  editing: boolean;
+  onPointerDown: (e: PointerEvent<HTMLElement>) => void;
+  onEdit: (id: string | null) => void;
+  onChange: (patch: Partial<Sticky>) => void;
+}
+
+function StickyNote({ sticky, selected, editing, onPointerDown, onEdit, onChange }: StickyProps) {
+  return (
+    <div
+      className={`sticky ${sticky.color}${selected ? ' is-selected' : ''}`}
+      style={{ left: sticky.x, top: sticky.y }}
+      onPointerDown={onPointerDown}
+      onDoubleClick={() => onEdit(sticky.id)}
+    >
+      {selected && !editing && (
+        <div className="swatches" onPointerDown={(e) => e.stopPropagation()}>
+          {STICKY_COLORS.map((c: StickyColor) => (
+            <button
+              key={c}
+              className={`swatch-dot ${c}${c === sticky.color ? ' on' : ''}`}
+              onClick={() => onChange({ color: c })}
+              aria-label={`${c} note`}
+            />
+          ))}
+        </div>
+      )}
+      {editing ? (
+        <textarea
+          autoFocus
+          value={sticky.text}
+          placeholder="Add a note"
+          onChange={(e) => onChange({ text: e.target.value })}
+          onBlur={() => onEdit(null)}
+          onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+        />
+      ) : (
+        <p className={sticky.text ? undefined : 'empty'}>{sticky.text || 'Double-click to write'}</p>
+      )}
+    </div>
   );
 }

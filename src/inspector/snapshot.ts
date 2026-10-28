@@ -15,6 +15,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[]): Elem
     classes: classesOf(el),
     text: clip(normalize(el.textContent ?? ''), TEXT_LIMIT),
     html: trimmedHtml(el),
+    page: location.pathname + location.search + location.hash,
     styles,
     display: cs.display,
     rect: { x: r.x, y: r.y, width: r.width, height: r.height },

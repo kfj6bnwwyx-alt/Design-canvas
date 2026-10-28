@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CameraSpring, type Shot, type Step } from './camera.ts';
+import type { View } from './viewport.ts';
+import { CameraSpring, SizeSpring, type Size } from './camera.ts';
 
 // A fake 60fps clock driving requestAnimationFrame by hand.
 let frames: ((t: number) => void)[] = [];
@@ -32,49 +33,39 @@ function run(ms: number): void {
   }
 }
 
-const shot = (x: number, z: number, width: number): Shot => ({ view: { x, y: 0, z }, size: { width, height: 800 } });
+const size = (width: number): Size => ({ width, height: 800 });
 
-describe('CameraSpring', () => {
+describe('SizeSpring', () => {
   it('settles exactly on the target without overshoot, in well under a second', () => {
-    const seen: Step[] = [];
-    const spring = new CameraSpring((s) => seen.push(s));
-    spring.animate(shot(0, 1, 1280), shot(0, 1, 768), 1000, 800);
+    const seen: Size[] = [];
+    const spring = new SizeSpring((s) => seen.push(s));
+    spring.animate(size(1280), size(768));
     run(1000);
-    expect(spring.running).toBe(false);
-    expect(seen.at(-1)!.size.width).toBe(768);
-    expect(Math.min(...seen.map((s) => s.size.width))).toBeGreaterThanOrEqual(768);
+    expect(frames.length).toBe(0);
+    expect(seen.at(-1)!.width).toBe(768);
+    expect(Math.min(...seen.map((s) => s.width))).toBeGreaterThanOrEqual(768);
     expect(seen.length * (1000 / 60)).toBeLessThan(700);
     // Most of the move happens early.
-    expect(seen[Math.round(350 / (1000 / 60))].size.width).toBeLessThan(800);
+    expect(seen[Math.round(350 / (1000 / 60))].width).toBeLessThan(800);
   });
 
   it('retargets mid-flight from where it is, without jumping', () => {
-    const seen: Step[] = [];
-    const spring = new CameraSpring((s) => seen.push(s));
-    spring.animate(shot(0, 1, 1280), shot(0, 1, 390), 1000, 800);
+    const seen: Size[] = [];
+    const spring = new SizeSpring((s) => seen.push(s));
+    spring.animate(size(1280), size(390));
     run(100);
-    const mid = seen.at(-1)!.size.width;
-    spring.animate(shot(0, 1, 9999), shot(0, 1, 1440), 1000, 800); // `from` ignored while moving
+    const mid = seen.at(-1)!.width;
+    spring.animate(size(9999), size(1440)); // `from` ignored while moving
     run(16);
-    expect(Math.abs(seen.at(-1)!.size.width - mid)).toBeLessThan(60);
+    expect(Math.abs(seen.at(-1)!.width - mid)).toBeLessThan(60);
     run(1000);
-    expect(seen.at(-1)!.size.width).toBe(1440);
-  });
-
-  it('zooms evenly and keeps the viewport centre on the same world point', () => {
-    const seen: Step[] = [];
-    const spring = new CameraSpring((s) => seen.push(s));
-    // World point 500 sits at the viewport centre (x=500 at z=1, x=-500 at z=2).
-    spring.animate(shot(0, 1, 100), shot(-500, 2, 100), 1000, 800);
-    run(1000);
-    for (const s of seen) expect((500 - s.view!.x) / s.view!.z).toBeCloseTo(500);
-    expect(seen.at(-1)!.view!.z).toBeCloseTo(2);
+    expect(seen.at(-1)!.width).toBe(1440);
   });
 
   it('stops dead on cancel, and jumps when reduced motion is on', () => {
-    const seen: Step[] = [];
-    const spring = new CameraSpring((s) => seen.push(s));
-    spring.animate(shot(0, 1, 1280), shot(0, 1, 768), 1000, 800);
+    const seen: Size[] = [];
+    const spring = new SizeSpring((s) => seen.push(s));
+    spring.animate(size(1280), size(768));
     run(50);
     spring.cancel();
     const count = seen.length;
@@ -82,19 +73,21 @@ describe('CameraSpring', () => {
     expect(seen.length).toBe(count);
 
     reduced = true;
-    spring.animate(shot(0, 1, 1280), shot(0, 1, 390), 1000, 800);
-    expect(seen.at(-1)!.size.width).toBe(390);
-    expect(spring.running).toBe(false);
+    spring.animate(size(1280), size(390));
+    expect(seen.at(-1)!.width).toBe(390);
   });
+});
 
-  it('lets the user take the camera while the frame keeps resizing', () => {
-    const seen: Step[] = [];
-    const spring = new CameraSpring((s) => seen.push(s));
-    spring.animate(shot(0, 1, 1280), shot(200, 0.5, 768), 1000, 800);
-    run(50);
-    spring.releaseView();
+describe('CameraSpring', () => {
+  it('zooms evenly and keeps the viewport centre on the same world point', () => {
+    const seen: View[] = [];
+    const camera = new CameraSpring((v) => seen.push(v));
+    // World point 500 sits at the viewport centre (x=500 at z=1, x=-500 at z=2).
+    camera.animate({ x: 0, y: 0, z: 1 }, { x: -500, y: 0, z: 2 }, 1000, 800);
+    expect(camera.target).toEqual({ x: -500, y: 0, z: 2 });
     run(1000);
-    expect(seen.at(-1)).toEqual({ view: null, size: { width: 768, height: 800 } });
-    expect(spring.running).toBe(false);
+    for (const v of seen) expect((500 - v.x) / v.z).toBeCloseTo(500);
+    expect(seen.at(-1)!.z).toBeCloseTo(2);
+    expect(camera.target).toBeNull();
   });
 });

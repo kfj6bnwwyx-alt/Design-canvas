@@ -7,6 +7,8 @@ export type EditStatus = 'pending' | 'applied' | 'failed';
 export interface EditElement {
   /** `file:line` once source-mapping plugins exist (phase 4); null until then. */
   source: string | null;
+  /** The app page (route) the element was on, e.g. `/settings`. */
+  page: string;
   selector: string;
   classes: string;
   text: string;

@@ -7,7 +7,7 @@ interface Props {
   edits: TrackedEdit[];
   selectedId: string | null;
   sink: EditSink;
-  onSelect: (elementId: string) => void;
+  onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
   onResetAll: () => void;
 }
@@ -38,7 +38,7 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
           {edits.map((t) => (
             <li key={t.edit.id} className={t.elementId === selectedId ? 'is-selected' : undefined}>
               <div className="edit-head">
-                <button className="edit-target" onClick={() => onSelect(t.elementId)} title={t.edit.element.selector}>
+                <button className="edit-target" onClick={() => onSelect(t)} title={t.edit.element.selector}>
                   <code>{t.edit.element.selector}</code>
                 </button>
                 <button className="icon" onClick={() => onRemove(t)} title="Discard edit" aria-label="Discard edit">

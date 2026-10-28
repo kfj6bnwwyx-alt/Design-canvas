@@ -3,7 +3,7 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import { formatEditId, originalValue, recordChange, toPayload, type EditContext, type TrackedEdit } from './edits.ts';
 
 const el = (id: string) =>
-  ({ id, selector: '.card > .header', classes: 'header', text: 'Recent orders', html: '<div class="header">Recent orders</div>' }) as ElementSnapshot;
+  ({ id, selector: '.card > .header', classes: 'header', text: 'Recent orders', html: '<div class="header">Recent orders</div>', page: '/' }) as ElementSnapshot;
 
 const ctx = (): EditContext => {
   const ids = new Map<string, string>();
@@ -26,7 +26,7 @@ describe('recordChange', () => {
         id: 'e_01',
         framework: 'unknown',
         css: 'none',
-        element: { source: null, selector: '.card > .header', classes: 'header', text: 'Recent orders', html: '<div class="header">Recent orders</div>' },
+        element: { source: null, page: '/', selector: '.card > .header', classes: 'header', text: 'Recent orders', html: '<div class="header">Recent orders</div>' },
         changes: [
           { prop: 'font-size', from: '14px', to: '16px' },
           { prop: 'padding-top', from: '12px', to: '16px' },

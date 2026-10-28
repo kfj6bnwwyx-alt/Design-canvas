@@ -1,16 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTyping, keyBelongsToTarget, matchShortcut, SHORTCUTS, type Action } from '../shared/input.ts';
 import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
-import { useInspector } from './bridge.ts';
+import {
+  boundsOf,
+  deviceOf,
+  loadBoard,
+  newId,
+  placeFrame,
+  saveBoard,
+  sizeOf,
+  STICKY_SIZE,
+  tidyUp,
+  type Board,
+  type CanvasItem,
+  type Sticky,
+} from './board.ts';
+import { useInspectors } from './bridge.ts';
+import { CameraSpring, SizeSpring, type Size } from './camera.ts';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
-import { CameraSpring, type Shot, type Size } from './camera.ts';
 import { formatEditId, originalValue, recordChange, type EditContext, type Scope, type TrackedEdit } from './edits.ts';
-import { CursorIcon, HandIcon, PlayIcon, ReloadIcon } from './icons.tsx';
+import { CursorIcon, FrameIcon, HandIcon, PlayIcon, ReloadIcon, StickyIcon, TidyIcon } from './icons.tsx';
 import { rawCss } from './scale.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { Stage, type Tool } from './Stage.tsx';
-import { applyWheel, DEVICES, fitRect, fitView, stepZoom, zoomAt, type View } from './viewport.ts';
+import { applyWheel, DEVICES, fitRect, LABEL_SPACE, stepZoom, zoomAt, type Box, type View } from './viewport.ts';
 
 // Phase 2 replaces these with framework detection and a matching scale.
 const scale = rawCss;
@@ -22,88 +36,129 @@ const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }
   { tool: 'interact', label: 'Interact with the page', key: 'I', Icon: PlayIcon },
 ];
 
+interface Selection {
+  frameId: string;
+  el: ElementSnapshot;
+}
+
 export function App() {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const viewport = useRef<HTMLElement>(null);
-  const [device, setDevice] = useState(DEVICES[1]);
+  const [target, setTarget] = useState<string | null>(null);
+  const [board, setBoard] = useState<Board | null>(null);
+  // Frame sizes mid-animation; a frame without an entry is its device's size.
+  const [sizes, setSizes] = useState<Record<string, Size>>({});
+  const [activeId, setActiveId] = useState('');
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selected, setSelected] = useState<CanvasItem | null>(null);
+  const [editingSticky, setEditingSticky] = useState<string | null>(null);
+  const [connected, setConnected] = useState<Record<string, boolean>>({});
   const [view, setView] = useState<View>({ x: 0, y: 0, z: 1 });
-  // The frame's drawn size; springs towards the device's size when it changes.
-  const [size, setSize] = useState<Size>({ width: DEVICES[1].width, height: DEVICES[1].height });
-  const [scoped, setScoped] = useState(false);
   const [tool, setTool] = useState<Tool>('inspect');
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
   const [help, setHelp] = useState(false);
-  const [target, setTarget] = useState<string | null>(null);
-  const [path, setPath] = useState('/');
-  const [frameSrc, setFrameSrc] = useState('/');
-  const [connected, setConnected] = useState(false);
-  const [selection, setSelection] = useState<ElementSnapshot | null>(null);
+  const [tidying, setTidying] = useState(false);
+  const [scoped, setScoped] = useState(false);
+  const [pathDraft, setPathDraft] = useState('/');
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
+  const viewport = useRef<HTMLElement>(null);
+
   // The inspector only knows "inspect" (it owns clicks) or "interact" (the page does).
   const mode: InspectMode = tool === 'interact' ? 'interact' : 'inspect';
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const runRef = useRef<(a: Action) => void>(() => {});
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
-  const shotRef = useRef<Shot>({ view, size });
-  shotRef.current = { view, size };
-  // Where the camera is heading, so repeated zoom steps build on the target.
-  const aimRef = useRef<Shot>(shotRef.current);
-  const camera = useMemo(
-    () =>
-      new CameraSpring((step) => {
-        if (step.view) setView(step.view);
-        setSize(step.size);
-      }),
-    [],
-  );
-  useEffect(() => () => camera.cancel(), [camera]);
-  /** Direct manipulation (wheel, drag, pinch) takes the camera at once; a frame resize carries on. */
-  const userSetView = useCallback(
-    (update: (v: View) => View) => {
-      camera.releaseView();
-      setView(update);
-    },
-    [camera],
-  );
-  const animateTo = (to: Partial<Shot>) => {
-    const r = viewport.current?.getBoundingClientRect();
-    if (!r) return;
-    const from = shotRef.current;
-    const base = camera.running ? aimRef.current : from;
-    aimRef.current = { view: to.view ?? base.view, size: to.size ?? base.size };
-    camera.animate(from, aimRef.current, r.width, r.height);
-  };
-  const scope: Scope | null = scoped ? { breakpoint: device.name, media: device.media } : null;
+  const active = board?.frames.find((f) => f.id === activeId) ?? board?.frames[0];
+  const selFrame = selection && board?.frames.find((f) => f.id === selection.frameId);
+  const scopeDevice = deviceOf(selFrame ?? active ?? { id: '', path: '/', device: '', x: 0, y: 0 });
+  const scope: Scope | null = scoped ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
 
   useEffect(() => {
     fetch('/__canvas/api/config')
       .then((r) => r.json())
       .then((c: { target: string }) => setTarget(c.target))
-      .catch(() => setTarget(null));
+      .catch(() => setTarget('unknown'));
   }, []);
 
-  const onMessage = useCallback((msg: InspectorMessage) => {
+  useEffect(() => {
+    if (!target) return;
+    const b = loadBoard(target);
+    setBoard(b);
+    setActiveId(b.frames[0].id);
+  }, [target]);
+
+  // Save the layout (debounced) whenever it changes.
+  useEffect(() => {
+    if (!target || !board) return;
+    const t = setTimeout(() => saveBoard(target, board), 300);
+    return () => clearTimeout(t);
+  }, [target, board]);
+
+  useEffect(() => {
+    if (active) setPathDraft(active.path);
+  }, [active?.id, active?.path]);
+
+  const updateFrame = (id: string, patch: Partial<Board['frames'][number]>) =>
+    setBoard((b) => b && { ...b, frames: b.frames.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+  const updateSticky = (id: string, patch: Partial<Sticky>) =>
+    setBoard((b) => b && { ...b, stickies: b.stickies.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+
+  // Camera and per-frame size springs.
+  const camera = useMemo(() => new CameraSpring(setView), []);
+  const sizeSprings = useRef(new Map<string, SizeSpring>());
+  useEffect(
+    () => () => {
+      camera.cancel();
+      sizeSprings.current.forEach((s) => s.cancel());
+    },
+    [camera],
+  );
+  /** Direct manipulation (wheel, drag, pinch) takes the camera immediately. */
+  const userSetView = useCallback(
+    (update: (v: View) => View) => {
+      camera.cancel();
+      setView(update);
+    },
+    [camera],
+  );
+  const viewportBox = () => viewport.current?.getBoundingClientRect() ?? null;
+  const animateView = (to: View) => {
+    const r = viewportBox();
+    if (r) camera.animate(viewRef.current, to, r.width, r.height);
+  };
+  const fitBox = (box: Box | null, maxZoom: number, pad = 40) => {
+    const r = viewportBox();
+    return r && box ? fitRect(box, r.width, r.height, pad, maxZoom) : null;
+  };
+
+  const onMessage = useCallback((frameId: string, msg: InspectorMessage) => {
     switch (msg.type) {
       case 'ready':
-        setConnected(true);
-        setSelection(null);
-        setPath(pathOf(msg.url));
-        send({ type: 'set-mode', mode: modeRef.current });
+        setConnected((c) => ({ ...c, [frameId]: true }));
+        setSelection((s) => (s?.frameId === frameId ? null : s));
+        updateFrame(frameId, { path: pathOf(msg.url) });
+        inspectors.send(frameId, { type: 'set-mode', mode: modeRef.current });
         break;
       case 'navigated':
-        setPath(pathOf(msg.url));
+        updateFrame(frameId, { path: pathOf(msg.url) });
         break;
       case 'selected':
-        setSelection(msg.element);
+        setSelection((prev) => {
+          // One selection on the canvas: picking in another frame clears the old one.
+          if (prev && prev.frameId !== frameId) inspectors.send(prev.frameId, { type: 'deselect' });
+          return { frameId, el: msg.element };
+        });
+        setActiveId(frameId);
+        setSelected(null);
         break;
       case 'deselected':
-        setSelection(null);
+        setSelection((s) => (s?.frameId === frameId ? null : s));
         break;
       case 'wheel': {
         // Page coords → viewport coords: the iframe's rect is already transformed.
-        const f = frame.current?.getBoundingClientRect();
+        const f = inspectors.iframe(frameId)?.getBoundingClientRect();
         const vp = viewport.current?.getBoundingClientRect();
         if (!f || !vp) break;
         userSetView((v) => applyWheel(v, msg.wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
@@ -119,39 +174,118 @@ export function App() {
         runRef.current(msg.action);
         break;
     }
-    // `send` is stable, so the handler never needs to change.
+    // `inspectors` and `userSetView` are stable.
   }, []);
-  const send = useInspector(frame, onMessage);
-  useEffect(() => send({ type: 'set-mode', mode }), [mode, send]);
+  const inspectors = useInspectors(onMessage);
 
-  const viewportSize = () => viewport.current?.getBoundingClientRect() ?? null;
-  const deviceSize = { width: device.width, height: device.height };
-  const fit = () => {
-    const r = viewportSize();
-    if (r) animateTo({ view: fitView(device, r.width, r.height), size: deviceSize });
+  useEffect(() => {
+    board?.frames.forEach((f) => inspectors.send(f.id, { type: 'set-mode', mode }));
+    // Only on mode change; new frames get the mode when they report ready.
+  }, [mode, inspectors]);
+
+  // Fit everything when the board first loads and after hiding/showing the UI.
+  const loaded = !!board;
+  useEffect(() => {
+    if (!board) return;
+    camera.cancel();
+    const v = fitBox(boundsOf(board, sizes), 1);
+    if (v) setView(v);
+  }, [loaded, uiHidden]);
+
+  const setDevice = (frameId: string, name: string) => {
+    const frame = board?.frames.find((f) => f.id === frameId);
+    const device = DEVICES.find((d) => d.name === name);
+    if (!board || !frame || !device) return;
+    const from = sizeOf(frame, sizes);
+    const to = { width: device.width, height: device.height };
+    let spring = sizeSprings.current.get(frameId);
+    if (!spring) {
+      spring = new SizeSpring((size) => setSizes((s) => ({ ...s, [frameId]: size })));
+      sizeSprings.current.set(frameId, spring);
+    }
+    spring.animate(from, to);
+    updateFrame(frameId, { device: name });
+    // With one screen the camera follows it; with several it stays put, as in Figma.
+    if (board.frames.length === 1) {
+      const v = fitBox({ x: frame.x, y: frame.y - LABEL_SPACE, width: to.width, height: to.height + LABEL_SPACE }, 1);
+      if (v) animateView(v);
+    }
   };
 
-  // Switching device springs the frame to its new size while the camera
-  // refits; the first fit, and refits after hiding the UI, jump.
-  const fitted = useRef(false);
-  useEffect(() => {
-    if (fitted.current) fit();
-  }, [device]);
-  useEffect(() => {
-    const r = viewportSize();
-    if (!r) return;
-    camera.cancel();
-    fitted.current = true;
-    aimRef.current = { view: fitView(device, r.width, r.height), size: deviceSize };
-    setView(aimRef.current.view);
-    setSize(aimRef.current.size);
-  }, [uiHidden]);
-
   const zoomTo = (z: (current: number) => number) => {
-    const r = viewportSize();
+    const r = viewportBox();
     if (!r) return;
-    const base = camera.running ? aimRef.current.view : view;
-    animateTo({ view: zoomAt(base, r.width / 2, r.height / 2, z(base.z)) });
+    const base = camera.target ?? view;
+    animateView(zoomAt(base, r.width / 2, r.height / 2, z(base.z)));
+  };
+
+  const selectionBox = (): Box | null => {
+    if (!board) return null;
+    if (selection && selFrame) {
+      const r = selection.el.rect;
+      return { x: selFrame.x + r.x, y: selFrame.y + r.y, width: r.width, height: r.height };
+    }
+    const f = selected?.kind === 'frame' && board.frames.find((x) => x.id === selected.id);
+    if (f) return { x: f.x, y: f.y - LABEL_SPACE, ...withLabel(sizeOf(f, sizes)) };
+    const s = selected?.kind === 'sticky' && board.stickies.find((x) => x.id === selected.id);
+    return s ? { x: s.x, y: s.y, ...STICKY_SIZE } : null;
+  };
+
+  const clearSelection = () => {
+    if (selection) inspectors.send(selection.frameId, { type: 'deselect' });
+    setSelection(null);
+    setSelected(null);
+  };
+
+  const selectItem = (item: CanvasItem) => {
+    if (selection) inspectors.send(selection.frameId, { type: 'deselect' });
+    setSelection(null);
+    setSelected(item);
+    if (item.kind === 'frame') setActiveId(item.id);
+  };
+
+  const addFrame = () => {
+    if (!board || !active) return;
+    const frame = placeFrame(board, active.path, active.device, sizes);
+    const next = { ...board, frames: [...board.frames, frame] };
+    setBoard(next);
+    selectItem({ kind: 'frame', id: frame.id });
+    setActiveId(frame.id);
+    const v = fitBox(boundsOf(next, sizes), 1);
+    if (v) animateView(v);
+  };
+
+  const addSticky = () => {
+    const r = viewportBox();
+    if (!board || !r) return;
+    // Centre of the viewport in world px.
+    const x = (r.width / 2 - view.x) / view.z - STICKY_SIZE.width / 2;
+    const y = (r.height / 2 - view.y) / view.z - STICKY_SIZE.height / 2;
+    const sticky: Sticky = { id: newId('s'), x, y, text: '', color: 'yellow' };
+    setBoard({ ...board, stickies: [...board.stickies, sticky] });
+    selectItem({ kind: 'sticky', id: sticky.id });
+    setEditingSticky(sticky.id);
+  };
+
+  const deleteSelected = () => {
+    if (!board || !selected) return;
+    if (selected.kind === 'sticky') {
+      setBoard({ ...board, stickies: board.stickies.filter((s) => s.id !== selected.id) });
+    } else if (board.frames.length > 1) {
+      // Its edits stay in the list; the elements just aren't on screen any more.
+      const frames = board.frames.filter((f) => f.id !== selected.id);
+      setBoard({ ...board, frames });
+      sizeSprings.current.get(selected.id)?.cancel();
+      if (activeId === selected.id) setActiveId(frames[0].id);
+    }
+    setSelected(null);
+  };
+
+  const tidy = () => {
+    if (!board) return;
+    setTidying(true);
+    setBoard({ ...board, frames: tidyUp(board.frames) });
+    setTimeout(() => setTidying(false), 450);
   };
 
   const run = (action: Action) => {
@@ -168,29 +302,37 @@ export function App() {
         return zoomTo((z) => stepZoom(z, -1));
       case 'zoom-100':
         return zoomTo(() => 1);
-      case 'zoom-fit':
-        return fit();
+      case 'zoom-fit': {
+        const v = board && fitBox(boundsOf(board, sizes), 1);
+        return v && animateView(v);
+      }
       case 'zoom-selection': {
-        const r = viewportSize();
-        // The frame sits at the world origin, so page coords are world coords.
-        if (r && selection) animateTo({ view: fitRect(selection.rect, r.width, r.height, 64) });
-        return;
+        const v = fitBox(selectionBox(), 4, 64);
+        return v && animateView(v);
       }
       case 'deselect':
-        return help ? setHelp(false) : send({ type: 'deselect' });
+        return help ? setHelp(false) : clearSelection();
       case 'select-parent':
-        return send({ type: 'select-parent' });
+        return selection && inspectors.send(selection.frameId, { type: 'select-parent' });
       case 'select-child':
-        return send({ type: 'select-child' });
+        return selection && inspectors.send(selection.frameId, { type: 'select-child' });
       case 'toggle-ui':
         return setUiHidden((h) => !h);
+      case 'add-frame':
+        return addFrame();
+      case 'add-sticky':
+        return addSticky();
+      case 'delete':
+        return deleteSelected();
+      case 'tidy-up':
+        return tidy();
       case 'help':
         return setHelp((h) => !h);
     }
   };
   runRef.current = run;
 
-  // Shortcuts while focus is in the shell; the page forwards its own.
+  // Shortcuts while focus is in the shell; the pages forward their own.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // In the shell Space pans even with a toolbar button focused, as in Figma.
@@ -230,41 +372,43 @@ export function App() {
 
   const change = (prop: StyleProp, value: string) => {
     if (!selection) return;
-    const original = originalValue(edits, selection.id, prop, scope) ?? selection.styles[prop];
+    const { frameId, el } = selection;
+    const original = originalValue(edits, el.id, prop, scope) ?? el.styles[prop];
     // Going back to the original value removes the override instead of pinning it.
-    send({ type: 'set-style', id: selection.id, prop, value: value === original ? null : value, media: scope?.media ?? null });
+    inspectors.send(frameId, { type: 'set-style', id: el.id, prop, value: value === original ? null : value, media: scope?.media ?? null });
     setEdits((list) =>
-      recordChange(list, selection, prop, scale.describe(prop, selection.styles[prop]), scale.describe(prop, value), ctx, scope),
+      recordChange(list, el, prop, scale.describe(prop, el.styles[prop]), scale.describe(prop, value), ctx, scope, frameId),
     );
   };
 
-  const resetElement = (elementId: string) => {
-    send({ type: 'reset', id: elementId });
+  const resetElement = (frameId: string, elementId: string) => {
+    inspectors.send(frameId, { type: 'reset', id: elementId });
     setEdits((list) => list.filter((t) => t.elementId !== elementId));
   };
 
   const resetAll = () => {
-    send({ type: 'reset' });
+    board?.frames.forEach((f) => inspectors.send(f.id, { type: 'reset' }));
     setEdits([]);
   };
 
   const navigate = (to: string) => {
+    if (!active) return;
     const p = to.startsWith('/') ? to : `/${to}`;
-    setPath(p);
-    setFrameSrc(p);
-    setConnected(false);
-    // Same src twice still needs a reload.
-    if (frame.current && p === frameSrc) frame.current.contentWindow?.location.replace(p);
+    setConnected((c) => ({ ...c, [active.id]: false }));
+    updateFrame(active.id, { path: p });
+    inspectors.iframe(active.id)?.contentWindow?.location.replace(p);
   };
 
   const changed = useMemo(() => {
-    const t = selection && edits.find((e) => e.elementId === selection.id);
+    const t = selection && edits.find((e) => e.elementId === selection.el.id);
     const inScope = t ? t.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) : [];
     return new Set(inScope.map((c) => c.prop));
   }, [edits, selection, scope?.media]);
 
+  if (!board || !active) return <div className="app" />;
+
   return (
-    <div className={`app${uiHidden ? ' ui-hidden' : ''}`}>
+    <div className={`app${uiHidden ? ' ui-hidden' : ''}${tidying ? ' is-tidying' : ''}`}>
       {!uiHidden && (
         <header className="toolbar">
           <div className="tools" role="radiogroup" aria-label="Tool">
@@ -281,27 +425,42 @@ export function App() {
                 <Icon />
               </button>
             ))}
+            <span className="tool-sep" />
+            <button className="tool" onClick={addFrame} title="Add a screen  F" aria-label="Add a screen">
+              <FrameIcon />
+            </button>
+            <button className="tool" onClick={addSticky} title="Add a sticky note  S" aria-label="Add a sticky note">
+              <StickyIcon />
+            </button>
+            {board.frames.length > 1 && (
+              <button className="tool" onClick={tidy} title="Tidy up frames  ⌃⌥T" aria-label="Tidy up frames">
+                <TidyIcon />
+              </button>
+            )}
           </div>
           <form
             className="address"
             onSubmit={(e) => {
               e.preventDefault();
-              navigate(path);
+              navigate(pathDraft);
             }}
           >
-            <span className={`dot${connected ? ' on' : ''}`} title={connected ? 'Inspector connected' : 'Waiting for the page'} />
-            <span className="origin">{target ? new URL(target).host : '…'}</span>
-            <input value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} aria-label="Path" />
-            <button type="button" className="icon" onClick={() => navigate(path)} title="Reload the page" aria-label="Reload">
+            <span
+              className={`dot${connected[active.id] ? ' on' : ''}`}
+              title={connected[active.id] ? 'Inspector connected' : 'Waiting for the page'}
+            />
+            <span className="origin">{target && target !== 'unknown' ? new URL(target).host : '…'}</span>
+            <input value={pathDraft} onChange={(e) => setPathDraft(e.target.value)} spellCheck={false} aria-label="Path of the active screen" />
+            <button type="button" className="icon" onClick={() => navigate(pathDraft)} title="Reload the page" aria-label="Reload">
               <ReloadIcon />
             </button>
           </form>
           <select
             className="menu-select"
-            value={device.name}
-            onChange={(e) => setDevice(DEVICES.find((d) => d.name === e.target.value) ?? DEVICES[0])}
-            aria-label="Device size"
-            title="Frame size"
+            value={active.device}
+            onChange={(e) => setDevice(active.id, e.target.value)}
+            aria-label="Size of the active screen"
+            title="Size of the active screen"
           >
             {DEVICES.map((d) => (
               <option key={d.name} value={d.name}>
@@ -309,40 +468,46 @@ export function App() {
               </option>
             ))}
           </select>
-          <ZoomMenu zoom={view.z} canZoomToSelection={!!selection} run={run} />
+          <ZoomMenu zoom={view.z} canZoomToSelection={!!(selection || selected)} run={run} />
         </header>
       )}
 
       <Stage
-        frame={frame}
         viewport={viewport}
-        src={frameSrc}
-        device={device}
-        size={size}
+        board={board}
+        sizes={sizes}
         view={view}
         setView={userSetView}
         tool={tool}
         spaceHeld={spaceHeld}
-        onBackgroundClick={() => send({ type: 'deselect' })}
+        activeFrameId={active.id}
+        selected={selected}
+        editingSticky={editingSticky}
+        register={inspectors.register}
+        onBackgroundClick={clearSelection}
+        onSelect={selectItem}
+        onMove={(item, x, y) => (item.kind === 'frame' ? updateFrame(item.id, { x, y }) : updateSticky(item.id, { x, y }))}
+        onEditSticky={setEditingSticky}
+        onStickyChange={updateSticky}
       />
 
       {!uiHidden && (
         <aside className="panel">
           {selection ? (
             <SelectionPanel
-              el={selection}
+              el={selection.el}
               scale={scale}
               changed={changed}
               scope={scope}
-              device={device.name}
+              device={scopeDevice.name}
               onScopeChange={setScoped}
               onChange={change}
-              onSelectParent={() => send({ type: 'select-parent' })}
-              onReset={() => resetElement(selection.id)}
+              onSelectParent={() => inspectors.send(selection.frameId, { type: 'select-parent' })}
+              onReset={() => resetElement(selection.frameId, selection.el.id)}
             />
           ) : (
             <p className="placeholder">
-              {connected ? 'Select an element' : 'Waiting for the page…'}
+              {connected[active.id] ? 'Select an element' : 'Waiting for the page…'}
               <button className="link-btn" onClick={() => setHelp(true)}>
                 Shortcuts <kbd>?</kbd>
               </button>
@@ -350,10 +515,10 @@ export function App() {
           )}
           <EditsList
             edits={edits}
-            selectedId={selection?.id ?? null}
+            selectedId={selection?.el.id ?? null}
             sink={clipboardSink}
-            onSelect={(id) => send({ type: 'select', id })}
-            onRemove={(t) => resetElement(t.elementId)}
+            onSelect={(t) => inspectors.send(t.frameId, { type: 'select', id: t.elementId })}
+            onRemove={(t) => resetElement(t.frameId, t.elementId)}
             onResetAll={resetAll}
           />
         </aside>
@@ -363,6 +528,8 @@ export function App() {
     </div>
   );
 }
+
+const withLabel = (s: Size) => ({ width: s.width, height: s.height + LABEL_SPACE });
 
 function ZoomMenu({ zoom, canZoomToSelection, run }: { zoom: number; canZoomToSelection: boolean; run: (a: Action) => void }) {
   const [open, setOpen] = useState(false);
