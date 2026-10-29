@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { BASE, startCanvas } from './canvas.ts';
+import { MCP_PATH } from './mcp.ts';
 
 const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
 
@@ -74,5 +75,7 @@ const safeLine = values.safe
   ? `  Safe    on${values.allow.length ? ` (allowing ${values.allow.join(', ')})` : ''}\n`
   : '';
 process.stdout.write(
-  `\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${targetUrl.href}\n  Source  ${project}\n${safeLine}\n`,
+  `\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${targetUrl.href}\n  Source  ${project}\n${safeLine}` +
+    `  MCP     http://localhost:${port}${MCP_PATH}\n` +
+    `          connect Claude Code once: claude mcp add --transport http canvas http://localhost:${port}${MCP_PATH}\n\n`,
 );

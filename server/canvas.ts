@@ -8,6 +8,7 @@ import { detectProject } from './detect.ts';
 import { EditStore, parseEdits } from './edits.ts';
 import { json, localHost, readJson, sameOrigin } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
+import { MCP_PATH, mcpHandler } from './mcp.ts';
 import { TargetProxy } from './proxy.ts';
 import type { BlockedRequest } from './safe.ts';
 
@@ -68,6 +69,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   const root = (await detectProject(opts.project)).root;
   const edits = new EditStore(root, (list) => events.send('edits', list));
   const api = editsApi(edits);
+  const mcp = mcpHandler(edits);
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -87,6 +89,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
         (info) => json(res, info),
         (err: Error) => fail(res, err),
       );
+    } else if (url.split('?')[0] === MCP_PATH) {
+      mcp(req, res).catch((err: Error) => fail(res, err));
     } else if (url.startsWith(`${BASE}api/edits`)) {
       api(req, res).catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.startsWith(BASE)) {
