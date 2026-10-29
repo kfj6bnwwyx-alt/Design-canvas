@@ -7,7 +7,7 @@ import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
-import { gapOf, resolveLoosely } from './snapshot.ts';
+import { gapOf, resolveLoosely, resolveSelector, snapshot } from './snapshot.ts';
 import { ThemeOverride } from './theme.ts';
 
 declare global {
@@ -79,6 +79,12 @@ function start(): void {
         theme.set(msg.theme, msg.value);
         picker.report();
         break;
+      case 'describe': {
+        const el = resolveSelector(msg.selector);
+        const element = el ? snapshot(el, registry.idOf(el), previews.props(el)) : null;
+        send({ type: 'described', requestId: msg.requestId, element });
+        break;
+      }
       case 'measure': {
         const el = resolveLoosely(msg.selector, msg.text);
         const cs = el ? getComputedStyle(el) : null;

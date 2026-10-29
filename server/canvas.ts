@@ -6,6 +6,7 @@ import type { Connect } from 'vite';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames } from '../src/shared/names.ts';
+import type { Proposal } from '../src/shared/proposal.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
 import { EditStore, parseEdits } from './edits.ts';
@@ -76,7 +77,13 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   const context = contextCache(opts.project);
   // The shell's current names for screens and elements, for resolve_name.
   let names: NamedThing[] = [];
-  const mcp = mcpHandler(edits, context, () => names);
+  // A variant Claude proposes goes to the open canvas, which builds it; null when one is listening.
+  const propose = (p: Proposal) => {
+    if (!events.listeners) return 'The canvas is not open in a browser, so there is nowhere to show a variant.';
+    events.send('propose-variant', p);
+    return null;
+  };
+  const mcp = mcpHandler(edits, context, () => names, propose);
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -253,6 +260,11 @@ class EventStream {
     res.write(': connected\n\n');
     this.clients.add(res);
     req.on('close', () => this.clients.delete(res));
+  }
+
+  /** Open shells listening. */
+  get listeners(): number {
+    return this.clients.size;
   }
 
   send(event: string, data: unknown): void {

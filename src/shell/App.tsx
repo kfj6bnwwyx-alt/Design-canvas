@@ -18,6 +18,7 @@ import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useCamera } from './useCamera.ts';
 import { useEdits } from './useEdits.ts';
+import { useProposals } from './useProposals.ts';
 import { useSentEdits } from './useSentEdits.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useVerification } from './useVerification.ts';
@@ -134,6 +135,23 @@ export function App() {
     return () => clearTimeout(t);
   }, [names]);
 
+  // Variants Claude proposes over MCP (propose_variant) appear beside their screen.
+  const onDescribed = useProposals({
+    frames: board?.frames ?? NO_FRAMES,
+    names,
+    active,
+    inspectors,
+    groupOf: edits.groupOf,
+    addVariant: boards.addVariant,
+    fork: edits.fork,
+    propose: edits.propose,
+    reveal: (frame) => {
+      if (!board) return;
+      const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
+      if (v) camera.animateTo(v);
+    },
+  });
+
   // One theme for every screen; screens that load later get it on `ready`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: deliberately not re-sent when screens change
   useEffect(() => {
@@ -208,6 +226,9 @@ export function App() {
         break;
       case 'measured':
         onMeasured(msg);
+        break;
+      case 'described':
+        onDescribed(msg);
         break;
     }
   }

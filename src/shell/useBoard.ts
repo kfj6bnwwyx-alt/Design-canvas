@@ -77,11 +77,11 @@ export function useBoard(target: string | null) {
   };
 
   /** A variant of `source`: same page and device, placed with the other screens, named Variant A, B… */
-  const addVariant = (source: FrameModel): FrameModel | null => {
+  const addVariant = (source: FrameModel, name?: string): FrameModel | null => {
     if (!board) return null;
     const frame: FrameModel = {
       ...placeFrame(board, source.path, source.device, sizes),
-      variant: { name: nextVariantName(board.frames, source.id), of: source.id },
+      variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(board.frames, source.id), of: source.id },
     };
     setBoard({ ...board, frames: [...board.frames, frame] });
     return frame;

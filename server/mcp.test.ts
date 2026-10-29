@@ -57,6 +57,7 @@ describe('the canvas MCP server', () => {
       'get_pending_edits',
       'mark_applied',
       'mark_failed',
+      'propose_variant',
       'resolve_name',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
@@ -141,6 +142,30 @@ describe('the canvas MCP server', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
     expect(res.status).toBe(403);
+  });
+
+  it('forwards a proposed variant to the open canvas, and refuses when none is open', async () => {
+    const client = await connect();
+    const proposal = {
+      screen: '/orders',
+      name: 'Roomy',
+      changes: [{ selector: '.header', prop: 'padding-top', value: '24px' }],
+    };
+    const none = await client.callTool({ name: 'propose_variant', arguments: proposal });
+    expect(none.isError).toBe(true);
+    expect(textOf(none)).toMatch(/not open/);
+
+    // A shell listening on the event stream receives it.
+    const ctrl = new AbortController();
+    const stream = await fetch(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
+    const reader = stream.body?.getReader();
+    const ok = await client.callTool({ name: 'propose_variant', arguments: proposal });
+    expect(ok.isError).toBeFalsy();
+    let seen = '';
+    while (reader && !seen.includes('propose-variant')) seen += new TextDecoder().decode((await reader.read()).value);
+    expect(seen).toContain('"name":"Roomy"');
+    ctrl.abort();
+    await client.close();
   });
 
   it('refuses requests from other sites', async () => {

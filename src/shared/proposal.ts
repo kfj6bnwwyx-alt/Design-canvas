@@ -1,0 +1,41 @@
+// A variant Claude proposes through the MCP tool propose_variant (SPEC.md
+// section 8): the server forwards it to the open canvas as an event.
+
+import { STYLE_PROPS, type StyleProp } from './protocol.ts';
+
+export interface ProposedChange {
+  /** The element, as a selector from an edit or resolve_name. */
+  selector: string;
+  prop: StyleProp;
+  /** A CSS value: `16px`, `600`. */
+  value: string;
+  /** Limit the change to one device's range: `Mobile`, `Tablet`, `Laptop` or `Desktop`. */
+  breakpoint?: string;
+}
+
+export interface Proposal {
+  /** Which screen to make the variant of: a copied screen name, or a page path. */
+  screen: string;
+  /** The variant's name, e.g. `Roomy`. */
+  name: string;
+  changes: ProposedChange[];
+}
+
+/** A proposal from untrusted JSON (the event payload), or null. */
+export function parseProposal(data: unknown): Proposal | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const p = data as Record<string, unknown>;
+  if (typeof p.screen !== 'string' || typeof p.name !== 'string' || !p.name.trim() || !Array.isArray(p.changes)) {
+    return null;
+  }
+  const changes = p.changes.filter(
+    (c): c is ProposedChange =>
+      typeof c === 'object' &&
+      c !== null &&
+      typeof c.selector === 'string' &&
+      typeof c.value === 'string' &&
+      STYLE_PROPS.includes(c.prop) &&
+      (c.breakpoint === undefined || typeof c.breakpoint === 'string'),
+  );
+  return { screen: p.screen, name: p.name.trim().slice(0, 60), changes: changes.slice(0, 100) };
+}

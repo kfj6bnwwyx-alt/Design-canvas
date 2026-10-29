@@ -5,6 +5,8 @@ import { z } from 'zod';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { type NamedThing, resolveName } from '../src/shared/names.ts';
+import type { Proposal } from '../src/shared/proposal.ts';
+import { STYLE_PROPS } from '../src/shared/protocol.ts';
 import type { EditStore } from './edits.ts';
 import { json, localHost } from './http.ts';
 
@@ -30,6 +32,9 @@ spacing and type on live elements there, then presses "Send to Claude". Your job
    The canvas then re-measures the element in the running app and marks the edit verified, or failed with the
    difference, so report honestly.
 
+When the user asks to see options ("show me a roomier and a tighter version"), call propose_variant once per option
+instead of editing source; they pick one in the canvas and it comes back through get_pending_edits.
+
 When the user pastes a name like "Recent orders · /orders · Tablet", call resolve_name to see what it points at.`;
 
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
@@ -43,6 +48,8 @@ export function createMcpServer(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   names: () => NamedThing[] = () => [],
+  /** Show a variant in the canvas; returns why it couldn't, or null. */
+  propose: (p: Proposal) => string | null = () => 'Proposals are not available.',
 ): McpServer {
   const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
@@ -133,6 +140,51 @@ export function createMcpServer(
     },
   );
 
+  server.registerTool(
+    'propose_variant',
+    {
+      title: 'Propose a variant in the canvas',
+      description:
+        'Show the user another version of a screen to compare, for requests like "show me two options". Adds a named ' +
+        'variant next to the screen, starting from what that screen shows now, with your changes previewed in it. ' +
+        'Nothing changes in source: the user compares, picks a version and sends it; you then get the chosen edits ' +
+        'from get_pending_edits. Call it once per option.',
+      inputSchema: {
+        screen: z
+          .string()
+          .min(1)
+          .max(500)
+          .describe(
+            'The screen: a name the user copied (e.g. "Dashboard · /orders · Laptop") or a page path ("/orders").',
+          ),
+        name: z.string().min(1).max(60).describe('A short name for this option, e.g. "Roomy" or "Compact".'),
+        changes: z
+          .array(
+            z.object({
+              selector: z.string().min(1).max(1000).describe('The element: a selector from an edit or resolve_name.'),
+              prop: z.enum(STYLE_PROPS).describe('The CSS property.'),
+              value: z.string().min(1).max(100).describe('The new CSS value, e.g. "16px" or "600".'),
+              breakpoint: z
+                .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
+                .optional()
+                .describe("Only at this device's width range."),
+            }),
+          )
+          .min(1)
+          .max(100),
+      },
+    },
+    async (p) => {
+      const why = propose(p);
+      return why
+        ? error(why)
+        : text({
+            proposed: p.name,
+            next: 'The user sees the variant beside the screen, compares, and sends the version they want.',
+          });
+    },
+  );
+
   const resource = (uri: string, data: unknown) => ({
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
   });
@@ -211,12 +263,13 @@ export function mcpHandler(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   names: () => NamedThing[] = () => [],
+  propose?: (p: Proposal) => string | null,
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
     // site, or the proxied app's own scripts on this origin) does. No DNS-rebound hostnames either.
     if (!localHost(req) || req.headers.origin !== undefined) return json(res, { error: 'forbidden' }, 403);
-    const server = createMcpServer(store, context, names);
+    const server = createMcpServer(store, context, names, propose);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       transport.close().catch(() => {});

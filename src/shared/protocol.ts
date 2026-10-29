@@ -76,6 +76,8 @@ export type InspectorMessage =
   | { type: 'pan-by'; dx: number; dy: number }
   /** Space pressed/released in the page: the shell pans while it is held. */
   | { type: 'pan-key'; down: boolean }
+  /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
+  | { type: 'described'; requestId: string; element: ElementSnapshot | null }
   /** The answer to `measure`: computed values, or `found: false` when the element isn't on the page. */
   | { type: 'measured'; requestId: string; found: boolean; styles: Partial<Record<StyleProp, string>> };
 
@@ -102,6 +104,8 @@ export type ShellMessage =
    * or, when the source change altered its classes, by the same structure and `text`.
    */
   | { type: 'measure'; requestId: string; selector: string; text: string; props: StyleProp[] }
+  /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
+  | { type: 'describe'; requestId: string; selector: string }
   /**
    * Show the page in one of the app's own themes by setting its class or
    * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.

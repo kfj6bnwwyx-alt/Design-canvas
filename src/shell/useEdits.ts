@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import type { StyleProp } from '../shared/protocol.ts';
+import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { type Board, type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import {
@@ -109,6 +109,41 @@ export function useEdits(
     return next;
   };
 
+  /**
+   * Record a change Claude proposed for a variant (propose_variant): `snap` is
+   * the element as its source screen shows it. Previews in the variant now if
+   * its page is up, else when it loads (replay).
+   */
+  const propose = (
+    variant: FrameModel,
+    sourceGroup: string,
+    snap: ElementSnapshot,
+    prop: StyleProp,
+    value: string,
+    scope: Scope | null,
+  ) => {
+    const el = { ...snap, id: `${snap.id}~${variant.id}` };
+    setEdits((list) => {
+      // The source may show a preview: its edit knows the value the page really had.
+      const real = originalValue(list, snap, prop, scope, sourceGroup) ?? snap.styles[prop];
+      const css = { from: real, to: value };
+      const payload = {
+        from: scale.current(prop, snap.classes, scope) ?? real,
+        to: scale.describe(prop, value, scope),
+        offScale: !scale.onScale(prop, value),
+      };
+      return recordChange(list, el, prop, css, payload, context, scope, variant.id, variant.id);
+    });
+    inspectors.send(variant.id, {
+      type: 'set-style',
+      id: el.id,
+      selector: snap.selector,
+      prop,
+      value,
+      media: scope?.media ?? null,
+    });
+  };
+
   /** Drop every edit in a group (a discarded variant). */
   const removeGroup = (group: string) => setEdits((list) => list.filter((t) => t.group !== group));
 
@@ -183,6 +218,8 @@ export function useEdits(
     removeGroup,
     fork,
     choose,
+    propose,
+    groupOf,
     replay,
     clearPreview,
     restorePreview,

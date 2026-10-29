@@ -267,3 +267,25 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
   await page.getByRole('button', { name: 'Discard variant' }).click();
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
+
+test('shows a variant Claude proposes over MCP', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await open(page);
+  await screen(page, 0).locator('.card-header').click();
+  const selector = ((await page.locator('.sel-head').getAttribute('title')) ?? '').split('\n')[0];
+
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const result = await client.callTool({
+    name: 'propose_variant',
+    arguments: { screen: '/', name: 'Roomy', changes: [{ selector, prop: 'padding-top', value: '24px' }] },
+  });
+  await client.close();
+  expect(result.isError).toBeFalsy();
+
+  await expect(page.locator('.variant-name')).toHaveText('Roomy');
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('padding-top', '24px');
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('padding-top', '12px');
+  await expect(page.locator('.edit-variant')).toHaveText('Roomy');
+});
