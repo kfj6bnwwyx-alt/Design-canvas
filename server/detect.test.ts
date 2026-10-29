@@ -107,6 +107,16 @@ describe('detectProject', () => {
 });
 
 describe('parseThemeCss', () => {
+  it('reads past nested blocks such as @keyframes', () => {
+    expect(
+      parseThemeCss(`@theme {
+        --text-sm: 13px;
+        @keyframes spin { to { transform: rotate(360deg); } }
+        --spacing: 5px;
+      }`),
+    ).toEqual({ text: { sm: 13 }, spacing: 5 });
+  });
+
   it('reads plain lengths and skips calc(), var() and comments', () => {
     expect(
       parseThemeCss(`

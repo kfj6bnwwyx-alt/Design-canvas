@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
 import { type Board, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
@@ -28,17 +28,19 @@ export function useEdits(
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const latest = useLatest(edits);
 
-  // Payload ids are stable per element (React may run state updaters twice).
+  // Payload ids are stable per element (React may run state updaters twice), and the map
+  // outlives a change of framework (detection resolving after the first edit), so ids never repeat.
+  const ids = useRef(new Map<string, string>());
   const context: EditContext = useMemo(() => {
-    const ids = new Map<string, string>();
+    const known = ids.current;
     return {
       framework,
       css: scale.css,
       idFor: (elementId) => {
-        const known = ids.get(elementId);
-        if (known) return known;
-        const id = formatEditId(ids.size + 1);
-        ids.set(elementId, id);
+        const had = known.get(elementId);
+        if (had) return had;
+        const id = formatEditId(known.size + 1);
+        known.set(elementId, id);
         return id;
       },
     };

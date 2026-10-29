@@ -21,7 +21,9 @@ Start your app's dev server as usual, then point the canvas at it:
 npm start -- --target http://localhost:5173
 ```
 
-Open <http://localhost:4400/__canvas/>. Use `--port` to change the canvas port.
+Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port.
+
+The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 
 To get a `canvas` command on your PATH, run `npm link` once, then `canvas --target http://localhost:5173`. (Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm.)
 
@@ -73,12 +75,12 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 - **Screens.** The canvas holds as many frames as you like, each showing a page of the app at a device size. `F` (or the frame button) adds one to the right of the others, copying the active frame's page and size. Click a frame's name to select it: the panel then sets its size, loads another page in it, or deletes it. Drag a frame by its name to move it, and *Tidy up* lines frames up in a row in their left-to-right order. Each name has a dot showing whether its page is connected. Switching one frame's size leaves the camera alone once there's more than one frame.
 - **Previews follow the page.** A change previews in every frame showing the same page (found by selector), and comes back when a frame reloads or navigates to that page.
 - **Stickies.** `S` (or the sticky button) drops a note in the middle of the view, ready to type. Double-click to edit, drag to move, `⌫` to delete; the panel sets its colour.
-- **Saved layout.** Frames and stickies are saved in the browser per target app, so the board survives reloads. Edits are not saved yet.
-- **Inspect** (`V`, the default): hover outlines elements, click selects. Clicks and scrolling don't reach the app, so its state never changes; scrolling pans the canvas. **Interact** (`I`) gives the page back: clicks, plain keys and scrolling go to the app, while pinch, `⌘` shortcuts, Space and middle-drag still drive the canvas.
-- **Tweak** font size, line height, weight, padding, margin and gap in the side panel. Type a value and press Enter, use `↑`/`↓` (Shift steps by 10), or drag a field's letter sideways. The link button sets all four sides at once. The gap row only appears for flex and grid containers.
+- **Saved layout.** Frames and stickies are saved in the browser per target app, so the board survives reloads; a damaged saved layout loads what's still valid. Edits are not saved yet.
+- **Inspect** (`V`, the default): hover outlines elements, click selects. Clicks don't reach the app, so its state never changes; scrolling pans the canvas, except over a scroll box inside the page (a list, a panel), which scrolls until it reaches its end. **Interact** (`I`) gives the page back: clicks, plain keys and scrolling go to the app, while pinch, `⌘` shortcuts, Space and middle-drag still drive the canvas.
+- **Tweak** font size, line height, weight, padding, margin and gap in the side panel. Type a value and press Enter, use `↑`/`↓` (Shift steps by 10), or drag a field's letter sideways. In a Tailwind or Bootstrap project the steps follow its scale (Tailwind's spacing and text sizes, Bootstrap's spacers and `fs-*`), and a typed value off the scale gets an orange warning. The link button sets all four sides at once. The gap row only appears for flex and grid containers.
 - **Per-viewport edits.** The switch at the top of the panel picks where a change applies: *All widths*, or *Laptop only* (whichever frame size is active). A scoped change only previews while the frame is in that device's width range (Mobile < 768, Tablet 768–1279, Laptop 1280–1439, Desktop ≥ 1440), and it's tagged with its breakpoint in the edits list and payload.
 - **Previews are throwaway.** They're `!important` inline styles on the live element. The reset buttons (per element in the panel header, or all in the Edits header) and discarding an edit remove them and restore the original inline style. Reloading the page drops them, but the edit list stays.
-- **Edits** record each element's changes (`from → to`) in the payload shape from SPEC.md. The copy button puts them on the clipboard as JSON.
+- **Edits** record each element's changes (`from → to`) in the payload shape from SPEC.md: class swaps such as `py-3 → pt-3.5` with Tailwind or Bootstrap, CSS values otherwise. The copy button puts them on the clipboard as JSON.
 - **Frame size**: select a screen and pick Desktop, Laptop, Tablet or Mobile in the panel. The frame springs to its new size while the camera refits, so you see the page reflow; zoom commands animate the same way. Scrolling or dragging mid-animation takes the camera straight away, and reduced-motion users get an instant switch. The zoom menu next to it lists the zoom commands.
 
 ## How it works

@@ -144,8 +144,18 @@ export function parseBoard(data: unknown): Board | null {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
-// Same-origin paths only: `//host` and `/\host` would load another site in the frame.
-const isPath = (v: unknown): v is string => typeof v === 'string' && /^\/(?![/\\])/.test(v) && v.length <= MAX_PATH;
+// Same-origin paths only: `//host`, `/\host`, or `/\t/host` (browsers drop tabs and newlines) would load
+// another site in the frame. Whitespace controls are refused outright, then the path must resolve on our origin.
+const PROBE = 'http://canvas.invalid';
+const hasControl = (v: string) => [...v].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
+const isPath = (v: unknown): v is string => {
+  if (typeof v !== 'string' || v.length > MAX_PATH || !v.startsWith('/') || hasControl(v)) return false;
+  try {
+    return new URL(v, PROBE).origin === PROBE;
+  } catch {
+    return false;
+  }
+};
 
 export function loadBoard(target: string): Board {
   try {

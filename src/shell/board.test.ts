@@ -79,6 +79,8 @@ describe('parseBoard', () => {
         { ...frame('rel', 0, 0), path: 'orders' },
         { ...frame('offsite', 0, 0), path: '//evil.example/' },
         { ...frame('offsite2', 0, 0), path: '/\\evil.example/' },
+        { ...frame('offsite3', 0, 0), path: '/\t/evil.example/' },
+        { ...frame('offsite4', 0, 0), path: '/\n/evil.example/' },
         frame('ok', 5, 5), // duplicate id
         { ...frame('bad id', 0, 0) },
         'frame',

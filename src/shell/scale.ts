@@ -73,10 +73,13 @@ export function stepOnScale(list: number[], value: number, steps: number): numbe
   if (exact >= 0) i = exact + steps;
   else if (steps > 0) {
     const above = list.findIndex((v) => v > value);
-    i = above < 0 ? list.length - 1 : above + steps - 1;
+    // Already past the top: stepping up must never make the value smaller.
+    if (above < 0) return value;
+    i = above + steps - 1;
   } else {
     const below = list.findLastIndex((v) => v < value);
-    i = below < 0 ? 0 : below + steps + 1;
+    if (below < 0) return value;
+    i = below + steps + 1;
   }
   return list[Math.max(0, Math.min(list.length - 1, i))];
 }
@@ -325,7 +328,8 @@ export const bootstrapScale: CssScale = {
         value,
         steps,
       );
-    if (kind === 'spacing' || kind === 'gap') return stepOnScale(BS_SPACERS, value, steps);
+    // Margins too: Bootstrap 5 has no negative margin utilities by default, so they stop at 0.
+    if (kind === 'spacing' || kind === 'gap' || kind === 'margin') return stepOnScale(BS_SPACERS, value, steps);
     return rawCss.step(prop, value, steps);
   },
 };

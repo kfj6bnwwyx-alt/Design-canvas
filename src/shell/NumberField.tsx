@@ -7,6 +7,8 @@ interface Props {
   onChange: (px: number) => void;
   /** Applies the framework scale's stepping (raw CSS: ±n). */
   step: (value: number, steps: number) => number;
+  /** Where stepping starts when `value` isn't a number (`normal` line height). Default 0. */
+  fallback?: number;
   changed?: boolean;
   /** A guardrail warning (the value is off the scale): marks the field and joins its tooltip. */
   warn?: string;
@@ -20,7 +22,7 @@ const SCRUB_PX_PER_STEP = 4;
  * A px value: type and press Enter, use ↑/↓ (Shift = ×10), or drag the label
  * sideways to scrub.
  */
-export function NumberField({ label, value, onChange, step, changed, warn, disabled, title }: Props) {
+export function NumberField({ label, value, onChange, step, fallback = 0, changed, warn, disabled, title }: Props) {
   const parsed = parseFloat(value);
   const numeric = Number.isFinite(parsed) ? round(parsed) : null;
   const [draft, setDraft] = useState<string | null>(null);
@@ -54,13 +56,13 @@ export function NumberField({ label, value, onChange, step, changed, warn, disab
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     const dir = e.key === 'ArrowUp' ? 1 : -1;
-    emit(step(current() ?? 0, dir * (e.shiftKey ? 10 : 1)));
+    emit(step(current() ?? fallback, dir * (e.shiftKey ? 10 : 1)));
   };
 
   const onPointerDown = (e: PointerEvent<HTMLSpanElement>) => {
     if (disabled) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    scrub.current = { x: e.clientX, start: numeric ?? 0, last: numeric ?? 0 };
+    scrub.current = { x: e.clientX, start: numeric ?? fallback, last: numeric ?? fallback };
   };
   const onPointerMove = (e: PointerEvent<HTMLSpanElement>) => {
     const s = scrub.current;

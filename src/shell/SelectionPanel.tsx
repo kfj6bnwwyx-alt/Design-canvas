@@ -113,6 +113,8 @@ export function SelectionPanel({
           <NumberField
             label="LH"
             value={el.styles['line-height']}
+            // `normal` is about 1.2× the font size; stepping starts there, not at 0.
+            fallback={Math.round((parseFloat(el.styles['font-size']) || 16) * 1.2)}
             onChange={px('line-height')}
             step={step('line-height')}
             changed={changed.has('line-height')}

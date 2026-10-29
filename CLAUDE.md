@@ -13,7 +13,7 @@ A framework-agnostic visual canvas: load any running web app (React, Angular, Vu
 
 ## Status
 
-Phase 1 done, plus the infinite canvas, a board of screens and sticky notes, breakpoint-scoped edits and previews mirrored across screens. Edits carry raw CSS values. Next is phase 2 (framework detection and scale snapping, behind `CssScale` in `src/shell/scale.ts`). After SPEC phase 3b comes `docs/plan-comments.md` (local comments, anchors and history, no server). Multiplayer and hosting are parked in `docs/plan-hosting.md`; don't build toward them beyond the seams in the comments plan.
+Phases 1 and 2 done: the infinite canvas, a board of screens and sticky notes, breakpoint-scoped edits mirrored across screens, framework detection (`server/detect.ts`), Tailwind/Bootstrap scale snapping with class-swap payloads (`src/shell/scale.ts`), off-scale guardrails, safe mode (`server/safe.ts`), saved-board validation and the gesture edge cases. Phase 2 gaps: custom Tailwind 3 config values aren't read, and detection doesn't use class patterns. Next is phase 3 (MCP server, context layer, verification). After SPEC phase 3b comes `docs/plan-comments.md` (local comments, anchors and history, no server). Multiplayer and hosting are parked in `docs/plan-hosting.md`; don't build toward them beyond the seams in the comments plan.
 
 ## Working in this repo
 

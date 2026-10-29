@@ -24,8 +24,12 @@ describe('stepOnScale', () => {
   it('clamps at the ends', () => {
     expect(stepOnScale(list, 24, 10)).toBe(24);
     expect(stepOnScale(list, 0, -1)).toBe(0);
-    expect(stepOnScale(list, 30, 1)).toBe(24);
-    expect(stepOnScale(list, -5, -1)).toBe(0);
+    expect(stepOnScale(list, 30, -1)).toBe(24);
+    expect(stepOnScale(list, -5, 1)).toBe(0);
+  });
+  it('never moves the wrong way from beyond the ends', () => {
+    expect(stepOnScale(list, 30, 1)).toBe(30);
+    expect(stepOnScale(list, -5, -1)).toBe(-5);
   });
 });
 
@@ -160,5 +164,10 @@ describe('bootstrapScale', () => {
     expect(bootstrapScale.step('padding-top', 8, 1)).toBe(16);
     expect(bootstrapScale.step('padding-top', 10, -1)).toBe(8);
     expect(bootstrapScale.step('font-size', 16, 1)).toBe(20);
+    // Margins step on the spacers too, so every step lands on the scale.
+    expect(bootstrapScale.step('margin-top', 16, 1)).toBe(24);
+    expect(bootstrapScale.onScale('margin-top', '24px')).toBe(true);
+    // Bigger than the scale: up stays put rather than shrinking.
+    expect(bootstrapScale.step('padding-top', 64, 1)).toBe(64);
   });
 });

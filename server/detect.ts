@@ -165,8 +165,7 @@ async function collectCss(dir: string, depth: number, out: string[], seen: Set<s
  */
 export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
   const out: Omit<TailwindTheme, 'version'> = {};
-  const blocks = css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@theme\b[^{]*\{([^}]*)\}/g);
-  for (const [, body] of blocks) {
+  for (const body of themeBodies(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
     for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
       const px = toPx(value.trim());
       if (px === null) continue;
@@ -176,6 +175,21 @@ export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
     }
   }
   return out;
+}
+
+/** The top-level declarations of each `@theme { … }`, with nested blocks (`@keyframes`) cut out. */
+function* themeBodies(css: string): Generator<string> {
+  for (const m of css.matchAll(/@theme\b[^{;]*\{/g)) {
+    let depth = 1;
+    let body = '';
+    for (let i = (m.index ?? 0) + m[0].length; i < css.length && depth > 0; i++) {
+      const c = css[i];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (depth === 1) body += c;
+    }
+    yield body;
+  }
 }
 
 function toPx(value: string): number | null {

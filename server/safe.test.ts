@@ -110,7 +110,9 @@ describe('TargetProxy in safe mode', () => {
     expect(await upgrade('/ws')).toBe(101);
     expect(await upgrade('/_next/webpack-hmr')).toBe(101);
     expect(await upgrade('/socket')).toBe(403);
+    // HMR paths match exactly: an app socket under /ws is the app's.
+    expect(await upgrade('/ws/chat')).toBe(403);
     expect(reached).toEqual(['upgrade /', 'upgrade /ws', 'upgrade /_next/webpack-hmr']);
-    expect(blocked).toEqual([{ kind: 'websocket', method: 'GET', path: '/socket' }]);
+    expect(blocked.map((b) => b.path)).toEqual(['/socket', '/ws/chat']);
   });
 });

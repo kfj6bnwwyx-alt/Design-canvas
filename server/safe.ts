@@ -22,7 +22,8 @@ export interface BlockedRequest {
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // Dev-server HMR sockets, which must keep working: Vite (by subprotocol),
-// webpack-dev-server, Next.js, Angular CLI and webpack-hot-middleware (by path).
+// webpack-dev-server, Next.js, Angular CLI and webpack-hot-middleware (by exact
+// path: `/ws/chat` is the app's own socket, not HMR).
 const HMR_PROTOCOLS = ['vite-hmr', 'vite-ping'];
 const HMR_PATHS = ['/ws', '/sockjs-node', '/_next/webpack-hmr', '/ng-cli-ws', '/__webpack_hmr'];
 
@@ -50,7 +51,7 @@ export function blockedUpgrade(req: http.IncomingMessage, safe: SafeMode): Block
     .split(',')
     .map((p) => p.trim());
   if (protocols.some((p) => HMR_PROTOCOLS.includes(p))) return null;
-  if (underPrefix(path, [...HMR_PATHS, ...safe.allow])) return null;
+  if (HMR_PATHS.includes(path.split(/[?#]/)[0]) || underPrefix(path, safe.allow)) return null;
   return { kind: 'websocket', method: 'GET', path };
 }
 
