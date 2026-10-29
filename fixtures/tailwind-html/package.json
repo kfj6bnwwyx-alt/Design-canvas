@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-tailwind",
+  "private": true,
+  "description": "Looks like a Tailwind 4 project to detection. Tailwind isn't installed: style.css hand-writes the few utilities the page uses.",
+  "devDependencies": {
+    "tailwindcss": "^4.1.0"
+  }
+}

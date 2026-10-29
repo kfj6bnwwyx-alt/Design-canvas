@@ -2,7 +2,15 @@ import { useMemo, useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
 import { type Board, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { type EditContext, formatEditId, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
+import {
+  changeKey,
+  type EditContext,
+  formatEditId,
+  originalValue,
+  recordChange,
+  type Scope,
+  type TrackedEdit,
+} from './edits.ts';
 import type { CssScale } from './scale.ts';
 import type { ElementSelection } from './selection.ts';
 import { useLatest } from './useLatest.ts';
@@ -52,8 +60,13 @@ export function useEdits(
     for (const f of frames) {
       if (f.id === frameId || samePage(f.path, el.page)) inspectors.send(f.id, msg);
     }
-    const from = scale.describe(prop, el.styles[prop]);
-    setEdits((list) => recordChange(list, el, prop, from, scale.describe(prop, value), context, scope, frameId));
+    // The payload's `from` is the class that sets the prop today, or its CSS value when no class does.
+    const css = { from: el.styles[prop], to: value };
+    const payload = {
+      from: scale.current(prop, el.classes, scope) ?? el.styles[prop],
+      to: scale.describe(prop, value, scope),
+    };
+    setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId));
   };
 
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
@@ -72,12 +85,14 @@ export function useEdits(
     for (const t of latest.current) {
       if (!samePage(t.edit.element.page, page)) continue;
       for (const c of t.edit.changes) {
+        const value = t.values[changeKey(c.prop, c.media)]?.to;
+        if (value === undefined) continue;
         inspectors.send(frameId, {
           type: 'set-style',
           id: t.elementId,
           selector: t.edit.element.selector,
           prop: c.prop as StyleProp,
-          value: c.to,
+          value,
           media: c.media ?? null,
         });
       }

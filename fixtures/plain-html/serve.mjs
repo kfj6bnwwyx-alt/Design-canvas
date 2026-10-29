@@ -1,12 +1,13 @@
-// Minimal static server for the plain-HTML fixture: node fixtures/plain-html/serve.mjs [port]
+// Minimal static server for the static fixtures: node fixtures/plain-html/serve.mjs [port] [dir]
+// (dir defaults to this fixture; the e2e run also serves fixtures/tailwind-html with it).
 
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dir = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2] ?? 5500);
+const dir = path.resolve(process.argv[3] ?? path.dirname(fileURLToPath(import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
 http
@@ -21,4 +22,4 @@ http
       res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
     }
   })
-  .listen(port, () => console.log(`plain-html fixture on http://localhost:${port}`));
+  .listen(port, () => console.log(`${path.basename(dir)} fixture on http://localhost:${port}`));

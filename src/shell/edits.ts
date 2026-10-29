@@ -7,6 +7,17 @@ export interface TrackedEdit {
   frameId: string;
   elementId: string;
   edit: Edit;
+  /**
+   * The raw CSS behind each change, keyed by `changeKey`. The payload may say
+   * `pt-3 → pt-4`; previews, replays and "back to the original" need `12px → 16px`.
+   */
+  values: Record<string, Pair>;
+}
+
+/** A change's two ends: payload values (classes or CSS) or raw CSS values. */
+export interface Pair {
+  from: string;
+  to: string;
 }
 
 export interface EditContext {
@@ -25,6 +36,9 @@ export interface Scope {
   media: string;
 }
 
+/** One change per prop and scope. */
+export const changeKey = (prop: string, media: string | null | undefined) => `${prop}|${media ?? ''}`;
+
 const sameChange = (c: Change, prop: string, scope: Scope | null) =>
   c.prop === prop && (c.media ?? null) === (scope?.media ?? null);
 
@@ -32,44 +46,53 @@ export function formatEditId(n: number): string {
   return `e_${String(n).padStart(2, '0')}`;
 }
 
-/** The value a prop had (in this scope) before any change in this session, if it has been changed. */
+/** The CSS value a prop had (in this scope) before any change in this session, if it has been changed. */
 export function originalValue(
   edits: TrackedEdit[],
   elementId: string,
   prop: string,
   scope: Scope | null,
 ): string | undefined {
-  return edits.find((t) => t.elementId === elementId)?.edit.changes.find((c) => sameChange(c, prop, scope))?.from;
+  return edits.find((t) => t.elementId === elementId)?.values[changeKey(prop, scope?.media)]?.from;
 }
 
 /**
- * Record `prop` going from `from` to `to` on `el`, for all widths or one
- * breakpoint. One edit per element; a prop changed twice in the same scope
- * keeps its first `from`. A change back to the original value drops it, and
- * an edit with no changes left is dropped.
+ * Record `prop` going from `css.from` to `css.to` on `el`, for all widths or
+ * one breakpoint; `payload` is how the change reads in the payload (the same
+ * CSS values, or framework classes). One edit per element; a prop changed
+ * twice in the same scope keeps its first `from`. A change back to the
+ * original CSS value drops it, and an edit with no changes left is dropped.
  */
 export function recordChange(
   edits: TrackedEdit[],
   el: ElementSnapshot,
   prop: string,
-  from: string,
-  to: string,
+  css: Pair,
+  payload: Pair,
   ctx: EditContext,
   scope: Scope | null = null,
   frameId = '',
 ): TrackedEdit[] {
+  const key = changeKey(prop, scope?.media);
   const existing = edits.find((t) => t.elementId === el.id);
   const prior = existing?.edit.changes ?? [];
   const had = prior.find((c) => sameChange(c, prop, scope));
-  const original = had?.from ?? from;
+  const values = { ...existing?.values };
+  const original = values[key]?.from ?? css.from;
   let changes: Change[];
-  if (original === to) changes = prior.filter((c) => c !== had);
-  else if (had) changes = prior.map((c) => (c === had ? { ...c, to } : c));
-  else
+  if (original === css.to) {
+    changes = prior.filter((c) => c !== had);
+    delete values[key];
+  } else if (had) {
+    changes = prior.map((c) => (c === had ? { ...c, to: payload.to } : c));
+    values[key] = { from: original, to: css.to };
+  } else {
     changes = [
       ...prior,
-      { prop, from: original, to, ...(scope && { breakpoint: scope.breakpoint, media: scope.media }) },
+      { prop, from: payload.from, to: payload.to, ...(scope && { breakpoint: scope.breakpoint, media: scope.media }) },
     ];
+    values[key] = { from: original, to: css.to };
+  }
 
   if (!existing) {
     if (!changes.length) return edits;
@@ -88,10 +111,10 @@ export function recordChange(
       changes,
       status: 'pending',
     };
-    return [...edits, { frameId, elementId: el.id, edit }];
+    return [...edits, { frameId, elementId: el.id, edit, values }];
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
-  return edits.map((t) => (t === existing ? { ...t, edit: { ...t.edit, changes } } : t));
+  return edits.map((t) => (t === existing ? { ...t, edit: { ...t.edit, changes }, values } : t));
 }
 
 export function toPayload(edits: TrackedEdit[]): Edit[] {

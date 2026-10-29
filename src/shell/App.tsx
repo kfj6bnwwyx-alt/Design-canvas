@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Action } from '../shared/input.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
@@ -9,7 +9,7 @@ import { Panel } from './Panel.tsx';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { Stage, type Tool } from './Stage.tsx';
-import { rawCss } from './scale.ts';
+import { scaleFor } from './scale.ts';
 import { isElement, type Selection } from './selection.ts';
 import { Toolbar } from './Toolbar.tsx';
 import { useBlockedNotices } from './useBlockedNotices.ts';
@@ -25,9 +25,6 @@ interface CanvasConfig {
   safe?: boolean;
   allow?: string[];
 }
-
-// Chunk 5 picks the scale from the detected CSS framework.
-const scale = rawCss;
 
 /** Breathing room between fitted content and the floating toolbar. */
 const TOOLBAR_GAP = 8;
@@ -59,6 +56,8 @@ export function App() {
     return uiHidden || !bar || !stage ? 0 : stage.clientHeight - bar.offsetTop + TOOLBAR_GAP;
   });
   const inspectors = useInspectors(onMessage);
+  // Steps and payload values follow the detected CSS framework's scale.
+  const scale = useMemo(() => scaleFor(project), [project]);
   const edits = useEdits(board, inspectors, scale, project.framework);
   useShortcuts(run, setSpaceHeld);
 

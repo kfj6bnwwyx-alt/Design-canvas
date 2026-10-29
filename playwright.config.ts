@@ -19,5 +19,15 @@ export default defineConfig({
       url: 'http://localhost:4410/__canvas/',
       timeout: 120_000,
     },
+    // A project detection reads as Tailwind 4, for scale snapping (e2e/tailwind.spec.ts).
+    // Servers start in order, so this canvas uses the build made just above.
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5176 fixtures/tailwind-html',
+      url: 'http://localhost:5176',
+    },
+    {
+      command: 'node bin/canvas.js --target http://localhost:5176 --port 4411 --project fixtures/tailwind-html',
+      url: 'http://localhost:4411/__canvas/',
+    },
   ],
 });
