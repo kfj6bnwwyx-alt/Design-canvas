@@ -18,6 +18,8 @@ export interface EditElement {
   classes: string;
   text: string;
   html: string;
+  /** Elements on the page with the same tag and classes (1 = only this one): more suggests a shared component. */
+  similar?: number;
 }
 
 export interface Change {

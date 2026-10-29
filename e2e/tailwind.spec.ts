@@ -113,3 +113,20 @@ test('fails an applied edit that did not land, with the difference, and shows th
   await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
+
+test('switches every screen to the app’s dark theme and back', async ({ page }) => {
+  await page.goto('/__canvas/');
+  await expect(screen(page).locator('.card-header')).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  const html = (i: number) => page.locator('.device iframe').nth(i).contentFrame().locator('html');
+
+  await page.getByRole('button', { name: 'Theme' }).click();
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await expect(html(0)).toHaveClass(/\bdark\b/);
+  await expect(html(1)).toHaveClass(/\bdark\b/);
+
+  await page.getByRole('button', { name: 'Dark' }).click();
+  await page.getByRole('menuitemradio', { name: 'App default' }).click();
+  await expect(html(0)).not.toHaveClass(/\bdark\b/);
+});

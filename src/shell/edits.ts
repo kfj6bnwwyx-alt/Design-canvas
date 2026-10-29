@@ -115,6 +115,7 @@ export function recordChange(
         classes: el.classes,
         text: el.text,
         html: el.html,
+        similar: el.similar,
       },
       changes,
       status: 'pending',

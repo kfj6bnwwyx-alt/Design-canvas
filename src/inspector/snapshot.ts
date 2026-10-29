@@ -21,7 +21,17 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[]): Elem
     rect: { x: r.x, y: r.y, width: r.width, height: r.height },
     ancestors: ancestorsOf(el).map(label).reverse(),
     overridden,
+    similar: similarCount(el),
   };
+}
+
+/** Elements in the same document or shadow root with this tag and exactly these classes. */
+function similarCount(el: Element): number {
+  const root = el.getRootNode() as Document | ShadowRoot;
+  const classes = classesOf(el);
+  let n = 0;
+  for (const other of root.querySelectorAll(el.tagName)) if (classesOf(other) === classes) n++;
+  return Math.max(n, 1);
 }
 
 /** `div.card.header`, used for the overlay tag and breadcrumb. */

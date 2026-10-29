@@ -1,4 +1,5 @@
 import { type Ref, useEffect, useRef, useState } from 'react';
+import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import { CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
 import type { Tool } from './Stage.tsx';
@@ -17,12 +18,17 @@ interface Props {
   canTidy: boolean;
   canZoomToSelection: boolean;
   hidden: boolean;
+  /** How the app switches theme; the theme menu only shows for a class or attribute switch. */
+  theme: ThemeSwitch | null;
+  themeChoice: string | null;
+  onTheme: (value: string | null) => void;
   onTool: (tool: Tool) => void;
   run: (action: Action) => void;
 }
 
 /** The floating canvas toolbar: tools | insert | arrange | zoom. */
-export function Toolbar({ ref, tool, zoom, canTidy, canZoomToSelection, hidden, onTool, run }: Props) {
+export function Toolbar(props: Props) {
+  const { ref, tool, zoom, canTidy, canZoomToSelection, hidden, theme, themeChoice, onTheme, onTool, run } = props;
   return (
     <div ref={ref} className="toolbar" role="toolbar" aria-label="Canvas tools" inert={hidden}>
       <div className="tools" role="radiogroup" aria-label="Tool">
@@ -71,10 +77,85 @@ export function Toolbar({ ref, tool, zoom, canTidy, canZoomToSelection, hidden, 
       >
         <TidyIcon />
       </button>
+      {theme && theme.kind !== 'media' && (
+        <>
+          <span className="tool-sep" />
+          <ThemeMenu theme={theme} choice={themeChoice} onChoose={onTheme} />
+        </>
+      )}
       <span className="tool-sep" />
       <ZoomMenu zoom={zoom} canZoomToSelection={canZoomToSelection} run={run} />
     </div>
   );
+}
+
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The app's own themes, shown in every screen at once; "App default" leaves the page as it loads. */
+function ThemeMenu({
+  theme,
+  choice,
+  onChoose,
+}: {
+  theme: Exclude<ThemeSwitch, { kind: 'media' }>;
+  choice: string | null;
+  onChoose: (value: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useOutsideClose(open, () => setOpen(false));
+  const values = theme.kind === 'class' ? ['light', theme.className] : theme.values;
+  const items: { value: string | null; label: string }[] = [
+    { value: null, label: 'App default' },
+    ...values.map((v) => ({ value: v, label: titleCase(v) })),
+  ];
+  return (
+    <div className="zoom-menu" ref={ref}>
+      <button
+        type="button"
+        className="menu-select"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Theme shown in every screen"
+      >
+        {choice === null ? 'Theme' : titleCase(choice)}
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {items.map((it) => (
+            <button
+              type="button"
+              key={it.label}
+              role="menuitemradio"
+              aria-checked={choice === it.value}
+              onClick={() => {
+                onChoose(it.value);
+                setOpen(false);
+              }}
+            >
+              <span>{it.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A ref for a popup that closes on a press anywhere outside it. */
+function useOutsideClose(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) latest.current();
+    };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [open]);
+  return ref;
 }
 
 const ZOOM_ITEMS: { action: Action; label: string; keys: string }[] = [
@@ -95,17 +176,7 @@ function ZoomMenu({
   run: (a: Action) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  // Close on a press anywhere outside the menu.
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open]);
+  const ref = useOutsideClose(open, () => setOpen(false));
 
   return (
     <div className="zoom-menu" ref={ref}>

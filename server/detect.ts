@@ -107,7 +107,7 @@ function majorOf(range: unknown): number | null {
 const CSS_DIRS = ['src', 'app', 'styles', 'assets', 'resources', 'css', '.'];
 const MAX_CSS_FILES = 300;
 const MAX_CSS_BYTES = 512 * 1024;
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
   'dist',
@@ -119,13 +119,17 @@ const SKIP_DIRS = new Set([
   'coverage',
 ]);
 
-/** v4 themes live in CSS: find `@theme` blocks and read the values the canvas snaps to. */
-async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, 'version'>; files: string[] }> {
+/** The project's own stylesheets (not node_modules or build output), at most a few hundred. */
+export async function projectCss(root: string): Promise<string[]> {
   const files: string[] = [];
   const seen = new Set<string>();
-  for (const d of CSS_DIRS) {
-    await collectCss(path.join(root, d), d === '.' ? 1 : 5, files, seen);
-  }
+  for (const d of CSS_DIRS) await collectCss(path.join(root, d), d === '.' ? 1 : 5, files, seen);
+  return files;
+}
+
+/** v4 themes live in CSS: find `@theme` blocks and read the values the canvas snaps to. */
+async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, 'version'>; files: string[] }> {
+  const files = await projectCss(root);
   const theme: Omit<TailwindTheme, 'version'> = {};
   const used: string[] = [];
   for (const file of files) {

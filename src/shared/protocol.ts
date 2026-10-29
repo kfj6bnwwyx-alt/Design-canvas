@@ -3,6 +3,7 @@
 // window.postMessage; every message carries CHANNEL so unrelated messages from
 // the app are ignored.
 
+import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
 
 export const CHANNEL = 'canvas';
@@ -55,6 +56,8 @@ export interface ElementSnapshot {
   ancestors: string[];
   /** Props that currently carry a live override. */
   overridden: StyleProp[];
+  /** Elements on the page with the same tag and classes, this one included: >1 suggests a shared component. */
+  similar: number;
 }
 
 export type InspectorMessage =
@@ -95,7 +98,12 @@ export type ShellMessage =
    * Read computed styles for verification. The element is found by `selector`,
    * or, when the source change altered its classes, by the same structure and `text`.
    */
-  | { type: 'measure'; requestId: string; selector: string; text: string; props: StyleProp[] };
+  | { type: 'measure'; requestId: string; selector: string; text: string; props: StyleProp[] }
+  /**
+   * Show the page in one of the app's own themes by setting its class or
+   * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.
+   */
+  | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null };
 
 export type Envelope<M> = M & { channel: typeof CHANNEL };
 

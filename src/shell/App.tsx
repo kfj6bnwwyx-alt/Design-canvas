@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ProjectContext } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
@@ -48,6 +49,9 @@ export function App() {
   const [scoped, setScoped] = useState(false);
   const [safe, setSafe] = useState<{ allow: string[] } | null>(null);
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
+  const [context, setContext] = useState<ProjectContext | null>(null);
+  const [themeChoice, setThemeChoice] = useState<string | null>(null);
+  const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
   const boards = useBoard(target);
@@ -102,7 +106,18 @@ export function App() {
       .then((r) => r.json())
       .then((p: ProjectInfo) => setProject(p))
       .catch(() => setProject(UNKNOWN_PROJECT));
+    fetch('/__canvas/api/context')
+      .then((r) => r.json())
+      .then((c: ProjectContext) => setContext(c))
+      .catch(() => {});
   }, []);
+
+  // One theme for every screen; screens that load later get it on `ready`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberately not re-sent when screens change
+  useEffect(() => {
+    if (!theme) return;
+    for (const f of board?.frames ?? []) inspectors.send(f.id, { type: 'set-theme', theme, value: themeChoice });
+  }, [themeChoice, theme, inspectors]);
 
   // Tell every screen when the mode changes; screens that load later get it on `ready`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: deliberately not re-sent when screens change
@@ -135,6 +150,7 @@ export function App() {
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
         inspectors.send(frameId, { type: 'set-mode', mode });
+        if (theme && themeChoice !== null) inspectors.send(frameId, { type: 'set-theme', theme, value: themeChoice });
         edits.replay(frameId, pathOf(msg.url), inSource);
         break;
       case 'navigated':
@@ -332,7 +348,7 @@ export function App() {
           onEditSticky={setEditingSticky}
           onStickyChange={boards.updateSticky}
         />
-        <div className="board-title" title={[target ?? '', ...project.notes].join('\n')}>
+        <div className="board-title" title={[target ?? '', ...project.notes, themeNote(context)].join('\n').trim()}>
           {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
           {projectLabel(project) && <span className="board-stack"> · {projectLabel(project)}</span>}
         </div>
@@ -344,6 +360,9 @@ export function App() {
           canTidy={board.frames.length > 1}
           canZoomToSelection={!!selection}
           hidden={uiHidden}
+          theme={theme}
+          themeChoice={themeChoice}
+          onTheme={setThemeChoice}
           onTool={setTool}
           run={run}
         />
@@ -382,6 +401,13 @@ export function App() {
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
     </div>
   );
+}
+
+/** Why there's no theme menu when the app only follows the system setting. */
+function themeNote(context: ProjectContext | null): string {
+  return context?.theme?.kind === 'media'
+    ? "The app's theme follows the system setting (prefers-color-scheme), which a page in a frame can't be given, so there's no theme menu."
+    : '';
 }
 
 function pathOf(url: string): string {

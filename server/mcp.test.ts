@@ -90,6 +90,18 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('serves the project context and a per-edit context as resources', async () => {
+    const client = await connect();
+    const ctx = await client.readResource({ uri: 'canvas://context' });
+    expect(JSON.parse((ctx.contents[0] as { text: string }).text)).toHaveProperty('components');
+    const one = await client.readResource({ uri: 'canvas://edits/e_01/context' });
+    expect(JSON.parse((one.contents[0] as { text: string }).text)).toMatchObject({
+      edit: { id: 'e_01' },
+      similarElements: 1,
+    });
+    await client.close();
+  });
+
   it('refuses requests from other sites', async () => {
     const res = await fetch(`${origin}/__canvas/mcp`, {
       method: 'POST',

@@ -3,7 +3,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
+import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
+import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
 import { EditStore, parseEdits } from './edits.ts';
 import { json, localHost, readJson, sameOrigin } from './http.ts';
@@ -69,7 +71,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   const root = (await detectProject(opts.project)).root;
   const edits = new EditStore(root, (list) => events.send('edits', list));
   const api = editsApi(edits);
-  const mcp = mcpHandler(edits);
+  const context = contextCache(opts.project);
+  const mcp = mcpHandler(edits, context);
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -83,6 +86,11 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
       json(res, config);
     } else if (url === `${BASE}api/events`) {
       events.subscribe(req, res);
+    } else if (url === `${BASE}api/context`) {
+      context().then(
+        (c) => json(res, c),
+        (err: Error) => fail(res, err),
+      );
     } else if (url === `${BASE}api/project`) {
       // Read fresh each time: installing Tailwind or editing @theme shows up on the next load.
       detectProject(opts.project).then(
@@ -158,6 +166,31 @@ function staticInspector(file: string) {
 function sendScript(res: http.ServerResponse, body: Uint8Array): void {
   res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-store' });
   res.end(body);
+}
+
+const CONTEXT_TTL = 5000;
+
+/**
+ * The project context, rebuilt at most every few seconds (it reads the
+ * project's CSS and file tree) and mirrored into `.canvas/context.json`.
+ */
+function contextCache(project: string): () => Promise<ProjectContext> {
+  let cached: { at: number; value: Promise<ProjectContext> } | null = null;
+  return () => {
+    if (cached && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
+    const value = detectProject(project).then(async (info) => {
+      const ctx = await buildContext(info);
+      if (info.root) {
+        const dir = path.join(info.root, '.canvas');
+        await fs.mkdir(dir, { recursive: true }).catch(() => {});
+        await fs.writeFile(path.join(dir, 'context.json'), `${JSON.stringify(ctx, null, 2)}\n`).catch(() => {});
+      }
+      return ctx;
+    });
+    cached = { at: Date.now(), value };
+    value.catch(() => (cached = null));
+    return value;
+  };
 }
 
 /**

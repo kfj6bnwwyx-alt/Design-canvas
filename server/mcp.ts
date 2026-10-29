@@ -1,7 +1,8 @@
 import type http from 'node:http';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import type { EditStore } from './edits.ts';
 import { json, localHost, sameOrigin } from './http.ts';
@@ -11,6 +12,9 @@ export const MCP_PATH = '/__canvas/mcp';
 const INSTRUCTIONS = `The canvas is a visual editor running in front of this project's dev server. The user tweaks
 spacing and type on live elements there, then presses "Send to Claude". Your job is to apply those edits to source.
 
+0. Once per session, read the resource canvas://context: the project's breakpoints, design tokens, a component
+   index (name → file) and its convention docs (read those docs before editing). canvas://edits/{id}/context adds,
+   for one edit, how many similar elements the page has and which components and tokens it likely involves.
 1. Call get_pending_edits.
 2. For each edit, find the element in source: use element.source (file:line) when set, else search for its
    classes, text and the html snippet; element.page is the route it was on.
@@ -32,7 +36,7 @@ function forClaude(e: Edit) {
 }
 
 /** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
-export function createMcpServer(store: EditStore): McpServer {
+export function createMcpServer(store: EditStore, context: () => Promise<ProjectContext>): McpServer {
   const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
   const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -95,15 +99,85 @@ export function createMcpServer(store: EditStore): McpServer {
     },
   );
 
+  const resource = (uri: string, data: unknown) => ({
+    contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+  });
+
+  server.registerResource(
+    'project-context',
+    'canvas://context',
+    {
+      title: 'Project context',
+      description:
+        "The project's framework, CSS framework and scale, breakpoints, design tokens, component index and convention docs.",
+      mimeType: 'application/json',
+    },
+    async (uri) => resource(uri.href, await context()),
+  );
+
+  server.registerResource(
+    'edit-context',
+    new ResourceTemplate('canvas://edits/{id}/context', {
+      list: async () => ({
+        resources: store.list().map((e) => ({ uri: `canvas://edits/${e.id}/context`, name: `Context for ${e.id}` })),
+      }),
+    }),
+    {
+      title: 'Edit context',
+      description: 'For one edit: the edit, how many similar elements the page has, and likely components and tokens.',
+      mimeType: 'application/json',
+    },
+    async (uri, { id }) => {
+      const e = store.get(String(id));
+      if (!e) throw new Error(`No edit with id ${id}.`);
+      return resource(uri.href, editContext(e, await context()));
+    },
+  );
+
   return server;
 }
 
+/**
+ * What one edit likely touches: components whose names match the element's
+ * classes (`card-header` → `CardHeader`), and tokens named in its changes.
+ */
+export function editContext(e: Edit, ctx: ProjectContext) {
+  const words = new Set(
+    e.element.classes
+      .split(/\s+/)
+      .map((c) => c.replace(/[^a-z0-9]/gi, '').toLowerCase())
+      .filter((c) => c.length > 2),
+  );
+  const components = ctx.components.filter((c) => words.has(c.name.toLowerCase()));
+  // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
+  const wanted = new Set(
+    e.changes
+      .flatMap((c) => [c.from, c.to])
+      .map((v) => v.replace(/^.*:/, '').replace(/^-/, ''))
+      .flatMap((cls) => {
+        const m = /^(text|font|leading)-([\w.]+)$/.exec(cls);
+        if (m) return [`--${m[1] === 'font' ? 'font-weight' : m[1]}-${m[2]}`];
+        return /^(p|m|gap)[trblxyse]?-[\d.]+$/.test(cls) ? ['--spacing'] : [];
+      }),
+  );
+  const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
+  return {
+    edit: e,
+    similarElements: e.element.similar ?? 1,
+    sharedComponentLikely: (e.element.similar ?? 1) > 1,
+    components,
+    tokens,
+    breakpoints: ctx.breakpoints,
+    docs: ctx.docs,
+  };
+}
+
 /** `POST /__canvas/mcp`: MCP over streamable HTTP, for `claude mcp add --transport http canvas <url>`. */
-export function mcpHandler(store: EditStore) {
+export function mcpHandler(store: EditStore, context: () => Promise<ProjectContext>) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only: no other site's page, no DNS-rebound hostnames.
     if (!localHost(req) || !sameOrigin(req)) return json(res, { error: 'forbidden' }, 403);
-    const server = createMcpServer(store);
+    const server = createMcpServer(store, context);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       transport.close().catch(() => {});

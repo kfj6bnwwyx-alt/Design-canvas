@@ -42,3 +42,8 @@ body {
 .pb-3 {
   padding-bottom: 12px;
 }
+/* Dark mode by class, as Tailwind's class strategy does: the canvas offers a theme menu for it. */
+.dark body {
+  background: #0d1117;
+  color: #e6edf3;
+}

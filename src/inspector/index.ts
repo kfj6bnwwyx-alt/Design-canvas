@@ -8,6 +8,7 @@ import { Picker } from './picker.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { gapOf, resolveLoosely } from './snapshot.ts';
+import { ThemeOverride } from './theme.ts';
 
 declare global {
   interface Window {
@@ -46,6 +47,7 @@ function start(): void {
   });
   const picker = new Picker(send, currentMode, registry, overlay, (el) => previews.props(el));
 
+  const theme = new ThemeOverride();
   const handle = (msg: ShellMessage) => {
     switch (msg.type) {
       case 'set-mode':
@@ -72,6 +74,10 @@ function start(): void {
         break;
       case 'deselect':
         picker.select(null);
+        break;
+      case 'set-theme':
+        theme.set(msg.theme, msg.value);
+        picker.report();
         break;
       case 'measure': {
         const el = resolveLoosely(msg.selector, msg.text);
