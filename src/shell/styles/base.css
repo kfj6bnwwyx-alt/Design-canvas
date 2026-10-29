@@ -11,6 +11,9 @@
   --accent: #4f8cff;
   --accent-soft: rgba(79, 140, 255, 0.14);
   --changed: #f2c14e;
+  /* Guardrail warnings (a value off the CSS framework's scale): warns, never blocks. */
+  --warn: #f0995e;
+  --warn-soft: rgba(240, 153, 94, 0.14);
   --padding: rgba(120, 200, 120, 0.8);
   --margin: rgba(246, 165, 80, 0.8);
   /* Safe mode on: calm green, distinct from the accent and the changed marker. */

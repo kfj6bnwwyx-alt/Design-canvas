@@ -10,6 +10,8 @@ interface Props {
   scale: CssScale;
   /** Props with a pending change on this element. */
   changed: Set<string>;
+  /** Changed props whose new value is off the framework's scale. */
+  offScale: Set<string>;
   /** Null: edits apply at all widths. Otherwise only at the current device's range. */
   scope: Scope | null;
   /** The current device, which a scoped edit is limited to. */
@@ -20,6 +22,7 @@ interface Props {
   onReset: () => void;
 }
 
+const OFF_SCALE = 'Off the scale: sent as an arbitrary value. Use ↑/↓ to snap back onto it.';
 const WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900'];
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
@@ -28,6 +31,7 @@ export function SelectionPanel({
   el,
   scale,
   changed,
+  offScale,
   scope,
   device,
   onScopeChange,
@@ -38,6 +42,7 @@ export function SelectionPanel({
   const px = (prop: StyleProp) => (n: number) => onChange(prop, `${n}px`);
   const step = (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s);
   const firstClass = el.classes.split(' ')[0];
+  const warn = (prop: StyleProp) => (offScale.has(prop) ? OFF_SCALE : undefined);
 
   return (
     <section className="selection">
@@ -102,6 +107,7 @@ export function SelectionPanel({
             onChange={px('font-size')}
             step={step('font-size')}
             changed={changed.has('font-size')}
+            warn={warn('font-size')}
             title="font-size"
           />
           <NumberField
@@ -110,6 +116,7 @@ export function SelectionPanel({
             onChange={px('line-height')}
             step={step('line-height')}
             changed={changed.has('line-height')}
+            warn={warn('line-height')}
             title="line-height (px)"
           />
           <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`} title="font-weight">
@@ -125,8 +132,8 @@ export function SelectionPanel({
 
       <div className="group">
         <h3>Spacing</h3>
-        <Sides name="padding" el={el} changed={changed} onChange={onChange} step={step} />
-        <Sides name="margin" el={el} changed={changed} onChange={onChange} step={step} />
+        <Sides name="padding" el={el} changed={changed} warn={warn} onChange={onChange} step={step} />
+        <Sides name="margin" el={el} changed={changed} warn={warn} onChange={onChange} step={step} />
         {/flex|grid/.test(el.display) && (
           <div className="sides">
             <span className="sides-label" title="gap">
@@ -138,6 +145,7 @@ export function SelectionPanel({
               onChange={px('gap')}
               step={step('gap')}
               changed={changed.has('gap')}
+              warn={warn('gap')}
               title="gap (row and column)"
             />
           </div>
@@ -151,12 +159,13 @@ interface SidesProps {
   name: 'padding' | 'margin';
   el: ElementSnapshot;
   changed: Set<string>;
+  warn: (prop: StyleProp) => string | undefined;
   onChange: (prop: StyleProp, value: string) => void;
   step: (prop: StyleProp) => (v: number, s: number) => number;
 }
 
 /** One row of four sides; with the link on, editing one side sets all four. */
-function Sides({ name, el, changed, onChange, step }: SidesProps) {
+function Sides({ name, el, changed, warn, onChange, step }: SidesProps) {
   const [linked, setLinked] = useState(false);
   return (
     <div className="sides">
@@ -176,6 +185,7 @@ function Sides({ name, el, changed, onChange, step }: SidesProps) {
             }}
             step={step(prop)}
             changed={changed.has(prop)}
+            warn={warn(prop)}
           />
         );
       })}

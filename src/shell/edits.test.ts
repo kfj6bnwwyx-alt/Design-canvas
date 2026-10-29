@@ -104,4 +104,28 @@ describe('recordChange', () => {
     edits = recordChange(edits, el('a'), 'padding-top', same('20px', '12px'), same('pt-5', 'pt-3'), c);
     expect(edits).toEqual([]);
   });
+
+  it('flags a change off the scale, and clears the flag once it is back on', () => {
+    const c = ctx();
+    let edits = recordChange(
+      [],
+      el('a'),
+      'padding-top',
+      same('12px', '13.5px'),
+      { from: 'pt-3', to: 'pt-[13.5px]', offScale: true },
+      c,
+    );
+    expect(toPayload(edits)[0].changes).toEqual([
+      { prop: 'padding-top', from: 'pt-3', to: 'pt-[13.5px]', offScale: true },
+    ]);
+    edits = recordChange(
+      edits,
+      el('a'),
+      'padding-top',
+      same('13.5px', '16px'),
+      { from: 'pt-3', to: 'pt-4', offScale: false },
+      c,
+    );
+    expect(toPayload(edits)[0].changes).toEqual([{ prop: 'padding-top', from: 'pt-3', to: 'pt-4' }]);
+  });
 });

@@ -143,6 +143,10 @@
   box-shadow: inset 2px 0 0 var(--changed);
 }
 
+.field.is-off-scale {
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
 .field.is-disabled {
   opacity: 0.45;
 }

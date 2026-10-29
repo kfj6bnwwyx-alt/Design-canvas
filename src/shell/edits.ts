@@ -20,6 +20,11 @@ export interface Pair {
   to: string;
 }
 
+/** How a change reads in the payload, plus whether `to` is off the scale (see CssScale.onScale). */
+export interface PayloadPair extends Pair {
+  offScale?: boolean;
+}
+
 export interface EditContext {
   framework: Framework;
   css: CssFramework;
@@ -68,7 +73,7 @@ export function recordChange(
   el: ElementSnapshot,
   prop: string,
   css: Pair,
-  payload: Pair,
+  payload: PayloadPair,
   ctx: EditContext,
   scope: Scope | null = null,
   frameId = '',
@@ -84,13 +89,16 @@ export function recordChange(
     changes = prior.filter((c) => c !== had);
     delete values[key];
   } else if (had) {
-    changes = prior.map((c) => (c === had ? { ...c, to: payload.to } : c));
+    changes = prior.map((c) => (c === had ? withFlag({ ...c, to: payload.to }, payload.offScale) : c));
     values[key] = { from: original, to: css.to };
   } else {
-    changes = [
-      ...prior,
-      { prop, from: payload.from, to: payload.to, ...(scope && { breakpoint: scope.breakpoint, media: scope.media }) },
-    ];
+    const change: Change = {
+      prop,
+      from: payload.from,
+      to: payload.to,
+      ...(scope && { breakpoint: scope.breakpoint, media: scope.media }),
+    };
+    changes = [...prior, withFlag(change, payload.offScale)];
     values[key] = { from: original, to: css.to };
   }
 
@@ -115,6 +123,12 @@ export function recordChange(
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
   return edits.map((t) => (t === existing ? { ...t, edit: { ...t.edit, changes }, values } : t));
+}
+
+/** The change with `offScale` set or cleared; the payload only carries the flag when it's true. */
+function withFlag(c: Change, offScale: boolean | undefined): Change {
+  const { offScale: _, ...rest } = c;
+  return offScale ? { ...rest, offScale: true } : rest;
 }
 
 export function toPayload(edits: TrackedEdit[]): Edit[] {

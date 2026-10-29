@@ -8,6 +8,8 @@ interface Props {
   /** Applies the framework scale's stepping (raw CSS: ±n). */
   step: (value: number, steps: number) => number;
   changed?: boolean;
+  /** A guardrail warning (the value is off the scale): marks the field and joins its tooltip. */
+  warn?: string;
   disabled?: boolean;
   title?: string;
 }
@@ -18,7 +20,7 @@ const SCRUB_PX_PER_STEP = 4;
  * A px value: type and press Enter, use ↑/↓ (Shift = ×10), or drag the label
  * sideways to scrub.
  */
-export function NumberField({ label, value, onChange, step, changed, disabled, title }: Props) {
+export function NumberField({ label, value, onChange, step, changed, warn, disabled, title }: Props) {
   const parsed = parseFloat(value);
   const numeric = Number.isFinite(parsed) ? round(parsed) : null;
   const [draft, setDraft] = useState<string | null>(null);
@@ -73,7 +75,10 @@ export function NumberField({ label, value, onChange, step, changed, disabled, t
   const onPointerUp = () => (scrub.current = null);
 
   return (
-    <label className={`field${changed ? ' is-changed' : ''}${disabled ? ' is-disabled' : ''}`} title={title}>
+    <label
+      className={`field${changed ? ' is-changed' : ''}${warn ? ' is-off-scale' : ''}${disabled ? ' is-disabled' : ''}`}
+      title={[title, warn].filter(Boolean).join('\n')}
+    >
       <span
         className="field-label"
         onPointerDown={onPointerDown}

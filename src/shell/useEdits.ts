@@ -65,6 +65,7 @@ export function useEdits(
     const payload = {
       from: scale.current(prop, el.classes, scope) ?? el.styles[prop],
       to: scale.describe(prop, value, scope),
+      offScale: !scale.onScale(prop, value),
     };
     setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId));
   };
@@ -99,12 +100,22 @@ export function useEdits(
     }
   };
 
-  /** Props changed on an element within one scope, for the panel's markers. */
-  const changedProps = (elementId: string, scope: Scope | null): Set<string> => {
-    const t = edits.find((e) => e.elementId === elementId);
-    const inScope = t?.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) ?? [];
-    return new Set(inScope.map((c) => c.prop));
-  };
+  const inScope = (elementId: string, scope: Scope | null) =>
+    edits
+      .find((e) => e.elementId === elementId)
+      ?.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) ?? [];
 
-  return { edits, change, resetElement, resetAll, replay, changedProps };
+  /** Props changed on an element within one scope, for the panel's markers. */
+  const changedProps = (elementId: string, scope: Scope | null): Set<string> =>
+    new Set(inScope(elementId, scope).map((c) => c.prop));
+
+  /** Changed props whose new value is off the scale, for the panel's warnings. */
+  const offScaleProps = (elementId: string, scope: Scope | null): Set<string> =>
+    new Set(
+      inScope(elementId, scope)
+        .filter((c) => c.offScale)
+        .map((c) => c.prop),
+    );
+
+  return { edits, change, resetElement, resetAll, replay, changedProps, offScaleProps };
 }

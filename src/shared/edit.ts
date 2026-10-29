@@ -16,15 +16,21 @@ export interface EditElement {
 }
 
 export interface Change {
-  /** A CSS property in phase 1; a utility group such as `padding` once scales exist. */
+  /** The CSS property changed, e.g. `padding-top`. */
   prop: string;
-  /** Raw CSS values in phase 1 (`16px`); framework classes later (`p-3`). */
+  /**
+   * With a CSS framework, the class that sets the property today (`pt-2`, or
+   * a broader `py-3` / `p-6`), else the computed CSS value (`12px`).
+   */
   from: string;
+  /** The class for the new value (`pt-4`, `md:max-xl:pt-4`, `pt-[13.5px]`), or a CSS value without a framework. */
   to: string;
+  /** Set when `to` is off the framework's scale (an arbitrary value): a warning for review, never a block. */
+  offScale?: true;
   /**
    * Set when the change only applies at one viewport range, e.g. `Tablet`
    * with `(min-width: 768px) and (max-width: 1279px)`. Absent = all widths.
-   * Phase 2 maps these onto the project's own breakpoints (`md:p-4`).
+   * With Tailwind, `to` already carries the matching prefix (`md:max-xl:`).
    */
   breakpoint?: string;
   media?: string;

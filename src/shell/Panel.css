@@ -187,6 +187,18 @@
   color: var(--accent);
 }
 
+/* A guardrail note under an off-scale change, across the whole row. */
+.off-scale {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-bottom: 2px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-family: system-ui, sans-serif;
+}
+
 .field.wide {
   width: 100%;
 }
@@ -315,4 +327,8 @@
 
 .to {
   color: var(--changed);
+}
+
+.is-off-scale .to {
+  color: var(--warn);
 }

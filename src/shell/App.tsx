@@ -327,6 +327,7 @@ export function App() {
           scope={scope}
           scopeDevice={scopeDevice?.name ?? ''}
           changed={elementSel ? edits.changedProps(elementSel.el.id, scope) : new Set()}
+          offScale={elementSel ? edits.offScaleProps(elementSel.el.id, scope) : new Set()}
           onScopeChange={setScoped}
           onStyle={(prop: StyleProp, value: string) => elementSel && edits.change(elementSel, prop, value, scope)}
           onSelectParent={() => run('select-parent')}

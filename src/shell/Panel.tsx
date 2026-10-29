@@ -9,6 +9,8 @@ import type { CssScale } from './scale.ts';
 import type { Selection } from './selection.ts';
 import './Panel.css';
 
+const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } as const;
+
 interface Props {
   board: Board;
   selection: Selection | null;
@@ -20,6 +22,8 @@ interface Props {
   scope: Scope | null;
   scopeDevice: string;
   changed: Set<string>;
+  /** Changed props whose value is off the CSS framework's scale. */
+  offScale: Set<string>;
   onScopeChange: (scoped: boolean) => void;
   onStyle: (prop: StyleProp, value: string) => void;
   onSelectParent: () => void;
@@ -47,6 +51,7 @@ export function Panel(props: Props) {
           el={selection.el}
           scale={props.scale}
           changed={props.changed}
+          offScale={props.offScale}
           scope={props.scope}
           device={props.scopeDevice}
           onScopeChange={props.onScopeChange}
@@ -85,6 +90,7 @@ export function Panel(props: Props) {
         edits={props.edits}
         selectedId={selection?.kind === 'element' ? selection.el.id : null}
         sink={clipboardSink}
+        scaleName={SCALE_NAMES[props.scale.css]}
         onSelect={props.onSelectEdit}
         onRemove={(t) => props.onResetElement(t.elementId)}
         onResetAll={props.onResetAll}

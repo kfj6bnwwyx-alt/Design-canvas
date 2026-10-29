@@ -7,12 +7,14 @@ interface Props {
   edits: TrackedEdit[];
   selectedId: string | null;
   sink: EditSink;
+  /** `Tailwind` or `Bootstrap` for the off-scale warning; empty without a CSS framework. */
+  scaleName: string;
   onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
   onResetAll: () => void;
 }
 
-export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onResetAll }: Props) {
+export function EditsList({ edits, selectedId, sink, scaleName, onSelect, onRemove, onResetAll }: Props) {
   const [sent, setSent] = useState(false);
   const send = async () => {
     await sink.send(toPayload(edits));
@@ -70,13 +72,21 @@ export function EditsList({ edits, selectedId, sink, onSelect, onRemove, onReset
               </div>
               <ul className="changes">
                 {t.edit.changes.map((c) => (
-                  <li key={c.prop + (c.media ?? '')}>
+                  <li key={c.prop + (c.media ?? '')} className={c.offScale ? 'is-off-scale' : undefined}>
                     <span className="prop" title={c.media}>
                       {c.prop}
                       {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
                     </span>
                     <span className="from">{c.from}</span>
                     <span className="to">{c.to}</span>
+                    {c.offScale && (
+                      <span
+                        className="off-scale"
+                        title="Sent as an arbitrary value. Step with ↑/↓ to snap onto the scale."
+                      >
+                        Off the {scaleName} scale
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
