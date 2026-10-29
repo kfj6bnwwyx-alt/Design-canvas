@@ -36,6 +36,8 @@ The canvas runs a local proxy in front of the target app's dev server (any port 
 
 The proxy serves the canvas itself under `/__canvas/` on the same port, so the shell and the app share one origin.
 
+**Safe mode.** The iframe runs the real app against its real backend, and an iframe alone isolates nothing: in Interact mode a click can write to the dev database. In safe mode the proxy answers `POST`, `PUT`, `PATCH` and `DELETE` from the app (HTTP and websocket upgrades to non-HMR paths) with a refusal instead of forwarding them, and the canvas shows a small "blocked a write" notice naming the request. Off by default when you run the canvas yourself (`canvas --safe` turns it on); always on for guests (see [docs/plan-collaboration.md](docs/plan-collaboration.md)). An allow-list (`--allow /api/search`) lets read-only `POST` endpoints through.
+
 ### 1b. Infinite canvas
 The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 768×1024, Mobile 390×844) on a pannable, zoomable canvas, drawn with a CSS transform so the page keeps its real width and media queries.
 - Input follows Figma: scroll pans (Shift: sideways); pinch or ⌘/Ctrl + scroll zooms at the cursor; Space + drag, middle-drag or the hand tool (H) pans; ⌘+/⌘− zoom; ⇧0 100%, ⇧1 fit, ⇧2 selection; Esc or clicking empty canvas deselects; ⇧↵/↵ select parent/child; ⌘\ hides the UI; ? lists shortcuts.
@@ -44,7 +46,15 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 - Controls are grouped by scope: canvas-wide controls (tools, insert, arrange, zoom) float over a full-height canvas in a bottom-centre toolbar; the right panel shows the selection's properties (element styles, screen size and page, note colour). No floating popovers over the canvas besides frame names.
 - Keep the chrome small: a 36px toolbar, a 240px panel, icon buttons with shortcut tooltips.
 - A board of several frames (any page, any device), each with its own iframe and inspector, plus sticky notes. Frames move by dragging their name; *Tidy up* lines them up. The layout persists per target in browser storage. One element selection across the board; edits remember their frame and record the element's `page`.
-- Previews mirror into every frame showing the same page (element found by selector) and replay when a frame loads that page.
+- **Saved board.** The stored board is a small versioned document (`{ version, camera, frames, stickies }`). On load, positions, sizes and zoom must be finite and within fixed bounds, ids unique, devices and pages well-formed; invalid entries are dropped one by one rather than discarding the board, and an unknown version falls back to the default board. Unavailable storage and quota errors never break the canvas. Saves are debounced, never per pointer event, and flushed on `pagehide`. The same validation runs on anything read from `.canvas/` or, later, a synced board.
+- Previews mirror into every frame showing the same page (element found by selector) and replay when a frame loads that page, except into a frame that holds its own variant (section 8).
+- **Copyable names.** Every frame and the selected element have a readable name, such as `Orders · /orders · Tablet` or `Orders header · /orders · Tablet`, built from the frame name, page and device, plus the element's text or component. The selection panel shows it as text that copies on click, Enter or Space, with "Copied" feedback only after the clipboard call succeeds and selectable text when it fails; ⌘⇧C copies it from anywhere. Dragging a frame by its name stays as it is. Pasting a name into Claude is enough to point at that thing: the MCP server resolves names (section 6).
+- **Gesture edge cases:**
+  - Block Chrome's two-finger history swipe while the canvas is open (`overscroll-behavior-x: none` on the document and the stage), restored when the canvas closes.
+  - Release held keys (Space-to-pan) and end any gesture on `blur`, `visibilitychange` and `pointercancel`; handle `lostpointercapture`.
+  - In Inspect mode, a wheel over a scroll area in the page that can still scroll in that direction scrolls it; at its limit, or over anything else, the canvas pans. Pinch and ⌘/Ctrl + wheel always zoom.
+  - Don't arm Space-to-pan while a field in the page or panel has focus.
+  - Each case gets a Playwright test in `e2e/`. Trackpad history swipes need a real device check and are reported as such.
 - Later: include stickies in what's sent to Claude as free-form notes; persist edits; save the board into the target project.
 
 ### 2. Inspector (injected script)
@@ -91,7 +101,7 @@ Status moves `pending → applied → verified`, or to `failed` with a reason (s
 Breakpoint edits: a change can be limited to the active device's width range. It then carries `"breakpoint": "Tablet"` and `"media": "(min-width: 768px) and (max-width: 1279.98px)"`, and its live preview only applies while the frame matches. Phase 1 uses fixed device ranges; phase 2 snaps them to the project's own breakpoints (Tailwind screens → `md:p-4`).
 
 ### 6. Delivery to the LLM
-- **MCP server** run by the canvas, with tools `get_pending_edits`, `mark_applied(id)` and `mark_failed(id, reason)`. You press **Send**, then Claude Code pulls the edits and applies them. It also serves the context layer (section 7) as MCP resources.
+- **MCP server** run by the canvas, with tools `get_pending_edits`, `mark_applied(id)`, `mark_failed(id, reason)` and `resolve_name(name)`, which turns a copied name (section 1b) into its frame, page, anchor and pending edits. You press **Send**, then Claude Code pulls the edits and applies them. It also serves the context layer (section 7) as MCP resources.
 - **Fallbacks:** write `.canvas/edits.json` in the target project; copy a ready-made prompt to the clipboard (works with any LLM).
 - **Verification.** Claude's `mark_applied` is a claim, not the result. After it, the canvas waits for the app to reload (HMR), re-finds the element and compares its computed styles with the requested change, in every frame whose device matches the edit's breakpoint. A match marks the edit `verified`; a mismatch marks it `failed` with the difference (`padding: wanted 16px, got 12px`) so it can be sent again. An edit Claude never reports on is checked the same way on the next reload.
 
@@ -111,18 +121,29 @@ What Claude needs to apply an edit the way the project would, gathered in one pl
   - before and after screenshots, cropped to the element.
 - **Delivery:** MCP resources `canvas://context` and `canvas://edits/{id}/context`, so Claude pulls only what an edit needs. The `.canvas/edits.json` and clipboard fallbacks inline the same data.
 - The guardrails (section 3) read the scale and tokens from here.
+- **Themes.** The context also records how the app switches theme: a class or attribute on `<html>` (`dark`, `data-theme`), a known library (`next-themes`, Bootstrap's `data-bs-theme`), or only `prefers-color-scheme`. When it's a class or attribute, the canvas offers one global theme selector that sets it in every frame and in its own chrome. When the app only follows `prefers-color-scheme`, the selector is omitted and the panel says why: a page in an iframe can't be told a different system theme. Never invent themes or set one per frame.
+
+### 8. Variants
+Compare versions side by side before anything goes to Claude.
+
+- **Duplicate as variant** copies a frame. The copy holds its own edit set: edits made in it stay in it and don't mirror to other frames on the same page, and edits made elsewhere don't reach it. The original keeps the shared edits.
+- Each variant has a readable name (`Orders · roomy`, `Orders · compact`) and keeps the original's page, device and theme, so only the edits differ.
+- **Send this one** sends the variant's edit set to Claude and marks the others as not chosen; **Discard** removes a variant without touching the original or shared edits.
+- Variants are preview-only until sent: the app's source doesn't change, and Claude sees only the chosen set (plus, optionally, the rejected ones as context).
+- Claude can propose variants too, through an MCP tool `propose_variant(frame, name, changes)` that adds a frame with that edit set, for a "show me two options" request.
 
 ## Phases
 
 | Phase | Deliverable | Estimate |
 |---|---|---|
 | 1 | Proxy + iframe + inspector with live tweaks | 1–2 weeks |
-| 2 | Framework detection, snapping to the scale, guardrails, pending-edits list | ~1 week |
-| 3 | MCP server + Claude Code applying edits, context layer, verification after apply | 1.5–2 weeks |
+| 2 | Framework detection, snapping to the scale, guardrails, pending-edits list; safe mode, saved-board validation, gesture edge cases | 1.5–2 weeks |
+| 3 | MCP server + Claude Code applying edits, context layer with theme detection, verification after apply, copyable names | ~2 weeks |
+| 3b | Variants: per-frame edit sets, send one, `propose_variant` | ~1 week |
 | 4 | `file:line` source plugins (React, Vue; Angular after) | 1–2 weeks |
 | 5 | Optional: write simple Tailwind class swaps directly, without the LLM | 1–2 weeks |
 
-Phases 1–3 make the first usable version. Phase 4 makes the context layer sharper (exact `file:line` and component names) but isn't needed for it.
+Phases 1–3 make the first usable version; 3b comes before 4 and before any collaboration work, since it needs no infrastructure. Phase 4 makes the context layer sharper (exact `file:line` and component names) but isn't needed for it.
 
 Optional, unscheduled: [docs/plan-collaboration.md](docs/plan-collaboration.md) plans multiplayer, hosting and commenting on top of phases 2–3.
 
@@ -142,4 +163,4 @@ Optional, unscheduled: [docs/plan-collaboration.md](docs/plan-collaboration.md) 
 
 ## Prior art to review
 
-Onlook (React + Tailwind, writes back), Storybook (rendering across frameworks), LocatorJS (DOM → source), Pinegrow (aware of Tailwind/Bootstrap).
+Onlook (React + Tailwind, writes back), Storybook (rendering across frameworks), LocatorJS (DOM → source), Pinegrow (aware of Tailwind/Bootstrap), ibelick's [create-canvas](https://github.com/ibelick/ui-skills/tree/main/skills/create-canvas) skill (a canvas Claude builds inside the app; source of the safe-mode, saved-board, gesture, copyable-name and variant rules above).

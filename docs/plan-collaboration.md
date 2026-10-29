@@ -142,7 +142,7 @@ Today only the host's machine runs MCP. In a live session the relay also serves 
 
 ## Hosting in detail
 
-- **Roles:** *owner/host* (applies edits, controls the session), *editor* (edits and approves), *commenter*, *viewer*. Interact mode is off for guests by default: their clicks reach the host's real dev backend and database.
+- **Roles:** *owner/host* (applies edits, controls the session), *editor* (edits and approves), *commenter*, *viewer*. Interact mode is off for guests by default: their clicks reach the host's real dev backend and database. When the host turns it on, guest traffic still runs in safe mode (SPEC section 1): the relay refuses guests' writes even if the host runs without `--safe`.
 - **Security:**
   - every session URL requires sign-in and is unguessable;
   - sessions expire when the host's CLI disconnects;
