@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import type { ElementSnapshot } from '../shared/protocol.ts';
+import { formatEditId, recordChange } from './edits.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
+
+const el = {
+  id: 'p1',
+  selector: '.h',
+  classes: 'h',
+  text: 'Hi',
+  html: '<div class="h">Hi</div>',
+  page: '/',
+} as ElementSnapshot;
+const ctx = { framework: 'react' as const, css: 'none' as const, idFor: () => formatEditId(1, 'tst0') };
+const tracked = recordChange([], el, 'gap', { from: '0px', to: '4px' }, { from: '0px', to: '4px' }, ctx, null, 'f1');
+
+describe('parseSavedEdits', () => {
+  it('reads back what was saved', () => {
+    const saved = JSON.parse(JSON.stringify({ version: EDITS_VERSION, edits: tracked }));
+    expect(parseSavedEdits(saved)).toEqual(tracked);
+  });
+
+  it('keeps the not-chosen flag and a variant group', () => {
+    const t = { ...tracked[0], group: 'v1', notChosen: true };
+    expect(parseSavedEdits({ version: EDITS_VERSION, edits: [t] })[0]).toMatchObject({ group: 'v1', notChosen: true });
+  });
+
+  it('drops invalid edits one by one, and everything on an unknown version', () => {
+    const bad = [
+      { ...tracked[0], edit: { ...tracked[0].edit, id: 'bad id!' } },
+      { ...tracked[0], edit: { ...tracked[0].edit, changes: [] } },
+      { ...tracked[0], edit: { ...tracked[0].edit, changes: [{ prop: 'gap', from: 1, to: '2px' }] } },
+      { ...tracked[0], values: 'x' },
+      'edit',
+      tracked[0],
+      tracked[0], // duplicate id
+    ];
+    expect(parseSavedEdits({ version: EDITS_VERSION, edits: bad })).toEqual(tracked);
+    expect(parseSavedEdits({ version: 99, edits: tracked })).toEqual([]);
+    expect(parseSavedEdits(null)).toEqual([]);
+  });
+
+  it('never trusts a saved status: the server holds statuses', () => {
+    const t = { ...tracked[0], edit: { ...tracked[0].edit, status: 'verified' } };
+    expect(parseSavedEdits({ version: EDITS_VERSION, edits: [t] })[0].edit.status).toBe('pending');
+  });
+});

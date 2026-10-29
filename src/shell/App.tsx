@@ -73,7 +73,7 @@ export function App() {
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();
-  const edits = useEdits(board, inspectors, scale, project.framework);
+  const edits = useEdits(board, inspectors, scale, project.framework, target);
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
   const inSource = (t: TrackedEdit) =>

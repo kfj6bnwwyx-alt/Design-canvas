@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { type Board, type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
@@ -15,9 +15,12 @@ import {
   type TrackedEdit,
   unchoose,
 } from './edits.ts';
+import { loadEdits, saveEdits } from './savedEdits.ts';
 import type { CssScale } from './scale.ts';
 import type { ElementSelection } from './selection.ts';
 import { useLatest } from './useLatest.ts';
+
+const SAVE_DELAY = 300;
 
 /**
  * Pending edits and their live previews. A change previews in every screen
@@ -28,9 +31,34 @@ export function useEdits(
   inspectors: Inspectors,
   scale: CssScale,
   framework: EditContext['framework'],
+  /** The target app: edits are saved per target and come back after a reload. */
+  target: string | null = null,
 ) {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const latest = useLatest(edits);
+
+  // Load the saved edits once the target is known (before any are made, in practice; any made
+  // meanwhile are kept), then save after each change, debounced, and on the way out.
+  const loadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!target || loadedFor.current === target) return;
+    loadedFor.current = target;
+    const saved = loadEdits(target);
+    if (saved.length) setEdits((list) => [...saved.filter((s) => !list.some((t) => t.edit.id === s.edit.id)), ...list]);
+  }, [target]);
+  useEffect(() => {
+    if (!target || loadedFor.current !== target) return;
+    const t = setTimeout(() => saveEdits(target, edits), SAVE_DELAY);
+    return () => clearTimeout(t);
+  }, [target, edits]);
+  useEffect(() => {
+    if (!target) return;
+    const flush = () => {
+      if (loadedFor.current === target) saveEdits(target, latest.current);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [target, latest]);
 
   // Payload ids are stable per element (React may run state updaters twice), and the map
   // outlives a change of framework (detection resolving after the first edit), so ids never repeat.

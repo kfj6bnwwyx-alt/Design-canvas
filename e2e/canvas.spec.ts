@@ -344,3 +344,22 @@ test('two variants Claude proposes at once both appear', async ({ page }) => {
   const xs = await page.locator('.device').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.left));
   expect(new Set(xs).size).toBe(3);
 });
+
+test('edits survive a reload, previewed again and with their status', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await expect(page.locator('.edits-earlier')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});
