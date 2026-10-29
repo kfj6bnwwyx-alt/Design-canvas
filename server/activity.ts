@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { ActivityEvent, ActivityKind, Actor } from '../src/shared/activity.ts';
+import type { ActivityEvent, Actor, CommentActivity, EditActivity } from '../src/shared/activity.ts';
+import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 
 const KEEP = 500;
@@ -41,8 +42,8 @@ export class ActivityLog {
     });
   }
 
-  record(event: ActivityKind, edit: Edit, who: Actor, detail?: string): void {
-    const e: ActivityEvent = {
+  record(event: EditActivity, edit: Edit, who: Actor, detail?: string): void {
+    this.add({
       at: new Date().toISOString(),
       who,
       event,
@@ -53,7 +54,26 @@ export class ActivityLog {
       ...(edit.variant && { variant: edit.variant }),
       changes: edit.changes.map((c) => `${c.prop} ${c.from} → ${c.to}`).join('; '),
       ...(detail && { detail }),
-    };
+    });
+  }
+
+  /** A comment thread's event; `body` is the message posted, when there is one. */
+  recordThread(event: CommentActivity, thread: Thread, who: Actor, body?: string): void {
+    const a = thread.anchor;
+    this.add({
+      at: new Date().toISOString(),
+      who,
+      event,
+      thread: thread.id,
+      page: a.kind === 'canvas' ? '' : a.page,
+      selector: a.kind === 'element' ? a.selector : '',
+      text: a.kind === 'element' ? a.text : '',
+      changes: '',
+      ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),
+    });
+  }
+
+  private add(e: ActivityEvent): void {
     this.events.push(e);
     if (this.events.length > KEEP) this.events = this.events.slice(-KEEP);
     this.onEvent(e);

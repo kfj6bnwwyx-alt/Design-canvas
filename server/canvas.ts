@@ -4,11 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import type { Actor } from '../src/shared/activity.ts';
+import { parseAnchor } from '../src/shared/comment.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { Proposal } from '../src/shared/proposal.ts';
 import { ActivityLog, CANVAS, localPerson } from './activity.ts';
+import { CommentStore } from './comments.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
 import { EditStore, parseEdits } from './edits.ts';
@@ -84,6 +86,15 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   );
   await edits.load();
   const api = editsApi(edits, person);
+  // Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running.
+  const comments = new CommentStore(
+    root,
+    (list) => events.send('comments', list),
+    (event, thread, who, body) => activity.recordThread(event, thread, who, body),
+  );
+  await comments.load();
+  const stopWatching = comments.watch();
+  const commentApi = commentsApi(comments, person);
   const context = contextCache(opts.project);
   // The shell's current names for screens and elements, for resolve_name.
   let names: NamedThing[] = [];
@@ -141,6 +152,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
       );
     } else if (url.split('?')[0] === MCP_PATH) {
       mcp(req, res).catch((err: Error) => fail(res, err));
+    } else if (url.split('?')[0].startsWith(`${BASE}api/comments`)) {
+      commentApi(req, res).catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.startsWith(`${BASE}api/edits`)) {
       api(req, res).catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.startsWith(BASE)) {
@@ -151,6 +164,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   });
   // Shell HMR runs on its own port in dev, so every upgrade here belongs to the target.
   server.on('upgrade', (req, socket, head) => proxy.upgrade(req, socket, head));
+  server.on('close', stopWatching);
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -268,6 +282,39 @@ function editsApi(store: EditStore, person: Actor) {
       return json(res, { error: 'not found' }, 404);
     }
     json(res, store.list());
+  };
+}
+
+/**
+ * The shell's side of the comment store: `GET /api/comments` lists threads;
+ * `POST` starts one, and `/reply`, `/resolve` and `/delete` change one. Each
+ * answers with every thread, plus the one it touched.
+ */
+function commentsApi(store: CommentStore, person: Actor) {
+  return async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const route = (req.url ?? '').slice(`${BASE}api/comments`.length).split('?')[0];
+    if (req.method === 'GET' && route === '') return json(res, { threads: store.list() });
+    if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
+    if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+    const body = (await readJson(req)) as Record<string, unknown> | null;
+    const id = typeof body?.id === 'string' ? body.id : '';
+    let result: ReturnType<CommentStore['create']>;
+    if (route === '') {
+      const anchor = parseAnchor(body?.anchor);
+      if (!anchor) return json(res, { error: 'need an anchor' }, 400);
+      const breakpoint = typeof body?.breakpoint === 'string' ? body.breakpoint : undefined;
+      result = store.create({ anchor, breakpoint, body: body?.body }, person);
+    } else if (route === '/reply') {
+      result = store.reply(id, body?.body, person);
+    } else if (route === '/resolve') {
+      result = store.setResolved(id, body?.resolved !== false, person);
+    } else if (route === '/delete') {
+      result = store.remove(id, person);
+    } else {
+      return json(res, { error: 'not found' }, 404);
+    }
+    if (typeof result === 'string') return json(res, { error: result }, store.get(id) || route === '' ? 400 : 404);
+    json(res, { threads: store.list(), thread: result });
   };
 }
 

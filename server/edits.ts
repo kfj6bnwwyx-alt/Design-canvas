@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ActivityKind, Actor } from '../src/shared/activity.ts';
+import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
 
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
@@ -24,7 +24,7 @@ export class EditStore {
     private readonly root: string | null,
     private readonly onChange: (edits: Edit[]) => void,
     /** Each change of an edit's state, with who made it: the activity log's only source. */
-    private readonly onEvent: (event: ActivityKind, edit: Edit, who: Actor, detail?: string) => void = () => {},
+    private readonly onEvent: (event: EditActivity, edit: Edit, who: Actor, detail?: string) => void = () => {},
   ) {}
 
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */

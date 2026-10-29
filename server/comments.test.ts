@@ -1,0 +1,218 @@
+import fs from 'node:fs/promises';
+import type http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CommentAnchor, Thread } from '../src/shared/comment.ts';
+import { parseAnchor, parseThread } from '../src/shared/comment.ts';
+import { ActivityLog } from './activity.ts';
+import { startCanvas } from './canvas.ts';
+import { CommentStore, formatComments, parseComments } from './comments.ts';
+
+const ana = { kind: 'person' as const, name: 'Ana' };
+const header: CommentAnchor = {
+  kind: 'element',
+  page: '/orders',
+  selector: '.card > .header',
+  text: 'Recent orders',
+  html: '<div class="header">Recent orders</div>',
+  offset: { x: 0.5, y: 0.25 },
+};
+
+const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), 'canvas-comments-'));
+const cleanUp = (root: string) => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
+describe('CommentStore', () => {
+  it('starts, replies to, resolves and deletes threads, reporting each change and event', () => {
+    const lists: number[] = [];
+    const events: string[] = [];
+    const store = new CommentStore(
+      null,
+      (l) => lists.push(l.length),
+      (e, _t, who, body) => events.push(`${who.name} ${e}${body ? `: ${body}` : ''}`),
+    );
+    const t = store.create({ anchor: header, breakpoint: 'Mobile', body: '  Feels cramped  ' }, ana);
+    if (typeof t === 'string') throw new Error(t);
+    expect(t).toMatchObject({ anchor: header, breakpoint: 'Mobile', resolved: false });
+    expect(t.messages).toMatchObject([{ author: ana, body: 'Feels cramped' }]);
+
+    store.setResolved(t.id, true, ana);
+    // A reply reopens a resolved thread.
+    expect(store.reply(t.id, 'Still cramped', ana)).toMatchObject({ resolved: false });
+    expect(store.get(t.id)?.messages).toHaveLength(2);
+    store.remove(t.id, ana);
+    expect(store.list()).toEqual([]);
+    expect(lists).toEqual([1, 1, 1, 0]);
+    expect(events).toEqual([
+      'Ana commented: Feels cramped',
+      'Ana resolved',
+      'Ana replied: Still cramped',
+      'Ana deleted',
+    ]);
+  });
+
+  it('refuses empty or oversized text and unknown threads', () => {
+    const store = new CommentStore(null, () => {});
+    expect(store.create({ anchor: header, body: '   ' }, ana)).toMatch(/needs some text/);
+    expect(store.create({ anchor: header, body: 'x'.repeat(10_001) }, ana)).toMatch(/needs some text/);
+    expect(store.reply('t_nope', 'hi', ana)).toMatch(/No thread/);
+    expect(store.setResolved('t_nope', true, ana)).toMatch(/No thread/);
+    expect(store.remove('t_nope', ana)).toMatch(/No thread/);
+  });
+
+  it('mirrors threads into .canvas/comments.json, keyed by id, and reads them back', async () => {
+    const root = await tempDir();
+    const store = new CommentStore(root, () => {});
+    const a = store.create({ anchor: header, body: 'First' }, ana) as Thread;
+    const b = store.create({ anchor: { kind: 'canvas', x: 10, y: -20 }, body: 'Second' }, ana) as Thread;
+    await store.flushed();
+    const file = JSON.parse(await fs.readFile(path.join(root, '.canvas/comments.json'), 'utf8'));
+    expect(file.version).toBe(1);
+    expect(Object.keys(file.threads)).toEqual([a.id, b.id]);
+
+    const again = new CommentStore(root, () => {});
+    await again.load();
+    expect(again.list()).toEqual([a, b]);
+
+    store.remove(a.id, ana);
+    store.remove(b.id, ana);
+    await store.flushed();
+    await expect(fs.stat(path.join(root, '.canvas/comments.json'))).rejects.toThrow();
+    await cleanUp(root);
+  });
+
+  it('picks up threads written to the file from outside, e.g. a git pull', async () => {
+    const root = await tempDir();
+    const seen: Thread[][] = [];
+    const store = new CommentStore(root, (l) => seen.push(l));
+    await store.load();
+    const stop = store.watch();
+    try {
+      const theirs: Thread = {
+        id: 't_theirs',
+        anchor: { kind: 'screen', page: '/', offset: { x: 0.1, y: 0.2 } },
+        resolved: false,
+        createdAt: '2026-10-01T10:00:00.000Z',
+        messages: [
+          { id: 'm_1', author: { kind: 'person', name: 'Bo' }, body: 'Hi', createdAt: '2026-10-01T10:00:00.000Z' },
+        ],
+      };
+      await fs.mkdir(path.join(root, '.canvas'));
+      await fs.writeFile(path.join(root, '.canvas/comments.json'), formatComments([theirs]));
+      await expect.poll(() => store.get('t_theirs'), { timeout: 5000 }).toEqual(theirs);
+      expect(seen.at(-1)).toEqual([theirs]);
+
+      // Our own writes aren't reported back as outside changes.
+      const count = seen.length;
+      store.create({ anchor: header, body: 'Mine' }, ana);
+      await store.flushed();
+      await new Promise((r) => setTimeout(r, 2500));
+      expect(seen.length).toBe(count + 1);
+    } finally {
+      stop();
+      await cleanUp(root);
+    }
+  });
+});
+
+describe('parsing', () => {
+  it('keeps valid anchors, dropping unknown fields', () => {
+    expect(parseAnchor({ ...header, extra: 1 })).toEqual(header);
+    expect(parseAnchor({ kind: 'canvas', x: 1, y: 2, page: '/x' })).toEqual({ kind: 'canvas', x: 1, y: 2 });
+    expect(parseAnchor({ kind: 'screen', page: '/', offset: { x: 0, y: 1 } })).toMatchObject({ kind: 'screen' });
+  });
+
+  it('rejects anchors that are off the box, not on a page, or not finite', () => {
+    expect(parseAnchor({ ...header, offset: { x: 1.5, y: 0 } })).toBeNull();
+    expect(parseAnchor({ ...header, page: 'orders' })).toBeNull();
+    expect(parseAnchor({ ...header, selector: '' })).toBeNull();
+    expect(parseAnchor({ kind: 'canvas', x: Number.NaN, y: 0 })).toBeNull();
+    expect(parseAnchor({ kind: 'other' })).toBeNull();
+    expect(parseAnchor(null)).toBeNull();
+  });
+
+  it('skips damaged messages, and threads with none left', () => {
+    const message = { id: 'm_1', author: ana, body: 'Hi', createdAt: 'x' };
+    const thread = { id: 't_1', anchor: header, resolved: true, createdAt: 'x', messages: [message] };
+    expect(
+      parseThread({ ...thread, messages: [message, { ...message, body: '' }, { ...message, author: {} }] }),
+    ).toEqual(thread);
+    expect(parseThread({ ...thread, messages: [{ ...message, body: ' ' }] })).toBeNull();
+    expect(parseThread({ ...thread, id: 'has space' })).toBeNull();
+  });
+
+  it('reads a file only in its own version, skipping entries whose key and id disagree', () => {
+    const t = {
+      id: 't_1',
+      anchor: header,
+      resolved: false,
+      createdAt: 'x',
+      messages: [{ id: 'm', author: ana, body: 'b', createdAt: 'x' }],
+    };
+    expect(parseComments(JSON.stringify({ version: 1, threads: { t_1: t, t_2: t } }))).toEqual([t]);
+    expect(parseComments(JSON.stringify({ version: 2, threads: { t_1: t } }))).toEqual([]);
+    expect(parseComments('not json')).toEqual([]);
+    expect(parseComments('null')).toEqual([]);
+  });
+});
+
+describe('the comments API', () => {
+  let server: http.Server;
+  let base: string;
+  let root: string;
+
+  beforeAll(async () => {
+    root = await tempDir();
+    await fs.writeFile(path.join(root, 'package.json'), '{}');
+    server = await startCanvas({ target: 'http://127.0.0.1:1', port: 0, dev: false, project: root });
+    base = `http://localhost:${(server.address() as AddressInfo).port}/__canvas/api/comments`;
+  });
+
+  afterAll(async () => {
+    server.close();
+    await cleanUp(root);
+  });
+
+  const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
+    fetch(base + route, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it('starts a thread, replies, resolves and deletes it, logging each step', async () => {
+    const created = await (await post('', { anchor: header, breakpoint: 'Mobile', body: 'Too tight' })).json();
+    const id = created.thread.id;
+    expect(created.threads).toHaveLength(1);
+    expect(created.thread.messages[0].author.kind).toBe('person');
+
+    expect((await post('/reply', { id, body: 'Agreed' })).status).toBe(200);
+    const resolved = await (await post('/resolve', { id, resolved: true })).json();
+    expect(resolved.thread.resolved).toBe(true);
+    expect((await (await fetch(base)).json()).threads[0].messages).toHaveLength(2);
+    expect((await post('/delete', { id })).status).toBe(200);
+    expect((await (await fetch(base)).json()).threads).toEqual([]);
+
+    const logged = async () => {
+      const log = new ActivityLog(root);
+      await log.load();
+      return log.recent().map((e) => [e.event, e.thread === id]);
+    };
+    await expect.poll(logged).toEqual([
+      ['commented', true],
+      ['replied', true],
+      ['resolved', true],
+      ['deleted', true],
+    ]);
+  });
+
+  it('refuses changes from another site, bad anchors and unknown threads', async () => {
+    expect((await post('', { anchor: header, body: 'x' }, { origin: 'http://evil.example' })).status).toBe(403);
+    expect((await post('', { anchor: { kind: 'element' }, body: 'x' })).status).toBe(400);
+    expect((await post('', { anchor: header, body: '' })).status).toBe(400);
+    expect((await post('/reply', { id: 't_none', body: 'x' })).status).toBe(404);
+    expect((await post('/nope', {})).status).toBe(404);
+    expect((await (await fetch(base)).json()).threads).toEqual([]);
+  });
+});

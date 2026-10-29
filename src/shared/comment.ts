@@ -1,0 +1,120 @@
+// Comment threads (docs/plan-comments.md "Commenting in detail"): discussion
+// pinned to an element, a spot on a screen or a spot on the canvas, kept in
+// .canvas/comments.json so it's shared through git with the code.
+
+import type { Actor } from './activity.ts';
+
+/** Where in a box a pin sits: 0–1 across and down. */
+export interface Offset {
+  x: number;
+  y: number;
+}
+
+/**
+ * What a thread is pinned to. An element is found again like an edit's
+ * (selector, then text and HTML); a screen spot is any screen showing `page`;
+ * a canvas spot is a point on the board, in world px.
+ */
+export type CommentAnchor =
+  | { kind: 'element'; page: string; selector: string; text: string; html: string; offset: Offset }
+  | { kind: 'screen'; page: string; offset: Offset }
+  | { kind: 'canvas'; x: number; y: number };
+
+export interface CommentMessage {
+  id: string;
+  author: Actor;
+  body: string;
+  /** ISO time. */
+  createdAt: string;
+}
+
+export interface Thread {
+  id: string;
+  anchor: CommentAnchor;
+  /** The device of the screen it was left on, e.g. `Mobile`. */
+  breakpoint?: string;
+  resolved: boolean;
+  /** ISO time of the first message. */
+  createdAt: string;
+  messages: CommentMessage[];
+}
+
+export const MAX_BODY = 10_000;
+export const MAX_MESSAGES = 500;
+export const MAX_THREADS = 2000;
+
+const ID = /^[\w-]{1,64}$/;
+const ACTOR_KINDS: readonly Actor['kind'][] = ['person', 'claude', 'canvas'];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+const unit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
+const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
+
+/** The page a thread is on (canvas spots are on none). */
+export const pageOf = (a: CommentAnchor): string | null => (a.kind === 'canvas' ? null : a.page);
+
+/** A comment body as stored: trimmed, and only when there's something to say. */
+export function cleanBody(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const body = v.trim();
+  return body && body.length <= MAX_BODY ? body : null;
+}
+
+/** An anchor from untrusted JSON, with only its known fields; null when it isn't one. */
+export function parseAnchor(v: unknown): CommentAnchor | null {
+  if (!isObject(v)) return null;
+  const offset = isObject(v.offset) && unit(v.offset.x) && unit(v.offset.y) ? { x: v.offset.x, y: v.offset.y } : null;
+  if (v.kind === 'canvas') return coord(v.x) && coord(v.y) ? { kind: 'canvas', x: v.x, y: v.y } : null;
+  if (!str(v.page, 2048) || !v.page.startsWith('/') || !offset) return null;
+  if (v.kind === 'screen') return { kind: 'screen', page: v.page, offset };
+  if (v.kind !== 'element' || !str(v.selector, 2000) || !v.selector || !str(v.text, 10_000) || !str(v.html, 10_000))
+    return null;
+  return { kind: 'element', page: v.page, selector: v.selector, text: v.text, html: v.html, offset };
+}
+
+function parseActor(v: unknown): Actor | null {
+  if (!isObject(v) || !ACTOR_KINDS.includes(v.kind as Actor['kind']) || !str(v.name, 200)) return null;
+  return { kind: v.kind as Actor['kind'], name: v.name };
+}
+
+function parseMessage(v: unknown): CommentMessage | null {
+  if (!isObject(v) || !str(v.id, 64) || !ID.test(v.id) || !str(v.createdAt, 64)) return null;
+  const author = parseActor(v.author);
+  const body = cleanBody(v.body);
+  return author && body ? { id: v.id, author, body, createdAt: v.createdAt } : null;
+}
+
+/** A thread from untrusted JSON (the file, possibly edited by hand or merged); null when it isn't usable. */
+export function parseThread(v: unknown): Thread | null {
+  if (!isObject(v) || !str(v.id, 64) || !ID.test(v.id) || !Array.isArray(v.messages)) return null;
+  const anchor = parseAnchor(v.anchor);
+  const messages = v.messages
+    .slice(0, MAX_MESSAGES)
+    .map(parseMessage)
+    .filter((m): m is CommentMessage => !!m);
+  if (!anchor || !messages.length) return null;
+  return {
+    id: v.id,
+    anchor,
+    ...(str(v.breakpoint, 64) && v.breakpoint && { breakpoint: v.breakpoint }),
+    resolved: v.resolved === true,
+    createdAt: str(v.createdAt, 64) ? v.createdAt : messages[0].createdAt,
+    messages,
+  };
+}
+
+/** Oldest first, ties by id, so every reader lists threads in the same order. */
+export function sortThreads(threads: Thread[]): Thread[] {
+  return [...threads].sort((a, b) =>
+    a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+}
+
+/** Where a thread is, in a few words: the element's text, or the page. */
+export function describeAnchor(a: CommentAnchor): string {
+  if (a.kind === 'canvas') return 'On the canvas';
+  if (a.kind === 'screen') return a.page;
+  const text = a.text.replace(/\s+/g, ' ').trim();
+  return text ? `“${text.length > 40 ? `${text.slice(0, 39)}…` : text}” · ${a.page}` : `${a.selector} · ${a.page}`;
+}

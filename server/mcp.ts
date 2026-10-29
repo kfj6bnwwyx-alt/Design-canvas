@@ -201,7 +201,7 @@ export function createMcpServer(
       {
         title: 'Activity',
         description:
-          'Recent edit history, oldest first: who sent, applied, verified, failed or withdrew each edit, with notes.',
+          'Recent history, oldest first: who sent, applied, verified, failed or withdrew each edit (with notes), and who commented on, replied to, resolved or deleted each comment thread.',
         mimeType: 'application/json',
       },
       async (uri) => resource(uri.href, activity.recent(100)),
