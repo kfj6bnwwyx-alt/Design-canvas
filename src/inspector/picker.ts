@@ -3,12 +3,13 @@ import type { Overlay } from './overlay.ts';
 import type { ElementRegistry } from './registry.ts';
 import { parentOf, snapshot } from './snapshot.ts';
 
-/** Events swallowed in Inspect mode so the app never reacts to a selecting click. */
+/** Events swallowed in Inspect and Comment mode so the app never reacts to a selecting click. */
 const BLOCKED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick', 'contextmenu', 'submit'];
 
 /**
  * Hover and selection. In Inspect mode it owns the pointer: hover outlines,
- * click selects, and the app's own handlers never see those events.
+ * click selects, and the app's own handlers never see those events. Comment
+ * mode is the same, except a click reports where to drop a comment pin.
  */
 export class Picker {
   hovered: Element | null = null;
@@ -60,7 +61,7 @@ export class Picker {
   private listen(): void {
     // Capture phase on window, so the app's handlers never see clicks meant for selection.
     const block = (e: Event) => {
-      if (this.mode() !== 'inspect') return;
+      if (this.mode() === 'interact') return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -68,21 +69,29 @@ export class Picker {
     window.addEventListener(
       'click',
       (e) => {
-        if (this.mode() !== 'inspect') return;
+        if (this.mode() === 'interact') return;
         block(e);
         const el = this.pick(e);
-        if (el) this.select(el);
+        if (this.mode() === 'comment') this.commentAt(e as MouseEvent, el);
+        else if (el) this.select(el);
       },
       true,
     );
     window.addEventListener(
       'pointermove',
       (e) => {
-        this.hovered = this.mode() === 'inspect' ? this.pick(e) : null;
+        this.hovered = this.mode() === 'interact' ? null : this.pick(e);
       },
       true,
     );
     document.addEventListener('pointerleave', () => this.clearHover());
+  }
+
+  /** A comment pin dropped on `el`, or on the page itself when that's the body. */
+  private commentAt(e: MouseEvent, el: Element | null): void {
+    const onPage = !el || el === document.body;
+    const element = onPage ? null : snapshot(el, this.registry.idOf(el), this.previewedProps(el));
+    this.send({ type: 'comment-at', x: e.clientX, y: e.clientY, element });
   }
 
   /** The deepest element under the pointer, piercing open shadow roots. */

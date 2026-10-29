@@ -6,6 +6,7 @@ import { resolveAnchor } from './anchors.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
+import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { gapOf, resolveSelector, snapshot } from './snapshot.ts';
@@ -54,6 +55,7 @@ function start(): void {
   const picker = new Picker(send, currentMode, registry, overlay, (el) => previews.props(el));
 
   const theme = new ThemeOverride();
+  const pins = new PinTracker(send);
   const handle = (msg: ShellMessage) => {
     switch (msg.type) {
       case 'set-mode':
@@ -91,6 +93,9 @@ function start(): void {
         send({ type: 'described', requestId: msg.requestId, element });
         break;
       }
+      case 'track-pins':
+        pins.track(msg.pins);
+        break;
       case 'measure': {
         const el = resolveAnchor(msg)?.el ?? null;
         const cs = el ? getComputedStyle(el) : null;
@@ -111,6 +116,7 @@ function start(): void {
   // animations, HMR and our own tweaks.
   const frame = () => {
     picker.draw();
+    pins.update();
     requestAnimationFrame(frame);
   };
 

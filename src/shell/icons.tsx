@@ -37,6 +37,12 @@ export const PlayIcon = () => (
   </Icon>
 );
 
+export const CommentIcon = () => (
+  <Icon>
+    <path d="M3 12.8V4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5A1.5 1.5 0 0 1 11.5 11H5.2L3 12.8z" />
+  </Icon>
+);
+
 export const ReloadIcon = () => (
   <Icon>
     <path d="M12.5 8a4.5 4.5 0 1 1-1.4-3.3M12.5 2.5v3h-3" />

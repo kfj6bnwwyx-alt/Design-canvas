@@ -1,0 +1,92 @@
+// Where comment pins go on the board (docs/plan-comments.md "Pins"), in world
+// px. An element thread shows on every screen showing its page whose
+// inspector found the element; a screen thread on every screen showing its
+// page; a canvas thread at its own spot.
+
+import type { CommentAnchor, Offset, Thread } from '../shared/comment.ts';
+import type { PinRect, PinRef } from '../shared/protocol.ts';
+import { type FrameModel, samePage, sizeOf } from './board.ts';
+import type { Size } from './camera.ts';
+
+export interface PinSpot {
+  thread: Thread;
+  /** The screen it's drawn on; null for a canvas spot. */
+  frameId: string | null;
+  x: number;
+  y: number;
+  /** Its element was found by a fallback (its selector no longer finds it), so it may be the wrong one. */
+  moved: boolean;
+}
+
+/** Per screen, per thread: where its element is, or null when that screen can't find it. */
+export type PinRects = Record<string, Record<string, PinRect | null>>;
+
+/** The pins a screen's inspector should follow: element threads on its page. */
+export function pinRefsFor(threads: Thread[], frame: FrameModel): PinRef[] {
+  return threads.flatMap((t) =>
+    t.anchor.kind === 'element' && samePage(t.anchor.page, frame.path)
+      ? [{ id: t.id, selector: t.anchor.selector, text: t.anchor.text, html: t.anchor.html }]
+      : [],
+  );
+}
+
+/** A point `offset` of the way across and down a box. */
+const at = (box: { x: number; y: number; width: number; height: number }, o: Offset) => ({
+  x: box.x + o.x * box.width,
+  y: box.y + o.y * box.height,
+});
+
+/** 0–1 of the way across a box, clamped: where a click landed in it. */
+export function offsetIn(box: { x: number; y: number; width: number; height: number }, x: number, y: number): Offset {
+  const f = (v: number, start: number, size: number) =>
+    size > 0 ? Math.round(Math.min(1, Math.max(0, (v - start) / size)) * 1000) / 1000 : 0.5;
+  return { x: f(x, box.x, box.width), y: f(y, box.y, box.height) };
+}
+
+/**
+ * Every pin's spot on the board, and the threads whose element no screen
+ * showing their page can find (detached). Pins whose element has scrolled
+ * out of its screen aren't drawn, but aren't detached either.
+ */
+export function placePins(
+  threads: Thread[],
+  frames: FrameModel[],
+  sizes: Record<string, Size>,
+  connected: Record<string, boolean>,
+  rects: PinRects,
+): { spots: PinSpot[]; detached: Set<string> } {
+  const spots: PinSpot[] = [];
+  const detached = new Set<string>();
+  for (const thread of threads) {
+    const a: CommentAnchor = thread.anchor;
+    if (a.kind === 'canvas') {
+      spots.push({ thread, frameId: null, x: a.x, y: a.y, moved: false });
+      continue;
+    }
+    const showing = frames.filter((f) => connected[f.id] && samePage(f.path, a.page));
+    if (a.kind === 'screen') {
+      for (const f of showing) {
+        const p = at({ x: f.x, y: f.y, ...sizeOf(f, sizes) }, a.offset);
+        spots.push({ thread, frameId: f.id, ...p, moved: false });
+      }
+      continue;
+    }
+    let reported = 0;
+    let missing = 0;
+    for (const f of showing) {
+      const r = rects[f.id]?.[thread.id];
+      if (r === undefined) continue;
+      reported++;
+      if (!r) {
+        missing++;
+        continue;
+      }
+      const p = at(r.rect, a.offset);
+      const size = sizeOf(f, sizes);
+      if (p.x < 0 || p.y < 0 || p.x > size.width || p.y > size.height) continue;
+      spots.push({ thread, frameId: f.id, x: f.x + p.x, y: f.y + p.y, moved: r.moved });
+    }
+    if (reported > 0 && missing === reported) detached.add(thread.id);
+  }
+  return { spots, detached };
+}

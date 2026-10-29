@@ -387,3 +387,49 @@ test('the activity log shows who sent, applied and withdrew an edit', async ({ p
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect(newest).toContainText('withdrawn');
 });
+
+/** Delete every comment thread on the shared server. */
+async function clearComments(page: Page) {
+  const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+  for (const t of threads) await page.request.post('/__canvas/api/comments/delete', { data: { id: t.id } });
+}
+
+test('comments on an element and on the canvas; pins survive a reload', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
+
+  // A click in a screen pins to the element under it, and the app never sees the click.
+  await screen(page, 0).locator('.button').click();
+  const box = page.getByRole('textbox', { name: 'Comment' });
+  await box.fill('Make this the primary action');
+  await box.press('ControlOrMeta+Enter');
+  await expect(box).toHaveCount(0);
+  await expect(screen(page, 0).locator('.button')).toHaveText('Clicked 0 times');
+  const pins = page.locator('.comment-pin[data-thread]');
+  await expect(pins).toHaveCount(1);
+  await expect(pins.first()).toHaveAccessibleName(/Make this the primary action/);
+
+  // A click on empty canvas pins to that spot; Esc drops an unfinished one.
+  const stage = (await page.locator('.stage').boundingBox()) ?? { x: 0, y: 0, height: 0 };
+  await page.mouse.click(stage.x + 16, stage.y + stage.height / 2);
+  await expect(box).toBeVisible();
+  await box.press('Escape');
+  await expect(box).toHaveCount(0);
+  await page.mouse.click(stage.x + 16, stage.y + stage.height / 2);
+  await box.fill('Ideas for later');
+  await page.getByRole('button', { name: 'Post' }).click();
+  await expect(pins).toHaveCount(2);
+
+  const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+  expect(threads.map((t: { anchor: { kind: string } }) => t.anchor.kind)).toEqual(['element', 'canvas']);
+  expect(threads[0]).toMatchObject({ anchor: { text: 'Clicked 0 times' }, breakpoint: 'Laptop' });
+
+  // Threads live on the server: a reload finds the element again and redraws both pins.
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(pins).toHaveCount(2);
+  await clearComments(page);
+  await expect(pins).toHaveCount(0);
+});

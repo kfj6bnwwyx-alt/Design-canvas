@@ -1,7 +1,7 @@
 import { type Ref, useEffect, useRef, useState } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
-import { CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
+import { CommentIcon, CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
 import type { Tool } from './Stage.tsx';
 import './Toolbar.css';
 
@@ -9,6 +9,7 @@ const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }
   { tool: 'inspect', label: 'Inspect', key: 'V', Icon: CursorIcon },
   { tool: 'hand', label: 'Hand', key: 'H', Icon: HandIcon },
   { tool: 'interact', label: 'Interact with the page', key: 'I', Icon: PlayIcon },
+  { tool: 'comment', label: 'Comment', key: 'C', Icon: CommentIcon },
 ];
 
 interface Props {

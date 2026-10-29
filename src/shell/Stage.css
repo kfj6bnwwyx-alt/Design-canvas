@@ -210,3 +210,8 @@
     transition: none;
   }
 }
+
+/* The Comment tool: a click anywhere drops a pin. */
+.stage.is-commenting {
+  cursor: crosshair;
+}

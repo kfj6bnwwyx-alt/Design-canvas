@@ -26,7 +26,23 @@ export const STYLE_PROPS = [
 
 export type StyleProp = (typeof STYLE_PROPS)[number];
 
-export type InspectMode = 'inspect' | 'interact';
+/** `comment`: like inspect (hover outlines, the app never sees clicks), but a click drops a comment pin. */
+export type InspectMode = 'inspect' | 'interact' | 'comment';
+
+/** An element a comment is pinned to, as the shell asks the inspector to follow it. */
+export interface PinRef {
+  /** The thread id. */
+  id: string;
+  selector: string;
+  text: string;
+  html: string;
+}
+
+/** Where a pinned element is now, in page client px; `moved` when found by a fallback rather than its selector. */
+export interface PinRect {
+  rect: Rect;
+  moved: boolean;
+}
 
 export interface Rect {
   x: number;
@@ -86,7 +102,14 @@ export type InspectorMessage =
   /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
   | { type: 'described'; requestId: string; element: ElementSnapshot | null }
   /** The answer to `measure`: computed values, or `found: false` when the element isn't on the page. */
-  | { type: 'measured'; requestId: string; found: boolean; styles: Partial<Record<StyleProp, string>> };
+  | { type: 'measured'; requestId: string; found: boolean; styles: Partial<Record<StyleProp, string>> }
+  /**
+   * A click in Comment mode, at page client `x`/`y`: on `element`, or on the
+   * page itself (null: the body, or nothing in particular).
+   */
+  | { type: 'comment-at'; x: number; y: number; element: ElementSnapshot | null }
+  /** Where each followed pin's element is, sent whenever one moves; null when it can't be found. */
+  | { type: 'pin-rects'; rects: Record<string, PinRect | null> };
 
 export type ShellMessage =
   | { type: 'set-mode'; mode: InspectMode }
@@ -123,6 +146,8 @@ export type ShellMessage =
   | { type: 'measure'; requestId: string; selector: string; text: string; html?: string; props: StyleProp[] }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
   | { type: 'describe'; requestId: string; selector: string }
+  /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */
+  | { type: 'track-pins'; pins: PinRef[] }
   /**
    * Show the page in one of the app's own themes by setting its class or
    * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.

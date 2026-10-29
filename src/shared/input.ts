@@ -5,6 +5,7 @@ export type Action =
   | 'tool-inspect'
   | 'tool-hand'
   | 'tool-interact'
+  | 'tool-comment'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-100'
@@ -35,6 +36,8 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'V', label: 'Inspect tool' },
   { keys: 'H', label: 'Hand tool' },
   { keys: 'I', label: 'Interact with the page' },
+  { keys: 'C', label: 'Comment: click an element, a screen or the canvas' },
+  { keys: '⌘↵', label: 'Post a comment or reply' },
   { keys: 'F', label: 'Add a screen (frame)' },
   { keys: 'S', label: 'Add a sticky note' },
   { keys: 'Drag a frame’s name', label: 'Move the frame' },
@@ -90,6 +93,8 @@ export function matchShortcut(e: KeyLike): Action | null {
       return 'tool-hand';
     case 'i':
       return 'tool-interact';
+    case 'c':
+      return 'tool-comment';
     case 'f':
       return 'add-frame';
     case 's':

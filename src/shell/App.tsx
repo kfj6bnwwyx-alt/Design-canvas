@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CommentAnchor } from '../shared/comment.ts';
 import type { ProjectContext } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
-import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, samePage, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
+import { CommentPins } from './CommentPins.tsx';
 import { needsSending, type Scope, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
 import { nameIndex, selectedName } from './names.ts';
 import { Panel } from './Panel.tsx';
+import { offsetIn, type PinRects, pinRefsFor, placePins } from './pins.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { Stage, type Tool } from './Stage.tsx';
@@ -18,6 +21,7 @@ import { useActivity } from './useActivity.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useCamera } from './useCamera.ts';
+import { useComments } from './useComments.ts';
 import { useEdits } from './useEdits.ts';
 import { useProposals } from './useProposals.ts';
 import { useSentEdits } from './useSentEdits.ts';
@@ -58,6 +62,15 @@ export function App() {
   const [copySignal, setCopySignal] = useState(0);
   // Per screen, the element ids whose previews couldn't find their element on this load.
   const [detached, setDetached] = useState<Record<string, Set<string>>>({});
+  // Comments: the thread open in the panel, a pin being written, and where each screen sees pinned elements.
+  const [openThread, setOpenThread] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{
+    anchor: CommentAnchor;
+    breakpoint?: string;
+    at: { x: number; y: number };
+  } | null>(null);
+  const [pinRects, setPinRects] = useState<PinRects>({});
+  const tracked = useRef<Record<string, string>>({});
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
@@ -75,6 +88,7 @@ export function App() {
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();
   const activity = useActivity();
+  const comments = useComments();
   const edits = useEdits(board, inspectors, scale, project.framework, target);
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
@@ -94,8 +108,8 @@ export function App() {
   });
   useShortcuts(run, setSpaceHeld);
 
-  // The inspector only knows "inspect" (it owns clicks) or "interact" (the page does).
-  const mode: InspectMode = tool === 'interact' ? 'interact' : 'inspect';
+  // The inspector knows "inspect" (it owns clicks), "comment" (clicks drop pins) or "interact" (the page has them).
+  const mode: InspectMode = tool === 'interact' ? 'interact' : tool === 'comment' ? 'comment' : 'inspect';
   const active = board?.frames.find((f) => f.id === activeId) ?? board?.frames[0];
   const elementSel = isElement(selection) ? selection : null;
   const canvasSel: CanvasItem | null = selection && !isElement(selection) ? selection : null;
@@ -169,6 +183,23 @@ export function App() {
     for (const f of board?.frames ?? []) inspectors.send(f.id, { type: 'set-mode', mode });
   }, [mode, inspectors]);
 
+  // Each screen follows the elements its page's threads are pinned to; sent only when the list changes.
+  useEffect(() => {
+    for (const f of board?.frames ?? []) {
+      if (!connected[f.id]) continue;
+      const pins = pinRefsFor(comments.threads, f);
+      const key = JSON.stringify(pins);
+      if (tracked.current[f.id] === key) continue;
+      tracked.current[f.id] = key;
+      inspectors.send(f.id, { type: 'track-pins', pins });
+    }
+  }, [board?.frames, connected, comments.threads, inspectors]);
+
+  // A pin being written goes when the Comment tool does.
+  useEffect(() => {
+    if (tool !== 'comment') setDraft(null);
+  }, [tool]);
+
   // Fit everything when the board first loads (instantly), and after hiding or
   // showing the UI (animated, alongside the toolbar sliding away).
   const loaded = !!board;
@@ -192,6 +223,9 @@ export function App() {
       case 'ready':
         setConnected((c) => ({ ...c, [frameId]: true }));
         setDetached((d) => ({ ...d, [frameId]: new Set() }));
+        // A new page load follows its pins afresh (sent by the effect above).
+        delete tracked.current[frameId];
+        setPinRects(({ [frameId]: _, ...rest }) => rest);
         setTitles((t) => ({ ...t, [frameId]: msg.title }));
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
@@ -235,6 +269,12 @@ export function App() {
       case 'described':
         onDescribed(msg);
         break;
+      case 'comment-at':
+        startComment(frameId, msg.x, msg.y, msg.element);
+        break;
+      case 'pin-rects':
+        setPinRects((p) => ({ ...p, [frameId]: msg.rects }));
+        break;
       case 'detached':
         setDetached((d) => ({ ...d, [frameId]: new Set([...(d[frameId] ?? []), ...msg.ids]) }));
         break;
@@ -247,6 +287,36 @@ export function App() {
         break;
     }
   }
+
+  /** Start writing a comment where the Comment tool clicked in a screen: on an element, or on the screen itself. */
+  function startComment(frameId: string, x: number, y: number, element: ElementSnapshot | null) {
+    const frame = board?.frames.find((f) => f.id === frameId);
+    if (!frame) return;
+    const size = sizeOf(frame, sizes);
+    const anchor: CommentAnchor = element
+      ? {
+          kind: 'element',
+          page: element.page,
+          selector: element.selector,
+          text: element.text,
+          html: element.html,
+          offset: offsetIn(element.rect, x, y),
+        }
+      : { kind: 'screen', page: frame.path, offset: offsetIn({ x: 0, y: 0, ...size }, x, y) };
+    setOpenThread(null);
+    setDraft({ anchor, breakpoint: deviceOf(frame).name, at: { x: frame.x + x, y: frame.y + y } });
+  }
+
+  const postComment = async (body: string) => {
+    if (!draft) return;
+    const thread = await comments.create(draft.anchor, body, draft.breakpoint);
+    setDraft(null);
+    if (thread) setOpenThread(thread.id);
+  };
+
+  const pins = placePins(comments.threads, board?.frames ?? NO_FRAMES, sizes, connected, pinRects);
+  // Resolved threads leave the canvas, except the one open in the panel.
+  const shownPins = pins.spots.filter((s) => !s.thread.resolved || s.thread.id === openThread);
 
   // Discarding an edit Claude already has takes it back, so it isn't applied after all.
   const resetElement = (elementId: string) => {
@@ -406,6 +476,8 @@ export function App() {
         return setTool('hand');
       case 'tool-interact':
         return setTool('interact');
+      case 'tool-comment':
+        return setTool('comment');
       case 'zoom-in':
         return camera.zoomTo((z) => stepZoom(z, 1));
       case 'zoom-out':
@@ -423,7 +495,10 @@ export function App() {
         return;
       }
       case 'deselect':
-        return help ? setHelp(false) : clearSelection();
+        if (help) return setHelp(false);
+        if (draft) return setDraft(null);
+        if (openThread) return setOpenThread(null);
+        return clearSelection();
       case 'select-parent':
         if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-parent' });
         return;
@@ -477,12 +552,26 @@ export function App() {
           editingSticky={editingSticky}
           connected={connected}
           register={inspectors.register}
-          onBackgroundClick={clearSelection}
+          onBackgroundClick={(at) => {
+            if (tool !== 'comment') return clearSelection();
+            setOpenThread(null);
+            setDraft({ anchor: { kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at });
+          }}
           onSelect={selectItem}
           onMove={boards.moveItem}
           onEditSticky={setEditingSticky}
           onStickyChange={boards.updateSticky}
-        />
+        >
+          <CommentPins
+            spots={shownPins}
+            view={camera.view}
+            selectedId={openThread}
+            draft={draft?.at ?? null}
+            onOpen={setOpenThread}
+            onPost={postComment}
+            onCancel={() => setDraft(null)}
+          />
+        </Stage>
         <div className="board-title" title={[target ?? '', ...project.notes, themeNote(context)].join('\n').trim()}>
           {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
           {projectLabel(project) && <span className="board-stack"> · {projectLabel(project)}</span>}

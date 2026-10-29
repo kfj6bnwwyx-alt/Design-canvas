@@ -1,0 +1,158 @@
+/* Comment pins and the composer, over the canvas; the threads view in the panel. */
+
+/* Pins are in screen px over the board: the layer lets every other press through. */
+.comment-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* A speech bubble whose bottom-left corner is the spot it points at, as in Figma. */
+.comment-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 13px 13px 13px 2px;
+  background: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  transform: translateY(-100%);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.comment-pin:hover,
+.comment-pin.is-selected {
+  transform: translateY(-100%) scale(1.12);
+  transform-origin: 0 100%;
+}
+
+.comment-pin.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Re-found by a fallback: grey, with a badge, until someone checks it. */
+.comment-pin.is-moved {
+  background: var(--faint);
+}
+
+.comment-pin-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.comment-pin.is-resolved {
+  background: var(--bg-hover);
+  color: var(--muted);
+}
+
+.comment-pin.is-draft {
+  position: static;
+  flex: none;
+  background: var(--bg-hover);
+  transform: none;
+  cursor: default;
+}
+
+.comment-composer {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  transform: translateY(-100%);
+  pointer-events: auto;
+}
+
+.comment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+.comment-card textarea,
+.thread-reply textarea {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 200px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  outline: 0;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  resize: none;
+  field-sizing: content;
+}
+
+.comment-card textarea:focus,
+.thread-reply textarea:focus {
+  border-color: var(--accent);
+}
+
+.comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.comment-actions .hint {
+  flex: 1;
+  margin: 0;
+}
+
+.primary-btn {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.primary-btn:disabled {
+  background: var(--bg-input);
+  color: var(--faint);
+  cursor: default;
+}
+
+.comment-error {
+  margin: 0;
+  color: var(--warn);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-pin {
+    transition: none;
+  }
+}

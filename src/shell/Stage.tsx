@@ -1,11 +1,11 @@
-import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
 import { type Board, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, type Sticky, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { applyWheel, type View } from './viewport.ts';
 import './Stage.css';
 
-export type Tool = 'inspect' | 'hand' | 'interact';
+export type Tool = 'inspect' | 'hand' | 'interact' | 'comment';
 
 interface Props {
   viewport: RefObject<HTMLElement | null>;
@@ -22,12 +22,14 @@ interface Props {
   editingSticky: string | null;
   connected: Record<string, boolean>;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
-  /** A click on empty canvas, as in Figma, clears the selection. */
-  onBackgroundClick: () => void;
+  /** A click on empty canvas, at this world point: clears the selection, or (Comment tool) drops a pin. */
+  onBackgroundClick: (at: { x: number; y: number }) => void;
   onSelect: (item: CanvasItem) => void;
   onMove: (item: CanvasItem, x: number, y: number) => void;
   onEditSticky: (id: string | null) => void;
   onStickyChange: (id: string, patch: Partial<Sticky>) => void;
+  /** Drawn over the board in screen px (comment pins). */
+  children?: ReactNode;
 }
 
 const CLICK_SLOP = 3;
@@ -79,10 +81,12 @@ export function Stage(props: Props) {
     d.moved += Math.abs(dx) + Math.abs(dy);
     if (d.pan) setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: PointerEvent<HTMLElement>) => {
     const d = drag.current;
     endDrag();
-    if (d && !d.pan && d.moved < CLICK_SLOP) onBackgroundClick();
+    if (!d || d.pan || d.moved >= CLICK_SLOP) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    onBackgroundClick({ x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z });
   };
   // A cancelled or lost pointer (the OS took it, the window lost focus) ends the drag but isn't a click.
   const endDrag = () => {
@@ -128,7 +132,7 @@ export function Stage(props: Props) {
   return (
     <main
       ref={viewport}
-      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}`}
+      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}`}
       style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -167,6 +171,7 @@ export function Stage(props: Props) {
           />
         ))}
       </div>
+      {props.children}
     </main>
   );
 }
