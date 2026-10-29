@@ -484,3 +484,47 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
   expect(threads).toEqual([]);
 });
+
+test('asks Claude about a thread; Claude suggests edits, replies and resolves it over MCP', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const thread = page.getByRole('region', { name: 'Thread' });
+  await thread.getByRole('button', { name: 'Ask Claude' }).click();
+  await expect(thread.locator('.claude-state')).toHaveText('Waiting for Claude');
+
+  // Claude, as an MCP client: the thread is in its queue with the element it's pinned to.
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  const pending = await call('get_pending_edits', {});
+  expect(pending.comments).toHaveLength(1);
+  const id = pending.comments[0].id;
+  expect(pending.comments[0].anchor).toMatchObject({ page: '/', text: 'Recent orders' });
+
+  // A suggestion previews on the element as an unsent edit, and its note is Claude's reply.
+  await call('suggest_edits', {
+    id,
+    changes: [{ prop: 'padding-top', value: '24px' }],
+    note: 'Try 24px of top padding.',
+  });
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('padding-top', '24px');
+  await expect(thread.locator('.message-body')).toHaveText(['Header feels cramped', 'Try 24px of top padding.']);
+  await expect(thread.locator('.avatar.is-claude')).toHaveCount(1);
+  await expect(thread.locator('.claude-row')).toContainText('Ask Claude again');
+
+  // Resolving from Claude's side shows in the canvas.
+  await call('resolve_comment', { id, note: 'Applied in src/App.tsx.' });
+  await expect(thread.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await expect(thread.locator('.claude-row')).toHaveCount(0);
+  await claude.close();
+  await clearComments(page);
+});

@@ -333,3 +333,38 @@
   gap: 4px;
   padding: 0 8px;
 }
+
+/* Asking Claude about a thread */
+
+.claude-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+
+.claude-state {
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.claude-state.is-waiting {
+  background: rgba(217, 119, 87, 0.18);
+  color: #f0a284;
+}
+
+.claude-state.is-answered {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.thread-item .claude-state {
+  align-self: flex-start;
+}
+
+.ask-claude {
+  color: #f0a284;
+}

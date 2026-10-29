@@ -160,7 +160,8 @@ export function App() {
     return () => clearTimeout(t);
   }, [names]);
 
-  // Variants Claude proposes over MCP (propose_variant) appear beside their screen.
+  // Variants Claude proposes over MCP (propose_variant) appear beside their screen;
+  // edits it suggests for a thread (suggest_edits) preview as unsent edits.
   const onDescribed = useProposals({
     frames: board?.frames ?? NO_FRAMES,
     names,
@@ -170,6 +171,7 @@ export function App() {
     addVariant: boards.addVariant,
     fork: edits.fork,
     propose: edits.propose,
+    suggest: (frameId, el, prop, value, scope) => edits.change({ kind: 'element', frameId, el }, prop, value, scope),
     reveal: (frame) => {
       if (!board) return;
       const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
@@ -667,6 +669,7 @@ export function App() {
             onOpen: openFromList,
             onReply: comments.reply,
             onResolve: comments.resolve,
+            onAsk: comments.ask,
             onDelete: comments.remove,
             onRepin: repin,
             error: commentError,

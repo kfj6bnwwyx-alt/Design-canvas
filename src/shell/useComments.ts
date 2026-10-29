@@ -72,6 +72,8 @@ export function useComments() {
     [run],
   );
   const remove = useCallback((id: string) => run('/delete', { id }), [run]);
+  /** Hand a thread to Claude, or take it back. */
+  const ask = useCallback((id: string, asking: boolean) => run('/ask', { id, asking }), [run]);
 
-  return { threads, create, reply, resolve, move, remove };
+  return { threads, create, reply, resolve, move, remove, ask };
 }

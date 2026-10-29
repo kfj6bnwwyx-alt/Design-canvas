@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type CommentMessage, describeAnchor, pageOf, type Thread } from '../shared/comment.ts';
+import { awaitingClaude, type CommentMessage, describeAnchor, pageOf, type Thread } from '../shared/comment.ts';
 import { samePage } from './board.ts';
 
 interface Props {
@@ -16,11 +16,25 @@ interface Props {
   onOpen: (id: string | null) => void;
   onReply: (id: string, body: string) => Promise<unknown>;
   onResolve: (id: string, resolved: boolean) => Promise<unknown>;
+  /** Hand a thread to Claude (true) or take it back (false). */
+  onAsk: (id: string, asking: boolean) => Promise<unknown>;
   onDelete: (id: string) => Promise<unknown>;
   onRepin: (id: string | null) => void;
   /** A change that failed outside the panel (re-pinning), to show. */
   error?: string;
 }
+
+/**
+ * Where a thread stands with Claude: waiting for its answer, answered (Claude
+ * spoke last since it was asked), or not involved.
+ */
+export function claudeState(t: Thread): 'waiting' | 'answered' | null {
+  if (awaitingClaude(t)) return 'waiting';
+  const last = t.messages[t.messages.length - 1];
+  return t.askedClaude && !t.resolved && last.author.kind === 'claude' ? 'answered' : null;
+}
+
+const CLAUDE_LABEL = { waiting: 'Waiting for Claude', answered: 'Claude replied' };
 
 /** "now", "5m", "3h", then the date: how long ago, as a thread list shows it. */
 export function ago(iso: string, now = Date.now()): string {
@@ -101,6 +115,7 @@ export function CommentsPanel(props: Props) {
 function ThreadItem({ thread: t, detached, moved, onOpen }: { thread: Thread } & Props) {
   const first = t.messages[0];
   const replies = t.messages.length - 1;
+  const claude = claudeState(t);
   return (
     <li>
       <button type="button" className="thread-item" onClick={() => onOpen(t.id)}>
@@ -116,6 +131,7 @@ function ThreadItem({ thread: t, detached, moved, onOpen }: { thread: Thread } &
         ) : (
           moved.has(t.id) && <span className="thread-flag">Its element may have changed</span>
         )}
+        {claude && <span className={`claude-state is-${claude}`}>{CLAUDE_LABEL[claude]}</span>}
       </button>
     </li>
   );
@@ -197,6 +213,7 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
           Pin somewhere else
         </button>
       )}
+      <ClaudeRow thread={t} busy={busy} onAsk={(asking) => act(() => props.onAsk(t.id, asking))} />
       <ol className="messages">
         {t.messages.map((m) => (
           <li key={m.id}>
@@ -260,5 +277,32 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
         )}
       </div>
     </section>
+  );
+}
+
+/** Ask Claude about this thread, see that it's waiting, or take it back. */
+function ClaudeRow({ thread: t, busy, onAsk }: { thread: Thread; busy: boolean; onAsk: (asking: boolean) => void }) {
+  const state = claudeState(t);
+  if (t.resolved) return null;
+  if (state === 'waiting') {
+    return (
+      <p className="claude-row">
+        <span className="claude-state is-waiting">Waiting for Claude</span>
+        <span className="hint">Claude picks it up with your edits.</span>
+        <button type="button" className="link-btn inline" disabled={busy} onClick={() => onAsk(false)}>
+          Stop asking
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p className="claude-row">
+      <button type="button" className="text-btn ask-claude" disabled={busy} onClick={() => onAsk(true)}>
+        {state === 'answered' ? 'Ask Claude again' : 'Ask Claude'}
+      </button>
+      <span className="hint">
+        {state === 'answered' ? 'Or reply to follow up.' : 'Claude reads the thread and answers here.'}
+      </span>
+    </p>
   );
 }
