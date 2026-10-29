@@ -6,7 +6,7 @@ import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { type NamedThing, resolveName } from '../src/shared/names.ts';
 import type { EditStore } from './edits.ts';
-import { json, localHost, sameOrigin } from './http.ts';
+import { json, localHost } from './http.ts';
 
 export const MCP_PATH = '/__canvas/mcp';
 
@@ -213,8 +213,9 @@ export function mcpHandler(
   names: () => NamedThing[] = () => [],
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
-    // Local clients only: no other site's page, no DNS-rebound hostnames.
-    if (!localHost(req) || !sameOrigin(req)) return json(res, { error: 'forbidden' }, 403);
+    // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
+    // site, or the proxied app's own scripts on this origin) does. No DNS-rebound hostnames either.
+    if (!localHost(req) || req.headers.origin !== undefined) return json(res, { error: 'forbidden' }, 403);
     const server = createMcpServer(store, context, names);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {

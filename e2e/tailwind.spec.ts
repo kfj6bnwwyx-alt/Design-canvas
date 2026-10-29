@@ -130,3 +130,21 @@ test('switches every screen to the app’s dark theme and back', async ({ page }
   await page.getByRole('menuitemradio', { name: 'App default' }).click();
   await expect(html(0)).not.toHaveClass(/\bdark\b/);
 });
+
+test('stays quiet with an element selected while a theme switch is detected', async ({ page }) => {
+  await selectHeader(page);
+  // Count the theme messages the page receives for a second: a render loop would send hundreds.
+  const count = await screen(page)
+    .locator('body')
+    .evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let n = 0;
+          window.addEventListener('message', (e) => {
+            if ((e.data as { type?: string })?.type === 'set-theme') n++;
+          });
+          setTimeout(() => resolve(n), 1000);
+        }),
+    );
+  expect(count).toBeLessThan(3);
+});

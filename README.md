@@ -81,6 +81,16 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 - **Per-viewport edits.** The switch at the top of the panel picks where a change applies: *All widths*, or *Laptop only* (whichever frame size is active). A scoped change only previews while the frame is in that device's width range (Mobile < 768, Tablet 768–1279, Laptop 1280–1439, Desktop ≥ 1440), and it's tagged with its breakpoint in the edits list and payload.
 - **Previews are throwaway.** They're `!important` inline styles on the live element. The reset buttons (per element in the panel header, or all in the Edits header) and discarding an edit remove them and restore the original inline style. Reloading the page drops them, but the edit list stays.
 - **Edits** record each element's changes (`from → to`) in the payload shape from SPEC.md: class swaps such as `py-3 → pt-3.5` with Tailwind or Bootstrap, CSS values otherwise. The copy button puts them on the clipboard as JSON.
+- **Send to Claude.** Connect Claude Code to the canvas once (the CLI prints the command):
+
+  ```bash
+  claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp
+  ```
+
+  Then press *Send to Claude* and ask Claude to "apply the pending canvas edits". Claude reads them over MCP, edits the source and reports back; the canvas then re-measures each element in the running app and marks it *Verified* (with what Claude changed) or *Failed* (with the difference, so you can resend). Without MCP, `.canvas/edits.json` in your project has the same edits.
+- **Names.** The panel shows the selection's name, e.g. `Recent orders · /orders · Tablet`. Click it (or press `⇧C`) to copy it, and paste it to Claude to point at that element or screen.
+- **Theme.** When the app switches theme with a class or attribute on `<html>` (Tailwind's `dark`, `data-theme`, Bootstrap's `data-bs-theme`), the toolbar's Theme menu shows every screen in that theme.
+- **Context for Claude.** The canvas gathers your project's breakpoints, design tokens, components and convention docs into `.canvas/context.json` and serves them to Claude over MCP. Add `.canvas/` to your `.gitignore` if you don't want to commit it.
 - **Frame size**: select a screen and pick Desktop, Laptop, Tablet or Mobile in the panel. The frame springs to its new size while the camera refits, so you see the page reflow; zoom commands animate the same way. Scrolling or dragging mid-animation takes the camera straight away, and reduced-motion users get an instant switch. The zoom menu next to it lists the zoom commands.
 
 ## How it works

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { detectProject, parseThemeCss } from './detect.ts';
+import { detectProject, parseThemeCss, stripComments } from './detect.ts';
 
 const made: string[] = [];
 
@@ -103,6 +103,16 @@ describe('detectProject', () => {
     });
     const info = await detectProject(dir);
     expect(info.tailwind).toEqual({ version: 4 });
+  });
+});
+
+describe('stripComments', () => {
+  it('removes comments in one pass, including an unterminated one', () => {
+    expect(stripComments('a/* x */b/*/c*/d')).toBe('abd');
+    expect(stripComments('a /* never closed')).toBe('a ');
+    const t = Date.now();
+    stripComments('/*'.repeat(100_000));
+    expect(Date.now() - t).toBeLessThan(200);
   });
 });
 

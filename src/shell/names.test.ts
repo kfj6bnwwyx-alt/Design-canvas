@@ -30,7 +30,7 @@ describe('names', () => {
 
   it('indexes screens, edited and selected elements, numbering repeats', () => {
     const frames = [frame('a', '/', 'Laptop'), frame('b', '/', 'Laptop')];
-    const ctx = { framework: 'react' as const, css: 'none' as const, idFor: () => formatEditId(4) };
+    const ctx = { framework: 'react' as const, css: 'none' as const, idFor: () => formatEditId(4, 'tst0') };
     const edits = recordChange(
       [],
       el('1', 'Recent orders'),
@@ -50,7 +50,7 @@ describe('names', () => {
     expect(index.map((n) => [n.name, n.editId])).toEqual([
       ['Home · / · Laptop', undefined],
       ['Home · / · Laptop (2)', undefined],
-      ['Recent orders · / · Laptop', 'e_04'],
+      ['Recent orders · / · Laptop', 'e_tst0_04'],
       ['Total · / · Laptop', undefined],
     ]);
   });

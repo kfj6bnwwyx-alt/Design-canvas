@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -36,5 +36,6 @@ export function useInspectors(onMessage: (frameId: string, msg: InspectorMessage
 
   const iframe = useCallback((frameId: string) => frames.current.get(frameId), []);
 
-  return { register, send, iframe };
+  // One object for the shell's lifetime: effects that depend on it must not re-run every render.
+  return useMemo(() => ({ register, send, iframe }), [register, send, iframe]);
 }

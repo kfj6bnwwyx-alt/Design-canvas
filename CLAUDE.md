@@ -13,7 +13,7 @@ A framework-agnostic visual canvas: load any running web app (React, Angular, Vu
 
 ## Status
 
-Phases 1 and 2 done: the infinite canvas, a board of screens and sticky notes, breakpoint-scoped edits mirrored across screens, framework detection (`server/detect.ts`), Tailwind/Bootstrap scale snapping with class-swap payloads (`src/shell/scale.ts`), off-scale guardrails, safe mode (`server/safe.ts`), saved-board validation and the gesture edge cases. Phase 2 gaps: custom Tailwind 3 config values aren't read, and detection doesn't use class patterns. Next is phase 3 (MCP server, context layer, verification). After SPEC phase 3b comes `docs/plan-comments.md` (local comments, anchors and history, no server). Multiplayer and hosting are parked in `docs/plan-hosting.md`; don't build toward them beyond the seams in the comments plan.
+Phases 1–3 done: the infinite canvas and board, breakpoint-scoped edits, framework detection and scale snapping (`src/shell/scale.ts`), guardrails, safe mode, sending edits to Claude (`server/edits.ts`, `useSentEdits.ts`), the MCP server (`server/mcp.ts`), verification after apply (`useVerification.ts`), the context layer (`server/context.ts`) with a theme menu, and copyable names (`names.ts`, `resolve_name`). Gaps: custom Tailwind 3 config values, detection from class patterns, screenshots in the edit context, theming the canvas chrome, checking edits Claude never reports on. Next is phase 3b (variants), with comments phase A alongside. After that comes the rest of `docs/plan-comments.md` (local comments, anchors and history, no server). Multiplayer and hosting are parked in `docs/plan-hosting.md`; don't build toward them beyond the seams in the comments plan.
 
 ## Working in this repo
 

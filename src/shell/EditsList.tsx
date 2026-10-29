@@ -16,6 +16,8 @@ interface Props {
   onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
   onResetAll: () => void;
+  /** Take back an edit sent before this page loaded (it has no element on screen to discard). */
+  onWithdraw: (id: string) => void;
 }
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -27,8 +29,18 @@ const STATE_LABEL: Record<SendState, string> = {
   failed: 'Failed',
 };
 
+// Earlier edits can't be verified here: their previews and elements belong to a page load that's gone.
+const EARLIER_LABEL: Record<Edit['status'], string> = {
+  pending: 'Waiting for Claude',
+  applied: 'Applied, not checked (sent before this page loaded)',
+  verified: 'Verified',
+  failed: 'Failed',
+};
+
 export function EditsList(props: Props) {
-  const { edits, selectedId, sink, scaleName, sent, onSend, onSelect, onRemove, onResetAll } = props;
+  const { edits, selectedId, sink, scaleName, sent, onSend, onSelect, onRemove, onResetAll, onWithdraw } = props;
+  // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
+  const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
   const [copied, setCopied] = useState(false);
   const [sendError, setSendError] = useState(false);
   const toSend = needsSending(edits, sent).length;
@@ -72,7 +84,13 @@ export function EditsList(props: Props) {
         <ol className="edit-list">
           {edits.map((t) => {
             const state = sendState(t, sent[t.edit.id]);
-            const reason = state === 'failed' ? sent[t.edit.id]?.reason : undefined;
+            // Failed: why. Applied or verified: what Claude says it changed (file:line).
+            const reason =
+              state === 'failed'
+                ? sent[t.edit.id]?.reason
+                : state === 'applied' || state === 'verified'
+                  ? sent[t.edit.id]?.note
+                  : undefined;
             return (
               <li key={t.edit.id} className={t.elementId === selectedId ? 'is-selected' : undefined}>
                 <div className="edit-head">
@@ -122,6 +140,34 @@ export function EditsList(props: Props) {
             );
           })}
         </ol>
+      )}
+      {earlier.length > 0 && (
+        <section className="edits-earlier" aria-label="Sent earlier">
+          <h4>Sent earlier</h4>
+          <ol className="edit-list">
+            {earlier.map((e) => (
+              <li key={e.id}>
+                <div className="edit-head">
+                  <code className="edit-earlier-target" title={e.element.selector}>
+                    {e.element.selector}
+                  </code>
+                  <button
+                    type="button"
+                    className="icon"
+                    onClick={() => onWithdraw(e.id)}
+                    title="Withdraw: Claude won't apply it"
+                    aria-label="Withdraw edit"
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+                <p className={`edit-state is-${e.status}`} title={e.reason ?? e.note}>
+                  {EARLIER_LABEL[e.status]}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
       {edits.length > 0 && (
         <footer className="edits-foot">

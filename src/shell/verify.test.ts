@@ -6,7 +6,7 @@ import { differences, plan, sameValue } from './verify.ts';
 import { DEVICES } from './viewport.ts';
 
 const el = { id: 'x', selector: '.h', classes: 'py-3', text: 'Hi', html: '', page: '/orders' } as ElementSnapshot;
-const ctx = { framework: 'react' as const, css: 'tailwind' as const, idFor: () => formatEditId(1) };
+const ctx = { framework: 'react' as const, css: 'tailwind' as const, idFor: () => formatEditId(1, 'tst0') };
 const tablet = DEVICES.find((d) => d.name === 'Tablet') ?? DEVICES[0];
 const frame = (id: string, path: string, device: string): FrameModel => ({ id, path, device, x: 0, y: 0 });
 

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectContext, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
-import { projectCss, SKIP_DIRS } from './detect.ts';
+import { projectCss, SKIP_DIRS, stripComments } from './detect.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -40,7 +40,7 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
     };
   }
   const css = await Promise.all((await projectCss(root)).map((f) => fs.readFile(f, 'utf8').catch(() => '')));
-  const text = css.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const text = stripComments(css.join('\n'));
   const pkg = await fs.readFile(path.join(root, 'package.json'), 'utf8').catch(() => '');
   const config = await firstText(root, [
     'tailwind.config.js',
@@ -73,7 +73,8 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
 /** CSS custom properties declared in `:root`, `html` and `@theme` blocks. */
 export function readTokens(css: string): Record<string, string> {
   const tokens: Record<string, string> = {};
-  for (const block of css.matchAll(/(?::root|html|@theme\b[^{]*)\s*\{([^{}]*)\}/g)) {
+  // No pattern overlaps another before the brace, so a long run without `{` can't backtrack.
+  for (const block of css.matchAll(/(?:(?::root|\bhtml)\s*|@theme\b[^{]*)\{([^{}]*)\}/g)) {
     for (const [, name, value] of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);?/g)) {
       if (Object.keys(tokens).length >= MAX_TOKENS) return tokens;
       tokens[name] = value.trim().slice(0, 200);

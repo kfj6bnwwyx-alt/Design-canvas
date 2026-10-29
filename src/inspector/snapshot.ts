@@ -122,6 +122,8 @@ export function resolveLoosely(selector: string, text: string): Element | null {
   const want = normalize(text);
   const textOk = (el: Element) => !want || clip(normalize(el.textContent ?? ''), TEXT_LIMIT) === want;
   if (exact && textOk(exact)) return exact;
+  // Without text to confirm it, a class-free selector (`div > div`) could land on any element.
+  if (!want) return null;
   // Shadow boundaries: only the last part's classes are relaxed.
   const parts = selector.split(' >>> ');
   const last = parts.pop() ?? '';

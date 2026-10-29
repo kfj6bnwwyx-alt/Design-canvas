@@ -64,7 +64,7 @@ describe('EditStore', () => {
     store.remove();
     await store.flushed();
     await expect(fs.stat(path.join(root, '.canvas/edits.json'))).rejects.toThrow();
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 });
 
@@ -92,7 +92,7 @@ describe('the edits API', () => {
 
   afterAll(async () => {
     server.close();
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -104,6 +104,9 @@ describe('the edits API', () => {
 
   it('takes sends and status updates from the canvas itself', async () => {
     expect((await post('', { edits: [edit('e_01')] })).status).toBe(200);
+    // A verification result only lands on an applied edit: a resend meanwhile wins.
+    expect((await post('/status', { id: 'e_01', status: 'verified' })).status).toBe(409);
+    await post('/status', { id: 'e_01', status: 'applied' });
     const res = await post('/status', { id: 'e_01', status: 'verified' });
     expect(await res.json()).toEqual([{ ...edit('e_01'), status: 'verified' }]);
     expect(await (await fetch(base)).json()).toHaveLength(1);
@@ -119,5 +122,19 @@ describe('the edits API', () => {
   it('rejects unknown statuses and ids', async () => {
     expect((await post('/status', { id: 'e_01', status: 'done' })).status).toBe(400);
     expect((await post('/status', { id: 'e_77', status: 'failed' })).status).toBe(404);
+  });
+});
+
+describe('restarting', () => {
+  it('picks up the edits an earlier run saved', async () => {
+    const root = await tempDir();
+    const first = new EditStore(root, () => {});
+    first.send([edit('e_01')]);
+    first.setStatus('e_01', 'applied', 'src/Card.tsx:4');
+    await first.flushed();
+    const second = new EditStore(root, () => {});
+    await second.load();
+    expect(second.get('e_01')).toMatchObject({ status: 'applied', note: 'src/Card.tsx:4' });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 });

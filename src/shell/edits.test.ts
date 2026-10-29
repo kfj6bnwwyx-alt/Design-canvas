@@ -21,7 +21,7 @@ const ctx = (): EditContext => {
     framework: 'unknown',
     css: 'none',
     idFor: (id) => {
-      if (!ids.has(id)) ids.set(id, formatEditId(ids.size + 1));
+      if (!ids.has(id)) ids.set(id, formatEditId(ids.size + 1, 'tst0'));
       return ids.get(id) ?? '';
     },
   };
@@ -36,7 +36,7 @@ describe('recordChange', () => {
     edits = recordChange(edits, el('b'), 'gap', same('12px', '8px'), same('12px', '8px'), c);
     expect(toPayload(edits)).toEqual([
       {
-        id: 'e_01',
+        id: 'e_tst0_01',
         framework: 'unknown',
         css: 'none',
         element: {
@@ -53,7 +53,7 @@ describe('recordChange', () => {
         ],
         status: 'pending',
       },
-      expect.objectContaining({ id: 'e_02', changes: [{ prop: 'gap', from: '12px', to: '8px' }] }),
+      expect.objectContaining({ id: 'e_tst0_02', changes: [{ prop: 'gap', from: '12px', to: '8px' }] }),
     ]);
   });
 

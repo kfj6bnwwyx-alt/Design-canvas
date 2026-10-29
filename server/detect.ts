@@ -169,7 +169,7 @@ async function collectCss(dir: string, depth: number, out: string[], seen: Set<s
  */
 export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
   const out: Omit<TailwindTheme, 'version'> = {};
-  for (const body of themeBodies(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+  for (const body of themeBodies(stripComments(css))) {
     for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
       const px = toPx(value.trim());
       if (px === null) continue;
@@ -193,6 +193,20 @@ function* themeBodies(css: string): Generator<string> {
       else if (depth === 1) body += c;
     }
     yield body;
+  }
+}
+
+/** CSS with its comments removed, in one pass (a regex backtracks badly on an unterminated comment). */
+export function stripComments(css: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const start = css.indexOf('/*', at);
+    if (start < 0) return out + css.slice(at);
+    out += css.slice(at, start);
+    const end = css.indexOf('*/', start + 2);
+    if (end < 0) return out;
+    at = end + 2;
   }
 }
 

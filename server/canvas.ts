@@ -71,6 +71,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   // Sent edits live here; .canvas/edits.json goes in the project root, when there is one.
   const root = (await detectProject(opts.project)).root;
   const edits = new EditStore(root, (list) => events.send('edits', list));
+  await edits.load();
   const api = editsApi(edits);
   const context = contextCache(opts.project);
   // The shell's current names for screens and elements, for resolve_name.
@@ -222,6 +223,11 @@ function editsApi(store: EditStore) {
     } else if (route === '/status') {
       const status = body?.status as EditStatus;
       if (typeof body?.id !== 'string' || !EDIT_STATUSES.includes(status)) throw new Error('need id and status');
+      // Verification results only land on an edit that's still applied: a resend meanwhile wins.
+      const current = store.get(body.id)?.status;
+      if ((status === 'verified' || status === 'failed') && current && current !== 'applied') {
+        return json(res, { error: `edit ${body.id} is ${current}, not applied` }, 409);
+      }
       const result = store.setStatus(body.id, status, typeof body.reason === 'string' ? body.reason : undefined);
       if (typeof result === 'string') return json(res, { error: result }, 404);
     } else if (route === '/withdraw') {

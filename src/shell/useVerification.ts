@@ -3,7 +3,7 @@ import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import type { TrackedEdit } from './edits.ts';
+import { sendState, type TrackedEdit } from './edits.ts';
 import { useLatest } from './useLatest.ts';
 import { type Check, differences, plan } from './verify.ts';
 
@@ -68,8 +68,10 @@ export function useVerification(opts: Options): (msg: Measured) => void {
         if (!m?.found) problems.push(`element not found on ${t.edit.element.page}`);
         else problems.push(...differences(check.expected, m.styles));
       }
-      // Stop if the edit moved on meanwhile (resent, withdrawn, discarded).
-      if (latest.current.sent[id]?.status !== 'applied') return;
+      // Stop if the edit moved on meanwhile: resent, withdrawn, discarded, or changed locally
+      // (then what's on screen is no longer what Claude applied).
+      const now = latest.current.edits.find((e) => e.edit.id === id);
+      if (!now || sendState(now, latest.current.sent[id]) !== 'applied') return;
       if (!problems.length || Date.now() > until) break;
       await new Promise((r) => setTimeout(r, RETRY_EVERY));
     }
@@ -83,7 +85,8 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   useEffect(() => {
     for (const t of opts.edits) {
       const id = t.edit.id;
-      if (opts.sent[id]?.status !== 'applied' || running.current.has(id)) continue;
+      // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
+      if (sendState(t, opts.sent[id]) !== 'applied' || running.current.has(id)) continue;
       const checks = plan(t, opts.frames, opts.connected);
       if (!checks) continue;
       running.current.add(id);

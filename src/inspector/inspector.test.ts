@@ -122,5 +122,8 @@ describe('resolveLoosely', () => {
     document.body.innerHTML = '<p class="a">One</p><p class="b">Two</p>';
     expect(resolveLoosely('p.b', 'Two')?.textContent).toBe('Two');
     expect(resolveLoosely('p.c', 'Three')).toBeNull();
+    // No text to confirm a class-free match: only the exact selector counts.
+    document.body.innerHTML = '<div><span class="icon-new"></span></div>';
+    expect(resolveLoosely('div > span.icon-old', '')).toBeNull();
   });
 });

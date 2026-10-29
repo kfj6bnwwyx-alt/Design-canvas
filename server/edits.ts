@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Edit, EditStatus } from '../src/shared/edit.ts';
+import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
 
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
 const FILE_NOTE =
@@ -23,6 +23,18 @@ export class EditStore {
     private readonly root: string | null,
     private readonly onChange: (edits: Edit[]) => void,
   ) {}
+
+  /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */
+  async load(): Promise<void> {
+    if (!this.root) return;
+    try {
+      const saved = JSON.parse(await fs.readFile(path.join(this.root, '.canvas', 'edits.json'), 'utf8'));
+      for (const e of parseEdits(saved))
+        this.edits.set(e.id, { ...e, status: EDIT_STATUSES.includes(e.status) ? e.status : 'pending' });
+    } catch {
+      // no file, or not ours: start empty
+    }
+  }
 
   list(): Edit[] {
     return [...this.edits.values()];

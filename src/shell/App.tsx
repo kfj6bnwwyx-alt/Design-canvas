@@ -5,7 +5,7 @@ import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/proje
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import { idNumber, needsSending, type Scope, sendState, type TrackedEdit, toPayload } from './edits.ts';
+import { needsSending, type Scope, sendState, type TrackedEdit, toPayload } from './edits.ts';
 import { nameIndex, selectedName } from './names.ts';
 import { Panel } from './Panel.tsx';
 import { SafeMode } from './SafeMode.tsx';
@@ -70,8 +70,7 @@ export function App() {
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();
-  const idFloor = Math.max(0, ...Object.keys(sentEdits.sent).map(idNumber));
-  const edits = useEdits(board, inspectors, scale, project.framework, idFloor);
+  const edits = useEdits(board, inspectors, scale, project.framework);
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   const inSource = (t: TrackedEdit) => ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
   const onMeasured = useVerification({
@@ -424,6 +423,7 @@ export function App() {
           onResetAll={resetAll}
           sent={sentEdits.sent}
           onSend={send}
+          onWithdraw={(id) => sentEdits.withdraw([id]).catch(() => {})}
           onSelectEdit={(t) => inspectors.send(t.frameId, { type: 'select', id: t.elementId })}
           onFrameDevice={resizeFrame}
           onNavigate={navigate}

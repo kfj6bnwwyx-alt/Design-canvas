@@ -47,8 +47,15 @@ export const changeKey = (prop: string, media: string | null | undefined) => `${
 const sameChange = (c: Change, prop: string, scope: Scope | null) =>
   c.prop === prop && (c.media ?? null) === (scope?.media ?? null);
 
-export function formatEditId(n: number): string {
-  return `e_${String(n).padStart(2, '0')}`;
+/**
+ * A short random tag for this page load, part of every edit id it makes
+ * (`e_k3f9_01`), so ids never repeat across reloads, server restarts or
+ * withdrawn edits, and a send never overwrites an older edit.
+ */
+export const SESSION_TAG = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+
+export function formatEditId(n: number, tag = SESSION_TAG): string {
+  return `e_${tag}_${String(n).padStart(2, '0')}`;
 }
 
 /** The CSS value a prop had (in this scope) before any change in this session, if it has been changed. */
@@ -151,10 +158,4 @@ export function needsSending(edits: TrackedEdit[], sent: Record<string, Edit>): 
     const s = sendState(t, sent[t.edit.id]);
     return s === 'unsent' || s === 'changed' || s === 'failed';
   });
-}
-
-/** The number in an edit id (`e_07` → 7), or 0. New ids start above every id the server already has. */
-export function idNumber(id: string): number {
-  const m = /^e_(\d+)$/.exec(id);
-  return m ? Number(m[1]) : 0;
 }

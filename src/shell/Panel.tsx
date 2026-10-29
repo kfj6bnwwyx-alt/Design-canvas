@@ -36,6 +36,7 @@ interface Props {
   /** Edits as the server holds them, by id: what's been sent to Claude and its status. */
   sent: Record<string, Edit>;
   onSend: () => Promise<void>;
+  onWithdraw: (id: string) => void;
   onSelectEdit: (t: TrackedEdit) => void;
   onFrameDevice: (frameId: string, device: string) => void;
   onNavigate: (frameId: string, path: string) => void;
@@ -107,6 +108,7 @@ export function Panel(props: Props) {
         onResetAll={props.onResetAll}
         sent={props.sent}
         onSend={props.onSend}
+        onWithdraw={props.onWithdraw}
       />
     </aside>
   );

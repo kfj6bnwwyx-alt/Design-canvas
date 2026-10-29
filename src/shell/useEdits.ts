@@ -24,8 +24,6 @@ export function useEdits(
   inspectors: Inspectors,
   scale: CssScale,
   framework: EditContext['framework'],
-  /** The highest edit number the server already holds; new ids start above it. */
-  idFloor = 0,
 ) {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const latest = useLatest(edits);
@@ -34,7 +32,6 @@ export function useEdits(
   // outlives a change of framework (detection resolving after the first edit), so ids never repeat.
   const ids = useRef(new Map<string, string>());
   const next = useRef(1);
-  const floor = useLatest(idFloor);
   const context: EditContext = useMemo(() => {
     const known = ids.current;
     return {
@@ -43,14 +40,12 @@ export function useEdits(
       idFor: (elementId) => {
         const had = known.get(elementId);
         if (had) return had;
-        // Above anything sent in an earlier session, so a reload never reuses an id Claude has seen.
-        next.current = Math.max(next.current, floor.current + 1);
         const id = formatEditId(next.current++);
         known.set(elementId, id);
         return id;
       },
     };
-  }, [framework, scale.css, floor]);
+  }, [framework, scale.css]);
 
   const frames = board?.frames ?? [];
 

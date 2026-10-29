@@ -31,7 +31,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   server.close();
-  await fs.rm(root, { recursive: true, force: true });
+  await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 async function connect(): Promise<Client> {
@@ -132,6 +132,15 @@ describe('the canvas MCP server', () => {
     const miss = await client.callTool({ name: 'resolve_name', arguments: { name: 'Pricing' } });
     expect(miss.isError).toBe(true);
     await client.close();
+  });
+
+  it('refuses any request from a browser page, including the proxied app on this origin', async () => {
+    const res = await fetch(`${origin}/__canvas/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(res.status).toBe(403);
   });
 
   it('refuses requests from other sites', async () => {

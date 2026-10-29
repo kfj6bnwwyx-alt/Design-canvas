@@ -445,3 +445,24 @@
 .copy-name.is-failed span {
   color: var(--warn);
 }
+
+/* Edits the server holds from an earlier page load. */
+.edits-earlier {
+  border-top: 1px solid var(--line);
+}
+
+.edits-earlier h4 {
+  margin: 6px 12px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.edit-earlier-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
