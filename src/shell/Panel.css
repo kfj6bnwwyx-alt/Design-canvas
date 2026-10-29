@@ -472,3 +472,37 @@
   margin: 4px 0 0;
   color: var(--faint);
 }
+
+/* "Send this version": the primary action, full width inside a panel group. */
+.primary.wide {
+  width: 100%;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary.wide:hover {
+  filter: brightness(1.1);
+}
+
+/* Which variant an edit belongs to, ahead of its selector. */
+.edit-variant {
+  float: left;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: system-ui, sans-serif;
+  font-size: 10px;
+}
+
+.edit-state.is-not-chosen {
+  color: var(--faint);
+  text-decoration: line-through;
+}

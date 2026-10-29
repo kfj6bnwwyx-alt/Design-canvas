@@ -18,6 +18,9 @@ interface Props {
   onResetAll: () => void;
   /** Take back an edit sent before this page loaded (it has no element on screen to discard). */
   onWithdraw: (id: string) => void;
+  /** Edits on pages with several versions and none picked yet. */
+  held: Set<string>;
+  variantName: (group: string) => string | undefined;
 }
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -38,12 +41,25 @@ const EARLIER_LABEL: Record<Edit['status'], string> = {
 };
 
 export function EditsList(props: Props) {
-  const { edits, selectedId, sink, scaleName, sent, onSend, onSelect, onRemove, onResetAll, onWithdraw } = props;
+  const {
+    edits,
+    selectedId,
+    sink,
+    scaleName,
+    sent,
+    onSend,
+    onSelect,
+    onRemove,
+    onResetAll,
+    onWithdraw,
+    held,
+    variantName,
+  } = props;
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
   const [copied, setCopied] = useState(false);
   const [sendError, setSendError] = useState(false);
-  const toSend = needsSending(edits, sent).length;
+  const toSend = needsSending(edits, sent, held).length;
 
   const copy = async () => {
     await sink.send(toPayload(edits));
@@ -84,6 +100,12 @@ export function EditsList(props: Props) {
         <ol className="edit-list">
           {edits.map((t) => {
             const state = sendState(t, sent[t.edit.id]);
+            const label = t.notChosen
+              ? 'Not chosen'
+              : held.has(t.edit.id) && (state === 'unsent' || state === 'changed')
+                ? 'Pick a version: select a screen, then Send this version'
+                : STATE_LABEL[state];
+            const variant = t.group ? variantName(t.group) : undefined;
             // Failed: why. Applied or verified: what Claude says it changed (file:line).
             const reason =
               state === 'failed'
@@ -100,6 +122,7 @@ export function EditsList(props: Props) {
                     onClick={() => onSelect(t)}
                     title={t.edit.element.selector}
                   >
+                    {variant && <span className="edit-variant">{variant}</span>}
                     <code>{t.edit.element.selector}</code>
                   </button>
                   <button
@@ -132,8 +155,8 @@ export function EditsList(props: Props) {
                     </li>
                   ))}
                 </ul>
-                <p className={`edit-state is-${state}`} title={reason}>
-                  {STATE_LABEL[state]}
+                <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
+                  {label}
                   {reason && <span className="edit-reason">: {reason}</span>}
                 </p>
               </li>
@@ -172,7 +195,11 @@ export function EditsList(props: Props) {
       {edits.length > 0 && (
         <footer className="edits-foot">
           <button type="button" className="primary" onClick={send} disabled={!toSend}>
-            {toSend ? `Send ${toSend === 1 ? '1 edit' : `${toSend} edits`} to Claude` : 'All edits sent'}
+            {toSend
+              ? `Send ${toSend === 1 ? '1 edit' : `${toSend} edits`} to Claude`
+              : edits.some((t) => held.has(t.edit.id))
+                ? 'Pick a version to send'
+                : 'All edits sent'}
           </button>
           {sendError && (
             <p className="edits-error" role="alert">

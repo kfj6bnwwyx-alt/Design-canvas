@@ -17,6 +17,9 @@ interface FrameProps {
   onDelete: () => void;
   onDuplicateVariant: () => void;
   onRenameVariant: (name: string) => void;
+  /** Versions of this page with edits; with more than one, this frame's can be sent on its own. */
+  versions: number;
+  onSendVersion: () => Promise<void>;
 }
 
 /** Properties of the selected frame (screen): its size and the page it shows. */
@@ -32,6 +35,8 @@ export function FramePanel({
   onDelete,
   onDuplicateVariant,
   onRenameVariant,
+  versions,
+  onSendVersion,
 }: FrameProps) {
   // The parent keys this panel by frame and path, so the draft starts fresh when either changes.
   const [draft, setDraft] = useState(frame.path);
@@ -104,6 +109,14 @@ export function FramePanel({
           </button>
         </form>
       </div>
+      {versions > 1 && (
+        <div className="group">
+          <button type="button" className="primary wide" onClick={() => onSendVersion().catch(() => {})}>
+            Send this version to Claude
+          </button>
+          <p className="hint">The other versions of {frame.path} are kept but marked not chosen.</p>
+        </div>
+      )}
       <footer className="panel-foot">
         <button
           type="button"

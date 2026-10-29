@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import {
+  chooseVersion,
   type EditContext,
   forkEdits,
   formatEditId,
+  needsSending,
   originalValue,
   recordChange,
   type TrackedEdit,
   toPayload,
+  undecided,
 } from './edits.ts';
 
 // Distinct elements need distinct selectors: within a group, the same selector and page is the same element.
@@ -167,5 +170,44 @@ describe('groups and variants', () => {
     const edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'v1', 'v1');
     expect(toPayload(edits, (g) => (g === 'v1' ? 'Roomy' : undefined))[0].variant).toBe('Roomy');
     expect(toPayload(edits)[0].variant).toBeUndefined();
+  });
+});
+
+describe('choosing a version', () => {
+  const eq = (a: string, b: string) => a === b;
+  function twoVersions() {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'f1');
+    edits = recordChange(
+      edits,
+      { ...el('a'), id: 'v' },
+      'gap',
+      same('0px', '8px'),
+      same('0px', '8px'),
+      c,
+      null,
+      'v1',
+      'v1',
+    );
+    return edits;
+  }
+
+  it('holds back a page with several versions until one is picked', () => {
+    const edits = twoVersions();
+    const held = undecided(edits, eq);
+    expect(held.size).toBe(2);
+    expect(needsSending(edits, {}, held)).toEqual([]);
+  });
+
+  it('marks the other versions not chosen, and editing one brings it back', () => {
+    let edits = chooseVersion(twoVersions(), 'v1', '/', eq);
+    expect(edits.map((t) => [t.group, !!t.notChosen])).toEqual([
+      ['', true],
+      ['v1', false],
+    ]);
+    expect(undecided(edits, eq).size).toBe(0);
+    expect(needsSending(edits, {}).map((t) => t.group)).toEqual(['v1']);
+    edits = recordChange(edits, el('a'), 'gap', same('4px', '6px'), same('4px', '6px'), ctx(), null, 'f1');
+    expect(edits[0].notChosen).toBeUndefined();
   });
 });

@@ -40,6 +40,13 @@ interface Props {
   onSelectEdit: (t: TrackedEdit) => void;
   onFrameDevice: (frameId: string, device: string) => void;
   onDuplicateVariant: (frameId: string) => void;
+  /** Send the selected frame's version of its page, when the page has more than one. */
+  onSendVersion: (frameId: string) => Promise<void>;
+  /** How many versions the selected frame's page has (ordinary screens and variants with edits). */
+  versions: number;
+  /** Edits waiting for a version to be picked. */
+  held: Set<string>;
+  variantName: (group: string) => string | undefined;
   onRenameVariant: (frameId: string, name: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   onStickyChange: (id: string, patch: Partial<Sticky>) => void;
@@ -85,6 +92,8 @@ export function Panel(props: Props) {
           onNavigate={(path) => props.onNavigate(frame.id, path)}
           onDelete={props.onDelete}
           onDuplicateVariant={() => props.onDuplicateVariant(frame.id)}
+          versions={props.versions}
+          onSendVersion={() => props.onSendVersion(frame.id)}
           onRenameVariant={(name) => props.onRenameVariant(frame.id, name)}
         />
       ) : sticky ? (
@@ -113,6 +122,8 @@ export function Panel(props: Props) {
         sent={props.sent}
         onSend={props.onSend}
         onWithdraw={props.onWithdraw}
+        held={props.held}
+        variantName={props.variantName}
       />
     </aside>
   );

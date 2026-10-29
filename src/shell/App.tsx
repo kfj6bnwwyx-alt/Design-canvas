@@ -3,9 +3,9 @@ import type { ProjectContext } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
-import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, sizeOf } from './board.ts';
+import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, samePage, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import { needsSending, type Scope, sendState, type TrackedEdit, toPayload } from './edits.ts';
+import { needsSending, type Scope, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
 import { nameIndex, selectedName } from './names.ts';
 import { Panel } from './Panel.tsx';
 import { SafeMode } from './SafeMode.tsx';
@@ -72,7 +72,11 @@ export function App() {
   const sentEdits = useSentEdits();
   const edits = useEdits(board, inspectors, scale, project.framework);
   // Applied (being checked) and verified edits are in the source: their previews stay off.
-  const inSource = (t: TrackedEdit) => ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
+  // Versions not chosen stay off screen too.
+  const inSource = (t: TrackedEdit) =>
+    !!t.notChosen || ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
+  // Pages with several versions and none picked: their edits wait for "Send this version".
+  const held = undecided(edits.edits, samePage);
   const onMeasured = useVerification({
     edits: edits.edits,
     sent: sentEdits.sent,
@@ -220,7 +224,27 @@ export function App() {
     if (ids.length) sentEdits.withdraw(ids).catch(() => {});
   };
   const variantName = (group: string) => board?.frames.find((f) => f.id === group)?.variant?.name;
-  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent), variantName));
+  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
+
+  /** Versions of a frame's page that have edits: the ordinary screens' ('') and each variant's. */
+  const versionsOf = (frame: FrameModel) =>
+    new Set(edits.edits.filter((t) => samePage(t.edit.element.page, frame.path)).map((t) => t.group)).size;
+
+  /**
+   * Send one version of a page (this frame's): its edits go to Claude, the
+   * others are marked not chosen, and any of theirs already sent are withdrawn.
+   */
+  const sendVersion = async (frameId: string) => {
+    const frame = board?.frames.find((f) => f.id === frameId);
+    if (!frame) return;
+    const group = frame.variant ? frame.id : '';
+    const next = edits.choose(group, frame.path);
+    const dropped = next.filter((t) => t.notChosen && sentEdits.sent[t.edit.id]).map((t) => t.edit.id);
+    if (dropped.length) await sentEdits.withdraw(dropped);
+    const chosen = next.filter((t) => t.group === group && samePage(t.edit.element.page, frame.path));
+    const toSend = needsSending(chosen, sentEdits.sent);
+    if (toSend.length) await sentEdits.send(toPayload(toSend, variantName));
+  };
 
   const clearElement = () => {
     if (elementSel) inspectors.send(elementSel.frameId, { type: 'deselect' });
@@ -448,6 +472,12 @@ export function App() {
           onSelectEdit={(t) => inspectors.send(t.frameId, { type: 'select', id: t.elementId })}
           onFrameDevice={resizeFrame}
           onDuplicateVariant={duplicateAsVariant}
+          onSendVersion={sendVersion}
+          versions={
+            canvasSel?.kind === 'frame' ? versionsOf(board.frames.find((f) => f.id === canvasSel.id) ?? active) : 0
+          }
+          held={held}
+          variantName={variantName}
           onRenameVariant={boards.renameVariant}
           onNavigate={navigate}
           onStickyChange={boards.updateSticky}

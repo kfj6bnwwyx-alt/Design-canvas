@@ -4,6 +4,7 @@ import { type Board, type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import {
   changeKey,
+  chooseVersion,
   type EditContext,
   findEdit,
   forkEdits,
@@ -95,6 +96,19 @@ export function useEdits(
     setEdits((list) => list.filter((e) => e.elementId !== elementId));
   };
 
+  /**
+   * Pick one version of a page: its edits become the ones to send; the other
+   * versions' edits are marked not chosen and their previews go. Returns the
+   * list as it now stands.
+   */
+  const choose = (group: string, page: string): TrackedEdit[] => {
+    const next = chooseVersion(latest.current, group, page, samePage);
+    for (const t of next) if (t.notChosen) resetIn(t);
+    setEdits(next);
+    latest.current = next;
+    return next;
+  };
+
   /** Drop every edit in a group (a discarded variant). */
   const removeGroup = (group: string) => setEdits((list) => list.filter((t) => t.group !== group));
 
@@ -168,6 +182,7 @@ export function useEdits(
     resetAll,
     removeGroup,
     fork,
+    choose,
     replay,
     clearPreview,
     restorePreview,

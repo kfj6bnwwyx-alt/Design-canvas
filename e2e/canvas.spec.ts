@@ -237,3 +237,33 @@ test('a variant survives a reload of the board', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.variant-name')).toHaveText('Variant A');
 });
+
+test('sends one version of a page, marking the other not chosen', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page, 0); // the original: 24px
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Duplicate as variant' }).click();
+  await screen(page, 1).locator('.card-header').click();
+  await expect(page.locator('.device').nth(1)).toHaveClass(/is-active/);
+  const size = page.locator('.field[title="font-size"] input');
+  await size.fill('30');
+  await size.press('Enter');
+
+  // Two versions of / and none picked: the plain Send holds them back.
+  await expect(page.getByRole('button', { name: 'Pick a version to send' })).toBeDisabled();
+
+  await page.locator('.device-label').nth(1).click();
+  await page.getByRole('button', { name: 'Send this version to Claude' }).click();
+  await expect
+    .poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json()))
+    .toEqual([
+      expect.objectContaining({ variant: 'Variant A', changes: [{ prop: 'font-size', from: '14px', to: '30px' }] }),
+    ]);
+  await expect(page.locator('.edit-state').first()).toHaveText('Not chosen');
+  // The original's preview is off: what Claude applies is the variant.
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '14px');
+
+  // Clean up the shared server: discarding the variant withdraws its edit.
+  await page.getByRole('button', { name: 'Discard variant' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+});

@@ -11,6 +11,8 @@ export interface TrackedEdit {
    * every one on its page), or a variant's frame id (it stays in that variant).
    */
   group: string;
+  /** Another version of its page was sent instead: kept for reference, never sent or previewed. */
+  notChosen?: true;
   edit: Edit;
   /**
    * The raw CSS behind each change, keyed by `changeKey`. The payload may say
@@ -152,7 +154,12 @@ export function recordChange(
     return [...edits, { frameId, elementId: el.id, group, edit, values }];
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
-  return edits.map((t) => (t === existing ? { ...t, edit: { ...t.edit, changes }, values } : t));
+  // Editing a version that wasn't chosen brings it back into play.
+  return edits.map((t) => {
+    if (t !== existing) return t;
+    const { notChosen: _, ...rest } = t;
+    return { ...rest, edit: { ...t.edit, changes }, values };
+  });
 }
 
 /** The change with `offScale` set or cleared; the payload only carries the flag when it's true. */
@@ -203,10 +210,45 @@ export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
   return sent.status;
 }
 
-/** Edits that need (re)sending: never sent, changed since, or failed and edited or retried. */
-export function needsSending(edits: TrackedEdit[], sent: Record<string, Edit>): TrackedEdit[] {
+/**
+ * Edit ids on pages with more than one version (edits from the ordinary
+ * screens and a variant, or several variants) where none has been chosen:
+ * sending them all would ask Claude for two versions of the same thing.
+ */
+export function undecided(edits: TrackedEdit[], samePage: (a: string, b: string) => boolean): Set<string> {
+  const out = new Set<string>();
+  for (const t of edits) {
+    const page = t.edit.element.page;
+    const onPage = edits.filter((e) => samePage(e.edit.element.page, page));
+    const groups = new Set(onPage.map((e) => e.group));
+    if (groups.size > 1 && !onPage.some((e) => e.notChosen)) out.add(t.edit.id);
+  }
+  return out;
+}
+
+/** Edits that need (re)sending: never sent, changed since, or failed; never a version not chosen or not yet picked. */
+export function needsSending(
+  edits: TrackedEdit[],
+  sent: Record<string, Edit>,
+  held: Set<string> = new Set(),
+): TrackedEdit[] {
   return edits.filter((t) => {
+    if (t.notChosen || held.has(t.edit.id)) return false;
     const s = sendState(t, sent[t.edit.id]);
     return s === 'unsent' || s === 'changed' || s === 'failed';
+  });
+}
+
+/** Mark one group's edits on a page as the chosen version, every other group's on that page as not chosen. */
+export function chooseVersion(
+  edits: TrackedEdit[],
+  group: string,
+  page: string,
+  samePage: (a: string, b: string) => boolean,
+): TrackedEdit[] {
+  return edits.map((t) => {
+    if (!samePage(t.edit.element.page, page)) return t;
+    const { notChosen: _, ...rest } = t;
+    return t.group === group ? rest : { ...rest, notChosen: true };
   });
 }
