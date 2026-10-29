@@ -1,9 +1,11 @@
-// Injected into every proxied HTML page. Inert unless the page is the canvas
-// shell's iframe; then it wires the inspector's parts to the shell.
+// Injected into every proxied HTML page. Inert unless the page is framed by the
+// canvas shell, which answers its hello (see handshake.ts); then it wires the
+// inspector's parts to the shell, on the shell's origin.
 
 import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
 import { forwardCanvasGestures } from './gestures.ts';
+import { waitForShell } from './handshake.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
@@ -23,21 +25,19 @@ const NAV_POLL = 300;
 /** Wait for an animated frame resize to settle before re-reporting the selection. */
 const RESIZE_SETTLE = 80;
 
-function inCanvasFrame(): boolean {
-  try {
-    return window.parent !== window && window.parent.location.pathname.startsWith('/__canvas');
-  } catch {
-    return false; // cross-origin parent: not ours
-  }
+// The canvas's port, from the tag the proxy injected (read while this script runs).
+const shellPort = (document.currentScript as HTMLScriptElement | null)?.dataset.shellPort;
+
+if (window.parent !== window && shellPort && !window.__canvasInspector) {
+  waitForShell(shellPort, (shellOrigin) => {
+    if (window.__canvasInspector) return;
+    window.__canvasInspector = true;
+    start(shellOrigin);
+  });
 }
 
-if (inCanvasFrame() && !window.__canvasInspector) {
-  window.__canvasInspector = true;
-  start();
-}
-
-function start(): void {
-  const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, location.origin);
+function start(shellOrigin: string): void {
+  const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
   let mode: InspectMode = 'inspect';
   const currentMode = () => mode;
 
@@ -109,7 +109,7 @@ function start(): void {
     }
   };
   window.addEventListener('message', (e: MessageEvent) => {
-    if (e.source === window.parent && e.origin === location.origin && isEnvelope<ShellMessage>(e.data)) handle(e.data);
+    if (e.source === window.parent && e.origin === shellOrigin && isEnvelope<ShellMessage>(e.data)) handle(e.data);
   });
 
   // Redraw every frame: cheap, and keeps boxes right through scrolling,

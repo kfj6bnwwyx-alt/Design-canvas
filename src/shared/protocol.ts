@@ -77,6 +77,8 @@ export interface ElementSnapshot {
 }
 
 export type InspectorMessage =
+  /** A framed page's inspector asking the canvas to switch it on (answered by `welcome`). */
+  | { type: 'hello' }
   | { type: 'ready'; url: string; title: string }
   | { type: 'navigated'; url: string; title: string }
   | { type: 'selected'; element: ElementSnapshot }
@@ -112,6 +114,8 @@ export type InspectorMessage =
   | { type: 'pin-rects'; rects: Record<string, PinRect | null> };
 
 export type ShellMessage =
+  /** The canvas answering an inspector's hello, from the shell's origin. */
+  | { type: 'welcome' }
   | { type: 'set-mode'; mode: InspectMode }
   /**
    * Apply a live override; `value: null` removes it. With `media`, the override

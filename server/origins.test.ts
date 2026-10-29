@@ -1,0 +1,76 @@
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type CanvasServer, startCanvas } from './canvas.ts';
+
+// The canvas and the proxied app are separate origins (two ports), so the app's
+// own scripts can't reach the canvas's window, storage or API.
+
+let upstream: http.Server;
+let canvas: CanvasServer;
+let root: string;
+let shell: string;
+let app: string;
+let shellPort: number;
+
+beforeAll(async () => {
+  upstream = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<html><head></head><body>app</body></html>');
+  });
+  const target = await new Promise<number>((resolve) =>
+    upstream.listen(0, '127.0.0.1', () => resolve((upstream.address() as AddressInfo).port)),
+  );
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-origins-'));
+  await fs.writeFile(path.join(root, 'package.json'), '{}');
+  canvas = await startCanvas({ target: `http://127.0.0.1:${target}`, port: 0, dev: false, project: root });
+  shellPort = (canvas.address() as AddressInfo).port;
+  shell = `http://localhost:${shellPort}`;
+  app = `http://localhost:${(canvas.app.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  canvas.close();
+  upstream.close();
+  await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+});
+
+const page = { 'sec-fetch-dest': 'document', accept: 'text/html' };
+
+describe('separate origins for the canvas and the app', () => {
+  it('serves the app, with the inspector tag naming the canvas port, on the app port only', async () => {
+    const html = await (await fetch(`${app}/`, { headers: page })).text();
+    expect(html).toContain(`data-shell-port="${shellPort}"`);
+    expect((await fetch(`${app}/__canvas/inspector.js`)).status).toBe(200);
+    // The canvas's port sends anything that isn't the canvas back to it.
+    const res = await fetch(`${shell}/orders`, { redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/__canvas/');
+  });
+
+  it("serves none of the canvas on the app's origin", async () => {
+    for (const p of ['/__canvas/', '/__canvas/api/config', '/__canvas/api/comments', '/__canvas/mcp']) {
+      expect((await fetch(app + p)).status).toBe(404);
+    }
+  });
+
+  it('tells the shell where the app is, and refuses changes coming from the app', async () => {
+    const config = await (await fetch(`${shell}/__canvas/api/config`)).json();
+    expect(`http://localhost:${config.appPort}`).toBe(app);
+    const fromApp = await fetch(`${shell}/__canvas/api/comments`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: app },
+      body: JSON.stringify({ anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Planted' }),
+    });
+    expect(fromApp.status).toBe(403);
+    expect((await (await fetch(`${shell}/__canvas/api/comments`)).json()).threads).toEqual([]);
+  });
+
+  it("won't let the canvas be framed", async () => {
+    const res = await fetch(`${shell}/__canvas/api/config`);
+    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+});

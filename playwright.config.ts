@@ -15,7 +15,8 @@ export default defineConfig({
       url: 'http://localhost:5174',
     },
     {
-      command: 'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410',
+      // Each canvas also serves its app on its own origin (--app-port), kept clear of the other canvas.
+      command: 'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410 --app-port 4420',
       url: 'http://localhost:4410/__canvas/',
       timeout: 120_000,
     },
@@ -26,7 +27,8 @@ export default defineConfig({
       url: 'http://localhost:5176',
     },
     {
-      command: 'node bin/canvas.js --target http://localhost:5176 --port 4411 --project fixtures/tailwind-html',
+      command:
+        'node bin/canvas.js --target http://localhost:5176 --port 4411 --app-port 4421 --project fixtures/tailwind-html',
       url: 'http://localhost:4411/__canvas/',
     },
   ],

@@ -22,9 +22,13 @@ export class TargetProxy {
   readonly safe: SafeMode | null;
   private readonly agent: typeof http | typeof https;
 
-  constructor(target: string, safe: SafeMode | null = null) {
+  /** The canvas's port, written into the inspector tag so only the canvas can switch the inspector on. */
+  shellPort: number | undefined;
+
+  constructor(target: string, safe: SafeMode | null = null, shellPort?: number) {
     this.target = new URL(target);
     this.safe = safe;
+    this.shellPort = shellPort;
     this.agent = this.target.protocol === 'https:' ? https : http;
   }
 
@@ -92,7 +96,7 @@ export class TargetProxy {
             res.end(body);
             return;
           }
-          const out = Buffer.from(injectInspector(body.toString('utf8')), 'utf8');
+          const out = Buffer.from(injectInspector(body.toString('utf8'), this.shellPort), 'utf8');
           delete headers['content-encoding'];
           delete headers['transfer-encoding'];
           headers['content-length'] = String(out.length);

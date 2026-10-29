@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
@@ -25,7 +26,13 @@ export const BASE = '/__canvas/';
 
 export interface CanvasOptions {
   target: string;
+  /** The canvas's port: the shell, its API, events and MCP. */
   port: number;
+  /**
+   * The proxied app's port, a separate origin so the app's scripts can't reach
+   * the canvas. Defaults to `port + 1` (and to a free port when `port` is 0).
+   */
+  appPort?: number;
   /** Serve the shell through Vite (with HMR) and rebuild the inspector per request. */
   dev: boolean;
   /** Refuse the app's writes (safe mode), except under these path prefixes. */
@@ -39,6 +46,8 @@ export interface CanvasOptions {
 /** What the shell learns from `/__canvas/api/config`. */
 export interface CanvasConfig {
   target: string;
+  /** Where the proxied app is served: same host as the shell, this port. */
+  appPort: number;
   safe: boolean;
   allow: string[];
 }
@@ -59,11 +68,22 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
+/** The canvas's server; `app` is the proxied app's, closed with it. */
+export interface CanvasServer extends http.Server {
+  app: http.Server;
+}
+
+/** Shell responses can't be framed: the app (or any page) can't embed the canvas to steer clicks. */
+const NO_FRAMING = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
+
 /**
- * One server, one origin: `/__canvas/*` is the canvas itself (shell UI,
- * inspector script, config API); every other path is the target app.
+ * Two servers, two origins. The canvas's (`port`) serves the shell UI, its
+ * API, events and MCP. The app's (`appPort`) serves the target app through the
+ * proxy, plus the inspector script it injects, and nothing else of the canvas:
+ * the app's own scripts run on that origin, so they can't read the canvas's
+ * window or storage, and the canvas's API refuses their cross-origin requests.
  */
-export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
+export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const events = new EventStream();
   const safe = opts.safe && {
     allow: opts.safe.allow,
@@ -73,7 +93,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
     },
   };
   const proxy = new TargetProxy(opts.target, safe ?? null);
-  const config: CanvasConfig = { target: proxy.target.href, safe: !!safe, allow: safe ? safe.allow : [] };
+  const config: CanvasConfig = {
+    target: proxy.target.href,
+    appPort: 0,
+    safe: !!safe,
+    allow: safe ? safe.allow : [],
+  };
   // Sent edits live here; .canvas/edits.json goes in the project root, when there is one.
   const root = (await detectProject(opts.project)).root;
   // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
@@ -129,12 +154,28 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
+  // The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here.
+  const app = http.createServer((req, res) => {
+    const url = req.url ?? '/';
+    if (url.split('?')[0] === INSPECTOR_PATH) {
+      inspector(res).catch((err: Error) => fail(res, err));
+    } else if (url === '/__canvas' || url.startsWith(BASE)) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
+    } else {
+      proxy.web(req, res);
+    }
+  });
+  app.on('upgrade', (req, socket, head) => {
+    if ((req.url ?? '').startsWith(BASE)) socket.destroy();
+    else proxy.upgrade(req, socket, head);
+  });
+
   const server = http.createServer((req, res) => {
     const url = req.url ?? '/';
-    if (url === '/__canvas') {
+    for (const [name, value] of Object.entries(NO_FRAMING)) res.setHeader(name, value);
+    if (url === '/__canvas' || !url.startsWith(BASE)) {
+      // The app lives on its own port; anything else here goes to the canvas.
       res.writeHead(302, { location: BASE }).end();
-    } else if (url.split('?')[0] === INSPECTOR_PATH) {
-      inspector(res).catch((err: Error) => fail(res, err));
     } else if (url === `${BASE}api/config`) {
       json(res, config);
     } else if (url === `${BASE}api/events`) {
@@ -168,21 +209,31 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
       commentApi(req, res).catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.startsWith(`${BASE}api/edits`)) {
       api(req, res).catch((err: Error) => json(res, { error: err.message }, 400));
-    } else if (url.startsWith(BASE)) {
-      shell(req, res, () => res.writeHead(404).end());
     } else {
-      proxy.web(req, res);
+      shell(req, res, () => res.writeHead(404).end());
     }
   });
-  // Shell HMR runs on its own port in dev, so every upgrade here belongs to the target.
-  server.on('upgrade', (req, socket, head) => proxy.upgrade(req, socket, head));
-  server.on('close', stopWatching);
+  // Shell HMR runs on its own port in dev; nothing else upgrades on the canvas's port.
+  server.on('upgrade', (_req, socket) => socket.destroy());
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(opts.port, resolve);
+  const listen = (s: http.Server, port: number) =>
+    new Promise<number>((resolve, reject) => {
+      s.once('error', reject);
+      s.listen(port, () => resolve((s.address() as AddressInfo).port));
+    });
+  const shellPort = await listen(server, opts.port);
+  try {
+    config.appPort = await listen(app, opts.appPort ?? (opts.port ? opts.port + 1 : 0));
+  } catch (err) {
+    server.close();
+    throw Object.assign(err as Error, { appPort: true });
+  }
+  proxy.shellPort = shellPort;
+  server.on('close', () => {
+    stopWatching();
+    app.close();
   });
-  return server;
+  return Object.assign(server, { app });
 }
 
 async function devShell(): Promise<Connect.NextHandleFunction> {

@@ -33,3 +33,11 @@ describe('wantsInjection', () => {
     expect(wantsInjection({ accept: '*/*' })).toBe(false);
   });
 });
+
+describe('the shell port', () => {
+  it('goes on the tag, so only the canvas can switch the inspector on', () => {
+    expect(injectInspector('<head></head>', 4400)).toBe(
+      '<head><script src="/__canvas/inspector.js" data-canvas-inspector data-shell-port="4400" defer></script></head>',
+    );
+  });
+});

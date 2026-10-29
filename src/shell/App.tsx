@@ -32,6 +32,8 @@ import { applyWheel, type Box, LABEL_SPACE, stepZoom } from './viewport.ts';
 /** `/__canvas/api/config`, as served by server/canvas.ts. */
 interface CanvasConfig {
   target: string;
+  /** The proxied app's port: its own origin, on the shell's host. */
+  appPort: number;
   safe?: boolean;
   allow?: string[];
 }
@@ -45,6 +47,8 @@ export function App() {
   const viewport = useRef<HTMLElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<string | null>(null);
+  // Where screens load the app from: the shell's host, the app's own port (a separate origin).
+  const [appOrigin, setAppOrigin] = useState<string | null>(null);
   const [activeId, setActiveId] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
   const [editingSticky, setEditingSticky] = useState<string | null>(null);
@@ -90,7 +94,7 @@ export function App() {
     const stage = viewport.current;
     return uiHidden || !bar || !stage ? 0 : stage.clientHeight - bar.offsetTop + TOOLBAR_GAP;
   });
-  const inspectors = useInspectors(onMessage);
+  const inspectors = useInspectors(appOrigin, onMessage);
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();
@@ -131,6 +135,7 @@ export function App() {
       .then((r) => r.json())
       .then((c: CanvasConfig) => {
         setTarget(c.target);
+        setAppOrigin(`${location.protocol}//${location.hostname}:${c.appPort}`);
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
       })
       .catch(() => setTarget('unknown'));
@@ -521,7 +526,8 @@ export function App() {
     const path = to.startsWith('/') ? to : `/${to}`;
     setConnected((c) => ({ ...c, [frameId]: false }));
     boards.updateFrame(frameId, { path });
-    inspectors.iframe(frameId)?.contentWindow?.location.replace(path);
+    // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
+    if (appOrigin) inspectors.iframe(frameId)?.contentWindow?.location.replace(appOrigin + path);
   };
 
   function run(action: Action) {
@@ -581,7 +587,7 @@ export function App() {
     }
   }
 
-  if (!board || !active) return <div className="app" />;
+  if (!board || !active || !appOrigin) return <div className="app" />;
 
   const selectionName =
     (elementSel
@@ -608,7 +614,9 @@ export function App() {
           selected={canvasSel}
           editingSticky={editingSticky}
           connected={connected}
+          appOrigin={appOrigin}
           register={inspectors.register}
+          onFrameLoad={inspectors.welcome}
           onBackgroundClick={(at) => {
             if (tool !== 'comment') return clearSelection();
             placeComment({ kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at);

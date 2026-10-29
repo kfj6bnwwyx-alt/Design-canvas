@@ -528,3 +528,32 @@ test('asks Claude about a thread; Claude suggests edits, replies and resolves it
   await claude.close();
   await clearComments(page);
 });
+
+test("the app can't reach the canvas: its window, storage and API are another origin", async ({ page }) => {
+  await open(page);
+  const reach = await screen(page, 0)
+    .locator('body')
+    .evaluate(async () => {
+      let parentReadable = true;
+      try {
+        void window.parent.location.href;
+      } catch {
+        parentReadable = false;
+      }
+      const shell = `${location.protocol}//${location.hostname}:4410`;
+      const post = await fetch(`${shell}/__canvas/api/comments`, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
+        body: JSON.stringify({ anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Planted' }),
+      }).then(
+        (r) => r.status,
+        () => 'blocked',
+      );
+      return { parentReadable, post, origin: location.origin };
+    });
+  expect(reach.origin).toBe('http://localhost:4420');
+  expect(reach.parentReadable).toBe(false);
+  expect(reach.post).not.toBe(200);
+  const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+  expect(threads.some((t: { messages: { body: string }[] }) => t.messages[0].body === 'Planted')).toBe(false);
+});

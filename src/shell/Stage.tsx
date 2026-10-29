@@ -21,7 +21,11 @@ interface Props {
   selected: CanvasItem | null;
   editingSticky: string | null;
   connected: Record<string, boolean>;
+  /** The proxied app's origin: screens load from it (a separate origin from the shell's). */
+  appOrigin: string;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
+  /** A screen's page finished loading. */
+  onFrameLoad: (frameId: string) => void;
   /** A click on empty canvas, at this world point: clears the selection, or (Comment tool) drops a pin. */
   onBackgroundClick: (at: { x: number; y: number }) => void;
   onSelect: (item: CanvasItem) => void;
@@ -155,7 +159,9 @@ export function Stage(props: Props) {
             connected={!!props.connected[f.id]}
             selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
             shield={shield}
+            appOrigin={props.appOrigin}
             register={props.register}
+            onLoad={props.onFrameLoad}
             onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}
           />
         ))}
@@ -183,14 +189,17 @@ interface FrameViewProps {
   connected: boolean;
   selected: boolean;
   shield: boolean;
+  appOrigin: string;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
+  onLoad: (frameId: string) => void;
   onLabelPointerDown: (e: PointerEvent<HTMLElement>) => void;
 }
 
-function FrameView({ frame, size, active, connected, selected, shield, register, onLabelPointerDown }: FrameViewProps) {
+function FrameView(props: FrameViewProps) {
+  const { frame, size, active, connected, selected, shield, register, onLabelPointerDown } = props;
   // The page navigates itself (links, history); later path changes come from
   // the shell replacing the location, so src stays what it was at mount.
-  const [src] = useState(frame.path);
+  const [src] = useState(props.appOrigin + frame.path);
   const ref = useCallback((el: HTMLIFrameElement | null) => register(frame.id, el), [frame.id, register]);
   return (
     <div
@@ -205,7 +214,7 @@ function FrameView({ frame, size, active, connected, selected, shield, register,
           {Math.round(size.width)}×{Math.round(size.height)} · {frame.path}
         </span>
       </div>
-      <iframe ref={ref} src={src} title={`${frame.device} ${frame.path}`} />
+      <iframe ref={ref} src={src} title={`${frame.device} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
       {shield && <div className="shield" />}
     </div>
   );

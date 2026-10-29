@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveAnchor } from './anchors.ts';
+import { isShellOrigin } from './handshake.ts';
 import { Overrides } from './overrides.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
@@ -282,5 +283,15 @@ describe('resolveAnchor', () => {
     expect(resolveAnchor({ selector: 'div > span.icon-old', text: '' })).toBeNull();
     // The selector finds an element whose text is now different: not the same element.
     expect(resolveAnchor({ selector: 'p.a', text: 'Uno' })).toBeNull();
+  });
+});
+
+describe('isShellOrigin', () => {
+  it("accepts only the canvas's port on this page's host", () => {
+    expect(isShellOrigin('http://localhost:4400', 'localhost', '4400')).toBe(true);
+    expect(isShellOrigin('http://localhost:4401', 'localhost', '4400')).toBe(false);
+    expect(isShellOrigin('http://127.0.0.1:4400', 'localhost', '4400')).toBe(false);
+    expect(isShellOrigin('https://evil.example:4400', 'localhost', '4400')).toBe(false);
+    expect(isShellOrigin('null', 'localhost', '4400')).toBe(false);
   });
 });
