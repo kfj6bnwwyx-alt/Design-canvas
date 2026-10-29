@@ -1,4 +1,5 @@
 import type { ShellMessage, StyleProp } from '../shared/protocol.ts';
+import type { AnchorRef } from './anchors.ts';
 import { Overrides } from './overrides.ts';
 import type { ElementRegistry } from './registry.ts';
 
@@ -17,10 +18,16 @@ export class Previews {
   private pending: SetStyle[] = [];
   private watcher: MutationObserver | null = null;
 
+  /** Ids reported detached: told when one finds its element after all. */
+  private readonly detached = new Set<string>();
+
   constructor(
     private readonly registry: ElementRegistry,
     /** Called after an element's preview changes. */
     private readonly onChange: (el: Element) => void,
+    /** Previews whose element never turned up, and ones that turned up after all. */
+    private readonly onDetached: (ids: string[]) => void = () => {},
+    private readonly onAttached: (id: string) => void = () => {},
   ) {}
 
   set(msg: SetStyle): void {
@@ -28,13 +35,15 @@ export class Previews {
   }
 
   /** Remove previews from one element (and anything queued for it), or from every element. */
-  reset(id?: string, selector?: string): void {
+  reset(id?: string, anchor?: AnchorRef): void {
     this.pending = id ? this.pending.filter((m) => m.id !== id) : [];
     if (!id) {
       this.overrides.resetAll();
+      this.detached.clear();
       return;
     }
-    const el = this.registry.find(id, selector);
+    this.detached.delete(id);
+    const el = this.registry.find(id, anchor);
     if (el) this.overrides.reset(el);
   }
 
@@ -48,10 +57,11 @@ export class Previews {
   }
 
   private apply(msg: SetStyle): boolean {
-    const el = this.registry.find(msg.id, msg.selector);
+    const el = this.registry.find(msg.id, msg);
     if (!el) return false;
     this.overrides.set(el, msg.prop, msg.value, msg.media);
     this.onChange(el);
+    if (this.detached.delete(msg.id)) this.onAttached(msg.id);
     return true;
   }
 
@@ -63,10 +73,13 @@ export class Previews {
       if (!this.pending.length) this.stopWatching();
     });
     this.watcher.observe(document.documentElement, { childList: true, subtree: true });
-    // The element never showed up (the page changed): give up quietly.
+    // The element never showed up (the page changed): give up, and say which edits lost their element.
     setTimeout(() => {
+      const lost = [...new Set(this.pending.map((m) => m.id))];
       this.pending = [];
       this.stopWatching();
+      for (const id of lost) this.detached.add(id);
+      if (lost.length) this.onDetached(lost);
     }, GIVE_UP_AFTER);
   }
 

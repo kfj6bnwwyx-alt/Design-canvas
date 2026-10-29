@@ -47,6 +47,7 @@ interface Props {
   /** Edits waiting for a version to be picked. */
   held: Set<string>;
   variantName: (group: string) => string | undefined;
+  isDetached: (t: TrackedEdit) => boolean;
   onRenameVariant: (frameId: string, name: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   onStickyChange: (id: string, patch: Partial<Sticky>) => void;
@@ -124,6 +125,7 @@ export function Panel(props: Props) {
         onWithdraw={props.onWithdraw}
         held={props.held}
         variantName={props.variantName}
+        isDetached={props.isDetached}
       />
     </aside>
   );

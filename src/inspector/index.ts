@@ -2,12 +2,13 @@
 // shell's iframe; then it wires the inspector's parts to the shell.
 
 import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
+import { resolveAnchor } from './anchors.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
-import { gapOf, resolveLoosely, resolveSelector, snapshot } from './snapshot.ts';
+import { gapOf, resolveSelector, snapshot } from './snapshot.ts';
 import { ThemeOverride } from './theme.ts';
 
 declare global {
@@ -42,9 +43,14 @@ function start(): void {
   const overlay = new Overlay();
   const registry = new ElementRegistry();
   forwardCanvasGestures(send, currentMode); // before the picker: see forwardCanvasGestures
-  const previews = new Previews(registry, (el) => {
-    if (el === picker.selected) picker.report();
-  });
+  const previews = new Previews(
+    registry,
+    (el) => {
+      if (el === picker.selected) picker.report();
+    },
+    (ids) => send({ type: 'detached', ids }),
+    (id) => send({ type: 'attached', id }),
+  );
   const picker = new Picker(send, currentMode, registry, overlay, (el) => previews.props(el));
 
   const theme = new ThemeOverride();
@@ -58,7 +64,7 @@ function start(): void {
         previews.set(msg);
         break;
       case 'reset':
-        previews.reset(msg.id, msg.selector);
+        previews.reset(msg.id, msg.selector ? { selector: msg.selector, text: msg.text, html: msg.html } : undefined);
         picker.report();
         break;
       case 'select': {
@@ -86,7 +92,7 @@ function start(): void {
         break;
       }
       case 'measure': {
-        const el = resolveLoosely(msg.selector, msg.text);
+        const el = resolveAnchor(msg)?.el ?? null;
         const cs = el ? getComputedStyle(el) : null;
         // Same reading as the snapshot the edit started from, so values compare like for like.
         const styles = Object.fromEntries(

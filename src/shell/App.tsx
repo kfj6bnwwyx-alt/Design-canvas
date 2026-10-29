@@ -55,6 +55,8 @@ export function App() {
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [copySignal, setCopySignal] = useState(0);
+  // Per screen, the element ids whose previews couldn't find their element on this load.
+  const [detached, setDetached] = useState<Record<string, Set<string>>>({});
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
@@ -187,6 +189,7 @@ export function App() {
     switch (msg.type) {
       case 'ready':
         setConnected((c) => ({ ...c, [frameId]: true }));
+        setDetached((d) => ({ ...d, [frameId]: new Set() }));
         setTitles((t) => ({ ...t, [frameId]: msg.title }));
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
@@ -230,6 +233,16 @@ export function App() {
       case 'described':
         onDescribed(msg);
         break;
+      case 'detached':
+        setDetached((d) => ({ ...d, [frameId]: new Set([...(d[frameId] ?? []), ...msg.ids]) }));
+        break;
+      case 'attached':
+        setDetached((d) => {
+          const next = new Set(d[frameId]);
+          next.delete(msg.id);
+          return { ...d, [frameId]: next };
+        });
+        break;
     }
   }
 
@@ -244,6 +257,14 @@ export function App() {
     edits.resetAll();
     if (ids.length) sentEdits.withdraw(ids).catch(() => {});
   };
+  /** An edit whose element no screen showing it could find again (it changed beyond recognition, or is gone). */
+  const isDetached = (t: TrackedEdit) => {
+    const showing = (board?.frames ?? []).filter(
+      (f) => connected[f.id] && (t.group ? f.id === t.group : !f.variant) && samePage(f.path, t.edit.element.page),
+    );
+    return showing.length > 0 && showing.every((f) => detached[f.id]?.has(t.elementId));
+  };
+
   const variantName = (group: string) => {
     const v = board?.frames.find((f) => f.id === group)?.variant;
     return v ? v.name.trim() || 'Variant' : undefined;
@@ -512,6 +533,7 @@ export function App() {
           }
           held={held}
           variantName={variantName}
+          isDetached={isDetached}
           onRenameVariant={boards.renameVariant}
           onNavigate={navigate}
           onStickyChange={boards.updateSticky}

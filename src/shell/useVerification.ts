@@ -52,8 +52,8 @@ export function useVerification(opts: Options): (msg: Measured) => void {
         clearTimeout(timer);
         resolve(m);
       });
-      const { selector, text } = t.edit.element;
-      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, props });
+      const { selector, text, html } = t.edit.element;
+      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, props });
     });
 
   const verify = async (t: TrackedEdit, checks: Check[]) => {

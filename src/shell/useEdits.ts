@@ -68,6 +68,8 @@ export function useEdits(
       type: 'set-style',
       id: existing?.elementId ?? el.id,
       selector: el.selector,
+      text: el.text,
+      html: el.html,
       prop,
       value: value === original ? null : value,
       media: scope?.media ?? null,
@@ -88,7 +90,8 @@ export function useEdits(
   const resetIn = (t: TrackedEdit) => {
     for (const f of frames) {
       if (groupOf(f.id) !== t.group) continue;
-      inspectors.send(f.id, { type: 'reset', id: t.elementId, selector: t.edit.element.selector });
+      const { selector, text, html } = t.edit.element;
+      inspectors.send(f.id, { type: 'reset', id: t.elementId, selector, text, html });
     }
   };
 
@@ -141,6 +144,8 @@ export function useEdits(
       type: 'set-style',
       id: el.id,
       selector: snap.selector,
+      text: snap.text,
+      html: snap.html,
       prop,
       value,
       media: scope?.media ?? null,
@@ -177,6 +182,8 @@ export function useEdits(
         type: 'set-style',
         id: t.elementId,
         selector: t.edit.element.selector,
+        text: t.edit.element.text,
+        html: t.edit.element.html,
         prop: c.prop as StyleProp,
         value,
         media: c.media ?? null,

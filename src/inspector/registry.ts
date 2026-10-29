@@ -1,4 +1,4 @@
-import { resolveSelector } from './snapshot.ts';
+import { type AnchorRef, resolveAnchor } from './anchors.ts';
 
 /**
  * Ids for elements, kept only here and never written to the DOM. The session
@@ -30,13 +30,13 @@ export class ElementRegistry {
     return this.byId.get(id)?.deref() ?? null;
   }
 
-  /** An own element, or else a mirror: remembered, or found now by `selector`. */
-  find(id: string, selector?: string): Element | null {
+  /** An own element, or else a mirror: remembered, or found now by its anchor. */
+  find(id: string, anchor?: AnchorRef): Element | null {
     const own = this.own(id);
     if (own) return own;
     const known = this.mirrors.get(id)?.deref();
     if (known?.isConnected) return known;
-    const el = selector ? resolveSelector(selector) : null;
+    const el = anchor ? (resolveAnchor(anchor)?.el ?? null) : null;
     if (el) this.mirrors.set(id, new WeakRef(el));
     return el;
   }

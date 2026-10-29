@@ -513,3 +513,10 @@
   color: var(--faint);
   text-decoration: line-through;
 }
+
+/* An edit whose element no screen could find again: kept, never dropped silently. */
+.edit-detached {
+  margin: 2px 0 0;
+  color: var(--warn);
+  font-size: 10px;
+}

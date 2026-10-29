@@ -76,6 +76,13 @@ export type InspectorMessage =
   | { type: 'pan-by'; dx: number; dy: number }
   /** Space pressed/released in the page: the shell pans while it is held. */
   | { type: 'pan-key'; down: boolean }
+  /**
+   * Previews whose element couldn't be found again (by selector, tag and classes, or structure, each
+   * confirmed by text) within a while of the page loading: their edits are detached on this page.
+   */
+  | { type: 'detached'; ids: string[] }
+  /** A preview that was detached found its element after all. */
+  | { type: 'attached'; id: string }
   /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
   | { type: 'described'; requestId: string; element: ElementSnapshot | null }
   /** The answer to `measure`: computed values, or `found: false` when the element isn't on the page. */
@@ -89,12 +96,22 @@ export type ShellMessage =
    * `id` may belong to another frame or an earlier page load (a mirrored or
    * replayed edit): the element is then found by `selector`.
    */
-  | { type: 'set-style'; id: string; selector: string; prop: StyleProp; value: string | null; media: string | null }
+  | {
+      type: 'set-style';
+      id: string;
+      selector: string;
+      /** The element's text and outerHTML when the edit was made, to find it again if the selector no longer does. */
+      text?: string;
+      html?: string;
+      prop: StyleProp;
+      value: string | null;
+      media: string | null;
+    }
   /**
    * Remove overrides from one element, or from every element when `id` is
    * omitted. `selector` finds the element in a screen that never saw that id.
    */
-  | { type: 'reset'; id?: string; selector?: string }
+  | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string }
   | { type: 'select'; id: string }
   | { type: 'select-parent' }
   | { type: 'select-child' }
@@ -103,7 +120,7 @@ export type ShellMessage =
    * Read computed styles for verification. The element is found by `selector`,
    * or, when the source change altered its classes, by the same structure and `text`.
    */
-  | { type: 'measure'; requestId: string; selector: string; text: string; props: StyleProp[] }
+  | { type: 'measure'; requestId: string; selector: string; text: string; html?: string; props: StyleProp[] }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
   | { type: 'describe'; requestId: string; selector: string }
   /**

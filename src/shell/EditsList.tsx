@@ -21,6 +21,8 @@ interface Props {
   /** Edits on pages with several versions and none picked yet. */
   held: Set<string>;
   variantName: (group: string) => string | undefined;
+  /** Its element can't be found on the screens that show it (changed beyond recognition, or gone). */
+  isDetached: (t: TrackedEdit) => boolean;
 }
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -54,6 +56,7 @@ export function EditsList(props: Props) {
     onWithdraw,
     held,
     variantName,
+    isDetached,
   } = props;
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
@@ -156,6 +159,11 @@ export function EditsList(props: Props) {
                     </li>
                   ))}
                 </ul>
+                {isDetached(t) && (
+                  <p className="edit-detached">
+                    Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
+                  </p>
+                )}
                 <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
                   {label}
                   {reason && <span className="edit-reason">: {reason}</span>}

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveAnchor } from './anchors.ts';
 import { Overrides } from './overrides.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
-import { resolveLoosely, resolveSelector, snapshot } from './snapshot.ts';
+import { resolveSelector, snapshot } from './snapshot.ts';
 
 const setViewport = (width: number) =>
   (
@@ -80,7 +81,7 @@ describe('ElementRegistry', () => {
     document.body.innerHTML = '<h1 class="title">Hi</h1>';
     const reg = new ElementRegistry();
     const h1 = document.querySelector('h1');
-    expect(reg.find('other-frame-1', 'h1.title')).toBe(h1);
+    expect(reg.find('other-frame-1', { selector: 'h1.title' })).toBe(h1);
     expect(reg.find('other-frame-1')).toBe(h1); // no selector needed the second time
     expect(reg.own('other-frame-1')).toBeNull();
   });
@@ -107,23 +108,74 @@ describe('Previews', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect((document.querySelector('h1') as HTMLElement).style.fontSize).toBe('');
   });
+
+  it('reports an edit detached when its element never turns up, and attached when it does', () => {
+    vi.useFakeTimers();
+    try {
+      const detached: string[][] = [];
+      const attached: string[] = [];
+      const previews = new Previews(
+        new ElementRegistry(),
+        () => {},
+        (ids) => detached.push(ids),
+        (id) => attached.push(id),
+      );
+      const msg = {
+        type: 'set-style',
+        id: 'x',
+        selector: 'h2.gone',
+        text: 'Gone',
+        prop: 'gap',
+        value: '4px',
+        media: null,
+      } as const;
+      previews.set(msg);
+      vi.advanceTimersByTime(10_001);
+      expect(detached).toEqual([['x']]);
+      document.body.innerHTML = '<h2 class="gone">Gone</h2>';
+      previews.set(msg);
+      expect(attached).toEqual(['x']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
-describe('resolveLoosely', () => {
-  it('finds an element again after its classes changed, by structure and text', () => {
+describe('resolveAnchor', () => {
+  it('uses the selector while its text still matches', () => {
+    document.body.innerHTML = '<p class="a">One</p><p class="b">Two</p>';
+    expect(resolveAnchor({ selector: 'p.b', text: 'Two' })).toMatchObject({ how: 'exact' });
+  });
+
+  it('finds a moved element by its tag, classes and text', () => {
+    // It used to be inside a section; a re-render moved it straight under main.
+    document.body.innerHTML = '<main><aside></aside><div class="note">Saved</div></main>';
+    const found = resolveAnchor({
+      selector: 'main > section > div.note',
+      text: 'Saved',
+      html: '<div class="note">Saved</div>',
+    });
+    expect(found?.how).toBe('moved');
+    expect(found?.el.textContent).toBe('Saved');
+  });
+
+  it('finds an element whose classes changed, by structure and text', () => {
     document.body.innerHTML = `
       <section class="card"><div class="card-header px-4 pt-4 pb-3">Recent orders</div></section>
       <section class="card"><div class="card-header px-4 py-3">Other</div></section>`;
-    const el = resolveLoosely('section.card:nth-of-type(1) > div.card-header.px-4.py-3', 'Recent orders');
-    expect(el?.textContent).toBe('Recent orders');
+    const found = resolveAnchor({
+      selector: 'section.card:nth-of-type(1) > div.card-header.px-4.py-3',
+      text: 'Recent orders',
+      html: '<div class="card-header px-4 py-3">Recent orders</div>',
+    });
+    expect(found?.el.textContent).toBe('Recent orders');
   });
 
-  it('prefers the exact selector, and gives up when the text no longer matches', () => {
-    document.body.innerHTML = '<p class="a">One</p><p class="b">Two</p>';
-    expect(resolveLoosely('p.b', 'Two')?.textContent).toBe('Two');
-    expect(resolveLoosely('p.c', 'Three')).toBeNull();
-    // No text to confirm a class-free match: only the exact selector counts.
-    document.body.innerHTML = '<div><span class="icon-new"></span></div>';
-    expect(resolveLoosely('div > span.icon-old', '')).toBeNull();
+  it('is detached when nothing matches, and never guesses without text', () => {
+    document.body.innerHTML = '<p class="a">One</p><div><span class="icon-new"></span></div>';
+    expect(resolveAnchor({ selector: 'p.c', text: 'Three' })).toBeNull();
+    expect(resolveAnchor({ selector: 'div > span.icon-old', text: '' })).toBeNull();
+    // The selector finds an element whose text is now different: not the same element.
+    expect(resolveAnchor({ selector: 'p.a', text: 'Uno' })).toBeNull();
   });
 });
