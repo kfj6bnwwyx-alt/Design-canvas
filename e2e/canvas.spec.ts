@@ -189,3 +189,51 @@ test('copies the selection’s name, by click and with ⇧C', async ({ page, con
   await expect(page.locator('.copy-name')).toContainText('Copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/ · \/ · Laptop$/);
 });
+
+test('a variant starts as a copy of its screen, then keeps its edits to itself', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page, 0); // shared: 14px → 24px
+
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Duplicate as variant' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.variant-name')).toHaveText('Variant A');
+  // It starts as the same version: the shared edit is copied in.
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+
+  // An edit in the variant stays there… (wait for the click to select there before typing)
+  await screen(page, 1).locator('.card-header').click();
+  await expect(page.locator('.device').nth(1)).toHaveClass(/is-active/);
+  const size = page.locator('.field[title="font-size"] input');
+  await size.fill('30');
+  await size.press('Enter');
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '30px');
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+
+  // …and the original's edits don't reach it.
+  await screen(page, 0).locator('.card-header').click();
+  await expect(page.locator('.device').nth(0)).toHaveClass(/is-active/);
+  await size.fill('18');
+  await size.press('Enter');
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '18px');
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '30px');
+
+  // Renaming shows on the frame; discarding takes the variant's edits with it.
+  await page.locator('.device-label').nth(1).click();
+  await page.getByRole('textbox', { name: 'Variant name' }).fill('Roomy');
+  await expect(page.locator('.variant-name')).toHaveText('Roomy');
+  await page.getByRole('button', { name: 'Discard variant' }).click();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+});
+
+test('a variant survives a reload of the board', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Duplicate as variant' }).click();
+  await expect(page.locator('.variant-name')).toHaveText('Variant A');
+  await page.reload();
+  await expect(page.locator('.variant-name')).toHaveText('Variant A');
+});

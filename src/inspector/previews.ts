@@ -28,13 +28,13 @@ export class Previews {
   }
 
   /** Remove previews from one element (and anything queued for it), or from every element. */
-  reset(id?: string): void {
+  reset(id?: string, selector?: string): void {
     this.pending = id ? this.pending.filter((m) => m.id !== id) : [];
     if (!id) {
       this.overrides.resetAll();
       return;
     }
-    const el = this.registry.find(id);
+    const el = this.registry.find(id, selector);
     if (el) this.overrides.reset(el);
   }
 

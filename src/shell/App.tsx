@@ -219,7 +219,8 @@ export function App() {
     edits.resetAll();
     if (ids.length) sentEdits.withdraw(ids).catch(() => {});
   };
-  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent)));
+  const variantName = (group: string) => board?.frames.find((f) => f.id === group)?.variant?.name;
+  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent), variantName));
 
   const clearElement = () => {
     if (elementSel) inspectors.send(elementSel.frameId, { type: 'deselect' });
@@ -262,6 +263,18 @@ export function App() {
     if (v) camera.animateTo(v);
   };
 
+  /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
+  const duplicateAsVariant = (frameId: string) => {
+    const source = board?.frames.find((f) => f.id === frameId);
+    if (!board || !source) return;
+    const frame = boards.addVariant(source);
+    if (!frame) return;
+    edits.fork(source, frame);
+    selectItem({ kind: 'frame', id: frame.id });
+    const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
+    if (v) camera.animateTo(v);
+  };
+
   const addSticky = () => {
     const c = camera.worldCenter();
     const sticky = boards.addSticky(c.x - STICKY_SIZE.width / 2, c.y - STICKY_SIZE.height / 2);
@@ -271,7 +284,15 @@ export function App() {
   };
 
   const deleteSelected = () => {
+    const variant = canvasSel?.kind === 'frame' && board?.frames.find((f) => f.id === canvasSel.id)?.variant;
     if (!canvasSel || !boards.removeItem(canvasSel)) return;
+    // A discarded variant takes its edits with it (and back from Claude, if sent).
+    if (variant) {
+      const ids = edits.edits.filter((t) => t.group === canvasSel.id).map((t) => t.edit.id);
+      edits.removeGroup(canvasSel.id);
+      const sent = ids.filter((id) => sentEdits.sent[id]);
+      if (sent.length) sentEdits.withdraw(sent).catch(() => {});
+    }
     // Edits made in a deleted screen stay in the list; their elements just aren't on screen.
     if (canvasSel.kind === 'frame' && canvasSel.id === activeId) setActiveId('');
     setSelection(null);
@@ -414,8 +435,8 @@ export function App() {
           scale={scale}
           scope={scope}
           scopeDevice={scopeDevice?.name ?? ''}
-          changed={elementSel ? edits.changedProps(elementSel.el.id, scope) : new Set()}
-          offScale={elementSel ? edits.offScaleProps(elementSel.el.id, scope) : new Set()}
+          changed={elementSel ? edits.changedProps(elementSel, scope) : new Set()}
+          offScale={elementSel ? edits.offScaleProps(elementSel, scope) : new Set()}
           onScopeChange={setScoped}
           onStyle={(prop: StyleProp, value: string) => elementSel && edits.change(elementSel, prop, value, scope)}
           onSelectParent={() => run('select-parent')}
@@ -426,6 +447,8 @@ export function App() {
           onWithdraw={(id) => sentEdits.withdraw([id]).catch(() => {})}
           onSelectEdit={(t) => inspectors.send(t.frameId, { type: 'select', id: t.elementId })}
           onFrameDevice={resizeFrame}
+          onDuplicateVariant={duplicateAsVariant}
+          onRenameVariant={boards.renameVariant}
           onNavigate={navigate}
           onStickyChange={boards.updateSticky}
           onEditSticky={setEditingSticky}

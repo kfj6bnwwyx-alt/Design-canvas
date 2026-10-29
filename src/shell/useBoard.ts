@@ -4,7 +4,9 @@ import {
   type CanvasItem,
   type FrameModel,
   loadBoard,
+  MAX_VARIANT_NAME,
   newId,
+  nextVariantName,
   placeFrame,
   type Sticky,
   saveBoard,
@@ -74,6 +76,28 @@ export function useBoard(target: string | null) {
     return frame;
   };
 
+  /** A variant of `source`: same page and device, placed with the other screens, named Variant A, B… */
+  const addVariant = (source: FrameModel): FrameModel | null => {
+    if (!board) return null;
+    const frame: FrameModel = {
+      ...placeFrame(board, source.path, source.device, sizes),
+      variant: { name: nextVariantName(board.frames, source.id), of: source.id },
+    };
+    setBoard({ ...board, frames: [...board.frames, frame] });
+    return frame;
+  };
+
+  const renameVariant = (id: string, name: string) =>
+    setBoard(
+      (b) =>
+        b && {
+          ...b,
+          frames: b.frames.map((f) =>
+            f.id === id && f.variant ? { ...f, variant: { ...f.variant, name: name.slice(0, MAX_VARIANT_NAME) } } : f,
+          ),
+        },
+    );
+
   const addSticky = (x: number, y: number): Sticky | null => {
     if (!board) return null;
     const sticky: Sticky = { id: newId('s'), x, y, text: '', color: 'yellow' };
@@ -127,6 +151,8 @@ export function useBoard(target: string | null) {
     updateSticky,
     moveItem,
     addFrame,
+    addVariant,
+    renameVariant,
     addSticky,
     removeItem,
     tidy,

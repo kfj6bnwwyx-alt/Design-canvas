@@ -54,6 +54,8 @@ export interface Edit {
   reason?: string;
   /** What Claude says it changed, from `mark_applied(id, note)`, e.g. `src/Card.tsx:12 py-3 → pt-4 pb-3`. */
   note?: string;
+  /** The variant this edit came from (SPEC.md section 8), when the user chose one of several versions. */
+  variant?: string;
 }
 
 /** Every status, for checking input from the shell or Claude. */

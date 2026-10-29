@@ -194,6 +194,7 @@ function FrameView({ frame, size, active, connected, selected, shield, register,
     >
       <div className="device-label" onPointerDown={onLabelPointerDown} title="Click to select, drag to move">
         <span className={`dot${connected ? ' on' : ''}`} />
+        {frame.variant && <span className="variant-name">{frame.variant.name}</span>}
         <span className="device-name">{deviceOf(frame).name}</span>
         <span className="device-meta">
           {Math.round(size.width)}×{Math.round(size.height)} · {frame.path}

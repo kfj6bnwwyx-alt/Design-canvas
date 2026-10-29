@@ -88,8 +88,11 @@ export type ShellMessage =
    * replayed edit): the element is then found by `selector`.
    */
   | { type: 'set-style'; id: string; selector: string; prop: StyleProp; value: string | null; media: string | null }
-  /** Remove overrides from one element, or from every element when `id` is omitted. */
-  | { type: 'reset'; id?: string }
+  /**
+   * Remove overrides from one element, or from every element when `id` is
+   * omitted. `selector` finds the element in a screen that never saw that id.
+   */
+  | { type: 'reset'; id?: string; selector?: string }
   | { type: 'select'; id: string }
   | { type: 'select-parent' }
   | { type: 'select-child' }

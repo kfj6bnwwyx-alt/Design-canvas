@@ -466,3 +466,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A short explanation under a group's control. */
+.hint {
+  margin: 4px 0 0;
+  color: var(--faint);
+}

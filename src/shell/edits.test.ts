@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { type EditContext, formatEditId, originalValue, recordChange, type TrackedEdit, toPayload } from './edits.ts';
+import {
+  type EditContext,
+  forkEdits,
+  formatEditId,
+  originalValue,
+  recordChange,
+  type TrackedEdit,
+  toPayload,
+} from './edits.ts';
 
+// Distinct elements need distinct selectors: within a group, the same selector and page is the same element.
 const el = (id: string) =>
   ({
     id,
-    selector: '.card > .header',
+    selector: id === 'b' ? '.card > .footer' : '.card > .header',
     classes: 'header',
     text: 'Recent orders',
     html: '<div class="header">Recent orders</div>',
@@ -87,8 +96,8 @@ describe('recordChange', () => {
       { prop: 'padding-top', from: '12px', to: '16px' },
       { prop: 'padding-top', from: '16px', to: '24px', ...tablet },
     ]);
-    expect(originalValue(edits, 'a', 'padding-top', tablet)).toBe('16px');
-    expect(originalValue(edits, 'a', 'padding-top', null)).toBe('12px');
+    expect(originalValue(edits, el('a'), 'padding-top', tablet)).toBe('16px');
+    expect(originalValue(edits, el('a'), 'padding-top', null)).toBe('12px');
     edits = recordChange(edits, el('a'), 'padding-top', same('24px', '16px'), same('24px', '16px'), c, tablet);
     expect(edits[0].edit.changes).toEqual([{ prop: 'padding-top', from: '12px', to: '16px' }]);
   });
@@ -99,7 +108,7 @@ describe('recordChange', () => {
     edits = recordChange(edits, el('a'), 'padding-top', same('16px', '20px'), same('pt-4', 'pt-5'), c);
     expect(edits[0].edit.changes).toEqual([{ prop: 'padding-top', from: 'pt-3', to: 'pt-5' }]);
     expect(edits[0].values).toEqual({ 'padding-top|': { from: '12px', to: '20px' } });
-    expect(originalValue(edits, 'a', 'padding-top', null)).toBe('12px');
+    expect(originalValue(edits, el('a'), 'padding-top', null)).toBe('12px');
     // Back to 12px by hand: the change goes, whatever the classes say.
     edits = recordChange(edits, el('a'), 'padding-top', same('20px', '12px'), same('pt-5', 'pt-3'), c);
     expect(edits).toEqual([]);
@@ -127,5 +136,36 @@ describe('recordChange', () => {
       c,
     );
     expect(toPayload(edits)[0].changes).toEqual([{ prop: 'padding-top', from: 'pt-3', to: 'pt-4' }]);
+  });
+});
+
+describe('groups and variants', () => {
+  it('finds an edit by selector within its group, not across groups', () => {
+    const c = ctx();
+    const mirror = { ...el('a'), id: 'a-in-other-screen' };
+    let edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c);
+    edits = recordChange(edits, mirror, 'gap', same('4px', '8px'), same('4px', '8px'), c);
+    expect(edits).toHaveLength(1);
+    expect(edits[0].edit.changes).toEqual([{ prop: 'gap', from: '0px', to: '8px' }]);
+    edits = recordChange(edits, mirror, 'gap', same('0px', '2px'), same('0px', '2px'), c, null, 'v1', 'v1');
+    expect(edits.map((t) => t.group)).toEqual(['', 'v1']);
+  });
+
+  it('forks the shared edits on a page into a variant with new ids', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'f1');
+    edits = [...edits, ...forkEdits(edits, '', '/', 'v1', c.idFor, (x, y) => x === y)];
+    expect(edits.map((t) => [t.group, t.frameId, t.edit.id])).toEqual([
+      ['', 'f1', 'e_tst0_01'],
+      ['v1', 'v1', 'e_tst0_02'],
+    ]);
+    expect(forkEdits(edits, '', '/other', 'v2', c.idFor, (x, y) => x === y)).toEqual([]);
+  });
+
+  it('names the variant an edit came from in the payload', () => {
+    const c = ctx();
+    const edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'v1', 'v1');
+    expect(toPayload(edits, (g) => (g === 'v1' ? 'Roomy' : undefined))[0].variant).toBe('Roomy');
+    expect(toPayload(edits)[0].variant).toBeUndefined();
   });
 });

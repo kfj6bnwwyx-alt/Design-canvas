@@ -20,7 +20,9 @@ export interface Check {
  * not at that device size).
  */
 export function plan(t: TrackedEdit, frames: FrameModel[], connected: Record<string, boolean>): Check[] | null {
-  const onPage = frames.filter((f) => connected[f.id] && samePage(f.path, t.edit.element.page));
+  // Only the screens that show this edit: its variant, or the ordinary screens for a shared edit.
+  const inGroup = (f: FrameModel) => (t.group ? f.id === t.group : !f.variant);
+  const onPage = frames.filter((f) => connected[f.id] && inGroup(f) && samePage(f.path, t.edit.element.page));
   const checks = new Map<string, Check>();
   for (const c of t.edit.changes) {
     const value = t.values[changeKey(c.prop, c.media)]?.to;

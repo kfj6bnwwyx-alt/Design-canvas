@@ -58,7 +58,7 @@ function start(): void {
         previews.set(msg);
         break;
       case 'reset':
-        previews.reset(msg.id);
+        previews.reset(msg.id, msg.selector);
         picker.report();
         break;
       case 'select': {

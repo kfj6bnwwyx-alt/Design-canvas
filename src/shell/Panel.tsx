@@ -39,6 +39,8 @@ interface Props {
   onWithdraw: (id: string) => void;
   onSelectEdit: (t: TrackedEdit) => void;
   onFrameDevice: (frameId: string, device: string) => void;
+  onDuplicateVariant: (frameId: string) => void;
+  onRenameVariant: (frameId: string, name: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   onStickyChange: (id: string, patch: Partial<Sticky>) => void;
   onEditSticky: (id: string) => void;
@@ -82,6 +84,8 @@ export function Panel(props: Props) {
           onDevice={(name) => props.onFrameDevice(frame.id, name)}
           onNavigate={(path) => props.onNavigate(frame.id, path)}
           onDelete={props.onDelete}
+          onDuplicateVariant={() => props.onDuplicateVariant(frame.id)}
+          onRenameVariant={(name) => props.onRenameVariant(frame.id, name)}
         />
       ) : sticky ? (
         <StickyPanel

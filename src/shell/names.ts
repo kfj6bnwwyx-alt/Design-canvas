@@ -16,9 +16,10 @@ function short(text: string, fallback: string): string {
   return t.length > MAX_SHORT ? `${t.slice(0, MAX_SHORT - 1).trimEnd()}…` : t;
 }
 
-/** `Dashboard · /orders · Tablet`: the page's title (or "Screen"), path and device. */
+/** `Dashboard · /orders · Tablet` (a variant adds its name: `Dashboard · Roomy · /orders · Tablet`). */
 export function screenName(frame: FrameModel, title: string | undefined): string {
-  return `${short(title ?? '', 'Screen')} · ${frame.path} · ${deviceOf(frame).name}`;
+  const variant = frame.variant ? ` · ${frame.variant.name}` : '';
+  return `${short(title ?? '', 'Screen')}${variant} · ${frame.path} · ${deviceOf(frame).name}`;
 }
 
 /** `Recent orders · /orders · Tablet`: the element's text (or tag and first class), page and device. */

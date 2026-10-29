@@ -106,6 +106,15 @@
   height: calc(6px / var(--z));
 }
 
+/* A variant's name, ahead of the device: the thing being compared. */
+.variant-name {
+  padding: 0 calc(4px / var(--z));
+  border-radius: calc(3px / var(--z));
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .device-meta {
   overflow: hidden;
   color: var(--faint);

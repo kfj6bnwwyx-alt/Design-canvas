@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
-import { type Board, samePage } from './board.ts';
+import { type Board, type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import {
   changeKey,
   type EditContext,
+  findEdit,
+  forkEdits,
   formatEditId,
   originalValue,
   recordChange,
@@ -48,21 +50,28 @@ export function useEdits(
   }, [framework, scale.css]);
 
   const frames = board?.frames ?? [];
+  /** A variant's edits are its own; every other screen shares the '' group. */
+  const groupOf = (frameId: string) => (frames.find((f) => f.id === frameId)?.variant ? frameId : '');
+  /** The screens an edit previews in: its group's, on its page. */
+  const showing = (group: string, page: string) =>
+    frames.filter((f) => groupOf(f.id) === group && samePage(f.path, page));
 
   const change = ({ frameId, el }: ElementSelection, prop: StyleProp, value: string, scope: Scope | null) => {
-    const original = originalValue(edits, el.id, prop, scope) ?? el.styles[prop];
+    const group = groupOf(frameId);
+    const existing = findEdit(edits, el, group);
+    const original = originalValue(edits, el, prop, scope, group) ?? el.styles[prop];
     // Going back to the original value removes the override instead of pinning it.
+    // One id per edit everywhere, so resets reach every screen's copy.
     const msg = {
       type: 'set-style',
-      id: el.id,
+      id: existing?.elementId ?? el.id,
       selector: el.selector,
       prop,
       value: value === original ? null : value,
       media: scope?.media ?? null,
     } as const;
-    for (const f of frames) {
-      if (f.id === frameId || samePage(f.path, el.page)) inspectors.send(f.id, msg);
-    }
+    for (const f of showing(group, el.page)) inspectors.send(f.id, msg);
+    if (!showing(group, el.page).some((f) => f.id === frameId)) inspectors.send(frameId, msg);
     // The payload's `from` is the class that sets the prop today, or its CSS value when no class does.
     const css = { from: el.styles[prop], to: value };
     const payload = {
@@ -70,14 +79,31 @@ export function useEdits(
       to: scale.describe(prop, value, scope),
       offScale: !scale.onScale(prop, value),
     };
-    setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId));
+    setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId, group));
+  };
+
+  const resetIn = (t: TrackedEdit) => {
+    for (const f of frames) {
+      inspectors.send(f.id, { type: 'reset', id: t.elementId, selector: t.edit.element.selector });
+    }
   };
 
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
   const resetElement = (elementId: string) => {
-    for (const f of frames) inspectors.send(f.id, { type: 'reset', id: elementId });
-    setEdits((list) => list.filter((t) => t.elementId !== elementId));
+    const t = latest.current.find((e) => e.elementId === elementId);
+    if (t) resetIn(t);
+    setEdits((list) => list.filter((e) => e.elementId !== elementId));
   };
+
+  /** Drop every edit in a group (a discarded variant). */
+  const removeGroup = (group: string) => setEdits((list) => list.filter((t) => t.group !== group));
+
+  /** Start a new variant with copies of the edits its source shows; they preview once its page loads. */
+  const fork = (source: FrameModel, variant: FrameModel) =>
+    setEdits((list) => [
+      ...list,
+      ...forkEdits(list, groupOf(source.id), source.path, variant.id, context.idFor, samePage),
+    ]);
 
   const resetAll = () => {
     for (const f of frames) inspectors.send(f.id, { type: 'reset' });
@@ -105,34 +131,32 @@ export function useEdits(
    * being checked for), so a preview never masks the real result.
    */
   const replay = (frameId: string, page: string, skip: (t: TrackedEdit) => boolean = () => false) => {
+    const group = groupOf(frameId);
     for (const t of latest.current) {
-      if (samePage(t.edit.element.page, page) && !skip(t)) previewIn(frameId, t);
+      if (t.group === group && samePage(t.edit.element.page, page) && !skip(t)) previewIn(frameId, t);
     }
   };
 
   /** Drop an element's previews in every screen, keeping its edit (to measure the source's styles). */
-  const clearPreview = (t: TrackedEdit) => {
-    for (const f of frames) inspectors.send(f.id, { type: 'reset', id: t.elementId });
-  };
+  const clearPreview = (t: TrackedEdit) => resetIn(t);
 
-  /** Put an edit's previews back in every screen on its page. */
+  /** Put an edit's previews back in the screens that show it. */
   const restorePreview = (t: TrackedEdit) => {
-    for (const f of frames) if (samePage(f.path, t.edit.element.page)) previewIn(f.id, t);
+    for (const f of showing(t.group, t.edit.element.page)) previewIn(f.id, t);
   };
 
-  const inScope = (elementId: string, scope: Scope | null) =>
-    edits
-      .find((e) => e.elementId === elementId)
-      ?.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) ?? [];
+  const inScope = ({ frameId, el }: ElementSelection, scope: Scope | null) =>
+    findEdit(edits, el, groupOf(frameId))?.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) ??
+    [];
 
   /** Props changed on an element within one scope, for the panel's markers. */
-  const changedProps = (elementId: string, scope: Scope | null): Set<string> =>
-    new Set(inScope(elementId, scope).map((c) => c.prop));
+  const changedProps = (sel: ElementSelection, scope: Scope | null): Set<string> =>
+    new Set(inScope(sel, scope).map((c) => c.prop));
 
   /** Changed props whose new value is off the scale, for the panel's warnings. */
-  const offScaleProps = (elementId: string, scope: Scope | null): Set<string> =>
+  const offScaleProps = (sel: ElementSelection, scope: Scope | null): Set<string> =>
     new Set(
-      inScope(elementId, scope)
+      inScope(sel, scope)
         .filter((c) => c.offScale)
         .map((c) => c.prop),
     );
@@ -142,6 +166,8 @@ export function useEdits(
     change,
     resetElement,
     resetAll,
+    removeGroup,
+    fork,
     replay,
     clearPreview,
     restorePreview,

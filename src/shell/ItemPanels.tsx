@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { deviceOf, type FrameModel, STICKY_COLORS, type Sticky, type StickyColor } from './board.ts';
+import { deviceOf, type FrameModel, MAX_VARIANT_NAME, STICKY_COLORS, type Sticky, type StickyColor } from './board.ts';
 import { CopyName } from './CopyName.tsx';
 import { ReloadIcon } from './icons.tsx';
 import { DEVICES } from './viewport.ts';
@@ -15,6 +15,8 @@ interface FrameProps {
   onDevice: (name: string) => void;
   onNavigate: (path: string) => void;
   onDelete: () => void;
+  onDuplicateVariant: () => void;
+  onRenameVariant: (name: string) => void;
 }
 
 /** Properties of the selected frame (screen): its size and the page it shows. */
@@ -28,6 +30,8 @@ export function FramePanel({
   onDevice,
   onNavigate,
   onDelete,
+  onDuplicateVariant,
+  onRenameVariant,
 }: FrameProps) {
   // The parent keys this panel by frame and path, so the draft starts fresh when either changes.
   const [draft, setDraft] = useState(frame.path);
@@ -36,12 +40,27 @@ export function FramePanel({
   return (
     <section className="selection">
       <header className="sel-head">
-        <span className="sel-name">Screen</span>
+        <span className="sel-name">{frame.variant ? 'Variant' : 'Screen'}</span>
         <span className="dims">
           {device.width}×{device.height}
         </span>
       </header>
       <CopyName key={name} name={name} signal={copySignal} />
+      {frame.variant && (
+        <div className="group">
+          <h3>Name</h3>
+          <label className="field wide">
+            <input
+              value={frame.variant.name}
+              onChange={(e) => onRenameVariant(e.target.value)}
+              maxLength={MAX_VARIANT_NAME}
+              spellCheck={false}
+              aria-label="Variant name"
+            />
+          </label>
+          <p className="hint">Edits made here stay in this variant: they don't reach other screens.</p>
+        </div>
+      )}
       <div className="group">
         <h3>Size</h3>
         <label className="field wide">
@@ -88,12 +107,26 @@ export function FramePanel({
       <footer className="panel-foot">
         <button
           type="button"
+          className="text-btn"
+          onClick={onDuplicateVariant}
+          title="Copy this screen with its edits, to try another version side by side"
+        >
+          Duplicate as variant
+        </button>
+        <button
+          type="button"
           className="text-btn danger"
           onClick={onDelete}
           disabled={!canDelete}
-          title={canDelete ? 'Delete screen  ⌫' : 'The last screen stays'}
+          title={
+            !canDelete
+              ? 'The last screen stays'
+              : frame.variant
+                ? 'Discard this variant and its edits  ⌫'
+                : 'Delete screen  ⌫'
+          }
         >
-          Delete screen
+          {frame.variant ? 'Discard variant' : 'Delete screen'}
         </button>
       </footer>
     </section>
