@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Overrides } from './overrides.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
-import { resolveSelector, snapshot } from './snapshot.ts';
+import { resolveLoosely, resolveSelector, snapshot } from './snapshot.ts';
 
 const setViewport = (width: number) =>
   (
@@ -106,5 +106,21 @@ describe('Previews', () => {
     document.body.innerHTML = '<h1>Late</h1>';
     await new Promise((r) => setTimeout(r, 0));
     expect((document.querySelector('h1') as HTMLElement).style.fontSize).toBe('');
+  });
+});
+
+describe('resolveLoosely', () => {
+  it('finds an element again after its classes changed, by structure and text', () => {
+    document.body.innerHTML = `
+      <section class="card"><div class="card-header px-4 pt-4 pb-3">Recent orders</div></section>
+      <section class="card"><div class="card-header px-4 py-3">Other</div></section>`;
+    const el = resolveLoosely('section.card:nth-of-type(1) > div.card-header.px-4.py-3', 'Recent orders');
+    expect(el?.textContent).toBe('Recent orders');
+  });
+
+  it('prefers the exact selector, and gives up when the text no longer matches', () => {
+    document.body.innerHTML = '<p class="a">One</p><p class="b">Two</p>';
+    expect(resolveLoosely('p.b', 'Two')?.textContent).toBe('Two');
+    expect(resolveLoosely('p.c', 'Three')).toBeNull();
   });
 });

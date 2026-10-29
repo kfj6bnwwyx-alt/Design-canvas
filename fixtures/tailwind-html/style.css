@@ -35,3 +35,10 @@ body {
 .font-semibold {
   font-weight: 600;
 }
+/* Classes an applied edit switches to (the e2e verification flow). */
+.pt-3\.5 {
+  padding-top: 14px;
+}
+.pb-3 {
+  padding-bottom: 12px;
+}

@@ -69,3 +69,47 @@ test('warns when a typed value is off the scale, and still records it', async ({
   await expect(change(page, 'padding-top')).toHaveText(/py-3\s*pt-3\.5$/);
   await expect(top).not.toHaveClass(/is-off-scale/);
 });
+
+/** Play Claude's part: report the edit applied, as `mark_applied` would. */
+async function claudeApplies(page: Page) {
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  await page.request.post('/__canvas/api/edits/status', { data: { id: held.id, status: 'applied' } });
+}
+
+async function sendPaddingStep(page: Page) {
+  await selectHeader(page);
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.click();
+  await top.press('ArrowUp');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+}
+
+test('verifies an applied edit by measuring the page, even after its classes change', async ({ page }) => {
+  await sendPaddingStep(page);
+  // The source change, as HMR would deliver it: py-3 becomes pt-3.5 pb-3, so the old selector no longer matches.
+  await screen(page)
+    .locator('.card-header')
+    .evaluate((el) => {
+      el.classList.replace('py-3', 'pt-3.5');
+      el.classList.add('pb-3');
+    });
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  // The preview is gone: the 14px now comes from the class.
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '14px');
+  await expect(screen(page).locator('.card-header')).not.toHaveAttribute('style', /padding-top/);
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('fails an applied edit that did not land, with the difference, and shows the preview again', async ({ page }) => {
+  test.setTimeout(40_000);
+  await sendPaddingStep(page);
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Failed: padding-top: wanted 14px, got 12px', {
+    timeout: 20_000,
+  });
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '14px');
+  await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});

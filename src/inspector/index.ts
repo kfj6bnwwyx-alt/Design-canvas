@@ -7,6 +7,7 @@ import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
+import { gapOf, resolveLoosely } from './snapshot.ts';
 
 declare global {
   interface Window {
@@ -72,6 +73,16 @@ function start(): void {
       case 'deselect':
         picker.select(null);
         break;
+      case 'measure': {
+        const el = resolveLoosely(msg.selector, msg.text);
+        const cs = el ? getComputedStyle(el) : null;
+        // Same reading as the snapshot the edit started from, so values compare like for like.
+        const styles = Object.fromEntries(
+          msg.props.map((p) => [p, cs ? (p === 'gap' ? gapOf(cs) : cs.getPropertyValue(p)) : '']),
+        );
+        send({ type: 'measured', requestId: msg.requestId, found: !!el, styles });
+        break;
+      }
     }
   };
   window.addEventListener('message', (e: MessageEvent) => {

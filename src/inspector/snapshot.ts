@@ -42,7 +42,7 @@ function ancestorsOf(el: Element): Element[] {
   return out;
 }
 
-function gapOf(cs: CSSStyleDeclaration): string {
+export function gapOf(cs: CSSStyleDeclaration): string {
   return cs.rowGap === cs.columnGap ? cs.rowGap : `${cs.rowGap} ${cs.columnGap}`;
 }
 
@@ -99,6 +99,31 @@ export function resolveSelector(selector: string): Element | null {
     root = el.shadowRoot ?? el;
   }
   return el;
+}
+
+/**
+ * Find an element again after its classes may have changed (an edit applied to
+ * source): the exact selector first, then the same structure with the classes
+ * dropped (keeping tags, ids and :nth-of-type), picking the one whose text
+ * matches. Null when nothing matches both.
+ */
+export function resolveLoosely(selector: string, text: string): Element | null {
+  const exact = resolveSelector(selector);
+  const want = normalize(text);
+  const textOk = (el: Element) => !want || clip(normalize(el.textContent ?? ''), TEXT_LIMIT) === want;
+  if (exact && textOk(exact)) return exact;
+  // Shadow boundaries: only the last part's classes are relaxed.
+  const parts = selector.split(' >>> ');
+  const last = parts.pop() ?? '';
+  const host = parts.length ? resolveSelector(parts.join(' >>> ')) : null;
+  const root: ParentNode | null = parts.length ? (host?.shadowRoot ?? host) : document;
+  if (!root) return null;
+  const loose = last.replace(/\.(-?[A-Za-z_][\w-]*|\\.)+/g, '').replace(/\s+/g, ' ');
+  try {
+    return Array.from(root.querySelectorAll(loose)).find(textOk) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function segment(el: Element): string {

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Action } from '../shared/input.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
-import { boundsOf, type CanvasItem, deviceOf, STICKY_SIZE, sizeOf } from './board.ts';
+import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import { idNumber, needsSending, type Scope, toPayload } from './edits.ts';
+import { idNumber, needsSending, type Scope, sendState, type TrackedEdit, toPayload } from './edits.ts';
 import { Panel } from './Panel.tsx';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
@@ -18,6 +18,7 @@ import { useCamera } from './useCamera.ts';
 import { useEdits } from './useEdits.ts';
 import { useSentEdits } from './useSentEdits.ts';
 import { useShortcuts } from './useShortcuts.ts';
+import { useVerification } from './useVerification.ts';
 import { applyWheel, type Box, LABEL_SPACE, stepZoom } from './viewport.ts';
 
 /** `/__canvas/api/config`, as served by server/canvas.ts. */
@@ -26,6 +27,8 @@ interface CanvasConfig {
   safe?: boolean;
   allow?: string[];
 }
+
+const NO_FRAMES: FrameModel[] = [];
 
 /** Breathing room between fitted content and the floating toolbar. */
 const TOOLBAR_GAP = 8;
@@ -62,6 +65,18 @@ export function App() {
   const sentEdits = useSentEdits();
   const idFloor = Math.max(0, ...Object.keys(sentEdits.sent).map(idNumber));
   const edits = useEdits(board, inspectors, scale, project.framework, idFloor);
+  // Applied (being checked) and verified edits are in the source: their previews stay off.
+  const inSource = (t: TrackedEdit) => ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
+  const onMeasured = useVerification({
+    edits: edits.edits,
+    sent: sentEdits.sent,
+    frames: board?.frames ?? NO_FRAMES,
+    connected,
+    inspectors,
+    setStatus: sentEdits.setStatus,
+    clearPreview: edits.clearPreview,
+    restorePreview: edits.restorePreview,
+  });
   useShortcuts(run, setSpaceHeld);
 
   // The inspector only knows "inspect" (it owns clicks) or "interact" (the page does).
@@ -120,7 +135,7 @@ export function App() {
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
         inspectors.send(frameId, { type: 'set-mode', mode });
-        edits.replay(frameId, pathOf(msg.url));
+        edits.replay(frameId, pathOf(msg.url), inSource);
         break;
       case 'navigated':
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
@@ -150,6 +165,9 @@ export function App() {
         break;
       case 'shortcut':
         run(msg.action);
+        break;
+      case 'measured':
+        onMeasured(msg);
         break;
     }
   }

@@ -89,23 +89,40 @@ export function useEdits(
     setEdits([]);
   };
 
-  /** Re-apply the edits for `page` in a screen that just loaded it; elements are found by selector. */
-  const replay = (frameId: string, page: string) => {
-    for (const t of latest.current) {
-      if (!samePage(t.edit.element.page, page)) continue;
-      for (const c of t.edit.changes) {
-        const value = t.values[changeKey(c.prop, c.media)]?.to;
-        if (value === undefined) continue;
-        inspectors.send(frameId, {
-          type: 'set-style',
-          id: t.elementId,
-          selector: t.edit.element.selector,
-          prop: c.prop as StyleProp,
-          value,
-          media: c.media ?? null,
-        });
-      }
+  const previewIn = (frameId: string, t: TrackedEdit) => {
+    for (const c of t.edit.changes) {
+      const value = t.values[changeKey(c.prop, c.media)]?.to;
+      if (value === undefined) continue;
+      inspectors.send(frameId, {
+        type: 'set-style',
+        id: t.elementId,
+        selector: t.edit.element.selector,
+        prop: c.prop as StyleProp,
+        value,
+        media: c.media ?? null,
+      });
     }
+  };
+
+  /**
+   * Re-apply the edits for `page` in a screen that just loaded it; elements are
+   * found by selector. `skip` leaves out edits the source already carries (or is
+   * being checked for), so a preview never masks the real result.
+   */
+  const replay = (frameId: string, page: string, skip: (t: TrackedEdit) => boolean = () => false) => {
+    for (const t of latest.current) {
+      if (samePage(t.edit.element.page, page) && !skip(t)) previewIn(frameId, t);
+    }
+  };
+
+  /** Drop an element's previews in every screen, keeping its edit (to measure the source's styles). */
+  const clearPreview = (t: TrackedEdit) => {
+    for (const f of frames) inspectors.send(f.id, { type: 'reset', id: t.elementId });
+  };
+
+  /** Put an edit's previews back in every screen on its page. */
+  const restorePreview = (t: TrackedEdit) => {
+    for (const f of frames) if (samePage(f.path, t.edit.element.page)) previewIn(f.id, t);
   };
 
   const inScope = (elementId: string, scope: Scope | null) =>
@@ -125,5 +142,15 @@ export function useEdits(
         .map((c) => c.prop),
     );
 
-  return { edits, change, resetElement, resetAll, replay, changedProps, offScaleProps };
+  return {
+    edits,
+    change,
+    resetElement,
+    resetAll,
+    replay,
+    clearPreview,
+    restorePreview,
+    changedProps,
+    offScaleProps,
+  };
 }

@@ -72,7 +72,9 @@ export type InspectorMessage =
   /** A middle-button drag in the page, in page px: the shell pans by it. */
   | { type: 'pan-by'; dx: number; dy: number }
   /** Space pressed/released in the page: the shell pans while it is held. */
-  | { type: 'pan-key'; down: boolean };
+  | { type: 'pan-key'; down: boolean }
+  /** The answer to `measure`: computed values, or `found: false` when the element isn't on the page. */
+  | { type: 'measured'; requestId: string; found: boolean; styles: Partial<Record<StyleProp, string>> };
 
 export type ShellMessage =
   | { type: 'set-mode'; mode: InspectMode }
@@ -88,7 +90,12 @@ export type ShellMessage =
   | { type: 'select'; id: string }
   | { type: 'select-parent' }
   | { type: 'select-child' }
-  | { type: 'deselect' };
+  | { type: 'deselect' }
+  /**
+   * Read computed styles for verification. The element is found by `selector`,
+   * or, when the source change altered its classes, by the same structure and `text`.
+   */
+  | { type: 'measure'; requestId: string; selector: string; text: string; props: StyleProp[] };
 
 export type Envelope<M> = M & { channel: typeof CHANNEL };
 
