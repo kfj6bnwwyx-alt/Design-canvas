@@ -37,6 +37,32 @@ describe('ActivityLog', () => {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
+  it('reads only the newest events of a long file', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
+    await fs.mkdir(path.join(root, '.canvas'));
+    const line = (i: number) =>
+      JSON.stringify({
+        at: 'x',
+        who: ana,
+        event: 'sent',
+        edit: `e_${i}`,
+        page: '/',
+        selector: '',
+        text: '',
+        changes: 'x'.repeat(900),
+      });
+    await fs.writeFile(
+      path.join(root, '.canvas/activity.jsonl'),
+      `${Array.from({ length: 2000 }, (_, i) => line(i)).join('\n')}\n`,
+    );
+    const log = new ActivityLog(root);
+    await log.load();
+    const ids = log.recent(500).map((e) => e.edit);
+    expect(ids.at(-1)).toBe('e_1999');
+    expect(ids.length).toBeGreaterThan(400);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
   it('filters by page, ignoring the #hash', () => {
     const log = new ActivityLog(null);
     log.record('sent', edit('e_1', '/orders#top'), ana);

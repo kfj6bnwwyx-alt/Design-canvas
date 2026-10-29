@@ -84,8 +84,13 @@ export function loadEdits(target: string): TrackedEdit[] {
 
 export function saveEdits(target: string, edits: TrackedEdit[]): void {
   try {
-    if (!edits.length) localStorage.removeItem(storageKey(target));
-    else localStorage.setItem(storageKey(target), JSON.stringify({ version: EDITS_VERSION, edits }));
+    if (!edits.length) {
+      localStorage.removeItem(storageKey(target));
+      return;
+    }
+    // The same limits loading applies: the newest edits, and nothing too big to read back.
+    const json = JSON.stringify({ version: EDITS_VERSION, edits: edits.slice(-MAX_EDITS) });
+    if (json.length <= MAX_SAVED) localStorage.setItem(storageKey(target), json);
   } catch {
     // private mode or full: edits just won't survive a reload
   }

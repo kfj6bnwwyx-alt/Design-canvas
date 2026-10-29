@@ -1,6 +1,6 @@
 # Plan: comments, anchors and history (local)
 
-**Status: scheduled after SPEC phase 3b.** Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
+**Status: phase A done; B and C next.** Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
 
 Multiplayer and hosting build on this plan but are parked: see [plan-hosting.md](plan-hosting.md). Nothing here depends on them, and the seams below are the only preparation they need.
 
@@ -36,9 +36,13 @@ interface Anchor {
 }
 ```
 
-Re-finding runs in order: the selector, if its text still matches; then the same tag and classes with that text; then mark the anchor *detached* (shown in a list at its last known position, never silently dropped). This one function also makes today's mirroring, variants (SPEC section 8) and `resolve_name` (SPEC section 6) more robust.
+Re-finding runs in order: the selector, if its text still matches; then the same tag and classes with that text; then the same structure without classes with that text (the element's classes changed, e.g. an applied edit); else the anchor is *detached* (shown in a list at its last known position, never silently dropped). Without text to confirm a match, only the exact selector counts.
+
+**Built (phase A):** `resolveAnchor` in `src/inspector/anchors.ts` re-finds every element the canvas points at (mirrors, replays, resets, verification); previews, resets and measurements carry the element's text and HTML. An edit whose element no screen can find on a load is shown as detached in the edits list. Not yet: `offset` and `source`, which arrive with comment pins (B) and source plugins (SPEC phase 4).
 
 ## Seams
+
+**Phase A, as built:** edits are persisted in the browser per target beside the board (`src/shell/savedEdits.ts`, validated like the board; statuses stay on the server), so a reload keeps them. The board and edit stores remain plain load/save modules rather than interfaces: there's still only the local implementation, so the interfaces wait for the comments store (B) or hosting. `User` is the project's git user name, used as the author in the activity log.
 
 These refactors are worth doing on their own, and they're what hosting would plug into later:
 
@@ -53,7 +57,7 @@ These refactors are worth doing on their own, and they're what hosting would plu
 
 | Phase | Deliverable | Estimate |
 |---|---|---|
-| A | Seams above, durable anchors, persisted edits with status, local activity log | ~1 week |
+| A | Seams above, durable anchors, persisted edits with status, local activity log. **Done** (see notes below) | ~1 week |
 | B | Comments: comment tool, pins, threads panel, resolve. Stored in `.canvas/comments.json` | 1–1.5 weeks |
 | C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits" | 3–5 days |
 
@@ -81,6 +85,8 @@ Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. 
 - **Sharing through git.** Commit `.canvas/comments.json` and a teammate who pulls sees the threads on their own canvas. Merge conflicts stay small because each thread is one entry keyed by id; the CLI writes the file with stable ordering.
 
 ## Activity log
+
+**Built (phase A):** `server/activity.ts` appends to `.canvas/activity.jsonl` from edit-store events (sent, applied, verified, failed, withdrawn) with who did it: the person (project git user name), Claude (MCP) or the canvas (verification). Served at `/__canvas/api/activity` and as MCP `canvas://activity`, and shown in a collapsible Activity view in the panel, for all pages or the active one. Not yet: commit SHAs for applied edits (Claude's changes are usually uncommitted when it reports), comment and variant-choice events, undo by inverse edit, a PR summary.
 
 - **What it records.** One event per change of state: an edit sent, applied, verified or failed; a variant chosen; a comment thread opened or resolved. Each event has an author (you or Claude), a time, the anchor, and for applied edits the commit SHA they landed in.
 - **Where it lives.** `.canvas/activity.jsonl`, one event per line, appended by the CLI. Committed with the comments.

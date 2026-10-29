@@ -23,10 +23,13 @@ const textOf = (el: Element) => clip(normalize(el.textContent ?? ''), TEXT_LIMIT
 
 /**
  * Find an element again, in order: the selector, if its text still matches;
- * then the same tag and classes with that text (the element moved); then the
- * same structure without classes with that text (its classes changed, e.g. an
- * applied edit). Without text to confirm a match, only the exact selector
- * counts. Null means detached: the element changed beyond recognition or is gone.
+ * then the same structure without classes with that text (its classes changed,
+ * e.g. an applied edit; positions such as :nth-of-type still pin it down); then
+ * the same tag and classes with that text (it moved). A fallback only counts
+ * when exactly one element fits: two rows of "Edit" buttons, or a wrapper with
+ * the same text as its child, are ambiguous, and a wrong match would be worse
+ * than none. Without text to confirm a match, only the exact selector counts.
+ * Null means detached: the element changed beyond recognition or is gone.
  */
 export function resolveAnchor(a: AnchorRef): Resolved {
   const want = normalize(a.text ?? '');
@@ -37,24 +40,30 @@ export function resolveAnchor(a: AnchorRef): Resolved {
 
   const root = rootFor(a.selector);
   if (!root) return null;
-
-  const tag = /^<([\w-]+)/.exec(a.html ?? '')?.[1];
-  const classes = normalize(/^<[^>]*\sclass="([^"]*)"/.exec(a.html ?? '')?.[1] ?? '');
-  if (tag) {
-    const same = Array.from(root.querySelectorAll(tag)).find(
-      (el) => normalize(el.getAttribute('class') ?? '') === classes && ok(el),
-    );
-    if (same) return { el: same, how: 'moved' };
-  }
+  const only = (els: Element[]) => {
+    const fits = els.filter(ok);
+    return fits.length === 1 ? fits[0] : null;
+  };
 
   const last = a.selector.split(' >>> ').pop() ?? '';
   const loose = last.replace(/\.(-?[A-Za-z_][\w-]*|\\.)+/g, '').replace(/\s+/g, ' ');
   try {
-    const found = Array.from(root.querySelectorAll(loose)).find(ok);
-    return found ? { el: found, how: 'moved' } : null;
+    const byStructure = only(Array.from(root.querySelectorAll(loose)));
+    if (byStructure) return { el: byStructure, how: 'moved' };
   } catch {
-    return null;
+    // not a valid selector once classes are gone: try the next way
   }
+
+  const tag = /^<([\w-]+)/.exec(a.html ?? '')?.[1];
+  const classes = normalize(/^<[^>]*\sclass="([^"]*)"/.exec(a.html ?? '')?.[1] ?? '');
+  if (tag) {
+    const sameKind = Array.from(root.querySelectorAll(tag)).filter(
+      (el) => normalize(el.getAttribute('class') ?? '') === classes,
+    );
+    const byTag = only(sameKind);
+    if (byTag) return { el: byTag, how: 'moved' };
+  }
+  return null;
 }
 
 /** The document, or for a selector through shadow roots (` >>> `) the innermost root. */

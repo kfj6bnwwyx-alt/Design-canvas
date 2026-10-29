@@ -109,6 +109,80 @@ describe('Previews', () => {
     expect((document.querySelector('h1') as HTMLElement).style.fontSize).toBe('');
   });
 
+  it('gives each held preview its own deadline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'requestAnimationFrame'] });
+    try {
+      const detached: string[][] = [];
+      const previews = new Previews(
+        new ElementRegistry(),
+        () => {},
+        (ids) => detached.push(ids),
+      );
+      const at = (id: string, sel: string) =>
+        ({
+          type: 'set-style',
+          id,
+          selector: sel,
+          text: id.toUpperCase(),
+          prop: 'gap',
+          value: '4px',
+          media: null,
+        }) as const;
+      previews.set(at('a', 'h3.a'));
+      document.body.innerHTML = '<h3 class="a">A</h3>';
+      await vi.advanceTimersByTimeAsync(100); // a's element turns up and it applies
+      await vi.advanceTimersByTimeAsync(8900);
+      previews.set(at('b', 'h3.b')); // held at 9s
+      await vi.advanceTimersByTimeAsync(1500); // 10.5s: a's old deadline has passed, b's hasn't
+      expect(detached).toEqual([]);
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(detached).toEqual([['b']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps retrying a detached preview, and a reset clears its detached state', async () => {
+    vi.useFakeTimers();
+    const attached: string[] = [];
+    try {
+      const previews = new Previews(
+        new ElementRegistry(),
+        () => {},
+        () => {},
+        (id) => attached.push(id),
+      );
+      previews.set({
+        type: 'set-style',
+        id: 'm',
+        selector: 'dialog.m',
+        text: 'Hi',
+        prop: 'gap',
+        value: '4px',
+        media: null,
+      });
+      previews.set({
+        type: 'set-style',
+        id: 'r',
+        selector: 'dialog.r',
+        text: 'Yo',
+        prop: 'gap',
+        value: '4px',
+        media: null,
+      });
+      vi.advanceTimersByTime(10_001);
+      previews.reset('r');
+      expect(attached).toEqual(['r']);
+    } finally {
+      vi.useRealTimers();
+    }
+    // The modal opens later: the parked preview applies on its own.
+    document.body.innerHTML = '<dialog class="m">Hi</dialog>';
+    await new Promise((r) => setTimeout(r, 50));
+    expect((document.querySelector('dialog') as HTMLElement).style.gap).toBe('4px');
+    expect(attached).toEqual(['r', 'm']);
+  });
+
   it('reports an edit detached when its element never turns up, and attached when it does', () => {
     vi.useFakeTimers();
     try {
@@ -138,6 +212,37 @@ describe('Previews', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('resolveAnchor: never the wrong element', () => {
+  it('finds the edited button after its classes change, not a sibling with the old classes', () => {
+    document.body.innerHTML =
+      '<ul><li><button class="px-3 py-1">Edit</button></li><li><button class="px-4 py-1">Edit</button></li></ul>';
+    const found = resolveAnchor({
+      selector: 'ul > li:nth-of-type(2) > button.px-3.py-1',
+      text: 'Edit',
+      html: '<button class="px-3 py-1">Edit</button>',
+    });
+    expect(found?.el).toBe(document.querySelectorAll('button')[1]);
+  });
+
+  it('is detached rather than guessing between identical rows', () => {
+    // Row 3's button was edited; row 1 was deleted, so only two identical rows are left.
+    document.body.innerHTML =
+      '<ul><li><button class="b">Edit</button></li><li><button class="b">Edit</button></li></ul>';
+    expect(
+      resolveAnchor({
+        selector: 'ul > li:nth-of-type(3) > button.b',
+        text: 'Edit',
+        html: '<button class="b">Edit</button>',
+      }),
+    ).toBeNull();
+  });
+
+  it('is detached rather than picking a wrapper with the same text', () => {
+    document.body.innerHTML = '<section><div><div>Save</div></div></section>';
+    expect(resolveAnchor({ selector: 'main > div.save', text: 'Save', html: '<div>Save</div>' })).toBeNull();
   });
 });
 

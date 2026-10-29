@@ -6,6 +6,9 @@ import type { ActivityEvent, ActivityKind, Actor } from '../src/shared/activity.
 import type { Edit } from '../src/shared/edit.ts';
 
 const KEEP = 500;
+/** On start, only the tail is read; past this size the file is rotated to activity.old.jsonl. */
+const TAIL_BYTES = 512 * 1024;
+const ROTATE_AT = 5 * 1024 * 1024;
 
 /**
  * The activity log: appended to `.canvas/activity.jsonl` in the project (one
@@ -24,7 +27,10 @@ export class ActivityLog {
   /** Pick up the latest events an earlier run wrote. */
   async load(): Promise<void> {
     if (!this.root) return;
-    const text = await fs.readFile(this.file(), 'utf8').catch(() => '');
+    const text = await readTail(this.file(), TAIL_BYTES);
+    const size = (await fs.stat(this.file()).catch(() => null))?.size ?? 0;
+    if (size > ROTATE_AT) await fs.rename(this.file(), this.file().replace(/\.jsonl$/, '.old.jsonl')).catch(() => {});
+    // The first line of a tail is usually cut short: JSON.parse skips it below.
     const lines = text.split('\n').filter(Boolean).slice(-KEEP);
     this.events = lines.flatMap((l) => {
       try {
@@ -76,6 +82,21 @@ export class ActivityLog {
 
   private file(): string {
     return path.join(this.root ?? '', '.canvas', 'activity.jsonl');
+  }
+}
+
+/** The last `bytes` of a file as text ('' when it doesn't exist). */
+async function readTail(file: string, bytes: number): Promise<string> {
+  const handle = await fs.open(file, 'r').catch(() => null);
+  if (!handle) return '';
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, bytes);
+    const buf = Buffer.alloc(length);
+    await handle.read(buf, 0, length, size - length);
+    return buf.toString('utf8');
+  } finally {
+    await handle.close();
   }
 }
 
