@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
+import { type NamedThing, parseNames } from '../src/shared/names.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
 import { EditStore, parseEdits } from './edits.ts';
@@ -72,7 +73,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   const edits = new EditStore(root, (list) => events.send('edits', list));
   const api = editsApi(edits);
   const context = contextCache(opts.project);
-  const mcp = mcpHandler(edits, context);
+  // The shell's current names for screens and elements, for resolve_name.
+  let names: NamedThing[] = [];
+  const mcp = mcpHandler(edits, context, () => names);
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -86,6 +89,15 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
       json(res, config);
     } else if (url === `${BASE}api/events`) {
       events.subscribe(req, res);
+    } else if (url === `${BASE}api/names` && req.method === 'POST') {
+      if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      readJson(req).then(
+        (body) => {
+          names = parseNames(body);
+          json(res, { count: names.length });
+        },
+        (err: Error) => json(res, { error: err.message }, 400),
+      );
     } else if (url === `${BASE}api/context`) {
       context().then(
         (c) => json(res, c),

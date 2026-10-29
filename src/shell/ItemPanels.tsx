@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { deviceOf, type FrameModel, STICKY_COLORS, type Sticky, type StickyColor } from './board.ts';
+import { CopyName } from './CopyName.tsx';
 import { ReloadIcon } from './icons.tsx';
 import { DEVICES } from './viewport.ts';
 
 interface FrameProps {
   frame: FrameModel;
+  /** Its readable name, copyable (SPEC.md section 1b). */
+  name: string;
+  copySignal: number;
   host: string;
   connected: boolean;
   canDelete: boolean;
@@ -14,7 +18,17 @@ interface FrameProps {
 }
 
 /** Properties of the selected frame (screen): its size and the page it shows. */
-export function FramePanel({ frame, host, connected, canDelete, onDevice, onNavigate, onDelete }: FrameProps) {
+export function FramePanel({
+  frame,
+  name,
+  copySignal,
+  host,
+  connected,
+  canDelete,
+  onDevice,
+  onNavigate,
+  onDelete,
+}: FrameProps) {
   // The parent keys this panel by frame and path, so the draft starts fresh when either changes.
   const [draft, setDraft] = useState(frame.path);
   const device = deviceOf(frame);
@@ -27,6 +41,7 @@ export function FramePanel({ frame, host, connected, canDelete, onDevice, onNavi
           {device.width}×{device.height}
         </span>
       </header>
+      <CopyName key={name} name={name} signal={copySignal} />
       <div className="group">
         <h3>Size</h3>
         <label className="field wide">

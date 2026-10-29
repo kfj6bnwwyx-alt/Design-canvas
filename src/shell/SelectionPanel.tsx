@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import { CopyName } from './CopyName.tsx';
 import type { Scope } from './edits.ts';
 import { LinkIcon, ParentIcon, ResetIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
@@ -7,6 +8,9 @@ import type { CssScale } from './scale.ts';
 
 interface Props {
   el: ElementSnapshot;
+  /** Its readable name, copyable (SPEC.md section 1b). */
+  name: string;
+  copySignal: number;
   scale: CssScale;
   /** Props with a pending change on this element. */
   changed: Set<string>;
@@ -29,6 +33,8 @@ const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
 
 export function SelectionPanel({
   el,
+  name,
+  copySignal,
   scale,
   changed,
   offScale,
@@ -75,6 +81,7 @@ export function SelectionPanel({
           <ResetIcon />
         </button>
       </header>
+      <CopyName key={name} name={name} signal={copySignal} />
 
       <div className="scope" role="radiogroup" aria-label="Edits apply to">
         <button

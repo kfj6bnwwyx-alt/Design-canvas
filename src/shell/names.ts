@@ -1,0 +1,89 @@
+// Readable, copyable names for screens and elements (SPEC.md section 1b):
+// paste one into Claude and the canvas MCP server's resolve_name finds it.
+
+import type { NamedThing } from '../shared/names.ts';
+import { deviceOf, type FrameModel } from './board.ts';
+import type { TrackedEdit } from './edits.ts';
+import type { ElementSelection } from './selection.ts';
+
+export type { NamedThing };
+
+const MAX_SHORT = 32;
+
+function short(text: string, fallback: string): string {
+  const t = text.trim().replace(/\s+/g, ' ');
+  if (!t) return fallback;
+  return t.length > MAX_SHORT ? `${t.slice(0, MAX_SHORT - 1).trimEnd()}…` : t;
+}
+
+/** `Dashboard · /orders · Tablet`: the page's title (or "Screen"), path and device. */
+export function screenName(frame: FrameModel, title: string | undefined): string {
+  return `${short(title ?? '', 'Screen')} · ${frame.path} · ${deviceOf(frame).name}`;
+}
+
+/** `Recent orders · /orders · Tablet`: the element's text (or tag and first class), page and device. */
+export function elementName(text: string, tag: string, classes: string, page: string, device: string): string {
+  const first = classes.split(/\s+/).find(Boolean);
+  return `${short(text, tag + (first ? `.${first}` : ''))} · ${page} · ${device}`;
+}
+
+/**
+ * Every name worth resolving: the screens, the selected element and each
+ * edited element. Repeated names get ` (2)`, ` (3)` so each points at one thing.
+ */
+export function nameIndex(
+  frames: FrameModel[],
+  titles: Record<string, string>,
+  selected: ElementSelection | null,
+  edits: TrackedEdit[],
+): NamedThing[] {
+  const things: NamedThing[] = frames.map((f) => ({
+    name: screenName(f, titles[f.id]),
+    kind: 'screen',
+    page: f.path,
+    device: deviceOf(f).name,
+    frameId: f.id,
+  }));
+  const deviceIn = (frameId: string) => {
+    const f = frames.find((x) => x.id === frameId);
+    return f ? deviceOf(f).name : 'Any';
+  };
+  for (const t of edits) {
+    const { text, selector, page, classes } = t.edit.element;
+    const tag = /^<(\w+)/.exec(t.edit.element.html)?.[1] ?? 'element';
+    things.push({
+      name: elementName(text, tag, classes, page, deviceIn(t.frameId)),
+      kind: 'element',
+      page,
+      device: deviceIn(t.frameId),
+      frameId: frames.some((f) => f.id === t.frameId) ? t.frameId : undefined,
+      selector,
+      text,
+      editId: t.edit.id,
+    });
+  }
+  if (selected && !edits.some((t) => t.elementId === selected.el.id)) {
+    const { el } = selected;
+    things.push({
+      name: selectedName(selected, frames),
+      kind: 'element',
+      page: el.page,
+      device: deviceIn(selected.frameId),
+      frameId: selected.frameId,
+      selector: el.selector,
+      text: el.text,
+    });
+  }
+  const seen = new Map<string, number>();
+  return things.map((t) => {
+    const n = (seen.get(t.name) ?? 0) + 1;
+    seen.set(t.name, n);
+    return n === 1 ? t : { ...t, name: `${t.name} (${n})` };
+  });
+}
+
+/** The selected element's name, as the panel shows it. */
+export function selectedName({ frameId, el }: ElementSelection, frames: FrameModel[]): string {
+  const f = frames.find((x) => x.id === frameId);
+  return elementName(el.text, el.tag, el.classes, el.page, f ? deviceOf(f).name : 'Any');
+}

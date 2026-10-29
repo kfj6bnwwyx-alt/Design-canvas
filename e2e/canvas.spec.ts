@@ -171,3 +171,21 @@ test('sends edits to Claude, then withdraws one that is discarded', async ({ pag
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
+
+test('copies the selection’s name, by click and with ⇧C', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await screen(page, 0).locator('.card-header').click();
+  const name = page.locator('.copy-name');
+  await expect(name).toContainText('Recent orders · / · Laptop');
+  await name.click();
+  await expect(name).toContainText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Recent orders · / · Laptop');
+
+  // A screen's name, copied with the shortcut.
+  await page.locator('.device-label').first().click();
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.keyboard.press('Shift+C');
+  await expect(page.locator('.copy-name')).toContainText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/ · \/ · Laptop$/);
+});

@@ -6,6 +6,7 @@ import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protoco
 import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { idNumber, needsSending, type Scope, sendState, type TrackedEdit, toPayload } from './edits.ts';
+import { nameIndex, selectedName } from './names.ts';
 import { Panel } from './Panel.tsx';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
@@ -51,6 +52,8 @@ export function App() {
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
   const [context, setContext] = useState<ProjectContext | null>(null);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [copySignal, setCopySignal] = useState(0);
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
@@ -112,6 +115,22 @@ export function App() {
       .catch(() => {});
   }, []);
 
+  // Every screen and edited (or selected) element by name, kept on the server for resolve_name.
+  const names = useMemo(
+    () => nameIndex(board?.frames ?? NO_FRAMES, titles, elementSel, edits.edits),
+    [board?.frames, titles, elementSel, edits.edits],
+  );
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fetch('/__canvas/api/names', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ names }),
+      }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [names]);
+
   // One theme for every screen; screens that load later get it on `ready`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: deliberately not re-sent when screens change
   useEffect(() => {
@@ -147,6 +166,7 @@ export function App() {
     switch (msg.type) {
       case 'ready':
         setConnected((c) => ({ ...c, [frameId]: true }));
+        setTitles((t) => ({ ...t, [frameId]: msg.title }));
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
         inspectors.send(frameId, { type: 'set-mode', mode });
@@ -155,6 +175,7 @@ export function App() {
         break;
       case 'navigated':
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
+        setTitles((t) => ({ ...t, [frameId]: msg.title }));
         break;
       case 'selected':
         // One selection on the canvas: picking in another screen clears the old one.
@@ -320,10 +341,23 @@ export function App() {
         return boards.tidy();
       case 'help':
         return setHelp((h) => !h);
+      case 'copy-name':
+        // The panel's name control does the copying, with its own feedback.
+        if (selection?.kind === 'element' || selection?.kind === 'frame') setCopySignal((n) => n + 1);
+        return;
     }
   }
 
   if (!board || !active) return <div className="app" />;
+
+  const selectionName =
+    (elementSel
+      ? (names.find(
+          (n) => n.kind === 'element' && n.selector === elementSel.el.selector && n.page === elementSel.el.page,
+        )?.name ?? selectedName(elementSel, board.frames))
+      : canvasSel?.kind === 'frame'
+        ? names.find((n) => n.kind === 'screen' && n.frameId === canvasSel.id)?.name
+        : undefined) ?? '';
 
   return (
     <div className={`app${uiHidden ? ' ui-hidden' : ''}${boards.tidying ? ' is-tidying' : ''}`}>
@@ -372,6 +406,8 @@ export function App() {
         <Panel
           board={board}
           selection={selection}
+          selectionName={selectionName}
+          copySignal={copySignal}
           host={target ?? ''}
           connected={connected}
           activeConnected={!!connected[active.id]}

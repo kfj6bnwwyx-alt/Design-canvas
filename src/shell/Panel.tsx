@@ -15,6 +15,9 @@ const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } a
 interface Props {
   board: Board;
   selection: Selection | null;
+  /** The selection's readable name (an element or a screen), and the ⇧C copy signal. */
+  selectionName: string;
+  copySignal: number;
   host: string;
   connected: Record<string, boolean>;
   activeConnected: boolean;
@@ -53,6 +56,8 @@ export function Panel(props: Props) {
       {selection?.kind === 'element' ? (
         <SelectionPanel
           el={selection.el}
+          name={props.selectionName}
+          copySignal={props.copySignal}
           scale={props.scale}
           changed={props.changed}
           offScale={props.offScale}
@@ -68,6 +73,8 @@ export function Panel(props: Props) {
           // Remount per screen and page so the path draft starts fresh.
           key={`${frame.id}:${frame.path}`}
           frame={frame}
+          name={props.selectionName}
+          copySignal={props.copySignal}
           host={props.host}
           connected={!!props.connected[frame.id]}
           canDelete={board.frames.length > 1}

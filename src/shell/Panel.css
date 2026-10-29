@@ -388,3 +388,60 @@
   margin: 6px 0 0;
   color: var(--warn);
 }
+
+/* The selection's copyable name, under its header. */
+.copy-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.copy-name:hover .copy-name-text,
+.copy-name:focus-visible .copy-name-text {
+  color: var(--text);
+}
+
+.copy-name-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copy-name-hint {
+  flex: none;
+  color: var(--faint);
+}
+
+.copy-name:hover .copy-name-hint {
+  color: var(--accent);
+}
+
+.copy-name.is-failed {
+  flex-direction: column;
+  align-items: stretch;
+  cursor: default;
+}
+
+.copy-name.is-failed input {
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+}
+
+.copy-name.is-failed span {
+  color: var(--warn);
+}

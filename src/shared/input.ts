@@ -18,6 +18,7 @@ export type Action =
   | 'add-sticky'
   | 'delete'
   | 'tidy-up'
+  | 'copy-name'
   | 'help';
 
 export interface KeyLike {
@@ -50,6 +51,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'Esc', label: 'Clear selection' },
   { keys: '⇧↵ / ↵', label: 'Select parent / child' },
   { keys: '⌘ \\', label: 'Show / hide UI' },
+  { keys: '⇧C', label: 'Copy the selection’s name (to point Claude at it)' },
   { keys: '?', label: 'Keyboard shortcuts' },
 ];
 
@@ -76,6 +78,8 @@ export function matchShortcut(e: KeyLike): Action | null {
         return 'select-parent';
       case 'Slash':
         return 'help';
+      case 'KeyC':
+        return 'copy-name';
     }
     return e.key === '+' ? 'zoom-in' : null;
   }

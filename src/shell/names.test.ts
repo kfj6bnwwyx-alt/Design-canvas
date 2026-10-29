@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import type { ElementSnapshot } from '../shared/protocol.ts';
+import type { FrameModel } from './board.ts';
+import { formatEditId, recordChange } from './edits.ts';
+import { elementName, nameIndex, screenName } from './names.ts';
+
+const frame = (id: string, path: string, device: string): FrameModel => ({ id, path, device, x: 0, y: 0 });
+const el = (id: string, text: string) =>
+  ({
+    id,
+    tag: 'div',
+    selector: `.h${id}`,
+    classes: 'card-header px-4',
+    text,
+    html: '<div>',
+    page: '/',
+  }) as ElementSnapshot;
+
+describe('names', () => {
+  it('names screens by title, path and device', () => {
+    expect(screenName(frame('a', '/orders', 'Tablet'), 'Dashboard')).toBe('Dashboard · /orders · Tablet');
+    expect(screenName(frame('a', '/', 'Mobile'), '')).toBe('Screen · / · Mobile');
+  });
+
+  it('names elements by text, else tag and first class, and clips long text', () => {
+    expect(elementName('Recent orders', 'div', 'card', '/', 'Laptop')).toBe('Recent orders · / · Laptop');
+    expect(elementName('', 'div', 'card-header px-4', '/', 'Laptop')).toBe('div.card-header · / · Laptop');
+    expect(elementName('x'.repeat(50), 'p', '', '/', 'Laptop')).toMatch(/^x{31}… · \//);
+  });
+
+  it('indexes screens, edited and selected elements, numbering repeats', () => {
+    const frames = [frame('a', '/', 'Laptop'), frame('b', '/', 'Laptop')];
+    const ctx = { framework: 'react' as const, css: 'none' as const, idFor: () => formatEditId(4) };
+    const edits = recordChange(
+      [],
+      el('1', 'Recent orders'),
+      'gap',
+      { from: '0px', to: '4px' },
+      { from: '0px', to: '4px' },
+      ctx,
+      null,
+      'a',
+    );
+    const index = nameIndex(
+      frames,
+      { a: 'Home', b: 'Home' },
+      { kind: 'element', frameId: 'b', el: el('2', 'Total') },
+      edits,
+    );
+    expect(index.map((n) => [n.name, n.editId])).toEqual([
+      ['Home · / · Laptop', undefined],
+      ['Home · / · Laptop (2)', undefined],
+      ['Recent orders · / · Laptop', 'e_04'],
+      ['Total · / · Laptop', undefined],
+    ]);
+  });
+});

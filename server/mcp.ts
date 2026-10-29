@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
+import { type NamedThing, resolveName } from '../src/shared/names.ts';
 import type { EditStore } from './edits.ts';
 import { json, localHost, sameOrigin } from './http.ts';
 
@@ -27,7 +28,9 @@ spacing and type on live elements there, then presses "Send to Claude". Your job
    other places the user didn't mean to change; say which you chose in the note.
 5. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason) if you couldn't.
    The canvas then re-measures the element in the running app and marks the edit verified, or failed with the
-   difference, so report honestly.`;
+   difference, so report honestly.
+
+When the user pastes a name like "Recent orders · /orders · Tablet", call resolve_name to see what it points at.`;
 
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
 function forClaude(e: Edit) {
@@ -36,7 +39,11 @@ function forClaude(e: Edit) {
 }
 
 /** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
-export function createMcpServer(store: EditStore, context: () => Promise<ProjectContext>): McpServer {
+export function createMcpServer(
+  store: EditStore,
+  context: () => Promise<ProjectContext>,
+  names: () => NamedThing[] = () => [],
+): McpServer {
   const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
   const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -96,6 +103,33 @@ export function createMcpServer(store: EditStore, context: () => Promise<Project
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
       const result = store.setStatus(id, 'failed', reason);
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
+    },
+  );
+
+  server.registerTool(
+    'resolve_name',
+    {
+      title: 'Resolve a canvas name',
+      description:
+        'Turn a name the user copied from the canvas (e.g. "Recent orders · /orders · Tablet") into what it points at: ' +
+        'a screen (page and device) or an element (selector, text, page) and any edit on it. Use it when the user ' +
+        'pastes such a name. Returns close candidates when there is no exact match.',
+      inputSchema: { name: z.string().min(1).max(500).describe('The name as the user pasted it.') },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ name }) => {
+      const found = resolveName(names(), name);
+      if ('match' in found) {
+        const m = found.match;
+        const edit = m.editId ? store.get(m.editId) : undefined;
+        return text({ ...m, edit: edit ?? null });
+      }
+      if (!found.candidates.length) {
+        return error(
+          `Nothing on the canvas is called "${name}". The canvas may have been reloaded; ask the user to copy the name again.`,
+        );
+      }
+      return text({ exact: false, candidates: found.candidates });
     },
   );
 
@@ -173,11 +207,15 @@ export function editContext(e: Edit, ctx: ProjectContext) {
 }
 
 /** `POST /__canvas/mcp`: MCP over streamable HTTP, for `claude mcp add --transport http canvas <url>`. */
-export function mcpHandler(store: EditStore, context: () => Promise<ProjectContext>) {
+export function mcpHandler(
+  store: EditStore,
+  context: () => Promise<ProjectContext>,
+  names: () => NamedThing[] = () => [],
+) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only: no other site's page, no DNS-rebound hostnames.
     if (!localHost(req) || !sameOrigin(req)) return json(res, { error: 'forbidden' }, 403);
-    const server = createMcpServer(store, context);
+    const server = createMcpServer(store, context, names);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       transport.close().catch(() => {});

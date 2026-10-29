@@ -53,7 +53,12 @@ describe('the canvas MCP server', () => {
   it('lists its tools and explains the workflow', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['get_pending_edits', 'mark_applied', 'mark_failed']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'get_pending_edits',
+      'mark_applied',
+      'mark_failed',
+      'resolve_name',
+    ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
     await client.close();
   });
@@ -99,6 +104,33 @@ describe('the canvas MCP server', () => {
       edit: { id: 'e_01' },
       similarElements: 1,
     });
+    await client.close();
+  });
+
+  it('resolves a name the shell registered', async () => {
+    await fetch(`${origin}/__canvas/api/names`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        names: [
+          {
+            name: 'Hi · / · Laptop',
+            kind: 'element',
+            page: '/',
+            device: 'Laptop',
+            selector: '.header',
+            editId: 'e_01',
+          },
+        ],
+      }),
+    });
+    const client = await connect();
+    const hit = JSON.parse(
+      textOf(await client.callTool({ name: 'resolve_name', arguments: { name: 'hi · / · laptop' } })),
+    );
+    expect(hit).toMatchObject({ selector: '.header', edit: { id: 'e_01' } });
+    const miss = await client.callTool({ name: 'resolve_name', arguments: { name: 'Pricing' } });
+    expect(miss.isError).toBe(true);
     await client.close();
   });
 
