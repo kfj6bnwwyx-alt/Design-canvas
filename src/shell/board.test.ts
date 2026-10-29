@@ -117,3 +117,14 @@ describe('parseBoard', () => {
     expect(board?.stickies).toEqual([]);
   });
 });
+
+describe('parseBoard variants', () => {
+  it('keeps a variant whose name was cleared, under a placeholder name', () => {
+    const board = parseBoard({ frames: [{ ...frame('a', 0, 0), variant: { name: '  ', of: 'b' } }] });
+    expect(board?.frames[0].variant).toEqual({ name: 'Variant', of: 'b' });
+  });
+  it('drops a malformed variant but keeps the frame', () => {
+    const board = parseBoard({ frames: [{ ...frame('a', 0, 0), variant: { name: 'X', of: 'bad id!' } }] });
+    expect(board?.frames[0]).not.toHaveProperty('variant');
+  });
+});

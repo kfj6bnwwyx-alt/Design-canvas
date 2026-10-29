@@ -289,3 +289,58 @@ test('shows a variant Claude proposes over MCP', async ({ page }) => {
   await expect(screen(page, 0).locator('.card-header')).toHaveCSS('padding-top', '12px');
   await expect(page.locator('.edit-variant')).toHaveText('Roomy');
 });
+
+test('resetting one version never clears another version’s previews', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page, 0); // original 24px
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Duplicate as variant' }).click();
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '24px');
+
+  // Discard the variant's copy: the original keeps its preview.
+  await page
+    .locator('.edit-list > li')
+    .filter({ hasText: 'Variant A' })
+    .getByRole('button', { name: 'Discard edit' })
+    .click();
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '14px');
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+
+  // Give the variant its own edit, choose it: its preview stays, the original's goes.
+  await screen(page, 1).locator('.card-header').click();
+  await expect(page.locator('.device').nth(1)).toHaveClass(/is-active/);
+  const size = page.locator('.field[title="font-size"] input');
+  await size.fill('30');
+  await size.press('Enter');
+  await page.locator('.device-label').nth(1).click();
+  await page.getByRole('button', { name: 'Send this version to Claude' }).click();
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '14px');
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '30px');
+
+  // Discarding the chosen variant brings the original's version back into play.
+  await page.getByRole('button', { name: 'Discard variant' }).click();
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+});
+
+test('two variants Claude proposes at once both appear', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await open(page);
+  await screen(page, 0).locator('.card-header').click();
+  const selector = ((await page.locator('.sel-head').getAttribute('title')) ?? '').split('\n')[0];
+  const call = async (name: string, value: string) => {
+    const client = new Client({ name: 'e2e', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+    const changes = [{ selector, prop: 'padding-top', value }];
+    await client.callTool({ name: 'propose_variant', arguments: { screen: '/', name, changes } });
+    await client.close();
+  };
+  await Promise.all([call('Roomy', '24px'), call('Compact', '4px')]);
+  await expect(page.locator('.variant-name')).toHaveCount(2);
+  expect((await page.locator('.variant-name').allTextContents()).sort()).toEqual(['Compact', 'Roomy']);
+  // Each got its own place: the second didn't overwrite the first.
+  const xs = await page.locator('.device').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.left));
+  expect(new Set(xs).size).toBe(3);
+});

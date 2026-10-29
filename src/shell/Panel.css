@@ -189,8 +189,8 @@
 
 /* A guardrail note under an off-scale change, across the whole row. */
 .off-scale {
-  grid-column: 1 / -1;
-  justify-self: start;
+  flex-basis: 100%;
+  max-width: max-content;
   margin-bottom: 2px;
   padding: 0 4px;
   border-radius: 2px;
@@ -311,9 +311,16 @@
 }
 
 .changes li {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+
+/* From and to stay together, right-aligned; long breakpoint classes drop to their own line. */
+.changes .vals {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .prop {

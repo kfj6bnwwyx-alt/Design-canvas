@@ -76,9 +76,15 @@ export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'>;
 export function findEdit(edits: TrackedEdit[], el: ElementRef, group = ''): TrackedEdit | undefined {
   return (
     edits.find((t) => t.elementId === el.id) ??
-    edits.find((t) => t.group === group && t.edit.element.selector === el.selector && t.edit.element.page === el.page)
+    edits.find(
+      (t) =>
+        t.group === group && t.edit.element.selector === el.selector && pageOf(t.edit.element.page) === pageOf(el.page),
+    )
   );
 }
+
+/** A page without its #hash: the same page, as samePage in board.ts compares them. */
+const pageOf = (page: string) => page.split('#')[0];
 
 /** The CSS value a prop had (in this scope) before any change in this session, if it has been changed. */
 export function originalValue(
@@ -192,13 +198,29 @@ export function forkEdits(
   variantId: string,
   idFor: (elementId: string) => string,
   samePage: (a: string, b: string) => boolean,
+  inSource: (t: TrackedEdit) => boolean = () => false,
 ): TrackedEdit[] {
+  // Only what the source previews: not edits already in the source (the variant's page shows those anyway).
   return edits
-    .filter((t) => t.group === sourceGroup && samePage(t.edit.element.page, page))
+    .filter((t) => t.group === sourceGroup && samePage(t.edit.element.page, page) && !t.notChosen && !inSource(t))
     .map((t) => {
       const elementId = `${t.elementId}~${variantId}`;
-      return { ...t, frameId: variantId, group: variantId, elementId, edit: { ...t.edit, id: idFor(elementId) } };
+      const { notChosen: _, ...rest } = t;
+      return { ...rest, frameId: variantId, group: variantId, elementId, edit: { ...t.edit, id: idFor(elementId) } };
     });
+}
+
+/** Bring a page's versions back into play (the chosen variant was discarded). */
+export function unchoose(
+  edits: TrackedEdit[],
+  page: string,
+  samePage: (a: string, b: string) => boolean,
+): TrackedEdit[] {
+  return edits.map((t) => {
+    if (!t.notChosen || !samePage(t.edit.element.page, page)) return t;
+    const { notChosen: _, ...rest } = t;
+    return rest;
+  });
 }
 
 /** Where an edit stands with Claude: not sent yet, changed since it was sent, or the server's status. */
@@ -215,13 +237,18 @@ export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
  * screens and a variant, or several variants) where none has been chosen:
  * sending them all would ask Claude for two versions of the same thing.
  */
-export function undecided(edits: TrackedEdit[], samePage: (a: string, b: string) => boolean): Set<string> {
+export function undecided(
+  edits: TrackedEdit[],
+  samePage: (a: string, b: string) => boolean,
+  inSource: (t: TrackedEdit) => boolean = () => false,
+): Set<string> {
+  // In play: neither set aside as not chosen nor already in the source.
+  const live = edits.filter((t) => !t.notChosen && !inSource(t));
   const out = new Set<string>();
-  for (const t of edits) {
+  for (const t of live) {
     const page = t.edit.element.page;
-    const onPage = edits.filter((e) => samePage(e.edit.element.page, page));
-    const groups = new Set(onPage.map((e) => e.group));
-    if (groups.size > 1 && !onPage.some((e) => e.notChosen)) out.add(t.edit.id);
+    const groups = new Set(live.filter((e) => samePage(e.edit.element.page, page)).map((e) => e.group));
+    if (groups.size > 1) out.add(t.edit.id);
   }
   return out;
 }
@@ -245,9 +272,11 @@ export function chooseVersion(
   group: string,
   page: string,
   samePage: (a: string, b: string) => boolean,
+  inSource: (t: TrackedEdit) => boolean = () => false,
 ): TrackedEdit[] {
   return edits.map((t) => {
-    if (!samePage(t.edit.element.page, page)) return t;
+    // Edits already in the source aren't a version to choose between.
+    if (!samePage(t.edit.element.page, page) || inSource(t)) return t;
     const { notChosen: _, ...rest } = t;
     return t.group === group ? rest : { ...rest, notChosen: true };
   });

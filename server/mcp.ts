@@ -167,7 +167,10 @@ export function createMcpServer(
               breakpoint: z
                 .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
                 .optional()
-                .describe("Only at this device's width range."),
+                .describe(
+                  "Only at this device's width range. Leave it out unless the user asked for a change at one screen " +
+                    'size: the device in a copied name is just where they were looking.',
+                ),
             }),
           )
           .min(1)

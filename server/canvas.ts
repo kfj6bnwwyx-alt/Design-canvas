@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
-import { type NamedThing, parseNames } from '../src/shared/names.ts';
+import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { Proposal } from '../src/shared/proposal.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
@@ -80,6 +80,15 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   // A variant Claude proposes goes to the open canvas, which builds it; null when one is listening.
   const propose = (p: Proposal) => {
     if (!events.listeners) return 'The canvas is not open in a browser, so there is nowhere to show a variant.';
+    // The screen must exist: by copied name, or a page an ordinary screen shows.
+    const screens = names.filter((n) => n.kind === 'screen');
+    const page = (s: string) => s.split('#')[0];
+    const byName = 'match' in resolveName(screens, p.screen);
+    const byPath = p.screen.startsWith('/') && screens.some((n) => page(n.page) === page(p.screen));
+    if (screens.length && !byName && !byPath) {
+      const list = screens.map((n) => n.name).join('; ');
+      return `No screen called "${p.screen}". Screens: ${list}. Use one of these names, or a page one of them shows.`;
+    }
     events.send('propose-variant', p);
     return null;
   };

@@ -142,8 +142,9 @@ export function EditsList(props: Props) {
                         {c.prop}
                         {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
                       </span>
-                      <span className="from">{c.from}</span>
-                      <span className="to">{c.to}</span>
+                      <span className="vals">
+                        <span className="from">{c.from}</span> <span className="to">{c.to}</span>
+                      </span>
                       {c.offScale && (
                         <span
                           className="off-scale"

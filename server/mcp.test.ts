@@ -155,10 +155,20 @@ describe('the canvas MCP server', () => {
     expect(none.isError).toBe(true);
     expect(textOf(none)).toMatch(/not open/);
 
-    // A shell listening on the event stream receives it.
+    // A shell listening on the event stream receives it; an unknown screen is refused with the real ones.
     const ctrl = new AbortController();
     const stream = await fetch(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
     const reader = stream.body?.getReader();
+    await fetch(`${origin}/__canvas/api/names`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        names: [{ name: 'Orders · /orders · Laptop', kind: 'screen', page: '/orders', device: 'Laptop' }],
+      }),
+    });
+    const wrong = await client.callTool({ name: 'propose_variant', arguments: { ...proposal, screen: 'Pricing' } });
+    expect(wrong.isError).toBe(true);
+    expect(textOf(wrong)).toMatch(/Orders · \/orders · Laptop/);
     const ok = await client.callTool({ name: 'propose_variant', arguments: proposal });
     expect(ok.isError).toBeFalsy();
     let seen = '';

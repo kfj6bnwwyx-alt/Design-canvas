@@ -77,13 +77,21 @@ export function useBoard(target: string | null) {
   };
 
   /** A variant of `source`: same page and device, placed with the other screens, named Variant A, B… */
+  // The board as of the last change made here, ahead of React's next render: two variants added in
+  // one tick (Claude proposing two options) must each see the other, not overwrite it.
+  const current = useRef(board);
+  current.current = board;
+
   const addVariant = (source: FrameModel, name?: string): FrameModel | null => {
-    if (!board) return null;
+    const base = current.current;
+    if (!base) return null;
     const frame: FrameModel = {
-      ...placeFrame(board, source.path, source.device, sizes),
-      variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(board.frames, source.id), of: source.id },
+      ...placeFrame(base, source.path, source.device, sizes),
+      variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(base.frames, source.id), of: source.id },
     };
-    setBoard({ ...board, frames: [...board.frames, frame] });
+    const next = { ...base, frames: [...base.frames, frame] };
+    current.current = next;
+    setBoard(next);
     return frame;
   };
 

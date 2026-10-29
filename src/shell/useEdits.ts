@@ -13,6 +13,7 @@ import {
   recordChange,
   type Scope,
   type TrackedEdit,
+  unchoose,
 } from './edits.ts';
 import type { CssScale } from './scale.ts';
 import type { ElementSelection } from './selection.ts';
@@ -83,8 +84,10 @@ export function useEdits(
     setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId, group));
   };
 
+  // Only the edit's own group: another group's screens may preview the same element (same selector) themselves.
   const resetIn = (t: TrackedEdit) => {
     for (const f of frames) {
+      if (groupOf(f.id) !== t.group) continue;
       inspectors.send(f.id, { type: 'reset', id: t.elementId, selector: t.edit.element.selector });
     }
   };
@@ -101,11 +104,11 @@ export function useEdits(
    * versions' edits are marked not chosen and their previews go. Returns the
    * list as it now stands.
    */
-  const choose = (group: string, page: string): TrackedEdit[] => {
-    const next = chooseVersion(latest.current, group, page, samePage);
+  const choose = (group: string, page: string, inSource?: (t: TrackedEdit) => boolean): TrackedEdit[] => {
+    const next = chooseVersion(latest.current, group, page, samePage, inSource);
     for (const t of next) if (t.notChosen) resetIn(t);
-    setEdits(next);
-    latest.current = next;
+    // Functional, so a fork or proposal queued in the same tick isn't lost.
+    setEdits((list) => chooseVersion(list, group, page, samePage, inSource));
     return next;
   };
 
@@ -148,11 +151,18 @@ export function useEdits(
   const removeGroup = (group: string) => setEdits((list) => list.filter((t) => t.group !== group));
 
   /** Start a new variant with copies of the edits its source shows; they preview once its page loads. */
-  const fork = (source: FrameModel, variant: FrameModel) =>
+  const fork = (source: FrameModel, variant: FrameModel, inSource?: (t: TrackedEdit) => boolean) =>
     setEdits((list) => [
       ...list,
-      ...forkEdits(list, groupOf(source.id), source.path, variant.id, context.idFor, samePage),
+      ...forkEdits(list, groupOf(source.id), source.path, variant.id, context.idFor, samePage, inSource),
     ]);
+
+  /** The chosen version of a page went away: the others come back, with their previews. */
+  const reopen = (page: string) => {
+    const back = latest.current.filter((t) => t.notChosen && samePage(t.edit.element.page, page));
+    setEdits((list) => unchoose(list, page, samePage));
+    for (const t of back) restorePreview(t);
+  };
 
   const resetAll = () => {
     for (const f of frames) inspectors.send(f.id, { type: 'reset' });
@@ -217,6 +227,7 @@ export function useEdits(
     resetAll,
     removeGroup,
     fork,
+    reopen,
     choose,
     propose,
     groupOf,

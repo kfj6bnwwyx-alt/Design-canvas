@@ -77,7 +77,7 @@ export function App() {
   const inSource = (t: TrackedEdit) =>
     !!t.notChosen || ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
   // Pages with several versions and none picked: their edits wait for "Send this version".
-  const held = undecided(edits.edits, samePage);
+  const held = undecided(edits.edits, samePage, inSource);
   const onMeasured = useVerification({
     edits: edits.edits,
     sent: sentEdits.sent,
@@ -244,7 +244,10 @@ export function App() {
     edits.resetAll();
     if (ids.length) sentEdits.withdraw(ids).catch(() => {});
   };
-  const variantName = (group: string) => board?.frames.find((f) => f.id === group)?.variant?.name;
+  const variantName = (group: string) => {
+    const v = board?.frames.find((f) => f.id === group)?.variant;
+    return v ? v.name.trim() || 'Variant' : undefined;
+  };
   const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
 
   /** Versions of a frame's page that have edits: the ordinary screens' ('') and each variant's. */
@@ -259,8 +262,11 @@ export function App() {
     const frame = board?.frames.find((f) => f.id === frameId);
     if (!frame) return;
     const group = frame.variant ? frame.id : '';
-    const next = edits.choose(group, frame.path);
-    const dropped = next.filter((t) => t.notChosen && sentEdits.sent[t.edit.id]).map((t) => t.edit.id);
+    const next = edits.choose(group, frame.path, inSource);
+    // Withdraw only what Claude hasn't acted on; applied and verified edits are already in the source.
+    const dropped = next
+      .filter((t) => t.notChosen && sentEdits.sent[t.edit.id]?.status === 'pending')
+      .map((t) => t.edit.id);
     if (dropped.length) await sentEdits.withdraw(dropped);
     const chosen = next.filter((t) => t.group === group && samePage(t.edit.element.page, frame.path));
     const toSend = needsSending(chosen, sentEdits.sent);
@@ -314,7 +320,7 @@ export function App() {
     if (!board || !source) return;
     const frame = boards.addVariant(source);
     if (!frame) return;
-    edits.fork(source, frame);
+    edits.fork(source, frame, inSource);
     selectItem({ kind: 'frame', id: frame.id });
     const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
     if (v) camera.animateTo(v);
@@ -333,7 +339,14 @@ export function App() {
     if (!canvasSel || !boards.removeItem(canvasSel)) return;
     // A discarded variant takes its edits with it (and back from Claude, if sent).
     if (variant) {
-      const ids = edits.edits.filter((t) => t.group === canvasSel.id).map((t) => t.edit.id);
+      const mine = edits.edits.filter((t) => t.group === canvasSel.id);
+      const ids = mine.map((t) => t.edit.id);
+      // If this was the chosen version, the others on its page come back into play.
+      const page = board?.frames.find((f) => f.id === canvasSel.id)?.path;
+      const wasChosen = mine.length > 0 && mine.every((t) => !t.notChosen);
+      if (page && wasChosen && edits.edits.some((t) => t.notChosen && samePage(t.edit.element.page, page))) {
+        edits.reopen(page);
+      }
       edits.removeGroup(canvasSel.id);
       const sent = ids.filter((id) => sentEdits.sent[id]);
       if (sent.length) sentEdits.withdraw(sent).catch(() => {});

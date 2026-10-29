@@ -147,8 +147,10 @@ export function parseBoard(data: unknown): Board | null {
     // A device that no longer exists falls back to the default, as deviceByName does.
     const frame: FrameModel = { id: f.id, path: f.path, device: deviceByName(String(f.device)).name, x: f.x, y: f.y };
     const v = f.variant;
-    if (isObject(v) && typeof v.name === 'string' && v.name.trim() && typeof v.of === 'string' && ID.test(v.of)) {
-      frame.variant = { name: v.name.trim().slice(0, MAX_VARIANT_NAME), of: v.of };
+    if (isObject(v) && typeof v.of === 'string' && ID.test(v.of)) {
+      // A name cleared to retype it stays a variant.
+      const name = typeof v.name === 'string' ? v.name.trim().slice(0, MAX_VARIANT_NAME) : '';
+      frame.variant = { name: name || 'Variant', of: v.of };
     }
     frames.push(frame);
   }

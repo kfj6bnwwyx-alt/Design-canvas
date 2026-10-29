@@ -130,11 +130,11 @@ What Claude needs to apply an edit the way the project would, gathered in one pl
 ### 8. Variants
 Compare versions side by side before anything goes to Claude.
 
-- **Duplicate as variant** copies a frame. The copy holds its own edit set: edits made in it stay in it and don't mirror to other frames on the same page, and edits made elsewhere don't reach it. The original keeps the shared edits.
-- Each variant has a readable name (`Orders · roomy`, `Orders · compact`) and keeps the original's page, device and theme, so only the edits differ.
-- **Send this one** sends the variant's edit set to Claude and marks the others as not chosen; **Discard** removes a variant without touching the original or shared edits.
-- Variants are preview-only until sent: the app's source doesn't change, and Claude sees only the chosen set (plus, optionally, the rejected ones as context).
-- Claude can propose variants too, through an MCP tool `propose_variant(frame, name, changes)` that adds a frame with that edit set, for a "show me two options" request.
+- **Duplicate as variant** (frame panel) copies a screen as a named variant (*Variant A*, *B*…, renamable; the name shows on the frame label, in copyable names and in the payload as `edit.variant`). It starts as the same version: the edits its source shows on that page are forked into it. From then on edits belong to a group, the ordinary screens or one variant: they preview, replay and verify only in their group's screens, so a variant's changes don't reach the original and the original's don't reach the variant. Within a group, an edit is found by selector and page as well as by the page's element id, so the same element in another screen of the group adds to its edit.
+- A variant keeps the original's page and device; the theme menu applies to every screen, so only the edits differ.
+- **Send this version to Claude** (frame panel, when the page has more than one version with edits) sends that version's edits and marks the other versions' edits on the page *Not chosen*: their previews go, any already sent are withdrawn, and editing one brings it back into play. Until a version is picked, the plain *Send* holds those pages back ("Pick a version to send"), so Claude is never asked for two versions of the same thing. **Discard variant** removes it and its edits (withdrawn if sent), leaving the original alone.
+- Variants are preview-only until sent: Claude sees only the chosen set. Not yet: sending the rejected versions along as context.
+- **Claude proposes variants** with the MCP tool `propose_variant(screen, name, changes)`, for a "show me two options" request: the server forwards the proposal to the open canvas (and tells Claude when none is open), which makes a named variant of that screen from its current version and records each change against the element as the source screen shows it (the inspector's `describe` message snapshots it without selecting). Changes take CSS values and an optional breakpoint, which Claude is told to leave out unless the user asked for one screen size.
 
 ## Phases
 
@@ -143,7 +143,7 @@ Compare versions side by side before anything goes to Claude.
 | 1 | Proxy + iframe + inspector with live tweaks | 1–2 weeks |
 | 2 | Framework detection, snapping to the scale, guardrails, pending-edits list; safe mode, saved-board validation, gesture edge cases. **Done**, except reading custom Tailwind 3 config values and detection from class patterns | 1.5–2 weeks |
 | 3 | MCP server + Claude Code applying edits, context layer with theme detection, verification after apply, copyable names. **Done**, except screenshots in the edit context, theming the canvas chrome, and checking edits Claude never reports on | ~2 weeks |
-| 3b | Variants: per-frame edit sets, send one, `propose_variant` | ~1 week |
+| 3b | Variants: per-frame edit sets, send one, `propose_variant`. **Done**, except sending rejected versions as context | ~1 week |
 | 4 | `file:line` source plugins (React, Vue; Angular after) | 1–2 weeks |
 | 5 | Optional: write simple Tailwind class swaps directly, without the LLM | 1–2 weeks |
 

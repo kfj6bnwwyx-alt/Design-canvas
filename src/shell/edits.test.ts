@@ -3,6 +3,7 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import {
   chooseVersion,
   type EditContext,
+  findEdit,
   forkEdits,
   formatEditId,
   needsSending,
@@ -209,5 +210,83 @@ describe('choosing a version', () => {
     expect(needsSending(edits, {}).map((t) => t.group)).toEqual(['v1']);
     edits = recordChange(edits, el('a'), 'gap', same('4px', '6px'), same('4px', '6px'), ctx(), null, 'f1');
     expect(edits[0].notChosen).toBeUndefined();
+  });
+});
+
+describe('review fixes', () => {
+  const eq = (a: string, b: string) => a.split('#')[0] === b.split('#')[0];
+
+  it('forks only what the source previews: not edits already in the source, nor ones not chosen', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'f1');
+    edits = recordChange(edits, el('b'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'f1');
+    edits = [{ ...edits[0], notChosen: true }, edits[1]];
+    const applied = (t: TrackedEdit) => t.edit.id === edits[1].edit.id;
+    expect(forkEdits(edits, '', '/', 'v1', c.idFor, eq, applied)).toEqual([]);
+  });
+
+  it('holds a page again when a not-chosen edit is revived, or a new variant gets edits', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'f1');
+    edits = recordChange(
+      edits,
+      { ...el('a'), id: 'v' },
+      'gap',
+      same('0px', '8px'),
+      same('0px', '8px'),
+      c,
+      null,
+      'v1',
+      'v1',
+    );
+    edits = chooseVersion(edits, 'v1', '/', eq);
+    expect(undecided(edits, eq).size).toBe(0);
+    const revived = recordChange(edits, el('a'), 'gap', same('4px', '6px'), same('4px', '6px'), c, null, 'f1');
+    expect(undecided(revived, eq).size).toBe(2);
+    const withW = recordChange(
+      edits,
+      { ...el('a'), id: 'w' },
+      'gap',
+      same('0px', '2px'),
+      same('0px', '2px'),
+      c,
+      null,
+      'w1',
+      'w1',
+    );
+    expect(undecided(withW, eq).size).toBe(2);
+    // Edits already in the source don't count as a version.
+    expect(undecided(revived, eq, (t) => t.group === '').size).toBe(0);
+  });
+
+  it('leaves edits in the source out of a choice', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), c, null, 'f1');
+    edits = recordChange(
+      edits,
+      { ...el('a'), id: 'v' },
+      'gap',
+      same('0px', '8px'),
+      same('0px', '8px'),
+      c,
+      null,
+      'v1',
+      'v1',
+    );
+    const chosen = chooseVersion(edits, 'v1', '/', eq, (t) => t.group === '');
+    expect(chosen[0].notChosen).toBeUndefined();
+  });
+
+  it('matches an element across a #hash on the same page', () => {
+    const c = ctx();
+    const edits = recordChange(
+      [],
+      { ...el('a'), page: '/docs#intro' },
+      'gap',
+      same('0px', '4px'),
+      same('0px', '4px'),
+      c,
+    );
+    expect(findEdit(edits, { id: 'other', selector: el('a').selector, page: '/docs' })).toBe(edits[0]);
   });
 });
