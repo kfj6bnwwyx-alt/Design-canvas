@@ -12,7 +12,7 @@ This plan assumes SPEC phases 1–3b and comment phases A–C are done. By then 
 
 ## Key decisions
 
-1. **Keep everything on one origin, even when hosted.** The shell and the proxied app must share an origin, or the iframe becomes cross-origin and the inspector can't be reached. So each hosted session gets its own subdomain (`k3f9.canvas.dev`) that serves both `/__canvas/*` and the app.
+1. **Two origins per session, as locally.** The canvas runs the shell and the proxied app on separate origins (SPEC section 1), so the app's scripts can't reach the canvas, and the shell and inspector talk only over `postMessage` after a handshake. A hosted session keeps that split with two subdomains: one for the canvas (`k3f9.canvas.dev`) and one for its app (`k3f9-app.canvas.dev`), the inspector accepting a `welcome` only from its session's canvas.
 2. **Each person runs their own copy of the app.** Every participant's iframe loads the app separately, so app state (open menus, form input) is *not* shared. What's shared is the board, the edits, the comments and presence. This matches Figma prototypes and avoids syncing DOM state, which is a dead end.
 3. **Anchors** come from [plan-comments.md](plan-comments.md). Peers' selections and presence outlines use the same `resolveAnchor`.
 4. **CRDT for the board, plain records for comments.**

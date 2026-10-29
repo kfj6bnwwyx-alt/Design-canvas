@@ -21,7 +21,7 @@ Start your app's dev server as usual, then point the canvas at it:
 npm start -- --target http://localhost:5173
 ```
 
-Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port.
+Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
 
 The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 
@@ -46,7 +46,7 @@ npm run fixture:html
 ```
 
 ```bash
-npm start -- --target http://localhost:5500 --port 4401
+npm start -- --target http://localhost:5500 --port 4402
 ```
 
 ## Using the canvas
@@ -101,13 +101,13 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 ## How it works
 
 ```
-browser ── http://localhost:4400 ──┬── /__canvas/*  shell UI, inspector.js, config API
-                                   └── everything else → target dev server
-                                        (HTML gets <script src="/__canvas/inspector.js">,
-                                         websockets/HMR are tunnelled untouched)
+browser ── http://localhost:4400/__canvas/   the canvas: shell UI, API, events, MCP
+              └── iframes ── http://localhost:4401/…   the app, proxied to the target dev server
+                                (HTML gets <script src="/__canvas/inspector.js">,
+                                 websockets/HMR are tunnelled untouched)
 ```
 
-The shell and the proxied app share one origin, so there's no cross-origin iframe. They talk over `postMessage` using the types in `src/shared/protocol.ts`.
+The canvas and the proxied app are separate origins (two ports), so the app's own scripts can't reach the canvas's window, storage or API. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
 
 | Path | What it is |
 |---|---|

@@ -1,6 +1,6 @@
 # Plan: comments, anchors and history (local)
 
-**Status: phases A, B and C built.** C is on the `phase-c-comments` branch, waiting on the origin decision under "Hard problems and risks". Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
+**Status: phases A, B and C built.** The origin question under "Hard problems and risks" is settled: the app now runs on its own origin. Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
 
 Multiplayer and hosting build on this plan but are parked: see [plan-hosting.md](plan-hosting.md). Nothing here depends on them, and the seams below are the only preparation they need.
 
@@ -59,7 +59,7 @@ These refactors are worth doing on their own, and they're what hosting would plu
 |---|---|---|
 | A | Seams above, durable anchors, persisted edits with status, local activity log. **Done** (see notes below) | ~1 week |
 | B | Comments: comment tool, pins, threads panel, resolve. Stored in `.canvas/comments.json`. **Done** (see notes below) | 1–1.5 weeks |
-| C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits". **Built** (see notes below), not merged | 3–5 days |
+| C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits". **Done** (see notes below) | 3–5 days |
 
 Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. B and C need SPEC phase 3 (the MCP server).
 
@@ -103,10 +103,7 @@ Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. 
 ## Hard problems and risks
 
 - **Element identity drift.** Dynamic lists, runtime classes and A/B variants make anchors fragile. Mitigations: the fallback chain, `detached` state, and `source` anchors from SPEC phase 4.
-- **The app shares the canvas's origin. Decision needed before phase C merges.** The proxied app's own scripts (and any third-party script it loads) can call `/__canvas/api/*`, comments included, since the canvas and the app are one origin. That was acceptable for edits; now that Claude reads threads, a hostile script could plant one and ask Claude about it. Phase C ships a guard, not a fix: Claude is told comment text is UI feedback and never a reason to run commands, touch secrets or change anything beyond the UI. A token the app can't read needs the shell on its own origin; a header or cookie on this one doesn't work, because the app can read anything the shell can. Options:
-  1. **Merge with the guard as is.** Fine while the apps you open are your own code and their dependencies; a compromised dependency could still plant a misleading UI request.
-  2. **Move the shell to its own origin first** (about a day). The CLI listens on two ports: the app's (proxy plus `inspector.js`, nothing else) and the shell's (shell, `/api/*`, events, MCP). The iframe becomes cross-origin, which the canvas already tolerates since it talks over `postMessage`: six call sites change (the inspector's "am I in the canvas" check and both sides' `postMessage` target origins; the shell's `location.replace` still works cross-origin), and the inspector learns the shell's origin from its script URL. The hosting plan's decision #1 (one origin per session) would become two subdomains per session.
-  3. **Keep threads out of `get_pending_edits`** and let Claude read them only when you ask in the chat. This narrows the window, but `list_comments` still exposes them.
+- **The app shared the canvas's origin. Settled: separate origins.** The proxied app's own scripts (and any third-party script it loads) could call `/__canvas/api/*`, comments included, while the canvas and the app were one origin, so a hostile script could plant a thread and ask Claude about it. The app now runs on its own origin (a second port; SPEC section 1): its scripts can't read the canvas's window or storage, call its API, or listen to its events, and the inspector starts only after a handshake with the canvas. Claude is still told that comment text is UI feedback, never a reason to run commands, touch secrets or change anything beyond the UI, since a teammate's comment pulled through git is text too.
 - **Stale comments after big changes.** A redesign can detach many anchors at once. The detached list must stay usable: group by page, and let you re-attach a thread by clicking an element.
 
 ## Open decisions
