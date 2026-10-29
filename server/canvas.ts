@@ -9,6 +9,7 @@ import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { Proposal } from '../src/shared/proposal.ts';
+import type { Suggestion } from '../src/shared/suggestion.ts';
 import { ActivityLog, CANVAS, localPerson } from './activity.ts';
 import { CommentStore } from './comments.ts';
 import { buildContext } from './context.ts';
@@ -113,7 +114,18 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
     events.send('propose-variant', p);
     return null;
   };
-  const mcp = mcpHandler(edits, context, () => names, propose, activity);
+  // Edits Claude suggests for a thread preview in the open canvas, on a screen showing the thread's page.
+  const suggest = (s: Suggestion) => {
+    if (!events.listeners) return 'The canvas is not open in a browser, so there is nowhere to preview edits.';
+    const page = (p: string) => p.split('#')[0];
+    const shown = names.some((n) => n.kind === 'screen' && page(n.page) === page(s.page));
+    if (names.length && !shown) {
+      return `No screen shows ${s.page}. Ask the user to open it in the canvas, or change the source and reply.`;
+    }
+    events.send('suggest-edits', s);
+    return null;
+  };
+  const mcp = mcpHandler(edits, context, { names: () => names, propose, suggest, activity, comments });
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 

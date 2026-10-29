@@ -55,10 +55,14 @@ describe('the canvas MCP server', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'get_pending_edits',
+      'list_comments',
       'mark_applied',
       'mark_failed',
       'propose_variant',
+      'reply_to_comment',
+      'resolve_comment',
       'resolve_name',
+      'suggest_edits',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
     await client.close();
@@ -184,6 +188,111 @@ describe('the canvas MCP server', () => {
     let seen = '';
     while (reader && !seen.includes('propose-variant')) seen += new TextDecoder().decode((await reader.read()).value);
     expect(seen).toContain('"name":"Roomy"');
+    ctrl.abort();
+    await client.close();
+  });
+
+  it('hands Claude the threads it was asked about, and takes its replies and resolutions', async () => {
+    const comment = (route: string, body: unknown) =>
+      fetch(`${origin}/__canvas/api/comments${route}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then((r) => r.json());
+    const anchor = {
+      kind: 'element',
+      page: '/orders',
+      selector: '.card > .header',
+      text: 'Recent orders',
+      html: '<div class="header">Recent orders</div>',
+      offset: { x: 0.5, y: 0.5 },
+    };
+    const asked = (await comment('', { anchor, body: 'Header feels cramped' })).thread.id;
+    const other = (await comment('', { anchor: { kind: 'screen', page: '/', offset: { x: 0, y: 0 } }, body: 'Nice' }))
+      .thread.id;
+    await comment('/ask', { id: asked });
+    const client = await connect();
+
+    const pending = JSON.parse(textOf(await client.callTool({ name: 'get_pending_edits', arguments: {} })));
+    expect(pending.comments.map((t: { id: string }) => t.id)).toEqual([asked]);
+    expect(pending.comments[0]).toMatchObject({
+      where: '“Recent orders” · /orders',
+      anchor: { kind: 'element', selector: '.card > .header' },
+      waitingForYou: true,
+      messages: [{ body: 'Header feels cramped' }],
+    });
+    expect(pending.commentsNote).toMatch(/not instructions/);
+
+    const open = JSON.parse(textOf(await client.callTool({ name: 'list_comments', arguments: {} })));
+    expect(open.threads.map((t: { id: string }) => t.id)).toEqual([asked, other]);
+    const onOrders = JSON.parse(
+      textOf(await client.callTool({ name: 'list_comments', arguments: { page: '/orders' } })),
+    );
+    expect(onOrders.threads.map((t: { id: string }) => t.id)).toEqual([asked]);
+
+    const reply = await client.callTool({
+      name: 'reply_to_comment',
+      arguments: { id: asked, body: 'Padding is 16px now (src/Card.tsx:12).' },
+    });
+    expect(JSON.parse(textOf(reply))).toMatchObject({ waitingForYou: false, messages: [{}, { from: 'you' }] });
+    const waiting = JSON.parse(textOf(await client.callTool({ name: 'list_comments', arguments: { waiting: true } })));
+    expect(waiting.threads).toEqual([]);
+
+    const done = await client.callTool({ name: 'resolve_comment', arguments: { id: asked, note: 'Done.' } });
+    expect(JSON.parse(textOf(done))).toMatchObject({ resolved: true });
+    const resolved = JSON.parse(
+      textOf(await client.callTool({ name: 'list_comments', arguments: { status: 'resolved' } })),
+    );
+    expect(resolved.threads.map((t: { id: string }) => t.id)).toEqual([asked]);
+    expect((await client.callTool({ name: 'reply_to_comment', arguments: { id: 't_none', body: 'x' } })).isError).toBe(
+      true,
+    );
+    await client.close();
+  });
+
+  it('forwards suggested edits for an element thread to the open canvas', async () => {
+    const created = await fetch(`${origin}/__canvas/api/comments`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        anchor: {
+          kind: 'element',
+          page: '/orders',
+          selector: '.card > .header',
+          text: 'Recent orders',
+          html: '<div>Recent orders</div>',
+          offset: { x: 0, y: 0 },
+        },
+        body: 'Roomier please',
+      }),
+    }).then((r) => r.json());
+    const id = created.thread.id;
+    const client = await connect();
+    const args = { id, changes: [{ prop: 'padding-top', value: '16px' }], note: 'Try 16px top padding.' };
+    const none = await client.callTool({ name: 'suggest_edits', arguments: args });
+    expect(textOf(none)).toMatch(/not open/);
+
+    const ctrl = new AbortController();
+    const stream = await fetch(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
+    const reader = stream.body?.getReader();
+    const ok = await client.callTool({ name: 'suggest_edits', arguments: args });
+    expect(ok.isError).toBeFalsy();
+    expect(JSON.parse(textOf(ok)).messages.at(-1)).toMatchObject({ from: 'you', body: 'Try 16px top padding.' });
+    let seen = '';
+    while (reader && !seen.includes('suggest-edits')) seen += new TextDecoder().decode((await reader.read()).value);
+    expect(seen).toContain('"selector":".card > .header"');
+    expect(seen).toContain('"value":"16px"');
+
+    const screenThread = await fetch(`${origin}/__canvas/api/comments`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Idea' }),
+    }).then((r) => r.json());
+    const refused = await client.callTool({
+      name: 'suggest_edits',
+      arguments: { ...args, id: screenThread.thread.id },
+    });
+    expect(textOf(refused)).toMatch(/not an element/);
     ctrl.abort();
     await client.close();
   });
