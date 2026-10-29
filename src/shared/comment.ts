@@ -28,12 +28,21 @@ export interface CommentMessage {
   createdAt: string;
 }
 
+/** Someone asked Claude to act on a thread: when, and who. */
+export interface AskedClaude {
+  /** ISO time. */
+  at: string;
+  by: string;
+}
+
 export interface Thread {
   id: string;
   anchor: CommentAnchor;
   /** The device of the screen it was left on, e.g. `Mobile`. */
   breakpoint?: string;
   resolved: boolean;
+  /** Set while the thread is handed to Claude (docs/plan-comments.md phase C). */
+  askedClaude?: AskedClaude;
   /** ISO time of the first message. */
   createdAt: string;
   messages: CommentMessage[];
@@ -78,6 +87,10 @@ function parseActor(v: unknown): Actor | null {
   return { kind: v.kind as Actor['kind'], name: v.name };
 }
 
+function parseAsked(v: unknown): AskedClaude | null {
+  return isObject(v) && str(v.at, 64) && str(v.by, 200) ? { at: v.at, by: v.by } : null;
+}
+
 function parseMessage(v: unknown): CommentMessage | null {
   if (!isObject(v) || !str(v.id, 64) || !ID.test(v.id) || !str(v.createdAt, 64)) return null;
   const author = parseActor(v.author);
@@ -94,14 +107,27 @@ export function parseThread(v: unknown): Thread | null {
     .map(parseMessage)
     .filter((m): m is CommentMessage => !!m);
   if (!anchor || !messages.length) return null;
+  const asked = parseAsked(v.askedClaude);
   return {
     id: v.id,
     anchor,
     ...(str(v.breakpoint, 64) && v.breakpoint && { breakpoint: v.breakpoint }),
     resolved: v.resolved === true,
+    ...(asked && { askedClaude: asked }),
     createdAt: str(v.createdAt, 64) ? v.createdAt : messages[0].createdAt,
     messages,
   };
+}
+
+/**
+ * Whether a thread is waiting for Claude: it's open, someone asked Claude, and
+ * Claude hasn't answered since. A person's reply after Claude's, or asking
+ * again, puts it back in Claude's queue.
+ */
+export function awaitingClaude(t: Thread): boolean {
+  if (t.resolved || !t.askedClaude) return false;
+  const last = t.messages[t.messages.length - 1];
+  return last.author.kind !== 'claude' || t.askedClaude.at > last.createdAt;
 }
 
 /** Oldest first, ties by id, so every reader lists threads in the same order. */

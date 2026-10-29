@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CommentAnchor, Thread } from '../src/shared/comment.ts';
-import { parseAnchor, parseThread } from '../src/shared/comment.ts';
+import { awaitingClaude, parseAnchor, parseThread } from '../src/shared/comment.ts';
 import { ActivityLog } from './activity.ts';
 import { startCanvas } from './canvas.ts';
 import { CommentStore, formatComments, parseComments } from './comments.ts';
@@ -168,6 +168,60 @@ describe('CommentStore', () => {
   });
 });
 
+describe('asking Claude', () => {
+  const claude = { kind: 'claude' as const, name: 'Claude' };
+
+  it('queues a thread for Claude until Claude answers, and again on a follow-up or a fresh ask', async () => {
+    const events: string[] = [];
+    const store = new CommentStore(
+      null,
+      () => {},
+      (e) => events.push(e),
+    );
+    const t = await store.create({ anchor: header, body: 'Header feels cramped' }, ana);
+    if (typeof t === 'string') throw new Error(t);
+    const now = () => store.get(t.id) as Thread;
+    expect(awaitingClaude(now())).toBe(false);
+
+    await store.ask(t.id, true, ana);
+    expect(now().askedClaude?.by).toBe('Ana');
+    expect(awaitingClaude(now())).toBe(true);
+    await store.ask(t.id, true, ana); // already waiting: no second event
+
+    await store.reply(t.id, 'Padding is now 16px (src/Card.tsx:12).', claude);
+    expect(awaitingClaude(now())).toBe(false);
+    await store.reply(t.id, 'Still tight on mobile', ana);
+    expect(awaitingClaude(now())).toBe(true);
+    await store.reply(t.id, 'Bumped the mobile padding too.', claude);
+    expect(awaitingClaude(now())).toBe(false);
+    await new Promise((r) => setTimeout(r, 2)); // a later time than Claude's reply
+    await store.ask(t.id, true, ana);
+    expect(awaitingClaude(now())).toBe(true);
+
+    await store.ask(t.id, false, ana);
+    expect(now().askedClaude).toBeUndefined();
+    expect(awaitingClaude(now())).toBe(false);
+    await store.setResolved(t.id, true, ana);
+    expect(await store.ask(t.id, true, ana)).toBe('This thread is resolved; reopen it first.');
+    expect(events).toEqual(['commented', 'asked', 'replied', 'replied', 'replied', 'asked', 'unasked', 'resolved']);
+  });
+
+  it('keeps who asked through the file, in its place among the fields', async () => {
+    const asked: Thread = { ...theirs, askedClaude: { at: '2026-10-02T09:00:00.000Z', by: 'Bo' } };
+    const text = formatComments([asked]);
+    expect(Object.keys(JSON.parse(text).threads.t_theirs)).toEqual([
+      'id',
+      'anchor',
+      'resolved',
+      'askedClaude',
+      'createdAt',
+      'messages',
+    ]);
+    expect(parseComments(text)).toEqual([asked]);
+    expect(parseThread({ ...asked, askedClaude: { at: 5 } })).not.toHaveProperty('askedClaude');
+  });
+});
+
 describe('parsing', () => {
   it('keeps valid anchors, dropping unknown fields', () => {
     expect(parseAnchor({ ...header, extra: 1 })).toEqual(header);
@@ -258,6 +312,17 @@ describe('the comments API', () => {
       ['resolved', true],
       ['deleted', true],
     ]);
+  });
+
+  it('asks Claude about a thread and takes it back, logging both', async () => {
+    const created = await (await post('', { anchor: header, body: 'Make this roomier' })).json();
+    const id = created.thread.id;
+    const asked = await (await post('/ask', { id })).json();
+    expect(asked.thread.askedClaude.by).toBeTruthy();
+    const back = await (await post('/ask', { id, asking: false })).json();
+    expect(back.thread).not.toHaveProperty('askedClaude');
+    expect((await post('/ask', { id: 't_none' })).status).toBe(404);
+    expect((await post('/delete', { id })).status).toBe(200);
   });
 
   it('refuses changes from another site, bad anchors and unknown threads', async () => {

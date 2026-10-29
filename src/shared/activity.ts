@@ -5,7 +5,15 @@
 export type Actor = { kind: 'person' | 'claude' | 'canvas'; name: string };
 
 export type EditActivity = 'sent' | 'applied' | 'verified' | 'failed' | 'withdrawn';
-export type CommentActivity = 'commented' | 'replied' | 'resolved' | 'reopened' | 'moved' | 'deleted';
+export type CommentActivity =
+  | 'commented'
+  | 'replied'
+  | 'resolved'
+  | 'reopened'
+  | 'moved'
+  | 'deleted'
+  | 'asked'
+  | 'unasked';
 export type ActivityKind = EditActivity | CommentActivity;
 
 export interface ActivityEvent {
@@ -43,4 +51,6 @@ const COMMENT_VERBS: Record<CommentActivity, string> = {
   reopened: 'reopened a thread',
   moved: 'pinned a thread somewhere new',
   deleted: 'deleted a thread',
+  asked: 'asked Claude about a thread',
+  unasked: 'stopped asking Claude about a thread',
 };

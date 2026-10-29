@@ -287,7 +287,8 @@ function editsApi(store: EditStore, person: Actor) {
 
 /**
  * The shell's side of the comment store: `GET /api/comments` lists threads;
- * `POST` starts one, and `/reply`, `/resolve`, `/move` and `/delete` change one. Each
+ * `POST` starts one, and `/reply`, `/resolve`, `/move`, `/delete` and `/ask` (hand it to
+ * Claude, or `asking: false` to take it back) change one. Each
  * answers with every thread and the store's revision, plus the one it touched.
  */
 function commentsApi(store: CommentStore, person: Actor) {
@@ -316,6 +317,8 @@ function commentsApi(store: CommentStore, person: Actor) {
       result = await store.move(id, anchor, breakpoint, person);
     } else if (route === '/delete') {
       result = await store.remove(id, person);
+    } else if (route === '/ask') {
+      result = await store.ask(id, body?.asking !== false, person);
     } else {
       return json(res, { error: 'not found' }, 404);
     }

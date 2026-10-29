@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Actor, CommentActivity } from '../src/shared/activity.ts';
 import {
+  awaitingClaude,
   type CommentAnchor,
   type CommentMessage,
   cleanBody,
@@ -143,6 +144,28 @@ export class CommentStore {
     }, who);
   }
 
+  /**
+   * Hand a thread to Claude, or take it back. Asking again after Claude
+   * answered puts it back in Claude's queue (a fresh time).
+   */
+  ask(id: string, asking: boolean, who: Actor): Promise<Thread | string> {
+    return this.change(() => {
+      const t = this.threads.get(id);
+      if (!t) return `No thread with id ${id}.`;
+      if (!asking) {
+        if (!t.askedClaude) return { thread: t, event: null };
+        const { askedClaude: _, ...rest } = t;
+        this.threads.set(id, rest);
+        return { thread: rest, event: 'unasked' };
+      }
+      if (t.resolved) return 'This thread is resolved; reopen it first.';
+      if (awaitingClaude(t)) return { thread: t, event: null };
+      const thread: Thread = { ...t, askedClaude: { at: new Date().toISOString(), by: who.name } };
+      this.threads.set(id, thread);
+      return { thread, event: 'asked' };
+    }, who);
+  }
+
   /** Pin a thread somewhere new: its element changed beyond recognition, or it was on the wrong one. */
   move(id: string, anchor: CommentAnchor, breakpoint: string | undefined, who: Actor): Promise<Thread | string> {
     return this.change(() => {
@@ -276,6 +299,7 @@ export function formatComments(threads: Thread[]): string {
       anchor: t.anchor,
       ...(t.breakpoint && { breakpoint: t.breakpoint }),
       resolved: t.resolved,
+      ...(t.askedClaude && { askedClaude: { at: t.askedClaude.at, by: t.askedClaude.by } }),
       createdAt: t.createdAt,
       messages: t.messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt })),
     },
