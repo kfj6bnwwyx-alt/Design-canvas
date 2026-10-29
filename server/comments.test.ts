@@ -23,30 +23,51 @@ const header: CommentAnchor = {
 const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), 'canvas-comments-'));
 const cleanUp = (root: string) => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 
+const theirs: Thread = {
+  id: 't_theirs',
+  anchor: { kind: 'screen', page: '/', offset: { x: 0.1, y: 0.2 } },
+  resolved: false,
+  createdAt: '2026-10-01T10:00:00.000Z',
+  messages: [{ id: 'm_1', author: { kind: 'person', name: 'Bo' }, body: 'Hi', createdAt: '2026-10-01T10:00:00.000Z' }],
+};
+
+/** Write the comments file as someone else would (a git pull, a merge). */
+async function writeFromOutside(root: string, text: string) {
+  await fs.mkdir(path.join(root, '.canvas'), { recursive: true });
+  await fs.writeFile(path.join(root, '.canvas/comments.json'), text);
+}
+
 describe('CommentStore', () => {
-  it('starts, replies to, resolves and deletes threads, reporting each change and event', () => {
+  it('starts, replies to, resolves and deletes threads, reporting each change and event', async () => {
     const lists: number[] = [];
+    const revs: number[] = [];
     const events: string[] = [];
     const store = new CommentStore(
       null,
-      (l) => lists.push(l.length),
+      (l, rev) => {
+        lists.push(l.length);
+        revs.push(rev);
+      },
       (e, _t, who, body) => events.push(`${who.name} ${e}${body ? `: ${body}` : ''}`),
     );
-    const t = store.create({ anchor: header, breakpoint: 'Mobile', body: '  Feels cramped  ' }, ana);
+    const t = await store.create({ anchor: header, breakpoint: 'Mobile', body: '  Feels cramped  ' }, ana);
     if (typeof t === 'string') throw new Error(t);
     expect(t).toMatchObject({ anchor: header, breakpoint: 'Mobile', resolved: false });
     expect(t.messages).toMatchObject([{ author: ana, body: 'Feels cramped' }]);
 
     const elsewhere: CommentAnchor = { kind: 'screen', page: '/orders', offset: { x: 0, y: 0 } };
-    expect(store.move(t.id, elsewhere, undefined, ana)).not.toHaveProperty('breakpoint');
+    expect(await store.move(t.id, elsewhere, undefined, ana)).not.toHaveProperty('breakpoint');
     expect(store.get(t.id)?.anchor).toEqual(elsewhere);
-    store.setResolved(t.id, true, ana);
+    await store.setResolved(t.id, true, ana);
+    // Resolving again changes nothing, and logs nothing.
+    await store.setResolved(t.id, true, ana);
     // A reply reopens a resolved thread.
-    expect(store.reply(t.id, 'Still cramped', ana)).toMatchObject({ resolved: false });
+    expect(await store.reply(t.id, 'Still cramped', ana)).toMatchObject({ resolved: false });
     expect(store.get(t.id)?.messages).toHaveLength(2);
-    store.remove(t.id, ana);
+    await store.remove(t.id, ana);
     expect(store.list()).toEqual([]);
     expect(lists).toEqual([1, 1, 1, 1, 0]);
+    expect(revs.map((r) => r - revs[0])).toEqual([0, 1, 2, 3, 4]);
     expect(events).toEqual([
       'Ana commented: Feels cramped',
       'Ana moved',
@@ -56,21 +77,20 @@ describe('CommentStore', () => {
     ]);
   });
 
-  it('refuses empty or oversized text and unknown threads', () => {
+  it('refuses empty or oversized text and unknown threads', async () => {
     const store = new CommentStore(null, () => {});
-    expect(store.create({ anchor: header, body: '   ' }, ana)).toMatch(/needs some text/);
-    expect(store.create({ anchor: header, body: 'x'.repeat(10_001) }, ana)).toMatch(/needs some text/);
-    expect(store.reply('t_nope', 'hi', ana)).toMatch(/No thread/);
-    expect(store.setResolved('t_nope', true, ana)).toMatch(/No thread/);
-    expect(store.remove('t_nope', ana)).toMatch(/No thread/);
+    expect(await store.create({ anchor: header, body: '   ' }, ana)).toMatch(/needs some text/);
+    expect(await store.create({ anchor: header, body: 'x'.repeat(10_001) }, ana)).toMatch(/needs some text/);
+    expect(await store.reply('t_nope', 'hi', ana)).toMatch(/No thread/);
+    expect(await store.setResolved('t_nope', true, ana)).toMatch(/No thread/);
+    expect(await store.remove('t_nope', ana)).toMatch(/No thread/);
   });
 
   it('mirrors threads into .canvas/comments.json, keyed by id, and reads them back', async () => {
     const root = await tempDir();
     const store = new CommentStore(root, () => {});
-    const a = store.create({ anchor: header, body: 'First' }, ana) as Thread;
-    const b = store.create({ anchor: { kind: 'canvas', x: 10, y: -20 }, body: 'Second' }, ana) as Thread;
-    await store.flushed();
+    const a = (await store.create({ anchor: header, body: 'First' }, ana)) as Thread;
+    const b = (await store.create({ anchor: { kind: 'canvas', x: 10, y: -20 }, body: 'Second' }, ana)) as Thread;
     const file = JSON.parse(await fs.readFile(path.join(root, '.canvas/comments.json'), 'utf8'));
     expect(file.version).toBe(1);
     expect(Object.keys(file.threads)).toEqual([a.id, b.id]);
@@ -79,9 +99,8 @@ describe('CommentStore', () => {
     await again.load();
     expect(again.list()).toEqual([a, b]);
 
-    store.remove(a.id, ana);
-    store.remove(b.id, ana);
-    await store.flushed();
+    await store.remove(a.id, ana);
+    await store.remove(b.id, ana);
     await expect(fs.stat(path.join(root, '.canvas/comments.json'))).rejects.toThrow();
     await cleanUp(root);
   });
@@ -93,30 +112,59 @@ describe('CommentStore', () => {
     await store.load();
     const stop = store.watch();
     try {
-      const theirs: Thread = {
-        id: 't_theirs',
-        anchor: { kind: 'screen', page: '/', offset: { x: 0.1, y: 0.2 } },
-        resolved: false,
-        createdAt: '2026-10-01T10:00:00.000Z',
-        messages: [
-          { id: 'm_1', author: { kind: 'person', name: 'Bo' }, body: 'Hi', createdAt: '2026-10-01T10:00:00.000Z' },
-        ],
-      };
-      await fs.mkdir(path.join(root, '.canvas'));
-      await fs.writeFile(path.join(root, '.canvas/comments.json'), formatComments([theirs]));
+      await writeFromOutside(root, formatComments([theirs]));
       await expect.poll(() => store.get('t_theirs'), { timeout: 5000 }).toEqual(theirs);
       expect(seen.at(-1)).toEqual([theirs]);
 
       // Our own writes aren't reported back as outside changes.
       const count = seen.length;
-      store.create({ anchor: header, body: 'Mine' }, ana);
-      await store.flushed();
+      await store.create({ anchor: header, body: 'Mine' }, ana);
       await new Promise((r) => setTimeout(r, 2500));
       expect(seen.length).toBe(count + 1);
     } finally {
       stop();
       await cleanUp(root);
     }
+  });
+
+  it('never writes over threads added to the file since it last looked', async () => {
+    const root = await tempDir();
+    const store = new CommentStore(root, () => {});
+    await store.load();
+    const mine = (await store.create({ anchor: header, body: 'Mine' }, ana)) as Thread;
+    // A pull lands, and before any watcher notices, a comment is posted.
+    await writeFromOutside(root, formatComments([mine, theirs]));
+    await store.create({ anchor: header, body: 'Another' }, ana);
+    const onDisk = parseComments(await fs.readFile(path.join(root, '.canvas/comments.json'), 'utf8'));
+    expect(onDisk?.map((t) => t.messages[0].body).sort()).toEqual(['Another', 'Hi', 'Mine']);
+    expect(store.get('t_theirs')).toEqual(theirs);
+
+    // Deleting your last thread doesn't delete theirs.
+    const only = new CommentStore(root, () => {});
+    await only.load();
+    await writeFromOutside(root, formatComments([theirs]));
+    await only.remove(mine.id, ana);
+    expect(await fs.readFile(path.join(root, '.canvas/comments.json'), 'utf8')).toBe(formatComments([theirs]));
+    await cleanUp(root);
+  });
+
+  it('holds changes back while the file is unreadable (a merge conflict), keeping its threads', async () => {
+    const root = await tempDir();
+    await writeFromOutside(root, formatComments([theirs]));
+    const store = new CommentStore(root, () => {});
+    await store.load();
+    const conflicted = `<<<<<<< HEAD\n${formatComments([theirs])}=======\n{}\n>>>>>>> branch\n`;
+    await writeFromOutside(root, conflicted);
+    expect(await store.create({ anchor: header, body: 'Mine' }, ana)).toMatch(/can't be read/);
+    expect(store.trouble()).toMatch(/merge conflict/);
+    expect(store.get('t_theirs')).toEqual(theirs);
+    expect(await fs.readFile(path.join(root, '.canvas/comments.json'), 'utf8')).toBe(conflicted);
+
+    // Once it's fixed, changes go through again.
+    await writeFromOutside(root, formatComments([theirs]));
+    expect(await store.reply('t_theirs', 'Fixed', ana)).toMatchObject({ messages: [{}, { body: 'Fixed' }] });
+    expect(store.trouble()).toBeNull();
+    await cleanUp(root);
   });
 });
 
@@ -155,9 +203,10 @@ describe('parsing', () => {
       messages: [{ id: 'm', author: ana, body: 'b', createdAt: 'x' }],
     };
     expect(parseComments(JSON.stringify({ version: 1, threads: { t_1: t, t_2: t } }))).toEqual([t]);
-    expect(parseComments(JSON.stringify({ version: 2, threads: { t_1: t } }))).toEqual([]);
-    expect(parseComments('not json')).toEqual([]);
-    expect(parseComments('null')).toEqual([]);
+    // Not ours to read: null, so the store keeps what it has rather than emptying.
+    expect(parseComments(JSON.stringify({ version: 2, threads: { t_1: t } }))).toBeNull();
+    expect(parseComments('not json')).toBeNull();
+    expect(parseComments('null')).toBeNull();
   });
 });
 

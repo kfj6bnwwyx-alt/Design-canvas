@@ -1,11 +1,18 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
-import type { PinSpot } from './pins.ts';
+import type { FrameModel } from './board.ts';
+import type { Size } from './camera.ts';
+import { type PinRectStore, placePins } from './pins.ts';
 import type { View } from './viewport.ts';
 import './Comments.css';
 
 interface Props {
-  spots: PinSpot[];
+  threads: Thread[];
+  frames: FrameModel[];
+  sizes: Record<string, Size>;
+  connected: Record<string, boolean>;
+  /** Where each screen sees pinned elements: followed here, every frame, rather than by the whole shell. */
+  rects: PinRectStore;
   view: View;
   selectedId: string | null;
   /** Where a new comment is being written, in world px. */
@@ -21,7 +28,12 @@ const initial = (t: Thread) => (t.messages[0]?.author.name.trim()[0] ?? '?').toU
  * Comment pins over the board. They stay the same size at any zoom (like
  * frame names), so they're drawn in screen px rather than inside the world.
  */
-export function CommentPins({ spots, view, selectedId, draft, onOpen, onPost, onCancel }: Props) {
+export function CommentPins({ view, selectedId, draft, onOpen, onPost, onCancel, ...props }: Props) {
+  const rects = useSyncExternalStore(props.rects.subscribe, props.rects.get);
+  // Resolved threads leave the canvas, except the one open in the panel.
+  const spots = placePins(props.threads, props.frames, props.sizes, props.connected, rects).spots.filter(
+    (s) => !s.thread.resolved || s.thread.id === selectedId,
+  );
   const screen = (p: { x: number; y: number }) => ({ left: view.x + p.x * view.z, top: view.y + p.y * view.z });
   return (
     <div className="comment-layer">

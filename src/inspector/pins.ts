@@ -3,14 +3,26 @@
 // page scrolls, lays out or changes.
 
 import type { InspectorMessage, PinRect, PinRef } from '../shared/protocol.ts';
-import { resolveAnchor } from './anchors.ts';
+import { normalizeText, resolveAnchor, textOf } from './anchors.ts';
 
-/** How often to look again for an element that's missing (resolving every frame would cost too much). */
+/** How often to check a found element still has its text (an app can reuse a node for other content). */
+const CHECK_MS = 500;
+/** Looking again for a missing element backs off from this to MAX_RETRY_MS: resolving can scan the page. */
 const RETRY_MS = 500;
+const MAX_RETRY_MS = 8000;
+
+interface Hit {
+  el: Element | null;
+  moved: boolean;
+  /** When to look (missing) or check (found) again. */
+  next: number;
+  /** The current back-off, while missing. */
+  wait: number;
+}
 
 export class PinTracker {
   private pins: PinRef[] = [];
-  private found = new Map<string, { el: Element | null; moved: boolean; at: number }>();
+  private found = new Map<string, Hit>();
   private last = '';
 
   constructor(private readonly send: (msg: InspectorMessage) => void) {}
@@ -29,12 +41,7 @@ export class PinTracker {
     const now = performance.now();
     const rects: Record<string, PinRect | null> = {};
     for (const pin of this.pins) {
-      let hit = this.found.get(pin.id);
-      if (!hit || (hit.el ? !hit.el.isConnected : now - hit.at > RETRY_MS)) {
-        const r = resolveAnchor(pin);
-        hit = { el: r?.el ?? null, moved: r?.how === 'moved', at: now };
-        this.found.set(pin.id, hit);
-      }
+      const hit = this.locate(pin, now);
       if (!hit.el) {
         rects[pin.id] = null;
         continue;
@@ -50,5 +57,33 @@ export class PinTracker {
     if (json === this.last) return;
     this.last = json;
     this.send({ type: 'pin-rects', rects });
+  }
+
+  /**
+   * The pin's element: kept while it's in the page and still has its text
+   * (checked every so often, cheaply), else found again, backing off while it
+   * stays missing.
+   */
+  private locate(pin: PinRef, now: number): Hit {
+    const hit = this.found.get(pin.id);
+    if (hit?.el) {
+      if (!hit.el.isConnected) return this.resolve(pin, now, RETRY_MS);
+      if (now < hit.next) return hit;
+      const want = normalizeText(pin.text);
+      if (want && textOf(hit.el) !== want) return this.resolve(pin, now, RETRY_MS);
+      hit.next = now + CHECK_MS;
+      return hit;
+    }
+    if (hit && now < hit.next) return hit;
+    return this.resolve(pin, now, hit ? Math.min(hit.wait * 2, MAX_RETRY_MS) : RETRY_MS);
+  }
+
+  private resolve(pin: PinRef, now: number, wait: number): Hit {
+    const r = resolveAnchor(pin);
+    const hit: Hit = r
+      ? { el: r.el, moved: r.how === 'moved', next: now + CHECK_MS, wait: RETRY_MS }
+      : { el: null, moved: false, next: now + wait, wait };
+    this.found.set(pin.id, hit);
+    return hit;
   }
 }

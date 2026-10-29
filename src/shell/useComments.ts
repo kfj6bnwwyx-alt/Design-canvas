@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type CommentAnchor, parseThread, type Thread } from '../shared/comment.ts';
 import { useServerEvent } from './serverEvents.ts';
 
@@ -7,35 +7,59 @@ const API = '/__canvas/api/comments';
 const threadsOf = (list: unknown): Thread[] =>
   Array.isArray(list) ? list.map(parseThread).filter((t): t is Thread => !!t) : [];
 
-async function post(path: string, body: unknown): Promise<{ threads: Thread[]; thread: Thread | null }> {
+interface Listing {
+  threads: Thread[];
+  /** The store's revision: a list older than the one shown is dropped. */
+  rev: number;
+}
+
+const listingOf = (data: unknown): Listing | null => {
+  const d = data as { threads?: unknown; rev?: unknown } | null;
+  return d && typeof d.rev === 'number' ? { threads: threadsOf(d.threads), rev: d.rev } : null;
+};
+
+async function post(path: string, body: unknown): Promise<{ listing: Listing | null; thread: Thread | null }> {
   const res = await fetch(API + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => null)) as { threads?: unknown; thread?: unknown; error?: string } | null;
+  const data = (await res.json().catch(() => null)) as { thread?: unknown; error?: string } | null;
   if (!res.ok) throw new Error(data?.error ?? `${res.status}`);
-  return { threads: threadsOf(data?.threads), thread: parseThread(data?.thread) };
+  return { listing: listingOf(data), thread: parseThread(data?.thread) };
 }
 
-/** Comment threads as the server holds them (`.canvas/comments.json`), kept in step through the event stream. */
+/**
+ * Comment threads as the server holds them (`.canvas/comments.json`), kept in
+ * step through the event stream. Lists arrive from responses and events on
+ * different connections, so each carries a revision and only newer ones count.
+ */
 export function useComments() {
   const [threads, setThreads] = useState<Thread[]>([]);
+  const rev = useRef(-1);
+  const take = useCallback((listing: Listing | null) => {
+    if (!listing || listing.rev <= rev.current) return;
+    rev.current = listing.rev;
+    setThreads(listing.threads);
+  }, []);
 
   useEffect(() => {
     fetch(API)
       .then((r) => r.json())
-      .then((data: { threads?: unknown }) => setThreads(threadsOf(data?.threads)))
+      .then((data: unknown) => take(listingOf(data)))
       .catch(() => {});
-  }, []);
+  }, [take]);
 
-  useServerEvent('comments', (list) => setThreads(threadsOf(list)));
+  useServerEvent('comments', (data) => take(listingOf(data)));
 
-  const run = useCallback(async (path: string, body: unknown) => {
-    const result = await post(path, body);
-    setThreads(result.threads);
-    return result.thread;
-  }, []);
+  const run = useCallback(
+    async (path: string, body: unknown) => {
+      const result = await post(path, body);
+      take(result.listing);
+      return result.thread;
+    },
+    [take],
+  );
 
   const create = useCallback(
     (anchor: CommentAnchor, body: string, breakpoint?: string) => run('', { anchor, body, breakpoint }),

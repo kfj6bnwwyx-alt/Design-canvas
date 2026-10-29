@@ -19,7 +19,9 @@ export type Resolved = { el: Element; how: 'exact' | 'moved' } | null;
 const TEXT_LIMIT = 120;
 const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const textOf = (el: Element) => clip(normalize(el.textContent ?? ''), TEXT_LIMIT);
+/** An element's text as anchors record it: whitespace collapsed, clipped. */
+export const textOf = (el: Element) => clip(normalize(el.textContent ?? ''), TEXT_LIMIT);
+export { normalize as normalizeText };
 
 /**
  * Find an element again, in order: the selector, if its text still matches;

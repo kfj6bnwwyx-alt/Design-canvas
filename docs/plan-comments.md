@@ -1,6 +1,6 @@
 # Plan: comments, anchors and history (local)
 
-**Status: phase A done; B and C next.** Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
+**Status: phases A and B done; C next.** Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
 
 Multiplayer and hosting build on this plan but are parked: see [plan-hosting.md](plan-hosting.md). Nothing here depends on them, and the seams below are the only preparation they need.
 
@@ -38,7 +38,7 @@ interface Anchor {
 
 Re-finding runs in order: the selector, if its text still matches; then the same tag and classes with that text; then the same structure without classes with that text (the element's classes changed, e.g. an applied edit); else the anchor is *detached* (shown in a list at its last known position, never silently dropped). Without text to confirm a match, only the exact selector counts.
 
-**Built (phase A):** `resolveAnchor` in `src/inspector/anchors.ts` re-finds every element the canvas points at (mirrors, replays, resets, verification); previews, resets and measurements carry the element's text and HTML. An edit whose element no screen can find on a load is shown as detached in the edits list. Not yet: `offset` and `source`, which arrive with comment pins (B) and source plugins (SPEC phase 4).
+**Built (phase A):** `resolveAnchor` in `src/inspector/anchors.ts` re-finds every element the canvas points at (mirrors, replays, resets, verification); previews, resets and measurements carry the element's text and HTML. An edit whose element no screen can find on a load is shown as detached in the edits list. Comment pins (B) add `offset`. Not yet: `source`, which arrives with source plugins (SPEC phase 4).
 
 ## Seams
 
@@ -58,12 +58,14 @@ These refactors are worth doing on their own, and they're what hosting would plu
 | Phase | Deliverable | Estimate |
 |---|---|---|
 | A | Seams above, durable anchors, persisted edits with status, local activity log. **Done** (see notes below) | ~1 week |
-| B | Comments: comment tool, pins, threads panel, resolve. Stored in `.canvas/comments.json` | 1–1.5 weeks |
+| B | Comments: comment tool, pins, threads panel, resolve. Stored in `.canvas/comments.json`. **Done** (see notes below) | 1–1.5 weeks |
 | C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits" | 3–5 days |
 
 Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. B and C need SPEC phase 3 (the MCP server).
 
 ## Commenting in detail
+
+**Built (phase B):** `server/comments.ts` keeps threads in `.canvas/comments.json`, keyed by id in creation order with fields in a fixed order, and polls the file so a `git pull` shows up while the canvas runs. The shell's API is `/__canvas/api/comments` (list, create, `/reply`, `/resolve`, `/move`, `/delete`), with SSE updates. `C` picks the Comment tool; in a screen the inspector (Comment mode) reports the click and the element under it, which becomes an element anchor with `offset`, or a screen anchor (`{ page, offset }`, shown on every screen of that page) when it's the body; on empty canvas it's a canvas point. Each screen's inspector follows its page's pinned elements (`src/inspector/pins.ts`) and reports their boxes when they move; `src/shell/pins.ts` places pins and finds detached threads. The panel has Design and Comments tabs. Each step is logged in the activity log. Differences from the plan: screen anchors use the page rather than a board frame id, since frame ids are per browser and the file is shared; there's no author colour (`User` is the git name). Not yet: @mentions, reactions, editing a message, promoting a sticky to a comment, "Send to Claude" including threads (phase C).
 
 - **Tool and keys.** `C` is the comment tool, as in Figma. Click an element, a screen or empty canvas to drop a pin and type. `⌘↵` posts.
 - **Pins.** These stay a constant size on screen, like frame names. On an element, a pin sits at its stored `offset` in the element's box and moves with it as layout changes. A pin turns grey with a "moved" badge when re-found by fallback, or shows in the list when detached.
@@ -86,7 +88,7 @@ Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. 
 
 ## Activity log
 
-**Built (phase A):** `server/activity.ts` appends to `.canvas/activity.jsonl` from edit-store events (sent, applied, verified, failed, withdrawn) with who did it: the person (project git user name), Claude (MCP) or the canvas (verification). Served at `/__canvas/api/activity` and as MCP `canvas://activity`, and shown in a collapsible Activity view in the panel, for all pages or the active one. Not yet: commit SHAs for applied edits (Claude's changes are usually uncommitted when it reports), comment and variant-choice events, undo by inverse edit, a PR summary.
+**Built (phase A):** `server/activity.ts` appends to `.canvas/activity.jsonl` from edit-store events (sent, applied, verified, failed, withdrawn) with who did it: the person (project git user name), Claude (MCP) or the canvas (verification). Served at `/__canvas/api/activity` and as MCP `canvas://activity`, and shown in a collapsible Activity view in the panel, for all pages or the active one. Comment events (commented, replied, resolved, reopened, moved, deleted) arrived with phase B. Not yet: commit SHAs for applied edits (Claude's changes are usually uncommitted when it reports), variant-choice events, undo by inverse edit, a PR summary.
 
 - **What it records.** One event per change of state: an edit sent, applied, verified or failed; a variant chosen; a comment thread opened or resolved. Each event has an author (you or Claude), a time, the anchor, and for applied edits the commit SHA they landed in.
 - **Where it lives.** `.canvas/activity.jsonl`, one event per line, appended by the CLI. Committed with the comments.
@@ -99,6 +101,7 @@ Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. 
 ## Hard problems and risks
 
 - **Element identity drift.** Dynamic lists, runtime classes and A/B variants make anchors fragile. Mitigations: the fallback chain, `detached` state, and `source` anchors from SPEC phase 4.
+- **The app shares the canvas's origin.** The proxied app's own scripts (and any third-party script it loads) can call `/__canvas/api/*`, comments included, since the canvas and the app are one origin. That was acceptable for edits; once Claude reads threads as instructions (phase C), a hostile script could plant one. A token the app can't read needs the shell on its own origin (a second port), not a header or cookie on this one. Decide before phase C ships.
 - **Stale comments after big changes.** A redesign can detach many anchors at once. The detached list must stay usable: group by page, and let you re-attach a thread by clicking an element.
 
 ## Open decisions

@@ -28,28 +28,43 @@ let seq = 0;
 const newId = (prefix: string) =>
   `${prefix}_${Date.now().toString(36)}${(seq++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`;
 
+/** What a change does: the thread after it, and the activity event to log (none for a no-op). */
+type Outcome = { thread: Thread; event: CommentActivity | null; body?: string } | string;
+
+const UNREADABLE =
+  "`.canvas/comments.json` can't be read (a merge conflict, or written by a newer canvas), so changes are " +
+  'held back to keep it intact. Fix the file, then try again.';
+
 /**
  * Comment threads, by id, mirrored into `.canvas/comments.json` with stable
  * ordering so the file diffs and merges well. A change to the file from
- * outside (pulling a teammate's comments) is picked up while running.
+ * outside (pulling a teammate's comments) is picked up while running, and
+ * every change first re-reads the file, so it never writes over one.
  */
 export class CommentStore {
   private threads = new Map<string, Thread>();
-  private writing: Promise<void> = Promise.resolve();
-  /** What the canvas last wrote or read, to tell its own writes from someone else's. */
+  /** Every read and write, one after another. */
+  private queue: Promise<unknown> = Promise.resolve();
+  /** The file's text as last read or written, to tell our own writes from someone else's. */
   private lastText: string | null = null;
+  /** Set while the file can't be read: changes are refused rather than written over it. */
+  private problem: string | null = null;
+  /** Starts at the clock, so a restarted canvas's revisions still beat the ones an open shell saw. */
+  private rev = Date.now();
 
   constructor(
     /** The project folder to write `.canvas/comments.json` in; null to keep threads in memory only. */
     private readonly root: string | null,
-    private readonly onChange: (threads: Thread[]) => void,
+    /** Every change, with a revision number that only goes up (so a client can drop older lists). */
+    private readonly onChange: (threads: Thread[], rev: number) => void,
     private readonly onEvent: (event: CommentActivity, thread: Thread, who: Actor, body?: string) => void = () => {},
   ) {}
 
   /** Pick up the threads in `.canvas/comments.json`. */
-  async load(): Promise<void> {
-    const text = await this.read();
-    if (text !== null) this.adopt(text);
+  load(): Promise<void> {
+    return this.serial(async () => {
+      await this.sync();
+    });
   }
 
   /** Reload whenever the file changes outside the canvas; returns a function that stops watching. */
@@ -57,15 +72,9 @@ export class CommentStore {
     if (!this.root) return () => {};
     const file = this.file();
     const onChange = () => {
-      // After our own pending writes, so a write in flight isn't mistaken for someone else's.
-      this.writing = this.writing.then(async () => {
-        const text = await this.read();
-        if (text === this.lastText) return;
-        if (text === null) this.threads = new Map();
-        else this.adopt(text);
-        this.lastText = text;
-        this.onChange(this.list());
-      });
+      this.serial(async () => {
+        if (await this.sync()) this.emit();
+      }).catch(() => {});
     };
     watchFile(file, { interval: WATCH_INTERVAL, persistent: false }, onChange);
     return () => unwatchFile(file, onChange);
@@ -79,107 +88,149 @@ export class CommentStore {
     return this.threads.get(id);
   }
 
-  /** Start a thread. Returns it, or why not. */
-  create(input: { anchor: CommentAnchor; breakpoint?: string; body: unknown }, who: Actor): Thread | string {
-    const body = cleanBody(input.body);
-    if (!body) return 'A comment needs some text (at most 10,000 characters).';
-    if (this.threads.size >= MAX_THREADS) return `There are already ${MAX_THREADS} threads; delete some first.`;
-    const message = this.message(body, who);
-    const thread: Thread = {
-      id: newId('t'),
-      anchor: input.anchor,
-      ...(input.breakpoint && { breakpoint: input.breakpoint.slice(0, 64) }),
-      resolved: false,
-      createdAt: message.createdAt,
-      messages: [message],
-    };
-    this.threads.set(thread.id, thread);
-    this.onEvent('commented', thread, who, body);
-    this.changed();
-    return thread;
+  /** The latest revision: goes up with every change. */
+  revision(): number {
+    return this.rev;
+  }
+
+  /** Why changes are refused right now (the file can't be read), or null. */
+  trouble(): string | null {
+    return this.problem;
+  }
+
+  /** Start a thread. Resolves to it, or why not. */
+  create(input: { anchor: CommentAnchor; breakpoint?: string; body: unknown }, who: Actor): Promise<Thread | string> {
+    return this.change(() => {
+      const body = cleanBody(input.body);
+      if (!body) return 'A comment needs some text (at most 10,000 characters).';
+      if (this.threads.size >= MAX_THREADS) return `There are already ${MAX_THREADS} threads; delete some first.`;
+      const message = this.message(body, who);
+      const thread: Thread = {
+        id: newId('t'),
+        anchor: input.anchor,
+        ...(input.breakpoint && { breakpoint: input.breakpoint.slice(0, 64) }),
+        resolved: false,
+        createdAt: message.createdAt,
+        messages: [message],
+      };
+      this.threads.set(thread.id, thread);
+      return { thread, event: 'commented', body };
+    }, who);
   }
 
   /** Add a reply. Replying to a resolved thread reopens it, as in Figma. */
-  reply(id: string, text: unknown, who: Actor): Thread | string {
-    const t = this.threads.get(id);
-    if (!t) return `No thread with id ${id}.`;
-    const body = cleanBody(text);
-    if (!body) return 'A reply needs some text (at most 10,000 characters).';
-    if (t.messages.length >= MAX_MESSAGES) return 'This thread is full; start a new one.';
-    const next: Thread = { ...t, resolved: false, messages: [...t.messages, this.message(body, who)] };
-    this.threads.set(id, next);
-    this.onEvent('replied', next, who, body);
-    this.changed();
-    return next;
+  reply(id: string, text: unknown, who: Actor): Promise<Thread | string> {
+    return this.change(() => {
+      const t = this.threads.get(id);
+      if (!t) return `No thread with id ${id}.`;
+      const body = cleanBody(text);
+      if (!body) return 'A reply needs some text (at most 10,000 characters).';
+      if (t.messages.length >= MAX_MESSAGES) return 'This thread is full; start a new one.';
+      const thread: Thread = { ...t, resolved: false, messages: [...t.messages, this.message(body, who)] };
+      this.threads.set(id, thread);
+      return { thread, event: 'replied', body };
+    }, who);
   }
 
-  setResolved(id: string, resolved: boolean, who: Actor): Thread | string {
-    const t = this.threads.get(id);
-    if (!t) return `No thread with id ${id}.`;
-    if (t.resolved === resolved) return t;
-    const next = { ...t, resolved };
-    this.threads.set(id, next);
-    this.onEvent(resolved ? 'resolved' : 'reopened', next, who);
-    this.changed();
-    return next;
+  setResolved(id: string, resolved: boolean, who: Actor): Promise<Thread | string> {
+    return this.change(() => {
+      const t = this.threads.get(id);
+      if (!t) return `No thread with id ${id}.`;
+      if (t.resolved === resolved) return { thread: t, event: null };
+      const thread = { ...t, resolved };
+      this.threads.set(id, thread);
+      return { thread, event: resolved ? 'resolved' : 'reopened' };
+    }, who);
   }
 
   /** Pin a thread somewhere new: its element changed beyond recognition, or it was on the wrong one. */
-  move(id: string, anchor: CommentAnchor, breakpoint: string | undefined, who: Actor): Thread | string {
-    const t = this.threads.get(id);
-    if (!t) return `No thread with id ${id}.`;
-    const { breakpoint: _, ...rest } = t;
-    const next: Thread = { ...rest, anchor, ...(breakpoint && { breakpoint: breakpoint.slice(0, 64) }) };
-    this.threads.set(id, next);
-    this.onEvent('moved', next, who);
-    this.changed();
-    return next;
+  move(id: string, anchor: CommentAnchor, breakpoint: string | undefined, who: Actor): Promise<Thread | string> {
+    return this.change(() => {
+      const t = this.threads.get(id);
+      if (!t) return `No thread with id ${id}.`;
+      const { breakpoint: _, ...rest } = t;
+      const thread: Thread = { ...rest, anchor, ...(breakpoint && { breakpoint: breakpoint.slice(0, 64) }) };
+      this.threads.set(id, thread);
+      return { thread, event: 'moved' };
+    }, who);
   }
 
-  remove(id: string, who: Actor): Thread | string {
-    const t = this.threads.get(id);
-    if (!t) return `No thread with id ${id}.`;
-    this.threads.delete(id);
-    this.onEvent('deleted', t, who);
-    this.changed();
-    return t;
+  remove(id: string, who: Actor): Promise<Thread | string> {
+    return this.change(() => {
+      const thread = this.threads.get(id);
+      if (!thread) return `No thread with id ${id}.`;
+      this.threads.delete(id);
+      return { thread, event: 'deleted' };
+    }, who);
   }
 
-  /** Resolves once `.canvas/comments.json` reflects every change so far (for tests). */
-  flushed(): Promise<void> {
-    return this.writing;
+  /** Resolves once every change so far is on disk (for tests). */
+  async flushed(): Promise<void> {
+    await this.queue;
+  }
+
+  /**
+   * Run a change against the file as it is now: re-read it first (taking in
+   * anyone else's threads), refuse while it can't be read, then write it back.
+   */
+  private change(apply: () => Outcome, who: Actor): Promise<Thread | string> {
+    return this.serial(async () => {
+      if (await this.sync()) this.emit();
+      if (this.problem) return this.problem;
+      const out = apply();
+      if (typeof out === 'string' || !out.event) return typeof out === 'string' ? out : out.thread;
+      await this.write();
+      this.emit();
+      this.onEvent(out.event, out.thread, who, out.body);
+      return out.thread;
+    });
+  }
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  /** Take in the file if it changed since we last saw it. True when the threads changed. */
+  private async sync(): Promise<boolean> {
+    const text = await this.read();
+    if (text === this.lastText) return false;
+    this.lastText = text;
+    const parsed = text === null ? [] : parseComments(text);
+    if (!parsed) {
+      // Keep what we have, and touch nothing until the file reads again.
+      this.problem = UNREADABLE;
+      return false;
+    }
+    this.problem = null;
+    this.threads = new Map(parsed.map((t) => [t.id, t]));
+    return true;
+  }
+
+  private emit(): void {
+    this.onChange(this.list(), ++this.rev);
   }
 
   private message(body: string, author: Actor): CommentMessage {
     return { id: newId('m'), author, body, createdAt: new Date().toISOString() };
   }
 
-  private adopt(text: string): void {
-    this.lastText = text;
-    this.threads = new Map(parseComments(text).map((t) => [t.id, t]));
-  }
-
-  private changed(): void {
-    const list = this.list();
-    this.onChange(list);
-    // Writes run one after another, so the file always ends up with the latest list.
-    this.writing = this.writing.then(() => this.write(list)).catch(() => {});
-  }
-
-  private async write(list: Thread[]): Promise<void> {
+  private async write(): Promise<void> {
     if (!this.root) return;
     const file = this.file();
+    const list = this.list();
     if (!list.length) {
-      this.lastText = null;
       await fs.rm(file, { force: true });
+      this.lastText = null;
       return;
     }
     const text = formatComments(list);
-    this.lastText = text;
     await fs.mkdir(path.dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
     await fs.writeFile(tmp, text);
     await fs.rename(tmp, file);
+    this.lastText = text;
   }
 
   private async read(): Promise<string | null> {
@@ -192,17 +243,17 @@ export class CommentStore {
   }
 }
 
-/** Threads from the file's text; a damaged or unknown file gives none, a damaged thread is skipped. */
-export function parseComments(text: string): Thread[] {
+/** Threads from the file's text; null when it isn't ours to read (not JSON, another version), a damaged thread is skipped. */
+export function parseComments(text: string): Thread[] | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
-  if (typeof data !== 'object' || data === null) return [];
+  if (typeof data !== 'object' || data === null) return null;
   const { version, threads } = data as { version?: unknown; threads?: unknown };
-  if (version !== COMMENTS_VERSION || typeof threads !== 'object' || !threads) return [];
+  if (version !== COMMENTS_VERSION || typeof threads !== 'object' || !threads) return null;
   const out: Thread[] = [];
   for (const [id, v] of Object.entries(threads)) {
     const t = parseThread(v);

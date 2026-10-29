@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import type { Actor } from '../src/shared/activity.ts';
-import { parseAnchor } from '../src/shared/comment.ts';
+import { parseAnchor, type Thread } from '../src/shared/comment.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
@@ -89,7 +89,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   // Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running.
   const comments = new CommentStore(
     root,
-    (list) => events.send('comments', list),
+    (threads, rev) => events.send('comments', { threads, rev }),
     (event, thread, who, body) => activity.recordThread(event, thread, who, body),
   );
   await comments.load();
@@ -288,38 +288,42 @@ function editsApi(store: EditStore, person: Actor) {
 /**
  * The shell's side of the comment store: `GET /api/comments` lists threads;
  * `POST` starts one, and `/reply`, `/resolve`, `/move` and `/delete` change one. Each
- * answers with every thread, plus the one it touched.
+ * answers with every thread and the store's revision, plus the one it touched.
  */
 function commentsApi(store: CommentStore, person: Actor) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     const route = (req.url ?? '').slice(`${BASE}api/comments`.length).split('?')[0];
-    if (req.method === 'GET' && route === '') return json(res, { threads: store.list() });
+    const answer = (extra: object = {}) => json(res, { threads: store.list(), rev: store.revision(), ...extra });
+    if (req.method === 'GET' && route === '') return answer();
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
     if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
     const body = (await readJson(req)) as Record<string, unknown> | null;
     const id = typeof body?.id === 'string' ? body.id : '';
-    let result: ReturnType<CommentStore['create']>;
+    let result: Thread | string;
     if (route === '') {
       const anchor = parseAnchor(body?.anchor);
       if (!anchor) return json(res, { error: 'need an anchor' }, 400);
       const breakpoint = typeof body?.breakpoint === 'string' ? body.breakpoint : undefined;
-      result = store.create({ anchor, breakpoint, body: body?.body }, person);
+      result = await store.create({ anchor, breakpoint, body: body?.body }, person);
     } else if (route === '/reply') {
-      result = store.reply(id, body?.body, person);
+      result = await store.reply(id, body?.body, person);
     } else if (route === '/resolve') {
-      result = store.setResolved(id, body?.resolved !== false, person);
+      result = await store.setResolved(id, body?.resolved !== false, person);
     } else if (route === '/move') {
       const anchor = parseAnchor(body?.anchor);
       if (!anchor) return json(res, { error: 'need an anchor' }, 400);
       const breakpoint = typeof body?.breakpoint === 'string' ? body.breakpoint : undefined;
-      result = store.move(id, anchor, breakpoint, person);
+      result = await store.move(id, anchor, breakpoint, person);
     } else if (route === '/delete') {
-      result = store.remove(id, person);
+      result = await store.remove(id, person);
     } else {
       return json(res, { error: 'not found' }, 404);
     }
-    if (typeof result === 'string') return json(res, { error: result }, store.get(id) || route === '' ? 400 : 404);
-    json(res, { threads: store.list(), thread: result });
+    if (typeof result === 'string') {
+      const status = result === store.trouble() ? 409 : store.get(id) || route === '' ? 400 : 404;
+      return json(res, { error: result }, status);
+    }
+    answer({ thread: result });
   };
 }
 

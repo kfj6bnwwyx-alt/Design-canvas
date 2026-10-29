@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
 import type { FrameModel } from './board.ts';
-import { offsetIn, pinRefsFor, placePins } from './pins.ts';
+import { offsetIn, pinRefsFor, placePins, statusOf } from './pins.ts';
 
 const thread = (id: string, anchor: CommentAnchor): Thread => ({
   id,
@@ -85,6 +85,12 @@ describe('pinRefsFor', () => {
     ];
     expect(pinRefsFor(threads, b)).toEqual([{ id: 't1', selector: '.h', text: 'Orders', html: '<h1>' }]);
   });
+
+  it('skips resolved threads, except the one open in the panel', () => {
+    const done = { ...thread('t1', element('/')), resolved: true };
+    expect(pinRefsFor([done], a)).toEqual([]);
+    expect(pinRefsFor([done], a, 't1')).toHaveLength(1);
+  });
 });
 
 describe('offsetIn', () => {
@@ -93,5 +99,14 @@ describe('offsetIn', () => {
     expect(offsetIn(r, 60, 20)).toEqual({ x: 0.5, y: 0.2 });
     expect(offsetIn(r, -5, 500)).toEqual({ x: 0, y: 1 });
     expect(offsetIn({ ...r, width: 0 }, 10, 10)).toEqual({ x: 0.5, y: 0 });
+  });
+});
+
+describe('statusOf', () => {
+  it('changes when a pin is found, moved or lost, but not when it only moves on screen', () => {
+    const at = (y: number, moved = false) => ({ a: { t1: { rect: { x: 0, y, width: 1, height: 1 }, moved } } });
+    expect(statusOf(at(10))).toBe(statusOf(at(400)));
+    expect(statusOf(at(10))).not.toBe(statusOf(at(10, true)));
+    expect(statusOf(at(10))).not.toBe(statusOf({ a: { t1: null } }));
   });
 });

@@ -21,10 +21,13 @@ export interface PinSpot {
 /** Per screen, per thread: where its element is, or null when that screen can't find it. */
 export type PinRects = Record<string, Record<string, PinRect | null>>;
 
-/** The pins a screen's inspector should follow: element threads on its page. */
-export function pinRefsFor(threads: Thread[], frame: FrameModel): PinRef[] {
+/**
+ * The pins a screen's inspector should follow: element threads on its page.
+ * Resolved threads aren't drawn, so they aren't followed, except the open one.
+ */
+export function pinRefsFor(threads: Thread[], frame: FrameModel, openId: string | null = null): PinRef[] {
   return threads.flatMap((t) =>
-    t.anchor.kind === 'element' && samePage(t.anchor.page, frame.path)
+    t.anchor.kind === 'element' && samePage(t.anchor.page, frame.path) && (!t.resolved || t.id === openId)
       ? [{ id: t.id, selector: t.anchor.selector, text: t.anchor.text, html: t.anchor.html }]
       : [],
   );
@@ -89,4 +92,44 @@ export function placePins(
     if (reported > 0 && missing === reported) detached.add(thread.id);
   }
   return { spots, detached };
+}
+
+/**
+ * Pin boxes as screens report them: every frame while a page scrolls, so they
+ * live outside React state. Only the pins layer follows the boxes; the rest of
+ * the shell follows `statusOf`, which changes only when a pin is found or lost.
+ * Listeners hear at most once per animation frame.
+ */
+export class PinRectStore {
+  private rects: PinRects = {};
+  private readonly listeners = new Set<() => void>();
+  private pending = 0;
+
+  get = (): PinRects => this.rects;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** A screen's latest boxes; null forgets the screen (it reloaded, or went). */
+  set(frameId: string, rects: Record<string, PinRect | null> | null): void {
+    const { [frameId]: _, ...rest } = this.rects;
+    this.rects = rects ? { ...rest, [frameId]: rects } : rest;
+    this.pending ||= requestAnimationFrame(() => {
+      this.pending = 0;
+      for (const l of this.listeners) l();
+    });
+  }
+}
+
+/** Which pins each screen found, moved or lost, without where: steady while pages scroll. */
+export function statusOf(rects: PinRects): string {
+  return Object.entries(rects)
+    .map(([f, r]) =>
+      Object.entries(r)
+        .map(([t, v]) => `${f}/${t}:${v === null ? 'x' : v.moved ? 'm' : 'f'}`)
+        .join(','),
+    )
+    .join(';');
 }

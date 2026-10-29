@@ -461,6 +461,16 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   await list.getByRole('button', { name: /Header feels cramped/ }).click();
   await thread.getByRole('button', { name: 'Reopen' }).click();
 
+  // Leaving the thread disarms "Pin somewhere else": the next click starts a new comment instead.
+  await thread.getByRole('button', { name: 'Pin somewhere else' }).click();
+  await thread.getByRole('button', { name: 'All comments' }).click();
+  await screen(page, 0).locator('.button').click();
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await list.getByRole('radio', { name: 'Open' }).click();
+  await list.getByRole('button', { name: /Header feels cramped/ }).click();
+  await expect(thread.locator('.thread-where')).toHaveText(/Recent orders/);
+
   // Pin it somewhere else: the next click in a screen moves it.
   await thread.getByRole('button', { name: 'Pin somewhere else' }).click();
   await expect(thread.getByText(/Click an element, a screen or the canvas/)).toBeVisible();

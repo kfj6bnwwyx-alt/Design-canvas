@@ -18,6 +18,8 @@ interface Props {
   onResolve: (id: string, resolved: boolean) => Promise<unknown>;
   onDelete: (id: string) => Promise<unknown>;
   onRepin: (id: string | null) => void;
+  /** A change that failed outside the panel (re-pinning), to show. */
+  error?: string;
 }
 
 /** "now", "5m", "3h", then the date: how long ago, as a thread list shows it. */
@@ -172,6 +174,7 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
           {t.resolved ? 'Reopen' : 'Resolve'}
         </button>
       </div>
+      {props.error && <p className="thread-flag is-block">{props.error}</p>}
       <p className="thread-where">
         {describeAnchor(t.anchor)}
         {t.breakpoint ? ` · left on ${t.breakpoint}` : ''}

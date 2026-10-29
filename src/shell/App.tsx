@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CommentAnchor } from '../shared/comment.ts';
 import type { ProjectContext } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
@@ -10,7 +10,7 @@ import { CommentPins } from './CommentPins.tsx';
 import { needsSending, type Scope, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
 import { nameIndex, selectedName } from './names.ts';
 import { Panel, type PanelView } from './Panel.tsx';
-import { offsetIn, type PinRects, pinRefsFor, placePins } from './pins.ts';
+import { offsetIn, PinRectStore, pinRefsFor, placePins, statusOf } from './pins.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { Stage, type Tool } from './Stage.tsx';
@@ -69,9 +69,13 @@ export function App() {
     breakpoint?: string;
     at: { x: number; y: number };
   } | null>(null);
-  const [pinRects, setPinRects] = useState<PinRects>({});
+  const pinRects = useMemo(() => new PinRectStore(), []);
+  // Re-renders only when a pin is found, moved or lost: not as pages scroll.
+  useSyncExternalStore(pinRects.subscribe, () => statusOf(pinRects.get()));
   // A thread waiting for a click to pin it somewhere new.
   const [repinning, setRepinning] = useState<string | null>(null);
+  // A comment change that failed out of view (re-pinning), shown in the Comments panel.
+  const [commentError, setCommentError] = useState('');
   const [panelView, setPanelView] = useState<PanelView>('design');
   const tracked = useRef<Record<string, string>>({});
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
@@ -190,13 +194,21 @@ export function App() {
   useEffect(() => {
     for (const f of board?.frames ?? []) {
       if (!connected[f.id]) continue;
-      const pins = pinRefsFor(comments.threads, f);
+      const pins = pinRefsFor(comments.threads, f, openThread);
       const key = JSON.stringify(pins);
       if (tracked.current[f.id] === key) continue;
       tracked.current[f.id] = key;
       inspectors.send(f.id, { type: 'track-pins', pins });
     }
-  }, [board?.frames, connected, comments.threads, inspectors]);
+  }, [board?.frames, connected, comments.threads, openThread, inspectors]);
+
+  // Re-pinning belongs to its open thread: leaving it (or the thread going) disarms it, so a
+  // later click never moves a thread that's out of sight. A thread deleted elsewhere closes.
+  useEffect(() => {
+    const exists = (id: string | null) => !!id && comments.threads.some((t) => t.id === id);
+    if (repinning && (repinning !== openThread || !exists(repinning))) setRepinning(null);
+    if (openThread && !exists(openThread)) setOpenThread(null);
+  }, [openThread, repinning, comments.threads]);
 
   // A pin being written (or moved) goes when the Comment tool does; picking the tool shows the threads.
   useEffect(() => {
@@ -232,7 +244,7 @@ export function App() {
         setDetached((d) => ({ ...d, [frameId]: new Set() }));
         // A new page load follows its pins afresh (sent by the effect above).
         delete tracked.current[frameId];
-        setPinRects(({ [frameId]: _, ...rest }) => rest);
+        pinRects.set(frameId, null);
         setTitles((t) => ({ ...t, [frameId]: msg.title }));
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         boards.updateFrame(frameId, { path: pathOf(msg.url) });
@@ -281,7 +293,7 @@ export function App() {
         startComment(frameId, msg.x, msg.y, msg.element);
         break;
       case 'pin-rects':
-        setPinRects((p) => ({ ...p, [frameId]: msg.rects }));
+        pinRects.set(frameId, msg.rects);
         break;
       case 'detached':
         setDetached((d) => ({ ...d, [frameId]: new Set([...(d[frameId] ?? []), ...msg.ids]) }));
@@ -320,7 +332,9 @@ export function App() {
       const id = repinning;
       setRepinning(null);
       setTool('inspect');
-      comments.move(id, anchor, breakpoint).catch(() => {});
+      setOpenThread(id);
+      setCommentError('');
+      comments.move(id, anchor, breakpoint).catch((err: Error) => setCommentError(`Couldn’t move it: ${err.message}`));
       return;
     }
     setOpenThread(null);
@@ -330,8 +344,11 @@ export function App() {
   /** Open a thread from the panel, bringing its pin into view (on the active screen, if it's there). */
   const openFromList = (id: string | null) => {
     setOpenThread(id);
+    setCommentError('');
     if (!id) return;
-    const spots = pins.spots.filter((s) => s.thread.id === id);
+    // Read now, not from the last render: pins move as pages scroll without re-rendering the shell.
+    const now = placePins(comments.threads, board?.frames ?? NO_FRAMES, sizes, connected, pinRects.get());
+    const spots = now.spots.filter((s) => s.thread.id === id);
     const spot = spots.find((s) => s.frameId === active?.id) ?? spots[0];
     if (!spot) return;
     const v = camera.fitting({ x: spot.x - 240, y: spot.y - 180, width: 480, height: 360 }, camera.view.z);
@@ -353,9 +370,7 @@ export function App() {
     }
   };
 
-  const pins = placePins(comments.threads, board?.frames ?? NO_FRAMES, sizes, connected, pinRects);
-  // Resolved threads leave the canvas, except the one open in the panel.
-  const shownPins = pins.spots.filter((s) => !s.thread.resolved || s.thread.id === openThread);
+  const pins = placePins(comments.threads, board?.frames ?? NO_FRAMES, sizes, connected, pinRects.get());
 
   // Discarding an edit Claude already has takes it back, so it isn't applied after all.
   const resetElement = (elementId: string) => {
@@ -602,7 +617,11 @@ export function App() {
           onStickyChange={boards.updateSticky}
         >
           <CommentPins
-            spots={shownPins}
+            threads={comments.threads}
+            frames={board.frames}
+            sizes={sizes}
+            connected={connected}
+            rects={pinRects}
             view={camera.view}
             selectedId={openThread}
             draft={draft?.at ?? null}
@@ -650,6 +669,7 @@ export function App() {
             onResolve: comments.resolve,
             onDelete: comments.remove,
             onRepin: repin,
+            error: commentError,
           }}
           board={board}
           selection={selection}
