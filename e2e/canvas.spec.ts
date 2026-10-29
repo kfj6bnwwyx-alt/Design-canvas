@@ -142,3 +142,9 @@ test('turns off overscroll so a sideways swipe cannot navigate away', async ({ p
   const overscroll = await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX);
   expect(overscroll).toBe('none');
 });
+
+test('shows the detected framework in the board title', async ({ page }) => {
+  await open(page);
+  // The fixture has no package.json of its own, so detection reads the repo's: React, no CSS framework.
+  await expect(page.locator('.board-title')).toHaveText(/localhost:5174 · React$/);
+});

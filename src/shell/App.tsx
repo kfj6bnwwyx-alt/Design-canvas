@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Action } from '../shared/input.ts';
+import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { boundsOf, type CanvasItem, deviceOf, STICKY_SIZE, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
@@ -25,9 +26,8 @@ interface CanvasConfig {
   allow?: string[];
 }
 
-// Phase 2 replaces these with framework detection and a matching scale.
+// Chunk 5 picks the scale from the detected CSS framework.
 const scale = rawCss;
-const FRAMEWORK = 'unknown';
 
 /** Breathing room between fitted content and the floating toolbar. */
 const TOOLBAR_GAP = 8;
@@ -46,6 +46,7 @@ export function App() {
   const [help, setHelp] = useState(false);
   const [scoped, setScoped] = useState(false);
   const [safe, setSafe] = useState<{ allow: string[] } | null>(null);
+  const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
   const blocked = useBlockedNotices(!!safe);
 
   const boards = useBoard(target);
@@ -58,7 +59,7 @@ export function App() {
     return uiHidden || !bar || !stage ? 0 : stage.clientHeight - bar.offsetTop + TOOLBAR_GAP;
   });
   const inspectors = useInspectors(onMessage);
-  const edits = useEdits(board, inspectors, scale, FRAMEWORK);
+  const edits = useEdits(board, inspectors, scale, project.framework);
   useShortcuts(run, setSpaceHeld);
 
   // The inspector only knows "inspect" (it owns clicks) or "interact" (the page does).
@@ -80,6 +81,10 @@ export function App() {
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
       })
       .catch(() => setTarget('unknown'));
+    fetch('/__canvas/api/project')
+      .then((r) => r.json())
+      .then((p: ProjectInfo) => setProject(p))
+      .catch(() => setProject(UNKNOWN_PROJECT));
   }, []);
 
   // Tell every screen when the mode changes; screens that load later get it on `ready`.
@@ -294,8 +299,9 @@ export function App() {
           onEditSticky={setEditingSticky}
           onStickyChange={boards.updateSticky}
         />
-        <div className="board-title" title={target ?? ''}>
+        <div className="board-title" title={[target ?? '', ...project.notes].join('\n')}>
           {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
+          {projectLabel(project) && <span className="board-stack"> · {projectLabel(project)}</span>}
         </div>
         {safe && <SafeMode allow={safe.allow} notices={blocked} />}
         <Toolbar

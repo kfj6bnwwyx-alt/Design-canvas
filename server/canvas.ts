@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
+import { detectProject } from './detect.ts';
 import { INSPECTOR_PATH } from './inject.ts';
 import { TargetProxy } from './proxy.ts';
 import type { BlockedRequest } from './safe.ts';
@@ -18,6 +19,8 @@ export interface CanvasOptions {
   safe?: { allow: string[] };
   /** Called for each request safe mode refuses, besides telling the shell. */
   onBlocked?: (blocked: BlockedRequest) => void;
+  /** The target project's source folder, read for framework detection. */
+  project: string;
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
@@ -71,6 +74,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
       json(res, config);
     } else if (url === `${BASE}api/events`) {
       events.subscribe(req, res);
+    } else if (url === `${BASE}api/project`) {
+      // Read fresh each time: installing Tailwind or editing @theme shows up on the next load.
+      detectProject(opts.project).then(
+        (info) => json(res, info),
+        (err: Error) => fail(res, err),
+      );
     } else if (url.startsWith(BASE)) {
       shell(req, res, () => res.writeHead(404).end());
     } else {
