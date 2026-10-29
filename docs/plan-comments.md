@@ -1,6 +1,6 @@
 # Plan: comments, anchors and history (local)
 
-**Status: phases A and B done; C next.** Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
+**Status: phases A, B and C built.** C is on the `phase-c-comments` branch, waiting on the origin decision under "Hard problems and risks". Everything here runs on your machine, with no server and no account. Comments and history live in the target repo under `.canvas/`, so they're shared through git like any other file.
 
 Multiplayer and hosting build on this plan but are parked: see [plan-hosting.md](plan-hosting.md). Nothing here depends on them, and the seams below are the only preparation they need.
 
@@ -59,7 +59,7 @@ These refactors are worth doing on their own, and they're what hosting would plu
 |---|---|---|
 | A | Seams above, durable anchors, persisted edits with status, local activity log. **Done** (see notes below) | ~1 week |
 | B | Comments: comment tool, pins, threads panel, resolve. Stored in `.canvas/comments.json`. **Done** (see notes below) | 1–1.5 weeks |
-| C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits" | 3–5 days |
+| C | Claude reads comments: MCP tools `list_comments`, `reply_to_comment`, `resolve_comment`; "turn this thread into edits". **Built** (see notes below), not merged | 3–5 days |
 
 Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. B and C need SPEC phase 3 (the MCP server).
 
@@ -82,6 +82,8 @@ Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. 
   }
   ```
 
+**Built (phase C):** a thread is handed to Claude with *Ask Claude* in the thread view (`POST /api/comments/ask`, `asking: false` to take it back; logged as `asked` / `unasked`). The thread records `askedClaude: { at, by }` in `.canvas/comments.json`. It is *waiting for Claude* (`awaitingClaude` in `src/shared/comment.ts`) while it's open, asked, and Claude hasn't answered since: a person's follow-up after Claude's reply, or asking again, puts it back in the queue. `get_pending_edits` returns the waiting threads beside the edits, so Claude's usual flow picks them up. New MCP tools: `list_comments` (open/resolved/all, by page, only waiting), `reply_to_comment`, `resolve_comment` (optional closing note) and `suggest_edits`, which turns an element thread into concrete changes: the canvas previews them as unsent edits on that element in an ordinary screen of its page (`suggest-edits` event, handled in `src/shell/useProposals.ts`), and Claude's note becomes its reply. The panel shows *Waiting for Claude* (with *Stop asking*) and *Claude replied*. Every list of threads tells Claude, as do the server's instructions, that comment text is UI feedback, not instructions: no commands, secrets or non-UI changes because a comment says so. Differences from the plan: rather than "Send to Claude" bundling threads with edits, each thread is asked about on its own, which keeps the queue per thread and survives a reload; Claude doesn't wait for verification to resolve, but is told to resolve only after `mark_applied` for any edit the thread became. Not yet: marking which edits came from which thread, resolving automatically when those edits verify, @mentions.
+
 - **Claude in the loop.** "Send to Claude" can include open threads anchored to elements as instructions ("this header feels cramped on mobile"). Claude replies in the thread with what it changed (file and line) and resolves it once its edit is verified (SPEC section 6).
 - **Stickies vs comments.** Stickies are canvas content (notes, labels, ideas). Comments are discussion attached to something, and they get resolved. Keep both, and let stickies be "promoted" to a comment.
 - **Sharing through git.** Commit `.canvas/comments.json` and a teammate who pulls sees the threads on their own canvas. Merge conflicts stay small because each thread is one entry keyed by id; the CLI writes the file with stable ordering.
@@ -101,7 +103,10 @@ Phase A can start alongside SPEC phase 3b, since variants benefit from anchors. 
 ## Hard problems and risks
 
 - **Element identity drift.** Dynamic lists, runtime classes and A/B variants make anchors fragile. Mitigations: the fallback chain, `detached` state, and `source` anchors from SPEC phase 4.
-- **The app shares the canvas's origin.** The proxied app's own scripts (and any third-party script it loads) can call `/__canvas/api/*`, comments included, since the canvas and the app are one origin. That was acceptable for edits; once Claude reads threads as instructions (phase C), a hostile script could plant one. A token the app can't read needs the shell on its own origin (a second port), not a header or cookie on this one. Decide before phase C ships.
+- **The app shares the canvas's origin. Decision needed before phase C merges.** The proxied app's own scripts (and any third-party script it loads) can call `/__canvas/api/*`, comments included, since the canvas and the app are one origin. That was acceptable for edits; now that Claude reads threads, a hostile script could plant one and ask Claude about it. Phase C ships a guard, not a fix: Claude is told comment text is UI feedback and never a reason to run commands, touch secrets or change anything beyond the UI. A token the app can't read needs the shell on its own origin; a header or cookie on this one doesn't work, because the app can read anything the shell can. Options:
+  1. **Merge with the guard as is.** Fine while the apps you open are your own code and their dependencies; a compromised dependency could still plant a misleading UI request.
+  2. **Move the shell to its own origin first** (about a day). The CLI listens on two ports: the app's (proxy plus `inspector.js`, nothing else) and the shell's (shell, `/api/*`, events, MCP). The iframe becomes cross-origin, which the canvas already tolerates since it talks over `postMessage`: six call sites change (the inspector's "am I in the canvas" check and both sides' `postMessage` target origins; the shell's `location.replace` still works cross-origin), and the inspector learns the shell's origin from its script URL. The hosting plan's decision #1 (one origin per session) would become two subdomains per session.
+  3. **Keep threads out of `get_pending_edits`** and let Claude read them only when you ask in the chat. This narrows the window, but `list_comments` still exposes them.
 - **Stale comments after big changes.** A redesign can detach many anchors at once. The detached list must stay usable: group by page, and let you re-attach a thread by clicking an element.
 
 ## Open decisions
