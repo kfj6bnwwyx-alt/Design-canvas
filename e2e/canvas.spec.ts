@@ -65,3 +65,19 @@ test('keeps the board layout across reloads', async ({ page }) => {
   await expect(page.locator('.device')).toHaveCount(2);
   await expect(page.locator('.sticky')).toHaveText('Check spacing');
 });
+
+test('loads a damaged saved board, keeping what is valid', async ({ page }) => {
+  await page.addInitScript(() => {
+    const board = {
+      frames: [
+        { id: 'f_ok', path: '/', device: 'Mobile', x: 0, y: 0 },
+        { id: 'f_far', path: '/', device: 'Mobile', x: 1e300, y: 0 },
+      ],
+      stickies: [{ id: 's_ok', x: 500, y: 0, text: 'Still here', color: 'nope' }],
+    };
+    localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(board));
+  });
+  await open(page);
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(page.locator('.sticky')).toHaveText('Still here');
+});

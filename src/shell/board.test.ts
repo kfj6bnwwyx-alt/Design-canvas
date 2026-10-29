@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { type Board, boundsOf, FRAME_GAP, type FrameModel, placeFrame, samePage, tidyUp } from './board.ts';
-import { LABEL_SPACE } from './viewport.ts';
+import {
+  BOARD_VERSION,
+  type Board,
+  boundsOf,
+  FRAME_GAP,
+  type FrameModel,
+  parseBoard,
+  placeFrame,
+  samePage,
+  tidyUp,
+} from './board.ts';
+import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });
 
@@ -41,5 +51,67 @@ describe('boundsOf', () => {
       stickies: [{ id: 's', x: 500, y: 900, text: '', color: 'yellow' }],
     };
     expect(boundsOf(board, {})).toEqual({ x: 0, y: -LABEL_SPACE, width: 700, height: 1060 + LABEL_SPACE });
+  });
+});
+
+describe('parseBoard', () => {
+  const sticky = { id: 's1', x: 10, y: 20, text: 'note', color: 'pink' };
+
+  it('reads the current version and the unversioned shape before it', () => {
+    const board = { frames: [frame('a', 0, 0)], stickies: [sticky] };
+    expect(parseBoard({ version: BOARD_VERSION, ...board })).toEqual(board);
+    expect(parseBoard(board)).toEqual(board);
+  });
+
+  it('rejects an unknown version and non-objects', () => {
+    expect(parseBoard({ version: 99, frames: [frame('a', 0, 0)], stickies: [] })).toBeNull();
+    expect(parseBoard(null)).toBeNull();
+    expect(parseBoard([frame('a', 0, 0)])).toBeNull();
+    expect(parseBoard('board')).toBeNull();
+  });
+
+  it('drops invalid entries one by one and keeps the rest', () => {
+    const board = parseBoard({
+      frames: [
+        frame('ok', 0, 0),
+        { ...frame('far', 0, 0), x: 1e12 },
+        { ...frame('nan', 0, 0), y: Number.NaN },
+        { ...frame('rel', 0, 0), path: 'orders' },
+        { ...frame('offsite', 0, 0), path: '//evil.example/' },
+        { ...frame('offsite2', 0, 0), path: '/\\evil.example/' },
+        frame('ok', 5, 5), // duplicate id
+        { ...frame('bad id', 0, 0) },
+        'frame',
+      ],
+      stickies: [sticky, { ...sticky, id: 's2', x: Number.POSITIVE_INFINITY }, { ...sticky, id: 's3', text: 4 }],
+    });
+    expect(board?.frames.map((f) => f.id)).toEqual(['ok']);
+    expect(board?.stickies.map((s) => s.id)).toEqual(['s1']);
+  });
+
+  it('needs at least one usable frame', () => {
+    expect(parseBoard({ frames: [{ ...frame('a', 0, 0), x: 'left' }], stickies: [] })).toBeNull();
+    expect(parseBoard({ stickies: [sticky] })).toBeNull();
+  });
+
+  it('repairs fields it can: unknown devices and colours, missing stickies, long text', () => {
+    const board = parseBoard({
+      frames: [{ ...frame('a', 0, 0), device: 'Watch' }],
+      stickies: [{ ...sticky, color: 'purple', text: 'x'.repeat(20_000) }],
+    });
+    expect(board?.frames[0].device).toBe(DEFAULT_DEVICE.name);
+    expect(board?.stickies[0].color).toBe('yellow');
+    expect(board?.stickies[0].text).toHaveLength(10_000);
+    expect(parseBoard({ frames: [frame('a', 0, 0)] })?.stickies).toEqual([]);
+  });
+
+  it('caps how many frames it reads', () => {
+    const frames = Array.from({ length: 80 }, (_, i) => frame(`f${i}`, i, 0));
+    expect(parseBoard({ frames, stickies: [] })?.frames).toHaveLength(50);
+  });
+
+  it('does not let one id be used by a frame and a sticky', () => {
+    const board = parseBoard({ frames: [frame('x', 0, 0)], stickies: [{ ...sticky, id: 'x' }] });
+    expect(board?.stickies).toEqual([]);
   });
 });

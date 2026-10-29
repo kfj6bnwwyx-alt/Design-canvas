@@ -96,11 +96,61 @@ const grow = (s: Size) => ({ width: s.width, height: s.height + LABEL_SPACE });
 
 const storageKey = (target: string) => `canvas:board:${target}`;
 
+/** Bumped when the saved shape changes; `parseBoard` reads this and the unversioned shape before it. */
+export const BOARD_VERSION = 1;
+
+// Limits on anything read back from storage (or, later, a synced board).
+const MAX_SAVED = 1_000_000;
+const MAX_COORD = 1_000_000;
+const MAX_FRAMES = 50;
+const MAX_STICKIES = 500;
+const MAX_PATH = 2048;
+const MAX_TEXT = 10_000;
+const ID = /^[\w-]{1,64}$/;
+
+/**
+ * A board from untrusted JSON: a saved layout that may be corrupt, edited by
+ * hand or written by an older version. Invalid frames and stickies are dropped
+ * one by one; null when nothing usable is left or the version is unknown.
+ */
+export function parseBoard(data: unknown): Board | null {
+  if (!isObject(data)) return null;
+  if (data.version !== undefined && data.version !== BOARD_VERSION) return null;
+  const seen = new Set<string>();
+  const unique = (id: unknown): id is string => {
+    if (typeof id !== 'string' || !ID.test(id) || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  };
+
+  const frames: FrameModel[] = [];
+  for (const f of Array.isArray(data.frames) ? data.frames : []) {
+    if (frames.length === MAX_FRAMES) break;
+    if (!isObject(f) || !coord(f.x) || !coord(f.y) || !isPath(f.path) || !unique(f.id)) continue;
+    // A device that no longer exists falls back to the default, as deviceByName does.
+    frames.push({ id: f.id, path: f.path, device: deviceByName(String(f.device)).name, x: f.x, y: f.y });
+  }
+  if (!frames.length) return null;
+
+  const stickies: Sticky[] = [];
+  for (const s of Array.isArray(data.stickies) ? data.stickies : []) {
+    if (stickies.length === MAX_STICKIES) break;
+    if (!isObject(s) || !coord(s.x) || !coord(s.y) || typeof s.text !== 'string' || !unique(s.id)) continue;
+    const color = STICKY_COLORS.find((c) => c === s.color) ?? 'yellow';
+    stickies.push({ id: s.id, x: s.x, y: s.y, text: s.text.slice(0, MAX_TEXT), color });
+  }
+  return { frames, stickies };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
+// Same-origin paths only: `//host` and `/\host` would load another site in the frame.
+const isPath = (v: unknown): v is string => typeof v === 'string' && /^\/(?![/\\])/.test(v) && v.length <= MAX_PATH;
+
 export function loadBoard(target: string): Board {
   try {
     const raw = localStorage.getItem(storageKey(target));
-    const board = raw ? (JSON.parse(raw) as Board) : null;
-    if (board?.frames?.length && Array.isArray(board.stickies)) return board;
+    if (raw && raw.length <= MAX_SAVED) return parseBoard(JSON.parse(raw)) ?? defaultBoard();
   } catch {
     // unavailable or corrupt storage: start fresh
   }
@@ -109,7 +159,7 @@ export function loadBoard(target: string): Board {
 
 export function saveBoard(target: string, board: Board): void {
   try {
-    localStorage.setItem(storageKey(target), JSON.stringify(board));
+    localStorage.setItem(storageKey(target), JSON.stringify({ version: BOARD_VERSION, ...board }));
   } catch {
     // private mode or full: the layout just won't persist
   }
