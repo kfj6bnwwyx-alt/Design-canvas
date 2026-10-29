@@ -51,6 +51,18 @@ body {
   margin-left: auto;
   font-weight: 500;
 }
+.feed {
+  max-height: 96px;
+  margin: 16px 0 0;
+  padding: 0 16px;
+  overflow-y: auto;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  background: #fff;
+  list-style: none;
+  font-size: 13px;
+  line-height: 24px;
+}
 .actions {
   display: flex;
   align-items: center;

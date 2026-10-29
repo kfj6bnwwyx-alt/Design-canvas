@@ -6,6 +6,9 @@ const ORDERS = [
   { id: 1044, customer: 'Alan Turing', total: '$312.20' },
 ];
 
+// A scroll box inside the page: a wheel over it scrolls it, not the canvas.
+const ACTIVITY = Array.from({ length: 12 }, (_, i) => `Order #${1030 + i} shipped`);
+
 export function App() {
   // State the canvas must never disturb: clicks in Inspect mode don't reach it.
   const [count, setCount] = useState(0);
@@ -27,6 +30,11 @@ export function App() {
           ))}
         </ul>
       </section>
+      <ul className="feed" aria-label="Activity">
+        {ACTIVITY.map((a) => (
+          <li key={a}>{a}</li>
+        ))}
+      </ul>
       <div className="actions">
         <button type="button" className="button" onClick={() => setCount((c) => c + 1)}>
           Clicked {count} times

@@ -26,14 +26,20 @@ export function useShortcuts(run: (action: Action) => void, setSpaceHeld: (down:
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') setSpaceHeld(false);
     };
+    // A key released while the window was in the background never sends keyup.
     const onBlur = () => setSpaceHeld(false);
+    const onVisibility = () => {
+      if (document.hidden) setSpaceHeld(false);
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [latest, setSpaceHeld]);
 }

@@ -81,9 +81,13 @@ export function Stage(props: Props) {
   };
   const onPointerUp = () => {
     const d = drag.current;
+    endDrag();
+    if (d && !d.pan && d.moved < CLICK_SLOP) onBackgroundClick();
+  };
+  // A cancelled or lost pointer (the OS took it, the window lost focus) ends the drag but isn't a click.
+  const endDrag = () => {
     drag.current = null;
     setPanning(false);
-    if (d && !d.pan && d.moved < CLICK_SLOP) onBackgroundClick();
   };
 
   /**
@@ -103,15 +107,19 @@ export function Stage(props: Props) {
       if (!moving) setMoving(true);
       props.onMove(item, origin.x + (ev.clientX - start.x) / view.z, origin.y + (ev.clientY - start.y) / view.z);
     };
+    // Losing capture without a pointerup (OS gesture, window blur) must still end the move,
+    // or `moving` keeps the shield up and the pages stop taking clicks.
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
+      el.removeEventListener('lostpointercapture', up);
       setMoving(false);
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
   };
 
   const grid = 24 * view.z;
@@ -125,7 +133,8 @@ export function Stage(props: Props) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       // Middle-click autoscroll would fight middle-drag panning.
       onAuxClick={(e) => e.preventDefault()}
     >

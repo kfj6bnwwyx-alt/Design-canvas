@@ -35,6 +35,16 @@ body,
   margin: 0;
 }
 
+/*
+ * The canvas owns every wheel and swipe: no rubber-banding, and no Chrome
+ * two-finger history swipe (back/forward) when a sideways scroll reaches an
+ * edge, which would leave the canvas mid-edit.
+ */
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   background: var(--bg);
   color: var(--text);
