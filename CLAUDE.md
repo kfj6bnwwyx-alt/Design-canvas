@@ -13,7 +13,7 @@ A framework-agnostic visual canvas: load any running web app (React, Angular, Vu
 
 ## Status
 
-Phase 1 done, plus the infinite canvas, a board of screens and sticky notes, breakpoint-scoped edits and previews mirrored across screens. Edits carry raw CSS values. Next is phase 2 (framework detection and scale snapping, behind `CssScale` in `src/shell/scale.ts`). An optional collaboration plan is in `docs/plan-collaboration.md`.
+Phase 1 done, plus the infinite canvas, a board of screens and sticky notes, breakpoint-scoped edits and previews mirrored across screens. Edits carry raw CSS values. Next is phase 2 (framework detection and scale snapping, behind `CssScale` in `src/shell/scale.ts`). After SPEC phase 3b comes `docs/plan-comments.md` (local comments, anchors and history, no server). Multiplayer and hosting are parked in `docs/plan-hosting.md`; don't build toward them beyond the seams in the comments plan.
 
 ## Working in this repo
 

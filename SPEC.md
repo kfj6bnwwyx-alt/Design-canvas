@@ -14,7 +14,7 @@ A framework-agnostic visual canvas for tweaking a running web app (text size, pa
 
 - Drag-and-drop layout or adding new elements.
 - Its own source rewriting for every framework. The LLM does the rewrite.
-- Hosting or collaboration.
+- Hosting or multiplayer (parked in [docs/plan-hosting.md](docs/plan-hosting.md)). Comments shared through git are planned in [docs/plan-comments.md](docs/plan-comments.md).
 
 ## Architecture
 
@@ -36,7 +36,7 @@ The canvas runs a local proxy in front of the target app's dev server (any port 
 
 The proxy serves the canvas itself under `/__canvas/` on the same port, so the shell and the app share one origin.
 
-**Safe mode.** The iframe runs the real app against its real backend, and an iframe alone isolates nothing: in Interact mode a click can write to the dev database. In safe mode the proxy answers `POST`, `PUT`, `PATCH` and `DELETE` from the app (HTTP and websocket upgrades to non-HMR paths) with a refusal instead of forwarding them, and the canvas shows a small "blocked a write" notice naming the request. Off by default when you run the canvas yourself (`canvas --safe` turns it on); always on for guests (see [docs/plan-collaboration.md](docs/plan-collaboration.md)). An allow-list (`--allow /api/search`) lets read-only `POST` endpoints through.
+**Safe mode.** The iframe runs the real app against its real backend, and an iframe alone isolates nothing: in Interact mode a click can write to the dev database. In safe mode the proxy answers `POST`, `PUT`, `PATCH` and `DELETE` from the app (HTTP and websocket upgrades to non-HMR paths) with a refusal instead of forwarding them, and the canvas shows a small "blocked a write" notice naming the request. Off by default when you run the canvas yourself (`canvas --safe` turns it on); always on for guests if hosting is ever built (see [docs/plan-hosting.md](docs/plan-hosting.md)). An allow-list (`--allow /api/search`) lets read-only `POST` endpoints through.
 
 ### 1b. Infinite canvas
 The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 768×1024, Mobile 390×844) on a pannable, zoomable canvas, drawn with a CSS transform so the page keeps its real width and media queries.
@@ -145,7 +145,12 @@ Compare versions side by side before anything goes to Claude.
 
 Phases 1–3 make the first usable version; 3b comes before 4 and before any collaboration work, since it needs no infrastructure. Phase 4 makes the context layer sharper (exact `file:line` and component names) but isn't needed for it.
 
-Optional, unscheduled: [docs/plan-collaboration.md](docs/plan-collaboration.md) plans multiplayer, hosting and commenting on top of phases 2–3.
+Two follow-on plans:
+
+- [docs/plan-comments.md](docs/plan-comments.md) (scheduled after 3b, local, no server): durable anchors, persisted edits, comments shared through git, Claude acting on comments, an activity log. Its phase A can run alongside 3b.
+- [docs/plan-hosting.md](docs/plan-hosting.md) (parked): multiplayer, a hosted relay, review mode, a guest MCP endpoint and rough costs.
+
+Order: 1 → 2 → 3 → 3b → comments A–C → 4 → 5. Phase 4 can move earlier if the context layer needs exact `file:line` sooner.
 
 ## Known hard cases
 
