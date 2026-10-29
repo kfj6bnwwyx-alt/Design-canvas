@@ -287,7 +287,7 @@ function editsApi(store: EditStore, person: Actor) {
 
 /**
  * The shell's side of the comment store: `GET /api/comments` lists threads;
- * `POST` starts one, and `/reply`, `/resolve` and `/delete` change one. Each
+ * `POST` starts one, and `/reply`, `/resolve`, `/move` and `/delete` change one. Each
  * answers with every thread, plus the one it touched.
  */
 function commentsApi(store: CommentStore, person: Actor) {
@@ -308,6 +308,11 @@ function commentsApi(store: CommentStore, person: Actor) {
       result = store.reply(id, body?.body, person);
     } else if (route === '/resolve') {
       result = store.setResolved(id, body?.resolved !== false, person);
+    } else if (route === '/move') {
+      const anchor = parseAnchor(body?.anchor);
+      if (!anchor) return json(res, { error: 'need an anchor' }, 400);
+      const breakpoint = typeof body?.breakpoint === 'string' ? body.breakpoint : undefined;
+      result = store.move(id, anchor, breakpoint, person);
     } else if (route === '/delete') {
       result = store.remove(id, person);
     } else {

@@ -9,7 +9,7 @@ import { useInspectors } from './bridge.ts';
 import { CommentPins } from './CommentPins.tsx';
 import { needsSending, type Scope, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
 import { nameIndex, selectedName } from './names.ts';
-import { Panel } from './Panel.tsx';
+import { Panel, type PanelView } from './Panel.tsx';
 import { offsetIn, type PinRects, pinRefsFor, placePins } from './pins.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
@@ -70,6 +70,9 @@ export function App() {
     at: { x: number; y: number };
   } | null>(null);
   const [pinRects, setPinRects] = useState<PinRects>({});
+  // A thread waiting for a click to pin it somewhere new.
+  const [repinning, setRepinning] = useState<string | null>(null);
+  const [panelView, setPanelView] = useState<PanelView>('design');
   const tracked = useRef<Record<string, string>>({});
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
@@ -195,9 +198,13 @@ export function App() {
     }
   }, [board?.frames, connected, comments.threads, inspectors]);
 
-  // A pin being written goes when the Comment tool does.
+  // A pin being written (or moved) goes when the Comment tool does; picking the tool shows the threads.
   useEffect(() => {
-    if (tool !== 'comment') setDraft(null);
+    if (tool === 'comment') setPanelView('comments');
+    else {
+      setDraft(null);
+      setRepinning(null);
+    }
   }, [tool]);
 
   // Fit everything when the board first loads (instantly), and after hiding or
@@ -242,6 +249,7 @@ export function App() {
         if (elementSel && elementSel.frameId !== frameId) inspectors.send(elementSel.frameId, { type: 'deselect' });
         setSelection({ kind: 'element', frameId, el: msg.element });
         setActiveId(frameId);
+        setPanelView('design');
         break;
       case 'deselected':
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
@@ -303,15 +311,46 @@ export function App() {
           offset: offsetIn(element.rect, x, y),
         }
       : { kind: 'screen', page: frame.path, offset: offsetIn({ x: 0, y: 0, ...size }, x, y) };
-    setOpenThread(null);
-    setDraft({ anchor, breakpoint: deviceOf(frame).name, at: { x: frame.x + x, y: frame.y + y } });
+    placeComment(anchor, { x: frame.x + x, y: frame.y + y }, deviceOf(frame).name);
   }
+
+  /** A click with the Comment tool: moves the thread being re-pinned there, or starts a new one. */
+  function placeComment(anchor: CommentAnchor, at: { x: number; y: number }, breakpoint?: string) {
+    if (repinning) {
+      const id = repinning;
+      setRepinning(null);
+      setTool('inspect');
+      comments.move(id, anchor, breakpoint).catch(() => {});
+      return;
+    }
+    setOpenThread(null);
+    setDraft({ anchor, breakpoint, at });
+  }
+
+  /** Open a thread from the panel, bringing its pin into view (on the active screen, if it's there). */
+  const openFromList = (id: string | null) => {
+    setOpenThread(id);
+    if (!id) return;
+    const spots = pins.spots.filter((s) => s.thread.id === id);
+    const spot = spots.find((s) => s.frameId === active?.id) ?? spots[0];
+    if (!spot) return;
+    const v = camera.fitting({ x: spot.x - 240, y: spot.y - 180, width: 480, height: 360 }, camera.view.z);
+    if (v) camera.animateTo(v);
+  };
+
+  const repin = (id: string | null) => {
+    setRepinning(id);
+    if (id) setTool('comment');
+  };
 
   const postComment = async (body: string) => {
     if (!draft) return;
     const thread = await comments.create(draft.anchor, body, draft.breakpoint);
     setDraft(null);
-    if (thread) setOpenThread(thread.id);
+    if (thread) {
+      setOpenThread(thread.id);
+      setPanelView('comments');
+    }
   };
 
   const pins = placePins(comments.threads, board?.frames ?? NO_FRAMES, sizes, connected, pinRects);
@@ -497,6 +536,7 @@ export function App() {
       case 'deselect':
         if (help) return setHelp(false);
         if (draft) return setDraft(null);
+        if (repinning) return setRepinning(null);
         if (openThread) return setOpenThread(null);
         return clearSelection();
       case 'select-parent':
@@ -554,8 +594,7 @@ export function App() {
           register={inspectors.register}
           onBackgroundClick={(at) => {
             if (tool !== 'comment') return clearSelection();
-            setOpenThread(null);
-            setDraft({ anchor: { kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at });
+            placeComment({ kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at);
           }}
           onSelect={selectItem}
           onMove={boards.moveItem}
@@ -567,7 +606,10 @@ export function App() {
             view={camera.view}
             selectedId={openThread}
             draft={draft?.at ?? null}
-            onOpen={setOpenThread}
+            onOpen={(id) => {
+              setOpenThread(id);
+              setPanelView('comments');
+            }}
             onPost={postComment}
             onCancel={() => setDraft(null)}
           />
@@ -594,6 +636,21 @@ export function App() {
 
       {!uiHidden && (
         <Panel
+          view={panelView}
+          onView={setPanelView}
+          comments={{
+            threads: comments.threads,
+            openId: openThread,
+            page: active.path,
+            detached: pins.detached,
+            moved: new Set(pins.spots.filter((s) => s.moved).map((s) => s.thread.id)),
+            repinning,
+            onOpen: openFromList,
+            onReply: comments.reply,
+            onResolve: comments.resolve,
+            onDelete: comments.remove,
+            onRepin: repin,
+          }}
           board={board}
           selection={selection}
           selectionName={selectionName}

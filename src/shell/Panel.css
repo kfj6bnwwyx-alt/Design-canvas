@@ -590,3 +590,33 @@
 .activity-empty {
   margin: 0 12px 8px;
 }
+
+/* Design | Comments, at the top of the panel. */
+.panel-tabs {
+  display: flex;
+  gap: 2px;
+  height: 36px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-tabs button {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel-tabs button:hover {
+  color: var(--text);
+}
+
+.panel-tabs button.on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}

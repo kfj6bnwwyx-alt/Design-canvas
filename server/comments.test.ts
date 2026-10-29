@@ -37,15 +37,19 @@ describe('CommentStore', () => {
     expect(t).toMatchObject({ anchor: header, breakpoint: 'Mobile', resolved: false });
     expect(t.messages).toMatchObject([{ author: ana, body: 'Feels cramped' }]);
 
+    const elsewhere: CommentAnchor = { kind: 'screen', page: '/orders', offset: { x: 0, y: 0 } };
+    expect(store.move(t.id, elsewhere, undefined, ana)).not.toHaveProperty('breakpoint');
+    expect(store.get(t.id)?.anchor).toEqual(elsewhere);
     store.setResolved(t.id, true, ana);
     // A reply reopens a resolved thread.
     expect(store.reply(t.id, 'Still cramped', ana)).toMatchObject({ resolved: false });
     expect(store.get(t.id)?.messages).toHaveLength(2);
     store.remove(t.id, ana);
     expect(store.list()).toEqual([]);
-    expect(lists).toEqual([1, 1, 1, 0]);
+    expect(lists).toEqual([1, 1, 1, 1, 0]);
     expect(events).toEqual([
       'Ana commented: Feels cramped',
+      'Ana moved',
       'Ana resolved',
       'Ana replied: Still cramped',
       'Ana deleted',

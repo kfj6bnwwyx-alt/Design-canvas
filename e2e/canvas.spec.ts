@@ -433,3 +433,44 @@ test('comments on an element and on the canvas; pins survive a reload', async ({
   await clearComments(page);
   await expect(pins).toHaveCount(0);
 });
+
+test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+
+  // Posting opens the thread in the Comments tab.
+  await expect(page.getByRole('tab', { name: /Comments/ })).toHaveAttribute('aria-selected', 'true');
+  const thread = page.getByRole('region', { name: 'Thread' });
+  await expect(thread.locator('.message-body')).toHaveText(['Header feels cramped']);
+  await thread.getByRole('textbox', { name: 'Reply' }).fill('Try pt-4');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(thread.locator('.message-body')).toHaveText(['Header feels cramped', 'Try pt-4']);
+
+  // Resolving takes the pin off the canvas once the thread is closed, and moves it to Resolved.
+  await thread.getByRole('button', { name: 'Resolve' }).click();
+  await expect(thread.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const list = page.getByRole('region', { name: 'Comments' });
+  await expect(list.getByText('No open threads here.')).toBeVisible();
+  await expect(page.locator('.comment-pin[data-thread]')).toHaveCount(0);
+  await list.getByRole('radio', { name: 'Resolved' }).click();
+  await list.getByRole('button', { name: /Header feels cramped/ }).click();
+  await thread.getByRole('button', { name: 'Reopen' }).click();
+
+  // Pin it somewhere else: the next click in a screen moves it.
+  await thread.getByRole('button', { name: 'Pin somewhere else' }).click();
+  await expect(thread.getByText(/Click an element, a screen or the canvas/)).toBeVisible();
+  await screen(page, 0).locator('.button').click();
+  await expect(thread.locator('.thread-where')).toHaveText(/Clicked 0 times/);
+  await expect(page.getByRole('radio', { name: 'Inspect' })).toHaveAttribute('aria-checked', 'true');
+
+  await thread.getByRole('button', { name: 'Delete thread' }).click();
+  await thread.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(list.getByText(/No comments yet/)).toBeVisible();
+  const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+  expect(threads).toEqual([]);
+});

@@ -3,6 +3,7 @@ import type { Edit } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { ActivityList } from './ActivityList.tsx';
 import type { Board, Sticky } from './board.ts';
+import { CommentsPanel } from './CommentsPanel.tsx';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
 import type { Scope, TrackedEdit } from './edits.ts';
@@ -12,9 +13,15 @@ import type { CssScale } from './scale.ts';
 import type { Selection } from './selection.ts';
 import './Panel.css';
 
+export type PanelView = 'design' | 'comments';
+
 const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } as const;
 
 interface Props {
+  view: PanelView;
+  onView: (view: PanelView) => void;
+  /** Everything the Comments view shows and does. */
+  comments: Parameters<typeof CommentsPanel>[0];
   board: Board;
   selection: Selection | null;
   /** The selection's readable name (an element or a screen), and the ⇧C copy signal. */
@@ -61,14 +68,42 @@ interface Props {
   onHelp: () => void;
 }
 
-/** The right panel: the selection's properties, then the pending edits. */
+/** The right panel: Design (the selection's properties, the edits, activity) or Comments. */
 export function Panel(props: Props) {
-  const { board, selection } = props;
+  const { board, selection, view } = props;
   const frame = selection?.kind === 'frame' ? board.frames.find((f) => f.id === selection.id) : undefined;
   const sticky = selection?.kind === 'sticky' ? board.stickies.find((s) => s.id === selection.id) : undefined;
+  const openCount = props.comments.threads.filter((t) => !t.resolved).length;
+  const tabs = (
+    <div className="panel-tabs" role="tablist" aria-label="Panel">
+      {(['design', 'comments'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={view === v}
+          className={view === v ? 'on' : ''}
+          onClick={() => props.onView(v)}
+        >
+          {v === 'design' ? 'Design' : 'Comments'}
+          {v === 'comments' && openCount > 0 && <span className="count">{openCount}</span>}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (view === 'comments') {
+    return (
+      <aside className="panel">
+        {tabs}
+        <CommentsPanel {...props.comments} />
+      </aside>
+    );
+  }
 
   return (
     <aside className="panel">
+      {tabs}
       {selection?.kind === 'element' ? (
         <SelectionPanel
           el={selection.el}

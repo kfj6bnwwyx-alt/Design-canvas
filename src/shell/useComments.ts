@@ -43,7 +43,11 @@ export function useComments() {
   );
   const reply = useCallback((id: string, body: string) => run('/reply', { id, body }), [run]);
   const resolve = useCallback((id: string, resolved: boolean) => run('/resolve', { id, resolved }), [run]);
+  const move = useCallback(
+    (id: string, anchor: CommentAnchor, breakpoint?: string) => run('/move', { id, anchor, breakpoint }),
+    [run],
+  );
   const remove = useCallback((id: string) => run('/delete', { id }), [run]);
 
-  return { threads, create, reply, resolve, remove };
+  return { threads, create, reply, resolve, move, remove };
 }

@@ -124,6 +124,18 @@ export class CommentStore {
     return next;
   }
 
+  /** Pin a thread somewhere new: its element changed beyond recognition, or it was on the wrong one. */
+  move(id: string, anchor: CommentAnchor, breakpoint: string | undefined, who: Actor): Thread | string {
+    const t = this.threads.get(id);
+    if (!t) return `No thread with id ${id}.`;
+    const { breakpoint: _, ...rest } = t;
+    const next: Thread = { ...rest, anchor, ...(breakpoint && { breakpoint: breakpoint.slice(0, 64) }) };
+    this.threads.set(id, next);
+    this.onEvent('moved', next, who);
+    this.changed();
+    return next;
+  }
+
   remove(id: string, who: Actor): Thread | string {
     const t = this.threads.get(id);
     if (!t) return `No thread with id ${id}.`;
