@@ -3,6 +3,7 @@ import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import zlib from 'node:zlib';
 import { injectInspector, wantsInjection } from './inject.ts';
+import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
 
 type Headers = http.IncomingHttpHeaders;
 
@@ -13,14 +14,17 @@ const BLOCKING_HEADERS = ['x-frame-options', 'content-security-policy', 'content
 /**
  * A pass-through proxy to `target`. HTML documents get the inspector script
  * injected; everything else, including websocket upgrades (HMR), is streamed
- * through untouched apart from origin rewriting.
+ * through untouched apart from origin rewriting. With `safe`, the app's writes
+ * are refused instead (see safe.ts).
  */
 export class TargetProxy {
   readonly target: URL;
+  readonly safe: SafeMode | null;
   private readonly agent: typeof http | typeof https;
 
-  constructor(target: string) {
+  constructor(target: string, safe: SafeMode | null = null) {
     this.target = new URL(target);
+    this.safe = safe;
     this.agent = this.target.protocol === 'https:' ? https : http;
   }
 
@@ -50,6 +54,14 @@ export class TargetProxy {
   }
 
   web(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const blocked = this.safe && blockedRequest(req, this.safe);
+    if (blocked) {
+      this.safe?.onBlocked(blocked);
+      req.resume(); // discard the body; it never reaches the target
+      res.writeHead(403, { 'content-type': 'application/json', [BLOCKED_HEADER]: 'blocked' });
+      res.end(refusalBody(blocked));
+      return;
+    }
     const inject = wantsInjection(req.headers);
     const upstream = this.agent.request(
       {
@@ -101,6 +113,16 @@ export class TargetProxy {
   /** Tunnel a websocket upgrade (Vite/webpack/Angular HMR) to the target. */
   upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
     socket.on('error', () => socket.destroy());
+    const blocked = this.safe && blockedUpgrade(req, this.safe);
+    if (blocked) {
+      this.safe?.onBlocked(blocked);
+      const body = refusalBody(blocked);
+      socket.end(
+        `HTTP/1.1 403 Forbidden\r\ncontent-type: application/json\r\n${BLOCKED_HEADER}: blocked\r\n` +
+          `content-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
+      );
+      return;
+    }
     const upstream = this.agent.request({
       protocol: this.target.protocol,
       hostname: this.target.hostname,

@@ -1,0 +1,75 @@
+/* Safe mode: a badge beside the board title and notices for refused writes. */
+
+.safe-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--safe-line);
+  border-radius: 6px;
+  background: var(--float);
+  color: var(--safe);
+  white-space: nowrap;
+  cursor: default;
+  transition: opacity 160ms ease;
+}
+
+.safe-notices {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 60%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.safe-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--float-solid);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  color: var(--muted);
+  white-space: nowrap;
+  animation: safe-notice-in 160ms ease-out;
+}
+
+.safe-notice code {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+}
+
+.safe-notice .count {
+  color: var(--faint);
+}
+
+.ui-hidden .safe-badge,
+.ui-hidden .safe-notices {
+  opacity: 0;
+}
+
+@keyframes safe-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .safe-badge {
+    transition: none;
+  }
+  .safe-notice {
+    animation: none;
+  }
+}

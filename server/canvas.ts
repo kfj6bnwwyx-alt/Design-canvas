@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import { INSPECTOR_PATH } from './inject.ts';
 import { TargetProxy } from './proxy.ts';
+import type { BlockedRequest } from './safe.ts';
 
 export const BASE = '/__canvas/';
 
@@ -13,6 +14,17 @@ export interface CanvasOptions {
   port: number;
   /** Serve the shell through Vite (with HMR) and rebuild the inspector per request. */
   dev: boolean;
+  /** Refuse the app's writes (safe mode), except under these path prefixes. */
+  safe?: { allow: string[] };
+  /** Called for each request safe mode refuses, besides telling the shell. */
+  onBlocked?: (blocked: BlockedRequest) => void;
+}
+
+/** What the shell learns from `/__canvas/api/config`. */
+export interface CanvasConfig {
+  target: string;
+  safe: boolean;
+  allow: string[];
 }
 
 // In dev this file runs from server/, built it runs from dist/server/.
@@ -36,7 +48,16 @@ const MIME: Record<string, string> = {
  * inspector script, config API); every other path is the target app.
  */
 export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
-  const proxy = new TargetProxy(opts.target);
+  const events = new EventStream();
+  const safe = opts.safe && {
+    allow: opts.safe.allow,
+    onBlocked: (blocked: BlockedRequest) => {
+      opts.onBlocked?.(blocked);
+      events.send('blocked', blocked);
+    },
+  };
+  const proxy = new TargetProxy(opts.target, safe ?? null);
+  const config: CanvasConfig = { target: proxy.target.href, safe: !!safe, allow: safe ? safe.allow : [] };
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -47,7 +68,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
     } else if (url.split('?')[0] === INSPECTOR_PATH) {
       inspector(res).catch((err: Error) => fail(res, err));
     } else if (url === `${BASE}api/config`) {
-      json(res, { target: proxy.target.href });
+      json(res, config);
+    } else if (url === `${BASE}api/events`) {
+      events.subscribe(req, res);
     } else if (url.startsWith(BASE)) {
       shell(req, res, () => res.writeHead(404).end());
     } else {
@@ -118,6 +141,27 @@ function sendScript(res: http.ServerResponse, body: Uint8Array): void {
 function json(res: http.ServerResponse, data: unknown): void {
   res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' });
   res.end(JSON.stringify(data));
+}
+
+/** Server-sent events to every open shell (one per browser tab). */
+class EventStream {
+  private readonly clients = new Set<http.ServerResponse>();
+
+  subscribe(req: http.IncomingMessage, res: http.ServerResponse): void {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+    });
+    res.write(': connected\n\n');
+    this.clients.add(res);
+    req.on('close', () => this.clients.delete(res));
+  }
+
+  send(event: string, data: unknown): void {
+    const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const res of this.clients) res.write(frame);
+  }
 }
 
 function fail(res: http.ServerResponse, err: Error): void {

@@ -1,10 +1,14 @@
 import { parseArgs } from 'node:util';
 import { BASE, startCanvas } from './canvas.ts';
 
-const USAGE = `Usage: canvas --target <url> [--port 4400]
+const USAGE = `Usage: canvas --target <url> [--port 4400] [--safe [--allow <path>]...]
 
   -t, --target  URL of the running dev server to inspect (e.g. http://localhost:5173)
   -p, --port    Port for the canvas (default 4400)
+      --safe    Safe mode: refuse the app's writes (POST, PUT, PATCH, DELETE and
+                non-HMR websockets) so clicking around can't change your data
+      --allow   With --safe, let writes under this path through (repeatable),
+                e.g. --allow /api/search
       --dev     Develop the canvas itself: shell via Vite with HMR
 `;
 
@@ -13,6 +17,8 @@ const { values, positionals } = parseArgs({
   options: {
     target: { type: 'string', short: 't' },
     port: { type: 'string', short: 'p', default: '4400' },
+    safe: { type: 'boolean', default: false },
+    allow: { type: 'string', multiple: true, default: [] },
     dev: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -32,13 +38,33 @@ try {
   process.exit(1);
 }
 
+const badAllow = values.allow.find((p) => !p.startsWith('/'));
+if (badAllow !== undefined || (values.allow.length && !values.safe)) {
+  process.stderr.write(
+    badAllow !== undefined
+      ? `--allow takes a path starting with /: ${badAllow}\n`
+      : '--allow only applies with --safe\n',
+  );
+  process.exit(1);
+}
+
 const port = Number(values.port);
 try {
-  await startCanvas({ target: targetUrl.href, port, dev: values.dev });
+  await startCanvas({
+    target: targetUrl.href,
+    port,
+    dev: values.dev,
+    safe: values.safe ? { allow: values.allow } : undefined,
+    onBlocked: (b) =>
+      process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
+  });
 } catch (err) {
   const e = err as NodeJS.ErrnoException;
   process.stderr.write(e.code === 'EADDRINUSE' ? `Port ${port} is in use; pass --port.\n` : `${e.stack ?? e}\n`);
   process.exit(1);
 }
 
-process.stdout.write(`\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${targetUrl.href}\n\n`);
+const safeLine = values.safe
+  ? `  Safe    on${values.allow.length ? ` (allowing ${values.allow.join(', ')})` : ''}\n`
+  : '';
+process.stdout.write(`\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${targetUrl.href}\n${safeLine}\n`);

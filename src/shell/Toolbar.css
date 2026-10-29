@@ -10,7 +10,7 @@
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(30, 31, 34, 0.88);
+  background: var(--float-solid);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(12px);
   transform: translateX(-50%);

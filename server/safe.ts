@@ -1,0 +1,65 @@
+import type http from 'node:http';
+
+/**
+ * Safe mode: the iframe runs the real app against its real backend, so a click
+ * in Interact mode can write to the dev database. With safe mode on, the proxy
+ * refuses the app's writes (anything but GET, HEAD and OPTIONS, and websockets
+ * other than HMR) instead of forwarding them. See SPEC.md section 1.
+ */
+export interface SafeMode {
+  /** Path prefixes whose writes are let through, e.g. a read-only `POST /api/search`. */
+  allow: string[];
+  onBlocked: (blocked: BlockedRequest) => void;
+}
+
+export interface BlockedRequest {
+  kind: 'http' | 'websocket';
+  method: string;
+  /** Path and query, as the app requested it. */
+  path: string;
+}
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// Dev-server HMR sockets, which must keep working: Vite (by subprotocol),
+// webpack-dev-server, Next.js, Angular CLI and webpack-hot-middleware (by path).
+const HMR_PROTOCOLS = ['vite-hmr', 'vite-ping'];
+const HMR_PATHS = ['/ws', '/sockjs-node', '/_next/webpack-hmr', '/ng-cli-ws', '/__webpack_hmr'];
+
+/** Whether `path` (with any query) falls under one of the `prefixes`, on a segment boundary. */
+export function underPrefix(path: string, prefixes: string[]): boolean {
+  const pathname = path.split(/[?#]/)[0];
+  return prefixes.some((p) => {
+    const prefix = p.endsWith('/') ? p.slice(0, -1) : p;
+    return pathname === prefix || pathname.startsWith(`${prefix}/`) || (prefix === '' && pathname.startsWith('/'));
+  });
+}
+
+/** The request safe mode refuses, or null when it may go through. */
+export function blockedRequest(req: http.IncomingMessage, safe: SafeMode): BlockedRequest | null {
+  const method = (req.method ?? 'GET').toUpperCase();
+  const path = req.url ?? '/';
+  if (READS.has(method) || underPrefix(path, safe.allow)) return null;
+  return { kind: 'http', method, path };
+}
+
+/** The websocket upgrade safe mode refuses, or null for HMR and allowed paths. */
+export function blockedUpgrade(req: http.IncomingMessage, safe: SafeMode): BlockedRequest | null {
+  const path = req.url ?? '/';
+  const protocols = String(req.headers['sec-websocket-protocol'] ?? '')
+    .split(',')
+    .map((p) => p.trim());
+  if (protocols.some((p) => HMR_PROTOCOLS.includes(p))) return null;
+  if (underPrefix(path, [...HMR_PATHS, ...safe.allow])) return null;
+  return { kind: 'websocket', method: 'GET', path };
+}
+
+export const BLOCKED_HEADER = 'x-canvas-safe-mode';
+
+export function refusalBody(b: BlockedRequest): string {
+  return JSON.stringify({
+    error: 'blocked by canvas safe mode',
+    request: `${b.method} ${b.path}`,
+    hint: 'Restart the canvas with --allow <path> to let this through, or without --safe.',
+  });
+}

@@ -13,6 +13,12 @@
   --changed: #f2c14e;
   --padding: rgba(120, 200, 120, 0.8);
   --margin: rgba(246, 165, 80, 0.8);
+  /* Safe mode on: calm green, distinct from the accent and the changed marker. */
+  --safe: #9fd59f;
+  --safe-line: rgba(159, 213, 159, 0.35);
+  /* Surfaces that float over the canvas (board title, toolbar, notices). */
+  --float: rgba(30, 31, 34, 0.7);
+  --float-solid: rgba(30, 31, 34, 0.88);
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --panel: 240px;
   color-scheme: dark;

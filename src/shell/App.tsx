@@ -5,16 +5,25 @@ import { boundsOf, type CanvasItem, deviceOf, STICKY_SIZE, sizeOf } from './boar
 import { useInspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { Panel } from './Panel.tsx';
+import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { Stage, type Tool } from './Stage.tsx';
 import { rawCss } from './scale.ts';
 import { isElement, type Selection } from './selection.ts';
 import { Toolbar } from './Toolbar.tsx';
+import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useCamera } from './useCamera.ts';
 import { useEdits } from './useEdits.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { applyWheel, type Box, LABEL_SPACE, stepZoom } from './viewport.ts';
+
+/** `/__canvas/api/config`, as served by server/canvas.ts. */
+interface CanvasConfig {
+  target: string;
+  safe?: boolean;
+  allow?: string[];
+}
 
 // Phase 2 replaces these with framework detection and a matching scale.
 const scale = rawCss;
@@ -36,6 +45,8 @@ export function App() {
   const [uiHidden, setUiHidden] = useState(false);
   const [help, setHelp] = useState(false);
   const [scoped, setScoped] = useState(false);
+  const [safe, setSafe] = useState<{ allow: string[] } | null>(null);
+  const blocked = useBlockedNotices(!!safe);
 
   const boards = useBoard(target);
   const { board, sizes } = boards;
@@ -64,7 +75,10 @@ export function App() {
   useEffect(() => {
     fetch('/__canvas/api/config')
       .then((r) => r.json())
-      .then((c: { target: string }) => setTarget(c.target))
+      .then((c: CanvasConfig) => {
+        setTarget(c.target);
+        setSafe(c.safe ? { allow: c.allow ?? [] } : null);
+      })
       .catch(() => setTarget('unknown'));
   }, []);
 
@@ -283,6 +297,7 @@ export function App() {
         <div className="board-title" title={target ?? ''}>
           {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
         </div>
+        {safe && <SafeMode allow={safe.allow} notices={blocked} />}
         <Toolbar
           ref={toolbar}
           tool={tool}
