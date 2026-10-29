@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { ActivityKind, Actor } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
 
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
@@ -22,6 +23,8 @@ export class EditStore {
     /** The project folder to write `.canvas/edits.json` in; null to keep edits in memory only. */
     private readonly root: string | null,
     private readonly onChange: (edits: Edit[]) => void,
+    /** Each change of an edit's state, with who made it: the activity log's only source. */
+    private readonly onEvent: (event: ActivityKind, edit: Edit, who: Actor, detail?: string) => void = () => {},
   ) {}
 
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */
@@ -49,16 +52,18 @@ export class EditStore {
   }
 
   /** Send (or resend) edits: each becomes `pending`, replacing whatever was stored under its id. */
-  send(edits: Edit[]): void {
+  send(edits: Edit[], who: Actor = ANYONE): void {
     for (const e of edits) {
       const { reason: _r, note: _n, ...rest } = e;
-      this.edits.set(e.id, { ...rest, status: 'pending' });
+      const sent: Edit = { ...rest, status: 'pending' };
+      this.edits.set(e.id, sent);
+      this.onEvent('sent', sent, who);
     }
     this.changed();
   }
 
   /** Move an edit to a new status. Returns the updated edit, or an error message. */
-  setStatus(id: string, status: EditStatus, detail?: string): Edit | string {
+  setStatus(id: string, status: EditStatus, detail?: string, who: Actor = ANYONE): Edit | string {
     const e = this.edits.get(id);
     if (!e) return `No edit with id ${id}. Call get_pending_edits for the current list.`;
     const next: Edit = { ...e, status };
@@ -67,14 +72,19 @@ export class EditStore {
     if (status === 'applied' && detail) next.note = detail;
     if (status === 'pending') delete next.note;
     this.edits.set(id, next);
+    if (status !== 'pending') this.onEvent(status, next, who, detail);
     this.changed();
     return next;
   }
 
   /** Withdraw edits (discarded in the canvas before Claude got to them); no ids withdraws all. */
-  remove(ids?: string[]): void {
-    if (!ids) this.edits.clear();
-    else for (const id of ids) this.edits.delete(id);
+  remove(ids?: string[], who: Actor = ANYONE): void {
+    for (const id of ids ?? [...this.edits.keys()]) {
+      const e = this.edits.get(id);
+      if (!e) continue;
+      this.edits.delete(id);
+      this.onEvent('withdrawn', e, who);
+    }
     this.changed();
   }
 
@@ -104,6 +114,8 @@ export class EditStore {
     await fs.rename(tmp, file);
   }
 }
+
+const ANYONE: Actor = { kind: 'person', name: 'You' };
 
 /** Edits from untrusted JSON (the shell's POST body), keeping only well-formed ones. */
 export function parseEdits(data: unknown): Edit[] {

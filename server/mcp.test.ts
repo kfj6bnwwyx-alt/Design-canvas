@@ -135,6 +135,16 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('serves the activity log as a resource', async () => {
+    const client = await connect();
+    const r = await client.readResource({ uri: 'canvas://activity' });
+    const events = JSON.parse((r.contents[0] as { text: string }).text);
+    expect(
+      events.some((e: { event: string; who: { kind: string } }) => e.event === 'applied' && e.who.kind === 'claude'),
+    ).toBe(true);
+    await client.close();
+  });
+
   it('refuses any request from a browser page, including the proxied app on this origin', async () => {
     const res = await fetch(`${origin}/__canvas/mcp`, {
       method: 'POST',

@@ -3,10 +3,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
+import type { Actor } from '../src/shared/activity.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { Proposal } from '../src/shared/proposal.ts';
+import { ActivityLog, CANVAS, localPerson } from './activity.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
 import { EditStore, parseEdits } from './edits.ts';
@@ -71,9 +73,17 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   const config: CanvasConfig = { target: proxy.target.href, safe: !!safe, allow: safe ? safe.allow : [] };
   // Sent edits live here; .canvas/edits.json goes in the project root, when there is one.
   const root = (await detectProject(opts.project)).root;
-  const edits = new EditStore(root, (list) => events.send('edits', list));
+  // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
+  const person = await localPerson(root);
+  const activity = new ActivityLog(root, (e) => events.send('activity', e));
+  await activity.load();
+  const edits = new EditStore(
+    root,
+    (list) => events.send('edits', list),
+    (event, edit, who, detail) => activity.record(event, edit, who, detail),
+  );
   await edits.load();
-  const api = editsApi(edits);
+  const api = editsApi(edits, person);
   const context = contextCache(opts.project);
   // The shell's current names for screens and elements, for resolve_name.
   let names: NamedThing[] = [];
@@ -92,7 +102,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
     events.send('propose-variant', p);
     return null;
   };
-  const mcp = mcpHandler(edits, context, () => names, propose);
+  const mcp = mcpHandler(edits, context, () => names, propose, activity);
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -115,6 +125,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
         },
         (err: Error) => json(res, { error: err.message }, 400),
       );
+    } else if (url.split('?')[0] === `${BASE}api/activity`) {
+      const q = new URL(url, 'http://x').searchParams;
+      json(res, activity.recent(Math.min(Number(q.get('limit')) || 100, 500), q.get('page') ?? undefined));
     } else if (url === `${BASE}api/context`) {
       context().then(
         (c) => json(res, c),
@@ -227,7 +240,7 @@ function contextCache(project: string): () => Promise<ProjectContext> {
  * `POST /api/edits/status` records a verification result, and
  * `POST /api/edits/withdraw` takes back discarded edits.
  */
-function editsApi(store: EditStore) {
+function editsApi(store: EditStore, person: Actor) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     const route = (req.url ?? '').slice(`${BASE}api/edits`.length).split('?')[0];
     if (req.method === 'GET' && route === '') return json(res, store.list());
@@ -235,7 +248,7 @@ function editsApi(store: EditStore) {
     if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
     const body = (await readJson(req)) as Record<string, unknown> | null;
     if (route === '') {
-      store.send(parseEdits(body));
+      store.send(parseEdits(body), person);
     } else if (route === '/status') {
       const status = body?.status as EditStatus;
       if (typeof body?.id !== 'string' || !EDIT_STATUSES.includes(status)) throw new Error('need id and status');
@@ -244,11 +257,13 @@ function editsApi(store: EditStore) {
       if ((status === 'verified' || status === 'failed') && current && current !== 'applied') {
         return json(res, { error: `edit ${body.id} is ${current}, not applied` }, 409);
       }
-      const result = store.setStatus(body.id, status, typeof body.reason === 'string' ? body.reason : undefined);
+      // From the shell, verified/failed come from measuring (the canvas); anything else is the person.
+      const who = status === 'verified' || status === 'failed' ? CANVAS : person;
+      const result = store.setStatus(body.id, status, typeof body.reason === 'string' ? body.reason : undefined, who);
       if (typeof result === 'string') return json(res, { error: result }, 404);
     } else if (route === '/withdraw') {
       const ids = Array.isArray(body?.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : undefined;
-      store.remove(ids);
+      store.remove(ids, person);
     } else {
       return json(res, { error: 'not found' }, 404);
     }

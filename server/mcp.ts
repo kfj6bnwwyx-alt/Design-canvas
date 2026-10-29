@@ -7,6 +7,7 @@ import type { Edit } from '../src/shared/edit.ts';
 import { type NamedThing, resolveName } from '../src/shared/names.ts';
 import type { Proposal } from '../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../src/shared/protocol.ts';
+import { type ActivityLog, CLAUDE } from './activity.ts';
 import type { EditStore } from './edits.ts';
 import { json, localHost } from './http.ts';
 
@@ -50,6 +51,7 @@ export function createMcpServer(
   names: () => NamedThing[] = () => [],
   /** Show a variant in the canvas; returns why it couldn't, or null. */
   propose: (p: Proposal) => string | null = () => 'Proposals are not available.',
+  activity?: ActivityLog,
 ): McpServer {
   const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
@@ -88,7 +90,7 @@ export function createMcpServer(
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
       if (e.status !== 'pending')
         return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
-      const result = store.setStatus(id, 'applied', note);
+      const result = store.setStatus(id, 'applied', note, CLAUDE);
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
     },
   );
@@ -108,7 +110,7 @@ export function createMcpServer(
     async ({ id, reason }) => {
       const e = store.get(id);
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
-      const result = store.setStatus(id, 'failed', reason);
+      const result = store.setStatus(id, 'failed', reason, CLAUDE);
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
     },
   );
@@ -192,6 +194,20 @@ export function createMcpServer(
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
   });
 
+  if (activity) {
+    server.registerResource(
+      'activity',
+      'canvas://activity',
+      {
+        title: 'Activity',
+        description:
+          'Recent edit history, oldest first: who sent, applied, verified, failed or withdrew each edit, with notes.',
+        mimeType: 'application/json',
+      },
+      async (uri) => resource(uri.href, activity.recent(100)),
+    );
+  }
+
   server.registerResource(
     'project-context',
     'canvas://context',
@@ -267,12 +283,13 @@ export function mcpHandler(
   context: () => Promise<ProjectContext>,
   names: () => NamedThing[] = () => [],
   propose?: (p: Proposal) => string | null,
+  activity?: ActivityLog,
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
     // site, or the proxied app's own scripts on this origin) does. No DNS-rebound hostnames either.
     if (!localHost(req) || req.headers.origin !== undefined) return json(res, { error: 'forbidden' }, 403);
-    const server = createMcpServer(store, context, names, propose);
+    const server = createMcpServer(store, context, names, propose, activity);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       transport.close().catch(() => {});

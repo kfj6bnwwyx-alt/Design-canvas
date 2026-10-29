@@ -520,3 +520,73 @@
   color: var(--warn);
   font-size: 10px;
 }
+
+/* The activity log, collapsed under the edits. */
+.activity {
+  border-top: 1px solid var(--line);
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity .scope {
+  margin: 0 12px 6px;
+}
+
+.activity-list {
+  max-height: 200px;
+  margin: 0;
+  padding: 0 12px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.activity-list li {
+  display: flex;
+  gap: 6px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.activity-time {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.activity-list .is-verified .activity-what {
+  color: var(--safe);
+}
+
+.activity-list .is-failed .activity-what {
+  color: var(--warn);
+}
+
+.activity-where,
+.activity-detail {
+  color: var(--faint);
+}
+
+.activity-empty {
+  margin: 0 12px 8px;
+}

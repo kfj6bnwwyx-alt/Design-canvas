@@ -363,3 +363,27 @@ test('edits survive a reload, previewed again and with their status', async ({ p
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
 });
+
+test('the activity log shows who sent, applied and withdrew an edit', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await page.getByRole('button', { name: /^Activity/ }).click();
+  const newest = page.locator('.activity-list li').first();
+  await expect(newest).toContainText('sent: font-size 14px → 24px');
+
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  await client.callTool({ name: 'mark_applied', arguments: { id: held.id, note: 'src/App.tsx:20' } });
+  await client.close();
+  await expect(page.locator('.activity-list li').filter({ hasText: 'Claude applied' }).first()).toContainText(
+    'src/App.tsx:20',
+  );
+
+  // Clean up the shared server; withdrawing is logged too.
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect(newest).toContainText('withdrawn');
+});

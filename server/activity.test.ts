@@ -1,0 +1,68 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { Edit } from '../src/shared/edit.ts';
+import { ActivityLog, CANVAS, CLAUDE } from './activity.ts';
+import { EditStore } from './edits.ts';
+
+const edit = (id: string, page = '/'): Edit => ({
+  id,
+  framework: 'react',
+  css: 'tailwind',
+  element: { source: null, page, selector: '.h', classes: 'py-3', text: 'Recent orders', html: '<div>' },
+  changes: [{ prop: 'padding-top', from: 'py-3', to: 'pt-4' }],
+  status: 'pending',
+});
+const ana = { kind: 'person' as const, name: 'Ana' };
+
+describe('ActivityLog', () => {
+  it('appends events to .canvas/activity.jsonl and reads them back after a restart', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
+    const log = new ActivityLog(root);
+    log.record('sent', edit('e_1'), ana);
+    log.record('applied', edit('e_1'), CLAUDE, 'src/Card.tsx:4');
+    await log.flushed();
+    const lines = (await fs.readFile(path.join(root, '.canvas/activity.jsonl'), 'utf8')).trim().split('\n');
+    expect(lines.map((l) => JSON.parse(l).event)).toEqual(['sent', 'applied']);
+    expect(JSON.parse(lines[1])).toMatchObject({
+      who: CLAUDE,
+      detail: 'src/Card.tsx:4',
+      changes: 'padding-top py-3 → pt-4',
+    });
+
+    const again = new ActivityLog(root);
+    await again.load();
+    expect(again.recent().map((e) => e.event)).toEqual(['sent', 'applied']);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it('filters by page, ignoring the #hash', () => {
+    const log = new ActivityLog(null);
+    log.record('sent', edit('e_1', '/orders#top'), ana);
+    log.record('sent', edit('e_2', '/'), ana);
+    expect(log.recent(100, '/orders').map((e) => e.edit)).toEqual(['e_1']);
+  });
+});
+
+describe('EditStore events', () => {
+  it('reports each change of state with who made it', () => {
+    const seen: string[] = [];
+    const store = new EditStore(
+      null,
+      () => {},
+      (event, e, who) => seen.push(`${who.name} ${event} ${e.id}`),
+    );
+    store.send([edit('e_1'), edit('e_2')], ana);
+    store.setStatus('e_1', 'applied', 'note', CLAUDE);
+    store.setStatus('e_1', 'verified', undefined, CANVAS);
+    store.remove(['e_2', 'e_9'], ana);
+    expect(seen).toEqual([
+      'Ana sent e_1',
+      'Ana sent e_2',
+      'Claude applied e_1',
+      'Canvas verified e_1',
+      'Ana withdrawn e_2',
+    ]);
+  });
+});

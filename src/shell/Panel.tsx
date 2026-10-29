@@ -1,5 +1,7 @@
+import type { ActivityEvent } from '../shared/activity.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
+import { ActivityList } from './ActivityList.tsx';
 import type { Board, Sticky } from './board.ts';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
@@ -48,6 +50,9 @@ interface Props {
   held: Set<string>;
   variantName: (group: string) => string | undefined;
   isDetached: (t: TrackedEdit) => boolean;
+  activity: ActivityEvent[];
+  /** The active screen's page, for the activity filter. */
+  page: string;
   onRenameVariant: (frameId: string, name: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   onStickyChange: (id: string, patch: Partial<Sticky>) => void;
@@ -127,6 +132,7 @@ export function Panel(props: Props) {
         variantName={props.variantName}
         isDetached={props.isDetached}
       />
+      <ActivityList events={props.activity} page={props.page} />
     </aside>
   );
 }

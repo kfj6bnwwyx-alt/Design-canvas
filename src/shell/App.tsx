@@ -14,6 +14,7 @@ import { Stage, type Tool } from './Stage.tsx';
 import { scaleFor } from './scale.ts';
 import { isElement, type Selection } from './selection.ts';
 import { Toolbar } from './Toolbar.tsx';
+import { useActivity } from './useActivity.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useCamera } from './useCamera.ts';
@@ -73,6 +74,7 @@ export function App() {
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();
+  const activity = useActivity();
   const edits = useEdits(board, inspectors, scale, project.framework, target);
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
@@ -534,6 +536,8 @@ export function App() {
           held={held}
           variantName={variantName}
           isDetached={isDetached}
+          activity={activity}
+          page={active.path}
           onRenameVariant={boards.renameVariant}
           onNavigate={navigate}
           onStickyChange={boards.updateSticky}
