@@ -1,4 +1,4 @@
-import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
+import type { Change, CssFramework, Edit, EditStatus, Framework } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
@@ -133,4 +133,27 @@ function withFlag(c: Change, offScale: boolean | undefined): Change {
 
 export function toPayload(edits: TrackedEdit[]): Edit[] {
   return edits.map((t) => t.edit);
+}
+
+/** Where an edit stands with Claude: not sent yet, changed since it was sent, or the server's status. */
+export type SendState = 'unsent' | 'changed' | EditStatus;
+
+export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
+  if (!sent) return 'unsent';
+  if (JSON.stringify(sent.changes) !== JSON.stringify(t.edit.changes)) return 'changed';
+  return sent.status;
+}
+
+/** Edits that need (re)sending: never sent, changed since, or failed and edited or retried. */
+export function needsSending(edits: TrackedEdit[], sent: Record<string, Edit>): TrackedEdit[] {
+  return edits.filter((t) => {
+    const s = sendState(t, sent[t.edit.id]);
+    return s === 'unsent' || s === 'changed' || s === 'failed';
+  });
+}
+
+/** The number in an edit id (`e_07` → 7), or 0. New ids start above every id the server already has. */
+export function idNumber(id: string): number {
+  const m = /^e_(\d+)$/.exec(id);
+  return m ? Number(m[1]) : 0;
 }

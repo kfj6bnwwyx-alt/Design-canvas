@@ -8,3 +8,6 @@ mempalace.yaml
 entities.json
 test-results/
 playwright-report/
+
+# Edits and context the canvas writes into the project it inspects (the repo itself during e2e)
+.canvas/

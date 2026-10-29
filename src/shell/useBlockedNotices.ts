@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addNotice, type BlockedNotice, liveNotices, NOTICE_MS, parseBlocked } from './blocked.ts';
+import { useServerEvent } from './serverEvents.ts';
 
 /**
  * Writes safe mode refused, from the server's event stream. Only listens while
@@ -8,23 +9,14 @@ import { addNotice, type BlockedNotice, liveNotices, NOTICE_MS, parseBlocked } f
 export function useBlockedNotices(safe: boolean): BlockedNotice[] {
   const [notices, setNotices] = useState<BlockedNotice[]>([]);
 
-  useEffect(() => {
-    if (!safe) return;
-    const events = new EventSource('/__canvas/api/events');
-    events.addEventListener('blocked', (e) => {
-      let b: ReturnType<typeof parseBlocked> = null;
-      try {
-        b = parseBlocked(JSON.parse((e as MessageEvent<string>).data));
-      } catch {
-        // not JSON: ignore
-      }
-      if (b) {
-        const blocked = b;
-        setNotices((list) => addNotice(liveNotices(list, Date.now()), blocked, Date.now()));
-      }
-    });
-    return () => events.close();
-  }, [safe]);
+  useServerEvent(
+    'blocked',
+    (data) => {
+      const b = parseBlocked(data);
+      if (b) setNotices((list) => addNotice(liveNotices(list, Date.now()), b, Date.now()));
+    },
+    safe,
+  );
 
   // Drop each notice when its time is up.
   useEffect(() => {

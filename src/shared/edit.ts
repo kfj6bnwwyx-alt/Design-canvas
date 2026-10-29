@@ -2,7 +2,12 @@
 
 export type Framework = 'react' | 'vue' | 'angular' | 'svelte' | 'html' | 'unknown';
 export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
-export type EditStatus = 'pending' | 'applied' | 'failed';
+/**
+ * `pending`: sent, waiting for Claude. `applied`: Claude says it changed the
+ * source (a claim). `verified`: the canvas re-measured the element and it
+ * matches. `failed`: Claude couldn't apply it, or the measurement didn't match.
+ */
+export type EditStatus = 'pending' | 'applied' | 'verified' | 'failed';
 
 export interface EditElement {
   /** `file:line` once source-mapping plugins exist (phase 4); null until then. */
@@ -43,6 +48,11 @@ export interface Edit {
   element: EditElement;
   changes: Change[];
   status: EditStatus;
-  /** Set by `mark_failed(id, reason)` in phase 3. */
+  /** Why it failed: from `mark_failed(id, reason)`, or the measured difference after verification. */
   reason?: string;
+  /** What Claude says it changed, from `mark_applied(id, note)`, e.g. `src/Card.tsx:12 py-3 → pt-4 pb-3`. */
+  note?: string;
 }
+
+/** Every status, for checking input from the shell or Claude. */
+export const EDIT_STATUSES: readonly EditStatus[] = ['pending', 'applied', 'verified', 'failed'];

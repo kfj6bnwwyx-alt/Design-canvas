@@ -332,3 +332,59 @@
 .is-off-scale .to {
   color: var(--warn);
 }
+
+/* Where each edit stands with Claude, under its changes. */
+.edit-state {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.edit-state.is-pending,
+.edit-state.is-applied {
+  color: var(--muted);
+}
+
+.edit-state.is-verified {
+  color: var(--safe);
+}
+
+.edit-state.is-failed {
+  color: var(--warn);
+}
+
+.edit-reason {
+  color: var(--muted);
+}
+
+.edits-foot {
+  padding: 6px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.edits-foot .primary {
+  width: 100%;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.edits-foot .primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.edits-foot .primary:disabled {
+  background: var(--bg-input);
+  color: var(--faint);
+  cursor: default;
+}
+
+.edits-error {
+  margin: 6px 0 0;
+  color: var(--warn);
+}

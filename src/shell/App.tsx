@@ -4,7 +4,7 @@ import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/proje
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { boundsOf, type CanvasItem, deviceOf, STICKY_SIZE, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import type { Scope } from './edits.ts';
+import { idNumber, needsSending, type Scope, toPayload } from './edits.ts';
 import { Panel } from './Panel.tsx';
 import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
@@ -16,6 +16,7 @@ import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useCamera } from './useCamera.ts';
 import { useEdits } from './useEdits.ts';
+import { useSentEdits } from './useSentEdits.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { applyWheel, type Box, LABEL_SPACE, stepZoom } from './viewport.ts';
 
@@ -58,7 +59,9 @@ export function App() {
   const inspectors = useInspectors(onMessage);
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
-  const edits = useEdits(board, inspectors, scale, project.framework);
+  const sentEdits = useSentEdits();
+  const idFloor = Math.max(0, ...Object.keys(sentEdits.sent).map(idNumber));
+  const edits = useEdits(board, inspectors, scale, project.framework, idFloor);
   useShortcuts(run, setSpaceHeld);
 
   // The inspector only knows "inspect" (it owns clicks) or "interact" (the page does).
@@ -150,6 +153,19 @@ export function App() {
         break;
     }
   }
+
+  // Discarding an edit Claude already has takes it back, so it isn't applied after all.
+  const resetElement = (elementId: string) => {
+    const id = edits.edits.find((t) => t.elementId === elementId)?.edit.id;
+    edits.resetElement(elementId);
+    if (id && sentEdits.sent[id]) sentEdits.withdraw([id]).catch(() => {});
+  };
+  const resetAll = () => {
+    const ids = edits.edits.map((t) => t.edit.id).filter((id) => sentEdits.sent[id]);
+    edits.resetAll();
+    if (ids.length) sentEdits.withdraw(ids).catch(() => {});
+  };
+  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent)));
 
   const clearElement = () => {
     if (elementSel) inspectors.send(elementSel.frameId, { type: 'deselect' });
@@ -331,8 +347,10 @@ export function App() {
           onScopeChange={setScoped}
           onStyle={(prop: StyleProp, value: string) => elementSel && edits.change(elementSel, prop, value, scope)}
           onSelectParent={() => run('select-parent')}
-          onResetElement={edits.resetElement}
-          onResetAll={edits.resetAll}
+          onResetElement={resetElement}
+          onResetAll={resetAll}
+          sent={sentEdits.sent}
+          onSend={send}
           onSelectEdit={(t) => inspectors.send(t.frameId, { type: 'select', id: t.elementId })}
           onFrameDevice={resizeFrame}
           onNavigate={navigate}

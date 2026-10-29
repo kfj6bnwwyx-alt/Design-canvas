@@ -1,0 +1,115 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { Edit, EditStatus } from '../src/shared/edit.ts';
+
+/** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
+const FILE_NOTE =
+  'Visual edits from the canvas, waiting to be applied to source. For each edit with status "pending": ' +
+  'find the element (selector, classes, text, html; element.source when set), change "from" to "to" for each change ' +
+  '(with a CSS framework these are classes: "from" is the class that sets the property today, "to" the class to use), ' +
+  'then report back through the canvas MCP tools mark_applied / mark_failed. This file is rewritten by the canvas.';
+
+/**
+ * Edits sent from the shell, by id, with their status: what Claude pulls over
+ * MCP and what `.canvas/edits.json` mirrors. Every change is reported through
+ * `onChange` (the shell hears it as a server-sent event).
+ */
+export class EditStore {
+  private readonly edits = new Map<string, Edit>();
+  private writing: Promise<void> = Promise.resolve();
+
+  constructor(
+    /** The project folder to write `.canvas/edits.json` in; null to keep edits in memory only. */
+    private readonly root: string | null,
+    private readonly onChange: (edits: Edit[]) => void,
+  ) {}
+
+  list(): Edit[] {
+    return [...this.edits.values()];
+  }
+
+  get(id: string): Edit | undefined {
+    return this.edits.get(id);
+  }
+
+  pending(): Edit[] {
+    return this.list().filter((e) => e.status === 'pending');
+  }
+
+  /** Send (or resend) edits: each becomes `pending`, replacing whatever was stored under its id. */
+  send(edits: Edit[]): void {
+    for (const e of edits) {
+      const { reason: _r, note: _n, ...rest } = e;
+      this.edits.set(e.id, { ...rest, status: 'pending' });
+    }
+    this.changed();
+  }
+
+  /** Move an edit to a new status. Returns the updated edit, or an error message. */
+  setStatus(id: string, status: EditStatus, detail?: string): Edit | string {
+    const e = this.edits.get(id);
+    if (!e) return `No edit with id ${id}. Call get_pending_edits for the current list.`;
+    const next: Edit = { ...e, status };
+    delete next.reason;
+    if (status === 'failed' && detail) next.reason = detail;
+    if (status === 'applied' && detail) next.note = detail;
+    if (status === 'pending') delete next.note;
+    this.edits.set(id, next);
+    this.changed();
+    return next;
+  }
+
+  /** Withdraw edits (discarded in the canvas before Claude got to them); no ids withdraws all. */
+  remove(ids?: string[]): void {
+    if (!ids) this.edits.clear();
+    else for (const id of ids) this.edits.delete(id);
+    this.changed();
+  }
+
+  /** Resolves once `.canvas/edits.json` reflects every change so far (for tests). */
+  flushed(): Promise<void> {
+    return this.writing;
+  }
+
+  private changed(): void {
+    const list = this.list();
+    this.onChange(list);
+    // Writes run one after another, so the file always ends up with the latest list.
+    this.writing = this.writing.then(() => this.write(list)).catch(() => {});
+  }
+
+  private async write(list: Edit[]): Promise<void> {
+    if (!this.root) return;
+    const dir = path.join(this.root, '.canvas');
+    const file = path.join(dir, 'edits.json');
+    if (!list.length) {
+      await fs.rm(file, { force: true });
+      return;
+    }
+    await fs.mkdir(dir, { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    await fs.writeFile(tmp, `${JSON.stringify({ note: FILE_NOTE, edits: list }, null, 2)}\n`);
+    await fs.rename(tmp, file);
+  }
+}
+
+/** Edits from untrusted JSON (the shell's POST body), keeping only well-formed ones. */
+export function parseEdits(data: unknown): Edit[] {
+  const list = typeof data === 'object' && data !== null ? (data as { edits?: unknown }).edits : null;
+  if (!Array.isArray(list)) return [];
+  return list.filter(isEdit).slice(0, 500);
+}
+
+function isEdit(v: unknown): v is Edit {
+  if (typeof v !== 'object' || v === null) return false;
+  const e = v as Partial<Edit>;
+  return (
+    typeof e.id === 'string' &&
+    /^[\w-]{1,64}$/.test(e.id) &&
+    typeof e.element === 'object' &&
+    e.element !== null &&
+    typeof e.element.selector === 'string' &&
+    Array.isArray(e.changes) &&
+    e.changes.every((c) => typeof c?.prop === 'string' && typeof c.from === 'string' && typeof c.to === 'string')
+  );
+}

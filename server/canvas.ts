@@ -3,7 +3,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
+import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { detectProject } from './detect.ts';
+import { EditStore, parseEdits } from './edits.ts';
+import { json, localHost, readJson, sameOrigin } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
 import { TargetProxy } from './proxy.ts';
 import type { BlockedRequest } from './safe.ts';
@@ -61,6 +64,10 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
   };
   const proxy = new TargetProxy(opts.target, safe ?? null);
   const config: CanvasConfig = { target: proxy.target.href, safe: !!safe, allow: safe ? safe.allow : [] };
+  // Sent edits live here; .canvas/edits.json goes in the project root, when there is one.
+  const root = (await detectProject(opts.project)).root;
+  const edits = new EditStore(root, (list) => events.send('edits', list));
+  const api = editsApi(edits);
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -80,6 +87,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<http.Server> {
         (info) => json(res, info),
         (err: Error) => fail(res, err),
       );
+    } else if (url.startsWith(`${BASE}api/edits`)) {
+      api(req, res).catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.startsWith(BASE)) {
       shell(req, res, () => res.writeHead(404).end());
     } else {
@@ -147,9 +156,33 @@ function sendScript(res: http.ServerResponse, body: Uint8Array): void {
   res.end(body);
 }
 
-function json(res: http.ServerResponse, data: unknown): void {
-  res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' });
-  res.end(JSON.stringify(data));
+/**
+ * The shell's side of the edit store: `GET /api/edits` lists, `POST` sends,
+ * `POST /api/edits/status` records a verification result, and
+ * `POST /api/edits/withdraw` takes back discarded edits.
+ */
+function editsApi(store: EditStore) {
+  return async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const route = (req.url ?? '').slice(`${BASE}api/edits`.length).split('?')[0];
+    if (req.method === 'GET' && route === '') return json(res, store.list());
+    if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
+    if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+    const body = (await readJson(req)) as Record<string, unknown> | null;
+    if (route === '') {
+      store.send(parseEdits(body));
+    } else if (route === '/status') {
+      const status = body?.status as EditStatus;
+      if (typeof body?.id !== 'string' || !EDIT_STATUSES.includes(status)) throw new Error('need id and status');
+      const result = store.setStatus(body.id, status, typeof body.reason === 'string' ? body.reason : undefined);
+      if (typeof result === 'string') return json(res, { error: result }, 404);
+    } else if (route === '/withdraw') {
+      const ids = Array.isArray(body?.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : undefined;
+      store.remove(ids);
+    } else {
+      return json(res, { error: 'not found' }, 404);
+    }
+    json(res, store.list());
+  };
 }
 
 /** Server-sent events to every open shell (one per browser tab). */

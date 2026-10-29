@@ -1,0 +1,123 @@
+import fs from 'node:fs/promises';
+import type http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Edit } from '../src/shared/edit.ts';
+import { startCanvas } from './canvas.ts';
+import { EditStore, parseEdits } from './edits.ts';
+
+const edit = (id: string): Edit => ({
+  id,
+  framework: 'react',
+  css: 'tailwind',
+  element: { source: null, page: '/', selector: '.card > .header', classes: 'py-3', text: 'Hi', html: '<div>Hi</div>' },
+  changes: [{ prop: 'padding-top', from: 'py-3', to: 'pt-4' }],
+  status: 'pending',
+});
+
+async function tempDir(): Promise<string> {
+  return fs.mkdtemp(path.join(os.tmpdir(), 'canvas-edits-'));
+}
+
+describe('EditStore', () => {
+  it('sends, moves through statuses and reports every change', async () => {
+    const seen: string[][] = [];
+    const store = new EditStore(null, (list) => seen.push(list.map((e) => `${e.id}:${e.status}`)));
+    store.send([edit('e_01'), edit('e_02')]);
+    expect(store.setStatus('e_01', 'applied', 'src/Card.tsx:4')).toMatchObject({
+      status: 'applied',
+      note: 'src/Card.tsx:4',
+    });
+    expect(store.setStatus('e_02', 'failed', 'class is computed')).toMatchObject({ reason: 'class is computed' });
+    expect(store.pending()).toEqual([]);
+    expect(store.setStatus('e_99', 'applied')).toMatch(/No edit with id e_99/);
+    expect(seen.at(-1)).toEqual(['e_01:applied', 'e_02:failed']);
+  });
+
+  it('resends as pending, dropping the old reason and note', () => {
+    const store = new EditStore(null, () => {});
+    store.send([edit('e_01')]);
+    store.setStatus('e_01', 'failed', 'nope');
+    store.send([{ ...edit('e_01'), status: 'failed', reason: 'stale' }]);
+    expect(store.get('e_01')).toEqual(edit('e_01'));
+  });
+
+  it('withdraws some or all', () => {
+    const store = new EditStore(null, () => {});
+    store.send([edit('e_01'), edit('e_02'), edit('e_03')]);
+    store.remove(['e_02']);
+    expect(store.list().map((e) => e.id)).toEqual(['e_01', 'e_03']);
+    store.remove();
+    expect(store.list()).toEqual([]);
+  });
+
+  it('mirrors the list into .canvas/edits.json, and removes the file when empty', async () => {
+    const root = await tempDir();
+    const store = new EditStore(root, () => {});
+    store.send([edit('e_01')]);
+    await store.flushed();
+    const file = JSON.parse(await fs.readFile(path.join(root, '.canvas/edits.json'), 'utf8'));
+    expect(file.note).toMatch(/mark_applied/);
+    expect(file.edits).toEqual([edit('e_01')]);
+    store.remove();
+    await store.flushed();
+    await expect(fs.stat(path.join(root, '.canvas/edits.json'))).rejects.toThrow();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('parseEdits', () => {
+  it('keeps well-formed edits only', () => {
+    expect(parseEdits({ edits: [edit('e_01'), { id: 'x' }, { ...edit('bad id!'), id: 'bad id!' }, 'e'] })).toEqual([
+      edit('e_01'),
+    ]);
+    expect(parseEdits(null)).toEqual([]);
+    expect(parseEdits({ edits: 'no' })).toEqual([]);
+  });
+});
+
+describe('the edits API', () => {
+  let server: http.Server;
+  let base: string;
+  let root: string;
+
+  beforeAll(async () => {
+    root = await tempDir();
+    await fs.writeFile(path.join(root, 'package.json'), '{}');
+    server = await startCanvas({ target: 'http://127.0.0.1:1', port: 0, dev: false, project: root });
+    base = `http://localhost:${(server.address() as AddressInfo).port}/__canvas/api/edits`;
+  });
+
+  afterAll(async () => {
+    server.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
+    fetch(base + route, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it('takes sends and status updates from the canvas itself', async () => {
+    expect((await post('', { edits: [edit('e_01')] })).status).toBe(200);
+    const res = await post('/status', { id: 'e_01', status: 'verified' });
+    expect(await res.json()).toEqual([{ ...edit('e_01'), status: 'verified' }]);
+    expect(await (await fetch(base)).json()).toHaveLength(1);
+    await post('/withdraw', {});
+  });
+
+  it('refuses changes from another site', async () => {
+    const res = await post('', { edits: [edit('e_02')] }, { origin: 'http://evil.example' });
+    expect(res.status).toBe(403);
+    expect(await (await fetch(base)).json()).toEqual([]);
+  });
+
+  it('rejects unknown statuses and ids', async () => {
+    expect((await post('/status', { id: 'e_01', status: 'done' })).status).toBe(400);
+    expect((await post('/status', { id: 'e_77', status: 'failed' })).status).toBe(404);
+  });
+});

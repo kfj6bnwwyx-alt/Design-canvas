@@ -148,3 +148,26 @@ test('shows the detected framework in the board title', async ({ page }) => {
   // The fixture has no package.json of its own, so detection reads the repo's: React, no CSS framework.
   await expect(page.locator('.board-title')).toHaveText(/localhost:5174 · React$/);
 });
+
+test('sends edits to Claude, then withdraws one that is discarded', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page);
+  const send = page.getByRole('button', { name: /^Send 1 edit to Claude$/ });
+  await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  await send.click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await expect(page.getByRole('button', { name: 'All edits sent' })).toBeDisabled();
+
+  const held = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(held).toEqual([
+    expect.objectContaining({ status: 'pending', changes: [{ prop: 'font-size', from: '14px', to: '24px' }] }),
+  ]);
+
+  // Changing it again needs a resend.
+  const size = page.locator('.field[title="font-size"] input');
+  await size.press('ArrowUp');
+  await expect(page.locator('.edit-state')).toHaveText('Changed since sent');
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+});

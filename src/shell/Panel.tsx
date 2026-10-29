@@ -1,3 +1,4 @@
+import type { Edit } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import type { Board, Sticky } from './board.ts';
 import { clipboardSink } from './delivery.ts';
@@ -29,6 +30,9 @@ interface Props {
   onSelectParent: () => void;
   onResetElement: (elementId: string) => void;
   onResetAll: () => void;
+  /** Edits as the server holds them, by id: what's been sent to Claude and its status. */
+  sent: Record<string, Edit>;
+  onSend: () => Promise<void>;
   onSelectEdit: (t: TrackedEdit) => void;
   onFrameDevice: (frameId: string, device: string) => void;
   onNavigate: (frameId: string, path: string) => void;
@@ -94,6 +98,8 @@ export function Panel(props: Props) {
         onSelect={props.onSelectEdit}
         onRemove={(t) => props.onResetElement(t.elementId)}
         onResetAll={props.onResetAll}
+        sent={props.sent}
+        onSend={props.onSend}
       />
     </aside>
   );
