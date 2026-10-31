@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { awaitingClaude, type CommentMessage, describeAnchor, pageOf, type Thread } from '../shared/comment.ts';
+import { threadMentions } from '../shared/mentions.ts';
 import { samePage } from './board.ts';
 import type { SendState } from './edits.ts';
+import { MentionField, MessageText } from './MentionField.tsx';
 
 interface Props {
   threads: Thread[];
@@ -23,6 +25,10 @@ interface Props {
   onRepin: (id: string | null) => void;
   /** A change that failed outside the panel (re-pinning), to show. */
   error?: string;
+  /** Your name, for "Mentions you". */
+  me: string;
+  /** Who can be mentioned: Claude, you, and everyone who has commented. */
+  names: string[];
   /** Where each edit Claude suggested for a thread stands, by thread id. */
   linkedEdits: (threadId: string) => SendState[];
 }
@@ -137,7 +143,7 @@ export function CommentsPanel(props: Props) {
   );
 }
 
-function ThreadItem({ thread: t, detached, moved, onOpen }: { thread: Thread } & Props) {
+function ThreadItem({ thread: t, detached, moved, onOpen, names, me }: { thread: Thread } & Props) {
   const first = t.messages[0];
   const replies = t.messages.length - 1;
   const claude = claudeState(t);
@@ -145,7 +151,9 @@ function ThreadItem({ thread: t, detached, moved, onOpen }: { thread: Thread } &
     <li>
       <button type="button" className="thread-item" onClick={() => onOpen(t.id)}>
         <Byline message={first} />
-        <span className="thread-body">{first.body}</span>
+        <span className="thread-body">
+          <MessageText body={first.body} names={names} />
+        </span>
         <span className="thread-meta">
           {describeAnchor(t.anchor)}
           {t.breakpoint ? ` · ${t.breakpoint}` : ''}
@@ -157,6 +165,7 @@ function ThreadItem({ thread: t, detached, moved, onOpen }: { thread: Thread } &
           moved.has(t.id) && <span className="thread-flag">Its element may have changed</span>
         )}
         {claude && <span className={`claude-state is-${claude}`}>{CLAUDE_LABEL[claude]}</span>}
+        {!t.resolved && me && threadMentions(t, me) && <span className="mentions-you">Mentions you</span>}
       </button>
     </li>
   );
@@ -249,7 +258,9 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
         {t.messages.map((m) => (
           <li key={m.id}>
             <Byline message={m} />
-            <p className="message-body">{m.body}</p>
+            <p className="message-body">
+              <MessageText body={m.body} names={props.names} />
+            </p>
           </li>
         ))}
       </ol>
@@ -260,20 +271,14 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
           reply();
         }}
       >
-        <textarea
-          aria-label="Reply"
-          placeholder={t.resolved ? 'Reply (reopens the thread)' : 'Reply'}
+        <MentionField
+          label="Reply"
+          placeholder={t.resolved ? 'Reply (reopens the thread)' : 'Reply. @ to mention'}
           value={body}
-          maxLength={10_000}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              reply();
-            } else if (e.key === 'Escape') {
-              e.currentTarget.blur();
-            }
-          }}
+          names={props.names}
+          onChange={setBody}
+          onSubmit={reply}
+          onEscape={(el) => el.blur()}
         />
         {error && <p className="comment-error">{error}</p>}
         <div className="comment-actions">

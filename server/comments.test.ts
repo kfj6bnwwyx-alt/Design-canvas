@@ -222,6 +222,22 @@ describe('asking Claude', () => {
   });
 });
 
+describe('mentioning Claude', () => {
+  it('hands the thread to Claude when a person writes @Claude, not when Claude does', async () => {
+    const store = new CommentStore(null, () => {});
+    const t = (await store.create({ anchor: header, body: 'Too tight, @Claude?' }, ana)) as Thread;
+    expect(t.askedClaude?.by).toBe('Ana');
+    expect(awaitingClaude(t)).toBe(true);
+
+    const plain = (await store.create({ anchor: header, body: 'Too tight' }, ana)) as Thread;
+    expect(plain.askedClaude).toBeUndefined();
+    const claude = { kind: 'claude' as const, name: 'Claude' };
+    expect(((await store.reply(plain.id, 'I am @Claude', claude)) as Thread).askedClaude).toBeUndefined();
+    const asked = (await store.reply(plain.id, '@claude go ahead', ana)) as Thread;
+    expect(awaitingClaude(asked)).toBe(true);
+  });
+});
+
 describe('parsing', () => {
   it('keeps valid anchors, dropping unknown fields', () => {
     expect(parseAnchor({ ...header, extra: 1 })).toEqual(header);

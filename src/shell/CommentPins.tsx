@@ -2,12 +2,15 @@ import { useState, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
 import type { FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
+import { MentionField } from './MentionField.tsx';
 import { type PinRectStore, placePins } from './pins.ts';
 import type { View } from './viewport.ts';
 import './Comments.css';
 
 interface Props {
   threads: Thread[];
+  /** Who can be mentioned in a new comment. */
+  names: string[];
   frames: FrameModel[];
   sizes: Record<string, Size>;
   connected: Record<string, boolean>;
@@ -63,17 +66,19 @@ export function CommentPins({ view, selectedId, draft, onOpen, onPost, onCancel,
           </button>
         );
       })}
-      {draft && <Composer style={screen(draft)} onPost={onPost} onCancel={onCancel} />}
+      {draft && <Composer style={screen(draft)} names={props.names} onPost={onPost} onCancel={onCancel} />}
     </div>
   );
 }
 
 function Composer({
   style,
+  names,
   onPost,
   onCancel,
 }: {
   style: { left: number; top: number };
+  names: string[];
   onPost: (body: string) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -102,23 +107,15 @@ function Composer({
           post();
         }}
       >
-        <textarea
-          // biome-ignore lint/a11y/noAutofocus: dropping a pin starts typing, as in Figma
+        <MentionField
           autoFocus
-          aria-label="Comment"
-          placeholder="Add a comment"
+          label="Comment"
+          placeholder="Add a comment. @ to mention"
           value={body}
-          maxLength={10_000}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              post();
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              onCancel();
-            }
-          }}
+          names={names}
+          onChange={setBody}
+          onSubmit={post}
+          onEscape={onCancel}
         />
         {error && <p className="comment-error">{error}</p>}
         <div className="comment-actions">

@@ -50,6 +50,8 @@ export interface CanvasConfig {
   appPort: number;
   safe: boolean;
   allow: string[];
+  /** Your name in comments and the activity log (the project's git user name). */
+  person: string;
 }
 
 // In dev this file runs from server/, built it runs from dist/server/.
@@ -98,11 +100,13 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appPort: 0,
     safe: !!safe,
     allow: safe ? safe.allow : [],
+    person: '',
   };
   // Sent edits live here; .canvas/edits.json goes in the project root, when there is one.
   const root = (await detectProject(opts.project)).root;
   // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
   const person = await localPerson(root);
+  config.person = person.name;
   const activity = new ActivityLog(root, (e) => events.send('activity', e));
   await activity.load();
   const edits = new EditStore(

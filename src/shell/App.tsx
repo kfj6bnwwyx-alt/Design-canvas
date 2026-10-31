@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { CommentAnchor } from '../shared/comment.ts';
 import type { ProjectContext } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
+import { mentionable } from '../shared/mentions.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, samePage, sizeOf } from './board.ts';
@@ -36,6 +37,8 @@ interface CanvasConfig {
   appPort: number;
   safe?: boolean;
   allow?: string[];
+  /** Your name in comments (the project's git user name). */
+  person?: string;
 }
 
 const NO_FRAMES: FrameModel[] = [];
@@ -68,6 +71,8 @@ export function App() {
   const [detached, setDetached] = useState<Record<string, Set<string>>>({});
   // Comments: the thread open in the panel, a pin being written, and where each screen sees pinned elements.
   const [openThread, setOpenThread] = useState<string | null>(null);
+  // Your name, for @mentions.
+  const [me, setMe] = useState('');
   const [draft, setDraft] = useState<{
     anchor: CommentAnchor;
     breakpoint?: string;
@@ -137,6 +142,7 @@ export function App() {
         setTarget(c.target);
         setAppOrigin(`${location.protocol}//${location.hostname}:${c.appPort}`);
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
+        setMe(c.person ?? '');
       })
       .catch(() => setTarget('unknown'));
     fetch('/__canvas/api/project')
@@ -378,6 +384,7 @@ export function App() {
     }
   };
 
+  const mentionNames = mentionable(comments.threads, me);
   const pins = placePins(comments.threads, board?.frames ?? NO_FRAMES, sizes, connected, pinRects.get());
 
   // Discarding an edit Claude already has takes it back, so it isn't applied after all.
@@ -629,6 +636,7 @@ export function App() {
         >
           <CommentPins
             threads={comments.threads}
+            names={mentionNames}
             frames={board.frames}
             sizes={sizes}
             connected={connected}
@@ -682,6 +690,8 @@ export function App() {
             onDelete: comments.remove,
             onRepin: repin,
             error: commentError,
+            me,
+            names: mentionNames,
             linkedEdits: (id) =>
               edits.edits.filter((t) => t.edit.thread === id).map((t) => sendState(t, sentEdits.sent[t.edit.id])),
           }}

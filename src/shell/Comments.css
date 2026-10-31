@@ -384,3 +384,60 @@
 .ask-claude {
   color: #f0a284;
 }
+
+/* @mentions: suggestions under the text box, and mentions picked out in messages. */
+.mention-field {
+  position: relative;
+}
+
+.mention-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  min-width: 160px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #26282c;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  list-style: none;
+}
+
+.mention-options button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mention-options button.is-picked,
+.mention-options button:hover {
+  background: var(--accent-soft);
+}
+
+.mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.mention.is-claude {
+  color: #f0a284;
+}
+
+.mentions-you {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 10px;
+  white-space: nowrap;
+}

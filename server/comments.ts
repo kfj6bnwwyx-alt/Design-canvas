@@ -13,6 +13,7 @@ import {
   sortThreads,
   type Thread,
 } from '../src/shared/comment.ts';
+import { mentionsClaude } from '../src/shared/mentions.ts';
 
 export const COMMENTS_VERSION = 1;
 
@@ -111,6 +112,7 @@ export class CommentStore {
         anchor: input.anchor,
         ...(input.breakpoint && { breakpoint: input.breakpoint.slice(0, 64) }),
         resolved: false,
+        ...askedBy(body, message, who),
         createdAt: message.createdAt,
         messages: [message],
       };
@@ -127,7 +129,13 @@ export class CommentStore {
       const body = cleanBody(text);
       if (!body) return 'A reply needs some text (at most 10,000 characters).';
       if (t.messages.length >= MAX_MESSAGES) return 'This thread is full; start a new one.';
-      const thread: Thread = { ...t, resolved: false, messages: [...t.messages, this.message(body, who)] };
+      const message = this.message(body, who);
+      const thread: Thread = {
+        ...t,
+        resolved: false,
+        ...askedBy(body, message, who),
+        messages: [...t.messages, message],
+      };
       this.threads.set(id, thread);
       return { thread, event: 'replied', body };
     }, who);
@@ -305,4 +313,9 @@ export function formatComments(threads: Thread[]): string {
     },
   ]);
   return `${JSON.stringify({ note: FILE_NOTE, version: COMMENTS_VERSION, threads: Object.fromEntries(entries) }, null, 2)}\n`;
+}
+
+/** A person's message that mentions @Claude hands the thread to Claude, as Ask Claude does. */
+function askedBy(body: string, message: CommentMessage, who: Actor): Pick<Thread, 'askedClaude'> {
+  return who.kind === 'person' && mentionsClaude(body) ? { askedClaude: { at: message.createdAt, by: who.name } } : {};
 }

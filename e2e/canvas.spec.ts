@@ -145,7 +145,7 @@ test('turns off overscroll so a sideways swipe cannot navigate away', async ({ p
 
 test('shows the detected framework in the board title', async ({ page }) => {
   await open(page);
-  // The fixture has no package.json of its own, so detection reads the repo's: React, no CSS framework.
+  // The fixture's own package.json: React, no CSS framework.
   await expect(page.locator('.board-title')).toHaveText(/localhost:5174 · React$/);
 });
 
@@ -549,6 +549,30 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
   await page.getByRole('tab', { name: 'Design' }).click();
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await clearComments(page);
+});
+
+test('@mentions: suggestions while typing, and @Claude asks Claude', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const thread = page.getByRole('region', { name: 'Thread' });
+  await expect(thread.locator('.claude-row')).toContainText('Ask Claude');
+
+  const reply = thread.getByRole('textbox', { name: 'Reply' });
+  await reply.pressSequentially('What do you think @cl');
+  const options = thread.getByRole('list', { name: 'Mention' });
+  await expect(options.getByRole('button')).toHaveText(['@Claude']);
+  await page.keyboard.press('Enter');
+  await expect(reply).toHaveValue('What do you think @Claude ');
+  await expect(options).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+Enter');
+
+  await expect(thread.locator('.message-body .mention.is-claude')).toHaveText('@Claude');
+  await expect(thread.locator('.claude-state')).toHaveText('Waiting for Claude');
   await clearComments(page);
 });
 
