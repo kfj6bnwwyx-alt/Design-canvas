@@ -122,12 +122,11 @@ function Composer({
         />
         {error && <p className="comment-error">{error}</p>}
         <div className="comment-actions">
-          <span className="hint">⌘↵ to post</span>
           <button type="button" className="link-btn" onClick={onCancel}>
             Cancel
           </button>
           <button type="submit" className="primary-btn" disabled={!body.trim() || busy}>
-            Post
+            Post <kbd className="btn-kbd">⌘↵</kbd>
           </button>
         </div>
       </form>

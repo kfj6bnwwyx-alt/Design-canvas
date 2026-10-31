@@ -116,10 +116,10 @@
 .comment-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
 }
 
-.comment-actions .hint,
 .primary-btn {
   height: 24px;
   padding: 0 10px;
@@ -130,6 +130,17 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* The shortcut inside a button's label: quieter than the word. */
+.btn-kbd {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  opacity: 0.7;
 }
 
 .primary-btn:hover:not(:disabled) {
