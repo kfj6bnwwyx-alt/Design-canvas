@@ -1,0 +1,9 @@
+{
+  "name": "canvas-fixture-react",
+  "private": true,
+  "description": "The React fixture as its own project, so the e2e canvas keeps its .canvas/ here, apart from yours.",
+  "dependencies": {
+    "react": "*",
+    "react-dom": "*"
+  }
+}

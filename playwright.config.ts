@@ -15,8 +15,11 @@ export default defineConfig({
       url: 'http://localhost:5174',
     },
     {
-      // Each canvas also serves its app on its own origin (--app-port), kept clear of the other canvas.
-      command: 'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410 --app-port 4420',
+      // Each canvas also serves its app on its own origin (--app-port), kept clear of the other canvas,
+      // and keeps its .canvas/ in the fixture (--project): the tests delete every thread, so they must
+      // never share the folder a canvas you're using writes to.
+      command:
+        'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410 --app-port 4420 --project fixtures/vite-react',
       url: 'http://localhost:4410/__canvas/',
       timeout: 120_000,
     },
