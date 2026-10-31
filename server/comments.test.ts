@@ -314,6 +314,43 @@ describe('the comments API', () => {
     ]);
   });
 
+  it('resolves a thread once every edit linked to it is verified', async () => {
+    const id = (await (await post('', { anchor: header, body: 'Roomier, please' })).json()).thread.id;
+    const editsApi = base.replace('/comments', '/edits');
+    const send = (route: string, body: unknown) =>
+      fetch(editsApi + route, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const linked = (n: string) => ({
+      id: n,
+      framework: 'react',
+      css: 'none',
+      element: { source: null, page: '/', selector: '.h', classes: 'h', text: 'Hi', html: '<div>Hi</div>' },
+      changes: [{ prop: 'gap', from: '8px', to: '12px' }],
+      status: 'pending',
+      thread: id,
+    });
+    await send('', { edits: [linked('e_t1'), linked('e_t2')] });
+    const thread = async () => (await (await fetch(base)).json()).threads.find((t: Thread) => t.id === id);
+    for (const e of ['e_t1', 'e_t2']) await send('/status', { id: e, status: 'applied' });
+    await send('/status', { id: 'e_t1', status: 'verified' });
+    expect((await thread()).resolved).toBe(false);
+    await send('/status', { id: 'e_t2', status: 'verified' });
+    await expect.poll(async () => (await thread()).resolved).toBe(true);
+
+    const log = new ActivityLog(root);
+    await expect
+      .poll(async () => {
+        await log.load();
+        return log.recent().find((e) => e.thread === id && e.event === 'resolved')?.who.kind;
+      })
+      .toBe('canvas');
+    await send('/withdraw', {});
+    await post('/delete', { id });
+  });
+
   it('asks Claude about a thread and takes it back, logging both', async () => {
     const created = await (await post('', { anchor: header, body: 'Make this roomier' })).json();
     const id = created.thread.id;

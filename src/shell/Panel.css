@@ -515,6 +515,11 @@
 }
 
 /* An edit whose element no screen could find again: kept, never dropped silently. */
+.edit-thread {
+  margin-top: 2px;
+  font-size: 10px;
+}
+
 .edit-detached {
   margin: 2px 0 0;
   color: var(--warn);

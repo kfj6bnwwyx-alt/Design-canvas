@@ -15,7 +15,7 @@ import { ActivityLog, CANVAS, localPerson } from './activity.ts';
 import { CommentStore } from './comments.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
-import { EditStore, parseEdits } from './edits.ts';
+import { EditStore, parseEdits, threadVerified } from './edits.ts';
 import { json, localHost, readJson, sameOrigin } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
 import { MCP_PATH, mcpHandler } from './mcp.ts';
@@ -108,7 +108,14 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const edits = new EditStore(
     root,
     (list) => events.send('edits', list),
-    (event, edit, who, detail) => activity.record(event, edit, who, detail),
+    (event, edit, who, detail) => {
+      activity.record(event, edit, who, detail);
+      // A thread's request is done once every edit it became is verified: the canvas resolves it.
+      if (event === 'verified' && edit.thread && threadVerified(edits.list(), edit.thread)) {
+        const thread = comments.get(edit.thread);
+        if (thread && !thread.resolved) comments.setResolved(thread.id, true, CANVAS).catch(() => {});
+      }
+    },
   );
   await edits.load();
   const api = editsApi(edits, person);

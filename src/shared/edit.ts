@@ -56,6 +56,11 @@ export interface Edit {
   note?: string;
   /** The variant this edit came from (SPEC.md section 8), when the user chose one of several versions. */
   variant?: string;
+  /**
+   * The comment thread it answers, for an edit Claude suggested there (suggest_edits).
+   * The canvas resolves the thread once every sent edit it became is verified.
+   */
+  thread?: string;
 }
 
 /** Every status, for checking input from the shell or Claude. */

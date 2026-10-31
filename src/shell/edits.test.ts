@@ -70,6 +70,16 @@ describe('recordChange', () => {
     ]);
   });
 
+  it('links an edit to the thread it answers, and keeps the link on later changes', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'gap', same('12px', '16px'), same('12px', '16px'), c, null, 'f', '', 't1');
+    expect(edits[0].edit.thread).toBe('t1');
+    edits = recordChange(edits, el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), c);
+    expect(edits[0].edit.thread).toBe('t1');
+    const plain = recordChange([], el('b'), 'gap', same('12px', '16px'), same('12px', '16px'), c);
+    expect(plain[0].edit).not.toHaveProperty('thread');
+  });
+
   it('keeps the first from when a prop changes again', () => {
     const c = ctx();
     let edits = recordChange([], el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), c);

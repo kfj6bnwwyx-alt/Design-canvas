@@ -57,6 +57,7 @@ interface Props {
   held: Set<string>;
   variantName: (group: string) => string | undefined;
   isDetached: (t: TrackedEdit) => boolean;
+  onOpenThread: (id: string) => void;
   activity: ActivityEvent[];
   /** The active screen's page, for the activity filter. */
   page: string;
@@ -166,6 +167,7 @@ export function Panel(props: Props) {
         held={props.held}
         variantName={props.variantName}
         isDetached={props.isDetached}
+        onOpenThread={props.onOpenThread}
       />
       <ActivityList events={props.activity} page={props.page} />
     </aside>

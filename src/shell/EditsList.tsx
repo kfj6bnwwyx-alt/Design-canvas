@@ -23,6 +23,8 @@ interface Props {
   variantName: (group: string) => string | undefined;
   /** Its element can't be found on the screens that show it (changed beyond recognition, or gone). */
   isDetached: (t: TrackedEdit) => boolean;
+  /** Open the comment thread an edit came from (one Claude suggested there). */
+  onOpenThread: (id: string) => void;
 }
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -57,6 +59,7 @@ export function EditsList(props: Props) {
     held,
     variantName,
     isDetached,
+    onOpenThread,
   } = props;
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
@@ -159,6 +162,16 @@ export function EditsList(props: Props) {
                     </li>
                   ))}
                 </ul>
+                {t.edit.thread && (
+                  <button
+                    type="button"
+                    className="link-btn edit-thread"
+                    onClick={() => t.edit.thread && onOpenThread(t.edit.thread)}
+                    title="Claude suggested this for a comment. The thread resolves once it's verified."
+                  >
+                    From a comment
+                  </button>
+                )}
                 {isDetached(t) && (
                   <p className="edit-detached">
                     Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.

@@ -101,6 +101,8 @@ With a CSS framework, `from` is the class that sets the property today, narrowes
 
 Status moves `pending → applied → verified`, or to `failed` with a reason (section 6).
 
+An edit Claude suggested for a comment thread (`suggest_edits`) carries `"thread": "<thread id>"`, kept through later changes to it. The edits list marks it *From a comment* (opening the thread), the thread lists the edits it became and where they stand, and once every sent edit linked to a thread is verified the canvas resolves the thread (logged as the canvas's).
+
 Breakpoint edits: a change can be limited to the active device's width range. It then carries `"breakpoint": "Tablet"` and `"media": "(min-width: 768px) and (max-width: 1279.98px)"`, and its live preview only applies while the frame matches. With Tailwind, `to` carries the prefix for that range from the project's breakpoints: Mobile `max-md:`, Tablet `md:max-xl:`, Laptop `xl:max-[1440px]:`, Desktop `min-[1440px]:` (arbitrary `min-[…]`/`max-[…]` where no breakpoint lines up). Bootstrap utilities only go up from a breakpoint, so a range can't be a class: device-only changes stay raw CSS there.
 
 ### 6. Delivery to the LLM

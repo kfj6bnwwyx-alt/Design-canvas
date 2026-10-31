@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Thread } from '../shared/comment.ts';
-import { ago, claudeState } from './CommentsPanel.tsx';
+import { ago, claudeState, linkedSummary } from './CommentsPanel.tsx';
 
 describe('ago', () => {
   const now = Date.parse('2026-10-29T12:00:00Z');
@@ -33,5 +33,15 @@ describe('claudeState', () => {
     const answered = thread({ askedClaude: asked, messages: [...thread({}).messages, answer] });
     expect(claudeState(answered)).toBe('answered');
     expect(claudeState({ ...answered, resolved: true })).toBeNull();
+  });
+});
+
+describe('linkedSummary', () => {
+  it('counts the edits a thread became by where they stand', () => {
+    expect(linkedSummary([])).toBe('');
+    expect(linkedSummary(['unsent'])).toBe('1 edit from this thread: 1 not sent');
+    expect(linkedSummary(['verified', 'pending', 'verified'])).toBe(
+      '3 edits from this thread: 2 verified, 1 waiting for Claude',
+    );
   });
 });

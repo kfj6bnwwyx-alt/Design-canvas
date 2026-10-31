@@ -93,7 +93,14 @@ export function useEdits(
   const showing = (group: string, page: string) =>
     frames.filter((f) => groupOf(f.id) === group && samePage(f.path, page));
 
-  const change = ({ frameId, el }: ElementSelection, prop: StyleProp, value: string, scope: Scope | null) => {
+  /** `thread`: the comment thread the change answers, for one Claude suggested there. */
+  const change = (
+    { frameId, el }: ElementSelection,
+    prop: StyleProp,
+    value: string,
+    scope: Scope | null,
+    thread?: string,
+  ) => {
     const group = groupOf(frameId);
     const existing = findEdit(edits, el, group);
     const original = originalValue(edits, el, prop, scope, group) ?? el.styles[prop];
@@ -118,7 +125,7 @@ export function useEdits(
       to: scale.describe(prop, value, scope),
       offScale: !scale.onScale(prop, value),
     };
-    setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId, group));
+    setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId, group, thread));
   };
 
   // Only the edit's own group: another group's screens may preview the same element (same selector) themselves.

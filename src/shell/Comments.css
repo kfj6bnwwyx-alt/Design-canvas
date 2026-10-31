@@ -291,6 +291,11 @@
   margin: 0 12px 6px;
 }
 
+.thread-linked {
+  margin: 0 12px 6px;
+  color: var(--faint);
+}
+
 .thread-repin {
   margin: 0 12px 6px;
 }

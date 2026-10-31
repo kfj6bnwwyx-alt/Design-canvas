@@ -121,7 +121,26 @@ const ANYONE: Actor = { kind: 'person', name: 'You' };
 export function parseEdits(data: unknown): Edit[] {
   const list = typeof data === 'object' && data !== null ? (data as { edits?: unknown }).edits : null;
   if (!Array.isArray(list)) return [];
-  return list.filter(isEdit).slice(0, 500);
+  return list
+    .filter(isEdit)
+    .slice(0, 500)
+    .map((e) => {
+      // A thread link is only kept when it reads as a thread id.
+      if (e.thread === undefined || (typeof e.thread === 'string' && THREAD_ID.test(e.thread))) return e;
+      const { thread: _, ...rest } = e;
+      return rest;
+    });
+}
+
+const THREAD_ID = /^[\w-]{1,64}$/;
+
+/**
+ * Whether every sent edit linked to `thread` is verified (and there is at least
+ * one): the thread's request is in the source, checked.
+ */
+export function threadVerified(edits: Edit[], thread: string): boolean {
+  const linked = edits.filter((e) => e.thread === thread);
+  return linked.length > 0 && linked.every((e) => e.status === 'verified');
 }
 
 function isEdit(v: unknown): v is Edit {

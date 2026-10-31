@@ -32,8 +32,15 @@ interface Options {
   ) => void;
   /** Bring the new variant into view. */
   reveal: (frame: FrameModel) => void;
-  /** Record a change Claude suggested for a thread (suggest_edits) on the element in `frameId`. */
-  suggest: (frameId: string, snap: ElementSnapshot, prop: StyleProp, value: string, scope: Scope | null) => void;
+  /** Record a change Claude suggested for `thread` (suggest_edits) on the element in `frameId`, linked to it. */
+  suggest: (
+    frameId: string,
+    snap: ElementSnapshot,
+    prop: StyleProp,
+    value: string,
+    scope: Scope | null,
+    thread: string,
+  ) => void;
 }
 
 const scopeOf = (breakpoint?: string): Scope | null => {
@@ -101,7 +108,7 @@ export function useProposals(opts: Options): (msg: Described) => void {
     if (!frame) return;
     const snap = await snapshotOf(frame.id, s.selector);
     if (!snap) return; // the element isn't there any more: nothing to preview on
-    for (const c of s.changes) latest.current.suggest(frame.id, snap, c.prop, c.value, scopeOf(c.breakpoint));
+    for (const c of s.changes) latest.current.suggest(frame.id, snap, c.prop, c.value, scopeOf(c.breakpoint), s.thread);
   };
 
   useServerEvent('propose-variant', (data) => {

@@ -103,6 +103,8 @@ export function originalValue(
  * CSS values, or framework classes). One edit per element; a prop changed
  * twice in the same scope keeps its first `from`. A change back to the
  * original CSS value drops it, and an edit with no changes left is dropped.
+ * `thread` links the edit to the comment thread it answers (suggest_edits); a
+ * later change without one keeps the link.
  */
 export function recordChange(
   edits: TrackedEdit[],
@@ -114,6 +116,7 @@ export function recordChange(
   scope: Scope | null = null,
   frameId = '',
   group = '',
+  thread?: string,
 ): TrackedEdit[] {
   const key = changeKey(prop, scope?.media);
   const existing = findEdit(edits, el, group);
@@ -156,6 +159,7 @@ export function recordChange(
       },
       changes,
       status: 'pending',
+      ...(thread && { thread }),
     };
     return [...edits, { frameId, elementId: el.id, group, edit, values }];
   }
@@ -164,7 +168,7 @@ export function recordChange(
   return edits.map((t) => {
     if (t !== existing) return t;
     const { notChosen: _, ...rest } = t;
-    return { ...rest, edit: { ...t.edit, changes }, values };
+    return { ...rest, edit: { ...t.edit, changes, ...(thread && { thread }) }, values };
   });
 }
 

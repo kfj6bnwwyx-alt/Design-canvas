@@ -485,7 +485,7 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   expect(threads).toEqual([]);
 });
 
-test('asks Claude about a thread; Claude suggests edits, replies and resolves it over MCP', async ({ page }) => {
+test('asks Claude about a thread; its suggested edits resolve the thread once verified', async ({ page }) => {
   await open(page);
   await clearComments(page);
   await page.keyboard.press('c');
@@ -521,11 +521,34 @@ test('asks Claude about a thread; Claude suggests edits, replies and resolves it
   await expect(thread.locator('.avatar.is-claude')).toHaveCount(1);
   await expect(thread.locator('.claude-row')).toContainText('Ask Claude again');
 
-  // Resolving from Claude's side shows in the canvas.
-  await call('resolve_comment', { id, note: 'Applied in src/App.tsx.' });
+  // The suggestion is linked to its thread, both ways.
+  await expect(thread.locator('.thread-linked')).toHaveText('1 edit from this thread: 1 not sent');
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  const [sent] = await call('get_pending_edits', {}).then((p) => p.edits);
+  expect(sent.thread).toBe(id);
+  await page.getByRole('button', { name: 'From a comment' }).click();
+  await expect(thread.locator('.thread-linked')).toHaveText('1 edit from this thread: 1 waiting for Claude');
+
+  // Claude applies it (here, a stylesheet stands in for the source change); once the canvas
+  // verifies it, the canvas resolves the thread.
+  await screen(page, 0)
+    .locator('head')
+    .evaluate((head) => {
+      const style = document.createElement('style');
+      style.id = 'e2e-applied';
+      style.textContent = '.card-header { padding-top: 24px !important; }';
+      head.append(style);
+    });
+  await call('mark_applied', { id: sent.id, note: 'src/App.tsx:20' });
   await expect(thread.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await expect(thread.locator('.thread-linked')).toHaveText('1 edit from this thread: 1 verified');
   await expect(thread.locator('.claude-row')).toHaveCount(0);
   await claude.close();
+
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
   await clearComments(page);
 });
 

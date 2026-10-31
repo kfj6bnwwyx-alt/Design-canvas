@@ -40,6 +40,13 @@ describe('parseSavedEdits', () => {
     expect(parseSavedEdits(null)).toEqual([]);
   });
 
+  it('keeps a thread link, and drops an edit whose link is malformed', () => {
+    const linked = { ...tracked[0], edit: { ...tracked[0].edit, thread: 'c_ab12' } };
+    expect(parseSavedEdits({ version: EDITS_VERSION, edits: [linked] })[0].edit.thread).toBe('c_ab12');
+    const bad = { ...tracked[0], edit: { ...tracked[0].edit, thread: 'no spaces' } };
+    expect(parseSavedEdits({ version: EDITS_VERSION, edits: [bad] })).toEqual([]);
+  });
+
   it('never trusts a saved status: the server holds statuses', () => {
     const t = { ...tracked[0], edit: { ...tracked[0].edit, status: 'verified' } };
     expect(parseSavedEdits({ version: EDITS_VERSION, edits: [t] })[0].edit.status).toBe('pending');

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { awaitingClaude, type CommentMessage, describeAnchor, pageOf, type Thread } from '../shared/comment.ts';
 import { samePage } from './board.ts';
+import type { SendState } from './edits.ts';
 
 interface Props {
   threads: Thread[];
@@ -22,6 +23,8 @@ interface Props {
   onRepin: (id: string | null) => void;
   /** A change that failed outside the panel (re-pinning), to show. */
   error?: string;
+  /** Where each edit Claude suggested for a thread stands, by thread id. */
+  linkedEdits: (threadId: string) => SendState[];
 }
 
 /**
@@ -35,6 +38,28 @@ export function claudeState(t: Thread): 'waiting' | 'answered' | null {
 }
 
 const CLAUDE_LABEL = { waiting: 'Waiting for Claude', answered: 'Claude replied' };
+
+const LINKED_LABEL: Record<SendState, string> = {
+  unsent: 'not sent',
+  changed: 'changed since sent',
+  pending: 'waiting for Claude',
+  applied: 'checking',
+  verified: 'verified',
+  failed: 'failed',
+};
+
+/**
+ * The edits a thread became, as one line: "2 edits from this thread: 1 verified,
+ * 1 not sent". Empty when it has none.
+ */
+export function linkedSummary(states: SendState[]): string {
+  if (!states.length) return '';
+  const counts = new Map<SendState, number>();
+  for (const s of states) counts.set(s, (counts.get(s) ?? 0) + 1);
+  const parts = [...counts].map(([s, n]) => `${n} ${LINKED_LABEL[s]}`);
+  const what = states.length === 1 ? '1 edit' : `${states.length} edits`;
+  return `${what} from this thread: ${parts.join(', ')}`;
+}
 
 /** "now", "5m", "3h", then the date: how long ago, as a thread list shows it. */
 export function ago(iso: string, now = Date.now()): string {
@@ -174,6 +199,7 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
     if (await act(() => props.onReply(t.id, body))) setBody('');
   };
   const repinning = props.repinning === t.id;
+  const linked = linkedSummary(props.linkedEdits(t.id));
 
   return (
     <section className="comments thread" aria-label="Thread">
@@ -214,6 +240,11 @@ function ThreadView({ thread: t, ...props }: { thread: Thread } & Props) {
         </button>
       )}
       <ClaudeRow thread={t} busy={busy} onAsk={(asking) => act(() => props.onAsk(t.id, asking))} />
+      {linked && (
+        <p className="thread-linked" title="The canvas resolves the thread once every one is verified.">
+          {linked}
+        </p>
+      )}
       <ol className="messages">
         {t.messages.map((m) => (
           <li key={m.id}>

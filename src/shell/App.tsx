@@ -176,7 +176,8 @@ export function App() {
     addVariant: boards.addVariant,
     fork: edits.fork,
     propose: edits.propose,
-    suggest: (frameId, el, prop, value, scope) => edits.change({ kind: 'element', frameId, el }, prop, value, scope),
+    suggest: (frameId, el, prop, value, scope, thread) =>
+      edits.change({ kind: 'element', frameId, el }, prop, value, scope, thread),
     reveal: (frame) => {
       if (!board) return;
       const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
@@ -681,6 +682,8 @@ export function App() {
             onDelete: comments.remove,
             onRepin: repin,
             error: commentError,
+            linkedEdits: (id) =>
+              edits.edits.filter((t) => t.edit.thread === id).map((t) => sendState(t, sentEdits.sent[t.edit.id])),
           }}
           board={board}
           selection={selection}
@@ -713,6 +716,10 @@ export function App() {
           held={held}
           variantName={variantName}
           isDetached={isDetached}
+          onOpenThread={(id) => {
+            setPanelView('comments');
+            openFromList(id);
+          }}
           activity={activity}
           page={active.path}
           onRenameVariant={boards.renameVariant}

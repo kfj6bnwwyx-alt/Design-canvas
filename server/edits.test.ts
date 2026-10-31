@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
-import { EditStore, parseEdits } from './edits.ts';
+import { EditStore, parseEdits, threadVerified } from './edits.ts';
 
 const edit = (id: string): Edit => ({
   id,
@@ -75,6 +75,30 @@ describe('parseEdits', () => {
     ]);
     expect(parseEdits(null)).toEqual([]);
     expect(parseEdits({ edits: 'no' })).toEqual([]);
+  });
+
+  it('keeps a thread link only when it reads as a thread id', () => {
+    const linked = { ...edit('e_01'), thread: 'c_ab12' };
+    expect(parseEdits({ edits: [linked] })).toEqual([linked]);
+    expect(
+      parseEdits({
+        edits: [
+          { ...edit('e_02'), thread: '../x' },
+          { ...edit('e_03'), thread: 7 },
+        ],
+      }),
+    ).toEqual([edit('e_02'), edit('e_03')]);
+  });
+});
+
+describe('threadVerified', () => {
+  const linked = (id: string, status: Edit['status']): Edit => ({ ...edit(id), thread: 't1', status });
+
+  it('is true once every edit linked to the thread is verified', () => {
+    expect(threadVerified([linked('e_01', 'verified'), edit('e_02')], 't1')).toBe(true);
+    expect(threadVerified([linked('e_01', 'verified'), linked('e_02', 'applied')], 't1')).toBe(false);
+    expect(threadVerified([linked('e_01', 'failed')], 't1')).toBe(false);
+    expect(threadVerified([edit('e_01')], 't1')).toBe(false);
   });
 });
 

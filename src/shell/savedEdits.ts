@@ -42,7 +42,8 @@ function isEdit(e: unknown): e is Edit {
     str(el.html) &&
     e.changes.length > 0 &&
     e.changes.length <= 50 &&
-    e.changes.every(isChange)
+    e.changes.every(isChange) &&
+    (e.thread === undefined || (str(e.thread, 64) && ID.test(e.thread)))
   );
 }
 
