@@ -16,12 +16,12 @@ const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel 
 
 describe('placeFrame', () => {
   it('goes to the right of the rightmost frame, top-aligned', () => {
-    const board: Board = { frames: [frame('a', 0, 40), frame('b', 500, 0)], stickies: [] };
+    const board: Board = { frames: [frame('a', 0, 40), frame('b', 500, 0)], notes: [], connectors: [] };
     const f = placeFrame(board, '/about', 'Tablet', {});
     expect(f).toMatchObject({ x: 500 + 390 + FRAME_GAP, y: 0, path: '/about', device: 'Tablet' });
   });
   it('uses the animated size while a frame is resizing', () => {
-    const board: Board = { frames: [frame('a', 0, 0)], stickies: [] };
+    const board: Board = { frames: [frame('a', 0, 0)], notes: [], connectors: [] };
     expect(placeFrame(board, '/', 'Mobile', { a: { width: 1000, height: 800 } }).x).toBe(1000 + FRAME_GAP);
   });
 });
@@ -45,26 +45,32 @@ describe('tidyUp', () => {
 });
 
 describe('boundsOf', () => {
-  it('covers frames with their labels and stickies', () => {
+  it('covers frames with their labels and notes', () => {
     const board: Board = {
       frames: [frame('a', 0, 0)],
-      stickies: [{ id: 's', x: 500, y: 900, text: '', color: 'yellow' }],
+      notes: [{ id: 'n', x: 500, y: 900, runs: [] }],
+      connectors: [],
     };
-    expect(boundsOf(board, {})).toEqual({ x: 0, y: -LABEL_SPACE, width: 700, height: 1060 + LABEL_SPACE });
+    const b = boundsOf(board, {});
+    expect(b).toMatchObject({ x: 0, y: -LABEL_SPACE });
+    // A note reaches past its untilted box.
+    expect(b?.width).toBeGreaterThan(740);
+    expect(b?.height).toBeGreaterThan(1020 + LABEL_SPACE);
   });
 });
 
 describe('parseBoard', () => {
+  const note = { id: 'n1', x: 10, y: 20, runs: [{ text: 'note' }] };
   const sticky = { id: 's1', x: 10, y: 20, text: 'note', color: 'pink' };
 
   it('reads the current version and the unversioned shape before it', () => {
-    const board = { frames: [frame('a', 0, 0)], stickies: [sticky] };
+    const board = { frames: [frame('a', 0, 0)], notes: [note], connectors: [] };
     expect(parseBoard({ version: BOARD_VERSION, ...board })).toEqual(board);
     expect(parseBoard(board)).toEqual(board);
   });
 
   it('rejects an unknown version and non-objects', () => {
-    expect(parseBoard({ version: 99, frames: [frame('a', 0, 0)], stickies: [] })).toBeNull();
+    expect(parseBoard({ version: 99, frames: [frame('a', 0, 0)] })).toBeNull();
     expect(parseBoard(null)).toBeNull();
     expect(parseBoard([frame('a', 0, 0)])).toBeNull();
     expect(parseBoard('board')).toBeNull();
@@ -85,36 +91,116 @@ describe('parseBoard', () => {
         { ...frame('bad id', 0, 0) },
         'frame',
       ],
-      stickies: [sticky, { ...sticky, id: 's2', x: Number.POSITIVE_INFINITY }, { ...sticky, id: 's3', text: 4 }],
+      notes: [note, { ...note, id: 'n2', x: Number.POSITIVE_INFINITY }, { ...note, id: 'bad id' }],
     });
     expect(board?.frames.map((f) => f.id)).toEqual(['ok']);
-    expect(board?.stickies.map((s) => s.id)).toEqual(['s1']);
+    expect(board?.notes.map((n) => n.id)).toEqual(['n1']);
   });
 
   it('needs at least one usable frame', () => {
-    expect(parseBoard({ frames: [{ ...frame('a', 0, 0), x: 'left' }], stickies: [] })).toBeNull();
-    expect(parseBoard({ stickies: [sticky] })).toBeNull();
+    expect(parseBoard({ frames: [{ ...frame('a', 0, 0), x: 'left' }] })).toBeNull();
+    expect(parseBoard({ notes: [note] })).toBeNull();
   });
 
-  it('repairs fields it can: unknown devices and colours, missing stickies, long text', () => {
-    const board = parseBoard({
-      frames: [{ ...frame('a', 0, 0), device: 'Watch' }],
-      stickies: [{ ...sticky, color: 'purple', text: 'x'.repeat(20_000) }],
-    });
+  it('repairs fields it can: unknown devices, missing notes', () => {
+    const board = parseBoard({ frames: [{ ...frame('a', 0, 0), device: 'Watch' }] });
     expect(board?.frames[0].device).toBe(DEFAULT_DEVICE.name);
-    expect(board?.stickies[0].color).toBe('yellow');
-    expect(board?.stickies[0].text).toHaveLength(10_000);
-    expect(parseBoard({ frames: [frame('a', 0, 0)] })?.stickies).toEqual([]);
+    expect(board?.notes).toEqual([]);
+    expect(board?.connectors).toEqual([]);
+  });
+
+  it('reads the sticky notes of an older board as notes, with their place and text', () => {
+    const old = { frames: [frame('a', 0, 0)], stickies: [sticky, { ...sticky, id: 's2', text: 4 }] };
+    for (const board of [parseBoard(old), parseBoard({ version: 1, ...old })]) {
+      expect(board?.notes).toEqual([{ id: 's1', x: 10, y: 20, runs: [{ text: 'note' }] }]);
+    }
+    const long = parseBoard({ frames: [frame('a', 0, 0)], stickies: [{ ...sticky, text: 'x'.repeat(20_000) }] });
+    expect(long?.notes[0].runs[0].text).toHaveLength(10_000);
+  });
+
+  it('keeps a line attached to an older sticky note', () => {
+    const board = parseBoard({
+      frames: [frame('a', 0, 0)],
+      stickies: [sticky],
+      connectors: [{ id: 'c1', from: { item: 's1' }, to: { item: 'a' } }],
+    });
+    expect(board?.connectors).toHaveLength(1);
   });
 
   it('caps how many frames it reads', () => {
     const frames = Array.from({ length: 80 }, (_, i) => frame(`f${i}`, i, 0));
-    expect(parseBoard({ frames, stickies: [] })?.frames).toHaveLength(50);
+    expect(parseBoard({ frames })?.frames).toHaveLength(50);
   });
 
-  it('does not let one id be used by a frame and a sticky', () => {
-    const board = parseBoard({ frames: [frame('x', 0, 0)], stickies: [{ ...sticky, id: 'x' }] });
-    expect(board?.stickies).toEqual([]);
+  it('does not let one id be used by a frame and a note', () => {
+    const board = parseBoard({ frames: [frame('x', 0, 0)], notes: [{ ...note, id: 'x' }] });
+    expect(board?.notes).toEqual([]);
+  });
+});
+
+describe('parseBoard notes and connectors', () => {
+  const note = { id: 'n1', x: 1, y: 2, runs: [{ text: 'Hi ' }, { text: 'there', bold: true }] };
+  const line = {
+    id: 'c1',
+    from: { item: 'n1', side: 'top' },
+    to: { x: 5, y: 6 },
+    arrow: 'both',
+    dash: true,
+    label: 'see',
+  };
+
+  it('round-trips them', () => {
+    const board = parseBoard({ frames: [frame('a', 0, 0)], notes: [note], connectors: [line] });
+    expect(board?.notes).toEqual([note]);
+    expect(board?.connectors).toEqual([line]);
+  });
+
+  it('never reads a note as anything but text runs', () => {
+    const board = parseBoard({
+      frames: [frame('a', 0, 0)],
+      notes: [
+        { ...note, runs: [{ text: '<b>x</b>', bold: 'yes' }, 4, { bold: true }] },
+        { ...note, id: 'n2', runs: 'x' },
+      ],
+    });
+    expect(board?.notes[0].runs).toEqual([{ text: '<b>x</b>' }]);
+    expect(board?.notes[1].runs).toEqual([]);
+  });
+
+  it('drops a line whose thing is gone or whose point is bad, and repairs its arrow', () => {
+    const board = parseBoard({
+      frames: [frame('a', 0, 0)],
+      notes: [note],
+      connectors: [
+        { ...line, id: 'c2', from: { item: 'gone' } },
+        { ...line, id: 'c3', to: { x: 1e12, y: 0 } },
+        { ...line, id: 'c4', from: 'n1' },
+        { ...line, id: 'c5', arrow: 'sideways', dash: 'yes' },
+      ],
+    });
+    expect(board?.connectors).toEqual([{ ...line, id: 'c5', arrow: 'end', dash: false }]);
+  });
+
+  it('forgets an unknown side and caps a label', () => {
+    const board = parseBoard({
+      frames: [frame('a', 0, 0)],
+      notes: [note],
+      connectors: [{ ...line, from: { item: 'n1', side: 'middle' }, label: 'x'.repeat(500) }],
+    });
+    expect(board?.connectors[0].from).toEqual({ item: 'n1' });
+    expect(board?.connectors[0].label).toHaveLength(200);
+  });
+
+  it('counts tilted notes and free line ends in the bounds', () => {
+    const base = { frames: [], notes: [], connectors: [] };
+    const tilted = boundsOf({ ...base, notes: [{ id: 'n', x: 0, y: 0, runs: [] }] }, {});
+    expect(tilted?.x).toBeLessThan(0);
+    expect(tilted?.width).toBeGreaterThan(240);
+    const free = boundsOf(
+      { ...base, connectors: [{ ...line, from: { x: -50, y: 0 }, to: { x: 50, y: 10 } } as never] },
+      {},
+    );
+    expect(free).toEqual({ x: -50, y: 0, width: 100, height: 10 });
   });
 });
 

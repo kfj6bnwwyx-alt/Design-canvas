@@ -54,6 +54,7 @@ describe('the canvas MCP server', () => {
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'get_board_notes',
       'get_pending_edits',
       'list_comments',
       'mark_applied',
@@ -109,6 +110,35 @@ describe('the canvas MCP server', () => {
       edit: { id: 'e_01' },
       similarElements: 1,
     });
+    await client.close();
+  });
+
+  it('reads the notes and lines the shell reported, as feedback', async () => {
+    const client = await connect();
+    const before = JSON.parse(textOf(await client.callTool({ name: 'get_board_notes', arguments: {} })));
+    expect(before.notes).toEqual([]);
+    expect(before.note).toMatch(/open the canvas/);
+
+    const res = await fetch(`${origin}/__canvas/api/board`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        notes: [{ id: 'n1', text: 'Too **cramped**', over: { screen: 'Home · / · Laptop', page: '/' } }, { id: 5 }],
+        lines: [
+          { id: 'c1', from: { note: 'n1', side: 'left' }, to: { point: { x: 1, y: 2 } }, arrow: 'end', label: 'see' },
+          { id: 'c2', from: { note: 'n1' }, to: 'nowhere', arrow: 'end' },
+        ],
+      }),
+    });
+    expect(res.ok).toBe(true);
+    const board = JSON.parse(textOf(await client.callTool({ name: 'get_board_notes', arguments: {} })));
+    expect(board.notes).toEqual([
+      { id: 'n1', text: 'Too **cramped**', over: { screen: 'Home · / · Laptop', page: '/' } },
+    ]);
+    expect(board.lines).toEqual([
+      { id: 'c1', from: { note: 'n1', side: 'left' }, to: { point: { x: 1, y: 2 } }, arrow: 'end', label: 'see' },
+    ]);
+    expect(board.note).toMatch(/feedback/);
     await client.close();
   });
 

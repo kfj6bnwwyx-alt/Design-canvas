@@ -6,7 +6,7 @@ This plan assumes SPEC phases 1–3b and comment phases A–C are done. By then 
 
 ## What we'd build
 
-- **Multiplayer.** Several people on one board at once, with live cursors, a shared board (screens, stickies, edits, variants), and everyone's live previews visible to everyone.
+- **Multiplayer.** Several people on one board at once, with live cursors, a shared board (screens, notes, lines, edits, variants), and everyone's live previews visible to everyone.
 - **Hosting.** Open a board from a URL, without cloning the repo or running a dev server. Two flavours: a *live session* through the host's running app, and a *review* of a deployed preview.
 - **Live comments and history.** The comments and activity log from plan-comments.md, synced instead of committed.
 
@@ -53,7 +53,7 @@ A cheap way to test demand before D: share a board through Cloudflare Tunnel wit
 
 - **Shared Yjs document per board:**
   - `frames: Y.Map<FrameModel>` (variants included, each with its own edit set)
-  - `stickies: Y.Map<Sticky>`
+  - `notes: Y.Map<Note>`
   - `edits: Y.Map<Edit>`, keyed by `anchor + prop + media`. The last write wins per key, and the author is shown.
 - **Presence (Yjs awareness), not persisted:**
   - the cursor in *world* coordinates, so it lines up at any zoom;

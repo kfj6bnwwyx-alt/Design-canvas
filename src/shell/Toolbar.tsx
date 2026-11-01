@@ -1,7 +1,7 @@
 import { type Ref, useEffect, useRef, useState } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
-import { CommentIcon, CursorIcon, FrameIcon, HandIcon, PlayIcon, StickyIcon, TidyIcon } from './icons.tsx';
+import { CommentIcon, ConnectorIcon, CursorIcon, FrameIcon, HandIcon, NoteIcon, PlayIcon, TidyIcon } from './icons.tsx';
 import type { Tool } from './Stage.tsx';
 import './Toolbar.css';
 
@@ -10,6 +10,7 @@ const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }
   { tool: 'hand', label: 'Hand', key: 'H', Icon: HandIcon },
   { tool: 'interact', label: 'Interact with the page', key: 'I', Icon: PlayIcon },
   { tool: 'comment', label: 'Comment', key: 'C', Icon: CommentIcon },
+  { tool: 'connect', label: 'Connector', key: 'L', Icon: ConnectorIcon },
 ];
 
 interface Props {
@@ -61,11 +62,11 @@ export function Toolbar(props: Props) {
       <button
         type="button"
         className="tool"
-        onClick={() => run('add-sticky')}
-        title="Add a sticky note  S"
-        aria-label="Add a sticky note"
+        onClick={() => run('add-note')}
+        title="Add a note  N"
+        aria-label="Add a note"
       >
-        <StickyIcon />
+        <NoteIcon />
       </button>
       <span className="tool-sep" />
       <button

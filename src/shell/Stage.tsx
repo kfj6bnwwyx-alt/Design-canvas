@@ -1,11 +1,23 @@
 import { type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { normalizeWheel } from '../shared/input.ts';
-import { type Board, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, type Sticky, sizeOf } from './board.ts';
+import { isTyping, normalizeWheel } from '../shared/input.ts';
+import {
+  type Board,
+  type CanvasItem,
+  type Connector,
+  type ConnectorEnd,
+  deviceOf,
+  type FrameModel,
+  type Note,
+  sizeOf,
+} from './board.ts';
+import { Connectors, type EndName } from './Connectors.tsx';
 import type { Size } from './camera.ts';
+import { canConnect, type Heights, isAttached, itemAt, nearestSide, shapeOf } from './connectors.ts';
+import { NoteCard } from './NoteCard.tsx';
 import { applyWheel, type View } from './viewport.ts';
 import './Stage.css';
 
-export type Tool = 'inspect' | 'hand' | 'interact' | 'comment';
+export type Tool = 'inspect' | 'hand' | 'interact' | 'comment' | 'connect';
 
 interface Props {
   viewport: RefObject<HTMLElement | null>;
@@ -19,7 +31,7 @@ interface Props {
   spaceHeld: boolean;
   activeFrameId: string;
   selected: CanvasItem | null;
-  editingSticky: string | null;
+  editingNote: string | null;
   connected: Record<string, boolean>;
   /** The proxied app's origin: screens load from it (a separate origin from the shell's). */
   appOrigin: string;
@@ -30,17 +42,31 @@ interface Props {
   onBackgroundClick: (at: { x: number; y: number }) => void;
   onSelect: (item: CanvasItem) => void;
   onMove: (item: CanvasItem, x: number, y: number) => void;
-  onEditSticky: (id: string | null) => void;
-  onStickyChange: (id: string, patch: Partial<Sticky>) => void;
+  onEditNote: (id: string | null) => void;
+  onNoteChange: (id: string, patch: Partial<Note>) => void;
+  /** The Connector tool drew a line between these ends. */
+  onConnect: (from: ConnectorEnd, to: ConnectorEnd) => void;
+  /** A selected line's end was dragged somewhere new. */
+  onReconnect: (id: string, patch: Partial<Connector>) => void;
+  /** A line was double-clicked: write its label. */
+  onEditLabel: (id: string) => void;
   /** Drawn over the board in screen px (comment pins). */
   children?: ReactNode;
 }
 
 const CLICK_SLOP = 3;
 
+/** A line following the pointer: being drawn, or (with an id) having an end re-attached. */
+interface LinkDrag {
+  id?: string;
+  which: EndName;
+  from: ConnectorEnd;
+  to: ConnectorEnd;
+}
+
 /**
- * An infinite, pannable, zoomable canvas of frames (the app at a device size)
- * and sticky notes. Figma conventions: scroll pans (Shift: sideways), pinch or
+ * An infinite, pannable, zoomable canvas of frames (the app at a device size),
+ * notes and the lines between them. Figma conventions: scroll pans (Shift: sideways), pinch or
  * ⌘/Ctrl + scroll zooms at the cursor, Space + drag / middle-drag / the hand
  * tool pans, and a frame moves by dragging its name.
  */
@@ -49,6 +75,12 @@ export function Stage(props: Props) {
   const drag = useRef<{ x: number; y: number; moved: number; pan: boolean } | null>(null);
   const [panning, setPanning] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [link, setLink] = useState<LinkDrag | null>(null);
+  const [heights, setHeights] = useState<Heights>({});
+  const onHeight = useCallback(
+    (id: string, height: number) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
+    [],
+  );
   const canPan = spaceHeld || tool === 'hand';
 
   // Native listener: React's onWheel is passive and can't stop the browser zooming.
@@ -104,7 +136,7 @@ export function Stage(props: Props) {
    */
   const itemDrag = (item: CanvasItem, origin: { x: number; y: number }) => (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || canPan) return;
-    if (e.target instanceof HTMLTextAreaElement) return;
+    if (isTyping(e.target)) return;
     e.stopPropagation();
     e.preventDefault();
     props.onSelect(item);
@@ -130,14 +162,76 @@ export function Stage(props: Props) {
     el.addEventListener('lostpointercapture', up);
   };
 
+  /** The end of a line at a screen position: attached to what's there, or free. */
+  const endAt = (e: { clientX: number; clientY: number }): ConnectorEnd => {
+    const r = viewport.current?.getBoundingClientRect();
+    const p = {
+      x: Math.round((e.clientX - (r?.left ?? 0) - view.x) / view.z),
+      y: Math.round((e.clientY - (r?.top ?? 0) - view.y) / view.z),
+    };
+    const item = itemAt(board, p, sizes, heights);
+    const shape = item && shapeOf(board, item, sizes, heights);
+    return item && shape ? { item, side: nearestSide(shape, p) } : p;
+  };
+
+  /** Follow the pointer with one end of a line; `done` gets the line where it was let go. */
+  const trackLink = (e: PointerEvent<Element>, start: LinkDrag, done: (line: LinkDrag) => void) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    let now = start;
+    setLink(start);
+    const move = (ev: globalThis.PointerEvent) => {
+      now = { ...now, [start.which]: endAt(ev) };
+      setLink(now);
+    };
+    const end = (ev: globalThis.PointerEvent | Event) => {
+      el.removeEventListener('pointermove', move as EventListener);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      el.removeEventListener('lostpointercapture', end);
+      setLink(null);
+      if (ev.type === 'pointerup' && canConnect(now.from, now.to)) done(now);
+    };
+    el.addEventListener('pointermove', move as EventListener);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+  };
+
+  // The Connector tool takes every press, wherever it lands, so a line can start on anything.
+  const onConnectPress = (e: PointerEvent<HTMLElement>) => {
+    if (tool !== 'connect' || canPan || e.button !== 0) return;
+    const at = endAt(e);
+    trackLink(e, { which: 'to', from: at, to: at }, (line) => props.onConnect(line.from, line.to));
+  };
+
+  const onLinePointerDown = (id: string) => (e: PointerEvent<SVGElement>) => {
+    if (e.button !== 0 || canPan) return;
+    e.stopPropagation();
+    props.onSelect({ kind: 'connector', id });
+  };
+
+  const onHandlePointerDown = (id: string, which: EndName) => (e: PointerEvent<SVGElement>) => {
+    const c = board.connectors.find((x) => x.id === id);
+    if (!c || e.button !== 0 || canPan) return;
+    trackLink(e, { id, which, from: c.from, to: c.to }, (line) => props.onReconnect(id, { [which]: line[which] }));
+  };
+
+  const linkEnd = link?.[link.which];
+  const linkOver = linkEnd && isAttached(linkEnd) ? linkEnd : null;
+  const linkTarget = linkOver?.item ?? null;
+
   const grid = 24 * view.z;
-  // Shields stop the pages swallowing pointer events while panning or moving things.
-  const shield = canPan || panning || moving;
+  // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines.
+  const shield = canPan || panning || moving || !!link || tool === 'connect';
   return (
     <main
       ref={viewport}
-      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}`}
+      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}${tool === 'connect' ? ' is-connecting' : ''}`}
       style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+      onPointerDownCapture={onConnectPress}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -158,6 +252,7 @@ export function Stage(props: Props) {
             active={f.id === props.activeFrameId}
             connected={!!props.connected[f.id]}
             selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
+            linkTarget={linkTarget === f.id}
             shield={shield}
             appOrigin={props.appOrigin}
             register={props.register}
@@ -165,15 +260,29 @@ export function Stage(props: Props) {
             onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}
           />
         ))}
-        {board.stickies.map((s) => (
-          <StickyNote
-            key={s.id}
-            sticky={s}
-            selected={props.selected?.kind === 'sticky' && props.selected.id === s.id}
-            editing={props.editingSticky === s.id}
-            onPointerDown={itemDrag({ kind: 'sticky', id: s.id }, s)}
-            onEdit={props.onEditSticky}
-            onChange={(patch) => props.onStickyChange(s.id, patch)}
+        <Connectors
+          board={board}
+          sizes={sizes}
+          heights={heights}
+          z={view.z}
+          selectedId={props.selected?.kind === 'connector' ? props.selected.id : null}
+          draft={link}
+          target={linkOver}
+          onLineDoubleClick={props.onEditLabel}
+          onLinePointerDown={onLinePointerDown}
+          onHandlePointerDown={onHandlePointerDown}
+        />
+        {board.notes.map((n) => (
+          <NoteCard
+            key={n.id}
+            note={n}
+            selected={props.selected?.kind === 'note' && props.selected.id === n.id}
+            linkTarget={linkTarget === n.id}
+            editing={props.editingNote === n.id}
+            onPointerDown={itemDrag({ kind: 'note', id: n.id }, n)}
+            onEdit={props.onEditNote}
+            onChange={(runs) => props.onNoteChange(n.id, { runs })}
+            onHeight={onHeight}
           />
         ))}
       </div>
@@ -188,6 +297,7 @@ interface FrameViewProps {
   active: boolean;
   connected: boolean;
   selected: boolean;
+  linkTarget: boolean;
   shield: boolean;
   appOrigin: string;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
@@ -196,14 +306,14 @@ interface FrameViewProps {
 }
 
 function FrameView(props: FrameViewProps) {
-  const { frame, size, active, connected, selected, shield, register, onLabelPointerDown } = props;
+  const { frame, size, active, connected, selected, linkTarget, shield, register, onLabelPointerDown } = props;
   // The page navigates itself (links, history); later path changes come from
   // the shell replacing the location, so src stays what it was at mount.
   const [src] = useState(props.appOrigin + frame.path);
   const ref = useCallback((el: HTMLIFrameElement | null) => register(frame.id, el), [frame.id, register]);
   return (
     <div
-      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}`}
+      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
       style={{ left: frame.x, top: frame.y, width: size.width, height: size.height }}
     >
       <div className="device-label" onPointerDown={onLabelPointerDown} title="Click to select, drag to move">
@@ -216,41 +326,6 @@ function FrameView(props: FrameViewProps) {
       </div>
       <iframe ref={ref} src={src} title={`${frame.device} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
       {shield && <div className="shield" />}
-    </div>
-  );
-}
-
-interface StickyProps {
-  sticky: Sticky;
-  selected: boolean;
-  editing: boolean;
-  onPointerDown: (e: PointerEvent<HTMLElement>) => void;
-  onEdit: (id: string | null) => void;
-  onChange: (patch: Partial<Sticky>) => void;
-}
-
-function StickyNote({ sticky, selected, editing, onPointerDown, onEdit, onChange }: StickyProps) {
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
-    <div
-      className={`sticky ${sticky.color}${selected ? ' is-selected' : ''}`}
-      style={{ left: sticky.x, top: sticky.y, width: STICKY_SIZE.width, minHeight: STICKY_SIZE.height }}
-      onPointerDown={onPointerDown}
-      onDoubleClick={() => onEdit(sticky.id)}
-    >
-      {editing ? (
-        <textarea
-          // biome-ignore lint/a11y/noAutofocus: editing a note starts typing in it, as in FigJam
-          autoFocus
-          value={sticky.text}
-          placeholder="Add a note"
-          onChange={(e) => onChange({ text: e.target.value })}
-          onBlur={() => onEdit(null)}
-          onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
-        />
-      ) : (
-        <p className={sticky.text ? undefined : 'empty'}>{sticky.text || 'Double-click to write'}</p>
-      )}
     </div>
   );
 }

@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import {
   type Board,
   type CanvasItem,
+  type Connector,
+  type ConnectorEnd,
   type FrameModel,
   loadBoard,
   MAX_VARIANT_NAME,
+  type Note,
   newId,
   nextVariantName,
   placeFrame,
-  type Sticky,
   saveBoard,
   sizeOf,
   tidyUp,
@@ -21,7 +23,7 @@ const SAVE_DELAY = 300;
 const TIDY_DURATION = 450;
 
 /**
- * The board (screens and sticky notes) for one target app: loaded from and
+ * The board (screens, notes and lines) for one target app: loaded from and
  * saved to browser storage, with animated screen resizes.
  */
 export function useBoard(target: string | null) {
@@ -62,11 +64,17 @@ export function useBoard(target: string | null) {
   const updateFrame = (id: string, patch: Partial<FrameModel>) =>
     setBoard((b) => b && { ...b, frames: b.frames.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
 
-  const updateSticky = (id: string, patch: Partial<Sticky>) =>
-    setBoard((b) => b && { ...b, stickies: b.stickies.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+  const updateNote = (id: string, patch: Partial<Note>) =>
+    setBoard((b) => b && { ...b, notes: b.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)) });
 
-  const moveItem = (item: CanvasItem, x: number, y: number) =>
-    item.kind === 'frame' ? updateFrame(item.id, { x, y }) : updateSticky(item.id, { x, y });
+  const updateConnector = (id: string, patch: Partial<Connector>) =>
+    setBoard((b) => b && { ...b, connectors: b.connectors.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+
+  // A connector has no position of its own: its ends move, by their handles or with what they're attached to.
+  const moveItem = (item: CanvasItem, x: number, y: number) => {
+    if (item.kind === 'frame') updateFrame(item.id, { x, y });
+    else if (item.kind === 'note') updateNote(item.id, { x, y });
+  };
 
   /** A new screen to the right of the others, copying `like`'s page and size. */
   const addFrame = (like: FrameModel): FrameModel | null => {
@@ -106,24 +114,37 @@ export function useBoard(target: string | null) {
         },
     );
 
-  const addSticky = (x: number, y: number): Sticky | null => {
+  const addNote = (x: number, y: number): Note | null => {
     if (!board) return null;
-    const sticky: Sticky = { id: newId('s'), x, y, text: '', color: 'yellow' };
-    setBoard({ ...board, stickies: [...board.stickies, sticky] });
-    return sticky;
+    const note: Note = { id: newId('n'), x, y, runs: [] };
+    setBoard({ ...board, notes: [...board.notes, note] });
+    return note;
   };
 
-  /** Remove a screen or note. The last screen stays; returns whether anything was removed. */
+  const addConnector = (from: ConnectorEnd, to: ConnectorEnd): Connector | null => {
+    if (!board) return null;
+    const connector: Connector = { id: newId('c'), from, to, arrow: 'end', dash: false };
+    setBoard({ ...board, connectors: [...board.connectors, connector] });
+    return connector;
+  };
+
+  /**
+   * Remove anything on the board, and the lines attached to it. The last
+   * screen stays; returns whether anything was removed.
+   */
   const removeItem = (item: CanvasItem): boolean => {
     if (!board) return false;
-    if (item.kind === 'sticky') {
-      setBoard({ ...board, stickies: board.stickies.filter((s) => s.id !== item.id) });
-      return true;
+    if (item.kind === 'frame' && board.frames.length < 2) return false;
+    if (item.kind === 'frame') {
+      springs.current.get(item.id)?.cancel();
+      springs.current.delete(item.id);
     }
-    if (board.frames.length < 2) return false;
-    springs.current.get(item.id)?.cancel();
-    springs.current.delete(item.id);
-    setBoard({ ...board, frames: board.frames.filter((f) => f.id !== item.id) });
+    const attached = (end: ConnectorEnd) => 'item' in end && end.item === item.id;
+    setBoard({
+      frames: board.frames.filter((f) => f.id !== item.id),
+      notes: board.notes.filter((n) => n.id !== item.id),
+      connectors: board.connectors.filter((c) => c.id !== item.id && !attached(c.from) && !attached(c.to)),
+    });
     return true;
   };
 
@@ -156,12 +177,14 @@ export function useBoard(target: string | null) {
     sizes,
     tidying,
     updateFrame,
-    updateSticky,
+    updateNote,
+    updateConnector,
     moveItem,
     addFrame,
     addVariant,
     renameVariant,
-    addSticky,
+    addNote,
+    addConnector,
     removeItem,
     tidy,
     resizeFrame,

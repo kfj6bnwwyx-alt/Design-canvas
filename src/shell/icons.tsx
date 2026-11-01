@@ -86,9 +86,18 @@ export const FrameIcon = () => (
   </Icon>
 );
 
-export const StickyIcon = () => (
+export const NoteIcon = () => (
   <Icon>
-    <path d="M3 3.5A.5.5 0 0 1 3.5 3h9a.5.5 0 0 1 .5.5V9.5L9.5 13h-6a.5.5 0 0 1-.5-.5v-9zM13 9.5H10a.5.5 0 0 0-.5.5v3" />
+    <rect x="3" y="4" width="10" height="8" rx="2" transform="rotate(-15 8 8)" />
+    <path d="M5.8 7.6l4-1.1M6.4 9.8l2.6-.7" />
+  </Icon>
+);
+
+export const ConnectorIcon = () => (
+  <Icon>
+    <circle cx="3.5" cy="12.5" r="1.5" />
+    <circle cx="12.5" cy="3.5" r="1.5" />
+    <path d="M4.6 11.4l6.8-6.8" />
   </Icon>
 );
 

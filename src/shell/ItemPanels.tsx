@@ -1,7 +1,17 @@
-import { useState } from 'react';
-import { deviceOf, type FrameModel, MAX_VARIANT_NAME, STICKY_COLORS, type Sticky, type StickyColor } from './board.ts';
+import { useEffect, useRef, useState } from 'react';
+import {
+  CONNECTOR_ARROWS,
+  type Connector,
+  type ConnectorArrow,
+  deviceOf,
+  type FrameModel,
+  MAX_LINE_LABEL,
+  MAX_VARIANT_NAME,
+  type Note,
+} from './board.ts';
 import { CopyName } from './CopyName.tsx';
 import { ReloadIcon } from './icons.tsx';
+import { type NoteRun, toggleBold } from './notes.ts';
 import { DEVICES } from './viewport.ts';
 
 interface FrameProps {
@@ -146,36 +156,36 @@ export function FramePanel({
   );
 }
 
-interface StickyProps {
-  sticky: Sticky;
-  onColor: (color: StickyColor) => void;
+interface NoteProps {
+  note: Note;
+  /** Being written: Bold acts on the text selected in it. */
+  editing: boolean;
+  onRuns: (runs: NoteRun[]) => void;
   onEdit: () => void;
   onDelete: () => void;
 }
 
-/** Properties of the selected sticky note. */
-export function StickyPanel({ sticky, onColor, onEdit, onDelete }: StickyProps) {
+/** Properties of the selected note. */
+export function NotePanel({ note, editing, onRuns, onEdit, onDelete }: NoteProps) {
   return (
     <section className="selection">
       <header className="sel-head">
-        <span className="sel-name">Sticky note</span>
+        <span className="sel-name">Note</span>
       </header>
       <div className="group">
-        <h3>Colour</h3>
-        <div className="swatches" role="radiogroup" aria-label="Note colour">
-          {STICKY_COLORS.map((c) => (
-            <button
-              type="button"
-              key={c}
-              role="radio"
-              aria-checked={c === sticky.color}
-              className={`swatch-dot ${c}${c === sticky.color ? ' on' : ''}`}
-              onClick={() => onColor(c)}
-              aria-label={c}
-              title={c}
-            />
-          ))}
-        </div>
+        <h3>Text</h3>
+        <button
+          type="button"
+          className="text-btn"
+          // Keep the selection in the note being written.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => (editing ? document.execCommand('bold') : onRuns(toggleBold(note.runs)))}
+          disabled={!editing && !note.runs.length}
+          title={editing ? 'Bold the selected text  ⌘B' : 'Bold the whole note, or back to regular'}
+        >
+          <b>Bold</b>
+        </button>
+        <p className="hint">While writing, select text and press ⌘B.</p>
       </div>
       <footer className="panel-foot">
         <button type="button" className="text-btn" onClick={onEdit} title="Double-click the note">
@@ -183,6 +193,83 @@ export function StickyPanel({ sticky, onColor, onEdit, onDelete }: StickyProps) 
         </button>
         <button type="button" className="text-btn danger" onClick={onDelete} title="Delete note  ⌫">
           Delete note
+        </button>
+      </footer>
+    </section>
+  );
+}
+
+const ARROW_LABELS: Record<ConnectorArrow, string> = { none: 'None', end: 'At the end', both: 'At both ends' };
+
+interface ConnectorProps {
+  connector: Connector;
+  /** Goes up when a double-click on the line asks to write its label. */
+  labelFocus: number;
+  onChange: (patch: Partial<Connector>) => void;
+  onDelete: () => void;
+}
+
+/** Properties of the selected line. */
+export function ConnectorPanel({ connector, labelFocus, onChange, onDelete }: ConnectorProps) {
+  const label = useRef<HTMLInputElement>(null);
+  const asked = useRef(labelFocus);
+  useEffect(() => {
+    if (asked.current === labelFocus) return;
+    asked.current = labelFocus;
+    label.current?.focus();
+    label.current?.select();
+  }, [labelFocus]);
+  return (
+    <section className="selection">
+      <header className="sel-head">
+        <span className="sel-name">Line</span>
+      </header>
+      <div className="group">
+        <h3>Label</h3>
+        <label className="field wide">
+          <input
+            ref={label}
+            value={connector.label ?? ''}
+            placeholder="Double-click the line"
+            onChange={(e) => onChange({ label: e.target.value })}
+            maxLength={MAX_LINE_LABEL}
+            aria-label="Line label"
+          />
+        </label>
+      </div>
+      <div className="group">
+        <h3>Arrow</h3>
+        <label className="field wide">
+          <select
+            value={connector.arrow}
+            onChange={(e) => onChange({ arrow: e.target.value as ConnectorArrow })}
+            aria-label="Arrow"
+          >
+            {CONNECTOR_ARROWS.map((a) => (
+              <option key={a} value={a}>
+                {ARROW_LABELS[a]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="group">
+        <h3>Style</h3>
+        <label className="field wide">
+          <select
+            value={connector.dash ? 'dashed' : 'solid'}
+            onChange={(e) => onChange({ dash: e.target.value === 'dashed' })}
+            aria-label="Line style"
+          >
+            <option value="solid">Solid</option>
+            <option value="dashed">Dashed</option>
+          </select>
+        </label>
+        <p className="hint">Drag either end to attach it to something else.</p>
+      </div>
+      <footer className="panel-foot">
+        <button type="button" className="text-btn danger" onClick={onDelete} title="Delete line  ⌫">
+          Delete line
         </button>
       </footer>
     </section>

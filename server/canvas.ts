@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import type { Actor } from '../src/shared/activity.ts';
+import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import { parseAnchor, type Thread } from '../src/shared/comment.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
@@ -135,6 +136,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const context = contextCache(opts.project);
   // The shell's current names for screens and elements, for resolve_name.
   let names: NamedThing[] = [];
+  // The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them.
+  let boardNotes: BoardNotes | null = null;
   // A variant Claude proposes goes to the open canvas, which builds it; null when one is listening.
   const propose = (p: Proposal) => {
     if (!events.listeners) return 'The canvas is not open in a browser, so there is nowhere to show a variant.';
@@ -161,7 +164,14 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     events.send('suggest-edits', s);
     return null;
   };
-  const mcp = mcpHandler(edits, context, { names: () => names, propose, suggest, activity, comments });
+  const mcp = mcpHandler(edits, context, {
+    names: () => names,
+    boardNotes: () => boardNotes,
+    propose,
+    suggest,
+    activity,
+    comments,
+  });
   const shell = opts.dev ? await devShell() : staticShell(path.join(REPO, 'dist/shell'));
   const inspector = opts.dev ? devInspector : staticInspector(path.join(REPO, 'dist/inspector.js'));
 
@@ -197,6 +207,15 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
         (body) => {
           names = parseNames(body);
           json(res, { count: names.length });
+        },
+        (err: Error) => json(res, { error: err.message }, 400),
+      );
+    } else if (url === `${BASE}api/board` && req.method === 'POST') {
+      if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      readJson(req).then(
+        (body) => {
+          boardNotes = parseBoardNotes(body);
+          json(res, { notes: boardNotes.notes.length, lines: boardNotes.lines.length });
         },
         (err: Error) => json(res, { error: err.message }, 400),
       );

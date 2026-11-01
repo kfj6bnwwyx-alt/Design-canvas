@@ -6,6 +6,7 @@ export type Action =
   | 'tool-hand'
   | 'tool-interact'
   | 'tool-comment'
+  | 'tool-connect'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-100'
@@ -16,7 +17,7 @@ export type Action =
   | 'select-child'
   | 'toggle-ui'
   | 'add-frame'
-  | 'add-sticky'
+  | 'add-note'
   | 'delete'
   | 'tidy-up'
   | 'copy-name'
@@ -38,10 +39,12 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'I', label: 'Interact with the page' },
   { keys: 'C', label: 'Comment: click an element, a screen or the canvas' },
   { keys: '⌘↵', label: 'Post a comment or reply' },
+  { keys: 'L', label: 'Connector: drag from one thing to another' },
   { keys: 'F', label: 'Add a screen (frame)' },
-  { keys: 'S', label: 'Add a sticky note' },
+  { keys: 'N', label: 'Add a note' },
+  { keys: '⌘B', label: 'Bold, while writing a note' },
   { keys: 'Drag a frame’s name', label: 'Move the frame' },
-  { keys: '⌫', label: 'Delete selected frame or sticky' },
+  { keys: '⌫', label: 'Delete the selected screen, note or line' },
   { keys: '⌃⌥T', label: 'Tidy up frames' },
   { keys: 'Space + drag', label: 'Pan' },
   { keys: 'Middle-drag', label: 'Pan' },
@@ -95,10 +98,12 @@ export function matchShortcut(e: KeyLike): Action | null {
       return 'tool-interact';
     case 'c':
       return 'tool-comment';
+    case 'l':
+      return 'tool-connect';
     case 'f':
       return 'add-frame';
-    case 's':
-      return 'add-sticky';
+    case 'n':
+      return 'add-note';
     case 'backspace':
     case 'delete':
       return 'delete';

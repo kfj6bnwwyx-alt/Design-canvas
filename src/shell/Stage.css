@@ -1,4 +1,4 @@
-/* The infinite canvas: screens, sticky notes and the floating board title. */
+/* The infinite canvas: screens, notes, lines and the floating board title. */
 
 /* Floating controls over the canvas */
 
@@ -129,89 +129,160 @@
   background: #fff;
 }
 
-.sticky {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 16px;
-  border-radius: 2px;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    0 8px 20px rgba(0, 0, 0, 0.25);
-  color: #1d1d1f;
-  font:
-    15px / 1.4 system-ui,
-    -apple-system,
-    sans-serif;
-  cursor: default;
-}
-
-.sticky.yellow {
-  background: #ffe58a;
-}
-
-.sticky.pink {
-  background: #ffb8d2;
-}
-
-.sticky.blue {
-  background: #a9d6ff;
-}
-
-.sticky.green {
-  background: #b5ebb0;
-}
-
-.sticky.is-selected {
-  outline: calc(2px / var(--z)) solid var(--accent);
-  outline-offset: calc(2px / var(--z));
-}
-
-.sticky p {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.sticky p.empty {
-  color: rgba(0, 0, 0, 0.35);
-}
-
-.sticky textarea {
-  display: block;
-  flex: 1;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  resize: none;
-  field-sizing: content;
-}
-
 .shield {
   position: absolute;
   inset: 0;
 }
 
+/* A note: tilted, in a colour used for nothing else, so it can't be mistaken for the design. */
+.note {
+  --note: #cdb9ff;
+  --note-ink: #1e1436;
+  position: absolute;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--note);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 8px 20px rgba(0, 0, 0, 0.25);
+  color: var(--note-ink);
+  font: 400 14px / 1.5 var(--mono);
+  cursor: default;
+}
+
+.note b {
+  font-weight: 700;
+}
+
+.note p,
+.note-editor {
+  margin: 0;
+  outline: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-editor {
+  min-height: 1.5em;
+  cursor: text;
+}
+
+.note p.empty {
+  color: rgba(30, 20, 54, 0.5);
+}
+
+.note.is-selected {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(2px / var(--z));
+}
+
+/* Where a line being dragged would attach. */
+.note.is-link-target {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(2px / var(--z));
+}
+
+.device.is-link-target {
+  box-shadow:
+    0 0 0 calc(2px / var(--z)) var(--accent),
+    0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Lines between things: over the screens, under the notes. */
+.connectors {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.connector-line {
+  stroke: #aeb3bc;
+  stroke-width: calc(2px / var(--z));
+  stroke-linecap: round;
+}
+
+.connector-line.is-dashed {
+  stroke-dasharray: calc(7px / var(--z)) calc(6px / var(--z));
+}
+
+.connector-arrow {
+  fill: #aeb3bc;
+}
+
+.connector.is-selected .connector-line,
+.connector.is-draft .connector-line {
+  stroke: var(--accent);
+}
+
+.connector.is-selected .connector-arrow,
+.connector.is-draft .connector-arrow {
+  fill: var(--accent);
+}
+
+/* Wider than the line, so it's easy to press. */
+.connector-hit {
+  stroke: transparent;
+  stroke-width: calc(12px / var(--z));
+  pointer-events: stroke;
+}
+
+.connector-label {
+  fill: #e6e7ea;
+  stroke: #141517;
+  stroke-width: calc(4px / var(--z));
+  paint-order: stroke;
+  font-size: calc(12px / var(--z));
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: all;
+  user-select: none;
+  cursor: default;
+}
+
+/* The side points of what a dragged end is over; the one it would attach to is filled. */
+.connector-port {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: calc(2px / var(--z));
+}
+
+.connector-port.is-on {
+  fill: var(--accent);
+}
+
+.connector-handle {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: calc(2px / var(--z));
+  cursor: move;
+  pointer-events: all;
+}
+
 /* Tidy up glides frames into place. */
-.is-tidying .device,
-.is-tidying .sticky {
+.is-tidying .device {
   transition:
     left 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
     top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-tidying .device,
-  .is-tidying .sticky {
+  .is-tidying .device {
     transition: none;
   }
 }
 
-/* The Comment tool: a click anywhere drops a pin. */
-.stage.is-commenting {
+/* The Comment tool: a click anywhere drops a pin. The Connector tool: a drag draws a line. */
+.stage.is-commenting,
+.stage.is-connecting {
+  cursor: crosshair;
+}
+
+.stage.is-connecting .note,
+.stage.is-connecting .device-label {
   cursor: crosshair;
 }

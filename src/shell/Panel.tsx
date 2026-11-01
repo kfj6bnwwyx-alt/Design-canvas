@@ -2,12 +2,12 @@ import type { ActivityEvent } from '../shared/activity.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { ActivityList } from './ActivityList.tsx';
-import type { Board, Sticky } from './board.ts';
+import type { Board, Connector, Note } from './board.ts';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
 import type { Scope, TrackedEdit } from './edits.ts';
-import { FramePanel, StickyPanel } from './ItemPanels.tsx';
+import { ConnectorPanel, FramePanel, NotePanel } from './ItemPanels.tsx';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import type { CssScale } from './scale.ts';
 import type { Selection } from './selection.ts';
@@ -63,8 +63,11 @@ interface Props {
   page: string;
   onRenameVariant: (frameId: string, name: string) => void;
   onNavigate: (frameId: string, path: string) => void;
-  onStickyChange: (id: string, patch: Partial<Sticky>) => void;
-  onEditSticky: (id: string) => void;
+  editingNote: string | null;
+  onNoteChange: (id: string, patch: Partial<Note>) => void;
+  onEditNote: (id: string) => void;
+  onConnectorChange: (id: string, patch: Partial<Connector>) => void;
+  labelFocus: number;
   onDelete: () => void;
   onHelp: () => void;
 }
@@ -73,7 +76,8 @@ interface Props {
 export function Panel(props: Props) {
   const { board, selection, view } = props;
   const frame = selection?.kind === 'frame' ? board.frames.find((f) => f.id === selection.id) : undefined;
-  const sticky = selection?.kind === 'sticky' ? board.stickies.find((s) => s.id === selection.id) : undefined;
+  const note = selection?.kind === 'note' ? board.notes.find((n) => n.id === selection.id) : undefined;
+  const connector = selection?.kind === 'connector' ? board.connectors.find((c) => c.id === selection.id) : undefined;
   const openCount = props.comments.threads.filter((t) => !t.resolved).length;
   const tabs = (
     <div className="panel-tabs" role="tablist" aria-label="Panel">
@@ -138,11 +142,19 @@ export function Panel(props: Props) {
           onSendVersion={() => props.onSendVersion(frame.id)}
           onRenameVariant={(name) => props.onRenameVariant(frame.id, name)}
         />
-      ) : sticky ? (
-        <StickyPanel
-          sticky={sticky}
-          onColor={(color) => props.onStickyChange(sticky.id, { color })}
-          onEdit={() => props.onEditSticky(sticky.id)}
+      ) : note ? (
+        <NotePanel
+          note={note}
+          editing={props.editingNote === note.id}
+          onRuns={(runs) => props.onNoteChange(note.id, { runs })}
+          onEdit={() => props.onEditNote(note.id)}
+          onDelete={props.onDelete}
+        />
+      ) : connector ? (
+        <ConnectorPanel
+          connector={connector}
+          labelFocus={props.labelFocus}
+          onChange={(patch) => props.onConnectorChange(connector.id, patch)}
           onDelete={props.onDelete}
         />
       ) : (

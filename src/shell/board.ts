@@ -1,7 +1,7 @@
 // What's on the canvas: screens (frames, each showing a page of the app at a
-// device size) and sticky notes, positioned in world px. Saved per target app
-// in the browser so a layout survives reloads.
+// device size), notes and the lines connecting them, positioned in world px. Saved per target app in the browser so a layout survives reloads.
 import type { Size } from './camera.ts';
+import { type NoteRun, parseRuns } from './notes.ts';
 import { type Box, DEFAULT_DEVICE, type Device, deviceByName, LABEL_SPACE } from './viewport.ts';
 
 export interface FrameModel {
@@ -29,26 +29,49 @@ export function nextVariantName(frames: FrameModel[], source: string): string {
   return `Variant ${taken.size + 1}`;
 }
 
-export const STICKY_COLORS = ['yellow', 'pink', 'blue', 'green'] as const;
-export type StickyColor = (typeof STICKY_COLORS)[number];
-
-export interface Sticky {
+/** A note about the work, set apart from the design by its tilt, colour and monospace type. */
+export interface Note {
   id: string;
   x: number;
   y: number;
-  text: string;
-  color: StickyColor;
+  runs: NoteRun[];
 }
+
+export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+export type Side = (typeof SIDES)[number];
+
+/**
+ * One end of a line: attached to a screen or note (following it) at the middle
+ * of one of its sides, or at a free point. With no side, the one facing the other end.
+ */
+export type ConnectorEnd = { item: string; side?: Side } | { x: number; y: number };
+
+export const CONNECTOR_ARROWS = ['none', 'end', 'both'] as const;
+export type ConnectorArrow = (typeof CONNECTOR_ARROWS)[number];
+
+export interface Connector {
+  id: string;
+  from: ConnectorEnd;
+  to: ConnectorEnd;
+  arrow: ConnectorArrow;
+  dash: boolean;
+  label?: string;
+}
+
+export const MAX_LINE_LABEL = 200;
 
 export interface Board {
   frames: FrameModel[];
-  stickies: Sticky[];
+  notes: Note[];
+  connectors: Connector[];
 }
 
-export type CanvasItem = { kind: 'frame' | 'sticky'; id: string };
+export type CanvasItem = { kind: 'frame' | 'note' | 'connector'; id: string };
 
 export const FRAME_GAP = 80;
-export const STICKY_SIZE = { width: 200, height: 160 };
+export const NOTE_SIZE = { width: 240, height: 120 };
+/** Degrees. */
+export const NOTE_ANGLE = -15;
 
 export const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -62,7 +85,11 @@ export function deviceOf(frame: FrameModel): Device {
 }
 
 function defaultBoard(): Board {
-  return { frames: [{ id: newId('f'), path: '/', device: DEFAULT_DEVICE.name, x: 0, y: 0 }], stickies: [] };
+  return {
+    frames: [{ id: newId('f'), path: '/', device: DEFAULT_DEVICE.name, x: 0, y: 0 }],
+    notes: [],
+    connectors: [],
+  };
 }
 
 /** A new frame to the right of everything, top-aligned with the frames. */
@@ -96,7 +123,10 @@ export function tidyUp(frames: FrameModel[]): FrameModel[] {
 export function boundsOf(board: Board, sizes: Record<string, Size>): Box | null {
   const boxes: Box[] = [
     ...board.frames.map((f) => ({ x: f.x, y: f.y - LABEL_SPACE, ...grow(sizeOf(f, sizes)) })),
-    ...board.stickies.map((s) => ({ x: s.x, y: s.y, ...STICKY_SIZE })),
+    ...board.notes.map((n) => ({ x: n.x - NOTE_OVERHANG.x, y: n.y - NOTE_OVERHANG.y, ...NOTE_TILTED })),
+    ...board.connectors
+      .flatMap((c) => [c.from, c.to])
+      .flatMap((e) => ('x' in e ? [{ ...e, width: 0, height: 0 }] : [])),
   ];
   if (!boxes.length) return null;
   const x = Math.min(...boxes.map((b) => b.x));
@@ -111,18 +141,33 @@ export function boundsOf(board: Board, sizes: Record<string, Size>): Box | null 
 
 const grow = (s: Size) => ({ width: s.width, height: s.height + LABEL_SPACE });
 
+// How far a tilted note reaches beyond its untilted box.
+const COS = Math.cos((NOTE_ANGLE * Math.PI) / 180);
+const SIN = Math.abs(Math.sin((NOTE_ANGLE * Math.PI) / 180));
+const NOTE_TILTED = {
+  width: NOTE_SIZE.width * COS + NOTE_SIZE.height * SIN,
+  height: NOTE_SIZE.width * SIN + NOTE_SIZE.height * COS,
+};
+const NOTE_OVERHANG = {
+  x: (NOTE_TILTED.width - NOTE_SIZE.width) / 2,
+  y: (NOTE_TILTED.height - NOTE_SIZE.height) / 2,
+};
+
 const storageKey = (target: string) => `canvas:board:${target}`;
 
 /** Bumped when the saved shape changes; `parseBoard` reads this and the unversioned shape before it. */
-export const BOARD_VERSION = 1;
+export const BOARD_VERSION = 2;
+
+/** Older boards still read: version 1 and the unversioned shape had sticky notes, now read as notes. */
+const OLD_VERSIONS: unknown[] = [undefined, 1];
 
 // Limits on anything read back from storage (or, later, a synced board).
 const MAX_SAVED = 1_000_000;
 const MAX_COORD = 1_000_000;
 const MAX_FRAMES = 50;
-const MAX_STICKIES = 500;
+const MAX_NOTES = 500;
+const MAX_CONNECTORS = 1000;
 const MAX_PATH = 2048;
-const MAX_TEXT = 10_000;
 const ID = /^[\w-]{1,64}$/;
 
 /**
@@ -132,7 +177,7 @@ const ID = /^[\w-]{1,64}$/;
  */
 export function parseBoard(data: unknown): Board | null {
   if (!isObject(data)) return null;
-  if (data.version !== undefined && data.version !== BOARD_VERSION) return null;
+  if (data.version !== BOARD_VERSION && !OLD_VERSIONS.includes(data.version)) return null;
   const seen = new Set<string>();
   const unique = (id: unknown): id is string => {
     if (typeof id !== 'string' || !ID.test(id) || seen.has(id)) return false;
@@ -156,14 +201,41 @@ export function parseBoard(data: unknown): Board | null {
   }
   if (!frames.length) return null;
 
-  const stickies: Sticky[] = [];
-  for (const s of Array.isArray(data.stickies) ? data.stickies : []) {
-    if (stickies.length === MAX_STICKIES) break;
-    if (!isObject(s) || !coord(s.x) || !coord(s.y) || typeof s.text !== 'string' || !unique(s.id)) continue;
-    const color = STICKY_COLORS.find((c) => c === s.color) ?? 'yellow';
-    stickies.push({ id: s.id, x: s.x, y: s.y, text: s.text.slice(0, MAX_TEXT), color });
+  const notes: Note[] = [];
+  for (const n of Array.isArray(data.notes) ? data.notes : []) {
+    if (notes.length === MAX_NOTES) break;
+    if (!isObject(n) || !coord(n.x) || !coord(n.y) || !unique(n.id)) continue;
+    notes.push({ id: n.id, x: n.x, y: n.y, runs: parseRuns(n.runs) });
   }
-  return { frames, stickies };
+  // Sticky notes were replaced by notes; a saved one keeps its place and text.
+  for (const s of Array.isArray(data.stickies) ? data.stickies : []) {
+    if (notes.length === MAX_NOTES) break;
+    if (!isObject(s) || !coord(s.x) || !coord(s.y) || typeof s.text !== 'string' || !unique(s.id)) continue;
+    notes.push({ id: s.id, x: s.x, y: s.y, runs: parseRuns([{ text: s.text }]) });
+  }
+
+  // Ids so far are the things a line can attach to; a line to something gone goes too.
+  const things = new Set(seen);
+  const end = (v: unknown): ConnectorEnd | null => {
+    if (!isObject(v)) return null;
+    if (typeof v.item === 'string') {
+      const side = SIDES.find((s) => s === v.side);
+      return things.has(v.item) ? { item: v.item, ...(side && { side }) } : null;
+    }
+    return coord(v.x) && coord(v.y) ? { x: v.x, y: v.y } : null;
+  };
+  const connectors: Connector[] = [];
+  for (const c of Array.isArray(data.connectors) ? data.connectors : []) {
+    if (connectors.length === MAX_CONNECTORS) break;
+    if (!isObject(c)) continue;
+    const from = end(c.from);
+    const to = end(c.to);
+    if (!from || !to || !unique(c.id)) continue;
+    const arrow = CONNECTOR_ARROWS.find((a) => a === c.arrow) ?? 'end';
+    const label = typeof c.label === 'string' ? c.label.slice(0, MAX_LINE_LABEL) : '';
+    connectors.push({ id: c.id, from, to, arrow, dash: c.dash === true, ...(label && { label }) });
+  }
+  return { frames, notes, connectors };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

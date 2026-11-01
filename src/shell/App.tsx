@@ -5,9 +5,19 @@ import type { Action } from '../shared/input.ts';
 import { mentionable } from '../shared/mentions.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
-import { boundsOf, type CanvasItem, deviceOf, type FrameModel, STICKY_SIZE, samePage, sizeOf } from './board.ts';
+import {
+  boundsOf,
+  type CanvasItem,
+  type ConnectorEnd,
+  deviceOf,
+  type FrameModel,
+  NOTE_SIZE,
+  samePage,
+  sizeOf,
+} from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { CommentPins } from './CommentPins.tsx';
+import { boardNotes, connectorLine } from './connectors.ts';
 import { needsSending, type Scope, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
 import { nameIndex, selectedName } from './names.ts';
 import { Panel, type PanelView } from './Panel.tsx';
@@ -54,7 +64,8 @@ export function App() {
   const [appOrigin, setAppOrigin] = useState<string | null>(null);
   const [activeId, setActiveId] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [editingSticky, setEditingSticky] = useState<string | null>(null);
+  const [editingNote, setEditingNote] = useState<string | null>(null);
+  const [labelFocus, setLabelFocus] = useState(0);
   const [connected, setConnected] = useState<Record<string, boolean>>({});
   const [tool, setTool] = useState<Tool>('inspect');
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -170,6 +181,20 @@ export function App() {
     }, 300);
     return () => clearTimeout(t);
   }, [names]);
+
+  // The notes and lines as Claude reads them (get_board_notes); moving things around doesn't change this text.
+  const forClaude = board ? JSON.stringify(boardNotes(board, names)) : null;
+  useEffect(() => {
+    if (!forClaude) return;
+    const t = setTimeout(() => {
+      fetch('/__canvas/api/board', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: forClaude,
+      }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [forClaude]);
 
   // Variants Claude proposes over MCP (propose_variant) appear beside their screen;
   // edits it suggests for a thread (suggest_edits) preview as unsent edits.
@@ -463,8 +488,23 @@ export function App() {
       const s = sizeOf(f, sizes);
       return { x: f.x, y: f.y - LABEL_SPACE, width: s.width, height: s.height + LABEL_SPACE };
     }
-    const s = board.stickies.find((x) => x.id === selection.id);
-    return s ? { x: s.x, y: s.y, ...STICKY_SIZE } : null;
+    if (selection.kind === 'connector') {
+      const c = board.connectors.find((x) => x.id === selection.id);
+      const line = c && connectorLine(board, c, sizes, {});
+      if (!line) return null;
+      const { a, b } = line;
+      return {
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        width: Math.abs(a.x - b.x),
+        height: Math.abs(a.y - b.y),
+      };
+    }
+    if (selection.kind === 'note') {
+      const n = board.notes.find((x) => x.id === selection.id);
+      return n ? { x: n.x, y: n.y, ...NOTE_SIZE } : null;
+    }
+    return null;
   };
 
   const addFrame = () => {
@@ -488,12 +528,20 @@ export function App() {
     if (v) camera.animateTo(v);
   };
 
-  const addSticky = () => {
+  const addNote = () => {
     const c = camera.worldCenter();
-    const sticky = boards.addSticky(c.x - STICKY_SIZE.width / 2, c.y - STICKY_SIZE.height / 2);
-    if (!sticky) return;
-    selectItem({ kind: 'sticky', id: sticky.id });
-    setEditingSticky(sticky.id);
+    const note = boards.addNote(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
+    if (!note) return;
+    selectItem({ kind: 'note', id: note.id });
+    setEditingNote(note.id);
+  };
+
+  /** A line the Connector tool just drew: selected, ready to style or delete, with the tool put down. */
+  const addConnector = (from: ConnectorEnd, to: ConnectorEnd) => {
+    const connector = boards.addConnector(from, to);
+    if (!connector) return;
+    selectItem({ kind: 'connector', id: connector.id });
+    setTool('inspect');
   };
 
   const deleteSelected = () => {
@@ -548,6 +596,8 @@ export function App() {
         return setTool('interact');
       case 'tool-comment':
         return setTool('comment');
+      case 'tool-connect':
+        return setTool('connect');
       case 'zoom-in':
         return camera.zoomTo((z) => stepZoom(z, 1));
       case 'zoom-out':
@@ -580,8 +630,8 @@ export function App() {
         return setUiHidden((h) => !h);
       case 'add-frame':
         return addFrame();
-      case 'add-sticky':
-        return addSticky();
+      case 'add-note':
+        return addNote();
       case 'delete':
         return deleteSelected();
       case 'tidy-up':
@@ -620,7 +670,7 @@ export function App() {
           spaceHeld={spaceHeld}
           activeFrameId={active.id}
           selected={canvasSel}
-          editingSticky={editingSticky}
+          editingNote={editingNote}
           connected={connected}
           appOrigin={appOrigin}
           register={inspectors.register}
@@ -631,8 +681,14 @@ export function App() {
           }}
           onSelect={selectItem}
           onMove={boards.moveItem}
-          onEditSticky={setEditingSticky}
-          onStickyChange={boards.updateSticky}
+          onEditNote={setEditingNote}
+          onNoteChange={boards.updateNote}
+          onConnect={addConnector}
+          onReconnect={boards.updateConnector}
+          onEditLabel={() => {
+            setPanelView('design');
+            setLabelFocus((n) => n + 1);
+          }}
         >
           <CommentPins
             threads={comments.threads}
@@ -734,8 +790,11 @@ export function App() {
           page={active.path}
           onRenameVariant={boards.renameVariant}
           onNavigate={navigate}
-          onStickyChange={boards.updateSticky}
-          onEditSticky={setEditingSticky}
+          editingNote={editingNote}
+          onNoteChange={boards.updateNote}
+          onEditNote={setEditingNote}
+          onConnectorChange={boards.updateConnector}
+          labelFocus={labelFocus}
           onDelete={deleteSelected}
           onHelp={() => setHelp(true)}
         />

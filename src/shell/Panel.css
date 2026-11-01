@@ -1,40 +1,5 @@
 /* The right panel: selection properties and the edits list. */
 
-.swatches {
-  display: flex;
-  gap: 8px;
-}
-
-.swatch-dot {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
-  cursor: pointer;
-}
-
-.swatch-dot.on {
-  border-color: var(--text);
-}
-
-.swatch-dot.yellow {
-  background: #ffe58a;
-}
-
-.swatch-dot.pink {
-  background: #ffb8d2;
-}
-
-.swatch-dot.blue {
-  background: #a9d6ff;
-}
-
-.swatch-dot.green {
-  background: #b5ebb0;
-}
-
 .panel {
   display: flex;
   flex-direction: column;

@@ -25,7 +25,8 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('Enter', 'Enter'))).toBe('select-child');
     expect(matchShortcut(key('?', 'Slash', { shiftKey: true }))).toBe('help');
     expect(matchShortcut(key('f', 'KeyF'))).toBe('add-frame');
-    expect(matchShortcut(key('s', 'KeyS'))).toBe('add-sticky');
+    expect(matchShortcut(key('n', 'KeyN'))).toBe('add-note');
+    expect(matchShortcut(key('l', 'KeyL'))).toBe('tool-connect');
     expect(matchShortcut(key('Backspace', 'Backspace'))).toBe('delete');
     expect(matchShortcut(key('†', 'KeyT', { ctrlKey: true, altKey: true }))).toBe('tidy-up');
     // Layouts (and synthetic events) that report only the character
