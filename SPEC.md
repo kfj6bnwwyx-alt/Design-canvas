@@ -148,6 +148,7 @@ Compare versions side by side before anything goes to Claude.
 | 3b | Variants: per-frame edit sets, send one, `propose_variant`. **Done**, except sending rejected versions as context | ~1 week |
 | 4 | `file:line` source plugins (React, Vue; Angular after) | 1–2 weeks |
 | 5 | Optional: write simple Tailwind class swaps directly, without the LLM | 1–2 weeks |
+| 6 | Design tokens: choose spacing and other values from a connected design system. **Planned**, see below | Not estimated |
 
 Phases 1–3 make the first usable version; 3b comes before 4 and before any collaboration work, since it needs no infrastructure. Phase 4 makes the context layer sharper (exact `file:line` and component names) but isn't needed for it.
 
@@ -156,7 +157,18 @@ Two follow-on plans:
 - [docs/plan-comments.md](docs/plan-comments.md) (scheduled after 3b, local, no server): durable anchors, persisted edits, comments shared through git, Claude acting on comments, an activity log. Its phase A can run alongside 3b.
 - [docs/plan-hosting.md](docs/plan-hosting.md) (parked): multiplayer, a hosted relay, review mode, a guest MCP endpoint and rough costs.
 
-Order: 1 → 2 → 3 → 3b → comments A–C → 4 → 5. Phase 4 can move earlier if the context layer needs exact `file:line` sooner.
+Order: 1 → 2 → 3 → 3b → comments A–C → 4 → 5, with 6 once a design system is ready to connect. Phase 4 can move earlier if the context layer needs exact `file:line` sooner.
+
+### Phase 6: design tokens (planned)
+
+Padding, and later gap, font size and radius, can use a connected design system's tokens, with custom values still allowed. The panel and payload stay independent of any one system.
+
+- **Common token list:** adapters read CSS custom properties, a Tailwind config, a W3C-format tokens file or Figma variables into one shape: name, resolved value, category and what to write to source (such as `var(--space-4)`).
+- **Finding the right tokens:** names vary between systems, so the canvas guesses each token's category from its name and value. The user can correct the mapping once, and it's saved in `.canvas/`.
+- **Panel:** a value matching a token shows as `space-4 · 16px`. Arrow keys step through the tokens and a dropdown lists them. A typed custom value stays allowed, with the off-scale warning.
+- **Preview:** applies the token's real `var()`, so it stays correct across themes and breakpoints.
+- **Payload:** a change records the token as well as its value, e.g. `"to": "var(--space-4)", "token": "space-4"`, so Claude writes the token to source.
+- **Hard cases:** tokens with the same value can't be told apart from the page, so check the class or source, otherwise suggest one and let the user switch. Where a system only allows values through props (`<Box p="md">`), Claude translates the edit using the project's conventions.
 
 ## Known hard cases
 
