@@ -62,6 +62,7 @@ interface Props {
   /** The active screen's page, for the activity filter. */
   page: string;
   onRenameVariant: (frameId: string, name: string) => void;
+  onRenameFrame: (frameId: string, name: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   editingNote: string | null;
   onNoteChange: (id: string, patch: Partial<Note>) => void;
@@ -141,6 +142,7 @@ export function Panel(props: Props) {
           versions={props.versions}
           onSendVersion={() => props.onSendVersion(frame.id)}
           onRenameVariant={(name) => props.onRenameVariant(frame.id, name)}
+          onRename={(name) => props.onRenameFrame(frame.id, name)}
         />
       ) : note ? (
         <NotePanel

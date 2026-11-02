@@ -7,7 +7,7 @@ import { awaitingClaude, describeAnchor, type Thread } from '../src/shared/comme
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { type NamedThing, resolveName } from '../src/shared/names.ts';
-import type { Proposal } from '../src/shared/proposal.ts';
+import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../src/shared/suggestion.ts';
 import { type ActivityLog, CLAUDE } from './activity.ts';
@@ -41,6 +41,11 @@ When the user asks to see options ("show me a roomier and a tighter version"), c
 instead of editing source; they pick one in the canvas and it comes back through get_pending_edits.
 
 When the user pastes a name like "Recent orders · /orders · Tablet", call resolve_name to see what it points at.
+
+Building screens: when the user wants a page built or shown, build it in source the way the project builds pages
+(its router and components, from canvas://context), then call add_screen so it appears on the board. list_screens
+shows what's there. To build several, add one screen per page, and one per size when the user cares how it looks at
+that size. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
 
 Notes on the board: people lay notes and lines over the screens to explain what they want, or how things relate.
 When the user mentions them, or an edit or thread seems to lack context, call get_board_notes. They're context from
@@ -103,6 +108,8 @@ export interface McpOptions {
   boardNotes?: () => BoardNotes | null;
   /** Show a variant in the canvas; returns why it couldn't, or null. */
   propose?: (p: Proposal) => string | null;
+  /** Put a screen on the open canvas's board; returns why it couldn't, or null. */
+  addScreen?: (r: ScreenRequest) => string | null;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
   suggest?: (s: Suggestion) => string | null;
   activity?: ActivityLog;
@@ -119,6 +126,7 @@ export function createMcpServer(
     names = () => [],
     boardNotes = () => null,
     propose = () => 'Proposals are not available.',
+    addScreen = () => 'Adding screens is not available.',
     suggest = () => 'Suggestions are not available.',
     activity,
     comments,
@@ -190,6 +198,51 @@ export function createMcpServer(
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
       const result = store.setStatus(id, 'failed', reason, CLAUDE);
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
+    },
+  );
+
+  server.registerTool(
+    'list_screens',
+    {
+      title: 'List the screens on the board',
+      description:
+        'The screens on the canvas, each with its name (usable with resolve_name and propose_variant), page and device.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      text(
+        names()
+          .filter((n) => n.kind === 'screen')
+          .map(({ name, page, device }) => ({ name, page, device })),
+      ),
+  );
+
+  server.registerTool(
+    'add_screen',
+    {
+      title: 'Add a screen to the board',
+      description:
+        'Show a page of the app on the canvas, for example one you just built, at a device size and with a name. ' +
+        "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
+        'comes into view instead of being added twice. The page must exist on the dev server to show anything.',
+      inputSchema: {
+        page: z
+          .string()
+          .min(1)
+          .max(2048)
+          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
+          .describe('The page, as a path on the app: "/checkout".'),
+        name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
+        device: z
+          .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
+          .optional()
+          .describe('The screen size. Laptop if left out.'),
+      },
+    },
+    async (args) => {
+      const why = addScreen(args);
+      return why ? error(why) : text({ ok: true, page: args.page, device: args.device ?? 'Laptop' });
     },
   );
 

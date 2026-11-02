@@ -5,6 +5,7 @@ import {
   type ConnectorArrow,
   deviceOf,
   type FrameModel,
+  MAX_FRAME_NAME,
   MAX_LINE_LABEL,
   MAX_VARIANT_NAME,
   type Note,
@@ -27,6 +28,7 @@ interface FrameProps {
   onDelete: () => void;
   onDuplicateVariant: () => void;
   onRenameVariant: (name: string) => void;
+  onRename: (name: string) => void;
   /** Versions of this page with edits; with more than one, this frame's can be sent on its own. */
   versions: number;
   onSendVersion: () => Promise<void>;
@@ -45,6 +47,7 @@ export function FramePanel({
   onDelete,
   onDuplicateVariant,
   onRenameVariant,
+  onRename,
   versions,
   onSendVersion,
 }: FrameProps) {
@@ -61,6 +64,21 @@ export function FramePanel({
         </span>
       </header>
       <CopyName key={name} name={name} signal={copySignal} />
+      {!frame.variant && (
+        <div className="group">
+          <h3>Name</h3>
+          <label className="field wide">
+            <input
+              value={frame.name ?? ''}
+              placeholder="Name of frame"
+              onChange={(e) => onRename(e.target.value)}
+              maxLength={MAX_FRAME_NAME}
+              spellCheck={false}
+              aria-label="Name of frame"
+            />
+          </label>
+        </div>
+      )}
       {frame.variant && (
         <div className="group">
           <h3>Name</h3>

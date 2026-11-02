@@ -27,6 +27,20 @@ The canvas runs your real app against its real backend, so a click in Interact m
 
 To get a `canvas` command on your PATH, run `npm link` once, then `canvas --target http://localhost:5173`. (Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm.)
 
+### Use it on a repo
+
+1. Get the repo running as you normally would, and leave its dev server up (`npm install`, `npm run dev`).
+2. Point the canvas at it, passing the repo's folder: `canvas --target http://localhost:5173 --project /path/to/repo`. A path on the target (`http://localhost:4321/en/`) is the page the first screen opens on. The board, comments, sent edits and the activity log go in `.canvas/` at the nearest `package.json`, or in that folder if there isn't one (a static site, say).
+3. Connect Claude Code once, in the repo's folder: `claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp`.
+
+From there screens get built either way round:
+
+- **You:** press `F` for a new screen, then set its name, size and page in the panel. Tweak what's on it, and send the edits to Claude.
+- **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screen` to put it on the board at the sizes you want. `list_screens` shows it what's there.
+- **Both:** add a screen on a page that doesn't exist yet and comment `@Claude` on it saying what should be there.
+
+The canvas shows what the dev server serves: it doesn't generate pages itself.
+
 ### Try it on the fixtures
 
 Two sample apps live in `fixtures/`. Run each in its own terminal:
@@ -76,9 +90,12 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 - **Layout of the controls.** The canvas runs the full height of the window. Canvas-wide controls float over it in a toolbar at the bottom centre: tools (Inspect, Hand, Interact) · insert (screen, note) · arrange (Tidy up) · zoom (its menu opens upward). The app's name floats top-left. `⌘\` slides the toolbar away and hides the panel, and *Zoom to fit* keeps frames clear of the toolbar. Everything about one thing lives in the right panel and follows the selection: an element's styles, a screen's size and page, a line's label and arrows. Nothing floats over the canvas except frame names.
 - **Screens.** The canvas holds as many frames as you like, each showing a page of the app at a device size. `F` (or the frame button) adds one to the right of the others, copying the active frame's page and size. Click a frame's name to select it: the panel then sets its size, loads another page in it, or deletes it. Drag a frame by its name to move it, and *Tidy up* lines frames up in a row in their left-to-right order. Each name has a dot showing whether its page is connected. Switching one frame's size leaves the camera alone once there's more than one frame.
 - **Previews follow the page.** A change previews in every frame showing the same page (found by selector), and comes back when a frame reloads or navigates to that page.
-- **Notes.** `N` (or the note button) drops a tilted, lilac note in monospace, ready to type. `⌘B` bolds the selected text; with the note selected, the panel's Bold does the whole note. Double-click to edit, drag to move, `⌫` to delete.
-- **Lines.** `L` (or the connector button) then drag from one thing to another. An end on a screen or note attaches to the middle of the side you let go nearest (its four side points show while you drag) and follows it; an end on open canvas stays put. Click a line to select it: drag its round ends to re-attach them, double-click it to write a label, set its arrows and style in the panel, `⌫` to delete. Deleting a thing deletes the lines attached to it.
-- **Claude reads them.** Notes and lines reach Claude through the `get_board_notes` MCP tool, with what they're attached to and the screen a note is laid over. The server holds what an open canvas tab last reported.
+- **Frame names.** Above each frame is its name, then its size. Double-click the label (or use the panel) to rename it; a frame with no name shows its device. Claude sees the name in the frame's copyable name and in `get_board_notes`.
+- **Show and hide.** The eye in the toolbar shows or hides comments, notes and connectors, and turns amber while anything is hidden. A line on a hidden note goes with it. It's remembered per browser, changes nothing for Claude, and picking the Comment or Connector tool or adding a note brings that kind back.
+- **Comments.** A blue pin opens its comment in a white card floating beside it, so it never reads as a note: respond, *Mark complete* (it leaves the canvas and moves to the Resolved list) or *Delete*. Esc or a click elsewhere closes it. The Comments tab lists every thread, and has the rest: Ask Claude, reopening and pinning somewhere else.
+- **Notes.** `N` (or the note button) drops a tilted, lilac note in monospace, ready to type. `⌘B` bolds the selected text; with the note selected, the panel's Bold does the whole note. Double-click to edit, drag to move, `⌫` to delete. Its tiny *Hide from AI* checkbox keeps the note, and the lines attached to it, from Claude.
+- **Lines.** `L` (or the connector button) then drag from one thing to another. Lines bend at right angles, with rounded corners, leaving each side straight out. An end on a screen or note attaches to the middle of the side you let go nearest (its four side points show while you drag; let go in the middle and it takes whichever side faces the other end) and follows it; an end on open canvas stays put. Click a line to select it: drag its round ends to re-attach them, double-click it to write a label, set its arrows and style in the panel, `⌫` to delete. Deleting a thing deletes the lines attached to it.
+- **Claude reads them.** Notes and lines reach Claude through the `get_board_notes` MCP tool, with what they're attached to and the screen a note is laid over, except notes marked *Hide from AI*. The server holds what an open canvas tab last reported.
 - **Saved layout and edits.** Frames, notes, lines and edits are saved in the browser per target app, so they survive reloads; a damaged saved layout loads what's still valid. If an edited element can't be found again after a reload (it changed or is gone), the edit says so and is kept.
 - **Activity.** The *Activity* section under the edits lists who sent, applied, verified, failed or withdrew each edit, and who commented, replied or resolved, newest first, for every page or the active one. It's kept in `.canvas/activity.jsonl` in your project.
 - **Comments** (`C`). Click an element in a screen to pin a comment to it, the page body to pin it to that spot on the screen, or empty canvas to pin it there; type and press `⌘↵`. A pin on an element follows it as the page scrolls or changes, and shows on every screen showing that page; one found again by a fallback turns grey with a badge. The panel's *Comments* tab lists threads (open or resolved, all pages or the active one). Open one to reply, resolve, pin it somewhere else, or delete it; threads whose element can't be found are grouped at the end. Threads are saved in `.canvas/comments.json` in your project: commit it and a teammate who pulls sees them, even with the canvas already open.

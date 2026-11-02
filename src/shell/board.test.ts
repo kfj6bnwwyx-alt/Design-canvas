@@ -3,8 +3,10 @@ import {
   BOARD_VERSION,
   type Board,
   boundsOf,
+  defaultBoard,
   FRAME_GAP,
   type FrameModel,
+  frameLabel,
   parseBoard,
   placeFrame,
   samePage,
@@ -155,6 +157,18 @@ describe('parseBoard notes and connectors', () => {
     expect(board?.connectors).toEqual([line]);
   });
 
+  it('keeps hidden from AI only when it is true', () => {
+    const board = parseBoard({
+      frames: [frame('a', 0, 0)],
+      notes: [
+        { ...note, hiddenFromAI: true },
+        { ...note, id: 'n2', hiddenFromAI: 'yes' },
+        { ...note, id: 'n3' },
+      ],
+    });
+    expect(board?.notes.map((n) => n.hiddenFromAI)).toEqual([true, undefined, undefined]);
+  });
+
   it('never reads a note as anything but text runs', () => {
     const board = parseBoard({
       frames: [frame('a', 0, 0)],
@@ -204,6 +218,27 @@ describe('parseBoard notes and connectors', () => {
   });
 });
 
+describe('frame names', () => {
+  it('reads a name, trimmed and capped, and forgets a blank or non-text one', () => {
+    const board = parseBoard({
+      frames: [
+        { ...frame('a', 0, 0), name: '  Checkout ' },
+        { ...frame('b', 0, 0), name: 'x'.repeat(100) },
+        { ...frame('c', 0, 0), name: '   ' },
+        { ...frame('d', 0, 0), name: 4 },
+      ],
+    });
+    expect(board?.frames.map((f) => f.name)).toEqual(['Checkout', 'x'.repeat(60), undefined, undefined]);
+  });
+
+  it('labels a frame by its variant name, then its name, then its device', () => {
+    expect(frameLabel(frame('a', 0, 0))).toBe('Mobile');
+    expect(frameLabel({ ...frame('a', 0, 0), name: 'Checkout' })).toBe('Checkout');
+    expect(frameLabel({ ...frame('a', 0, 0), name: '  ' })).toBe('Mobile');
+    expect(frameLabel({ ...frame('a', 0, 0), name: 'Checkout', variant: { name: 'Roomy', of: 'b' } })).toBe('Roomy');
+  });
+});
+
 describe('parseBoard variants', () => {
   it('keeps a variant whose name was cleared, under a placeholder name', () => {
     const board = parseBoard({ frames: [{ ...frame('a', 0, 0), variant: { name: '  ', of: 'b' } }] });
@@ -212,5 +247,13 @@ describe('parseBoard variants', () => {
   it('drops a malformed variant but keeps the frame', () => {
     const board = parseBoard({ frames: [{ ...frame('a', 0, 0), variant: { name: 'X', of: 'bad id!' } }] });
     expect(board?.frames[0]).not.toHaveProperty('variant');
+  });
+});
+
+describe('defaultBoard', () => {
+  it('starts on the page the canvas was pointed at', () => {
+    expect(defaultBoard('http://localhost:4321/en/').frames[0].path).toBe('/en/');
+    expect(defaultBoard('http://localhost:5173/').frames[0].path).toBe('/');
+    expect(defaultBoard('unknown').frames[0].path).toBe('/');
   });
 });

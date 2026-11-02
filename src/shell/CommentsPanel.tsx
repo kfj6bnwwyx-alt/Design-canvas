@@ -171,7 +171,7 @@ function ThreadItem({ thread: t, detached, moved, onOpen, names, me }: { thread:
   );
 }
 
-function Byline({ message }: { message: CommentMessage }) {
+export function Byline({ message }: { message: CommentMessage }) {
   return (
     <span className="thread-byline">
       <span className={`avatar is-${message.author.kind}`} aria-hidden="true">

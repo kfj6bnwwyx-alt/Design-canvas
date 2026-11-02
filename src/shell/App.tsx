@@ -17,8 +17,9 @@ import {
 } from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { CommentPins } from './CommentPins.tsx';
-import { boardNotes, connectorLine } from './connectors.ts';
+import { boardNotes, connectorLine, connectorRoute } from './connectors.ts';
 import { needsSending, type Scope, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
+import { ALL_LAYERS, type Layers, loadLayers, saveLayers, visibleBoard } from './layers.ts';
 import { nameIndex, selectedName } from './names.ts';
 import { Panel, type PanelView } from './Panel.tsx';
 import { offsetIn, PinRectStore, pinRefsFor, placePins, statusOf } from './pins.ts';
@@ -82,12 +83,15 @@ export function App() {
   const [detached, setDetached] = useState<Record<string, Set<string>>>({});
   // Comments: the thread open in the panel, a pin being written, and where each screen sees pinned elements.
   const [openThread, setOpenThread] = useState<string | null>(null);
+  // The comment floating open beside its pin, and the screen whose pin it was.
+  const [floating, setFloating] = useState<{ id: string; frameId: string | null } | null>(null);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
   const [draft, setDraft] = useState<{
     anchor: CommentAnchor;
     breakpoint?: string;
     at: { x: number; y: number };
+    frameId: string | null;
   } | null>(null);
   const pinRects = useMemo(() => new PinRectStore(), []);
   // Re-renders only when a pin is found, moved or lost: not as pages scroll.
@@ -97,12 +101,15 @@ export function App() {
   // A comment change that failed out of view (re-pinning), shown in the Comments panel.
   const [commentError, setCommentError] = useState('');
   const [panelView, setPanelView] = useState<PanelView>('design');
+  const [layers, setLayers] = useState<Layers>(ALL_LAYERS);
   const tracked = useRef<Record<string, string>>({});
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
   const boards = useBoard(target);
   const { board, sizes } = boards;
+  // What's drawn: the board less anything hidden from view.
+  const drawn = useMemo(() => board && visibleBoard(board, layers), [board, layers]);
   // Fitting keeps clear of the floating toolbar, measured rather than assumed.
   // Layout offsets ignore the slide-in transform, so this holds mid-animation too.
   const camera = useCamera(viewport, () => {
@@ -154,6 +161,7 @@ export function App() {
         setAppOrigin(`${location.protocol}//${location.hostname}:${c.appPort}`);
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
         setMe(c.person ?? '');
+        setLayers(loadLayers(c.target));
       })
       .catch(() => setTarget('unknown'));
     fetch('/__canvas/api/project')
@@ -205,6 +213,9 @@ export function App() {
     inspectors,
     groupOf: edits.groupOf,
     addVariant: boards.addVariant,
+    addScreen: boards.addScreen,
+    reload: (frame) => navigate(frame.id, frame.path),
+    rename: (frame, name) => boards.updateFrame(frame.id, { name }),
     fork: edits.fork,
     propose: edits.propose,
     suggest: (frameId, el, prop, value, scope, thread) =>
@@ -233,13 +244,13 @@ export function App() {
   useEffect(() => {
     for (const f of board?.frames ?? []) {
       if (!connected[f.id]) continue;
-      const pins = pinRefsFor(comments.threads, f, openThread);
+      const pins = pinRefsFor(comments.threads, f, floating?.id ?? openThread);
       const key = JSON.stringify(pins);
       if (tracked.current[f.id] === key) continue;
       tracked.current[f.id] = key;
       inspectors.send(f.id, { type: 'track-pins', pins });
     }
-  }, [board?.frames, connected, comments.threads, openThread, inspectors]);
+  }, [board?.frames, connected, comments.threads, openThread, floating?.id, inspectors]);
 
   // Re-pinning belongs to its open thread: leaving it (or the thread going) disarms it, so a
   // later click never moves a thread that's out of sight. A thread deleted elsewhere closes.
@@ -247,7 +258,8 @@ export function App() {
     const exists = (id: string | null) => !!id && comments.threads.some((t) => t.id === id);
     if (repinning && (repinning !== openThread || !exists(repinning))) setRepinning(null);
     if (openThread && !exists(openThread)) setOpenThread(null);
-  }, [openThread, repinning, comments.threads]);
+    if (floating && !exists(floating.id)) setFloating(null);
+  }, [openThread, repinning, floating, comments.threads]);
 
   // A pin being written (or moved) goes when the Comment tool does; picking the tool shows the threads.
   useEffect(() => {
@@ -258,14 +270,39 @@ export function App() {
     }
   }, [tool]);
 
+  // Using a tool or adding a note brings its kind back into view, so what's made is never invisible.
+  const show = (layer: keyof Layers) => {
+    if (layers[layer] || !target) return;
+    const next = { ...layers, [layer]: true };
+    setLayers(next);
+    saveLayers(target, next);
+  };
+  // Something hidden lets go of the selection and any open comment.
+  const toggleLayer = (layer: keyof Layers) => {
+    const next = { ...layers, [layer]: !layers[layer] };
+    setLayers(next);
+    if (target) saveLayers(target, next);
+    if (next[layer]) return;
+    if (layer === 'comments') setFloating(null);
+    const stillThere = (s: Selection | null) => {
+      if (!s || !board || s.kind === 'element') return true;
+      const now = visibleBoard(board, next);
+      if (s.kind === 'note') return now.notes.some((n) => n.id === s.id);
+      if (s.kind !== 'connector') return true;
+      const line = now.connectors.find((c) => c.id === s.id);
+      return !!line && !!connectorLine(now, line, sizes, {});
+    };
+    setSelection((s) => (stillThere(s) ? s : null));
+  };
+
   // Fit everything when the board first loads (instantly), and after hiding or
   // showing the UI (animated, alongside the toolbar sliding away).
   const loaded = !!board;
   const firstFit = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on load and on UI toggle only, not on every board change
   useEffect(() => {
-    if (!board) return;
-    const v = camera.fitting(boundsOf(board, sizes), 1);
+    if (!drawn) return;
+    const v = camera.fitting(boundsOf(drawn, sizes), 1);
     if (!v) return;
     if (firstFit.current) {
       firstFit.current = false;
@@ -299,6 +336,7 @@ export function App() {
         // One selection on the canvas: picking in another screen clears the old one.
         if (elementSel && elementSel.frameId !== frameId) inspectors.send(elementSel.frameId, { type: 'deselect' });
         setSelection({ kind: 'element', frameId, el: msg.element });
+        setFloating(null);
         setActiveId(frameId);
         setPanelView('design');
         break;
@@ -362,11 +400,12 @@ export function App() {
           offset: offsetIn(element.rect, x, y),
         }
       : { kind: 'screen', page: frame.path, offset: offsetIn({ x: 0, y: 0, ...size }, x, y) };
-    placeComment(anchor, { x: frame.x + x, y: frame.y + y }, deviceOf(frame).name);
+    placeComment(anchor, { x: frame.x + x, y: frame.y + y }, deviceOf(frame).name, frameId);
   }
 
   /** A click with the Comment tool: moves the thread being re-pinned there, or starts a new one. */
-  function placeComment(anchor: CommentAnchor, at: { x: number; y: number }, breakpoint?: string) {
+  function placeComment(anchor: CommentAnchor, at: { x: number; y: number }, breakpoint?: string, frameId?: string) {
+    setFloating(null);
     if (repinning) {
       const id = repinning;
       setRepinning(null);
@@ -377,11 +416,12 @@ export function App() {
       return;
     }
     setOpenThread(null);
-    setDraft({ anchor, breakpoint, at });
+    setDraft({ anchor, breakpoint, at, frameId: frameId ?? null });
   }
 
   /** Open a thread from the panel, bringing its pin into view (on the active screen, if it's there). */
   const openFromList = (id: string | null) => {
+    setFloating(null);
     setOpenThread(id);
     setCommentError('');
     if (!id) return;
@@ -403,10 +443,7 @@ export function App() {
     if (!draft) return;
     const thread = await comments.create(draft.anchor, body, draft.breakpoint);
     setDraft(null);
-    if (thread) {
-      setOpenThread(thread.id);
-      setPanelView('comments');
-    }
+    if (thread) setFloating({ id: thread.id, frameId: draft.frameId });
   };
 
   const mentionNames = mentionable(comments.threads, me);
@@ -492,13 +529,11 @@ export function App() {
       const c = board.connectors.find((x) => x.id === selection.id);
       const line = c && connectorLine(board, c, sizes, {});
       if (!line) return null;
-      const { a, b } = line;
-      return {
-        x: Math.min(a.x, b.x),
-        y: Math.min(a.y, b.y),
-        width: Math.abs(a.x - b.x),
-        height: Math.abs(a.y - b.y),
-      };
+      const route = connectorRoute(line);
+      const xs = route.map((p) => p.x);
+      const ys = route.map((p) => p.y);
+      const [x, y] = [Math.min(...xs), Math.min(...ys)];
+      return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
     }
     if (selection.kind === 'note') {
       const n = board.notes.find((x) => x.id === selection.id);
@@ -529,6 +564,7 @@ export function App() {
   };
 
   const addNote = () => {
+    show('notes');
     const c = camera.worldCenter();
     const note = boards.addNote(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
     if (!note) return;
@@ -566,6 +602,12 @@ export function App() {
     setSelection(null);
   };
 
+  /** A variant's name is its variant's; any other screen's is its own. */
+  const renameFrame = (frameId: string, name: string) => {
+    if (board?.frames.find((f) => f.id === frameId)?.variant) boards.renameVariant(frameId, name);
+    else boards.updateFrame(frameId, { name });
+  };
+
   const resizeFrame = (frameId: string, device: string) => {
     const frame = board?.frames.find((f) => f.id === frameId);
     const to = boards.resizeFrame(frameId, device);
@@ -595,8 +637,10 @@ export function App() {
       case 'tool-interact':
         return setTool('interact');
       case 'tool-comment':
+        show('comments');
         return setTool('comment');
       case 'tool-connect':
+        show('connectors');
         return setTool('connect');
       case 'zoom-in':
         return camera.zoomTo((z) => stepZoom(z, 1));
@@ -605,7 +649,7 @@ export function App() {
       case 'zoom-100':
         return camera.zoomTo(() => 1);
       case 'zoom-fit': {
-        const v = board && camera.fitting(boundsOf(board, sizes), 1);
+        const v = drawn && camera.fitting(boundsOf(drawn, sizes), 1);
         if (v) camera.animateTo(v);
         return;
       }
@@ -618,6 +662,7 @@ export function App() {
         if (help) return setHelp(false);
         if (draft) return setDraft(null);
         if (repinning) return setRepinning(null);
+        if (floating) return setFloating(null);
         if (openThread) return setOpenThread(null);
         return clearSelection();
       case 'select-parent':
@@ -645,7 +690,7 @@ export function App() {
     }
   }
 
-  if (!board || !active || !appOrigin) return <div className="app" />;
+  if (!board || !drawn || !active || !appOrigin) return <div className="app" />;
 
   const selectionName =
     (elementSel
@@ -662,7 +707,7 @@ export function App() {
       <div className="stage-wrap">
         <Stage
           viewport={viewport}
-          board={board}
+          board={drawn}
           sizes={sizes}
           view={camera.view}
           setView={camera.setView}
@@ -676,11 +721,13 @@ export function App() {
           register={inspectors.register}
           onFrameLoad={inspectors.welcome}
           onBackgroundClick={(at) => {
+            setFloating(null);
             if (tool !== 'comment') return clearSelection();
             placeComment({ kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at);
           }}
           onSelect={selectItem}
           onMove={boards.moveItem}
+          onRenameFrame={renameFrame}
           onEditNote={setEditingNote}
           onNoteChange={boards.updateNote}
           onConnect={addConnector}
@@ -691,19 +738,24 @@ export function App() {
           }}
         >
           <CommentPins
-            threads={comments.threads}
+            threads={layers.comments ? comments.threads : []}
             names={mentionNames}
             frames={board.frames}
             sizes={sizes}
             connected={connected}
             rects={pinRects}
             view={camera.view}
-            selectedId={openThread}
+            selectedId={floating?.id ?? openThread}
+            floating={floating}
             draft={draft?.at ?? null}
-            onOpen={(id) => {
-              setOpenThread(id);
-              setPanelView('comments');
+            onOpen={(id, frameId) => {
+              setOpenThread(null);
+              setFloating({ id, frameId });
             }}
+            onCloseFloating={() => setFloating(null)}
+            onReply={comments.reply}
+            onResolve={comments.resolve}
+            onDelete={comments.remove}
             onPost={postComment}
             onCancel={() => setDraft(null)}
           />
@@ -723,7 +775,13 @@ export function App() {
           theme={theme}
           themeChoice={themeChoice}
           onTheme={setThemeChoice}
-          onTool={setTool}
+          onTool={(t) => {
+            if (t === 'comment') show('comments');
+            if (t === 'connect') show('connectors');
+            setTool(t);
+          }}
+          layers={layers}
+          onToggleLayer={toggleLayer}
           run={run}
         />
       </div>
@@ -789,6 +847,7 @@ export function App() {
           activity={activity}
           page={active.path}
           onRenameVariant={boards.renameVariant}
+          onRenameFrame={renameFrame}
           onNavigate={navigate}
           editingNote={editingNote}
           onNoteChange={boards.updateNote}

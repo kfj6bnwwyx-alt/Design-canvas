@@ -78,16 +78,28 @@
   pointer-events: auto;
 }
 
+/* A comment on the canvas: a white card, unlike the tilted, lilac notes. */
 .comment-card {
+  --bg: #fff;
+  --bg-input: #f1f2f4;
+  --bg-hover: #e8e9ec;
+  --line: #d8dade;
+  --text: #141517;
+  --muted: #565a62;
+  --faint: #7d818a;
+  --warn: #b4512d;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 260px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  width: 280px;
+  padding: 10px;
+  border: 1px solid rgba(20, 21, 23, 0.15);
+  border-radius: 4px;
   background: var(--bg);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.225);
+  color: var(--text);
+  color-scheme: light;
+  font-size: 12px;
 }
 
 .comment-card textarea,
@@ -440,4 +452,56 @@
   color: var(--text);
   font-size: 10px;
   white-space: nowrap;
+}
+
+/* Open beside its pin, and floating free of the zoom. */
+.comment-float {
+  position: absolute;
+  width: 330px;
+  max-height: calc(100% - 16px);
+  pointer-events: auto;
+}
+
+.comment-messages {
+  flex: 1;
+  min-height: 0;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.comment-messages li + li {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.comment-respond {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comment-float .comment-actions {
+  gap: 4px;
+}
+
+/* Delete stays over on its own, away from the two actions people want. */
+.comment-float .comment-actions > .danger:first-child {
+  margin-right: auto;
+}
+
+/* On a comment's white card: square, and dark on light. */
+.comment-card :is(textarea, button, .avatar, .mention-options) {
+  border-radius: 0;
+}
+
+.comment-card .mention-options {
+  background: #fff;
+}
+
+.comment-card .mention.is-claude {
+  color: #b4512d;
 }

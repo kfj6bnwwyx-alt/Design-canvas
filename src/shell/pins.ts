@@ -133,3 +133,18 @@ export function statusOf(rects: PinRects): string {
     )
     .join(';');
 }
+
+const CARD_GAP = 8;
+const PIN_SIZE = 26;
+
+/**
+ * Where a comment's card goes beside its pin (`pin` is the spot the pin points
+ * at, its bottom-left corner): to the right, top-aligned with the pin, or to the
+ * left when that runs off the area, and always kept inside it.
+ */
+export function placeCard(pin: { left: number; top: number }, card: Size, area: Size): { left: number; top: number } {
+  const right = pin.left + PIN_SIZE + CARD_GAP;
+  const left = right + card.width + CARD_GAP > area.width ? pin.left - card.width - CARD_GAP : right;
+  const inside = (at: number, size: number, room: number) => Math.max(CARD_GAP, Math.min(at, room - size - CARD_GAP));
+  return { left: inside(left, card.width, area.width), top: inside(pin.top - PIN_SIZE, card.height, area.height) };
+}

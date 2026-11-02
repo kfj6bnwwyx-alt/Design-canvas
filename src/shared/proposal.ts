@@ -39,3 +39,26 @@ export function parseProposal(data: unknown): Proposal | null {
   );
   return { screen: p.screen, name: p.name.trim().slice(0, 60), changes: changes.slice(0, 100) };
 }
+
+/** A screen Claude asks for on the board (add_screen), to show a page it built or found. */
+export interface ScreenRequest {
+  /** The page: a path on the app, like `/checkout`. */
+  page: string;
+  /** What to call the screen on the board. */
+  name?: string;
+  /** `Mobile`, `Tablet`, `Laptop` or `Desktop`. */
+  device?: string;
+}
+
+/** A screen request from untrusted JSON (the event payload), or null. */
+export function parseScreenRequest(data: unknown): ScreenRequest | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const r = data as Record<string, unknown>;
+  if (typeof r.page !== 'string' || !r.page.startsWith('/')) return null;
+  const name = typeof r.name === 'string' ? r.name.trim().slice(0, 60) : '';
+  return {
+    page: r.page,
+    ...(name && { name }),
+    ...(typeof r.device === 'string' && { device: r.device }),
+  };
+}

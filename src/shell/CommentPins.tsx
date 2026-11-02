@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
 import type { FrameModel } from './board.ts';
+import { CommentCard } from './CommentCard.tsx';
 import type { Size } from './camera.ts';
 import { MentionField } from './MentionField.tsx';
 import { type PinRectStore, placePins } from './pins.ts';
@@ -18,9 +19,15 @@ interface Props {
   rects: PinRectStore;
   view: View;
   selectedId: string | null;
+  /** The comment floating open on the canvas, on the screen whose pin opened it. */
+  floating: { id: string; frameId: string | null } | null;
   /** Where a new comment is being written, in world px. */
   draft: { x: number; y: number } | null;
-  onOpen: (threadId: string) => void;
+  onOpen: (threadId: string, frameId: string | null) => void;
+  onCloseFloating: () => void;
+  onReply: (id: string, body: string) => Promise<unknown>;
+  onResolve: (id: string, resolved: boolean) => Promise<unknown>;
+  onDelete: (id: string) => Promise<unknown>;
   onPost: (body: string) => Promise<void>;
   onCancel: () => void;
 }
@@ -31,12 +38,14 @@ const initial = (t: Thread) => (t.messages[0]?.author.name.trim()[0] ?? '?').toU
  * Comment pins over the board. They stay the same size at any zoom (like
  * frame names), so they're drawn in screen px rather than inside the world.
  */
-export function CommentPins({ view, selectedId, draft, onOpen, onPost, onCancel, ...props }: Props) {
+export function CommentPins({ view, selectedId, floating, draft, onOpen, onPost, onCancel, ...props }: Props) {
   const rects = useSyncExternalStore(props.rects.subscribe, props.rects.get);
   // Resolved threads leave the canvas, except the one open in the panel.
   const spots = placePins(props.threads, props.frames, props.sizes, props.connected, rects).spots.filter(
     (s) => !s.thread.resolved || s.thread.id === selectedId,
   );
+  const floatingSpots = floating ? spots.filter((s) => s.thread.id === floating.id) : [];
+  const floatingSpot = floatingSpots.find((s) => s.frameId === floating?.frameId) ?? floatingSpots[0];
   const screen = (p: { x: number; y: number }) => ({ left: view.x + p.x * view.z, top: view.y + p.y * view.z });
   return (
     <div className="comment-layer">
@@ -59,13 +68,25 @@ export function CommentPins({ view, selectedId, draft, onOpen, onPost, onCancel,
             data-thread={t.id}
             // The canvas would take the press as a background click (clearing the selection).
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => onOpen(t.id)}
+            onClick={() => onOpen(t.id, s.frameId)}
           >
             {initial(t)}
             {s.moved && <span className="comment-pin-badge" aria-hidden="true" />}
           </button>
         );
       })}
+      {floatingSpot && (
+        <CommentCard
+          key={floatingSpot.thread.id}
+          thread={floatingSpot.thread}
+          pin={screen(floatingSpot)}
+          names={props.names}
+          onReply={props.onReply}
+          onResolve={props.onResolve}
+          onDelete={props.onDelete}
+          onClose={props.onCloseFloating}
+        />
+      )}
       {draft && <Composer style={screen(draft)} names={props.names} onPost={onPost} onCancel={onCancel} />}
     </div>
   );

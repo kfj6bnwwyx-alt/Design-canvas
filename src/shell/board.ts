@@ -10,6 +10,8 @@ export interface FrameModel {
   device: string;
   x: number;
   y: number;
+  /** What people call it; without one its label shows the device. A variant has its own name below. */
+  name?: string;
   /**
    * Set on a variant (SPEC.md section 8): a copy of frame `of` whose edits stay
    * its own, so versions can be compared side by side before one goes to Claude.
@@ -18,6 +20,10 @@ export interface FrameModel {
 }
 
 export const MAX_VARIANT_NAME = 60;
+export const MAX_FRAME_NAME = 60;
+
+/** The name a frame's label shows. */
+export const frameLabel = (frame: FrameModel): string => frame.variant?.name || frame.name?.trim() || frame.device;
 
 /** The next free default name among `source`'s variants: Variant A, B, C… */
 export function nextVariantName(frames: FrameModel[], source: string): string {
@@ -35,6 +41,8 @@ export interface Note {
   x: number;
   y: number;
   runs: NoteRun[];
+  /** Kept from Claude: get_board_notes leaves it out, and the lines attached to it. */
+  hiddenFromAI?: boolean;
 }
 
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -71,7 +79,7 @@ export type CanvasItem = { kind: 'frame' | 'note' | 'connector'; id: string };
 export const FRAME_GAP = 80;
 export const NOTE_SIZE = { width: 240, height: 120 };
 /** Degrees. */
-export const NOTE_ANGLE = -15;
+export const NOTE_ANGLE = -5;
 
 export const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -84,9 +92,17 @@ export function deviceOf(frame: FrameModel): Device {
   return deviceByName(frame.device);
 }
 
-function defaultBoard(): Board {
+/** A fresh board: one screen, on the page the canvas was pointed at (`--target http://localhost:4321/en/`). */
+export function defaultBoard(target: string): Board {
+  let path = '/';
+  try {
+    const u = new URL(target);
+    if (isPath(u.pathname + u.search)) path = u.pathname + u.search;
+  } catch {
+    // not a URL: the app's root
+  }
   return {
-    frames: [{ id: newId('f'), path: '/', device: DEFAULT_DEVICE.name, x: 0, y: 0 }],
+    frames: [{ id: newId('f'), path, device: DEFAULT_DEVICE.name, x: 0, y: 0 }],
     notes: [],
     connectors: [],
   };
@@ -191,6 +207,8 @@ export function parseBoard(data: unknown): Board | null {
     if (!isObject(f) || !coord(f.x) || !coord(f.y) || !isPath(f.path) || !unique(f.id)) continue;
     // A device that no longer exists falls back to the default, as deviceByName does.
     const frame: FrameModel = { id: f.id, path: f.path, device: deviceByName(String(f.device)).name, x: f.x, y: f.y };
+    const name = typeof f.name === 'string' ? f.name.trim().slice(0, MAX_FRAME_NAME) : '';
+    if (name) frame.name = name;
     const v = f.variant;
     if (isObject(v) && typeof v.of === 'string' && ID.test(v.of)) {
       // A name cleared to retype it stays a variant.
@@ -205,7 +223,13 @@ export function parseBoard(data: unknown): Board | null {
   for (const n of Array.isArray(data.notes) ? data.notes : []) {
     if (notes.length === MAX_NOTES) break;
     if (!isObject(n) || !coord(n.x) || !coord(n.y) || !unique(n.id)) continue;
-    notes.push({ id: n.id, x: n.x, y: n.y, runs: parseRuns(n.runs) });
+    notes.push({
+      id: n.id,
+      x: n.x,
+      y: n.y,
+      runs: parseRuns(n.runs),
+      ...(n.hiddenFromAI === true && { hiddenFromAI: true }),
+    });
   }
   // Sticky notes were replaced by notes; a saved one keeps its place and text.
   for (const s of Array.isArray(data.stickies) ? data.stickies : []) {
@@ -244,7 +268,7 @@ const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 // another site in the frame. Whitespace controls are refused outright, then the path must resolve on our origin.
 const PROBE = 'http://canvas.invalid';
 const hasControl = (v: string) => [...v].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
-const isPath = (v: unknown): v is string => {
+export const isPath = (v: unknown): v is string => {
   if (typeof v !== 'string' || v.length > MAX_PATH || !v.startsWith('/') || hasControl(v)) return false;
   try {
     return new URL(v, PROBE).origin === PROBE;
@@ -253,20 +277,55 @@ const isPath = (v: unknown): v is string => {
   }
 };
 
-export function loadBoard(target: string): Board {
-  try {
-    const raw = localStorage.getItem(storageKey(target));
-    if (raw && raw.length <= MAX_SAVED) return parseBoard(JSON.parse(raw)) ?? defaultBoard();
-  } catch {
-    // unavailable or corrupt storage: start fresh
-  }
-  return defaultBoard();
+/** The board as saved: what's compared to tell whether it changed, and what's sent to the server. */
+export function boardText(board: Board): string {
+  return JSON.stringify({ version: BOARD_VERSION, ...board });
 }
 
-export function saveBoard(target: string, board: Board): void {
+/** A board browser storage is holding for the server: not sent yet, or from before boards lived in `.canvas/`. */
+export function readHeldBoard(target: string): Board | null {
   try {
-    localStorage.setItem(storageKey(target), JSON.stringify({ version: BOARD_VERSION, ...board }));
+    const raw = localStorage.getItem(storageKey(target));
+    if (raw && raw.length <= MAX_SAVED) return parseBoard(JSON.parse(raw));
   } catch {
-    // private mode or full: the layout just won't persist
+    // unavailable or corrupt storage: nothing held
   }
+  return null;
+}
+
+export function holdBoard(target: string, board: Board): void {
+  try {
+    localStorage.setItem(storageKey(target), boardText(board));
+  } catch {
+    // private mode or full: only the server's copy remains
+  }
+}
+
+export function releaseHeldBoard(target: string): void {
+  try {
+    localStorage.removeItem(storageKey(target));
+  } catch {
+    // unavailable storage held nothing
+  }
+}
+
+const SAVED_API = '/__canvas/api/board/saved';
+
+/** The board to open: one browser storage is holding wins (it's newer), then the project's, then a fresh one. */
+export async function openBoard(target: string): Promise<{ board: Board; held: boolean }> {
+  const held = readHeldBoard(target);
+  if (held) return { board: held, held: true };
+  const saved = await fetch(SAVED_API)
+    .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
+    .catch(() => null);
+  return { board: parseBoard(saved) ?? defaultBoard(target), held: false };
+}
+
+/** Save to the project; on failure browser storage holds it, and the next load sends it. Says whether it was saved. */
+export async function sendBoard(target: string, text: string, board: Board): Promise<boolean> {
+  const ok = await fetch(SAVED_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: text })
+    .then((res) => res.ok)
+    .catch(() => false);
+  if (!ok) holdBoard(target, board);
+  return ok;
 }

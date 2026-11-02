@@ -10,9 +10,10 @@ import { parseAnchor, type Thread } from '../src/shared/comment.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
-import type { Proposal } from '../src/shared/proposal.ts';
+import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
 import { ActivityLog, CANVAS, localPerson } from './activity.ts';
+import { BoardFile } from './board.ts';
 import { CommentStore } from './comments.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
@@ -24,6 +25,9 @@ import { TargetProxy } from './proxy.ts';
 import type { BlockedRequest } from './safe.ts';
 
 export const BASE = '/__canvas/';
+
+/** What the shell's saved board holds (`MAX_FRAMES` in src/shell/board.ts). */
+const MAX_SCREENS = 50;
 
 export interface CanvasOptions {
   target: string;
@@ -103,8 +107,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     allow: safe ? safe.allow : [],
     person: '',
   };
-  // Sent edits live here; .canvas/edits.json goes in the project root, when there is one.
-  const root = (await detectProject(opts.project)).root;
+  // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
+  const root = (await detectProject(opts.project)).root ?? path.resolve(opts.project);
   // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
   const person = await localPerson(root);
   config.person = person.name;
@@ -134,6 +138,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const stopWatching = comments.watch();
   const commentApi = commentsApi(comments, person);
   const context = contextCache(opts.project);
+  // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
+  const savedBoard = new BoardFile(root);
+  await savedBoard.load();
   // The shell's current names for screens and elements, for resolve_name.
   let names: NamedThing[] = [];
   // The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them.
@@ -164,8 +171,18 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     events.send('suggest-edits', s);
     return null;
   };
+  // A screen Claude asks for goes on the open canvas's board.
+  const addScreen = (r: ScreenRequest) => {
+    if (!events.listeners) return 'The canvas is not open in a browser, so there is no board to add a screen to.';
+    if (names.filter((n) => n.kind === 'screen').length >= MAX_SCREENS) {
+      return `The board already has ${MAX_SCREENS} screens; ask the user to remove some first.`;
+    }
+    events.send('add-screen', r);
+    return null;
+  };
   const mcp = mcpHandler(edits, context, {
     names: () => names,
+    addScreen,
     boardNotes: () => boardNotes,
     propose,
     suggest,
@@ -219,6 +236,25 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
         },
         (err: Error) => json(res, { error: err.message }, 400),
       );
+    } else if (url === `${BASE}api/board/saved`) {
+      if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      if (req.method === 'GET') return json(res, savedBoard.get());
+      if (req.method === 'DELETE') {
+        savedBoard.set(null).then(
+          () => json(res, { ok: true }),
+          (err: Error) => json(res, { error: err.message }, 500),
+        );
+        return;
+      }
+      if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
+      readJson(req)
+        .then((body) => {
+          if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+            return json(res, { error: 'expected a board' }, 400);
+          }
+          return savedBoard.set(body).then(() => json(res, { ok: true }));
+        })
+        .catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.split('?')[0] === `${BASE}api/activity`) {
       const q = new URL(url, 'http://x').searchParams;
       json(res, activity.recent(Math.min(Number(q.get('limit')) || 100, 500), q.get('page') ?? undefined));

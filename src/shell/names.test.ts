@@ -22,6 +22,11 @@ describe('names', () => {
     expect(screenName(frame('a', '/', 'Mobile'), '')).toBe('Screen · / · Mobile');
   });
 
+  it('prefers the name someone gave a screen over the page title', () => {
+    const named = { ...frame('a', '/orders', 'Tablet'), name: 'Checkout' };
+    expect(screenName(named, 'Dashboard')).toBe('Checkout · /orders · Tablet');
+  });
+
   it('names elements by text, else tag and first class, and clips long text', () => {
     expect(elementName('Recent orders', 'div', 'card', '/', 'Laptop')).toBe('Recent orders · / · Laptop');
     expect(elementName('', 'div', 'card-header px-4', '/', 'Laptop')).toBe('div.card-header · / · Laptop');

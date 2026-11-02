@@ -86,6 +86,13 @@ export const FrameIcon = () => (
   </Icon>
 );
 
+export const EyeIcon = () => (
+  <Icon>
+    <path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8z" />
+    <circle cx="8" cy="8" r="1.8" />
+  </Icon>
+);
+
 export const NoteIcon = () => (
   <Icon>
     <rect x="3" y="4" width="10" height="8" rx="2" transform="rotate(-15 8 8)" />

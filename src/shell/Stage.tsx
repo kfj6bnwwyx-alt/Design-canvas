@@ -5,14 +5,15 @@ import {
   type CanvasItem,
   type Connector,
   type ConnectorEnd,
-  deviceOf,
   type FrameModel,
+  frameLabel,
+  MAX_FRAME_NAME,
   type Note,
   sizeOf,
 } from './board.ts';
 import { Connectors, type EndName } from './Connectors.tsx';
 import type { Size } from './camera.ts';
-import { canConnect, type Heights, isAttached, itemAt, nearestSide, shapeOf } from './connectors.ts';
+import { canConnect, type Heights, isAttached, itemAt, shapeOf, sideAt } from './connectors.ts';
 import { NoteCard } from './NoteCard.tsx';
 import { applyWheel, type View } from './viewport.ts';
 import './Stage.css';
@@ -42,6 +43,7 @@ interface Props {
   onBackgroundClick: (at: { x: number; y: number }) => void;
   onSelect: (item: CanvasItem) => void;
   onMove: (item: CanvasItem, x: number, y: number) => void;
+  onRenameFrame: (id: string, name: string) => void;
   onEditNote: (id: string | null) => void;
   onNoteChange: (id: string, patch: Partial<Note>) => void;
   /** The Connector tool drew a line between these ends. */
@@ -88,7 +90,9 @@ export function Stage(props: Props) {
     const el = viewport.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (e.target instanceof HTMLTextAreaElement && !(e.ctrlKey || e.metaKey)) return; // scroll a long note
+      // Scroll what scrolls by itself, such as a long comment.
+      if (e.target instanceof Element && e.target.closest('textarea, .scrolls-itself') && !(e.ctrlKey || e.metaKey))
+        return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const w = normalizeWheel(e);
@@ -171,7 +175,9 @@ export function Stage(props: Props) {
     };
     const item = itemAt(board, p, sizes, heights);
     const shape = item && shapeOf(board, item, sizes, heights);
-    return item && shape ? { item, side: nearestSide(shape, p) } : p;
+    if (!item || !shape) return p;
+    const side = sideAt(shape, p);
+    return side ? { item, side } : { item };
   };
 
   /** Follow the pointer with one end of a line; `done` gets the line where it was let go. */
@@ -258,6 +264,7 @@ export function Stage(props: Props) {
             register={props.register}
             onLoad={props.onFrameLoad}
             onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}
+            onRename={(name) => props.onRenameFrame(f.id, name)}
           />
         ))}
         <Connectors
@@ -282,6 +289,7 @@ export function Stage(props: Props) {
             onPointerDown={itemDrag({ kind: 'note', id: n.id }, n)}
             onEdit={props.onEditNote}
             onChange={(runs) => props.onNoteChange(n.id, { runs })}
+            onHideFromAI={(hiddenFromAI) => props.onNoteChange(n.id, { hiddenFromAI })}
             onHeight={onHeight}
           />
         ))}
@@ -303,10 +311,15 @@ interface FrameViewProps {
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
   onLoad: (frameId: string) => void;
   onLabelPointerDown: (e: PointerEvent<HTMLElement>) => void;
+  onRename: (name: string) => void;
 }
 
 function FrameView(props: FrameViewProps) {
-  const { frame, size, active, connected, selected, linkTarget, shield, register, onLabelPointerDown } = props;
+  const { frame, size, active, connected, selected, linkTarget, shield, register, onLabelPointerDown, onRename } =
+    props;
+  // The name before renaming, to go back to on Esc; null when not renaming.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const label = frameLabel(frame);
   // The page navigates itself (links, history); later path changes come from
   // the shell replacing the location, so src stays what it was at mount.
   const [src] = useState(props.appOrigin + frame.path);
@@ -316,15 +329,45 @@ function FrameView(props: FrameViewProps) {
       className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
       style={{ left: frame.x, top: frame.y, width: size.width, height: size.height }}
     >
-      <div className="device-label" onPointerDown={onLabelPointerDown} title="Click to select, drag to move">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its name is also in the panel */}
+      <div
+        className="device-label"
+        onPointerDown={onLabelPointerDown}
+        onDoubleClick={() => setRenaming(frame.variant?.name ?? frame.name ?? '')}
+        title={`Double-click to rename, drag to move · ${frame.path}`}
+      >
         <span className={`dot${connected ? ' on' : ''}`} />
-        {frame.variant && <span className="variant-name">{frame.variant.name}</span>}
-        <span className="device-name">{deviceOf(frame).name}</span>
+        {renaming !== null ? (
+          <input
+            className="device-name-input"
+            // biome-ignore lint/a11y/noAutofocus: double-clicking a name starts typing in it
+            autoFocus
+            aria-label="Screen name"
+            placeholder="Name of frame"
+            spellCheck={false}
+            maxLength={MAX_FRAME_NAME}
+            value={frame.variant?.name ?? frame.name ?? ''}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => onRename(e.target.value)}
+            onBlur={() => setRenaming(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              if (e.key === 'Escape') {
+                onRename(renaming);
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        ) : frame.variant ? (
+          <span className="variant-name">{label}</span>
+        ) : (
+          <span className="device-name">{label}</span>
+        )}
         <span className="device-meta">
-          {Math.round(size.width)}×{Math.round(size.height)} · {frame.path}
+          {Math.round(size.width)}×{Math.round(size.height)}
         </span>
       </div>
-      <iframe ref={ref} src={src} title={`${frame.device} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
+      <iframe ref={ref} src={src} title={`${label} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
       {shield && <div className="shield" />}
     </div>
   );

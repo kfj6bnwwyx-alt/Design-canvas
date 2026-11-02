@@ -1,7 +1,16 @@
 import type { PointerEvent } from 'react';
 import { type Board, type Connector, SIDES, type Side } from './board.ts';
 import type { Size } from './camera.ts';
-import { arrowHead, connectorLine, type Heights, midpoint, shapeOf, sidePoint } from './connectors.ts';
+import {
+  arrowHead,
+  connectorLine,
+  connectorRoute,
+  type Heights,
+  middleOf,
+  roundedPath,
+  shapeOf,
+  sidePoint,
+} from './connectors.ts';
 
 /** Which end of a connector. */
 export type EndName = 'from' | 'to';
@@ -40,20 +49,24 @@ export function Connectors({ board, sizes, heights, z, selectedId, draft, target
         const id = c.id;
         const selected = !!id && id === selectedId;
         const arrow = c.arrow ?? 'end';
-        const coords = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+        const route = connectorRoute(line);
+        const d = roundedPath(route);
+        const middle = middleOf(route);
         return (
           <g
             key={id ?? 'draft'}
             className={`connector${selected ? ' is-selected' : ''}${id ? '' : ' is-draft'}`}
             data-connector={id}
           >
-            <line {...coords} className={`connector-line${c.dash ? ' is-dashed' : ''}`} />
-            {arrow !== 'none' && <polygon className="connector-arrow" points={arrowHead(b, a, ARROW / z)} />}
-            {arrow === 'both' && <polygon className="connector-arrow" points={arrowHead(a, b, ARROW / z)} />}
+            <path d={d} className={`connector-line${c.dash ? ' is-dashed' : ''}`} />
+            {arrow !== 'none' && (
+              <polygon className="connector-arrow" points={arrowHead(b, route[route.length - 2], ARROW / z)} />
+            )}
+            {arrow === 'both' && <polygon className="connector-arrow" points={arrowHead(a, route[1], ARROW / z)} />}
             {id && (
               // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object picked by pointer; its actions are in the panel and on the keyboard
-              <line
-                {...coords}
+              <path
+                d={d}
                 className="connector-hit"
                 onPointerDown={handlers.onLinePointerDown(id)}
                 onDoubleClick={() => handlers.onLineDoubleClick(id)}
@@ -63,8 +76,8 @@ export function Connectors({ board, sizes, heights, z, selectedId, draft, target
               // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object picked by pointer; its actions are in the panel and on the keyboard
               <text
                 className="connector-label"
-                x={midpoint(a, b).x}
-                y={midpoint(a, b).y}
+                x={middle.x}
+                y={middle.y}
                 onPointerDown={id ? handlers.onLinePointerDown(id) : undefined}
                 onDoubleClick={id ? () => handlers.onLineDoubleClick(id) : undefined}
               >

@@ -91,6 +91,12 @@
   user-select: none;
 }
 
+.device-name,
+.variant-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .device-label:hover .device-name,
 .device.is-active .device-name {
   color: var(--text);
@@ -115,10 +121,23 @@
   font-weight: 600;
 }
 
+/* The size stays readable: a long name gives way first. */
 .device-meta {
-  overflow: hidden;
+  flex: none;
   color: var(--faint);
-  text-overflow: ellipsis;
+}
+
+.device-name-input {
+  min-width: calc(80px / var(--z));
+  max-width: 100%;
+  padding: 0 calc(3px / var(--z));
+  border: 0;
+  border-radius: calc(3px / var(--z));
+  outline: calc(1px / var(--z)) solid var(--accent);
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  field-sizing: content;
 }
 
 .device iframe {
@@ -139,7 +158,7 @@
   --note: #cdb9ff;
   --note-ink: #1e1436;
   position: absolute;
-  padding: 14px 16px;
+  padding: 14px 16px 30px;
   border-radius: 12px;
   background: var(--note);
   box-shadow:
@@ -171,6 +190,30 @@
   color: rgba(30, 20, 54, 0.5);
 }
 
+.note-hide {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: rgba(30, 20, 54, 0.7);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+}
+
+.note-hide input {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  accent-color: var(--note-ink);
+  /* The app is dark; on a lilac note an unticked box should still look empty. */
+  color-scheme: light;
+  cursor: pointer;
+}
+
 .note.is-selected {
   outline: calc(2px / var(--z)) solid var(--accent);
   outline-offset: calc(2px / var(--z));
@@ -200,6 +243,7 @@
 }
 
 .connector-line {
+  fill: none;
   stroke: #aeb3bc;
   stroke-width: calc(2px / var(--z));
   stroke-linecap: round;
@@ -225,6 +269,7 @@
 
 /* Wider than the line, so it's easy to press. */
 .connector-hit {
+  fill: none;
   stroke: transparent;
   stroke-width: calc(12px / var(--z));
   pointer-events: stroke;

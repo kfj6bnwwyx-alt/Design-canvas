@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
 import type { FrameModel } from './board.ts';
-import { offsetIn, pinRefsFor, placePins, statusOf } from './pins.ts';
+import { offsetIn, pinRefsFor, placeCard, placePins, statusOf } from './pins.ts';
 
 const thread = (id: string, anchor: CommentAnchor): Thread => ({
   id,
@@ -108,5 +108,25 @@ describe('statusOf', () => {
     expect(statusOf(at(10))).toBe(statusOf(at(400)));
     expect(statusOf(at(10))).not.toBe(statusOf(at(10, true)));
     expect(statusOf(at(10))).not.toBe(statusOf({ a: { t1: null } }));
+  });
+});
+
+describe('placeCard', () => {
+  const card = { width: 280, height: 200 };
+  const area = { width: 1000, height: 800 };
+
+  it('goes to the right of the pin, level with it', () => {
+    expect(placeCard({ left: 100, top: 300 }, card, area)).toEqual({ left: 134, top: 274 });
+  });
+
+  it('goes to the left when the right would run off', () => {
+    expect(placeCard({ left: 900, top: 300 }, card, area)).toEqual({ left: 612, top: 274 });
+  });
+
+  it('stays inside the area, however far the pin has gone', () => {
+    expect(placeCard({ left: 100, top: 790 }, card, area).top).toBe(592);
+    expect(placeCard({ left: 100, top: 5 }, card, area).top).toBe(8);
+    expect(placeCard({ left: -500, top: 300 }, card, area).left).toBe(8);
+    expect(placeCard({ left: 5000, top: 300 }, card, area).left).toBe(712);
   });
 });

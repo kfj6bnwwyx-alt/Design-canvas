@@ -23,11 +23,22 @@ interface Props {
   onPointerDown: (e: PointerEvent<HTMLElement>) => void;
   onEdit: (id: string | null) => void;
   onChange: (runs: NoteRun[]) => void;
+  onHideFromAI: (hidden: boolean) => void;
   onHeight: (id: string, height: number) => void;
 }
 
 /** A note on the canvas: tilted and in its own colour, so it reads as a note and not as part of the design. */
-export function NoteCard({ note, selected, linkTarget, editing, onPointerDown, onEdit, onChange, onHeight }: Props) {
+export function NoteCard({
+  note,
+  selected,
+  linkTarget,
+  editing,
+  onPointerDown,
+  onEdit,
+  onChange,
+  onHideFromAI,
+  onHeight,
+}: Props) {
   const ref = useReportHeight(note.id, onHeight);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
@@ -56,6 +67,21 @@ export function NoteCard({ note, selected, linkTarget, editing, onPointerDown, o
       ) : (
         <p className="empty">Double-click to write</p>
       )}
+      <label
+        className="note-hide"
+        title="Keep this note, and the lines attached to it, from Claude"
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        Hide from AI
+        <input
+          type="checkbox"
+          checked={!!note.hiddenFromAI}
+          onChange={(e) => onHideFromAI(e.target.checked)}
+          // After a click, canvas shortcuts go back to working (a focused input keeps them).
+          onClick={(e) => e.detail > 0 && e.currentTarget.blur()}
+        />
+      </label>
     </div>
   );
 }

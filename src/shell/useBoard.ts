@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   type Board,
+  boardText,
   type CanvasItem,
   type Connector,
   type ConnectorEnd,
   type FrameModel,
-  loadBoard,
+  holdBoard,
   MAX_VARIANT_NAME,
   type Note,
   newId,
   nextVariantName,
+  openBoard,
   placeFrame,
-  saveBoard,
+  releaseHeldBoard,
+  sendBoard,
   sizeOf,
   tidyUp,
 } from './board.ts';
@@ -24,7 +27,7 @@ const TIDY_DURATION = 450;
 
 /**
  * The board (screens, notes and lines) for one target app: loaded from and
- * saved to browser storage, with animated screen resizes.
+ * saved to `.canvas/board.json` in the project, with animated screen resizes.
  */
 export function useBoard(target: string | null) {
   const [board, setBoard] = useState<Board | null>(null);
@@ -33,22 +36,46 @@ export function useBoard(target: string | null) {
   const [tidying, setTidying] = useState(false);
   const springs = useRef(new Map<string, SizeSpring>());
 
+  // What the project's .canvas/board.json holds, as far as we know: unchanged boards aren't written,
+  // so opening the canvas alone leaves no .canvas/ in the project.
+  const savedText = useRef<string | null>(null);
+  const sending = useRef<Promise<void>>(Promise.resolve());
+  const latest = useLatest(board);
+
   useEffect(() => {
-    if (target) setBoard(loadBoard(target));
+    if (!target) return;
+    let current = true;
+    openBoard(target).then(({ board: opened, held }) => {
+      if (!current) return;
+      savedText.current = held ? null : boardText(opened);
+      setBoard(opened);
+    });
+    return () => {
+      current = false;
+    };
   }, [target]);
 
   useEffect(() => {
     if (!target || !board) return;
-    const t = setTimeout(() => saveBoard(target, board), SAVE_DELAY);
+    const text = boardText(board);
+    if (text === savedText.current) return;
+    const t = setTimeout(() => {
+      // One at a time, in order, so an older board can't land after a newer one.
+      sending.current = sending.current.then(async () => {
+        if (!(await sendBoard(target, text, board))) return;
+        savedText.current = text;
+        if (latest.current && boardText(latest.current) === text) releaseHeldBoard(target);
+      });
+    }, SAVE_DELAY);
     return () => clearTimeout(t);
-  }, [target, board]);
+  }, [target, board, latest]);
 
-  // Flush on reload or close, so a change made just before isn't lost to the debounce.
-  const latest = useLatest(board);
+  // On reload or close, browser storage holds a change not sent yet, and the next load sends it:
+  // a request might not finish as the page goes, and could lose a race with the reload's own read.
   useEffect(() => {
     if (!target) return;
     const flush = () => {
-      if (latest.current) saveBoard(target, latest.current);
+      if (latest.current && boardText(latest.current) !== savedText.current) holdBoard(target, latest.current);
     };
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
@@ -97,6 +124,17 @@ export function useBoard(target: string | null) {
       ...placeFrame(base, source.path, source.device, sizes),
       variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(base.frames, source.id), of: source.id },
     };
+    const next = { ...base, frames: [...base.frames, frame] };
+    current.current = next;
+    setBoard(next);
+    return frame;
+  };
+
+  /** A screen on any page, to the right of the others. */
+  const addScreen = (path: string, device: string, name?: string): FrameModel | null => {
+    const base = current.current;
+    if (!base) return null;
+    const frame: FrameModel = { ...placeFrame(base, path, device, sizes), ...(name && { name }) };
     const next = { ...base, frames: [...base.frames, frame] };
     current.current = next;
     setBoard(next);
@@ -182,6 +220,7 @@ export function useBoard(target: string | null) {
     moveItem,
     addFrame,
     addVariant,
+    addScreen,
     renameVariant,
     addNote,
     addConnector,

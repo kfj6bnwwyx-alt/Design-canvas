@@ -89,3 +89,8 @@
 .zoom-menu > .menu-select {
   min-width: 48px;
 }
+
+/* Something's hidden: the eye says so, in case it's forgotten. */
+.tool.is-hiding {
+  color: var(--changed);
+}

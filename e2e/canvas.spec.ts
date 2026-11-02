@@ -3,6 +3,11 @@ import { expect, type Page, test } from '@playwright/test';
 /** The page inside screen `i` (0-based). */
 const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
 
+// The board is saved in the project, not per browser, so each test starts by clearing it.
+test.beforeEach(async ({ request }) => {
+  await request.delete('/__canvas/api/board/saved');
+});
+
 async function open(page: Page) {
   await page.goto('/__canvas/');
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
@@ -59,11 +64,139 @@ test('keeps the board layout across reloads', async ({ page }) => {
   await page.keyboard.press('n');
   await page.keyboard.type('Check spacing');
   await page.keyboard.press('Escape');
-  await expect(page.locator('.note')).toHaveText('Check spacing');
+  await expect(page.locator('.note p')).toHaveText('Check spacing');
 
   await page.reload();
   await expect(page.locator('.device')).toHaveCount(2);
-  await expect(page.locator('.note')).toHaveText('Check spacing');
+  await expect(page.locator('.note p')).toHaveText('Check spacing');
+});
+
+test('shows and hides comments, notes and connectors, and remembers it', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const note = page.locator('.note');
+  const line = page.locator('.connector');
+  const pin = page.locator('.comment-pin[data-thread]');
+
+  // A line from open canvas to the screen, so hiding notes leaves it be.
+  await page.keyboard.press('l');
+  const stage = (await page.locator('.stage').boundingBox()) ?? { x: 0, y: 0 };
+  const device = (await page.locator('.device').boundingBox()) ?? { x: 0, y: 0, height: 0 };
+  await dragTo(page, { x: stage.x + 6, y: stage.y + 6 }, { x: device.x + 30, y: device.y + device.height / 2 });
+  await expect(line).toHaveCount(1);
+
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('A comment');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(pin).toHaveCount(1);
+  await page.keyboard.press('v');
+
+  const menu = page.getByRole('button', { name: 'Show or hide' });
+  const item = (name: string) => page.getByRole('menuitemcheckbox', { name });
+  await menu.click();
+  await item('Notes').click();
+  await expect(note).toHaveCount(0);
+  await expect(line).toHaveCount(1);
+  await expect(pin).toHaveCount(1);
+  await item('Connectors').click();
+  await expect(line).toHaveCount(0);
+  await item('Comments').click();
+  await expect(pin).toHaveCount(0);
+  await expect(page.locator('.comment-float')).toHaveCount(0);
+  await expect(item('Notes')).toHaveAttribute('aria-checked', 'false');
+
+  // It's remembered, and the threads themselves are all still there.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  await expect(pin).toHaveCount(0);
+  await page.getByRole('tab', { name: /Comments/ }).click();
+  await expect(page.getByRole('region', { name: 'Comments' }).getByRole('button', { name: /A comment/ })).toBeVisible();
+
+  // Adding a note, or picking a tool, brings its kind back.
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveCount(2);
+  await page.keyboard.press('l');
+  await expect(line).toHaveCount(1);
+  await page.keyboard.press('c');
+  await expect(pin).toHaveCount(1);
+  await page.keyboard.press('v');
+  await clearComments(page);
+});
+
+test('Claude adds screens to the board, and a repeat brings the same one back', async ({ page }) => {
+  await open(page);
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+
+  expect(await call('add_screen', { page: '/orders', name: 'Orders', device: 'Mobile' })).toMatchObject({ ok: true });
+  await expect(page.locator('.device')).toHaveCount(2);
+  const added = page.locator('.device-label').nth(1);
+  await expect(added.locator('.device-name')).toHaveText('Orders');
+  await expect(added.locator('.device-meta')).toHaveText('390×844');
+  await expect(screen(page, 1).locator('.card-header')).toBeVisible();
+
+  // Asked for again: the same screen, renamed, rather than a second one.
+  expect(await call('add_screen', { page: '/orders', name: 'All orders', device: 'Mobile' })).toMatchObject({
+    ok: true,
+  });
+  await expect(added.locator('.device-name')).toHaveText('All orders');
+  await expect(page.locator('.device')).toHaveCount(2);
+
+  // Claude can see what's there, by the name people see.
+  await expect
+    .poll(async () => (await call('list_screens', {})).map((s: { page: string; name: string }) => s.name))
+    .toContainEqual(expect.stringContaining('All orders'));
+
+  // Two at once both land.
+  await Promise.all([call('add_screen', { page: '/a' }), call('add_screen', { page: '/b' })]);
+  await expect(page.locator('.device')).toHaveCount(4);
+  await claude.close();
+});
+
+test('names a frame: its name and size sit above it, and Esc goes back', async ({ page }) => {
+  await open(page);
+  const label = page.locator('.device-label');
+  await expect(label.locator('.device-name')).toHaveText('Laptop');
+  await expect(label.locator('.device-meta')).toHaveText('1280×800');
+
+  await label.dblclick();
+  const input = page.getByRole('textbox', { name: 'Screen name' });
+  await expect(input).toBeFocused();
+  await page.keyboard.type('Checkout');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveCount(0);
+  await expect(label.locator('.device-name')).toHaveText('Checkout');
+  await expect(label.locator('.device-meta')).toHaveText('1280×800');
+
+  // The panel has it too, and it survives a reload.
+  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toHaveValue('Checkout');
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(label.locator('.device-name')).toHaveText('Checkout');
+
+  await label.dblclick();
+  await page.keyboard.type('Nope');
+  await page.keyboard.press('Escape');
+  await expect(label.locator('.device-name')).toHaveText('Checkout');
+
+  // Clearing it goes back to the device.
+  await page.locator('.device-label').click();
+  await page.getByRole('textbox', { name: 'Name of frame' }).fill('');
+  await expect(label.locator('.device-name')).toHaveText('Laptop');
 });
 
 test('loads a damaged saved board, keeping what is valid', async ({ page }) => {
@@ -80,7 +213,49 @@ test('loads a damaged saved board, keeping what is valid', async ({ page }) => {
   await open(page);
   await expect(page.locator('.device')).toHaveCount(1);
   // An older board's sticky note comes back as a note.
-  await expect(page.locator('.note')).toHaveText('Still here');
+  await expect(page.locator('.note p')).toHaveText('Still here');
+});
+
+test('saves the board in the project: another browser opens it, and an older browser-saved board moves there', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const api = '/__canvas/api/board/saved';
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    const board = {
+      version: 2,
+      frames: [{ id: 'f_old', path: '/', device: 'Mobile', x: 0, y: 0 }],
+      notes: [{ id: 'n_old', x: 500, y: 0, runs: [{ text: 'From this browser' }] }],
+      connectors: [],
+    };
+    localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(board));
+  });
+  await open(page);
+  await expect(page.locator('.note p')).toHaveText('From this browser');
+  await expect.poll(async () => (await (await request.get(api)).json())?.notes?.length).toBe(1);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('canvas:board:http://localhost:5174/'))).toBeNull();
+
+  // A change made just before a reload isn't lost, though the save hasn't gone out.
+  await page.keyboard.press('f');
+  await page.reload();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(async () => (await (await request.get(api)).json())?.frames?.length).toBe(2);
+
+  const other = await browser.newContext({ baseURL: 'http://localhost:4410' });
+  const elsewhere = await other.newPage();
+  await elsewhere.goto('/__canvas/');
+  await expect(elsewhere.locator('.device')).toHaveCount(2);
+  await expect(elsewhere.locator('.note p')).toHaveText('From this browser');
+  await other.close();
+});
+
+test('opening the canvas alone saves nothing in the project', async ({ page, request }) => {
+  await open(page);
+  await page.waitForTimeout(600);
+  expect(await (await request.get('/__canvas/api/board/saved')).json()).toBeNull();
 });
 
 test('writes a note with bold text, keeps it across reloads and deletes it', async ({ page }) => {
@@ -92,13 +267,13 @@ test('writes a note with bold text, keeps it across reloads and deletes it', asy
   await page.keyboard.press('Escape');
 
   const note = page.locator('.note');
-  await expect(note).toHaveText('Check this');
+  await expect(note.locator('p')).toHaveText('Check this');
   await expect(note.locator('b')).toHaveText('this');
   await expect(note).toHaveCSS('border-radius', '12px');
   await expect(note).toHaveCSS('font-family', /mono/i);
   await expect(note.locator('b')).toHaveCSS('font-weight', '700');
   await expect(note.locator('span')).toHaveCSS('font-weight', '400');
-  expect(await note.evaluate((el) => (el as HTMLElement).style.transform)).toBe('rotate(-15deg)');
+  expect(await note.evaluate((el) => (el as HTMLElement).style.transform)).toBe('rotate(-5deg)');
 
   await page.waitForTimeout(400);
   await page.reload();
@@ -108,7 +283,7 @@ test('writes a note with bold text, keeps it across reloads and deletes it', asy
   await note.dblclick();
   await page.keyboard.type('!');
   await page.keyboard.press('Escape');
-  await expect(note).toHaveText('Check this!');
+  await expect(note.locator('p')).toHaveText('Check this!');
 
   await expect(page.locator('.sel-name')).toHaveText('Note');
   await page.getByRole('button', { name: 'Delete note' }).click();
@@ -129,6 +304,42 @@ async function dragTo(page: Page, from: { x: number; y: number }, to: { x: numbe
   await page.mouse.up();
 }
 
+test('hides a note from Claude with its checkbox, without moving or opening it', async ({ page }) => {
+  await open(page);
+  const told = (check: (body: string) => boolean) =>
+    page.waitForRequest((r) => r.url().endsWith('/__canvas/api/board') && check(r.postData() ?? ''));
+
+  const shown = told((body) => body.includes('Secret plan'));
+  await page.keyboard.press('n');
+  await page.keyboard.type('Secret plan');
+  await page.keyboard.press('Escape');
+  await shown;
+
+  const note = page.locator('.note');
+  const box = page.getByRole('checkbox', { name: 'Hide from AI' });
+  await expect(box).not.toBeChecked();
+  const before = await note.getAttribute('style');
+
+  const hidden = told((body) => !body.includes('Secret plan'));
+  await box.click();
+  await expect(box).toBeChecked();
+  await hidden;
+  expect(await note.getAttribute('style')).toBe(before);
+  await expect(page.locator('.note-editor')).toHaveCount(0);
+
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(box).toBeChecked();
+
+  // Clicking it leaves shortcuts working on the selected note.
+  const back = told((body) => body.includes('Secret plan'));
+  await box.click();
+  await back;
+  await note.locator('p').click();
+  await page.keyboard.press('Backspace');
+  await expect(note).toHaveCount(0);
+});
+
 test('draws a line between things; it follows them, can be edited, and goes with them', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');
@@ -148,8 +359,12 @@ test('draws a line between things; it follows them, can be edited, and goes with
   await page.mouse.move(first.x, first.y);
   await page.mouse.down();
   await expect(page.locator('.connector-port')).toHaveCount(4);
+  // In the middle of a thing no side is picked yet; near an edge, the nearest is.
   await page.mouse.move(second.x, second.y, { steps: 5 });
-  await expect(page.locator('.connector-port.is-on')).toHaveCount(1);
+  await expect(page.locator('.connector-port')).toHaveCount(4);
+  await expect(page.locator('.connector-port.is-on')).toHaveCount(0);
+  await page.mouse.move(second.x, second.y - 45, { steps: 2 });
+  await expect(page.locator('.connector-port.is-on[data-side="top"]')).toHaveCount(1);
   await page.mouse.up();
   await expect(page.locator('.connector-port')).toHaveCount(0);
   const connector = page.locator('.connector');
@@ -159,16 +374,21 @@ test('draws a line between things; it follows them, can be edited, and goes with
 
   // It follows the second note.
   const line = connector.locator('.connector-line');
-  const x2 = () => line.getAttribute('x2');
-  const before = await x2();
+  const path = () => line.getAttribute('d');
+  const before = await path();
   await dragTo(page, second, { x: second.x + 80, y: second.y });
-  await expect.poll(x2).not.toBe(before);
+  await expect.poll(path).not.toBe(before);
+  // It bends rather than running straight.
+  expect(await path()).toContain('Q');
 
   // Edit it: press the line, then change its style and arrows.
   const lineMiddle = () =>
     connector.locator('.connector-hit').evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      const svg = el as SVGPathElement;
+      const m = svg.getScreenCTM();
+      if (!m) throw new Error('no matrix');
+      const p = svg.getPointAtLength(svg.getTotalLength() / 2);
+      return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
     });
   const hit = await lineMiddle();
   await page.mouse.click(hit.x, hit.y);
@@ -224,10 +444,11 @@ test('attaches a line to the middle of the side of a screen it was let go near',
 
   const line = page.locator('.connector-line');
   const point = await line.evaluate((el) => {
-    const svg = el as SVGLineElement;
+    const svg = el as SVGPathElement;
     const m = svg.getScreenCTM();
     if (!m) throw new Error('no matrix');
-    return { x: svg.x2.baseVal.value * m.a + m.e, y: svg.y2.baseVal.value * m.d + m.f };
+    const p = svg.getPointAtLength(svg.getTotalLength());
+    return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
   });
   expect(Math.abs(point.x - (device.x + device.width / 2))).toBeLessThan(2);
   expect(Math.abs(point.y - device.y)).toBeLessThan(2);
@@ -585,6 +806,66 @@ test('comments on an element and on the canvas; pins survive a reload', async ({
   await expect(pins).toHaveCount(0);
 });
 
+test('a comment floats by its pin: a white card to respond to, complete or delete', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  const composer = page.locator('.comment-composer .comment-card');
+  await expect(composer).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(composer).toHaveCSS('border-radius', '4px');
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+
+  // Posting leaves it open beside its pin.
+  const card = page.getByRole('region', { name: 'Comment', exact: true });
+  const pin = page.locator('.comment-pin[data-thread]');
+  await expect(card.locator('.message-body')).toHaveText(['Header feels cramped']);
+  await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(card).toHaveCSS('border-radius', '4px');
+  await expect(card).toHaveCSS('border-color', 'rgba(20, 21, 23, 0.15)');
+  await expect(pin).toHaveCSS('border-radius', '13px 13px 13px 2px');
+
+  // Respond.
+  await card.getByRole('textbox', { name: 'Respond' }).fill('Try pt-4');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(card.locator('.message-body')).toHaveText(['Header feels cramped', 'Try pt-4']);
+  await expect(card.getByRole('textbox', { name: 'Respond' })).toHaveValue('');
+
+  // Esc closes it, and its pin opens it again.
+  await card.getByRole('textbox', { name: 'Respond' }).press('Escape');
+  await expect(card).toHaveCount(0);
+  await pin.click();
+  await expect(card).toBeVisible();
+  await page.mouse.click(5, 300);
+  await expect(card).toHaveCount(0);
+  await pin.click();
+
+  // Mark it complete: it leaves the canvas, and stays in the Resolved list.
+  await card.getByRole('button', { name: 'Mark complete' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(pin).toHaveCount(0);
+  const list = page.getByRole('region', { name: 'Comments' });
+  await page.getByRole('tab', { name: /Comments/ }).click();
+  await list.getByRole('radio', { name: 'Resolved' }).click();
+  await expect(list.getByRole('button', { name: /Header feels cramped/ })).toBeVisible();
+  await list.getByRole('button', { name: /Header feels cramped/ }).click();
+  await page.getByRole('region', { name: 'Thread' }).getByRole('button', { name: 'Reopen' }).click();
+  await page.keyboard.press('Escape');
+
+  // Delete asks first.
+  await pin.click();
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await card.getByRole('button', { name: 'Keep' }).click();
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(pin).toHaveCount(0);
+  const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+  expect(threads).toEqual([]);
+});
+
 test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page }) => {
   await open(page);
   await clearComments(page);
@@ -593,8 +874,12 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
   await page.keyboard.press('ControlOrMeta+Enter');
 
-  // Posting opens the thread in the Comments tab.
+  // The Comment tool shows the list in the Comments tab; a thread opens from there with everything about it.
   await expect(page.getByRole('tab', { name: /Comments/ })).toHaveAttribute('aria-selected', 'true');
+  await page
+    .getByRole('region', { name: 'Comments' })
+    .getByRole('button', { name: /Header feels cramped/ })
+    .click();
   const thread = page.getByRole('region', { name: 'Thread' });
   await expect(thread.locator('.message-body')).toHaveText(['Header feels cramped']);
   await thread.getByRole('textbox', { name: 'Reply' }).fill('Try pt-4');
@@ -643,6 +928,10 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
   await screen(page, 0).locator('.card-header').click();
   await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
   await page.keyboard.press('ControlOrMeta+Enter');
+  await page
+    .getByRole('region', { name: 'Comments' })
+    .getByRole('button', { name: /Header feels cramped/ })
+    .click();
   const thread = page.getByRole('region', { name: 'Thread' });
   await thread.getByRole('button', { name: 'Ask Claude' }).click();
   await expect(thread.locator('.claude-state')).toHaveText('Waiting for Claude');
@@ -710,6 +999,10 @@ test('@mentions: suggestions while typing, and @Claude asks Claude', async ({ pa
   await screen(page, 0).locator('.card-header').click();
   await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
   await page.keyboard.press('ControlOrMeta+Enter');
+  await page
+    .getByRole('region', { name: 'Comments' })
+    .getByRole('button', { name: /Header feels cramped/ })
+    .click();
   const thread = page.getByRole('region', { name: 'Thread' });
   await expect(thread.locator('.claude-row')).toContainText('Ask Claude');
 

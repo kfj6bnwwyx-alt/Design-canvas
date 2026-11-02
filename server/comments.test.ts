@@ -3,7 +3,7 @@ import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CommentAnchor, Thread } from '../src/shared/comment.ts';
 import { awaitingClaude, parseAnchor, parseThread } from '../src/shared/comment.ts';
 import { ActivityLog } from './activity.ts';
@@ -277,6 +277,39 @@ describe('parsing', () => {
     expect(parseComments(JSON.stringify({ version: 2, threads: { t_1: t } }))).toBeNull();
     expect(parseComments('not json')).toBeNull();
     expect(parseComments('null')).toBeNull();
+  });
+});
+
+describe('a project with no package.json', () => {
+  it('keeps comments and the activity log in its folder across a restart', async () => {
+    const root = await tempDir();
+    const start = async () => {
+      const server = await startCanvas({ target: 'http://127.0.0.1:1', port: 0, dev: false, project: root });
+      return { server, base: `http://localhost:${(server.address() as AddressInfo).port}/__canvas/api/comments` };
+    };
+    try {
+      const first = await start();
+      const res = await fetch(first.base, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ anchor: header, breakpoint: 'Mobile', body: 'Too tight' }),
+      });
+      expect(res.status).toBe(200);
+      first.server.close();
+      await expect(fs.stat(path.join(root, '.canvas', 'comments.json'))).resolves.toBeTruthy();
+
+      const second = await start();
+      const { threads } = await (await fetch(second.base)).json();
+      second.server.close();
+      expect(threads[0].messages[0].body).toBe('Too tight');
+      await vi.waitFor(async () => {
+        const log = new ActivityLog(root);
+        await log.load();
+        expect(log.recent().map((e) => e.event)).toContain('commented');
+      });
+    } finally {
+      await cleanUp(root);
+    }
   });
 });
 

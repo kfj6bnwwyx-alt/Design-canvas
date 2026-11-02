@@ -1,14 +1,14 @@
 import { useRef } from 'react';
 import { type NamedThing, resolveName } from '../shared/names.ts';
-import { type Proposal, parseProposal } from '../shared/proposal.ts';
+import { type Proposal, parseProposal, parseScreenRequest, type ScreenRequest } from '../shared/proposal.ts';
 import type { ElementSnapshot, InspectorMessage, ShellMessage, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
-import { type FrameModel, samePage } from './board.ts';
+import { type FrameModel, isPath, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
-import { DEVICES } from './viewport.ts';
+import { DEFAULT_DEVICE, DEVICES } from './viewport.ts';
 
 const DESCRIBE_TIMEOUT = 2000;
 
@@ -32,6 +32,10 @@ interface Options {
   ) => void;
   /** Bring the new variant into view. */
   reveal: (frame: FrameModel) => void;
+  addScreen: (path: string, device: string, name?: string) => FrameModel | null;
+  /** Show the page again, for a page that's just been built. */
+  reload: (frame: FrameModel) => void;
+  rename: (frame: FrameModel, name: string) => void;
   /** Record a change Claude suggested for `thread` (suggest_edits) on the element in `frameId`, linked to it. */
   suggest: (
     frameId: string,
@@ -57,6 +61,12 @@ export function sourceFrame(p: Proposal, frames: FrameModel[], names: NamedThing
   const byName = 'match' in found ? frames.find((f) => f.id === found.match.frameId) : undefined;
   const byPath = p.screen.startsWith('/') ? frames.find((f) => !f.variant && samePage(f.path, p.screen)) : undefined;
   return byName ?? byPath ?? active;
+}
+
+/** A screen already showing what's asked for (an ordinary one, on that page at that size), so none is added twice. */
+export function existingScreen(r: ScreenRequest, frames: FrameModel[]): FrameModel | undefined {
+  const device = r.device ?? DEFAULT_DEVICE.name;
+  return frames.find((f) => !f.variant && f.device === device && samePage(f.path, r.page));
 }
 
 /**
@@ -110,6 +120,25 @@ export function useProposals(opts: Options): (msg: Described) => void {
     if (!snap) return; // the element isn't there any more: nothing to preview on
     for (const c of s.changes) latest.current.suggest(frame.id, snap, c.prop, c.value, scopeOf(c.breakpoint), s.thread);
   };
+
+  const addScreen = (r: ScreenRequest) => {
+    const o = latest.current;
+    if (!isPath(r.page)) return;
+    const shown = existingScreen(r, o.frames);
+    if (shown) {
+      if (r.name) o.rename(shown, r.name);
+      o.reload(shown);
+      o.reveal(shown);
+      return;
+    }
+    const frame = o.addScreen(r.page, r.device ?? DEFAULT_DEVICE.name, r.name);
+    if (frame) o.reveal(frame);
+  };
+
+  useServerEvent('add-screen', (data) => {
+    const r = parseScreenRequest(data);
+    if (r) addScreen(r);
+  });
 
   useServerEvent('propose-variant', (data) => {
     const p = parseProposal(data);
