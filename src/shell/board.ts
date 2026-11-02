@@ -282,11 +282,30 @@ export function boardText(board: Board): string {
   return JSON.stringify({ version: BOARD_VERSION, ...board });
 }
 
-/** A board browser storage is holding for the server: not sent yet, or from before boards lived in `.canvas/`. */
-export function readHeldBoard(target: string): Board | null {
+/** The board as written to the project or browser storage, stamped so the newer of two copies can be told. */
+const savedDocument = (board: Board) => JSON.stringify({ version: BOARD_VERSION, ...board, savedAt: Date.now() });
+
+/** When a saved document was written; 0 for one from before boards were stamped. */
+const savedAtOf = (data: unknown): number => {
+  const at = (data as { savedAt?: unknown } | null)?.savedAt;
+  return typeof at === 'number' && Number.isFinite(at) ? at : 0;
+};
+
+/** A board browser storage is holding for the project: not sent yet, or from before boards lived in `.canvas/`. */
+export interface HeldBoard {
+  board: Board;
+  /** 0 when it's from before boards lived in `.canvas/`. */
+  at: number;
+}
+
+export function readHeldBoard(target: string): HeldBoard | null {
   try {
     const raw = localStorage.getItem(storageKey(target));
-    if (raw && raw.length <= MAX_SAVED) return parseBoard(JSON.parse(raw));
+    if (raw && raw.length <= MAX_SAVED) {
+      const data: unknown = JSON.parse(raw);
+      const board = parseBoard(data);
+      return board && { board, at: savedAtOf(data) };
+    }
   } catch {
     // unavailable or corrupt storage: nothing held
   }
@@ -295,9 +314,9 @@ export function readHeldBoard(target: string): Board | null {
 
 export function holdBoard(target: string, board: Board): void {
   try {
-    localStorage.setItem(storageKey(target), boardText(board));
+    localStorage.setItem(storageKey(target), savedDocument(board));
   } catch {
-    // private mode or full: only the server's copy remains
+    // private mode or full: only the project's copy remains
   }
 }
 
@@ -309,21 +328,33 @@ export function releaseHeldBoard(target: string): void {
   }
 }
 
+/** Whether a held board replaces the project's: only if there's none, or the held one is newer. */
+export function heldBoardWins(held: HeldBoard, saved: Board | null, savedAt: number): boolean {
+  return !saved || held.at > savedAt;
+}
+
 const SAVED_API = '/__canvas/api/board/saved';
 
-/** The board to open: one browser storage is holding wins (it's newer), then the project's, then a fresh one. */
+/** The board to open: the newer of the project's and any browser storage is holding, else a fresh one. */
 export async function openBoard(target: string): Promise<{ board: Board; held: boolean }> {
-  const held = readHeldBoard(target);
-  if (held) return { board: held, held: true };
-  const saved = await fetch(SAVED_API)
+  const data: unknown = await fetch(SAVED_API)
     .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
     .catch(() => null);
-  return { board: parseBoard(saved) ?? defaultBoard(target), held: false };
+  const saved = parseBoard(data);
+  const held = readHeldBoard(target);
+  if (held && heldBoardWins(held, saved, savedAtOf(data))) return { board: held.board, held: true };
+  // A change that lost to a newer save is dropped; a board from before `.canvas/` is kept until the next save.
+  if (held?.at) releaseHeldBoard(target);
+  return { board: saved ?? defaultBoard(target), held: false };
 }
 
 /** Save to the project; on failure browser storage holds it, and the next load sends it. Says whether it was saved. */
-export async function sendBoard(target: string, text: string, board: Board): Promise<boolean> {
-  const ok = await fetch(SAVED_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: text })
+export async function sendBoard(target: string, board: Board): Promise<boolean> {
+  const ok = await fetch(SAVED_API, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: savedDocument(board),
+  })
     .then((res) => res.ok)
     .catch(() => false);
   if (!ok) holdBoard(target, board);

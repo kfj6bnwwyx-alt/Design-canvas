@@ -62,7 +62,7 @@ export function useBoard(target: string | null) {
     const t = setTimeout(() => {
       // One at a time, in order, so an older board can't land after a newer one.
       sending.current = sending.current.then(async () => {
-        if (!(await sendBoard(target, text, board))) return;
+        if (!(await sendBoard(target, board))) return;
         savedText.current = text;
         if (latest.current && boardText(latest.current) === text) releaseHeldBoard(target);
       });

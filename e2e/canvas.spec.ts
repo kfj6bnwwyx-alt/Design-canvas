@@ -252,6 +252,39 @@ test('saves the board in the project: another browser opens it, and an older bro
   await other.close();
 });
 
+test("a browser's old board doesn't replace a newer one in the project", async ({ page, request }) => {
+  const api = '/__canvas/api/board/saved';
+  const doc = (text: string, savedAt?: number) => ({
+    version: 2,
+    frames: [{ id: 'f_1', path: '/', device: 'Laptop', x: 0, y: 0 }],
+    notes: [{ id: 'n_1', x: 500, y: 0, runs: [{ text }] }],
+    connectors: [],
+    ...(savedAt && { savedAt }),
+  });
+  const hold = (held: ReturnType<typeof doc>) =>
+    page.evaluate((h) => localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(h)), held);
+  const now = Date.now();
+  await page.goto('/__canvas/');
+
+  await request.post(api, { data: doc('Project', now) });
+  // From before boards lived in the project.
+  await hold(doc('Old browser'));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('Project');
+
+  // A change held before someone else's newer save.
+  await hold(doc('Older change', now - 60_000));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('Project');
+  expect(await page.evaluate(() => localStorage.getItem('canvas:board:http://localhost:5174/'))).toBeNull();
+
+  // A change held after the project's last save is the newest there is, and gets sent.
+  await hold(doc('Newer change', now + 60_000));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('Newer change');
+  await expect.poll(async () => (await (await request.get(api)).json()).notes[0].runs[0].text).toBe('Newer change');
+});
+
 test('opening the canvas alone saves nothing in the project', async ({ page, request }) => {
   await open(page);
   await page.waitForTimeout(600);

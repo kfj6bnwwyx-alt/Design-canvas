@@ -7,6 +7,7 @@ import {
   FRAME_GAP,
   type FrameModel,
   frameLabel,
+  heldBoardWins,
   parseBoard,
   placeFrame,
   samePage,
@@ -255,5 +256,27 @@ describe('defaultBoard', () => {
     expect(defaultBoard('http://localhost:4321/en/').frames[0].path).toBe('/en/');
     expect(defaultBoard('http://localhost:5173/').frames[0].path).toBe('/');
     expect(defaultBoard('unknown').frames[0].path).toBe('/');
+  });
+});
+
+describe('heldBoardWins', () => {
+  const board = defaultBoard('http://localhost:5173/');
+
+  it('fills in when the project has no board', () => {
+    expect(heldBoardWins({ board, at: 0 }, null, 0)).toBe(true);
+  });
+
+  it('never replaces a project board with one from before boards were stamped', () => {
+    expect(heldBoardWins({ board, at: 0 }, board, 0)).toBe(false);
+    expect(heldBoardWins({ board, at: 0 }, board, 1000)).toBe(false);
+  });
+
+  it('takes the newer of two stamped boards', () => {
+    expect(heldBoardWins({ board, at: 2000 }, board, 1000)).toBe(true);
+    expect(heldBoardWins({ board, at: 1000 }, board, 2000)).toBe(false);
+  });
+
+  it('takes a stamped change over a project board with no stamp', () => {
+    expect(heldBoardWins({ board, at: 1000 }, board, 0)).toBe(true);
   });
 });
