@@ -26,6 +26,10 @@ interface FrameProps {
   onDevice: (name: string) => void;
   onNavigate: (path: string) => void;
   onReady: (ready: boolean) => void;
+  /** Set the height; null goes back to the device's. */
+  onHeight: (height: number | null) => void;
+  /** Make the screen as tall as its page's content. */
+  onFit: () => void;
   onDelete: () => void;
   onDuplicateVariant: () => void;
   onRenameVariant: (name: string) => void;
@@ -50,6 +54,8 @@ export function FramePanel({
   onRenameVariant,
   onRename,
   onReady,
+  onHeight,
+  onFit,
   versions,
   onSendVersion,
 }: FrameProps) {
@@ -62,7 +68,7 @@ export function FramePanel({
       <header className="sel-head">
         <span className="sel-name">{frame.variant ? 'Variant' : 'Screen'}</span>
         <span className="dims">
-          {device.width}×{device.height}
+          {device.width}×{frame.height ?? device.height}
         </span>
       </header>
       <CopyName key={name} name={name} signal={copySignal} />
@@ -102,11 +108,18 @@ export function FramePanel({
           <select value={frame.device} onChange={(e) => onDevice(e.target.value)} aria-label="Screen size">
             {DEVICES.map((d) => (
               <option key={d.name} value={d.name}>
-                {d.name} {d.width}×{d.height}
+                {d.name} {d.width}
               </option>
             ))}
           </select>
         </label>
+        <HeightField
+          key={frame.height ?? device.height}
+          height={frame.height ?? device.height}
+          onHeight={onHeight}
+          onFit={onFit}
+          isSet={frame.height !== undefined}
+        />
       </div>
       <div className="group">
         <label className="check-row" title="Tells Claude this screen is signed off for building">
@@ -299,5 +312,50 @@ export function ConnectorPanel({ connector, labelFocus, onChange, onDelete }: Co
         </button>
       </footer>
     </section>
+  );
+}
+
+/** A screen's height, typed in, fitted to its page, or back to its device's. */
+function HeightField({
+  height,
+  isSet,
+  onHeight,
+  onFit,
+}: {
+  height: number;
+  isSet: boolean;
+  onHeight: (height: number | null) => void;
+  onFit: () => void;
+}) {
+  const [draft, setDraft] = useState(String(height));
+  const commit = () => {
+    const value = Number(draft);
+    if (draft.trim() && Number.isFinite(value) && value > 0) onHeight(value);
+    else setDraft(String(height));
+  };
+  return (
+    <div className="height-row">
+      <label className="field">
+        <span>H</span>
+        <input
+          value={draft}
+          inputMode="numeric"
+          aria-label="Screen height"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+      </label>
+      <button type="button" className="text-btn" onClick={onFit} title="Make the screen as tall as its page">
+        Fit
+      </button>
+      {isSet && (
+        <button type="button" className="text-btn" onClick={() => onHeight(null)} title="Back to the device's height">
+          Reset
+        </button>
+      )}
+    </div>
   );
 }

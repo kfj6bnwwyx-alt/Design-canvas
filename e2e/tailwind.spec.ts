@@ -5,6 +5,11 @@ test.use({ baseURL: 'http://localhost:4411' });
 
 const screen = (page: Page) => page.locator('.device iframe').first().contentFrame();
 
+// The board is saved in the project, not per browser, so each test starts by clearing it.
+test.beforeEach(async ({ request }) => {
+  await request.delete('/__canvas/api/board/saved');
+});
+
 async function selectHeader(page: Page) {
   await page.goto('/__canvas/');
   await expect(screen(page).locator('.card-header')).toBeVisible();

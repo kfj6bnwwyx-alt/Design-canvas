@@ -12,6 +12,8 @@ export interface FrameModel {
   y: number;
   /** What people call it; without one its label shows the device. A variant has its own name below. */
   name?: string;
+  /** Its height, when set; the width always comes from `device`, and without this so does the height. */
+  height?: number;
   /** Someone signed this screen off for building; Claude reads it through list_screens. */
   ready?: boolean;
   /**
@@ -22,6 +24,13 @@ export interface FrameModel {
 }
 
 export const MAX_VARIANT_NAME = 60;
+export const MIN_FRAME_HEIGHT = 200;
+export const MAX_FRAME_HEIGHT = 20_000;
+
+/** A height a frame can have: whole pixels, within limits. */
+export const clampFrameHeight = (height: number): number =>
+  Math.round(Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, height)));
+
 export const MAX_FRAME_NAME = 60;
 
 /** The name a frame's label shows. */
@@ -120,7 +129,7 @@ export function placeFrame(board: Board, path: string, device: string, sizes: Re
 /** The drawn size: mid-animation sizes win over the device's. */
 export function sizeOf(frame: FrameModel, sizes: Record<string, Size>): Size {
   const d = deviceOf(frame);
-  return sizes[frame.id] ?? { width: d.width, height: d.height };
+  return sizes[frame.id] ?? { width: d.width, height: frame.height ?? d.height };
 }
 
 /** Line frames up left to right in their current order, top-aligned, evenly spaced. */
@@ -212,6 +221,7 @@ export function parseBoard(data: unknown): Board | null {
     const name = typeof f.name === 'string' ? f.name.trim().slice(0, MAX_FRAME_NAME) : '';
     if (name) frame.name = name;
     if (f.ready === true) frame.ready = true;
+    if (typeof f.height === 'number' && Number.isFinite(f.height)) frame.height = clampFrameHeight(f.height);
     const v = f.variant;
     if (isObject(v) && typeof v.of === 'string' && ID.test(v.of)) {
       // A name cleared to retype it stays a variant.

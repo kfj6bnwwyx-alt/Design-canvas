@@ -672,6 +672,70 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
 
+test('a screen takes its width from the device, and its height is flexible', async ({ page }) => {
+  await open(page);
+  const device = page.locator('.device').first();
+  const size = async () => {
+    const b = await device.evaluate((el) => ({ w: el.style.width, h: el.style.height }));
+    return `${b.w} ${b.h}`;
+  };
+  await expect.poll(size).toBe('1280px 800px');
+
+  // Typed in; changing the device changes only the width.
+  await page.locator('.device-label').first().click();
+  const height = page.getByRole('textbox', { name: 'Screen height' });
+  await height.fill('1500');
+  await height.press('Enter');
+  await expect.poll(size).toBe('1280px 1500px');
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Mobile');
+  await expect.poll(size).toBe('390px 1500px');
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Laptop');
+  await expect.poll(size).toBe('1280px 1500px');
+
+  // Dragging the bottom edge, at the current zoom. A tall screen's edge can be off the bottom of the window.
+  await height.fill('600');
+  await height.press('Enter');
+  await expect.poll(size).toBe('1280px 600px');
+  // Changing the device moves the camera to the screen: wait for it to stop first.
+  const world = page.locator('.world');
+  const transform = () => world.evaluate((el) => el.style.transform);
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = await transform();
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  const edge = await page.locator('.device-height').first().boundingBox();
+  if (!edge) throw new Error('no edge');
+  const z = await world.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--z')));
+  const x = edge.x + edge.width / 2;
+  const y = edge.y + edge.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 100, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(size).toBe(`1280px ${Math.round(600 - 100 / z)}px`);
+
+  // Fit shrinks it to the page's content as well as growing it, and it survives a reload.
+  await height.fill('1200');
+  await height.press('Enter');
+  await expect.poll(size).toBe('1280px 1200px');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await expect.poll(async () => Number((await size()).split(' ')[1].replace('px', ''))).toBeLessThan(800);
+  const fitted = await size();
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect.poll(size).toBe(fitted);
+
+  // Reset goes back to the device's height.
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect.poll(size).toBe('1280px 800px');
+});
+
 async function connectClaude() {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');

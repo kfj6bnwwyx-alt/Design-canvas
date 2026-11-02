@@ -44,6 +44,10 @@ interface Props {
   onSelect: (item: CanvasItem) => void;
   onMove: (item: CanvasItem, x: number, y: number) => void;
   onRenameFrame: (id: string, name: string) => void;
+  /** Set a screen's height, dragging its bottom edge. */
+  onFrameHeight: (id: string, height: number) => void;
+  /** Double-clicking the bottom edge: make the screen as tall as its page. */
+  onFitFrame: (id: string) => void;
   /** Drawn on the board, over everything on it. */
   marker?: ReactNode;
   onEditNote: (id: string | null) => void;
@@ -168,6 +172,32 @@ export function Stage(props: Props) {
     el.addEventListener('lostpointercapture', up);
   };
 
+  /** Drag a screen's bottom edge: its height follows, in world px. */
+  const heightDrag = (frame: FrameModel, height: number) => (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || canPan) return;
+    e.stopPropagation();
+    e.preventDefault();
+    props.onSelect({ kind: 'frame', id: frame.id });
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const move = (ev: globalThis.PointerEvent) => {
+      setMoving(true);
+      props.onFrameHeight(frame.id, height + (ev.clientY - startY) / view.z);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('lostpointercapture', up);
+      setMoving(false);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+  };
+
   /** The end of a line at a screen position: attached to what's there, or free. */
   const endAt = (e: { clientX: number; clientY: number }): ConnectorEnd => {
     const r = viewport.current?.getBoundingClientRect();
@@ -267,6 +297,10 @@ export function Stage(props: Props) {
             onLoad={props.onFrameLoad}
             onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}
             onRename={(name) => props.onRenameFrame(f.id, name)}
+            onHeightPointerDown={
+              tool === 'connect' || tool === 'comment' ? undefined : heightDrag(f, sizeOf(f, sizes).height)
+            }
+            onFit={() => props.onFitFrame(f.id)}
           />
         ))}
         <Connectors
@@ -315,6 +349,9 @@ interface FrameViewProps {
   onLoad: (frameId: string) => void;
   onLabelPointerDown: (e: PointerEvent<HTMLElement>) => void;
   onRename: (name: string) => void;
+  /** Absent when the tool in hand has its own use for the edge. */
+  onHeightPointerDown?: (e: PointerEvent<HTMLElement>) => void;
+  onFit: () => void;
 }
 
 function FrameView(props: FrameViewProps) {
@@ -373,6 +410,15 @@ function FrameView(props: FrameViewProps) {
       </div>
       <iframe ref={ref} src={src} title={`${label} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
       {shield && <div className="shield" />}
+      {props.onHeightPointerDown && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: a drag handle; the panel has the same control as a field
+        <div
+          className="device-height"
+          title="Drag to change the height, double-click to fit the page"
+          onPointerDown={props.onHeightPointerDown}
+          onDoubleClick={props.onFit}
+        />
+      )}
     </div>
   );
 }

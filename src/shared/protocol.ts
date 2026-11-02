@@ -110,6 +110,8 @@ export type InspectorMessage =
    * page itself (null: the body, or nothing in particular).
    */
   | { type: 'comment-at'; x: number; y: number; element: ElementSnapshot | null }
+  /** The answer to `fit-height`: how tall the page's content is, in page px. */
+  | { type: 'page-height'; height: number }
   /** Where each followed pin's element is, sent whenever one moves; null when it can't be found. */
   | { type: 'pin-rects'; rects: Record<string, PinRect | null> };
 
@@ -117,6 +119,8 @@ export type ShellMessage =
   /** The canvas answering an inspector's hello, from the shell's origin. */
   | { type: 'welcome' }
   | { type: 'set-mode'; mode: InspectMode }
+  /** Ask how tall the page's content is (answered by `page-height`), so a frame can fit it. */
+  | { type: 'fit-height' }
   /**
    * Apply a live override; `value: null` removes it. With `media`, the override
    * only applies while the frame matches that query (a breakpoint edit).

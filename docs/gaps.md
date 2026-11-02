@@ -50,6 +50,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 |---|---|---|
 | No grid | `add_screen` and *Tidy up* make a single row, so many screens get very wide | 1–2 days |
 | Zoom floor | The minimum zoom is 10%, which can't fit a long row; labels keep their size, so long ones overlap | Small |
+| Fit is one-shot | A fitted screen doesn't follow its page as content changes, and a page sized by `vh` or with its own scroll area fits to the frame rather than its content | Small |
 | 50 screens at most | Larger apps have to choose what goes on a board | By design for now |
 | No drawing a screen | People add a screen on a page that exists, or ask Claude to build one. Drawing a new one on the canvas is undecided, and adding elements is a non-goal | Undecided |
 

@@ -4,6 +4,7 @@
 
 import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
+import { contentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { waitForShell } from './handshake.ts';
 import { Overlay } from './overlay.ts';
@@ -93,6 +94,9 @@ function start(shellOrigin: string): void {
         send({ type: 'described', requestId: msg.requestId, element });
         break;
       }
+      case 'fit-height':
+        send({ type: 'page-height', height: contentHeight() });
+        break;
       case 'track-pins':
         pins.track(msg.pins);
         break;

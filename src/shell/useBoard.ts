@@ -5,6 +5,7 @@ import {
   type CanvasItem,
   type Connector,
   type ConnectorEnd,
+  clampFrameHeight,
   type FrameModel,
   holdBoard,
   MAX_VARIANT_NAME,
@@ -112,7 +113,7 @@ export function useBoard(target: string | null) {
   /** A new screen to the right of the others, copying `like`'s page and size. */
   const addFrame = (like: FrameModel): FrameModel | null => {
     if (!board) return null;
-    const frame = placeFrame(board, like.path, like.device, sizes);
+    const frame = { ...placeFrame(board, like.path, like.device, sizes), ...(like.height && { height: like.height }) };
     setBoard({ ...board, frames: [...board.frames, frame] });
     return frame;
   };
@@ -128,6 +129,7 @@ export function useBoard(target: string | null) {
     if (!base) return null;
     const frame: FrameModel = {
       ...placeFrame(base, source.path, source.device, sizes),
+      ...(source.height && { height: source.height }),
       variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(base.frames, source.id), of: source.id },
     };
     const next = { ...base, frames: [...base.frames, frame] };
@@ -205,7 +207,8 @@ export function useBoard(target: string | null) {
     const frame = board?.frames.find((f) => f.id === id);
     if (!frame) return null;
     const device = deviceByName(deviceName);
-    const to = { width: device.width, height: device.height };
+    // The device sets the width; a height someone set stays.
+    const to = { width: device.width, height: frame.height ?? device.height };
     let spring = springs.current.get(id);
     if (!spring) {
       spring = new SizeSpring((size) => setSizes((s) => ({ ...s, [id]: size })));
@@ -216,9 +219,26 @@ export function useBoard(target: string | null) {
     return to;
   };
 
+  /** Set a screen's height, or with null go back to its device's. */
+  const setFrameHeight = (id: string, height: number | null) => {
+    springs.current.get(id)?.cancel();
+    springs.current.delete(id);
+    setSizes(({ [id]: _gone, ...rest }) => rest);
+    setBoard((b) => {
+      if (!b) return b;
+      const frames = b.frames.map((f) => {
+        if (f.id !== id) return f;
+        const { height: _old, ...rest } = f;
+        return height === null ? rest : { ...f, height: clampFrameHeight(height) };
+      });
+      return { ...b, frames };
+    });
+  };
+
   return {
     board,
     sizes,
+    setFrameHeight,
     tidying,
     updateFrame,
     updateNote,

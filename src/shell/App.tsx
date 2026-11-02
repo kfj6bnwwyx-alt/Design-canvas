@@ -342,6 +342,9 @@ export function App() {
         setActiveId(frameId);
         setPanelView('design');
         break;
+      case 'page-height':
+        if (msg.height > 0) boards.setFrameHeight(frameId, msg.height);
+        break;
       case 'deselected':
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
         break;
@@ -610,6 +613,8 @@ export function App() {
     else boards.updateFrame(frameId, { name });
   };
 
+  const fitFrame = (frameId: string) => inspectors.send(frameId, { type: 'fit-height' });
+
   const resizeFrame = (frameId: string, device: string) => {
     const frame = board?.frames.find((f) => f.id === frameId);
     const to = boards.resizeFrame(frameId, device);
@@ -730,6 +735,8 @@ export function App() {
           onSelect={selectItem}
           onMove={boards.moveItem}
           onRenameFrame={renameFrame}
+          onFrameHeight={boards.setFrameHeight}
+          onFitFrame={fitFrame}
           marker={<AgentMarker status={agentStatus} board={board} sizes={sizes} />}
           onEditNote={setEditingNote}
           onNoteChange={boards.updateNote}
@@ -853,6 +860,8 @@ export function App() {
           onRenameVariant={boards.renameVariant}
           onRenameFrame={renameFrame}
           onFrameReady={(id, ready) => boards.updateFrame(id, { ready })}
+          onFrameHeight={boards.setFrameHeight}
+          onFitFrame={fitFrame}
           onNavigate={navigate}
           editingNote={editingNote}
           onNoteChange={boards.updateNote}

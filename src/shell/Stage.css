@@ -411,3 +411,25 @@
     transition: none;
   }
 }
+
+/* A screen's bottom edge: its width comes from the device, its height from here. */
+.device-height {
+  position: absolute;
+  right: 0;
+  bottom: calc(-5px / var(--z));
+  left: 0;
+  z-index: 2;
+  height: calc(10px / var(--z));
+  cursor: ns-resize;
+}
+
+.device-height:hover::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: calc(2px / var(--z));
+  background: var(--accent);
+  content: "";
+  transform: translateY(-50%);
+}

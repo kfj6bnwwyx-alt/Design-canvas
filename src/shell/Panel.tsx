@@ -64,6 +64,8 @@ interface Props {
   onRenameVariant: (frameId: string, name: string) => void;
   onRenameFrame: (frameId: string, name: string) => void;
   onFrameReady: (frameId: string, ready: boolean) => void;
+  onFrameHeight: (frameId: string, height: number | null) => void;
+  onFitFrame: (frameId: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   editingNote: string | null;
   onNoteChange: (id: string, patch: Partial<Note>) => void;
@@ -145,6 +147,8 @@ export function Panel(props: Props) {
           onRenameVariant={(name) => props.onRenameVariant(frame.id, name)}
           onRename={(name) => props.onRenameFrame(frame.id, name)}
           onReady={(ready) => props.onFrameReady(frame.id, ready)}
+          onHeight={(height) => props.onFrameHeight(frame.id, height)}
+          onFit={() => props.onFitFrame(frame.id)}
         />
       ) : note ? (
         <NotePanel

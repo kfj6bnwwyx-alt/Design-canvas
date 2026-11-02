@@ -8,9 +8,12 @@ import {
   type FrameModel,
   frameLabel,
   heldBoardWins,
+  MAX_FRAME_HEIGHT,
+  MIN_FRAME_HEIGHT,
   parseBoard,
   placeFrame,
   samePage,
+  sizeOf,
   tidyUp,
 } from './board.ts';
 import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
@@ -284,5 +287,25 @@ describe('heldBoardWins', () => {
   it("loses to anyone else's later save, whatever the clocks say", () => {
     expect(heldBoardWins(held, { board, savedAt: 1001, savedBy: 'p_you' })).toBe(false);
     expect(heldBoardWins(held, { board, savedAt: 1, savedBy: 'p_you' })).toBe(false);
+  });
+});
+
+describe('frame height', () => {
+  const frame = { id: 'f', path: '/', device: 'Laptop', x: 0, y: 0 };
+
+  it('takes the width from the device, and the height from the frame if it has one', () => {
+    expect(sizeOf(frame, {})).toEqual({ width: 1280, height: 800 });
+    expect(sizeOf({ ...frame, height: 2400 }, {})).toEqual({ width: 1280, height: 2400 });
+    expect(sizeOf({ ...frame, device: 'Mobile', height: 2400 }, {})).toEqual({ width: 390, height: 2400 });
+  });
+
+  it('keeps a saved height within limits, and ignores a bad one', () => {
+    const heightOf = (height: unknown) =>
+      parseBoard({ version: 2, frames: [{ ...frame, height }], notes: [], connectors: [] })?.frames[0].height;
+    expect(heightOf(2400.4)).toBe(2400);
+    expect(heightOf(5)).toBe(MIN_FRAME_HEIGHT);
+    expect(heightOf(1e9)).toBe(MAX_FRAME_HEIGHT);
+    expect(heightOf('tall')).toBeUndefined();
+    expect(heightOf(Number.NaN)).toBeUndefined();
   });
 });
