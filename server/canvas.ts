@@ -5,9 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import type { Actor } from '../src/shared/activity.ts';
+import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import { parseAnchor, type Thread } from '../src/shared/comment.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
+import { deviceByName } from '../src/shared/devices.ts';
 import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
@@ -23,11 +25,15 @@ import { INSPECTOR_PATH } from './inject.ts';
 import { MCP_PATH, mcpHandler } from './mcp.ts';
 import { TargetProxy } from './proxy.ts';
 import type { BlockedRequest } from './safe.ts';
+import { takeScreenshot } from './screenshot.ts';
 
 export const BASE = '/__canvas/';
 
 /** What the shell's saved board holds (`MAX_FRAMES` in src/shell/board.ts). */
 const MAX_SCREENS = 50;
+
+/** Claude's status fades after this long with no activity from it. */
+const STATUS_FADE = 60_000;
 
 export interface CanvasOptions {
   target: string;
@@ -180,8 +186,21 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     events.send('add-screen', r);
     return null;
   };
+  // What Claude is doing: shown on the canvas, and gone a minute after it last did something.
+  let agentStatus: AgentStatus | null = null;
+  let statusFade: NodeJS.Timeout | undefined;
+  const setStatus = (status: AgentStatus | null) => {
+    agentStatus = parseAgentStatus(status);
+    events.send('agent', agentStatus);
+    clearTimeout(statusFade);
+    if (agentStatus) statusFade = setTimeout(() => setStatus(null), STATUS_FADE).unref();
+  };
   const mcp = mcpHandler(edits, context, {
     names: () => names,
+    setStatus,
+    // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
+    screenshot: (page, device, fullPage) =>
+      takeScreenshot(`http://localhost:${config.appPort}${page}`, deviceByName(device), fullPage),
     addScreen,
     boardNotes: () => boardNotes,
     propose,
@@ -236,11 +255,13 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
         },
         (err: Error) => json(res, { error: err.message }, 400),
       );
+    } else if (url === `${BASE}api/agent`) {
+      json(res, agentStatus);
     } else if (url === `${BASE}api/board/saved`) {
       if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
       if (req.method === 'GET') return json(res, savedBoard.get());
       if (req.method === 'DELETE') {
-        savedBoard.set(null).then(
+        savedBoard.clear().then(
           () => json(res, { ok: true }),
           (err: Error) => json(res, { error: err.message }, 500),
         );
@@ -252,7 +273,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
           if (typeof body !== 'object' || body === null || Array.isArray(body)) {
             return json(res, { error: 'expected a board' }, 400);
           }
-          return savedBoard.set(body).then(() => json(res, { ok: true }));
+          return savedBoard.set(body).then((savedAt) => json(res, { savedAt }));
         })
         .catch((err: Error) => json(res, { error: err.message }, 400));
     } else if (url.split('?')[0] === `${BASE}api/activity`) {

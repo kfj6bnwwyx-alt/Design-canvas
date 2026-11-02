@@ -261,22 +261,28 @@ describe('defaultBoard', () => {
 
 describe('heldBoardWins', () => {
   const board = defaultBoard('http://localhost:5173/');
+  const held = { board, base: 1000, by: 'p_me' };
 
   it('fills in when the project has no board', () => {
-    expect(heldBoardWins({ board, at: 0 }, null, 0)).toBe(true);
+    expect(heldBoardWins({ board, base: null, by: null }, { board: null, savedAt: null, savedBy: null })).toBe(true);
   });
 
-  it('never replaces a project board with one from before boards were stamped', () => {
-    expect(heldBoardWins({ board, at: 0 }, board, 0)).toBe(false);
-    expect(heldBoardWins({ board, at: 0 }, board, 1000)).toBe(false);
+  it('never replaces a project board with one from before boards were saved there', () => {
+    const old = { board, base: null, by: null };
+    expect(heldBoardWins(old, { board, savedAt: null, savedBy: null })).toBe(false);
+    expect(heldBoardWins(old, { board, savedAt: 1000, savedBy: 'p_you' })).toBe(false);
   });
 
-  it('takes the newer of two stamped boards', () => {
-    expect(heldBoardWins({ board, at: 2000 }, board, 1000)).toBe(true);
-    expect(heldBoardWins({ board, at: 1000 }, board, 2000)).toBe(false);
+  it('wins while nobody else has saved since', () => {
+    expect(heldBoardWins(held, { board, savedAt: 1000, savedBy: 'p_you' })).toBe(true);
   });
 
-  it('takes a stamped change over a project board with no stamp', () => {
-    expect(heldBoardWins({ board, at: 1000 }, board, 0)).toBe(true);
+  it('wins over a save its own page had on the way out', () => {
+    expect(heldBoardWins(held, { board, savedAt: 1001, savedBy: 'p_me' })).toBe(true);
+  });
+
+  it("loses to anyone else's later save, whatever the clocks say", () => {
+    expect(heldBoardWins(held, { board, savedAt: 1001, savedBy: 'p_you' })).toBe(false);
+    expect(heldBoardWins(held, { board, savedAt: 1, savedBy: 'p_you' })).toBe(false);
   });
 });

@@ -17,14 +17,14 @@ describe('BoardFile', () => {
     const file = new BoardFile(root);
     await file.load();
     expect(file.get()).toBeNull();
-    await file.set(board);
-    expect(file.get()).toEqual(board);
+    const savedAt = await file.set(board);
+    expect(file.get()).toEqual({ ...board, savedAt });
 
     const again = new BoardFile(root);
     await again.load();
-    expect(again.get()).toEqual(board);
+    expect(again.get()).toEqual({ ...board, savedAt });
 
-    await again.set(null);
+    await again.clear();
     await expect(fs.stat(path.join(root, '.canvas', 'board.json'))).rejects.toThrow();
     await cleanUp(root);
   });
@@ -35,7 +35,25 @@ describe('BoardFile', () => {
     await Promise.all([file.set({ n: 1 }), file.set({ n: 2 }), file.set({ n: 3 })]);
     const again = new BoardFile(root);
     await again.load();
-    expect(again.get()).toEqual({ n: 3 });
+    expect(again.get()).toMatchObject({ n: 3 });
+    await cleanUp(root);
+  });
+
+  it('stamps with its own clock, ignoring any stamp sent, and always moves forward', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    const before = Date.now();
+    const first = await file.set({ savedAt: 1 });
+    expect(first).toBeGreaterThanOrEqual(before);
+    const stamps = [first, await file.set({}), await file.set({}), await file.set({})];
+    for (let i = 1; i < stamps.length; i++) expect(stamps[i]).toBeGreaterThan(stamps[i - 1]);
+
+    // A clock set far ahead when the file was written doesn't send stamps backward.
+    const ahead = Date.now() + 1e9;
+    await fs.writeFile(path.join(root, '.canvas', 'board.json'), JSON.stringify({ savedAt: ahead }));
+    const again = new BoardFile(root);
+    await again.load();
+    expect(await again.set({})).toBe(ahead + 1);
     await cleanUp(root);
   });
 
@@ -75,8 +93,10 @@ describe('the board API', () => {
 
   it('saves, returns and removes the board', async () => {
     expect(await (await fetch(url)).json()).toBeNull();
-    expect((await post(board)).status).toBe(200);
-    expect(await (await fetch(url)).json()).toEqual(board);
+    const res = await post(board);
+    expect(res.status).toBe(200);
+    const { savedAt } = await res.json();
+    expect(await (await fetch(url)).json()).toEqual({ ...board, savedAt });
     expect((await fetch(url, { method: 'DELETE' })).status).toBe(200);
     expect(await (await fetch(url)).json()).toBeNull();
   });

@@ -254,35 +254,34 @@ test('saves the board in the project: another browser opens it, and an older bro
 
 test("a browser's old board doesn't replace a newer one in the project", async ({ page, request }) => {
   const api = '/__canvas/api/board/saved';
-  const doc = (text: string, savedAt?: number) => ({
+  const doc = (text: string, extra: object = {}) => ({
     version: 2,
     frames: [{ id: 'f_1', path: '/', device: 'Laptop', x: 0, y: 0 }],
     notes: [{ id: 'n_1', x: 500, y: 0, runs: [{ text }] }],
     connectors: [],
-    ...(savedAt && { savedAt }),
+    ...extra,
   });
   const hold = (held: ReturnType<typeof doc>) =>
     page.evaluate((h) => localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(h)), held);
-  const now = Date.now();
   await page.goto('/__canvas/');
 
-  await request.post(api, { data: doc('Project', now) });
+  const { savedAt } = await (await request.post(api, { data: doc('Project', { savedBy: 'p_other' }) })).json();
   // From before boards lived in the project.
   await hold(doc('Old browser'));
   await page.reload();
   await expect(page.locator('.note p')).toHaveText('Project');
 
-  // A change held before someone else's newer save.
-  await hold(doc('Older change', now - 60_000));
+  // A change built on an earlier save, overtaken by someone else's: the browser's clock doesn't come into it.
+  await hold(doc('Overtaken change', { base: savedAt - 1, by: 'p_gone' }));
   await page.reload();
   await expect(page.locator('.note p')).toHaveText('Project');
   expect(await page.evaluate(() => localStorage.getItem('canvas:board:http://localhost:5174/'))).toBeNull();
 
-  // A change held after the project's last save is the newest there is, and gets sent.
-  await hold(doc('Newer change', now + 60_000));
+  // A change built on the project's current board is the newest there is, and gets sent.
+  await hold(doc('Current change', { base: savedAt, by: 'p_gone' }));
   await page.reload();
-  await expect(page.locator('.note p')).toHaveText('Newer change');
-  await expect.poll(async () => (await (await request.get(api)).json()).notes[0].runs[0].text).toBe('Newer change');
+  await expect(page.locator('.note p')).toHaveText('Current change');
+  await expect.poll(async () => (await (await request.get(api)).json()).notes[0].runs[0].text).toBe('Current change');
 });
 
 test('opening the canvas alone saves nothing in the project', async ({ page, request }) => {
@@ -671,6 +670,84 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
   // Clean up the shared server: discarding the variant withdraws its edit.
   await page.getByRole('button', { name: 'Discard variant' }).click();
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+});
+
+async function connectClaude() {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  return client;
+}
+
+test('marks a screen ready for dev, and Claude can read it', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await page.getByRole('checkbox', { name: 'Ready for dev' }).check();
+  await expect(page.locator('.device-ready')).toHaveText('Ready');
+
+  const claude = await connectClaude();
+  const list = async () => {
+    const r = await claude.callTool({ name: 'list_screens', arguments: {} });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  await expect.poll(async () => (await list())[0].ready).toBe(true);
+  await claude.close();
+
+  await page.reload();
+  await expect(page.locator('.device-ready')).toHaveText('Ready');
+  await page.locator('.device-label').first().click();
+  await page.getByRole('checkbox', { name: 'Ready for dev' }).uncheck();
+  await expect(page.locator('.device-ready')).toHaveCount(0);
+});
+
+test("shows what Claude is doing, on the canvas and on the screen it's working on", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const line = page.locator('.agent-line');
+  // The server holds the status, so one from an earlier test may still be showing.
+  await claude.callTool({ name: 'set_status', arguments: { text: '' } });
+  await expect(line).toBeEmpty();
+  await expect(page.locator('.agent-marker')).toHaveCount(0);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: 'Thinking it over' } });
+  await expect(line).toHaveText(/Claude · Thinking it over/);
+  await expect(page.locator('.agent-marker')).toHaveCount(0);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: 'Fixing the header', page: '/' } });
+  await expect(line).toHaveText(/Fixing the header/);
+  await expect(page.locator('.agent-marker')).toHaveCount(1);
+
+  // Its other tools move it too.
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/orders', name: 'Orders', device: 'Mobile' } });
+  await expect(line).toHaveText(/Added Orders to the board/);
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.agent-marker')).toHaveAttribute('style', /translate\(/);
+
+  // A canvas opened now shows it as well.
+  await page.reload();
+  await expect(line).toHaveText(/Added Orders/);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: '' } });
+  await expect(line).toBeEmpty();
+  await expect(page.locator('.agent-marker')).toHaveCount(0);
+  await claude.close();
+});
+
+test('Claude takes a screenshot of a page at a device size', async () => {
+  const claude = await connectClaude();
+  const png = async (args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name: 'screenshot_page', arguments: args });
+    expect(r.isError).toBeFalsy();
+    const [image] = r.content as { type: string; data: string; mimeType: string }[];
+    expect(image).toMatchObject({ type: 'image', mimeType: 'image/png' });
+    const bytes = Buffer.from(image.data, 'base64');
+    // Width and height sit at fixed places in a PNG's header.
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  };
+  expect(await png({ page: '/', device: 'Mobile' })).toEqual({ width: 390, height: 844 });
+  expect(await png({ page: '/' })).toEqual({ width: 1280, height: 800 });
+  await claude.close();
 });
 
 test('shows a variant Claude proposes over MCP', async ({ page }) => {

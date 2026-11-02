@@ -41,6 +41,8 @@ From there screens get built either way round:
 
 The canvas shows what the dev server serves: it doesn't generate pages itself.
 
+While Claude works, a line over the canvas says what it's doing and a marker sits on the screen it's working on. Tick *Ready for dev* on a screen to tell Claude its design is signed off. Claude can check its own work with `screenshot_page`, which uses Google Chrome through the optional `playwright-core` package.
+
 ### Try it on the fixtures
 
 Two sample apps live in `fixtures/`. Run each in its own terminal:

@@ -65,6 +65,8 @@ describe('the canvas MCP server', () => {
       'reply_to_comment',
       'resolve_comment',
       'resolve_name',
+      'screenshot_page',
+      'set_status',
       'suggest_edits',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);

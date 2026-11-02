@@ -40,13 +40,16 @@ export function useBoard(target: string | null) {
   // so opening the canvas alone leaves no .canvas/ in the project.
   const savedText = useRef<string | null>(null);
   const sending = useRef<Promise<void>>(Promise.resolve());
+  // The server's stamp on the project's board, which a held change is on top of.
+  const base = useRef<number | null>(null);
   const latest = useLatest(board);
 
   useEffect(() => {
     if (!target) return;
     let current = true;
-    openBoard(target).then(({ board: opened, held }) => {
+    openBoard(target).then(({ board: opened, held, base: stamp }) => {
       if (!current) return;
+      base.current = stamp;
       savedText.current = held ? null : boardText(opened);
       setBoard(opened);
     });
@@ -62,7 +65,9 @@ export function useBoard(target: string | null) {
     const t = setTimeout(() => {
       // One at a time, in order, so an older board can't land after a newer one.
       sending.current = sending.current.then(async () => {
-        if (!(await sendBoard(target, board))) return;
+        const stamp = await sendBoard(target, board, base.current);
+        if (stamp === null) return;
+        base.current = stamp;
         savedText.current = text;
         if (latest.current && boardText(latest.current) === text) releaseHeldBoard(target);
       });
@@ -75,7 +80,8 @@ export function useBoard(target: string | null) {
   useEffect(() => {
     if (!target) return;
     const flush = () => {
-      if (latest.current && boardText(latest.current) !== savedText.current) holdBoard(target, latest.current);
+      if (latest.current && boardText(latest.current) !== savedText.current)
+        holdBoard(target, latest.current, base.current);
     };
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);

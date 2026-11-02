@@ -331,3 +331,83 @@
 .stage.is-connecting .device-label {
   cursor: crosshair;
 }
+
+/* A screen someone signed off */
+.device-ready {
+  padding: 0 calc(4px / var(--z));
+  border-radius: calc(3px / var(--z));
+  background: color-mix(in srgb, #3fb950 22%, transparent);
+  color: #3fb950;
+}
+
+/* Claude at work */
+.agent-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d97757;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-line {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 40%;
+  color: var(--text);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.agent-line:not(:empty) {
+  padding: 3px 10px 3px 4px;
+  border-radius: 13px;
+  background: var(--float);
+}
+
+.agent-line-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-hidden .agent-line {
+  opacity: 0;
+}
+
+.agent-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agent-marker .agent-avatar {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  transform: scale(calc(1 / var(--z)));
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.is-tidying .agent-marker {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-marker {
+    transition: none;
+  }
+}

@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { type AgentStatus, MAX_STATUS } from '../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../src/shared/boardNotes.ts';
 import { awaitingClaude, describeAnchor, type Thread } from '../src/shared/comment.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
@@ -46,6 +47,10 @@ Building screens: when the user wants a page built or shown, build it in source 
 (its router and components, from canvas://context), then call add_screen so it appears on the board. list_screens
 shows what's there. To build several, add one screen per page, and one per size when the user cares how it looks at
 that size. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
+
+Being seen: call set_status with a few words when you start each piece of work, so the user can see what you're doing
+on the canvas. Before calling a screen done, call screenshot_page to check how it looks. list_screens marks screens
+someone has signed off as ready: true; treat their design as settled, and ask before changing it.
 
 Notes on the board: people lay notes and lines over the screens to explain what they want, or how things relate.
 When the user mentions them, or an edit or thread seems to lack context, call get_board_notes. They're context from
@@ -112,6 +117,10 @@ export interface McpOptions {
   addScreen?: (r: ScreenRequest) => string | null;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
   suggest?: (s: Suggestion) => string | null;
+  /** Show what Claude is doing; null clears it. */
+  setStatus?: (status: AgentStatus | null) => void;
+  /** A PNG of a page of the app at a device size. */
+  screenshot?: (page: string, device: string | undefined, fullPage: boolean) => Promise<Buffer>;
   activity?: ActivityLog;
   comments?: CommentStore;
 }
@@ -128,6 +137,8 @@ export function createMcpServer(
     propose = () => 'Proposals are not available.',
     addScreen = () => 'Adding screens is not available.',
     suggest = () => 'Suggestions are not available.',
+    setStatus = () => {},
+    screenshot,
     activity,
     comments,
   } = opts;
@@ -177,7 +188,9 @@ export function createMcpServer(
       if (e.status !== 'pending')
         return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
       const result = store.setStatus(id, 'applied', note, CLAUDE);
-      return typeof result === 'string' ? error(result) : text({ id, status: result.status });
+      if (typeof result === 'string') return error(result);
+      setStatus({ text: 'Applied an edit', page: e.element.page });
+      return text({ id, status: result.status });
     },
   );
 
@@ -206,7 +219,8 @@ export function createMcpServer(
     {
       title: 'List the screens on the board',
       description:
-        'The screens on the canvas, each with its name (usable with resolve_name and propose_variant), page and device.',
+        'The screens on the canvas, each with its name (usable with resolve_name and propose_variant), page and ' +
+        'device. ready: true means someone marked the screen ready for dev: its design is signed off.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -214,7 +228,7 @@ export function createMcpServer(
       text(
         names()
           .filter((n) => n.kind === 'screen')
-          .map(({ name, page, device }) => ({ name, page, device })),
+          .map(({ name, page, device, ready }) => ({ name, page, device, ...(ready && { ready }) })),
       ),
   );
 
@@ -242,7 +256,69 @@ export function createMcpServer(
     },
     async (args) => {
       const why = addScreen(args);
-      return why ? error(why) : text({ ok: true, page: args.page, device: args.device ?? 'Laptop' });
+      if (why) return error(why);
+      setStatus({ text: `Added ${args.name ?? args.page} to the board`, page: args.page });
+      return text({ ok: true, page: args.page, device: args.device ?? 'Laptop' });
+    },
+  );
+
+  server.registerTool(
+    'set_status',
+    {
+      title: 'Say what you are doing',
+      description:
+        'Show the user what you are working on, in a line on the canvas and a marker on the screen showing the page. ' +
+        'Call it when you start each piece of work, before the slow part. It fades after a minute with no activity; ' +
+        'empty text clears it.',
+      inputSchema: {
+        text: z.string().max(MAX_STATUS).describe('A few words, e.g. "Building the checkout page". Empty clears it.'),
+        page: z
+          .string()
+          .max(2048)
+          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
+          .optional()
+          .describe('The page you are working on: "/checkout".'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ text: status, page }) => {
+      setStatus(status.trim() ? { text: status, ...(page && { page }) } : null);
+      return text({ ok: true });
+    },
+  );
+
+  server.registerTool(
+    'screenshot_page',
+    {
+      title: 'See a page',
+      description:
+        'A picture of a page of the app at a device size, so you can check how your work looks before telling the ' +
+        "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
+        'it, and it has no login, so a page behind one shows what a logged-out visitor gets.',
+      inputSchema: {
+        page: z
+          .string()
+          .min(1)
+          .max(2048)
+          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
+          .describe('The page, as a path on the app: "/checkout".'),
+        device: z
+          .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
+          .optional()
+          .describe('The screen size. Laptop if left out.'),
+        full_page: z.boolean().optional().describe('The whole scrolling page instead of the first screenful.'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ page, device, full_page }) => {
+      if (!screenshot) return error('Screenshots are not available.');
+      setStatus({ text: 'Looking at the page', page });
+      try {
+        const png = await screenshot(page, device, !!full_page);
+        return { content: [{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' }] };
+      } catch (err) {
+        return error((err as Error).message);
+      }
     },
   );
 
@@ -340,7 +416,7 @@ export function createMcpServer(
     },
   );
 
-  if (comments) registerCommentTools(server, comments, suggest, text, error);
+  if (comments) registerCommentTools(server, comments, suggest, setStatus, text, error);
 
   const resource = (uri: string, data: unknown) => ({
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
@@ -436,6 +512,7 @@ function registerCommentTools(
   server: McpServer,
   comments: CommentStore,
   suggest: (s: Suggestion) => string | null,
+  setStatus: (status: AgentStatus | null) => void,
   text: (data: unknown) => Reply,
   error: (message: string) => Reply,
 ) {
@@ -478,7 +555,11 @@ function registerCommentTools(
         body: z.string().min(1).max(10_000).describe('Your reply.'),
       },
     },
-    async ({ id, body }) => outcome(await comments.reply(id, body, CLAUDE)),
+    async ({ id, body }) => {
+      const page = comments.get(id)?.anchor;
+      setStatus({ text: 'Replied to a comment', ...(page && 'page' in page && { page: page.page }) });
+      return outcome(await comments.reply(id, body, CLAUDE));
+    },
   );
 
   server.registerTool(
@@ -540,6 +621,7 @@ function registerCommentTools(
       const { page, selector, text: elText, html } = t.anchor;
       const why = suggest({ thread: id, page, selector, text: elText, html, changes });
       if (why) return error(why);
+      setStatus({ text: 'Suggested edits', page });
       return outcome(await comments.reply(id, note, CLAUDE));
     },
   );

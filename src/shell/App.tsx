@@ -5,6 +5,7 @@ import type { Action } from '../shared/input.ts';
 import { mentionable } from '../shared/mentions.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import { AgentMarker, AgentStatusLine, useAgentStatus } from './AgentPresence.tsx';
 import {
   boundsOf,
   type CanvasItem,
@@ -107,6 +108,7 @@ export function App() {
   const blocked = useBlockedNotices(!!safe);
 
   const boards = useBoard(target);
+  const agentStatus = useAgentStatus();
   const { board, sizes } = boards;
   // What's drawn: the board less anything hidden from view.
   const drawn = useMemo(() => board && visibleBoard(board, layers), [board, layers]);
@@ -728,6 +730,7 @@ export function App() {
           onSelect={selectItem}
           onMove={boards.moveItem}
           onRenameFrame={renameFrame}
+          marker={<AgentMarker status={agentStatus} board={board} sizes={sizes} />}
           onEditNote={setEditingNote}
           onNoteChange={boards.updateNote}
           onConnect={addConnector}
@@ -737,6 +740,7 @@ export function App() {
             setLabelFocus((n) => n + 1);
           }}
         >
+          <AgentStatusLine status={agentStatus} />
           <CommentPins
             threads={layers.comments ? comments.threads : []}
             names={mentionNames}
@@ -848,6 +852,7 @@ export function App() {
           page={active.path}
           onRenameVariant={boards.renameVariant}
           onRenameFrame={renameFrame}
+          onFrameReady={(id, ready) => boards.updateFrame(id, { ready })}
           onNavigate={navigate}
           editingNote={editingNote}
           onNoteChange={boards.updateNote}

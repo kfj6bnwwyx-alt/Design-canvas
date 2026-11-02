@@ -25,6 +25,7 @@ interface FrameProps {
   canDelete: boolean;
   onDevice: (name: string) => void;
   onNavigate: (path: string) => void;
+  onReady: (ready: boolean) => void;
   onDelete: () => void;
   onDuplicateVariant: () => void;
   onRenameVariant: (name: string) => void;
@@ -48,6 +49,7 @@ export function FramePanel({
   onDuplicateVariant,
   onRenameVariant,
   onRename,
+  onReady,
   versions,
   onSendVersion,
 }: FrameProps) {
@@ -104,6 +106,12 @@ export function FramePanel({
               </option>
             ))}
           </select>
+        </label>
+      </div>
+      <div className="group">
+        <label className="check-row" title="Tells Claude this screen is signed off for building">
+          <input type="checkbox" checked={!!frame.ready} onChange={(e) => onReady(e.target.checked)} />
+          Ready for dev
         </label>
       </div>
       <div className="group">

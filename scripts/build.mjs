@@ -18,6 +18,6 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node20',
-  // Vite and esbuild are only loaded in --dev mode.
-  external: ['vite', 'esbuild'],
+  // Vite and esbuild are only loaded in --dev mode, playwright-core for screenshots.
+  external: ['vite', 'esbuild', 'playwright-core'],
 });

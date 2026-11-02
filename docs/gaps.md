@@ -2,7 +2,7 @@
 
 What the canvas doesn't do yet, or does with a catch. [SPEC.md](../SPEC.md) stays the source of truth for goals and phases; this is the working list. Remove an entry when it's fixed.
 
-Sizes are rough guesses unless they come from a plan. "Recommended" marks the default order, and none of it has started.
+Sizes are rough guesses unless they come from a plan. "Recommended" marks the default order.
 
 ## Needs a running app
 
@@ -41,8 +41,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Damaged or newer files | A board that can't be read opens as the default, and the next change overwrites the file |
 | Merge conflicts | `board.json` is plain JSON with no merge help when shared through git |
 | Older boards | One saved in a browser moves over only if that browser opens the canvas while the project has no board. Otherwise the project's wins, and the old one is dropped at that browser's next save |
-| Clocks | The newer copy is decided by `savedAt`, from the browser's clock. On one machine that's fine; across machines sharing through git, a badly wrong clock could pick the older copy |
-| Stamp in the file | `savedAt` changes on every save, so `board.json` always shows a change in git |
+| Stamp in the file | The server's `savedAt` changes on every save, so `board.json` always shows a change in git |
 | Still per browser | Unsent edits and show/hide settings stay in browser storage |
 
 ## Board and layout
@@ -56,13 +55,16 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 
 ## Claude on the canvas
 
-| Gap | What happens | Way out | Size | |
-|---|---|---|---|---|
-| Can't see what Claude is doing | Nothing shows until a tool call's result lands in the activity log | Status line, then a marker on the screen or element it's touching. Claude has no real mouse, so a cursor would only move between tool calls, and Claude has to choose to post its status | 2–4 days, cursor 1–2 more | Recommended |
-| No approval signal | Claude can't tell which screens a person has signed off | A "ready for dev" flag it can read | About 1 day | Recommended |
-| Claude can't see screens | It reads structure and measurements, not pixels, and edit context has no screenshots | A screenshot tool, which probably needs a headless browser on the server | 2–3 days | Recommended |
-| Edits Claude never reports on | An edit it skips stays pending, with no timeout or warning | Flag edits waiting too long | Small | |
-| Rejected versions | Claude sees only the chosen variant | Send the rest as context | Small | |
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| Status depends on Claude | The status line and marker show what Claude reports. Between tool calls, and if it skips `set_status`, nothing moves, and it fades after a minute | Instructions ask it to; nothing can force it | |
+| Marker is per screen | It sits on the screen showing the page, not on the element, and only moves between tool calls | Resolve an element the way comment pins do | 1–2 days |
+| Screenshots are logged out | `screenshot_page` runs a separate browser with no cookies, so a page behind a login shows the login, and previews waiting in the canvas aren't in it | Let the user pass a session, or capture from the open screen | Unknown |
+| Screenshots need Chrome | They use Google Chrome through the optional `playwright-core`; without them the tool says so | | |
+| No screenshots in edit context | Claude has to ask for a page; edits don't carry a picture of the element | Attach one when an edit is sent | Small |
+| Ready for dev is advisory | The flag and the instruction to treat a screen as settled don't stop Claude changing it, and nothing records who set it or when | Add to the activity log | Small |
+| Edits Claude never reports on | An edit it skips stays pending, with no timeout or warning | Flag edits waiting too long | Small |
+| Rejected versions | Claude sees only the chosen variant | Send the rest as context | Small |
 
 ## Going online
 
@@ -70,7 +72,7 @@ Parked in [plan-hosting.md](plan-hosting.md), which has the estimates. SPEC.md a
 
 | Gap | What's missing | |
 |---|---|---|
-| Demand is untested | Share a board through a tunnel, under a day, before building anything. It needs the plan's security points checked first, since the canvas has no sign-in | Recommended first |
+| Demand is untested | Share a board through a tunnel, under a day, before building anything. Not started: it exposes the machine, and the canvas has no sign-in | Recommended first |
 | No sign-in | The canvas and its MCP endpoint trust anything on `localhost`. Online needs accounts and per-person agent access | Needed for all below |
 | No browser-only use | Review mode (2–3 weeks), live sessions through a relay (2–2.5 weeks) and multiplayer (3–4 weeks) are unbuilt | Review mode is the recommended start |
 
@@ -91,6 +93,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Not tried yet
 
-- Claude Code itself connected over MCP and building a screen with `add_screen`. The tools have been called directly, in tests and scripts, in the same protocol.
+- Claude Code itself connected over MCP, building a screen and posting its status. The tools have been called directly, in tests and scripts, in the same protocol.
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.

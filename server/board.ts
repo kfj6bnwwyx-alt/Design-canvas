@@ -23,9 +23,26 @@ export class BoardFile {
     return this.board;
   }
 
-  /** Keep `board`, once it's on disk. Writes run in order, each replacing the file whole. */
-  set(board: object | null): Promise<void> {
-    this.board = board;
+  /**
+   * Keep `board`, once it's on disk, and return its stamp. The server's clock is the only one that stamps a
+   * board (milliseconds since the epoch, so no time zones), and each stamp is later than the one before.
+   */
+  async set(board: object): Promise<number> {
+    const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
+    const savedAt = Math.max(Date.now(), typeof previous === 'number' ? previous + 1 : 0);
+    const stamped = { ...board, savedAt };
+    this.board = stamped;
+    await this.queue(stamped);
+    return savedAt;
+  }
+
+  clear(): Promise<void> {
+    this.board = null;
+    return this.queue(null);
+  }
+
+  /** Writes run in order, each replacing the file whole. */
+  private queue(board: object | null): Promise<void> {
     const done = this.writing.then(() => this.write(board));
     this.writing = done.catch(() => {});
     return done;

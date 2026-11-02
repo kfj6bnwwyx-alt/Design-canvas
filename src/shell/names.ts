@@ -47,6 +47,7 @@ export function nameIndex(
     page: f.path,
     device: deviceOf(f).name,
     frameId: f.id,
+    ...(f.ready && { ready: true }),
   }));
   const deviceIn = (frameId: string) => {
     const f = frames.find((x) => x.id === frameId);

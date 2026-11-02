@@ -11,6 +11,8 @@ export interface NamedThing {
   frameId?: string;
   selector?: string;
   text?: string;
+  /** A screen someone marked ready for dev. */
+  ready?: boolean;
   /** The edit on this element, if there is one. */
   editId?: string;
 }

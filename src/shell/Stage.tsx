@@ -44,6 +44,8 @@ interface Props {
   onSelect: (item: CanvasItem) => void;
   onMove: (item: CanvasItem, x: number, y: number) => void;
   onRenameFrame: (id: string, name: string) => void;
+  /** Drawn on the board, over everything on it. */
+  marker?: ReactNode;
   onEditNote: (id: string | null) => void;
   onNoteChange: (id: string, patch: Partial<Note>) => void;
   /** The Connector tool drew a line between these ends. */
@@ -293,6 +295,7 @@ export function Stage(props: Props) {
             onHeight={onHeight}
           />
         ))}
+        {props.marker}
       </div>
       {props.children}
     </main>
@@ -337,6 +340,7 @@ function FrameView(props: FrameViewProps) {
         title={`Double-click to rename, drag to move · ${frame.path}`}
       >
         <span className={`dot${connected ? ' on' : ''}`} />
+        {frame.ready && <span className="device-ready">Ready</span>}
         {renaming !== null ? (
           <input
             className="device-name-input"
