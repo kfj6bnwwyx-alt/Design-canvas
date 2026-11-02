@@ -34,5 +34,11 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5176 --port 4411 --app-port 4421 --project fixtures/tailwind-html',
       url: 'http://localhost:4411/__canvas/',
     },
+    // Nothing running yet: the flow in e2e/devserver.spec.ts starts this fixture's dev script from the canvas.
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5177 --port 4412 --app-port 4422 --project fixtures/dev-script',
+      url: 'http://localhost:4412/__canvas/',
+    },
   ],
 });

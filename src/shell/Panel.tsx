@@ -2,11 +2,12 @@ import type { ActivityEvent } from '../shared/activity.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { ActivityList } from './ActivityList.tsx';
-import type { Board, Connector, Note } from './board.ts';
+import type { Board, Connector, FrameModel, Note } from './board.ts';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
 import type { Scope, TrackedEdit } from './edits.ts';
+import type { HeightSource } from './fit.ts';
 import { ConnectorPanel, FramePanel, NotePanel } from './ItemPanels.tsx';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import type { CssScale } from './scale.ts';
@@ -64,7 +65,9 @@ interface Props {
   onRenameVariant: (frameId: string, name: string) => void;
   onRenameFrame: (frameId: string, name: string) => void;
   onFrameReady: (frameId: string, ready: boolean) => void;
-  onFrameHeight: (frameId: string, height: number | null) => void;
+  onFrameHeight: (frameId: string, height: number) => void;
+  frameHeight: (frame: FrameModel) => number;
+  heightSource: (frame: FrameModel) => HeightSource;
   onFitFrame: (frameId: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   editingNote: string | null;
@@ -147,6 +150,8 @@ export function Panel(props: Props) {
           onRenameVariant={(name) => props.onRenameVariant(frame.id, name)}
           onRename={(name) => props.onRenameFrame(frame.id, name)}
           onReady={(ready) => props.onFrameReady(frame.id, ready)}
+          height={props.frameHeight(frame)}
+          heightSource={props.heightSource(frame)}
           onHeight={(height) => props.onFrameHeight(frame.id, height)}
           onFit={() => props.onFitFrame(frame.id)}
         />

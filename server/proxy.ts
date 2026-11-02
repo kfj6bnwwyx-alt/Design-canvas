@@ -179,11 +179,15 @@ function rawHeaders(raw: string[]): string {
   return out;
 }
 
+/** How often the page shown for an unreachable target checks whether it's back. */
+const RETRY_EVERY = 1500;
+
 function unreachablePage(target: string, reason: string): string {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html><meta charset="utf-8"><title>Target unreachable</title>
 <body style="font:14px/1.5 system-ui;padding:32px;color:#333">
 <h1 style="font-size:18px">Canvas can't reach ${esc(target)}</h1>
-<p>Is the dev server running? (${esc(reason)})</p>
-<p>Start it, then reload.</p></body>`;
+<p>Is the dev server running?${reason ? ` (${esc(reason)})` : ''}</p>
+<p>This page loads by itself once it's up.</p>
+<script>setInterval(()=>fetch(location.href,{cache:'no-store'}).then(r=>{if(r.status!==502)location.reload()}).catch(()=>{}),${RETRY_EVERY})</script></body>`;
 }

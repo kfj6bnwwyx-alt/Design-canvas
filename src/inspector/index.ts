@@ -4,7 +4,7 @@
 
 import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
-import { contentHeight } from './contentHeight.ts';
+import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { waitForShell } from './handshake.ts';
 import { Overlay } from './overlay.ts';
@@ -57,6 +57,7 @@ function start(shellOrigin: string): void {
 
   const theme = new ThemeOverride();
   const pins = new PinTracker(send);
+  const measureHeight = watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport }));
   const handle = (msg: ShellMessage) => {
     switch (msg.type) {
       case 'set-mode':
@@ -95,7 +96,7 @@ function start(shellOrigin: string): void {
         break;
       }
       case 'fit-height':
-        send({ type: 'page-height', height: contentHeight() });
+        measureHeight();
         break;
       case 'track-pins':
         pins.track(msg.pins);

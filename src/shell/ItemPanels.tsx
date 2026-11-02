@@ -11,6 +11,7 @@ import {
   type Note,
 } from './board.ts';
 import { CopyName } from './CopyName.tsx';
+import type { HeightSource } from './fit.ts';
 import { ReloadIcon } from './icons.tsx';
 import { type NoteRun, toggleBold } from './notes.ts';
 import { DEVICES } from './viewport.ts';
@@ -26,9 +27,12 @@ interface FrameProps {
   onDevice: (name: string) => void;
   onNavigate: (path: string) => void;
   onReady: (ready: boolean) => void;
-  /** Set the height; null goes back to the device's. */
-  onHeight: (height: number | null) => void;
-  /** Make the screen as tall as its page's content. */
+  /** How tall it's drawn, and what decides that. */
+  height: number;
+  heightSource: HeightSource;
+  /** Give it a height of its own. */
+  onHeight: (height: number) => void;
+  /** Go back to following the page's height. */
   onFit: () => void;
   onDelete: () => void;
   onDuplicateVariant: () => void;
@@ -49,6 +53,8 @@ export function FramePanel({
   canDelete,
   onDevice,
   onNavigate,
+  height,
+  heightSource,
   onDelete,
   onDuplicateVariant,
   onRenameVariant,
@@ -68,7 +74,7 @@ export function FramePanel({
       <header className="sel-head">
         <span className="sel-name">{frame.variant ? 'Variant' : 'Screen'}</span>
         <span className="dims">
-          {device.width}×{frame.height ?? device.height}
+          {device.width}×{height}
         </span>
       </header>
       <CopyName key={name} name={name} signal={copySignal} />
@@ -113,13 +119,7 @@ export function FramePanel({
             ))}
           </select>
         </label>
-        <HeightField
-          key={frame.height ?? device.height}
-          height={frame.height ?? device.height}
-          onHeight={onHeight}
-          onFit={onFit}
-          isSet={frame.height !== undefined}
-        />
+        <HeightField key={height} height={height} source={heightSource} onHeight={onHeight} onFit={onFit} />
       </div>
       <div className="group">
         <label className="check-row" title="Tells Claude this screen is signed off for building">
@@ -315,47 +315,55 @@ export function ConnectorPanel({ connector, labelFocus, onChange, onDelete }: Co
   );
 }
 
-/** A screen's height, typed in, fitted to its page, or back to its device's. */
+/** A screen's height: following its page unless someone types one in. */
 function HeightField({
   height,
-  isSet,
+  source,
   onHeight,
   onFit,
 }: {
   height: number;
-  isSet: boolean;
-  onHeight: (height: number | null) => void;
+  source: HeightSource;
+  onHeight: (height: number) => void;
   onFit: () => void;
 }) {
   const [draft, setDraft] = useState(String(height));
   const commit = () => {
     const value = Number(draft);
+    // Passing through the field without changing it mustn't stop the screen following its page.
+    if (value === height) return;
     if (draft.trim() && Number.isFinite(value) && value > 0) onHeight(value);
     else setDraft(String(height));
   };
   return (
-    <div className="height-row">
-      <label className="field">
-        <span>H</span>
-        <input
-          value={draft}
-          inputMode="numeric"
-          aria-label="Screen height"
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-          }}
-        />
-      </label>
-      <button type="button" className="text-btn" onClick={onFit} title="Make the screen as tall as its page">
-        Fit
-      </button>
-      {isSet && (
-        <button type="button" className="text-btn" onClick={() => onHeight(null)} title="Back to the device's height">
-          Reset
+    <>
+      <div className="height-row">
+        <label className="field">
+          <span>H</span>
+          <input
+            value={draft}
+            inputMode="numeric"
+            aria-label="Screen height"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className={`text-btn${source === 'page' ? ' is-on' : ''}`}
+          aria-pressed={source === 'page'}
+          onClick={onFit}
+          title={source === 'set' ? 'Follow the height of the page' : 'Measure the page again'}
+        >
+          Fit
         </button>
+      </div>
+      {source === 'window' && (
+        <p className="hint">This page sizes itself to the window, so it scrolls in the screen.</p>
       )}
-    </div>
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { mentionable } from '../shared/mentions.ts';
 import { type ProjectInfo, projectLabel, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { AgentMarker, AgentStatusLine, useAgentStatus } from './AgentPresence.tsx';
+import { AppDownNotice } from './AppDownNotice.tsx';
 import {
   boundsOf,
   type CanvasItem,
@@ -319,6 +320,8 @@ export function App() {
     switch (msg.type) {
       case 'ready':
         setConnected((c) => ({ ...c, [frameId]: true }));
+        boards.pageLoaded(frameId);
+        inspectors.send(frameId, { type: 'fit-height' });
         setDetached((d) => ({ ...d, [frameId]: new Set() }));
         // A new page load follows its pins afresh (sent by the effect above).
         delete tracked.current[frameId];
@@ -343,7 +346,8 @@ export function App() {
         setPanelView('design');
         break;
       case 'page-height':
-        if (msg.height > 0) boards.setFrameHeight(frameId, msg.height);
+        // Nothing rendered yet (an app still mounting) is no height to fit.
+        if (msg.height > 0) boards.pageMeasured(frameId, { height: msg.height, viewport: msg.viewport });
         break;
       case 'deselected':
         setSelection((s) => (isElement(s) && s.frameId === frameId ? null : s));
@@ -613,7 +617,10 @@ export function App() {
     else boards.updateFrame(frameId, { name });
   };
 
-  const fitFrame = (frameId: string) => inspectors.send(frameId, { type: 'fit-height' });
+  const fitFrame = (frameId: string) => {
+    boards.fitToPage(frameId);
+    inspectors.send(frameId, { type: 'fit-height' });
+  };
 
   const resizeFrame = (frameId: string, device: string) => {
     const frame = board?.frames.find((f) => f.id === frameId);
@@ -748,6 +755,7 @@ export function App() {
           }}
         >
           <AgentStatusLine status={agentStatus} />
+          <AppDownNotice target={target} />
           <CommentPins
             threads={layers.comments ? comments.threads : []}
             names={mentionNames}
@@ -861,6 +869,8 @@ export function App() {
           onRenameFrame={renameFrame}
           onFrameReady={(id, ready) => boards.updateFrame(id, { ready })}
           onFrameHeight={boards.setFrameHeight}
+          frameHeight={(frame) => Math.round(sizeOf(frame, sizes).height)}
+          heightSource={boards.heightSource}
           onFitFrame={fitFrame}
           onNavigate={navigate}
           editingNote={editingNote}

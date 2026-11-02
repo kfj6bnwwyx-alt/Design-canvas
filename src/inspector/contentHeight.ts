@@ -15,3 +15,29 @@ export function contentHeight(): number {
     bottom + window.scrollY + (Number.parseFloat(marginBottom) || 0) + (Number.parseFloat(paddingBottom) || 0),
   );
 }
+
+/** Time for a burst of layout changes, or the frame's own resize, to settle. */
+const SETTLE = 150;
+
+/** Report the content's height when it or the window changes. Returns a way to ask for a report regardless. */
+export function watchContentHeight(report: (height: number, viewport: number) => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = '';
+  const measure = (always: boolean) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const height = contentHeight();
+      const viewport = window.innerHeight;
+      const now = `${height} ${viewport}`;
+      if (!always && now === last) return;
+      last = now;
+      report(height, viewport);
+    }, SETTLE);
+  };
+  const changed = () => measure(false);
+  const observer = new ResizeObserver(changed);
+  observer.observe(document.documentElement);
+  if (document.body) observer.observe(document.body);
+  window.addEventListener('resize', changed);
+  return () => measure(true);
+}

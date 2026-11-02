@@ -672,18 +672,40 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
 
-test('a screen takes its width from the device, and its height is flexible', async ({ page }) => {
+test('a screen takes its width from the device, and its height from its page unless one is set', async ({ page }) => {
   await open(page);
   const device = page.locator('.device').first();
   const size = async () => {
     const b = await device.evaluate((el) => ({ w: el.style.width, h: el.style.height }));
     return `${b.w} ${b.h}`;
   };
-  await expect.poll(size).toBe('1280px 800px');
+  const tall = async () => Number((await size()).split(' ')[1].replace('px', ''));
+  const first = screen(page, 0);
 
-  // Typed in; changing the device changes only the width.
+  // A new screen fits its page, and follows it as the content changes.
+  await expect.poll(tall).toBeLessThan(800);
+  const fitted = await size();
+  await first.locator('body').evaluate((body) => {
+    const extra = document.createElement('div');
+    extra.id = 'extra';
+    extra.style.height = '700px';
+    body.append(extra);
+  });
+  await expect.poll(tall).toBeGreaterThan(800);
+  await first.locator('#extra').evaluate((el) => el.remove());
+  await expect.poll(size).toBe(fitted);
+
+  // It keeps fitting across a reload, with no saved height of its own.
+  await page.reload();
+  await expect(first.locator('.card-header')).toBeVisible();
+  await expect.poll(size).toBe(fitted);
+
+  // Passing through the field doesn't stop it following; typing a height does, and the device changes only the width.
   await page.locator('.device-label').first().click();
   const height = page.getByRole('textbox', { name: 'Screen height' });
+  await height.focus();
+  await height.blur();
+  await expect(page.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await height.fill('1500');
   await height.press('Enter');
   await expect.poll(size).toBe('1280px 1500px');
@@ -719,21 +741,33 @@ test('a screen takes its width from the device, and its height is flexible', asy
   await page.mouse.up();
   await expect.poll(size).toBe(`1280px ${Math.round(600 - 100 / z)}px`);
 
-  // Fit shrinks it to the page's content as well as growing it, and it survives a reload.
-  await height.fill('1200');
-  await height.press('Enter');
-  await expect.poll(size).toBe('1280px 1200px');
-  await page.getByRole('button', { name: 'Fit', exact: true }).click();
-  await expect.poll(async () => Number((await size()).split(' ')[1].replace('px', ''))).toBeLessThan(800);
-  const fitted = await size();
+  // A set height survives a reload; Fit goes back to following the page.
+  const set = await size();
   await page.reload();
-  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
-  await expect.poll(size).toBe(fitted);
-
-  // Reset goes back to the device's height.
+  await expect(first.locator('.card-header')).toBeVisible();
+  await expect.poll(size).toBe(set);
   await page.locator('.device-label').first().click();
-  await page.getByRole('button', { name: 'Reset', exact: true }).click();
-  await expect.poll(size).toBe('1280px 800px');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await expect.poll(size).toBe(fitted);
+});
+
+test("a page sized to its window can't be fitted: its screen stays at the device's height", async ({ page }) => {
+  await open(page);
+  const device = page.locator('.device').first();
+  const tall = () => device.evaluate((el) => el.style.height);
+  await expect.poll(async () => Number((await tall()).replace('px', ''))).toBeLessThan(800);
+
+  // Always taller than its window: following it would grow the screen forever.
+  await screen(page, 0)
+    .locator('body')
+    .evaluate((body) => {
+      const hero = document.createElement('div');
+      hero.style.height = 'calc(100vh + 400px)';
+      body.prepend(hero);
+    });
+  await page.locator('.device-label').first().click();
+  await expect(page.getByText('This page sizes itself to the window')).toBeVisible();
+  await expect.poll(tall).toBe('800px');
 });
 
 async function connectClaude() {

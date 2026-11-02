@@ -10,7 +10,9 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| Screens need the app's dev server | With the server down a screen is empty, though the board, notes and comments still load | Last-seen snapshots of each screen | 3–5 days |
+| Screens need the app's dev server | With the server down a screen says so, and the canvas offers to start it, but there's nothing to see until it's up; the board, notes and comments still load | Last-seen snapshots of each screen | 3–5 days |
+| No screens without an app | New ideas need a page in the app's source before they can be seen | Draft screens Claude writes as HTML in `.canvas/`, moved to source later | 1–2 weeks |
+| Starting needs the right port | The dev script has to serve on `--target`'s port; otherwise the canvas keeps waiting, showing its last line of output. It can't start a backend beyond that script | Read the port from the output | Small |
 | Reviewers need a working setup | Anyone looking at a board has to clone and run the app, and its backend or login if it has them | Review mode on deployed previews ([plan-hosting.md](plan-hosting.md), phase F) | 2–3 weeks |
 
 ## Single-page apps
@@ -50,7 +52,8 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 |---|---|---|
 | No grid | `add_screen` and *Tidy up* make a single row, so many screens get very wide | 1–2 days |
 | Zoom floor | The minimum zoom is 10%, which can't fit a long row; labels keep their size, so long ones overlap | Small |
-| Fit is one-shot | A fitted screen doesn't follow its page as content changes, and a page sized by `vh` or with its own scroll area fits to the frame rather than its content | Small |
+| Pages that can't fit | A page sized by `vh`, or with its own scroll area, stays at the device height and scrolls. A page that changes height only through an element taller than its `body` isn't noticed until the next load | By design for now |
+| Fitted heights per browser | Measured heights are kept in browser storage, so a new browser measures again and Claude doesn't see them | Small |
 | 50 screens at most | Larger apps have to choose what goes on a board | By design for now |
 | No drawing a screen | People add a screen on a page that exists, or ask Claude to build one. Drawing a new one on the canvas is undecided, and adding elements is a non-goal | Undecided |
 

@@ -433,3 +433,47 @@
   content: "";
   transform: translateY(-50%);
 }
+
+.app-down {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  max-width: min(560px, 80%);
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--float);
+  transform: translateX(-50%);
+}
+
+.app-down code {
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.app-down-output {
+  flex-basis: 100%;
+  overflow: hidden;
+  color: var(--faint);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-down button {
+  margin-left: 4px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.ui-hidden .app-down {
+  opacity: 0;
+}

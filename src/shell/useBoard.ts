@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type Board,
   boardText,
@@ -20,6 +20,7 @@ import {
   tidyUp,
 } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
+import { type Fits, type HeightSource, loadFits, nextFit, type Reading, saveFits, withFits } from './fit.ts';
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
 
@@ -33,7 +34,11 @@ const TIDY_DURATION = 450;
 export function useBoard(target: string | null) {
   const [board, setBoard] = useState<Board | null>(null);
   // Screen sizes mid-animation; a screen without an entry is its device's size.
-  const [sizes, setSizes] = useState<Record<string, Size>>({});
+  const [springSizes, setSizes] = useState<Record<string, Size>>({});
+  // How tall each page was measured: a screen with no height of its own follows its page.
+  const [fits, setFits] = useState<Fits>({});
+  const readings = useRef(new Map<string, Reading>());
+  const sizes = useMemo(() => withFits(board?.frames ?? [], springSizes, fits), [board?.frames, springSizes, fits]);
   const [tidying, setTidying] = useState(false);
   const springs = useRef(new Map<string, SizeSpring>());
 
@@ -52,6 +57,7 @@ export function useBoard(target: string | null) {
       if (!current) return;
       base.current = stamp;
       savedText.current = held ? null : boardText(opened);
+      setFits(loadFits(target));
       setBoard(opened);
     });
     return () => {
@@ -87,6 +93,11 @@ export function useBoard(target: string | null) {
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, [target, latest]);
+
+  const opened = !!board;
+  useEffect(() => {
+    if (target && opened) saveFits(target, fits);
+  }, [target, opened, fits]);
 
   useEffect(() => {
     const running = springs.current;
@@ -184,6 +195,8 @@ export function useBoard(target: string | null) {
     if (item.kind === 'frame') {
       springs.current.get(item.id)?.cancel();
       springs.current.delete(item.id);
+      readings.current.delete(item.id);
+      setFits(({ [item.id]: _gone, ...rest }) => rest);
     }
     const attached = (end: ConnectorEnd) => 'item' in end && end.item === item.id;
     setBoard({
@@ -207,8 +220,9 @@ export function useBoard(target: string | null) {
     const frame = board?.frames.find((f) => f.id === id);
     if (!frame) return null;
     const device = deviceByName(deviceName);
-    // The device sets the width; a height someone set stays.
-    const to = { width: device.width, height: frame.height ?? device.height };
+    // The device sets the width; a height someone set stays, and so does a fitted one until the page reflows.
+    const to = { width: device.width, height: frame.height ?? sizes[id]?.height ?? device.height };
+    readings.current.delete(id);
     let spring = springs.current.get(id);
     if (!spring) {
       spring = new SizeSpring((size) => setSizes((s) => ({ ...s, [id]: size })));
@@ -219,26 +233,63 @@ export function useBoard(target: string | null) {
     return to;
   };
 
-  /** Set a screen's height, or with null go back to its device's. */
-  const setFrameHeight = (id: string, height: number | null) => {
+  const dropSpring = (id: string) => {
     springs.current.get(id)?.cancel();
     springs.current.delete(id);
     setSizes(({ [id]: _gone, ...rest }) => rest);
+  };
+
+  /** Give a screen a height of its own, which it keeps whatever its page does. */
+  const setFrameHeight = (id: string, height: number) => {
+    dropSpring(id);
+    updateFrame(id, { height: clampFrameHeight(height) });
+  };
+
+  /** Go back to following the page: from the device's height, so a page sized to its window measures true. */
+  const fitToPage = (id: string) => {
+    dropSpring(id);
+    readings.current.delete(id);
+    setFits(({ [id]: _gone, ...rest }) => rest);
     setBoard((b) => {
       if (!b) return b;
       const frames = b.frames.map((f) => {
         if (f.id !== id) return f;
         const { height: _old, ...rest } = f;
-        return height === null ? rest : { ...f, height: clampFrameHeight(height) };
+        return rest;
       });
       return { ...b, frames };
     });
+  };
+
+  /** What a screen's page measured; a screen with a height of its own ignores it. */
+  const pageMeasured = (id: string, reading: Reading) => {
+    const frame = current.current?.frames.find((f) => f.id === id);
+    if (!frame || frame.height !== undefined) return;
+    const last = readings.current.get(id);
+    readings.current.set(id, reading);
+    setFits((all) => {
+      const fit = nextFit(frame.path, all[id], last, reading);
+      return fit ? { ...all, [id]: fit } : all;
+    });
+  };
+
+  /** A new page load: its first measurement has nothing to be compared with. */
+  const pageLoaded = (id: string) => readings.current.delete(id);
+
+  /** Where a screen's height comes from. */
+  const heightSource = (frame: FrameModel): HeightSource => {
+    if (frame.height !== undefined) return 'set';
+    return fits[frame.id]?.height === null ? 'window' : 'page';
   };
 
   return {
     board,
     sizes,
     setFrameHeight,
+    fitToPage,
+    pageMeasured,
+    pageLoaded,
+    heightSource,
     tidying,
     updateFrame,
     updateNote,

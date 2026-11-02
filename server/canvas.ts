@@ -19,6 +19,7 @@ import { BoardFile } from './board.ts';
 import { CommentStore } from './comments.ts';
 import { buildContext } from './context.ts';
 import { detectProject } from './detect.ts';
+import { DevServer } from './devServer.ts';
 import { EditStore, parseEdits, threadVerified } from './edits.ts';
 import { json, localHost, readJson, sameOrigin } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
@@ -144,6 +145,10 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const stopWatching = comments.watch();
   const commentApi = commentsApi(comments, person);
   const context = contextCache(opts.project);
+  // The project's dev server, if someone asks the canvas to start it.
+  const devServer = new DevServer(root, proxy.target.href);
+  const stopDevServer = () => devServer.stop();
+  process.once('exit', stopDevServer);
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
   const savedBoard = new BoardFile(root);
   await savedBoard.load();
@@ -235,6 +240,18 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       res.writeHead(302, { location: BASE }).end();
     } else if (url === `${BASE}api/config`) {
       json(res, config);
+    } else if (url === `${BASE}api/app`) {
+      if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      devServer.status().then(
+        (status) => json(res, status),
+        (err: Error) => fail(res, err),
+      );
+    } else if (url === `${BASE}api/app/start` && req.method === 'POST') {
+      if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      devServer.start().then(
+        (started) => json(res, { started }, started ? 200 : 409),
+        (err: Error) => fail(res, err),
+      );
     } else if (url === `${BASE}api/events`) {
       events.subscribe(req, res);
     } else if (url === `${BASE}api/names` && req.method === 'POST') {
@@ -319,6 +336,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   server.on('close', () => {
     stopWatching();
     app.close();
+    devServer.stop();
+    process.off('exit', stopDevServer);
   });
   return Object.assign(server, { app });
 }

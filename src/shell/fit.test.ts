@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import type { FrameModel } from './board.ts';
+import { nextFit, tiedToWindow, withFits } from './fit.ts';
+
+describe('tiedToWindow', () => {
+  it('spots content that grows with the window', () => {
+    // A 100vh hero with 400px below it.
+    expect(tiedToWindow({ viewport: 800, height: 1200 }, { viewport: 1200, height: 1600 })).toBe(true);
+    // A 50vh section with 100px below it, shrinking.
+    expect(tiedToWindow({ viewport: 800, height: 500 }, { viewport: 500, height: 350 })).toBe(true);
+  });
+
+  it('leaves a page whose content stays put when the window changes', () => {
+    expect(tiedToWindow({ viewport: 800, height: 469 }, { viewport: 469, height: 469 })).toBe(false);
+    expect(tiedToWindow({ viewport: 800, height: 1200 }, { viewport: 1200, height: 1201 })).toBe(false);
+  });
+
+  it("doesn't blame the window for content that changed on its own", () => {
+    expect(tiedToWindow(undefined, { viewport: 800, height: 900 })).toBe(false);
+    expect(tiedToWindow({ viewport: 800, height: 900 }, { viewport: 800, height: 1400 })).toBe(false);
+    // Data loading after the first measure: far more than the window moved, or the other way.
+    expect(tiedToWindow({ viewport: 800, height: 900 }, { viewport: 900, height: 1400 })).toBe(false);
+    expect(tiedToWindow({ viewport: 800, height: 300 }, { viewport: 300, height: 900 })).toBe(false);
+  });
+});
+
+describe('nextFit', () => {
+  it('follows the page, in limits, ignoring rounding', () => {
+    expect(nextFit('/', undefined, undefined, { viewport: 800, height: 469 })).toEqual({ path: '/', height: 469 });
+    expect(nextFit('/', { path: '/', height: 469 }, undefined, { viewport: 469, height: 470 })).toBeUndefined();
+    expect(nextFit('/', undefined, undefined, { viewport: 800, height: 50 })).toEqual({ path: '/', height: 200 });
+  });
+
+  it('stops following a page tied to its window, until the screen shows another page', () => {
+    const last = { viewport: 800, height: 1200 };
+    const tied = nextFit('/', { path: '/', height: 1200 }, last, { viewport: 1200, height: 1600 });
+    expect(tied).toEqual({ path: '/', height: null });
+    expect(nextFit('/', tied, undefined, { viewport: 800, height: 1200 })).toBeUndefined();
+    expect(nextFit('/about', tied, undefined, { viewport: 800, height: 600 })).toEqual({ path: '/about', height: 600 });
+  });
+});
+
+describe('withFits', () => {
+  const frame = (patch: Partial<FrameModel>): FrameModel => ({
+    id: 'a',
+    path: '/',
+    device: 'Laptop',
+    x: 0,
+    y: 0,
+    ...patch,
+  });
+
+  it('gives a fitted screen its device width and the page height', () => {
+    expect(withFits([frame({})], {}, { a: { path: '/', height: 469 } })).toEqual({ a: { width: 1280, height: 469 } });
+  });
+
+  it('keeps a width mid-animation', () => {
+    const sizes = { a: { width: 700, height: 800 } };
+    expect(withFits([frame({})], sizes, { a: { path: '/', height: 469 } })).toEqual({ a: { width: 700, height: 469 } });
+  });
+
+  it('leaves a set height, and a page that can not be fitted, alone', () => {
+    expect(withFits([frame({ height: 1000 })], {}, { a: { path: '/', height: 469 } })).toEqual({});
+    expect(withFits([frame({})], {}, { a: { path: '/', height: null } })).toEqual({});
+  });
+});

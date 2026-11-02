@@ -41,7 +41,9 @@ From there screens get built either way round:
 
 The canvas shows what the dev server serves: it doesn't generate pages itself.
 
-A screen's width comes from its device. Its height is yours: drag the bottom edge, type it in the panel, or press *Fit* (or double-click the edge) to match the page.
+A screen's width comes from its device, and its height follows its page, as content loads or your edits change it. To fix a height, drag the bottom edge or type it in the panel; *Fit* (or double-clicking the edge) goes back to following the page. A page sized to its window, like a `100vh` hero with content below it, can't be fitted: its screen stays at the device's height and scrolls.
+
+If the app isn't running, the canvas says so and offers to run the project's `dev` (or `start`) script, shown on the button, and stops it when the canvas stops. Screens load by themselves as soon as the app is up. A dev server that picks a port other than `--target`'s won't be found.
 
 While Claude works, a line over the canvas says what it's doing and a marker sits on the screen it's working on. Tick *Ready for dev* on a screen to tell Claude its design is signed off. Claude can check its own work with `screenshot_page`, which uses Google Chrome through the optional `playwright-core` package.
 

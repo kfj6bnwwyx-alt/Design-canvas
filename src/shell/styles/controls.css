@@ -205,6 +205,10 @@
   color: var(--text);
 }
 
+.text-btn.is-on {
+  color: var(--accent);
+}
+
 .text-btn:disabled {
   opacity: 0.35;
   cursor: default;
