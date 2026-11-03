@@ -140,8 +140,9 @@ export function FramePanel({
       </div>
       {draftSlug(frame.path) && (
         <p className="hint draft-hint">
-          A draft, not in your app yet. It's kept in <code>{draftFile(draftSlug(frame.path) as string)}</code>. Comment
-          with @Claude to say what it should be, or ask Claude to build it for real.
+          A draft, not in your app yet. Double-click text to change it. It's kept in{' '}
+          <code>{draftFile(draftSlug(frame.path) as string)}</code>. Comment with @Claude to change more, or ask Claude
+          to build it for real.
         </p>
       )}
       <div className="group">

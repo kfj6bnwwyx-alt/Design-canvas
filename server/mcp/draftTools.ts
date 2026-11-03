@@ -7,7 +7,7 @@ import type { DraftFiles } from '../drafts.ts';
 import { error, text } from './replies.ts';
 
 /** The most HTML one draft may hold: a page, not a place to keep images. */
-const MAX_DRAFT = 2_000_000;
+const MAX_DRAFT = 900_000;
 
 export interface DraftOptions {
   drafts: DraftFiles;

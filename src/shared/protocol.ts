@@ -81,6 +81,8 @@ export type InspectorMessage =
   | { type: 'hello' }
   | { type: 'ready'; url: string; title: string }
   | { type: 'navigated'; url: string; title: string }
+  /** Someone changed text in place on a draft: the element's position under body, what it held and now holds. */
+  | { type: 'draft-text'; path: number[]; text: string; html: string }
   | { type: 'selected'; element: ElementSnapshot }
   | { type: 'deselected' }
   /**

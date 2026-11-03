@@ -1,6 +1,7 @@
 import type http from 'node:http';
 import type { Connect } from 'vite';
 import type { ProjectContext } from '../src/shared/context.ts';
+import { DRAFT_BASE, draftSlug } from '../src/shared/drafts.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
@@ -90,6 +91,26 @@ function savedBoardRoute(savedBoard: BoardFile): Handler {
   };
 }
 
+/** One draft's text: `GET` it, or `PUT` a change made on the canvas. Only a draft that exists can be written. */
+function draftRoute(drafts: DraftFiles): Handler {
+  return (req, res) => {
+    const slug = draftSlug(`${DRAFT_BASE}${(req.url ?? '').slice(api('drafts/').length)}`);
+    if (!slug) return json(res, { error: 'not found' }, 404);
+    drafts
+      .read(slug)
+      .then(async (html) => {
+        if (html === null) return json(res, { error: 'not found' }, 404);
+        if (req.method === 'GET') return json(res, { html });
+        if (req.method !== 'PUT') return json(res, { error: 'method not allowed' }, 405);
+        const body = (await readJson(req)) as { html?: unknown } | null;
+        if (typeof body?.html !== 'string' || !body.html) return json(res, { error: 'need html' }, 400);
+        await drafts.write(slug, body.html);
+        json(res, { ok: true });
+      })
+      .catch((err: Error) => json(res, { error: err.message }, 400));
+  };
+}
+
 function appRoutes(o: RouteOptions): Route[] {
   return [
     at(
@@ -129,6 +150,7 @@ function boardRoutes(o: RouteOptions): Route[] {
       guarded((_req, res) => answer(res, o.drafts.createBlank())),
       'POST',
     ),
+    { matches: (path) => path.startsWith(api('drafts/')), handle: guarded(draftRoute(o.drafts)) },
   ];
 }
 

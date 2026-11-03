@@ -171,6 +171,16 @@ export function useEdits(
     for (const t of back) restorePreview(t);
   };
 
+  /** Go back to a list from before (undo): what differs loses its previews, and the list's own come back. */
+  const restore = (to: TrackedEdit[]) => {
+    const key = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.values, t.notChosen]);
+    const before = new Set(latest.current.map(key));
+    const after = new Set(to.map(key));
+    for (const t of latest.current) if (!after.has(key(t))) resetIn(t);
+    setEdits(to);
+    for (const t of to) if (!before.has(key(t)) && !t.notChosen) restorePreview(t);
+  };
+
   const resetAll = () => {
     for (const f of frames) inspectors.send(f.id, { type: 'reset' });
     setEdits([]);
@@ -212,6 +222,7 @@ export function useEdits(
     change,
     resetElement,
     resetAll,
+    restore,
     removeGroup,
     fork,
     reopen,

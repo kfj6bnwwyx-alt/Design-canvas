@@ -93,6 +93,20 @@ export const DraftIcon = () => (
   </Icon>
 );
 
+export const UndoIcon = () => (
+  <Icon>
+    <path d="M6 3.5 3 6.5l3 3" />
+    <path d="M3 6.5h6.5a3 3 0 0 1 0 6H7" />
+  </Icon>
+);
+
+export const RedoIcon = () => (
+  <Icon>
+    <path d="m10 3.5 3 3-3 3" />
+    <path d="M13 6.5H6.5a3 3 0 0 0 0 6H9" />
+  </Icon>
+);
+
 export const EyeIcon = () => (
   <Icon>
     <path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8z" />

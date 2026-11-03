@@ -19,6 +19,8 @@ export type Action =
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
+  | 'undo'
+  | 'redo'
   | 'delete'
   | 'tidy-up'
   | 'copy-name'
@@ -45,6 +47,8 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'N', label: 'Add a note' },
   { keys: '⌘B', label: 'Bold, while writing a note' },
   { keys: 'Drag a frame’s name', label: 'Move the frame' },
+  { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
+  { keys: 'Double-click', label: 'Change text in a draft' },
   { keys: '⌫', label: 'Delete the selected screen, note or line' },
   { keys: '⌃⌥T', label: 'Tidy up frames' },
   { keys: 'Space + drag', label: 'Pan' },
@@ -65,6 +69,8 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
 export function matchShortcut(e: KeyLike): Action | null {
   if (e.altKey) return e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyT' ? 'tidy-up' : null;
   if (e.metaKey || e.ctrlKey) {
+    if (e.code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo';
+    if (e.code === 'KeyY' && !e.shiftKey) return 'redo';
     if (e.shiftKey) return null;
     if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
     if (e.code === 'Minus' || e.key === '-') return 'zoom-out';
@@ -134,7 +140,11 @@ export function isTyping(target: EventTarget | null): boolean {
  * still reach the canvas), or Space/Enter pressing a focused button.
  */
 export function keyBelongsToTarget(target: EventTarget | null, e: KeyLike): boolean {
-  if (isTyping(target)) return !(e.metaKey || e.ctrlKey);
+  if (isTyping(target)) {
+    if (!(e.metaKey || e.ctrlKey)) return true;
+    // Undoing typing belongs to the field, unless it applies values as they change and has no typing to undo.
+    return (e.code === 'KeyZ' || e.code === 'KeyY') && !(target as HTMLElement).dataset.canvasUndo;
+  }
   return target instanceof HTMLElement && target.tagName === 'BUTTON' && (e.code === 'Space' || e.key === 'Enter');
 }
 

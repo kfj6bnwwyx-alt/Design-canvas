@@ -21,6 +21,8 @@ export class Picker {
     private readonly registry: ElementRegistry,
     private readonly overlay: Overlay,
     private readonly previewedProps: (el: Element) => StyleProp[],
+    /** Whether an event is for text being edited in place, which needs it to place the caret. */
+    private readonly leaveAlone: (e: Event) => boolean = () => false,
   ) {
     this.listen();
   }
@@ -61,7 +63,7 @@ export class Picker {
   private listen(): void {
     // Capture phase on window, so the app's handlers never see clicks meant for selection.
     const block = (e: Event) => {
-      if (this.mode() === 'interact') return;
+      if (this.mode() === 'interact' || this.leaveAlone(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -69,7 +71,7 @@ export class Picker {
     window.addEventListener(
       'click',
       (e) => {
-        if (this.mode() === 'interact') return;
+        if (this.mode() === 'interact' || this.leaveAlone(e)) return;
         block(e);
         const el = this.pick(e);
         if (this.mode() === 'comment') this.commentAt(e as MouseEvent, el);

@@ -2,6 +2,7 @@
 // canvas shell, which answers its hello (see handshake.ts); then it wires the
 // inspector's parts to the shell, on the shell's origin.
 
+import { DRAFT_BASE } from '../shared/drafts.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
 import { watchContentHeight } from './contentHeight.ts';
@@ -13,6 +14,7 @@ import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { gapOf, resolveSelector, snapshot } from './snapshot.ts';
+import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { WindowUnits } from './windowUnits.ts';
 
@@ -54,7 +56,16 @@ function start(shellOrigin: string): void {
     (ids) => send({ type: 'detached', ids }),
     (id) => send({ type: 'attached', id }),
   );
-  const picker = new Picker(send, currentMode, registry, overlay, (el) => previews.props(el));
+  // Before the picker, which swallows double-clicks. Only a draft has a file to write text to.
+  const textEditor = location.pathname.startsWith(DRAFT_BASE) ? new TextEditor(send, currentMode) : null;
+  const picker = new Picker(
+    send,
+    currentMode,
+    registry,
+    overlay,
+    (el) => previews.props(el),
+    (e) => !!textEditor?.owns(e),
+  );
 
   const theme = new ThemeOverride();
   const pins = new PinTracker(send);

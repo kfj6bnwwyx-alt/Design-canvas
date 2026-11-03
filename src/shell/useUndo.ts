@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Board, boardText } from './board.ts';
+import type { TrackedEdit } from './edits.ts';
+import { type History, record, startHistory, stepBack, stepForward } from './history.ts';
+
+/** Everything undo can put back. */
+export interface Snapshot {
+  board: Board;
+  edits: TrackedEdit[];
+  /** The text of drafts changed on the canvas, by draft. */
+  drafts: Record<string, string>;
+}
+
+/** A pause this long ends a step, so a burst of changes (arrowing a value, typing a note) undoes as one. */
+const SETTLE = 400;
+
+const same = (a: Snapshot, b: Snapshot) =>
+  a.edits === b.edits && a.drafts === b.drafts && (a.board === b.board || boardText(a.board) === boardText(b.board));
+
+/**
+ * Undo and redo for what's on the canvas. It watches the state rather than each way of changing it, so anything new
+ * that changes the board or edits can be undone without touching this. `restore` makes a snapshot the current state.
+ */
+export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: Snapshot) => void) {
+  const history = useRef<History<Snapshot> | null>(null);
+  const latest = useRef(current);
+  latest.current = current;
+  const [steps, setSteps] = useState({ back: 0, forward: 0 });
+  const dragging = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const show = useCallback((h: History<Snapshot>) => {
+    history.current = h;
+    setSteps({ back: h.past.length, forward: h.future.length });
+  }, []);
+
+  /** Take in what's changed since the last step, if anything has. */
+  const settle = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const h = history.current;
+    const now = latest.current;
+    if (h && now && !same(h.present, now)) show(record(h, now));
+  }, [show]);
+
+  useEffect(() => {
+    if (!current) return;
+    if (!history.current) history.current = startHistory(current);
+    if (same(history.current.present, current)) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // A drag can pause without being over: it ends with the pointer's release.
+      if (!dragging.current) settle();
+    }, SETTLE);
+    return () => clearTimeout(timer.current);
+  }, [current, settle]);
+
+  useEffect(() => {
+    // Pressing starts something new, so what came before is a step of its own, however quick.
+    const down = () => {
+      settle();
+      dragging.current = true;
+    };
+    const up = () => {
+      dragging.current = false;
+      if (history.current && latest.current && !same(history.current.present, latest.current)) {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(settle, SETTLE);
+      }
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, [settle]);
+
+  const go = (step: (h: History<Snapshot>) => History<Snapshot>) => {
+    settle();
+    const h = history.current;
+    if (!h) return;
+    const next = step(h);
+    if (next === h) return;
+    show(next);
+    restore(next.present, h.present);
+  };
+
+  return {
+    /** End the current step: something separate from it is about to change. */
+    checkpoint: settle,
+    undo: () => go(stepBack),
+    redo: () => go(stepForward),
+    canUndo: steps.back > 0 || (!!history.current && !!current && !same(history.current.present, current)),
+    canRedo: steps.forward > 0,
+  };
+}

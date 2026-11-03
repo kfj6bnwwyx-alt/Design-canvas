@@ -6,6 +6,7 @@ import { Overrides } from './overrides.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
+import { pathTo, textElementAt } from './textEditor.ts';
 
 const setViewport = (width: number) =>
   (
@@ -293,5 +294,16 @@ describe('isShellOrigin', () => {
     expect(isShellOrigin('http://127.0.0.1:4400', 'localhost', '4400')).toBe(false);
     expect(isShellOrigin('https://evil.example:4400', 'localhost', '4400')).toBe(false);
     expect(isShellOrigin('null', 'localhost', '4400')).toBe(false);
+  });
+});
+
+describe('text editing', () => {
+  it('finds the nearest element with text of its own, and where it sits', () => {
+    document.body.innerHTML =
+      '<main><p id="p">Hi <b id="b"><i id="i"></i></b></p><div id="d"><img id="m"></div></main>';
+    const at = (id: string) => document.getElementById(id);
+    expect(textElementAt(at('i'))).toBe(at('p'));
+    expect(textElementAt(at('m'))).toBeNull();
+    expect(pathTo(at('d') as Element)).toEqual([0, 1]);
   });
 });

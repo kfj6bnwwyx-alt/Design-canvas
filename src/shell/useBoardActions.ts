@@ -130,8 +130,14 @@ export function useBoardActions(opts: Options) {
     for (const frame of board?.frames ?? []) if (frame.path === from) navigate(frame.id, to);
   };
 
+  /** Show a page's file again in the screens on it, except one that already shows the change. */
+  const reloadPage = (page: string, except?: string) => {
+    for (const frame of board?.frames ?? []) if (frame.path === page && frame.id !== except) navigate(frame.id, page);
+  };
+
   return {
     swapPage,
+    reloadPage,
     reveal,
     addFrame,
     addDraft,

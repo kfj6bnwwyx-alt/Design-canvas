@@ -11,7 +11,9 @@ import {
   HandIcon,
   NoteIcon,
   PlayIcon,
+  RedoIcon,
   TidyIcon,
+  UndoIcon,
 } from './icons.tsx';
 import { LAYER_LABELS, type Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
@@ -30,6 +32,8 @@ interface Props {
   tool: Tool;
   zoom: number;
   canTidy: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   canZoomToSelection: boolean;
   hidden: boolean;
   /** How the app switches theme; the theme menu only shows for a class or attribute switch. */
@@ -104,6 +108,27 @@ export function Toolbar(props: Props) {
         aria-label="Add a note"
       >
         <NoteIcon />
+      </button>
+      <span className="tool-sep" />
+      <button
+        type="button"
+        className="tool"
+        onClick={() => run('undo')}
+        disabled={!props.canUndo}
+        title="Undo  ⌘Z"
+        aria-label="Undo"
+      >
+        <UndoIcon />
+      </button>
+      <button
+        type="button"
+        className="tool"
+        onClick={() => run('redo')}
+        disabled={!props.canRedo}
+        title="Redo  ⇧⌘Z"
+        aria-label="Redo"
+      >
+        <RedoIcon />
       </button>
       <span className="tool-sep" />
       <button

@@ -30,6 +30,7 @@ import { useCamera } from './useCamera.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
+import { useDraftText } from './useDraftText.ts';
 import { useEditSending } from './useEditSending.ts';
 import { useEdits } from './useEdits.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
@@ -39,6 +40,7 @@ import { useProposals } from './useProposals.ts';
 import { useSelection } from './useSelection.ts';
 import { useSentEdits } from './useSentEdits.ts';
 import { useShortcuts } from './useShortcuts.ts';
+import { useUndo } from './useUndo.ts';
 import { useVerification } from './useVerification.ts';
 
 const NO_FRAMES: FrameModel[] = [];
@@ -147,6 +149,24 @@ export function App() {
     pageLeaving: status.pageLeaving,
   });
 
+  // Text changed in place on a draft, and undo over that, the board and the edits.
+  const draftText = useDraftText(actions.reloadPage);
+  const snapshot = useMemo(
+    () => board && { board, edits: edits.edits, drafts: draftText.drafts },
+    [board, edits.edits, draftText.drafts],
+  );
+  const history = useUndo(snapshot, (to, from) => {
+    boards.restore(to.board);
+    edits.restore(to.edits);
+    draftText.restore(to.drafts, from.drafts).catch(() => {});
+    // A screen's page changing takes a load, unlike the rest of the board.
+    for (const f of to.board.frames) {
+      const was = from.board.frames.find((old) => old.id === f.id);
+      if (was && was.path !== f.path) actions.navigate(f.id, f.path);
+    }
+    if (!stillDrawn(selection.selection, visibleBoard(to.board, layers), sizes)) selection.setSelection(null);
+  });
+
   // Variants Claude proposes over MCP (propose_variant) appear beside their screen;
   // edits it suggests for a thread (suggest_edits) preview as unsent edits.
   const onDescribed = useProposals({
@@ -205,6 +225,10 @@ export function App() {
       stage: viewport.current,
       inSource: sending.inSource,
       sendSettings,
+      draftText: (frameId, page, change) => {
+        history.checkpoint();
+        draftText.commit(frameId, page, change).catch(() => {});
+      },
       setPanelView,
       setSpaceHeld,
       run,
@@ -225,6 +249,8 @@ export function App() {
       sizes,
       help,
       setHelp,
+      undo: history.undo,
+      redo: history.redo,
       setTool,
       show,
       toggleUi: () => setUiHidden((h) => !h),
@@ -311,6 +337,8 @@ export function App() {
           tool={tool}
           zoom={camera.view.z}
           canTidy={board.frames.length > 1}
+          canUndo={history.canUndo}
+          canRedo={history.canRedo}
           canZoomToSelection={!!selection.selection}
           hidden={uiHidden}
           theme={theme}

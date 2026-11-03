@@ -7,6 +7,7 @@ import type { PanelView } from './Panel.tsx';
 import type { useBoard } from './useBoard.ts';
 import type { useCamera } from './useCamera.ts';
 import type { useCommentFlow } from './useCommentFlow.ts';
+import type { TextChange } from './useDraftText.ts';
 import type { useEdits } from './useEdits.ts';
 import type { useFrameStatus } from './useFrameStatus.ts';
 import type { useSelection } from './useSelection.ts';
@@ -26,6 +27,8 @@ export interface MessageContext {
   inSource: (t: TrackedEdit) => boolean;
   /** Tell a screen that just loaded the current mode and theme. */
   sendSettings: (frameId: string) => void;
+  /** Someone changed text in place on a draft. */
+  draftText: (frameId: string, page: string, change: TextChange) => void;
   setPanelView: (view: PanelView) => void;
   setSpaceHeld: (down: boolean) => void;
   run: (action: Action) => void;
@@ -48,6 +51,9 @@ export function handleInspectorMessage(frameId: string, msg: InspectorMessage, c
       boards.updateFrame(frameId, { path: pathOf(msg.url) });
       ctx.sendSettings(frameId);
       ctx.edits.replay(frameId, pathOf(msg.url), ctx.inSource);
+      break;
+    case 'draft-text':
+      if (frame) ctx.draftText(frameId, frame.path, msg);
       break;
     case 'navigated':
       boards.updateFrame(frameId, { path: pathOf(msg.url) });

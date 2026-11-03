@@ -27,6 +27,8 @@ export interface ActionContext {
   show: (layer: keyof Layers) => void;
   toggleUi: () => void;
   copyName: () => void;
+  undo: () => void;
+  redo: () => void;
 }
 
 /** What each toolbar button and keyboard shortcut does. */
@@ -75,6 +77,10 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return;
     case 'toggle-ui':
       return ctx.toggleUi();
+    case 'undo':
+      return ctx.undo();
+    case 'redo':
+      return ctx.redo();
     case 'add-frame':
       return actions.addFrame();
     case 'add-draft':

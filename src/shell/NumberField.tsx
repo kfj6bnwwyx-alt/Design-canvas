@@ -93,6 +93,7 @@ export function NumberField({ label, value, onChange, step, fallback = 0, change
       <input
         type="text"
         inputMode="decimal"
+        data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
         value={draft ?? (numeric === null ? '' : String(numeric))}
         placeholder={numeric === null ? value : undefined}

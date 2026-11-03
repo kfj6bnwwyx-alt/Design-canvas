@@ -30,7 +30,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(
 const blankDraft = (name: string) =>
   page(
     escapeHtml(name),
-    `<h1>${escapeHtml(name)}</h1>\n<p>An empty draft. Leave a comment here with @Claude saying what this screen should be.</p>`,
+    `<h1>${escapeHtml(name)}</h1>\n<p>An empty draft. Double-click this text to change it, or comment with @Claude to say what this screen should be.</p>`,
   );
 
 /** What a canvas with no app shows on any page that isn't a draft. */

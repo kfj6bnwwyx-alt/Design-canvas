@@ -25,6 +25,16 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
 | Links in scripts | `--review` keeps a deployed site's `<a href>` links in the canvas; a script navigating to its full URL still leaves it |
 
+## Undo
+
+| Gap | What happens |
+|---|---|
+| Not everything undoes | Comments, sending edits to Claude and what Claude changed in source aren't steps. Undoing an edit already sent leaves it with Claude until it's withdrawn |
+| Only this tab, this session | History is gone after a reload |
+| Claude's changes count | A screen Claude adds is a step like yours. A draft Claude redrew since your text change keeps Claude's version when you undo |
+| Text only | Double-clicking changes text in a draft. Images, layout and new elements go through Claude, and app screens can't be changed this way because their text comes from source |
+| Text a script wrote | Isn't in the draft's file, so a change to it snaps back when you confirm it |
+
 ## Single-page apps
 
 | Gap | What happens | Way out |

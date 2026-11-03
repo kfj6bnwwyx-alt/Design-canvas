@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import {
+  type Board,
   type CanvasItem,
   type Connector,
   type ConnectorEnd,
@@ -132,8 +133,12 @@ export function useBoard(target: string | null) {
     setTimeout(() => setTidying(false), TIDY_DURATION);
   };
 
+  /** Put the whole board back as it was (undo). */
+  const restore = (to: Board) => setBoard(to);
+
   return {
     board,
+    restore,
     ...frameSizes,
     tidying,
     updateFrame,
