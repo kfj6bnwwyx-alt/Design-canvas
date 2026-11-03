@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_STATUS } from '../../src/shared/agentStatus.ts';
+import { draftFile, draftSlug } from '../../src/shared/drafts.ts';
 import { resolveName } from '../../src/shared/names.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import type { EditStore } from '../edits.ts';
@@ -20,7 +21,8 @@ export function registerBoardTools(
       title: 'List the screens on the board',
       description:
         'The screens on the canvas, each with its name (usable with resolve_name and propose_variant), page and ' +
-        'device. ready: true means someone marked the screen ready for dev: its design is signed off.',
+        'device. ready: true means someone marked the screen ready for dev: its design is signed off. draft is the ' +
+        "file of a screen that isn't in the app yet.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -28,7 +30,10 @@ export function registerBoardTools(
       text(
         names()
           .filter((n) => n.kind === 'screen')
-          .map(({ name, page, device, ready }) => ({ name, page, device, ...(ready && { ready }) })),
+          .map(({ name, page, device, ready }) => {
+            const slug = draftSlug(page);
+            return { name, page, device, ...(ready && { ready }), ...(slug && { draft: draftFile(slug) }) };
+          }),
       ),
   );
 
@@ -217,5 +222,5 @@ export function registerBoardTools(
   );
 }
 
-type BoardOptions = Required<Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest'>> &
+type BoardOptions = Required<Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts'>> &
   Pick<McpOptions, 'screenshot'>;

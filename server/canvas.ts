@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { deviceByName } from '../src/shared/devices.ts';
+import { DRAFT_BASE } from '../src/shared/drafts.ts';
 import { ActivityLog, CANVAS, localPerson } from './activity.ts';
 import { BoardFile } from './board.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
@@ -9,12 +10,13 @@ import { CommentStore } from './comments.ts';
 import { contextCache } from './context.ts';
 import { detectProject } from './detect.ts';
 import { DevServer } from './devServer.ts';
+import { DraftFiles, pageServed, promoteDraft, serveDraft, serveNoApp } from './drafts.ts';
 import { EditStore, threadVerified } from './edits.ts';
 import { EventStream } from './events.ts';
 import { BASE, fail } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
 import { mcpHandler } from './mcp.ts';
-import { TargetProxy } from './proxy.ts';
+import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { takeScreenshot } from './screenshot.ts';
@@ -40,6 +42,10 @@ export interface CanvasOptions {
   onBlocked?: (blocked: BlockedRequest) => void;
   /** The target project's source folder, read for framework detection. */
   project: string;
+  /** No app at all: the board holds drafts only, and `target` is never fetched. */
+  noApp?: boolean;
+  /** The target is a deployed site being reviewed, so safe mode is on and no source is expected to change here. */
+  review?: ReviewOptions;
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
@@ -49,6 +55,8 @@ export interface CanvasConfig {
   appPort: number;
   safe: boolean;
   allow: string[];
+  /** Reviewing a deployed site. */
+  review: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
 }
@@ -114,7 +122,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       events.send('blocked', blocked);
     },
   };
-  const proxy = new TargetProxy(opts.target, safe ?? null);
+  const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
   const root = (await detectProject(opts.project)).root ?? path.resolve(opts.project);
   const person = await localPerson(root);
@@ -123,13 +131,27 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appPort: 0,
     safe: !!safe,
     allow: safe ? safe.allow : [],
+    review: !!opts.review,
     person: person.name,
   };
   const { activity, edits, comments, savedBoard, stopWatching } = await openStores(root, events);
   const context = contextCache(opts.project);
   const claude = new ClaudeOnCanvas(events);
+  const drafts = new DraftFiles(root);
+  const promote = (slug: string, page: string) =>
+    promoteDraft(
+      {
+        drafts,
+        canvasOpen: claude.canvasOpen,
+        pageServed: async (p) => !opts.noApp && (await pageServed(proxy.target, p)),
+        moveThreads: (from, to) => comments.movePage(from, to, person),
+        swapPage: claude.swapPage,
+      },
+      slug,
+      page,
+    );
   // The project's dev server, if someone asks the canvas to start it.
-  const devServer = new DevServer(root, proxy.target.href);
+  const devServer = new DevServer(root, proxy.target.href, !!opts.noApp);
   const stopDevServer = () => devServer.stop();
   process.once('exit', stopDevServer);
   const mcp = mcpHandler(edits, context, {
@@ -144,6 +166,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     suggest: claude.suggest,
     activity,
     comments,
+    drafts: { drafts, promote },
   });
   const { shell, inspector } = await shellAssets(opts.dev);
 
@@ -152,6 +175,10 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     const url = req.url ?? '/';
     if (url.split('?')[0] === INSPECTOR_PATH) {
       inspector(res).catch((err: Error) => fail(res, err));
+    } else if (url.startsWith(DRAFT_BASE)) {
+      serveDraft(drafts, url, res, proxy.shellPort).catch((err: Error) => fail(res, err));
+    } else if (opts.noApp) {
+      serveNoApp(res, proxy.shellPort);
     } else if (url === '/__canvas' || url.startsWith(BASE)) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
     } else {
@@ -169,6 +196,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     claude,
     devServer,
     savedBoard,
+    drafts,
     activity,
     context,
     project: () => detectProject(opts.project),

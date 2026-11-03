@@ -11,9 +11,19 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
 | Screens need the app's dev server | With the server down a screen says so, and the canvas offers to start it, but there's nothing to see until it's up; the board, notes and comments still load | Last-seen snapshots of each screen | 3–5 days |
-| No screens without an app | New ideas need a page in the app's source before they can be seen | Draft screens Claude writes as HTML in `.canvas/`, moved to source later | 1–2 weeks |
+| Drafts aren't the real thing | A draft (`.canvas/drafts/`, from `draft_screen`, *Add a draft* or `--no-app`) needs no app, but it's a copy: it doesn't use your components, its links to the app's stylesheets need the app running, and it has to be built for real and swapped with `promote_draft`. Edits on it use the project's scale even if the draft doesn't have those classes | Small, per catch |
 | Starting needs the right port | The dev script has to serve on `--target`'s port; otherwise the canvas keeps waiting, showing its last line of output. It can't start a backend beyond that script | Read the port from the output | Small |
-| Reviewers need a working setup | Anyone looking at a board has to clone and run the app, and its backend or login if it has them | Review mode on deployed previews ([plan-hosting.md](plan-hosting.md), phase F) | 2–3 weeks |
+| Reviewers need the canvas | `--review` shows a deployed site with nothing of the app running, but each reviewer still runs the canvas on their machine, shares `.canvas/` through git, and needs someone with the repo to apply edits. Opening a link with nothing installed needs the hosted relay and sign-in ([plan-hosting.md](plan-hosting.md)) | 2–3 weeks, after sign-in |
+
+## Drafts and review
+
+| Gap | What happens |
+|---|---|
+| Promoting on a single-page app | `promote_draft` checks that the app serves the page, but a dev server that answers every path with the app says yes to any path |
+| Deleted screens leave their draft | Removing a draft's screen keeps its file in `.canvas/drafts/`, so a later draft of that name replaces it |
+| Review verifies against the deployed site | An edit applied in source shows as failed until the change is deployed, since the canvas re-measures the site it's showing |
+| Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
+| Links in scripts | `--review` keeps a deployed site's `<a href>` links in the canvas; a script navigating to its full URL still leaves it |
 
 ## Single-page apps
 

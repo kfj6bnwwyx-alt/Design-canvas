@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { injectInspector, wantsInjection } from './inject.ts';
+import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
 
 const TAG = '<script src="/__canvas/inspector.js" data-canvas-inspector defer></script>';
 
@@ -39,5 +39,24 @@ describe('the shell port', () => {
     expect(injectInspector('<head></head>', 4400)).toBe(
       '<head><script src="/__canvas/inspector.js" data-canvas-inspector data-shell-port="4400" defer></script></head>',
     );
+  });
+});
+
+describe('localizeLinks', () => {
+  const origin = 'https://site.example';
+  it("keeps a site's links to itself in the canvas", () => {
+    expect(localizeLinks('<a class="x" href="https://site.example/en/">', origin)).toBe('<a class="x" href="/en/">');
+    expect(localizeLinks("<a href='https://site.example/'>", origin)).toBe("<a href='/'>");
+  });
+
+  it('leaves everything else', () => {
+    for (const html of [
+      '<a href="https://other.example/">',
+      '<a href="https://site.example.evil.test/">',
+      '<link rel="canonical" href="https://site.example/en/">',
+      '<img src="https://site.example/a.png">',
+    ]) {
+      expect(localizeLinks(html, origin)).toBe(html);
+    }
   });
 });

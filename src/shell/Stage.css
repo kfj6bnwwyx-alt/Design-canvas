@@ -340,6 +340,13 @@
   color: #3fb950;
 }
 
+.device-draft {
+  padding: 0 calc(4px / var(--z));
+  border-radius: calc(3px / var(--z));
+  background: color-mix(in srgb, #d29922 22%, transparent);
+  color: #d29922;
+}
+
 /* Claude at work */
 .agent-avatar {
   display: inline-grid;

@@ -33,6 +33,7 @@ interface Options {
   /** Bring the new variant into view. */
   reveal: (frame: FrameModel) => void;
   addScreen: (path: string, device: string, name?: string) => FrameModel | null;
+  swapPage: (from: string, to: string) => void;
   /** Show the page again, for a page that's just been built. */
   reload: (frame: FrameModel) => void;
   rename: (frame: FrameModel, name: string) => void;
@@ -138,6 +139,11 @@ export function useProposals(opts: Options): (msg: Described) => void {
   useServerEvent('add-screen', (data) => {
     const r = parseScreenRequest(data);
     if (r) addScreen(r);
+  });
+
+  useServerEvent('swap-page', (data) => {
+    const { from, to } = (data ?? {}) as { from?: unknown; to?: unknown };
+    if (typeof from === 'string' && typeof to === 'string' && isPath(to)) latest.current.swapPage(from, to);
   });
 
   useServerEvent('propose-variant', (data) => {

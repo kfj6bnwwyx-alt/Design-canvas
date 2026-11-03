@@ -14,7 +14,7 @@ A framework-agnostic visual canvas for tweaking a running web app (text size, pa
 
 - Drag-and-drop layout or adding new elements.
 - Its own source rewriting for every framework. The LLM does the rewrite.
-- Hosting or multiplayer (parked in [docs/plan-hosting.md](docs/plan-hosting.md)). Comments shared through git are planned in [docs/plan-comments.md](docs/plan-comments.md).
+- Hosting or multiplayer (parked in [docs/plan-hosting.md](docs/plan-hosting.md)); `--review` points a local canvas at a deployed site, with no hosted part. Comments shared through git are planned in [docs/plan-comments.md](docs/plan-comments.md).
 
 ## Architecture
 
@@ -35,6 +35,10 @@ A framework-agnostic visual canvas for tweaking a running web app (text size, pa
 The canvas runs a local proxy in front of the target app's dev server (any port and any framework). It injects the inspector script into served HTML and passes HMR/websocket traffic through. The canvas shows the proxied app in an iframe.
 
 **Two origins.** The canvas (shell UI, its API, events and MCP) is served on its own port (`--port`, 4400), and the proxied app on another (`--app-port`, default the canvas's + 1), which serves only the app and `inspector.js`. The app's own scripts, and anything it loads, therefore can't read the canvas's window or storage, call its API (the same-site check refuses their origin), or listen to its events; shell responses also refuse framing. The iframe is cross-origin, so the shell and the inspector only talk over `postMessage` with explicit origins: the shell loads screens from the app's origin, posts only there and listens only to it. The inspector can't look at its parent, so it starts by handshake: when framed it says `hello`, and starts only when the parent answers `welcome` from the canvas's port (written by the proxy into the injected tag as `data-shell-port`) on the same host. Another site that frames the app can't switch the inspector on.
+
+**Drafts.** A screen can show a page that isn't in the app: HTML in `.canvas/drafts/<name>.html`, served on the app's origin at `/__canvas-draft/<name>` with the inspector injected (`server/drafts.ts`). So everything that works on a screen works on a draft, and it needs no running app; `--no-app` starts a canvas with drafts only. Claude writes them with `draft_screen` and swaps them for the built page with `promote_draft`.
+
+**Review.** `--review` is for a deployed target: safe mode is on, links and cookies are adjusted so a screen stays in the canvas (`localizeLinks`, `withoutCookieDomain`), and `CANVAS_BYPASS_TOKEN` passes a preview's protection. The hosted version, with nothing to install, stays parked.
 
 **Safe mode.** The iframe runs the real app against its real backend, and an iframe alone isolates nothing: in Interact mode a click can write to the dev database. In safe mode the proxy answers `POST`, `PUT`, `PATCH` and `DELETE` from the app (HTTP and websocket upgrades to non-HMR paths) with a refusal instead of forwarding them, and the canvas shows a small "blocked a write" notice naming the request. Off by default when you run the canvas yourself (`canvas --safe` turns it on); always on for guests if hosting is ever built (see [docs/plan-hosting.md](docs/plan-hosting.md)). An allow-list (`--allow /api/search`) lets read-only `POST` endpoints through. HMR sockets are recognised by Vite's subprotocol or by exact dev-server paths (`/ws`, `/_next/webpack-hmr`, …), so an app socket at `/ws/chat` is refused; one at exactly `/ws` would pass. **Limit:** safe mode only sees requests made to the canvas's own origin. An app that calls its API at an absolute URL (another port, Supabase, Firebase) writes straight from the iframe, and safe mode can't stop it; that needs a browser-level block (for example a CSP `connect-src` injected with the inspector), not yet built.
 

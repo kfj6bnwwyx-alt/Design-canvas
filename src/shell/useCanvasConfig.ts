@@ -9,6 +9,7 @@ interface CanvasConfig {
   appPort: number;
   safe?: boolean;
   allow?: string[];
+  review?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
 }
@@ -19,6 +20,7 @@ export function useCanvasConfig() {
   // Where screens load the app from: the shell's host, the app's own port (a separate origin).
   const [appOrigin, setAppOrigin] = useState<string | null>(null);
   const [safe, setSafe] = useState<{ allow: string[] } | null>(null);
+  const [review, setReview] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
@@ -31,6 +33,7 @@ export function useCanvasConfig() {
         setTarget(c.target);
         setAppOrigin(`${location.protocol}//${location.hostname}:${c.appPort}`);
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
+        setReview(!!c.review);
         setMe(c.person ?? '');
       })
       .catch(() => setTarget('unknown'));
@@ -44,5 +47,5 @@ export function useCanvasConfig() {
       .catch(() => {});
   }, []);
 
-  return { target, appOrigin, safe, me, project, context };
+  return { target, appOrigin, safe, review, me, project, context };
 }

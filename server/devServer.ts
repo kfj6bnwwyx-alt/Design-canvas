@@ -67,6 +67,7 @@ export class DevServer {
   constructor(
     private readonly root: string,
     target: string,
+    private readonly noApp = false,
   ) {
     this.target = new URL(target);
   }
@@ -76,6 +77,7 @@ export class DevServer {
   }
 
   async status(): Promise<AppStatus> {
+    if (this.noApp) return { up: true, command: null, folder: this.root, starting: false, output: '', failed: false };
     const [up, command] = await Promise.all([reachable(this.target), this.command()]);
     return {
       up,
@@ -90,7 +92,7 @@ export class DevServer {
   /** Start it, unless it's already going. Returns false when this project has nothing to run. */
   async start(): Promise<boolean> {
     if (this.child) return true;
-    const command = await this.command();
+    const command = this.noApp ? null : await this.command();
     if (!command) return false;
     this.output = '';
     this.failed = false;

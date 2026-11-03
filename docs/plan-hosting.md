@@ -34,6 +34,7 @@ This plan assumes SPEC phases 1–3b and comment phases A–C are done. By then 
 ```
 
 - **Relay.** A small service with a wildcard subdomain. It authenticates the viewer, serves the shell, and forwards app traffic (HTTP and HMR websockets) down a tunnel the host's CLI opened. It reuses `server/proxy.ts`; the CLI end is the same proxy pointed at the tunnel.
+- **Local review, already built.** `canvas --target <url> --review` runs review mode on the reviewer's machine. What's below is the hosted version of it.
 - **Review mode (no host machine).** The relay proxies a deployed preview URL (a Vercel/Netlify preview or staging) instead of a tunnel, injecting the inspector the same way. Comments and proposed edits work. Applying them waits until someone with the repo opens the board locally with the CLI.
 - **Local-only still works.** With no account, the CLI behaves as before. The stores fall back to the local implementations.
 

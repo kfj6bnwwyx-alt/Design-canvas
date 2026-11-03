@@ -17,6 +17,7 @@ export type Action =
   | 'select-child'
   | 'toggle-ui'
   | 'add-frame'
+  | 'add-draft'
   | 'add-note'
   | 'delete'
   | 'tidy-up'
@@ -102,6 +103,8 @@ export function matchShortcut(e: KeyLike): Action | null {
       return 'tool-connect';
     case 'f':
       return 'add-frame';
+    case 'd':
+      return 'add-draft';
     case 'n':
       return 'add-note';
     case 'backspace':

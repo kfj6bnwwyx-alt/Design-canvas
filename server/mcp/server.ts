@@ -10,6 +10,7 @@ import type { CommentStore } from '../comments.ts';
 import type { EditStore } from '../edits.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
+import { type DraftOptions, registerDraftTools } from './draftTools.ts';
 import { registerEditTools } from './editTools.ts';
 import { INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
@@ -31,6 +32,8 @@ export interface McpOptions {
   screenshot?: (page: string, device: string | undefined, fullPage: boolean) => Promise<Buffer>;
   activity?: ActivityLog;
   comments?: CommentStore;
+  /** Screens that aren't in the app yet. */
+  drafts?: Pick<DraftOptions, 'drafts' | 'promote'>;
 }
 
 /** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
@@ -49,10 +52,12 @@ export function createMcpServer(
     screenshot,
     activity,
     comments,
+    drafts,
   } = opts;
   const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   registerEditTools(server, store, comments, setStatus);
   registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot });
+  if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus);
   registerResources(server, store, context, activity);
   return server;

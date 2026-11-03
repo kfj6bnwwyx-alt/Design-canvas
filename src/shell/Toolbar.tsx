@@ -5,6 +5,7 @@ import {
   CommentIcon,
   ConnectorIcon,
   CursorIcon,
+  DraftIcon,
   EyeIcon,
   FrameIcon,
   HandIcon,
@@ -85,6 +86,15 @@ export function Toolbar(props: Props) {
         aria-label="Add a screen"
       >
         <FrameIcon />
+      </button>
+      <button
+        type="button"
+        className="tool"
+        onClick={() => run('add-draft')}
+        title="Add a draft, a screen that isn't in the app yet  D"
+        aria-label="Add a draft"
+      >
+        <DraftIcon />
       </button>
       <button
         type="button"

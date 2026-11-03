@@ -81,6 +81,11 @@ export class ClaudeOnCanvas {
     return null;
   };
 
+  /** Screens showing a draft show `page` instead, on the open canvas. */
+  readonly swapPage = (from: string, to: string) => this.events.send('swap-page', { from, to });
+
+  readonly canvasOpen = () => this.events.listeners > 0;
+
   /** What Claude is doing: shown on the canvas, and gone a minute after it last did something. */
   readonly setStatus = (status: AgentStatus | null) => {
     this.currentStatus = parseAgentStatus(status);

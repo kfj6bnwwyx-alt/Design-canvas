@@ -1,4 +1,5 @@
 import { type PointerEvent, useCallback, useState } from 'react';
+import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import type { Size } from './camera.ts';
 
@@ -44,6 +45,7 @@ export function FrameView(props: FrameViewProps) {
         title={`Double-click to rename, drag to move · ${frame.path}`}
       >
         <span className={`dot${connected ? ' on' : ''}`} />
+        {draftSlug(frame.path) && <span className="device-draft">Draft</span>}
         {frame.ready && <span className="device-ready">Ready</span>}
         {renaming !== null ? (
           <input

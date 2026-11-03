@@ -2,7 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import zlib from 'node:zlib';
-import { injectInspector, wantsInjection } from './inject.ts';
+import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
 
 type Headers = http.IncomingHttpHeaders;
@@ -10,6 +10,15 @@ type Headers = http.IncomingHttpHeaders;
 // Headers that would stop the proxied page from loading in the canvas iframe or
 // running the injected script.
 const BLOCKING_HEADERS = ['x-frame-options', 'content-security-policy', 'content-security-policy-report-only'];
+
+/** What's different when the target is a deployed site rather than a dev server. */
+export interface ReviewOptions {
+  /** Sent with every request, for example a preview's protection bypass. */
+  headers?: Record<string, string>;
+}
+
+/** A cookie the browser will keep for the canvas's origin: one set for the deployed domain would be dropped. */
+export const withoutCookieDomain = (cookie: string) => cookie.replace(/;\s*domain=[^;]*/i, '');
 
 /**
  * A pass-through proxy to `target`. HTML documents get the inspector script
@@ -25,7 +34,12 @@ export class TargetProxy {
   /** The canvas's port, written into the inspector tag so only the canvas can switch the inspector on. */
   shellPort: number | undefined;
 
-  constructor(target: string, safe: SafeMode | null = null, shellPort?: number) {
+  constructor(
+    target: string,
+    safe: SafeMode | null = null,
+    shellPort?: number,
+    private readonly review?: ReviewOptions,
+  ) {
     this.target = new URL(target);
     this.safe = safe;
     this.shellPort = shellPort;
@@ -35,7 +49,7 @@ export class TargetProxy {
   /** Rewrite headers so the target sees requests as if made to it directly. */
   private upstreamHeaders(req: http.IncomingMessage, inject: boolean): Headers {
     const proxyOrigin = `http://${req.headers.host}`;
-    const headers: Headers = { ...req.headers, host: this.target.host };
+    const headers: Headers = { ...req.headers, ...this.review?.headers, host: this.target.host };
     for (const name of ['origin', 'referer'] as const) {
       const value = headers[name];
       if (typeof value === 'string' && value.startsWith(proxyOrigin)) {
@@ -54,6 +68,7 @@ export class TargetProxy {
     if (typeof location === 'string' && location.startsWith(this.target.origin)) {
       out.location = location.slice(this.target.origin.length) || '/';
     }
+    if (this.review && out['set-cookie']) out['set-cookie'] = out['set-cookie'].map(withoutCookieDomain);
     return out;
   }
 
@@ -96,7 +111,9 @@ export class TargetProxy {
             res.end(body);
             return;
           }
-          const out = Buffer.from(injectInspector(body.toString('utf8'), this.shellPort), 'utf8');
+          const page = body.toString('utf8');
+          const local = this.review ? localizeLinks(page, this.target.origin) : page;
+          const out = Buffer.from(injectInspector(local, this.shellPort), 'utf8');
           delete headers['content-encoding'];
           delete headers['transfer-encoding'];
           headers['content-length'] = String(out.length);

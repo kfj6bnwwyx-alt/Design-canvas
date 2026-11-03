@@ -5,6 +5,8 @@ import { BASE, startCanvas } from './canvas.ts';
 import { MCP_PATH } from './mcp.ts';
 
 const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
+       canvas --target <deployed url> --review [--project <dir>]
+       canvas --no-app [--project <dir>]
 
   -t, --target   URL of the running dev server to inspect (e.g. http://localhost:5173)
   -p, --port     Port for the canvas (default 4400)
@@ -15,6 +17,10 @@ const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--s
                  non-HMR websockets) so clicking around can't change your data
       --allow    With --safe, let writes under this path through (repeatable),
                  e.g. --allow /api/search
+      --review   The target is a deployed site, such as a preview: safe mode is on, and
+                 comments and edits collect in .canvas/ for someone with the repo. Put a
+                 Vercel preview's protection bypass in CANVAS_BYPASS_TOKEN if it needs one
+      --no-app   No app to show: start with an empty canvas and draft screens on it
       --dev      Develop the canvas itself: shell via Vite with HMR
 `;
 
@@ -26,13 +32,22 @@ const { values, positionals } = parseArgs({
     'app-port': { type: 'string' },
     project: { type: 'string', default: '.' },
     safe: { type: 'boolean', default: false },
+    review: { type: 'boolean', default: false },
+    'no-app': { type: 'boolean', default: false },
     allow: { type: 'string', multiple: true, default: [] },
     dev: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
 
-const target = values.target ?? positionals[0];
+// Never fetched: it only names the board and what's shown as its title.
+const NO_APP_TARGET = 'http://drafts.localhost/';
+const noApp = values['no-app'];
+const target = noApp ? NO_APP_TARGET : (values.target ?? positionals[0]);
+if (noApp && (values.target || positionals.length || values.review || values.safe)) {
+  process.stderr.write('--no-app has no target to show or protect: leave out --target, --review and --safe\n');
+  process.exit(1);
+}
 if (values.help || !target) {
   process.stdout.write(USAGE);
   process.exit(values.help ? 0 : 1);
@@ -47,13 +62,20 @@ try {
 }
 
 const badAllow = values.allow.find((p) => !p.startsWith('/'));
-if (badAllow !== undefined || (values.allow.length && !values.safe)) {
+const safeMode = values.safe || values.review;
+if (badAllow !== undefined || (values.allow.length && !safeMode)) {
   process.stderr.write(
     badAllow !== undefined
       ? `--allow takes a path starting with /: ${badAllow}\n`
-      : '--allow only applies with --safe\n',
+      : '--allow only applies with --safe or --review\n',
   );
   process.exit(1);
+}
+
+/** The token comes from the environment so that it stays out of the process list and shell history. */
+function reviewOptions() {
+  const token = process.env.CANVAS_BYPASS_TOKEN;
+  return token ? { headers: { 'x-vercel-protection-bypass': token } } : {};
 }
 
 const port = Number(values.port);
@@ -67,7 +89,9 @@ try {
     appPort: appPortArg,
     dev: values.dev,
     project,
-    safe: values.safe ? { allow: values.allow } : undefined,
+    safe: safeMode ? { allow: values.allow } : undefined,
+    noApp,
+    review: values.review ? reviewOptions() : undefined,
     onBlocked: (b) =>
       process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
   });
@@ -84,11 +108,9 @@ try {
 // Through exit, so a dev server the canvas started stops with it.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));
 
-const safeLine = values.safe
-  ? `  Safe    on${values.allow.length ? ` (allowing ${values.allow.join(', ')})` : ''}\n`
-  : '';
+const safeLine = safeMode ? `  Safe    on${values.allow.length ? ` (allowing ${values.allow.join(', ')})` : ''}\n` : '';
 process.stdout.write(
-  `\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${targetUrl.href}\n` +
+  `\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${noApp ? 'none, drafts only' : targetUrl.href}\n` +
     `  App     http://localhost:${appPort}/ (the canvas frames it from here, on its own origin)\n` +
     `  Source  ${project}\n${safeLine}` +
     `  MCP     http://localhost:${port}${MCP_PATH}\n` +

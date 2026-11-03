@@ -1,0 +1,147 @@
+import fs from 'node:fs/promises';
+import type http from 'node:http';
+import path from 'node:path';
+import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
+import { injectInspector } from './inject.ts';
+
+const NEW_DRAFT = 'New draft';
+
+const page = (title: string, body: string) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  body { margin: 0; padding: 64px 32px; font: 16px/1.5 system-ui, sans-serif; color: #333; }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  p { margin: 0; max-width: 40em; }
+</style>
+</head>
+<body>
+${body}
+</body>
+</html>
+`;
+
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** What a draft says before Claude has written it. */
+const blankDraft = (name: string) =>
+  page(
+    escapeHtml(name),
+    `<h1>${escapeHtml(name)}</h1>\n<p>An empty draft. Leave a comment here with @Claude saying what this screen should be.</p>`,
+  );
+
+/** What a canvas with no app shows on any page that isn't a draft. */
+const NO_APP_PAGE = page(
+  'No app',
+  '<h1>This canvas has no app</h1>\n<p>Add a draft from the toolbar, or ask Claude to draft a screen, and delete this one.</p>',
+);
+
+/** The draft screens of a project, as files in `.canvas/drafts/`, so they're shared through git like the board. */
+export class DraftFiles {
+  constructor(private readonly root: string) {}
+
+  private file(slug: string) {
+    return path.join(this.root, draftFile(slug));
+  }
+
+  /** Write a draft, replacing one of the same name. Returns the project-relative file. */
+  async write(slug: string, html: string): Promise<string> {
+    await fs.mkdir(path.dirname(this.file(slug)), { recursive: true });
+    const tmp = `${this.file(slug)}.tmp`;
+    await fs.writeFile(tmp, html);
+    await fs.rename(tmp, this.file(slug));
+    return draftFile(slug);
+  }
+
+  read(slug: string): Promise<string | null> {
+    return fs.readFile(this.file(slug), 'utf8').catch(() => null);
+  }
+
+  /** The drafts there are, by slug. */
+  async list(): Promise<string[]> {
+    const files = await fs.readdir(path.dirname(this.file('x'))).catch(() => [] as string[]);
+    return files.filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -'.html'.length));
+  }
+
+  async remove(slug: string): Promise<void> {
+    await fs.rm(this.file(slug), { force: true });
+  }
+
+  /** A new empty draft, with a name not used yet. */
+  async createBlank(name = NEW_DRAFT): Promise<{ slug: string; name: string }> {
+    const taken = new Set(await this.list());
+    const base = slugify(name) ?? slugify(NEW_DRAFT);
+    for (let n = 1; ; n++) {
+      const slug = n === 1 ? `${base}` : `${base}-${n}`;
+      const title = n === 1 ? name : `${name} ${n}`;
+      if (taken.has(slug)) continue;
+      await this.write(slug, blankDraft(title));
+      return { slug, name: title };
+    }
+  }
+}
+
+export interface PromoteDeps {
+  drafts: DraftFiles;
+  /** Whether the canvas is open, so there's a board to change. */
+  canvasOpen: () => boolean;
+  /** Whether the app serves this page. */
+  pageServed: (page: string) => Promise<boolean>;
+  /** Move what's pinned to the draft's page over to the built one. */
+  moveThreads: (from: string, to: string) => Promise<void>;
+  swapPage: (from: string, to: string) => void;
+}
+
+/** Put a built page where a draft was, and drop the draft. Returns why it couldn't, having changed nothing, or null. */
+export async function promoteDraft(deps: PromoteDeps, slug: string, page: string): Promise<string | null> {
+  if ((await deps.drafts.read(slug)) === null) return `There's no draft called ${slug}.`;
+  if (!deps.canvasOpen()) return 'The canvas is not open in a browser, so there is no board to change.';
+  if (!(await deps.pageServed(page)))
+    return `The app doesn't serve ${page} yet. Build it, and start the app if it's down.`;
+  const from = draftPage(slug);
+  await deps.moveThreads(from, page);
+  deps.swapPage(from, page);
+  await deps.drafts.remove(slug);
+  return null;
+}
+
+/** Whether the app answers for this page, rather than with an error or not at all. */
+export async function pageServed(target: URL, page: string): Promise<boolean> {
+  try {
+    const res = await fetch(new URL(page, target), { signal: AbortSignal.timeout(5000) });
+    await res.body?.cancel();
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+const html = (res: http.ServerResponse, status: number, body: string, shellPort?: number) =>
+  res
+    .writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+    .end(injectInspector(body, shellPort));
+
+/** Answer a request on the app's origin for a draft page, with the inspector in it. */
+export async function serveDraft(
+  drafts: DraftFiles,
+  url: string,
+  res: http.ServerResponse,
+  shellPort?: number,
+): Promise<void> {
+  const slug = draftSlug(url);
+  const body = slug && (await drafts.read(slug));
+  if (body) html(res, 200, body, shellPort);
+  else
+    html(
+      res,
+      404,
+      page('No such draft', '<h1>No such draft</h1>\n<p>Its file is gone from .canvas/drafts.</p>'),
+      shellPort,
+    );
+}
+
+/** The page a canvas with no app answers with, for anything that isn't a draft. */
+export const serveNoApp = (res: http.ServerResponse, shellPort?: number) => html(res, 404, NO_APP_PAGE, shellPort);

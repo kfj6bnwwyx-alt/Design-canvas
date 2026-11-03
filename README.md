@@ -47,6 +47,26 @@ If the app isn't running, the canvas says so and offers to run the project's `de
 
 While Claude works, a line over the canvas says what it's doing and a marker sits on the screen it's working on. Tick *Ready for dev* on a screen to tell Claude its design is signed off. Claude can check its own work with `screenshot_page`, which uses Google Chrome through the optional `playwright-core` package.
 
+### Draft screens that aren't in the app
+
+Ask Claude to draft a screen, or press *Add a draft* (`D`) in the toolbar. A draft is plain HTML in `.canvas/drafts/`, on the board like any other screen, so you can comment on it and edit it without changing source or running the app. Once it's built for real, Claude swaps it for the real page with `promote_draft`: its screens keep their place and comments.
+
+With no app at all, start with drafts only:
+
+```bash
+npm start -- --no-app --project /path/to/folder
+```
+
+### Review a deployed site
+
+Point the canvas at a preview or staging URL. Nothing of the app has to run on your machine, and the site's writes are refused:
+
+```bash
+npm start -- --target https://my-preview.example.com --review --project /path/to/folder
+```
+
+Comments and edits collect in `.canvas/`; share that through git, and someone with the repo applies them. For a protected Vercel preview, put its protection bypass in `CANVAS_BYPASS_TOKEN`.
+
 ### Try it on the fixtures
 
 Two sample apps live in `fixtures/`. Run each in its own terminal:
@@ -77,7 +97,7 @@ Canvas navigation follows Figma. Press `?` in the canvas for the full list.
 |---|---|
 | `V` / `H` / `I` | Inspect tool / Hand tool / Interact with the page |
 | `C` | Comment tool: click an element, a screen or the canvas; `⌘↵` posts |
-| `F` / `N` | Add a screen (frame) / a note |
+| `F` / `D` / `N` | Add a screen (frame) / a draft / a note |
 | `L` | Connector tool: drag from one thing to another |
 | Drag a frame's name | Move the frame |
 | `⌫` | Delete the selected screen, note or line |

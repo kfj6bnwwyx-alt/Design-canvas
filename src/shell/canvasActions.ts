@@ -77,6 +77,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return ctx.toggleUi();
     case 'add-frame':
       return actions.addFrame();
+    case 'add-draft':
+      return actions.addDraft();
     case 'add-note':
       return actions.addNote();
     case 'delete':

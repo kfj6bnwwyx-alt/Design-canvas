@@ -6,6 +6,7 @@ import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { DevServer } from './devServer.ts';
+import type { DraftFiles } from './drafts.ts';
 import type { EventStream } from './events.ts';
 import { BASE, fail, json, localHost, readJson, sameOrigin } from './http.ts';
 import { MCP_PATH } from './mcp.ts';
@@ -23,6 +24,7 @@ export interface RouteOptions {
   claude: ClaudeOnCanvas;
   devServer: DevServer;
   savedBoard: BoardFile;
+  drafts: DraftFiles;
   activity: ActivityLog;
   context: () => Promise<ProjectContext>;
   project: () => Promise<ProjectInfo>;
@@ -122,6 +124,11 @@ function boardRoutes(o: RouteOptions): Route[] {
     ),
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
     at(api('board/saved'), guarded(savedBoardRoute(o.savedBoard))),
+    at(
+      api('drafts'),
+      guarded((_req, res) => answer(res, o.drafts.createBlank())),
+      'POST',
+    ),
   ];
 }
 

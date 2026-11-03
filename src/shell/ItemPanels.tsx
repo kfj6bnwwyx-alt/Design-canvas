@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { draftFile, draftSlug } from '../shared/drafts.ts';
 import {
   CONNECTOR_ARROWS,
   type Connector,
@@ -137,6 +138,12 @@ export function FramePanel({
           Ready for dev
         </label>
       </div>
+      {draftSlug(frame.path) && (
+        <p className="hint draft-hint">
+          A draft, not in your app yet. It's kept in <code>{draftFile(draftSlug(frame.path) as string)}</code>. Comment
+          with @Claude to say what it should be, or ask Claude to build it for real.
+        </p>
+      )}
       <div className="group">
         <h3>Page</h3>
         <form

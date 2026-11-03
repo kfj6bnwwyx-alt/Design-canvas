@@ -1,0 +1,76 @@
+import fs from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { clearBoardBeforeEach, clearComments, connectClaude, open, screen } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+const DRAFTS = 'fixtures/vite-react/.canvas/drafts';
+test.afterEach(() => fs.rm(DRAFTS, { recursive: true, force: true }));
+
+const pageWith = (heading: string) => `<!doctype html><html><head><title>${heading}</title></head>
+<body><h1 class="draft-heading">${heading}</h1></body></html>`;
+
+test('Claude draws a screen that is not in the app, and redraws it', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: pageWith('Plans') } });
+
+  const label = page.locator('.device-label', { hasText: 'Pricing' });
+  await expect(label.locator('.device-draft')).toHaveText('Draft');
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Plans');
+  expect(await fs.readFile(`${DRAFTS}/pricing.html`, 'utf8')).toContain('Plans');
+
+  // It's a screen like any other: its elements can be selected, and Claude sees where it's kept.
+  await screen(page, 1).locator('.draft-heading').click();
+  await expect(page.locator('.sel-name')).toHaveText('h1.draft-heading');
+  await expect
+    .poll(async () => JSON.stringify((await claude.callTool({ name: 'list_screens', arguments: {} })).content))
+    .toContain('.canvas/drafts/pricing.html');
+
+  // The same name replaces it, on the same screen.
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: pageWith('New plans') } });
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('New plans');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await claude.close();
+});
+
+test('a built page takes over from its draft, with its place and comments', async ({ page }) => {
+  await clearComments(page);
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Orders', html: pageWith('Orders') } });
+  const draftPage = '/__canvas-draft/orders';
+  await expect(screen(page, 1).locator('.draft-heading')).toBeVisible();
+  await page.request.post('/__canvas/api/comments', {
+    data: { anchor: { kind: 'screen', page: draftPage, offset: { x: 0.5, y: 0.5 } }, body: 'Roomier, please' },
+  });
+
+  const done = await claude.callTool({ name: 'promote_draft', arguments: { draft: draftPage, page: '/' } });
+  expect(done.isError).toBeFalsy();
+  await expect(page.locator('.device-draft')).toHaveCount(0);
+  await expect(page.locator('.device-label', { hasText: 'Orders' })).toBeVisible();
+  await expect(screen(page, 1).locator('.card-header')).toBeVisible();
+  await expect(fs.access(`${DRAFTS}/orders.html`)).rejects.toThrow();
+
+  const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+  expect(threads[0].anchor.page).toBe('/');
+  await clearComments(page);
+  await claude.close();
+});
+
+test('with no app at all, a canvas still works: draft a screen from the toolbar', async ({ page }) => {
+  await fs.rm('fixtures/no-app/.canvas', { recursive: true, force: true });
+  await page.request.delete('http://localhost:4413/__canvas/api/board/saved', {
+    headers: { origin: 'http://localhost:4413' },
+  });
+  await page.goto('http://localhost:4413/__canvas/');
+  await expect(screen(page, 0).locator('h1')).toHaveText('This canvas has no app');
+  await expect(page.locator('.app-down')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add a draft' }).click();
+  const label = page.locator('.device-label', { hasText: 'New draft' });
+  await expect(label.locator('.device-draft')).toHaveText('Draft');
+  await expect(screen(page, 1).locator('h1')).toHaveText('New draft');
+  await expect(page.getByText('A draft, not in your app yet.')).toBeVisible();
+  await fs.rm('fixtures/no-app/.canvas', { recursive: true, force: true });
+});

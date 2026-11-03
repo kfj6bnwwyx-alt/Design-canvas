@@ -1,3 +1,4 @@
+import { draftPage } from '../shared/drafts.ts';
 import { boundsOf, type ConnectorEnd, type FrameModel, NOTE_SIZE } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Layers } from './layers.ts';
@@ -7,7 +8,7 @@ import type { useCamera } from './useCamera.ts';
 import type { useEditSending } from './useEditSending.ts';
 import type { useEdits } from './useEdits.ts';
 import type { useSelection } from './useSelection.ts';
-import { deviceByName, LABEL_SPACE } from './viewport.ts';
+import { DEFAULT_DEVICE, deviceByName, LABEL_SPACE } from './viewport.ts';
 
 interface Options {
   boards: ReturnType<typeof useBoard>;
@@ -39,6 +40,17 @@ export function useBoardActions(opts: Options) {
   const addFrame = () => {
     if (!active) return;
     const frame = boards.addFrame(active);
+    if (!frame) return;
+    selectItem({ kind: 'frame', id: frame.id });
+    reveal(frame);
+  };
+
+  /** A new empty draft, a screen that isn't in the app yet, at the device of the screen in use. */
+  const addDraft = async () => {
+    const res = await fetch('/__canvas/api/drafts', { method: 'POST' });
+    if (!res.ok) return;
+    const { slug, name } = (await res.json()) as { slug: string; name: string };
+    const frame = boards.addScreen(draftPage(slug), active?.device ?? DEFAULT_DEVICE.name, name);
     if (!frame) return;
     selectItem({ kind: 'frame', id: frame.id });
     reveal(frame);
@@ -113,9 +125,16 @@ export function useBoardActions(opts: Options) {
     if (opts.appOrigin) inspectors.iframe(frameId)?.contentWindow?.location.replace(opts.appOrigin + path);
   };
 
+  /** Screens showing one page go to another: a draft became a real page. */
+  const swapPage = (from: string, to: string) => {
+    for (const frame of board?.frames ?? []) if (frame.path === from) navigate(frame.id, to);
+  };
+
   return {
+    swapPage,
     reveal,
     addFrame,
+    addDraft,
     duplicateAsVariant,
     addNote,
     addConnector,

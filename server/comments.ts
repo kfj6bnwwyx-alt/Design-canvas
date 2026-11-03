@@ -200,6 +200,14 @@ export class CommentStore {
     await this.queue;
   }
 
+  /** Threads pinned to `from` now belong to `to`: a draft's page became a real one. */
+  async movePage(from: string, to: string, who: Actor): Promise<void> {
+    for (const { id, anchor, breakpoint } of this.list()) {
+      if (anchor.kind !== 'canvas' && anchor.page === from)
+        await this.move(id, { ...anchor, page: to }, breakpoint, who);
+    }
+  }
+
   /**
    * Run a change against the file as it is now: re-read it first (taking in
    * anyone else's threads), refuse while it can't be read, then write it back.

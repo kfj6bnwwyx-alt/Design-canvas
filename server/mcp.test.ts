@@ -55,12 +55,14 @@ describe('the canvas MCP server', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'add_screen',
+      'draft_screen',
       'get_board_notes',
       'get_pending_edits',
       'list_comments',
       'list_screens',
       'mark_applied',
       'mark_failed',
+      'promote_draft',
       'propose_variant',
       'reply_to_comment',
       'resolve_comment',
@@ -70,6 +72,37 @@ describe('the canvas MCP server', () => {
       'suggest_edits',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
+    await client.close();
+  });
+
+  it('keeps a draft in the project and serves it on the app origin, with the inspector in it', async () => {
+    const client = await connect();
+    const result = await client.callTool({
+      name: 'draft_screen',
+      arguments: { name: 'New pricing', html: '<!doctype html><html><head></head><body>Plans</body></html>' },
+    });
+    // No canvas is open in this test, so it's saved but not on a board yet.
+    expect(JSON.parse(textOf(result))).toMatchObject({
+      file: '.canvas/drafts/new-pricing.html',
+      page: '/__canvas-draft/new-pricing',
+      shown: false,
+    });
+    const app = `http://localhost:${((server as http.Server & { app: http.Server }).app.address() as AddressInfo).port}`;
+    const page = await fetch(`${app}/__canvas-draft/new-pricing`);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('Plans');
+    expect(html).toContain('data-canvas-inspector');
+    for (const way of ['/__canvas-draft/nothing', '/__canvas-draft/..%2F..%2Fpackage.json', '/__canvas-draft/a/b']) {
+      const missing = await fetch(`${app}${way}`);
+      expect(missing.status).toBe(404);
+      expect(await missing.text()).toContain('No such draft');
+    }
+    const promoted = await client.callTool({
+      name: 'promote_draft',
+      arguments: { draft: '/checkout', page: '/checkout' },
+    });
+    expect(promoted.isError).toBe(true);
     await client.close();
   });
 

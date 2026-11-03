@@ -30,3 +30,12 @@ export function wantsInjection(headers: Record<string, string | string[] | undef
   const accept = headers.accept;
   return typeof accept === 'string' && accept.includes('text/html');
 }
+
+/**
+ * A deployed site's pages often link to themselves by full URL, which would take a screen out of the canvas and away
+ * from its inspector. Point those links at the current origin.
+ */
+export function localizeLinks(html: string, origin: string): string {
+  const escaped = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return html.replace(new RegExp(`(<a\\b[^>]*?\\shref=["'])${escaped}(?=[/"'])`, 'gi'), '$1');
+}

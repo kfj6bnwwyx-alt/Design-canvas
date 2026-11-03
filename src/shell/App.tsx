@@ -49,7 +49,7 @@ const TOOLBAR_GAP = 8;
 export function App() {
   const viewport = useRef<HTMLElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
-  const { target, appOrigin, safe, me, project, context } = useCanvasConfig();
+  const { target, appOrigin, safe, review, me, project, context } = useCanvasConfig();
   const [editingNote, setEditingNote] = useState<string | null>(null);
   const [labelFocus, setLabelFocus] = useState(0);
   const [tool, setTool] = useState<Tool>('inspect');
@@ -157,6 +157,7 @@ export function App() {
     groupOf: edits.groupOf,
     addVariant: boards.addVariant,
     addScreen: boards.addScreen,
+    swapPage: actions.swapPage,
     reload: (frame) => actions.navigate(frame.id, frame.path),
     rename: (frame, name) => boards.updateFrame(frame.id, { name }),
     fork: edits.fork,
@@ -304,7 +305,7 @@ export function App() {
           {target && target !== 'unknown' ? new URL(target).host : 'Canvas'}
           {projectLabel(project) && <span className="board-stack"> · {projectLabel(project)}</span>}
         </div>
-        {safe && <SafeMode allow={safe.allow} notices={blocked} />}
+        {safe && <SafeMode allow={safe.allow} notices={blocked} review={review} />}
         <Toolbar
           ref={toolbar}
           tool={tool}
