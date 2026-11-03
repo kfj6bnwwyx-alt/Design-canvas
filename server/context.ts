@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectContext, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
-import { projectCss, SKIP_DIRS, stripComments } from './detect.ts';
+import { detectProject, projectCss, SKIP_DIRS, stripComments } from './detect.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -153,4 +153,29 @@ async function isFile(file: string): Promise<boolean> {
     (s) => s.isFile(),
     () => false,
   );
+}
+
+const CONTEXT_TTL = 5000;
+
+/**
+ * The project context, rebuilt at most every few seconds (it reads the
+ * project's CSS and file tree) and mirrored into `.canvas/context.json`.
+ */
+export function contextCache(project: string): () => Promise<ProjectContext> {
+  let cached: { at: number; value: Promise<ProjectContext> } | null = null;
+  return () => {
+    if (cached && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
+    const value = detectProject(project).then(async (info) => {
+      const ctx = await buildContext(info);
+      if (info.root) {
+        const dir = path.join(info.root, '.canvas');
+        await fs.mkdir(dir, { recursive: true }).catch(() => {});
+        await fs.writeFile(path.join(dir, 'context.json'), `${JSON.stringify(ctx, null, 2)}\n`).catch(() => {});
+      }
+      return ctx;
+    });
+    cached = { at: Date.now(), value };
+    value.catch(() => (cached = null));
+    return value;
+  };
 }

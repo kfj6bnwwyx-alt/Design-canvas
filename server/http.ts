@@ -1,5 +1,7 @@
 import type http from 'node:http';
 
+export const BASE = '/__canvas/';
+
 /**
  * Whether a request may change canvas state. The canvas listens on localhost,
  * so any web page the user has open could otherwise POST to it: browsers send
@@ -49,4 +51,9 @@ export function readJson(req: http.IncomingMessage): Promise<unknown> {
 export function json(res: http.ServerResponse, data: unknown, status = 200): void {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify(data));
+}
+
+export function fail(res: http.ServerResponse, err: Error): void {
+  if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+  res.end(err.message);
 }
