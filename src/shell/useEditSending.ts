@@ -1,0 +1,98 @@
+import { type FrameModel, samePage } from './board.ts';
+import { needsSending, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
+import type { useEdits } from './useEdits.ts';
+import type { useSentEdits } from './useSentEdits.ts';
+
+interface Options {
+  frames: FrameModel[];
+  edits: ReturnType<typeof useEdits>;
+  sentEdits: ReturnType<typeof useSentEdits>;
+  connected: Record<string, boolean>;
+  detached: Record<string, Set<string>>;
+}
+
+/** Edits on their way to Claude: which to send, which versions to choose between, and taking them back. */
+export function useEditSending({ frames, edits, sentEdits, connected, detached }: Options) {
+  // Applied (being checked) and verified edits are in the source: their previews stay off.
+  // Versions not chosen stay off screen too.
+  const inSource = (t: TrackedEdit) =>
+    !!t.notChosen || ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
+  // Pages with several versions and none picked: their edits wait for "Send this version".
+  const held = undecided(edits.edits, samePage, inSource);
+
+  // Discarding an edit Claude already has takes it back, so it isn't applied after all.
+  const resetElement = (elementId: string) => {
+    const id = edits.edits.find((t) => t.elementId === elementId)?.edit.id;
+    edits.resetElement(elementId);
+    if (id && sentEdits.sent[id]) sentEdits.withdraw([id]).catch(() => {});
+  };
+  const resetAll = () => {
+    const ids = edits.edits.map((t) => t.edit.id).filter((id) => sentEdits.sent[id]);
+    edits.resetAll();
+    if (ids.length) sentEdits.withdraw(ids).catch(() => {});
+  };
+
+  /** An edit whose element no screen showing it could find again (it changed beyond recognition, or is gone). */
+  const isDetached = (t: TrackedEdit) => {
+    const showing = frames.filter(
+      (f) => connected[f.id] && (t.group ? f.id === t.group : !f.variant) && samePage(f.path, t.edit.element.page),
+    );
+    return showing.length > 0 && showing.every((f) => detached[f.id]?.has(t.elementId));
+  };
+
+  const variantName = (group: string) => {
+    const v = frames.find((f) => f.id === group)?.variant;
+    return v ? v.name.trim() || 'Variant' : undefined;
+  };
+  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
+
+  /** Versions of a frame's page that have edits: the ordinary screens' ('') and each variant's. */
+  const versionsOf = (frame: FrameModel) =>
+    new Set(edits.edits.filter((t) => samePage(t.edit.element.page, frame.path)).map((t) => t.group)).size;
+
+  /**
+   * Send one version of a page (this frame's): its edits go to Claude, the
+   * others are marked not chosen, and any of theirs already sent are withdrawn.
+   */
+  const sendVersion = async (frameId: string) => {
+    const frame = frames.find((f) => f.id === frameId);
+    if (!frame) return;
+    const group = frame.variant ? frame.id : '';
+    const next = edits.choose(group, frame.path, inSource);
+    // Withdraw only what Claude hasn't acted on; applied and verified edits are already in the source.
+    const dropped = next
+      .filter((t) => t.notChosen && sentEdits.sent[t.edit.id]?.status === 'pending')
+      .map((t) => t.edit.id);
+    if (dropped.length) await sentEdits.withdraw(dropped);
+    const chosen = next.filter((t) => t.group === group && samePage(t.edit.element.page, frame.path));
+    const toSend = needsSending(chosen, sentEdits.sent);
+    if (toSend.length) await sentEdits.send(toPayload(toSend, variantName));
+  };
+
+  /** A discarded variant takes its edits with it (and back from Claude, if sent). */
+  const discardVariant = (frame: FrameModel) => {
+    const mine = edits.edits.filter((t) => t.group === frame.id);
+    const ids = mine.map((t) => t.edit.id);
+    // If this was the chosen version, the others on its page come back into play.
+    const wasChosen = mine.length > 0 && mine.every((t) => !t.notChosen);
+    if (wasChosen && edits.edits.some((t) => t.notChosen && samePage(t.edit.element.page, frame.path))) {
+      edits.reopen(frame.path);
+    }
+    edits.removeGroup(frame.id);
+    const sent = ids.filter((id) => sentEdits.sent[id]);
+    if (sent.length) sentEdits.withdraw(sent).catch(() => {});
+  };
+
+  return {
+    inSource,
+    held,
+    resetElement,
+    resetAll,
+    isDetached,
+    variantName,
+    send,
+    versionsOf,
+    sendVersion,
+    discardVariant,
+  };
+}

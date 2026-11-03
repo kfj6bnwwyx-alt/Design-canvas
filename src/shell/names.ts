@@ -4,7 +4,7 @@
 import type { NamedThing } from '../shared/names.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
-import type { ElementSelection } from './selection.ts';
+import type { ElementSelection, Selection } from './selection.ts';
 
 export type { NamedThing };
 
@@ -91,4 +91,17 @@ export function nameIndex(
 export function selectedName({ frameId, el }: ElementSelection, frames: FrameModel[]): string {
   const f = frames.find((x) => x.id === frameId);
   return elementName(el.text, el.tag, el.classes, el.page, f ? deviceOf(f).name : 'Any');
+}
+
+/** The readable name of what's selected, when it's something with one. */
+export function selectionName(selection: Selection | null, names: NamedThing[], frames: FrameModel[]): string {
+  if (selection?.kind === 'element') {
+    const { selector, page } = selection.el;
+    const named = names.find((n) => n.kind === 'element' && n.selector === selector && n.page === page);
+    return named?.name ?? selectedName(selection, frames);
+  }
+  if (selection?.kind === 'frame') {
+    return names.find((n) => n.kind === 'screen' && n.frameId === selection.id)?.name ?? '';
+  }
+  return '';
 }

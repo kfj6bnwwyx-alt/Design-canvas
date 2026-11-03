@@ -1,0 +1,127 @@
+import { boundsOf, type ConnectorEnd, type FrameModel, NOTE_SIZE } from './board.ts';
+import type { Inspectors } from './bridge.ts';
+import type { Layers } from './layers.ts';
+import type { Tool } from './Stage.tsx';
+import type { useBoard } from './useBoard.ts';
+import type { useCamera } from './useCamera.ts';
+import type { useEditSending } from './useEditSending.ts';
+import type { useEdits } from './useEdits.ts';
+import type { useSelection } from './useSelection.ts';
+import { LABEL_SPACE } from './viewport.ts';
+
+interface Options {
+  boards: ReturnType<typeof useBoard>;
+  camera: ReturnType<typeof useCamera>;
+  selection: ReturnType<typeof useSelection>;
+  edits: ReturnType<typeof useEdits>;
+  sending: ReturnType<typeof useEditSending>;
+  inspectors: Inspectors;
+  appOrigin: string | null;
+  show: (layer: keyof Layers) => void;
+  setTool: (tool: Tool) => void;
+  setEditingNote: (id: string | null) => void;
+  pageLeaving: (frameId: string) => void;
+}
+
+/** Adding to and changing the board, with what has to follow: selecting what's new, and bringing it into view. */
+export function useBoardActions(opts: Options) {
+  const { boards, camera, selection, edits, sending, inspectors } = opts;
+  const { board, sizes } = boards;
+  const { active, canvasSel, selectItem } = selection;
+
+  /** Fit the board with a screen just added, which it may not have drawn yet. */
+  const reveal = (frame: FrameModel) => {
+    if (!board) return;
+    const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
+    if (v) camera.animateTo(v);
+  };
+
+  const addFrame = () => {
+    if (!active) return;
+    const frame = boards.addFrame(active);
+    if (!frame) return;
+    selectItem({ kind: 'frame', id: frame.id });
+    reveal(frame);
+  };
+
+  /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
+  const duplicateAsVariant = (frameId: string) => {
+    const source = board?.frames.find((f) => f.id === frameId);
+    if (!source) return;
+    const frame = boards.addVariant(source);
+    if (!frame) return;
+    edits.fork(source, frame, sending.inSource);
+    selectItem({ kind: 'frame', id: frame.id });
+    reveal(frame);
+  };
+
+  const addNote = () => {
+    opts.show('notes');
+    const c = camera.worldCenter();
+    const note = boards.addNote(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
+    if (!note) return;
+    selectItem({ kind: 'note', id: note.id });
+    opts.setEditingNote(note.id);
+  };
+
+  /** A line the Connector tool just drew: selected, ready to style or delete, with the tool put down. */
+  const addConnector = (from: ConnectorEnd, to: ConnectorEnd) => {
+    const connector = boards.addConnector(from, to);
+    if (!connector) return;
+    selectItem({ kind: 'connector', id: connector.id });
+    opts.setTool('inspect');
+  };
+
+  const deleteSelected = () => {
+    const frame = canvasSel?.kind === 'frame' ? board?.frames.find((f) => f.id === canvasSel.id) : undefined;
+    if (!canvasSel || !boards.removeItem(canvasSel)) return;
+    if (frame?.variant) sending.discardVariant(frame);
+    // Edits made in a deleted screen stay in the list; their elements just aren't on screen.
+    if (canvasSel.kind === 'frame' && canvasSel.id === selection.activeId) selection.setActiveId('');
+    selection.setSelection(null);
+  };
+
+  /** A variant's name is its variant's; any other screen's is its own. */
+  const renameFrame = (frameId: string, name: string) => {
+    if (board?.frames.find((f) => f.id === frameId)?.variant) boards.renameVariant(frameId, name);
+    else boards.updateFrame(frameId, { name });
+  };
+
+  const fitFrame = (frameId: string) => {
+    boards.fitToPage(frameId);
+    inspectors.send(frameId, { type: 'fit-height' });
+  };
+
+  const resizeFrame = (frameId: string, device: string) => {
+    const frame = board?.frames.find((f) => f.id === frameId);
+    const to = boards.resizeFrame(frameId, device);
+    // With one screen the camera follows it; with several it stays put, as in Figma.
+    if (!frame || !to || board?.frames.length !== 1) return;
+    const v = camera.fitting(
+      { x: frame.x, y: frame.y - LABEL_SPACE, width: to.width, height: to.height + LABEL_SPACE },
+      1,
+    );
+    if (v) camera.animateTo(v);
+  };
+
+  const navigate = (frameId: string, to: string) => {
+    const path = to.startsWith('/') ? to : `/${to}`;
+    opts.pageLeaving(frameId);
+    boards.updateFrame(frameId, { path });
+    // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
+    if (opts.appOrigin) inspectors.iframe(frameId)?.contentWindow?.location.replace(opts.appOrigin + path);
+  };
+
+  return {
+    reveal,
+    addFrame,
+    duplicateAsVariant,
+    addNote,
+    addConnector,
+    deleteSelected,
+    renameFrame,
+    fitFrame,
+    resizeFrame,
+    navigate,
+  };
+}

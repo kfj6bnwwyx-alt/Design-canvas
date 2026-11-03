@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import type { ElementSnapshot } from '../shared/protocol.ts';
+import type { Board } from './board.ts';
+import { selectionBox, stillDrawn } from './selection.ts';
+import { LABEL_SPACE } from './viewport.ts';
+
+const board: Board = {
+  frames: [{ id: 'f', path: '/', device: 'Laptop', x: 100, y: 200 }],
+  notes: [{ id: 'n', x: 5, y: 6, runs: [] }],
+  connectors: [{ id: 'c', from: { item: 'f' }, to: { item: 'n' }, arrow: 'end', dash: false }],
+} as Board;
+
+describe('selectionBox', () => {
+  it('places an element by its screen', () => {
+    const el = { rect: { x: 10, y: 20, width: 30, height: 40 } } as ElementSnapshot;
+    expect(selectionBox({ kind: 'element', frameId: 'f', el }, board, {})).toEqual({
+      x: 110,
+      y: 220,
+      width: 30,
+      height: 40,
+    });
+  });
+
+  it('includes a screen label, at the size it is drawn', () => {
+    const sizes = { f: { width: 500, height: 600 } };
+    expect(selectionBox({ kind: 'frame', id: 'f' }, board, sizes)).toEqual({
+      x: 100,
+      y: 200 - LABEL_SPACE,
+      width: 500,
+      height: 600 + LABEL_SPACE,
+    });
+  });
+
+  it('has nothing for no selection, or something gone', () => {
+    expect(selectionBox(null, board, {})).toBeNull();
+    expect(selectionBox({ kind: 'frame', id: 'nope' }, board, {})).toBeNull();
+    expect(selectionBox({ kind: 'note', id: 'nope' }, board, {})).toBeNull();
+  });
+});
+
+describe('stillDrawn', () => {
+  const hidden = { ...board, notes: [], connectors: [] };
+
+  it('lets go of a hidden note or line', () => {
+    expect(stillDrawn({ kind: 'note', id: 'n' }, board, {})).toBe(true);
+    expect(stillDrawn({ kind: 'note', id: 'n' }, hidden, {})).toBe(false);
+    expect(stillDrawn({ kind: 'connector', id: 'c' }, hidden, {})).toBe(false);
+  });
+
+  it('keeps screens, elements and nothing, which are never hidden', () => {
+    expect(stillDrawn({ kind: 'frame', id: 'f' }, hidden, {})).toBe(true);
+    expect(stillDrawn(null, hidden, {})).toBe(true);
+  });
+});
