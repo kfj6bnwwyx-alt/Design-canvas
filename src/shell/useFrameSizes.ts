@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
+import { type Size, SizeSpring } from './camera.ts';
+import { type Fits, type HeightSource, loadFits, nextFit, type Reading, saveFits, withFits } from './fit.ts';
+import { useLatest } from './useLatest.ts';
+import { deviceByName } from './viewport.ts';
+
+/**
+ * How big each screen is drawn: animated resizes, a height someone set, or its page's measured height.
+ * `changeFrame` applies a change to one screen on the board.
+ */
+export function useFrameSizes(
+  target: string | null,
+  frames: FrameModel[] | undefined,
+  changeFrame: (id: string, change: (frame: FrameModel) => FrameModel) => void,
+) {
+  // Screen sizes mid-animation; a screen without an entry is its device's size.
+  const [springSizes, setSizes] = useState<Record<string, Size>>({});
+  // How tall each page was measured: a screen with no height of its own follows its page.
+  const [fits, setFits] = useState<Fits>({});
+  const readings = useRef(new Map<string, Reading>());
+  const springs = useRef(new Map<string, SizeSpring>());
+  const latest = useLatest(frames);
+  const sizes = useMemo(() => withFits(frames ?? [], springSizes, fits), [frames, springSizes, fits]);
+
+  useEffect(() => {
+    if (target) setFits(loadFits(target));
+  }, [target]);
+
+  const opened = !!frames;
+  useEffect(() => {
+    if (target && opened) saveFits(target, fits);
+  }, [target, opened, fits]);
+
+  useEffect(() => {
+    const running = springs.current;
+    return () => {
+      for (const s of running.values()) s.cancel();
+    };
+  }, []);
+
+  const dropSpring = (id: string) => {
+    springs.current.get(id)?.cancel();
+    springs.current.delete(id);
+    setSizes(({ [id]: _gone, ...rest }) => rest);
+  };
+
+  const dropFit = (id: string) => {
+    readings.current.delete(id);
+    setFits(({ [id]: _gone, ...rest }) => rest);
+  };
+
+  /** Switch a screen's device, springing its size. Returns the size it's heading to. */
+  const resizeFrame = (id: string, deviceName: string): Size | null => {
+    const frame = frames?.find((f) => f.id === id);
+    if (!frame) return null;
+    const device = deviceByName(deviceName);
+    // The device sets the width; a height someone set stays, and so does a fitted one until the page reflows.
+    const to = { width: device.width, height: frame.height ?? sizes[id]?.height ?? device.height };
+    readings.current.delete(id);
+    let spring = springs.current.get(id);
+    if (!spring) {
+      spring = new SizeSpring((size) => setSizes((s) => ({ ...s, [id]: size })));
+      springs.current.set(id, spring);
+    }
+    spring.animate(sizeOf(frame, sizes), to);
+    changeFrame(id, (f) => ({ ...f, device: device.name }));
+    return to;
+  };
+
+  /** Give a screen a height of its own, which it keeps whatever its page does. */
+  const setFrameHeight = (id: string, height: number) => {
+    dropSpring(id);
+    changeFrame(id, (f) => ({ ...f, height: clampFrameHeight(height) }));
+  };
+
+  /** Go back to following the page: from the device's height, so a page sized to its window measures true. */
+  const fitToPage = (id: string) => {
+    dropSpring(id);
+    dropFit(id);
+    changeFrame(id, ({ height: _old, ...rest }) => rest);
+  };
+
+  /** What a screen's page measured; a screen with a height of its own ignores it. */
+  const pageMeasured = (id: string, reading: Reading) => {
+    const frame = latest.current?.find((f) => f.id === id);
+    if (!frame || frame.height !== undefined) return;
+    const last = readings.current.get(id);
+    readings.current.set(id, reading);
+    setFits((all) => {
+      const fit = nextFit(frame.path, all[id], last, reading);
+      return fit ? { ...all, [id]: fit } : all;
+    });
+  };
+
+  /** A new page load: its first measurement has nothing to be compared with. */
+  const pageLoaded = (id: string) => readings.current.delete(id);
+
+  /** Where a screen's height comes from. */
+  const heightSource = (frame: FrameModel): HeightSource => {
+    if (frame.height !== undefined) return 'set';
+    return fits[frame.id]?.height === null ? 'window' : 'page';
+  };
+
+  /** A screen left the board. */
+  const forget = (id: string) => {
+    springs.current.get(id)?.cancel();
+    springs.current.delete(id);
+    dropFit(id);
+  };
+
+  return { sizes, resizeFrame, setFrameHeight, fitToPage, pageMeasured, pageLoaded, heightSource, forget };
+}

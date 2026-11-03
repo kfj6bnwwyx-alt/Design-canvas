@@ -1,0 +1,62 @@
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { type Board, boardText, holdBoard, openBoard, releaseHeldBoard, sendBoard } from './board.ts';
+import { useLatest } from './useLatest.ts';
+
+const SAVE_DELAY = 300;
+
+/** The board for one target app, loaded from and saved to `.canvas/board.json` in the project. */
+export function useSavedBoard(target: string | null): [Board | null, Dispatch<SetStateAction<Board | null>>] {
+  const [board, setBoard] = useState<Board | null>(null);
+  // What the project's .canvas/board.json holds, as far as we know: unchanged boards aren't written,
+  // so opening the canvas alone leaves no .canvas/ in the project.
+  const savedText = useRef<string | null>(null);
+  const sending = useRef<Promise<void>>(Promise.resolve());
+  // The server's stamp on the project's board, which a held change is on top of.
+  const base = useRef<number | null>(null);
+  const latest = useLatest(board);
+
+  useEffect(() => {
+    if (!target) return;
+    let current = true;
+    openBoard(target).then(({ board: opened, held, base: stamp }) => {
+      if (!current) return;
+      base.current = stamp;
+      savedText.current = held ? null : boardText(opened);
+      setBoard(opened);
+    });
+    return () => {
+      current = false;
+    };
+  }, [target]);
+
+  useEffect(() => {
+    if (!target || !board) return;
+    const text = boardText(board);
+    if (text === savedText.current) return;
+    const t = setTimeout(() => {
+      // One at a time, in order, so an older board can't land after a newer one.
+      sending.current = sending.current.then(async () => {
+        const stamp = await sendBoard(target, board, base.current);
+        if (stamp === null) return;
+        base.current = stamp;
+        savedText.current = text;
+        if (latest.current && boardText(latest.current) === text) releaseHeldBoard(target);
+      });
+    }, SAVE_DELAY);
+    return () => clearTimeout(t);
+  }, [target, board, latest]);
+
+  // On reload or close, browser storage holds a change not sent yet, and the next load sends it:
+  // a request might not finish as the page goes, and could lose a race with the reload's own read.
+  useEffect(() => {
+    if (!target) return;
+    const flush = () => {
+      if (latest.current && boardText(latest.current) !== savedText.current)
+        holdBoard(target, latest.current, base.current);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [target, latest]);
+
+  return [board, setBoard];
+}
