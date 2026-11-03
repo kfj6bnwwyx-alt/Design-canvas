@@ -14,6 +14,7 @@ import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { gapOf, resolveSelector, snapshot } from './snapshot.ts';
 import { ThemeOverride } from './theme.ts';
+import { WindowUnits } from './windowUnits.ts';
 
 declare global {
   interface Window {
@@ -57,6 +58,7 @@ function start(shellOrigin: string): void {
 
   const theme = new ThemeOverride();
   const pins = new PinTracker(send);
+  const windowUnits = new WindowUnits();
   const measureHeight = watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport }));
   const handle = (msg: ShellMessage) => {
     switch (msg.type) {
@@ -95,6 +97,9 @@ function start(shellOrigin: string): void {
         send({ type: 'described', requestId: msg.requestId, element });
         break;
       }
+      case 'pin-window':
+        windowUnits.pin(msg.height);
+        break;
       case 'fit-height':
         measureHeight();
         break;

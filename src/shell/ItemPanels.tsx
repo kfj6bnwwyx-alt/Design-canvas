@@ -30,6 +30,8 @@ interface FrameProps {
   /** How tall it's drawn, and what decides that. */
   height: number;
   heightSource: HeightSource;
+  /** How long the page is, when it's more than the screen follows. */
+  fullHeight: number | undefined;
   /** Give it a height of its own. */
   onHeight: (height: number) => void;
   /** Go back to following the page's height. */
@@ -55,6 +57,7 @@ export function FramePanel({
   onNavigate,
   height,
   heightSource,
+  fullHeight,
   onDelete,
   onDuplicateVariant,
   onRenameVariant,
@@ -119,7 +122,14 @@ export function FramePanel({
             ))}
           </select>
         </label>
-        <HeightField key={height} height={height} source={heightSource} onHeight={onHeight} onFit={onFit} />
+        <HeightField
+          key={height}
+          height={height}
+          source={heightSource}
+          full={fullHeight}
+          onHeight={onHeight}
+          onFit={onFit}
+        />
       </div>
       <div className="group">
         <label className="check-row" title="Tells Claude this screen is signed off for building">
@@ -319,11 +329,13 @@ export function ConnectorPanel({ connector, labelFocus, onChange, onDelete }: Co
 function HeightField({
   height,
   source,
+  full,
   onHeight,
   onFit,
 }: {
   height: number;
   source: HeightSource;
+  full: number | undefined;
   onHeight: (height: number) => void;
   onFit: () => void;
 }) {
@@ -361,6 +373,11 @@ function HeightField({
           Fit
         </button>
       </div>
+      {full && (
+        <p className="hint">
+          The page is {full.toLocaleString('en')}px tall, so it scrolls in the screen. Type a height to see more.
+        </p>
+      )}
       {source === 'window' && (
         <p className="hint">This page sizes itself to the window, so it scrolls in the screen.</p>
       )}

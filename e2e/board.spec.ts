@@ -278,7 +278,69 @@ test('a screen takes its width from the device, and its height from its page unl
   await expect.poll(size).toBe(fitted);
 });
 
-test("a page sized to its window can't be fitted: its screen stays at the device's height", async ({ page }) => {
+test('a window-sized hero stays the height of the device when its screen fits the page', async ({ page }) => {
+  await open(page);
+  const device = page.locator('.device').first();
+  const tall = async () => Number((await device.evaluate((el) => el.style.height)).replace('px', ''));
+  await expect.poll(tall).toBeLessThan(800);
+  const before = await tall();
+
+  await screen(page, 0)
+    .locator('body')
+    .evaluate((body) => {
+      const style = document.createElement('style');
+      style.textContent = '.whole { height: 100vh; } .half { min-height: calc(50svh + 10px); }';
+      document.head.append(style);
+      for (const name of ['whole', 'half']) {
+        const el = document.createElement('div');
+        el.className = name;
+        body.prepend(el);
+      }
+      const inline = document.createElement('div');
+      inline.id = 'inline';
+      inline.style.height = '10vh';
+      body.prepend(inline);
+    });
+  await expect.poll(tall).toBe(before + 800 + 410 + 80);
+  const heightOf = (selector: string) =>
+    screen(page, 0)
+      .locator(selector)
+      .evaluate((el) => el.getBoundingClientRect().height);
+  expect(await heightOf('.whole')).toBe(800);
+  expect(await heightOf('.half')).toBe(410);
+  expect(await heightOf('#inline')).toBe(80);
+
+  // Another device has its own height.
+  await page.locator('.device-label').first().click();
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Mobile');
+  await expect.poll(() => heightOf('.whole')).toBe(844);
+});
+
+test('a screen follows a long page only so far, and says so', async ({ page }) => {
+  await open(page);
+  const device = page.locator('.device').first();
+  await screen(page, 0)
+    .locator('body')
+    .evaluate((body) => {
+      const long = document.createElement('div');
+      long.style.height = '9000px';
+      body.append(long);
+    });
+  await expect.poll(() => device.evaluate((el) => el.style.height)).toBe('4000px');
+  await page.locator('.device-label').first().click();
+  await expect(page.getByText(/The page is [\d,]+px tall, so it scrolls in the screen/)).toBeVisible();
+
+  // A height someone types goes past it.
+  const height = page.getByRole('textbox', { name: 'Screen height' });
+  await height.fill('6000');
+  await height.press('Enter');
+  await expect.poll(() => device.evaluate((el) => el.style.height)).toBe('6000px');
+  await expect(page.getByText(/The page is [\d,]+px tall/)).toBeHidden();
+});
+
+test("a page that sizes itself to the window from script can't be fitted: its screen stays at the device's height", async ({
+  page,
+}) => {
   await open(page);
   const device = page.locator('.device').first();
   const tall = () => device.evaluate((el) => el.style.height);
@@ -289,7 +351,11 @@ test("a page sized to its window can't be fitted: its screen stays at the device
     .locator('body')
     .evaluate((body) => {
       const hero = document.createElement('div');
-      hero.style.height = 'calc(100vh + 400px)';
+      const size = () => {
+        hero.style.height = `${window.innerHeight + 400}px`;
+      };
+      size();
+      window.addEventListener('resize', size);
       body.prepend(hero);
     });
   await page.locator('.device-label').first().click();

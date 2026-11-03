@@ -121,6 +121,8 @@ export type ShellMessage =
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }
+  /** The device's height: the page's window units stay this tall, however tall the frame is. */
+  | { type: 'pin-window'; height: number }
   /**
    * Apply a live override; `value: null` removes it. With `media`, the override
    * only applies while the frame matches that query (a breakpoint edit).

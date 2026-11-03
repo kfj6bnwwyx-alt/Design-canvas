@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { nextFit, tiedToWindow, withFits } from './fit.ts';
+import { MAX_FOLLOWED_HEIGHT, nextFit, tiedToWindow, withFits } from './fit.ts';
 
 describe('tiedToWindow', () => {
   it('spots content that grows with the window', () => {
@@ -21,6 +21,8 @@ describe('tiedToWindow', () => {
     // Data loading after the first measure: far more than the window moved, or the other way.
     expect(tiedToWindow({ viewport: 800, height: 900 }, { viewport: 900, height: 1400 })).toBe(false);
     expect(tiedToWindow({ viewport: 800, height: 300 }, { viewport: 300, height: 900 })).toBe(false);
+    // An image loading in the same reading as a long page's jump to the limit.
+    expect(tiedToWindow({ viewport: 800, height: 11_722 }, { viewport: 4000, height: 11_808 })).toBe(false);
   });
 });
 
@@ -29,6 +31,15 @@ describe('nextFit', () => {
     expect(nextFit('/', undefined, undefined, { viewport: 800, height: 469 })).toEqual({ path: '/', height: 469 });
     expect(nextFit('/', { path: '/', height: 469 }, undefined, { viewport: 469, height: 470 })).toBeUndefined();
     expect(nextFit('/', undefined, undefined, { viewport: 800, height: 50 })).toEqual({ path: '/', height: 200 });
+  });
+
+  it('stops following at the limit, remembering how long the page is', () => {
+    const long = { viewport: 800, height: 13_716 };
+    const fit = nextFit('/', undefined, undefined, long);
+    expect(fit).toEqual({ path: '/', height: MAX_FOLLOWED_HEIGHT, full: 13_716 });
+    expect(nextFit('/', fit, long, { viewport: MAX_FOLLOWED_HEIGHT, height: 13_716 })).toBeUndefined();
+    expect(nextFit('/', fit, undefined, { viewport: 4000, height: 15_000 })?.full).toBe(15_000);
+    expect(nextFit('/', fit, undefined, { viewport: 4000, height: 900 })).toEqual({ path: '/', height: 900 });
   });
 
   it('stops following a page tied to its window, until the screen shows another page', () => {

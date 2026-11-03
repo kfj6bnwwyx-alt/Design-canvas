@@ -394,6 +394,7 @@ export function App() {
           onFrameHeight={boards.setFrameHeight}
           frameHeight={(frame) => Math.round(sizeOf(frame, sizes).height)}
           heightSource={boards.heightSource}
+          fullHeight={boards.fullHeight}
           onFitFrame={actions.fitFrame}
           onNavigate={actions.navigate}
           editingNote={editingNote}

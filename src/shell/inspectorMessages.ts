@@ -1,5 +1,6 @@
 import type { Action } from '../shared/input.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { deviceOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { PanelView } from './Panel.tsx';
@@ -35,10 +36,12 @@ export interface MessageContext {
 /** What the shell does about each message from a screen's inspector. */
 export function handleInspectorMessage(frameId: string, msg: InspectorMessage, ctx: MessageContext): void {
   const { boards, camera, commentFlow, selection, status, inspectors } = ctx;
+  const frame = boards.board?.frames.find((f) => f.id === frameId);
   switch (msg.type) {
     case 'ready':
       status.pageLoaded(frameId, msg.title);
       boards.pageLoaded(frameId);
+      if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
       inspectors.send(frameId, { type: 'fit-height' });
       commentFlow.pageLoaded(frameId);
       selection.elementGone(frameId);

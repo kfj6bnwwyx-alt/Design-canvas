@@ -68,6 +68,7 @@ interface Props {
   onFrameHeight: (frameId: string, height: number) => void;
   frameHeight: (frame: FrameModel) => number;
   heightSource: (frame: FrameModel) => HeightSource;
+  fullHeight: (frame: FrameModel) => number | undefined;
   onFitFrame: (frameId: string) => void;
   onNavigate: (frameId: string, path: string) => void;
   editingNote: string | null;
@@ -152,6 +153,7 @@ export function Panel(props: Props) {
           onReady={(ready) => props.onFrameReady(frame.id, ready)}
           height={props.frameHeight(frame)}
           heightSource={props.heightSource(frame)}
+          fullHeight={props.fullHeight(frame)}
           onHeight={(height) => props.onFrameHeight(frame.id, height)}
           onFit={() => props.onFitFrame(frame.id)}
         />

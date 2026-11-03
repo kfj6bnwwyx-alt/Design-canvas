@@ -7,7 +7,7 @@ import type { useCamera } from './useCamera.ts';
 import type { useEditSending } from './useEditSending.ts';
 import type { useEdits } from './useEdits.ts';
 import type { useSelection } from './useSelection.ts';
-import { LABEL_SPACE } from './viewport.ts';
+import { deviceByName, LABEL_SPACE } from './viewport.ts';
 
 interface Options {
   boards: ReturnType<typeof useBoard>;
@@ -95,6 +95,7 @@ export function useBoardActions(opts: Options) {
   const resizeFrame = (frameId: string, device: string) => {
     const frame = board?.frames.find((f) => f.id === frameId);
     const to = boards.resizeFrame(frameId, device);
+    inspectors.send(frameId, { type: 'pin-window', height: deviceByName(device).height });
     // With one screen the camera follows it; with several it stays put, as in Figma.
     if (!frame || !to || board?.frames.length !== 1) return;
     const v = camera.fitting(

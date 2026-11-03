@@ -102,6 +102,9 @@ export function useFrameSizes(
     return fits[frame.id]?.height === null ? 'window' : 'page';
   };
 
+  /** How long the page is when it's more than the screen follows. */
+  const fullHeight = (frame: FrameModel) => (frame.height === undefined ? fits[frame.id]?.full : undefined);
+
   /** A screen left the board. */
   const forget = (id: string) => {
     springs.current.get(id)?.cancel();
@@ -109,5 +112,5 @@ export function useFrameSizes(
     dropFit(id);
   };
 
-  return { sizes, resizeFrame, setFrameHeight, fitToPage, pageMeasured, pageLoaded, heightSource, forget };
+  return { sizes, resizeFrame, setFrameHeight, fitToPage, pageMeasured, pageLoaded, heightSource, fullHeight, forget };
 }
