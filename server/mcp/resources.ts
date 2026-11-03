@@ -1,0 +1,97 @@
+import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ProjectContext } from '../../src/shared/context.ts';
+import type { Edit } from '../../src/shared/edit.ts';
+import type { ActivityLog } from '../activity.ts';
+import type { EditStore } from '../edits.ts';
+
+/** The activity log, the project's context, and the context around one edit. */
+export function registerResources(
+  server: McpServer,
+  store: EditStore,
+  context: () => Promise<ProjectContext>,
+  activity: ActivityLog | undefined,
+) {
+  const resource = (uri: string, data: unknown) => ({
+    contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+  });
+
+  if (activity) {
+    server.registerResource(
+      'activity',
+      'canvas://activity',
+      {
+        title: 'Activity',
+        description:
+          'Recent history, oldest first: who sent, applied, verified, failed or withdrew each edit (with notes), and who commented on, replied to, resolved or deleted each comment thread.',
+        mimeType: 'application/json',
+      },
+      async (uri) => resource(uri.href, activity.recent(100)),
+    );
+  }
+
+  server.registerResource(
+    'project-context',
+    'canvas://context',
+    {
+      title: 'Project context',
+      description:
+        "The project's framework, CSS framework and scale, breakpoints, design tokens, component index and convention docs.",
+      mimeType: 'application/json',
+    },
+    async (uri) => resource(uri.href, await context()),
+  );
+
+  server.registerResource(
+    'edit-context',
+    new ResourceTemplate('canvas://edits/{id}/context', {
+      list: async () => ({
+        resources: store.list().map((e) => ({ uri: `canvas://edits/${e.id}/context`, name: `Context for ${e.id}` })),
+      }),
+    }),
+    {
+      title: 'Edit context',
+      description: 'For one edit: the edit, how many similar elements the page has, and likely components and tokens.',
+      mimeType: 'application/json',
+    },
+    async (uri, { id }) => {
+      const e = store.get(String(id));
+      if (!e) throw new Error(`No edit with id ${id}.`);
+      return resource(uri.href, editContext(e, await context()));
+    },
+  );
+}
+
+/**
+ * What one edit likely touches: components whose names match the element's
+ * classes (`card-header` → `CardHeader`), and tokens named in its changes.
+ */
+export function editContext(e: Edit, ctx: ProjectContext) {
+  const words = new Set(
+    e.element.classes
+      .split(/\s+/)
+      .map((c) => c.replace(/[^a-z0-9]/gi, '').toLowerCase())
+      .filter((c) => c.length > 2),
+  );
+  const components = ctx.components.filter((c) => words.has(c.name.toLowerCase()));
+  // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
+  const wanted = new Set(
+    e.changes
+      .flatMap((c) => [c.from, c.to])
+      .map((v) => v.replace(/^.*:/, '').replace(/^-/, ''))
+      .flatMap((cls) => {
+        const m = /^(text|font|leading)-([\w.]+)$/.exec(cls);
+        if (m) return [`--${m[1] === 'font' ? 'font-weight' : m[1]}-${m[2]}`];
+        return /^(p|m|gap)[trblxyse]?-[\d.]+$/.test(cls) ? ['--spacing'] : [];
+      }),
+  );
+  const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
+  return {
+    edit: e,
+    similarElements: e.element.similar ?? 1,
+    sharedComponentLikely: (e.element.similar ?? 1) > 1,
+    components,
+    tokens,
+    breakpoints: ctx.breakpoints,
+    docs: ctx.docs,
+  };
+}

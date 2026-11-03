@@ -1,0 +1,59 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { AgentStatus } from '../../src/shared/agentStatus.ts';
+import type { BoardNotes } from '../../src/shared/boardNotes.ts';
+import type { ProjectContext } from '../../src/shared/context.ts';
+import type { NamedThing } from '../../src/shared/names.ts';
+import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
+import type { Suggestion } from '../../src/shared/suggestion.ts';
+import type { ActivityLog } from '../activity.ts';
+import type { CommentStore } from '../comments.ts';
+import type { EditStore } from '../edits.ts';
+import { registerBoardTools } from './boardTools.ts';
+import { registerCommentTools } from './commentTools.ts';
+import { registerEditTools } from './editTools.ts';
+import { INSTRUCTIONS } from './instructions.ts';
+import { registerResources } from './resources.ts';
+
+export interface McpOptions {
+  /** The shell's current names for screens and elements, for resolve_name. */
+  names?: () => NamedThing[];
+  /** The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them. */
+  boardNotes?: () => BoardNotes | null;
+  /** Show a variant in the canvas; returns why it couldn't, or null. */
+  propose?: (p: Proposal) => string | null;
+  /** Put a screen on the open canvas's board; returns why it couldn't, or null. */
+  addScreen?: (r: ScreenRequest) => string | null;
+  /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
+  suggest?: (s: Suggestion) => string | null;
+  /** Show what Claude is doing; null clears it. */
+  setStatus?: (status: AgentStatus | null) => void;
+  /** A PNG of a page of the app at a device size. */
+  screenshot?: (page: string, device: string | undefined, fullPage: boolean) => Promise<Buffer>;
+  activity?: ActivityLog;
+  comments?: CommentStore;
+}
+
+/** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
+export function createMcpServer(
+  store: EditStore,
+  context: () => Promise<ProjectContext>,
+  opts: McpOptions = {},
+): McpServer {
+  const {
+    names = () => [],
+    boardNotes = () => null,
+    propose = () => 'Proposals are not available.',
+    addScreen = () => 'Adding screens is not available.',
+    suggest = () => 'Suggestions are not available.',
+    setStatus = () => {},
+    screenshot,
+    activity,
+    comments,
+  } = opts;
+  const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  registerEditTools(server, store, comments, setStatus);
+  registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot });
+  if (comments) registerCommentTools(server, comments, suggest, setStatus);
+  registerResources(server, store, context, activity);
+  return server;
+}

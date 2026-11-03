@@ -1,0 +1,153 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { AgentStatus } from '../../src/shared/agentStatus.ts';
+import { awaitingClaude, describeAnchor, type Thread } from '../../src/shared/comment.ts';
+import { STYLE_PROPS } from '../../src/shared/protocol.ts';
+import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
+import { CLAUDE } from '../activity.ts';
+import type { CommentStore } from '../comments.ts';
+import { COMMENTS_NOTE } from './instructions.ts';
+import { error, text } from './replies.ts';
+
+/** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
+export function threadForClaude(t: Thread) {
+  const a = t.anchor;
+  const anchor =
+    a.kind === 'element'
+      ? { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html }
+      : a.kind === 'screen'
+        ? { kind: a.kind, page: a.page }
+        : { kind: a.kind, x: a.x, y: a.y };
+  return {
+    id: t.id,
+    where: describeAnchor(a),
+    anchor,
+    ...(t.breakpoint && { breakpoint: t.breakpoint }),
+    resolved: t.resolved,
+    waitingForYou: awaitingClaude(t),
+    ...(t.askedClaude && { askedBy: t.askedClaude.by }),
+    messages: t.messages.map((m) => ({
+      from: m.author.kind === 'claude' ? 'you' : m.author.name,
+      body: m.body,
+      at: m.createdAt,
+    })),
+  };
+}
+
+/** list_comments, reply_to_comment, resolve_comment and suggest_edits. */
+export function registerCommentTools(
+  server: McpServer,
+  comments: CommentStore,
+  suggest: (s: Suggestion) => string | null,
+  setStatus: (status: AgentStatus | null) => void,
+) {
+  const outcome = (result: Thread | string) =>
+    typeof result === 'string' ? error(result) : text(threadForClaude(result));
+
+  server.registerTool(
+    'list_comments',
+    {
+      title: 'List comment threads',
+      description:
+        'Comment threads people left in the canvas: where each is pinned (element selector, text and html on a page, ' +
+        'a spot on a screen, or on the canvas), whether it is waiting for your answer, and the messages.',
+      inputSchema: {
+        status: z.enum(['open', 'resolved', 'all']).default('open').describe('Which threads (default: open).'),
+        page: z.string().max(2048).optional().describe('Only threads on this page, e.g. "/orders".'),
+        waiting: z.boolean().optional().describe('Only threads the user asked you about that await your answer.'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ status, page, waiting }) => {
+      const threads = comments
+        .list()
+        .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
+        .filter((t) => !page || (t.anchor.kind !== 'canvas' && t.anchor.page.split('#')[0] === page.split('#')[0]))
+        .filter((t) => !waiting || awaitingClaude(t));
+      return text({ note: COMMENTS_NOTE, threads: threads.map(threadForClaude) });
+    },
+  );
+
+  server.registerTool(
+    'reply_to_comment',
+    {
+      title: 'Reply in a comment thread',
+      description:
+        'Answer in a thread, shown to the user in the canvas under your name: what you changed (with file:line), ' +
+        'what you suggest, or a question. Replying to a resolved thread reopens it.',
+      inputSchema: {
+        id: z.string().describe('The thread id, e.g. "t_m3k9a01xyz".'),
+        body: z.string().min(1).max(10_000).describe('Your reply.'),
+      },
+    },
+    async ({ id, body }) => {
+      const page = comments.get(id)?.anchor;
+      setStatus({ text: 'Replied to a comment', ...(page && 'page' in page && { page: page.page }) });
+      return outcome(await comments.reply(id, body, CLAUDE));
+    },
+  );
+
+  server.registerTool(
+    'resolve_comment',
+    {
+      title: 'Resolve a comment thread',
+      description:
+        'Mark a thread resolved once its request is fully handled (after mark_applied for any edit it became). ' +
+        'Optionally post a closing note first.',
+      inputSchema: {
+        id: z.string().describe('The thread id.'),
+        note: z.string().min(1).max(10_000).optional().describe('A closing reply, e.g. "Done in src/Card.tsx:12".'),
+      },
+    },
+    async ({ id, note }) => {
+      if (note) {
+        const replied = await comments.reply(id, note, CLAUDE);
+        if (typeof replied === 'string') return error(replied);
+      }
+      return outcome(await comments.setResolved(id, true, CLAUDE));
+    },
+  );
+
+  server.registerTool(
+    'suggest_edits',
+    {
+      title: 'Suggest edits for a comment thread',
+      description:
+        'Turn a thread into concrete visual edits on its element, previewed live in the canvas as unsent edits. The ' +
+        'user checks them and sends them (they then come back through get_pending_edits, with "thread" set to this ' +
+        "thread's id), so nothing changes in source yet. Once they're applied and verified, the canvas resolves the " +
+        'thread. Your note is posted as your reply in the thread. Only for threads pinned to an element.',
+      inputSchema: {
+        id: z.string().describe('The thread id.'),
+        changes: z
+          .array(
+            z.object({
+              prop: z.enum(STYLE_PROPS).describe('The CSS property.'),
+              value: z.string().min(1).max(100).describe('The new CSS value, e.g. "16px" or "600".'),
+              breakpoint: z
+                .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
+                .optional()
+                .describe("Only at this device's width range, when the comment is about one screen size."),
+            }),
+          )
+          .min(1)
+          .max(MAX_SUGGESTED_CHANGES),
+        note: z.string().min(1).max(10_000).describe('What you suggest and why, posted as your reply in the thread.'),
+      },
+    },
+    async ({ id, changes, note }) => {
+      const t = comments.get(id);
+      if (!t) return error(`No thread with id ${id}. Call list_comments for the current list.`);
+      if (t.anchor.kind !== 'element') {
+        return error(
+          'That thread is pinned to a screen or the canvas, not an element: change the source and reply instead.',
+        );
+      }
+      const { page, selector, text: elText, html } = t.anchor;
+      const why = suggest({ thread: id, page, selector, text: elText, html, changes });
+      if (why) return error(why);
+      setStatus({ text: 'Suggested edits', page });
+      return outcome(await comments.reply(id, note, CLAUDE));
+    },
+  );
+}
