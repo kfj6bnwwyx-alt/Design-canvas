@@ -1,0 +1,70 @@
+import { expect, test } from '@playwright/test';
+import { bumpHeaderFont, clearBoardBeforeEach, open, screen } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+test('sends edits to Claude, then withdraws one that is discarded', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page);
+  const send = page.getByRole('button', { name: /^Send 1 edit to Claude$/ });
+  await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  await send.click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await expect(page.getByRole('button', { name: 'All edits sent' })).toBeDisabled();
+
+  const held = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(held).toEqual([
+    expect.objectContaining({ status: 'pending', changes: [{ prop: 'font-size', from: '14px', to: '24px' }] }),
+  ]);
+
+  // Changing it again needs a resend.
+  const size = page.locator('.field[title="font-size"] input');
+  await size.press('ArrowUp');
+  await expect(page.locator('.edit-state')).toHaveText('Changed since sent');
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+});
+
+test('edits survive a reload, previewed again and with their status', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await expect(page.locator('.edits-earlier')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});
+
+test('the activity log shows who sent, applied and withdrew an edit', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await page.getByRole('button', { name: /^Activity/ }).click();
+  const newest = page.locator('.activity-list li').first();
+  await expect(newest).toContainText('sent: font-size 14px → 24px');
+
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  await client.callTool({ name: 'mark_applied', arguments: { id: held.id, note: 'src/App.tsx:20' } });
+  await client.close();
+  await expect(page.locator('.activity-list li').filter({ hasText: 'Claude applied' }).first()).toContainText(
+    'src/App.tsx:20',
+  );
+
+  // Clean up the shared server; withdrawing is logged too.
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect(newest).toContainText('withdrawn');
+});

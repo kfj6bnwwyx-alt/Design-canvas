@@ -1,0 +1,153 @@
+import { expect, test } from '@playwright/test';
+import { clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+test('Claude adds screens to the board, and a repeat brings the same one back', async ({ page }) => {
+  await open(page);
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+
+  expect(await call('add_screen', { page: '/orders', name: 'Orders', device: 'Mobile' })).toMatchObject({ ok: true });
+  await expect(page.locator('.device')).toHaveCount(2);
+  const added = page.locator('.device-label').nth(1);
+  await expect(added.locator('.device-name')).toHaveText('Orders');
+  await expect(added.locator('.device-meta')).toHaveText('390×844');
+  await expect(screen(page, 1).locator('.card-header')).toBeVisible();
+
+  // Asked for again: the same screen, renamed, rather than a second one.
+  expect(await call('add_screen', { page: '/orders', name: 'All orders', device: 'Mobile' })).toMatchObject({
+    ok: true,
+  });
+  await expect(added.locator('.device-name')).toHaveText('All orders');
+  await expect(page.locator('.device')).toHaveCount(2);
+
+  // Claude can see what's there, by the name people see.
+  await expect
+    .poll(async () => (await call('list_screens', {})).map((s: { page: string; name: string }) => s.name))
+    .toContainEqual(expect.stringContaining('All orders'));
+
+  // Two at once both land.
+  await Promise.all([call('add_screen', { page: '/a' }), call('add_screen', { page: '/b' })]);
+  await expect(page.locator('.device')).toHaveCount(4);
+  await claude.close();
+});
+
+test('marks a screen ready for dev, and Claude can read it', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await page.getByRole('checkbox', { name: 'Ready for dev' }).check();
+  await expect(page.locator('.device-ready')).toHaveText('Ready');
+
+  const claude = await connectClaude();
+  const list = async () => {
+    const r = await claude.callTool({ name: 'list_screens', arguments: {} });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  await expect.poll(async () => (await list())[0].ready).toBe(true);
+  await claude.close();
+
+  await page.reload();
+  await expect(page.locator('.device-ready')).toHaveText('Ready');
+  await page.locator('.device-label').first().click();
+  await page.getByRole('checkbox', { name: 'Ready for dev' }).uncheck();
+  await expect(page.locator('.device-ready')).toHaveCount(0);
+});
+
+test("shows what Claude is doing, on the canvas and on the screen it's working on", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const line = page.locator('.agent-line');
+  // The server holds the status, so one from an earlier test may still be showing.
+  await claude.callTool({ name: 'set_status', arguments: { text: '' } });
+  await expect(line).toBeEmpty();
+  await expect(page.locator('.agent-marker')).toHaveCount(0);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: 'Thinking it over' } });
+  await expect(line).toHaveText(/Claude · Thinking it over/);
+  await expect(page.locator('.agent-marker')).toHaveCount(0);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: 'Fixing the header', page: '/' } });
+  await expect(line).toHaveText(/Fixing the header/);
+  await expect(page.locator('.agent-marker')).toHaveCount(1);
+
+  // Its other tools move it too.
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/orders', name: 'Orders', device: 'Mobile' } });
+  await expect(line).toHaveText(/Added Orders to the board/);
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.agent-marker')).toHaveAttribute('style', /translate\(/);
+
+  // A canvas opened now shows it as well.
+  await page.reload();
+  await expect(line).toHaveText(/Added Orders/);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: '' } });
+  await expect(line).toBeEmpty();
+  await expect(page.locator('.agent-marker')).toHaveCount(0);
+  await claude.close();
+});
+
+test('Claude takes a screenshot of a page at a device size', async () => {
+  const claude = await connectClaude();
+  const png = async (args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name: 'screenshot_page', arguments: args });
+    expect(r.isError).toBeFalsy();
+    const [image] = r.content as { type: string; data: string; mimeType: string }[];
+    expect(image).toMatchObject({ type: 'image', mimeType: 'image/png' });
+    const bytes = Buffer.from(image.data, 'base64');
+    // Width and height sit at fixed places in a PNG's header.
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  };
+  expect(await png({ page: '/', device: 'Mobile' })).toEqual({ width: 390, height: 844 });
+  expect(await png({ page: '/' })).toEqual({ width: 1280, height: 800 });
+  await claude.close();
+});
+
+test('shows a variant Claude proposes over MCP', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await open(page);
+  await screen(page, 0).locator('.card-header').click();
+  const selector = ((await page.locator('.sel-head').getAttribute('title')) ?? '').split('\n')[0];
+
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const result = await client.callTool({
+    name: 'propose_variant',
+    arguments: { screen: '/', name: 'Roomy', changes: [{ selector, prop: 'padding-top', value: '24px' }] },
+  });
+  await client.close();
+  expect(result.isError).toBeFalsy();
+
+  await expect(page.locator('.variant-name')).toHaveText('Roomy');
+  await expect(screen(page, 1).locator('.card-header')).toHaveCSS('padding-top', '24px');
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('padding-top', '12px');
+  await expect(page.locator('.edit-variant')).toHaveText('Roomy');
+});
+
+test('two variants Claude proposes at once both appear', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await open(page);
+  await screen(page, 0).locator('.card-header').click();
+  const selector = ((await page.locator('.sel-head').getAttribute('title')) ?? '').split('\n')[0];
+  const call = async (name: string, value: string) => {
+    const client = new Client({ name: 'e2e', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+    const changes = [{ selector, prop: 'padding-top', value }];
+    await client.callTool({ name: 'propose_variant', arguments: { screen: '/', name, changes } });
+    await client.close();
+  };
+  await Promise.all([call('Roomy', '24px'), call('Compact', '4px')]);
+  await expect(page.locator('.variant-name')).toHaveCount(2);
+  expect((await page.locator('.variant-name').allTextContents()).sort()).toEqual(['Compact', 'Roomy']);
+  // Each got its own place: the second didn't overwrite the first.
+  const xs = await page.locator('.device').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.left));
+  expect(new Set(xs).size).toBe(3);
+});

@@ -7,6 +7,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
+  // The specs share one canvas, and its project's .canvas/ folder, so they take turns.
+  workers: 1,
   use: { baseURL: 'http://localhost:4410', channel: 'chrome', viewport: { width: 1400, height: 900 } },
   webServer: [
     {

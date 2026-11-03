@@ -1,0 +1,298 @@
+import { expect, test } from '@playwright/test';
+import { clearBoardBeforeEach, clearComments, dragTo, open, screen } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+test('keeps the board layout across reloads', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('f');
+  await page.keyboard.press('n');
+  await page.keyboard.type('Check spacing');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.note p')).toHaveText('Check spacing');
+
+  await page.reload();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.note p')).toHaveText('Check spacing');
+});
+
+test('shows and hides comments, notes and connectors, and remembers it', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const note = page.locator('.note');
+  const line = page.locator('.connector');
+  const pin = page.locator('.comment-pin[data-thread]');
+
+  // A line from open canvas to the screen, so hiding notes leaves it be.
+  await page.keyboard.press('l');
+  const stage = (await page.locator('.stage').boundingBox()) ?? { x: 0, y: 0 };
+  const device = (await page.locator('.device').boundingBox()) ?? { x: 0, y: 0, height: 0 };
+  await dragTo(page, { x: stage.x + 6, y: stage.y + 6 }, { x: device.x + 30, y: device.y + device.height / 2 });
+  await expect(line).toHaveCount(1);
+
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('A comment');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(pin).toHaveCount(1);
+  await page.keyboard.press('v');
+
+  const menu = page.getByRole('button', { name: 'Show or hide' });
+  const item = (name: string) => page.getByRole('menuitemcheckbox', { name });
+  await menu.click();
+  await item('Notes').click();
+  await expect(note).toHaveCount(0);
+  await expect(line).toHaveCount(1);
+  await expect(pin).toHaveCount(1);
+  await item('Connectors').click();
+  await expect(line).toHaveCount(0);
+  await item('Comments').click();
+  await expect(pin).toHaveCount(0);
+  await expect(page.locator('.comment-float')).toHaveCount(0);
+  await expect(item('Notes')).toHaveAttribute('aria-checked', 'false');
+
+  // It's remembered, and the threads themselves are all still there.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  await expect(pin).toHaveCount(0);
+  await page.getByRole('tab', { name: /Comments/ }).click();
+  await expect(page.getByRole('region', { name: 'Comments' }).getByRole('button', { name: /A comment/ })).toBeVisible();
+
+  // Adding a note, or picking a tool, brings its kind back.
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveCount(2);
+  await page.keyboard.press('l');
+  await expect(line).toHaveCount(1);
+  await page.keyboard.press('c');
+  await expect(pin).toHaveCount(1);
+  await page.keyboard.press('v');
+  await clearComments(page);
+});
+
+test('names a frame: its name and size sit above it, and Esc goes back', async ({ page }) => {
+  await open(page);
+  const label = page.locator('.device-label');
+  await expect(label.locator('.device-name')).toHaveText('Laptop');
+  await expect(label.locator('.device-meta')).toHaveText('1280×800');
+
+  await label.dblclick();
+  const input = page.getByRole('textbox', { name: 'Screen name' });
+  await expect(input).toBeFocused();
+  await page.keyboard.type('Checkout');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveCount(0);
+  await expect(label.locator('.device-name')).toHaveText('Checkout');
+  await expect(label.locator('.device-meta')).toHaveText('1280×800');
+
+  // The panel has it too, and it survives a reload.
+  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toHaveValue('Checkout');
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(label.locator('.device-name')).toHaveText('Checkout');
+
+  await label.dblclick();
+  await page.keyboard.type('Nope');
+  await page.keyboard.press('Escape');
+  await expect(label.locator('.device-name')).toHaveText('Checkout');
+
+  // Clearing it goes back to the device.
+  await page.locator('.device-label').click();
+  await page.getByRole('textbox', { name: 'Name of frame' }).fill('');
+  await expect(label.locator('.device-name')).toHaveText('Laptop');
+});
+
+test('loads a damaged saved board, keeping what is valid', async ({ page }) => {
+  await page.addInitScript(() => {
+    const board = {
+      frames: [
+        { id: 'f_ok', path: '/', device: 'Mobile', x: 0, y: 0 },
+        { id: 'f_far', path: '/', device: 'Mobile', x: 1e300, y: 0 },
+      ],
+      stickies: [{ id: 's_ok', x: 500, y: 0, text: 'Still here', color: 'nope' }],
+    };
+    localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(board));
+  });
+  await open(page);
+  await expect(page.locator('.device')).toHaveCount(1);
+  // An older board's sticky note comes back as a note.
+  await expect(page.locator('.note p')).toHaveText('Still here');
+});
+
+test('saves the board in the project: another browser opens it, and an older browser-saved board moves there', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const api = '/__canvas/api/board/saved';
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    const board = {
+      version: 2,
+      frames: [{ id: 'f_old', path: '/', device: 'Mobile', x: 0, y: 0 }],
+      notes: [{ id: 'n_old', x: 500, y: 0, runs: [{ text: 'From this browser' }] }],
+      connectors: [],
+    };
+    localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(board));
+  });
+  await open(page);
+  await expect(page.locator('.note p')).toHaveText('From this browser');
+  await expect.poll(async () => (await (await request.get(api)).json())?.notes?.length).toBe(1);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('canvas:board:http://localhost:5174/'))).toBeNull();
+
+  // A change made just before a reload isn't lost, though the save hasn't gone out.
+  await page.keyboard.press('f');
+  await page.reload();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(async () => (await (await request.get(api)).json())?.frames?.length).toBe(2);
+
+  const other = await browser.newContext({ baseURL: 'http://localhost:4410' });
+  const elsewhere = await other.newPage();
+  await elsewhere.goto('/__canvas/');
+  await expect(elsewhere.locator('.device')).toHaveCount(2);
+  await expect(elsewhere.locator('.note p')).toHaveText('From this browser');
+  await other.close();
+});
+
+test("a browser's old board doesn't replace a newer one in the project", async ({ page, request }) => {
+  const api = '/__canvas/api/board/saved';
+  const doc = (text: string, extra: object = {}) => ({
+    version: 2,
+    frames: [{ id: 'f_1', path: '/', device: 'Laptop', x: 0, y: 0 }],
+    notes: [{ id: 'n_1', x: 500, y: 0, runs: [{ text }] }],
+    connectors: [],
+    ...extra,
+  });
+  const hold = (held: ReturnType<typeof doc>) =>
+    page.evaluate((h) => localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(h)), held);
+  await page.goto('/__canvas/');
+
+  const { savedAt } = await (await request.post(api, { data: doc('Project', { savedBy: 'p_other' }) })).json();
+  // From before boards lived in the project.
+  await hold(doc('Old browser'));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('Project');
+
+  // A change built on an earlier save, overtaken by someone else's: the browser's clock doesn't come into it.
+  await hold(doc('Overtaken change', { base: savedAt - 1, by: 'p_gone' }));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('Project');
+  expect(await page.evaluate(() => localStorage.getItem('canvas:board:http://localhost:5174/'))).toBeNull();
+
+  // A change built on the project's current board is the newest there is, and gets sent.
+  await hold(doc('Current change', { base: savedAt, by: 'p_gone' }));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('Current change');
+  await expect.poll(async () => (await (await request.get(api)).json()).notes[0].runs[0].text).toBe('Current change');
+});
+
+test('opening the canvas alone saves nothing in the project', async ({ page, request }) => {
+  await open(page);
+  await page.waitForTimeout(600);
+  expect(await (await request.get('/__canvas/api/board/saved')).json()).toBeNull();
+});
+
+test('a screen takes its width from the device, and its height from its page unless one is set', async ({ page }) => {
+  await open(page);
+  const device = page.locator('.device').first();
+  const size = async () => {
+    const b = await device.evaluate((el) => ({ w: el.style.width, h: el.style.height }));
+    return `${b.w} ${b.h}`;
+  };
+  const tall = async () => Number((await size()).split(' ')[1].replace('px', ''));
+  const first = screen(page, 0);
+
+  // A new screen fits its page, and follows it as the content changes.
+  await expect.poll(tall).toBeLessThan(800);
+  const fitted = await size();
+  await first.locator('body').evaluate((body) => {
+    const extra = document.createElement('div');
+    extra.id = 'extra';
+    extra.style.height = '700px';
+    body.append(extra);
+  });
+  await expect.poll(tall).toBeGreaterThan(800);
+  await first.locator('#extra').evaluate((el) => el.remove());
+  await expect.poll(size).toBe(fitted);
+
+  // It keeps fitting across a reload, with no saved height of its own.
+  await page.reload();
+  await expect(first.locator('.card-header')).toBeVisible();
+  await expect.poll(size).toBe(fitted);
+
+  // Passing through the field doesn't stop it following; typing a height does, and the device changes only the width.
+  await page.locator('.device-label').first().click();
+  const height = page.getByRole('textbox', { name: 'Screen height' });
+  await height.focus();
+  await height.blur();
+  await expect(page.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await height.fill('1500');
+  await height.press('Enter');
+  await expect.poll(size).toBe('1280px 1500px');
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Mobile');
+  await expect.poll(size).toBe('390px 1500px');
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Laptop');
+  await expect.poll(size).toBe('1280px 1500px');
+
+  // Dragging the bottom edge, at the current zoom. A tall screen's edge can be off the bottom of the window.
+  await height.fill('600');
+  await height.press('Enter');
+  await expect.poll(size).toBe('1280px 600px');
+  // Changing the device moves the camera to the screen: wait for it to stop first.
+  const world = page.locator('.world');
+  const transform = () => world.evaluate((el) => el.style.transform);
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = await transform();
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  const edge = await page.locator('.device-height').first().boundingBox();
+  if (!edge) throw new Error('no edge');
+  const z = await world.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--z')));
+  const x = edge.x + edge.width / 2;
+  const y = edge.y + edge.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 100, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(size).toBe(`1280px ${Math.round(600 - 100 / z)}px`);
+
+  // A set height survives a reload; Fit goes back to following the page.
+  const set = await size();
+  await page.reload();
+  await expect(first.locator('.card-header')).toBeVisible();
+  await expect.poll(size).toBe(set);
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await expect.poll(size).toBe(fitted);
+});
+
+test("a page sized to its window can't be fitted: its screen stays at the device's height", async ({ page }) => {
+  await open(page);
+  const device = page.locator('.device').first();
+  const tall = () => device.evaluate((el) => el.style.height);
+  await expect.poll(async () => Number((await tall()).replace('px', ''))).toBeLessThan(800);
+
+  // Always taller than its window: following it would grow the screen forever.
+  await screen(page, 0)
+    .locator('body')
+    .evaluate((body) => {
+      const hero = document.createElement('div');
+      hero.style.height = 'calc(100vh + 400px)';
+      body.prepend(hero);
+    });
+  await page.locator('.device-label').first().click();
+  await expect(page.getByText('This page sizes itself to the window')).toBeVisible();
+  await expect.poll(tall).toBe('800px');
+});
