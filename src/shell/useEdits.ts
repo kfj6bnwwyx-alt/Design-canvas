@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { type Board, type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { editPreviews } from './editPreviews.ts';
 import {
-  changeKey,
   chooseVersion,
   type EditContext,
   findEdit,
@@ -15,12 +15,32 @@ import {
   type TrackedEdit,
   unchoose,
 } from './edits.ts';
-import { loadEdits, saveEdits } from './savedEdits.ts';
 import type { CssScale } from './scale.ts';
 import type { ElementSelection } from './selection.ts';
 import { useLatest } from './useLatest.ts';
+import { useSavedEdits } from './useSavedEdits.ts';
 
-const SAVE_DELAY = 300;
+/** How edits are described to Claude, with ids that stay the same for an element. */
+function useEditContext(framework: EditContext['framework'], css: EditContext['css']): EditContext {
+  // Payload ids are stable per element (React may run state updaters twice), and the map
+  // outlives a change of framework (detection resolving after the first edit), so ids never repeat.
+  const ids = useRef(new Map<string, string>());
+  const next = useRef(1);
+  return useMemo(() => {
+    const known = ids.current;
+    return {
+      framework,
+      css,
+      idFor: (elementId) => {
+        const had = known.get(elementId);
+        if (had) return had;
+        const id = formatEditId(next.current++);
+        known.set(elementId, id);
+        return id;
+      },
+    };
+  }, [framework, css]);
+}
 
 /**
  * Pending edits and their live previews. A change previews in every screen
@@ -36,62 +56,11 @@ export function useEdits(
 ) {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const latest = useLatest(edits);
-
-  // Load the saved edits once the target is known (before any are made, in practice; any made
-  // meanwhile are kept), then save after each change, debounced, and on the way out.
-  const loadedFor = useRef<string | null>(null);
-  // The list as it stood right after loading: nothing is written until it changes, so storage
-  // that couldn't be read (an older version, say) isn't wiped by an empty list on its own.
-  const asLoaded = useRef<TrackedEdit[] | null>(null);
-  useEffect(() => {
-    if (!target || loadedFor.current === target) return;
-    loadedFor.current = target;
-    const saved = loadEdits(target);
-    setEdits((list) => {
-      const next = saved.length ? [...saved.filter((s) => !list.some((t) => t.edit.id === s.edit.id)), ...list] : list;
-      asLoaded.current = next;
-      return next;
-    });
-  }, [target]);
-  useEffect(() => {
-    if (!target || loadedFor.current !== target || edits === asLoaded.current) return;
-    const t = setTimeout(() => saveEdits(target, edits), SAVE_DELAY);
-    return () => clearTimeout(t);
-  }, [target, edits]);
-  useEffect(() => {
-    if (!target) return;
-    const flush = () => {
-      if (loadedFor.current === target && latest.current !== asLoaded.current) saveEdits(target, latest.current);
-    };
-    window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
-  }, [target, latest]);
-
-  // Payload ids are stable per element (React may run state updaters twice), and the map
-  // outlives a change of framework (detection resolving after the first edit), so ids never repeat.
-  const ids = useRef(new Map<string, string>());
-  const next = useRef(1);
-  const context: EditContext = useMemo(() => {
-    const known = ids.current;
-    return {
-      framework,
-      css: scale.css,
-      idFor: (elementId) => {
-        const had = known.get(elementId);
-        if (had) return had;
-        const id = formatEditId(next.current++);
-        known.set(elementId, id);
-        return id;
-      },
-    };
-  }, [framework, scale.css]);
+  useSavedEdits(target, edits, setEdits);
+  const context = useEditContext(framework, scale.css);
 
   const frames = board?.frames ?? [];
-  /** A variant's edits are its own; every other screen shares the '' group. */
-  const groupOf = (frameId: string) => (frames.find((f) => f.id === frameId)?.variant ? frameId : '');
-  /** The screens an edit previews in: its group's, on its page. */
-  const showing = (group: string, page: string) =>
-    frames.filter((f) => groupOf(f.id) === group && samePage(f.path, page));
+  const { groupOf, showing, resetIn, previewIn, restorePreview } = editPreviews(frames, inspectors);
 
   /** `thread`: the comment thread the change answers, for one Claude suggested there. */
   const change = (
@@ -126,15 +95,6 @@ export function useEdits(
       offScale: !scale.onScale(prop, value),
     };
     setEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId, group, thread));
-  };
-
-  // Only the edit's own group: another group's screens may preview the same element (same selector) themselves.
-  const resetIn = (t: TrackedEdit) => {
-    for (const f of frames) {
-      if (groupOf(f.id) !== t.group) continue;
-      const { selector, text, html } = t.edit.element;
-      inspectors.send(f.id, { type: 'reset', id: t.elementId, selector, text, html });
-    }
   };
 
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
@@ -216,23 +176,6 @@ export function useEdits(
     setEdits([]);
   };
 
-  const previewIn = (frameId: string, t: TrackedEdit) => {
-    for (const c of t.edit.changes) {
-      const value = t.values[changeKey(c.prop, c.media)]?.to;
-      if (value === undefined) continue;
-      inspectors.send(frameId, {
-        type: 'set-style',
-        id: t.elementId,
-        selector: t.edit.element.selector,
-        text: t.edit.element.text,
-        html: t.edit.element.html,
-        prop: c.prop as StyleProp,
-        value,
-        media: c.media ?? null,
-      });
-    }
-  };
-
   /**
    * Re-apply the edits for `page` in a screen that just loaded it; elements are
    * found by selector. `skip` leaves out edits the source already carries (or is
@@ -247,11 +190,6 @@ export function useEdits(
 
   /** Drop an element's previews in every screen, keeping its edit (to measure the source's styles). */
   const clearPreview = (t: TrackedEdit) => resetIn(t);
-
-  /** Put an edit's previews back in the screens that show it. */
-  const restorePreview = (t: TrackedEdit) => {
-    for (const f of showing(t.group, t.edit.element.page)) previewIn(f.id, t);
-  };
 
   const inScope = ({ frameId, el }: ElementSelection, scope: Scope | null) =>
     findEdit(edits, el, groupOf(frameId))?.edit.changes.filter((c) => (c.media ?? null) === (scope?.media ?? null)) ??

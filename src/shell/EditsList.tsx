@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Edit } from '../shared/edit.ts';
+import type { Change, Edit } from '../shared/edit.ts';
 import type { EditSink } from './delivery.ts';
 import { needsSending, type SendState, sendState, type TrackedEdit, toPayload } from './edits.ts';
 import { CloseIcon, CopyIcon, ResetIcon } from './icons.tsx';
@@ -43,6 +43,118 @@ const EARLIER_LABEL: Record<Edit['status'], string> = {
   verified: 'Verified',
   failed: 'Failed',
 };
+
+function ChangeRow({ change: c, scaleName }: { change: Change; scaleName: string }) {
+  return (
+    <li className={c.offScale ? 'is-off-scale' : undefined}>
+      <span className="prop" title={c.media}>
+        {c.prop}
+        {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
+      </span>
+      <span className="vals">
+        <span className="from">{c.from}</span> <span className="to">{c.to}</span>
+      </span>
+      {c.offScale && (
+        <span className="off-scale" title="Sent as an arbitrary value. Step with ↑/↓ to snap onto the scale.">
+          Off the {scaleName} scale
+        </span>
+      )}
+    </li>
+  );
+}
+
+interface EditRowProps {
+  tracked: TrackedEdit;
+  selected: boolean;
+  /** The edit as the server holds it. */
+  sent: Edit | undefined;
+  held: boolean;
+  variant: string | undefined;
+  detached: boolean;
+  scaleName: string;
+  onSelect: (t: TrackedEdit) => void;
+  onRemove: (t: TrackedEdit) => void;
+  onOpenThread: (id: string) => void;
+}
+
+function EditRow({ tracked: t, selected, sent, held, variant, detached, scaleName, ...on }: EditRowProps) {
+  const state = sendState(t, sent);
+  const label = t.notChosen
+    ? 'Not chosen'
+    : held && (state === 'unsent' || state === 'changed')
+      ? 'Pick a version: select a screen, then Send this version'
+      : STATE_LABEL[state];
+  // Failed: why. Applied or verified: what Claude says it changed (file:line).
+  const reason =
+    state === 'failed' ? sent?.reason : state === 'applied' || state === 'verified' ? sent?.note : undefined;
+  return (
+    <li className={selected ? 'is-selected' : undefined}>
+      <div className="edit-head">
+        <button type="button" className="edit-target" onClick={() => on.onSelect(t)} title={t.edit.element.selector}>
+          {variant && <span className="edit-variant">{variant}</span>}
+          <code>{t.edit.element.selector}</code>
+        </button>
+        <button
+          type="button"
+          className="icon"
+          onClick={() => on.onRemove(t)}
+          title="Discard edit"
+          aria-label="Discard edit"
+        >
+          <CloseIcon />
+        </button>
+      </div>
+      <ul className="changes">
+        {t.edit.changes.map((c) => (
+          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} />
+        ))}
+      </ul>
+      {t.edit.thread && (
+        <button
+          type="button"
+          className="link-btn edit-thread"
+          onClick={() => t.edit.thread && on.onOpenThread(t.edit.thread)}
+          title="Claude suggested this for a comment. The thread resolves once it's verified."
+        >
+          From a comment
+        </button>
+      )}
+      {detached && (
+        <p className="edit-detached">
+          Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
+        </p>
+      )}
+      <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
+        {label}
+        {reason && <span className="edit-reason">: {reason}</span>}
+      </p>
+    </li>
+  );
+}
+
+function EarlierEdit({ edit: e, onWithdraw }: { edit: Edit; onWithdraw: (id: string) => void }) {
+  return (
+    <li>
+      <div className="edit-head">
+        <code className="edit-earlier-target" title={e.element.selector}>
+          {e.element.selector}
+        </code>
+        <button
+          type="button"
+          className="icon"
+          onClick={() => onWithdraw(e.id)}
+          title="Withdraw: Claude won't apply it"
+          aria-label="Withdraw edit"
+        >
+          <CloseIcon />
+        </button>
+      </div>
+      <p className={`edit-state is-${e.status}`} title={e.reason ?? e.note}>
+        {EARLIER_LABEL[e.status]}
+      </p>
+    </li>
+  );
+}
 
 export function EditsList(props: Props) {
   const {
@@ -104,86 +216,21 @@ export function EditsList(props: Props) {
       </header>
       {edits.length > 0 && (
         <ol className="edit-list">
-          {edits.map((t) => {
-            const state = sendState(t, sent[t.edit.id]);
-            const label = t.notChosen
-              ? 'Not chosen'
-              : held.has(t.edit.id) && (state === 'unsent' || state === 'changed')
-                ? 'Pick a version: select a screen, then Send this version'
-                : STATE_LABEL[state];
-            const variant = t.group ? variantName(t.group) : undefined;
-            // Failed: why. Applied or verified: what Claude says it changed (file:line).
-            const reason =
-              state === 'failed'
-                ? sent[t.edit.id]?.reason
-                : state === 'applied' || state === 'verified'
-                  ? sent[t.edit.id]?.note
-                  : undefined;
-            return (
-              <li key={t.edit.id} className={t.elementId === selectedId ? 'is-selected' : undefined}>
-                <div className="edit-head">
-                  <button
-                    type="button"
-                    className="edit-target"
-                    onClick={() => onSelect(t)}
-                    title={t.edit.element.selector}
-                  >
-                    {variant && <span className="edit-variant">{variant}</span>}
-                    <code>{t.edit.element.selector}</code>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon"
-                    onClick={() => onRemove(t)}
-                    title="Discard edit"
-                    aria-label="Discard edit"
-                  >
-                    <CloseIcon />
-                  </button>
-                </div>
-                <ul className="changes">
-                  {t.edit.changes.map((c) => (
-                    <li key={c.prop + (c.media ?? '')} className={c.offScale ? 'is-off-scale' : undefined}>
-                      <span className="prop" title={c.media}>
-                        {c.prop}
-                        {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
-                      </span>
-                      <span className="vals">
-                        <span className="from">{c.from}</span> <span className="to">{c.to}</span>
-                      </span>
-                      {c.offScale && (
-                        <span
-                          className="off-scale"
-                          title="Sent as an arbitrary value. Step with ↑/↓ to snap onto the scale."
-                        >
-                          Off the {scaleName} scale
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {t.edit.thread && (
-                  <button
-                    type="button"
-                    className="link-btn edit-thread"
-                    onClick={() => t.edit.thread && onOpenThread(t.edit.thread)}
-                    title="Claude suggested this for a comment. The thread resolves once it's verified."
-                  >
-                    From a comment
-                  </button>
-                )}
-                {isDetached(t) && (
-                  <p className="edit-detached">
-                    Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
-                  </p>
-                )}
-                <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
-                  {label}
-                  {reason && <span className="edit-reason">: {reason}</span>}
-                </p>
-              </li>
-            );
-          })}
+          {edits.map((t) => (
+            <EditRow
+              key={t.edit.id}
+              tracked={t}
+              selected={t.elementId === selectedId}
+              sent={sent[t.edit.id]}
+              held={held.has(t.edit.id)}
+              variant={t.group ? variantName(t.group) : undefined}
+              detached={isDetached(t)}
+              scaleName={scaleName}
+              onSelect={onSelect}
+              onRemove={onRemove}
+              onOpenThread={onOpenThread}
+            />
+          ))}
         </ol>
       )}
       {earlier.length > 0 && (
@@ -191,25 +238,7 @@ export function EditsList(props: Props) {
           <h4>Sent earlier</h4>
           <ol className="edit-list">
             {earlier.map((e) => (
-              <li key={e.id}>
-                <div className="edit-head">
-                  <code className="edit-earlier-target" title={e.element.selector}>
-                    {e.element.selector}
-                  </code>
-                  <button
-                    type="button"
-                    className="icon"
-                    onClick={() => onWithdraw(e.id)}
-                    title="Withdraw: Claude won't apply it"
-                    aria-label="Withdraw edit"
-                  >
-                    <CloseIcon />
-                  </button>
-                </div>
-                <p className={`edit-state is-${e.status}`} title={e.reason ?? e.note}>
-                  {EARLIER_LABEL[e.status]}
-                </p>
-              </li>
+              <EarlierEdit key={e.id} edit={e} onWithdraw={onWithdraw} />
             ))}
           </ol>
         </section>
