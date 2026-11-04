@@ -16,6 +16,9 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 15 } }
+      },
       "correctness": {
         "useExhaustiveDependencies": "error",
         "useHookAtTopLevel": "error"

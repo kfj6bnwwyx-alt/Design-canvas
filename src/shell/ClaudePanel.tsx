@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Approval, AskRequest, AskTarget, ClaudeState, Turn } from '../shared/claude.ts';
+import { longDetailNote } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
 import './Claude.css';
@@ -51,20 +52,15 @@ function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
-/** Past this, what's being approved doesn't fit its box, and what's below the fold counts as much as what's above it. */
-const LONG_DETAIL = 12;
-
 function ApprovalCard({ approval, onApprove }: { approval: Approval; onApprove: Props['onApprove'] }) {
-  const lines = approval.detail.split('\n').length;
+  const long = longDetailNote(approval.detail);
   return (
     <div className="claude-approval" role="alert">
       <p>
         Claude wants to use <strong>{approval.tool}</strong>
       </p>
       <code>{approval.detail}</code>
-      {lines > LONG_DETAIL && (
-        <p className="claude-approval-long">{lines} lines. Scroll through all of it before you allow it.</p>
-      )}
+      {long && <p className="claude-approval-long">{long}</p>}
       <div className="claude-approval-actions">
         <button type="button" onClick={() => onApprove(approval.id, false)}>
           Don't allow

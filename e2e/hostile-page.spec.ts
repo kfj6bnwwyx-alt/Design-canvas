@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, open, screen, view } from './helpers.ts';
 
@@ -102,6 +104,34 @@ test("a forged address doesn't move the screen, or lose it on reload", async ({ 
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
   await page.locator('.device-label').click();
   await expect(path).toHaveValue('/');
+});
+
+test('a draft asks for nothing elsewhere on its own, even with a link no policy stops', async ({ page }) => {
+  const asked: string[] = [];
+  const listener = http.createServer((req, res) => {
+    asked.push(req.url ?? '');
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<p>hi</p>');
+  });
+  await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
+  const { port } = listener.address() as AddressInfo;
+  const away = `http://127.0.0.1:${port}/away?secret=1`;
+  await open(page);
+  const claude = await connectClaude();
+  const html = `<!doctype html><html><head><title>Leaky</title>
+    <link rel="prerender" href="${away}"><link rel="pre&#114;ender" href="${away}">
+    <meta http-equiv="refresh" content="0;url=${away}"></head>
+    <body><h1 class="draft-heading">Leaky</h1></body></html>`;
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Leaky', html } });
+  await claude.close();
+  try {
+    await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Leaky');
+    // Asking would have happened by now, as the page is up: give it a moment to arrive.
+    await page.waitForTimeout(1000);
+    expect(asked).toEqual([]);
+  } finally {
+    listener.close();
+    await fs.rm(DRAFTS, { recursive: true, force: true });
+  }
 });
 
 test("a page of the app can't write to a draft by saying it's on one", async ({ page }) => {

@@ -1,0 +1,166 @@
+// What the edits list can do, each step in order: tell the screens what to preview or drop, and change the list.
+import { samePage } from '../shared/paths.ts';
+import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import type { FrameModel } from './board.ts';
+import type { Inspectors } from './bridge.ts';
+import { setStyleMessage, valuesFor } from './editMessages.ts';
+import type { editPreviews } from './editPreviews.ts';
+import { type EditContext, findEdit, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
+import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
+import type { CssScale } from './scaleCore.ts';
+import type { ElementSelection } from './selection.ts';
+
+export type IsInSource = (t: TrackedEdit) => boolean;
+
+export interface EditWork {
+  /** The list as it stands, ahead of React's render. */
+  latest: { readonly current: TrackedEdit[] };
+  /** Changes build on each other within a tick: picking a version right after discarding another. */
+  changeEdits: (edit: (list: TrackedEdit[]) => TrackedEdit[]) => void;
+  inspectors: Inspectors;
+  frames: FrameModel[];
+  previews: ReturnType<typeof editPreviews>;
+  scale: CssScale;
+  context: EditContext;
+}
+
+/** Preview a value in every screen on the element's page, and in the one it was changed in whatever that shows. */
+function previewChange(
+  work: EditWork,
+  { frameId, el }: ElementSelection,
+  prop: StyleProp,
+  value: string,
+  scope: Scope | null,
+) {
+  const { latest, inspectors, previews } = work;
+  const group = previews.groupOf(frameId);
+  const existing = findEdit(latest.current, el, group);
+  const original = originalValue(latest.current, el, prop, scope, group) ?? el.styles[prop];
+  // Going back to the original value removes the override instead of pinning it.
+  // One id per edit everywhere, so resets reach every screen's copy.
+  const msg = setStyleMessage(el, existing?.elementId ?? el.id, prop, value === original ? null : value, scope);
+  const showing = previews.showing(group, el.page);
+  for (const f of showing) inspectors.send(f.id, msg);
+  if (!showing.some((f) => f.id === frameId)) inspectors.send(frameId, msg);
+}
+
+/** `thread`: the comment thread the change answers, for one Claude suggested there. */
+export function applyChange(
+  work: EditWork,
+  sel: ElementSelection,
+  prop: StyleProp,
+  value: string,
+  scope: Scope | null,
+  thread?: string,
+) {
+  const { frameId, el } = sel;
+  previewChange(work, sel, prop, value, scope);
+  const { css, payload } = valuesFor(work.scale, el, prop, el.styles[prop], value, scope);
+  const group = work.previews.groupOf(frameId);
+  work.changeEdits((list) => recordChange(list, el, prop, css, payload, work.context, scope, frameId, group, thread));
+}
+
+/** Discard an element's edits; its previews (and their mirrors) go everywhere. */
+export function resetElement({ latest, previews, changeEdits }: EditWork, elementId: string) {
+  const t = latest.current.find((e) => e.elementId === elementId);
+  if (t) previews.resetIn(t);
+  changeEdits((list) => list.filter((e) => e.elementId !== elementId));
+}
+
+/**
+ * Pick one version of a page: its edits become the ones to send; the other versions' edits are marked not chosen and
+ * their previews go. Returns the list as it now stands.
+ */
+export function choosePage(
+  { latest, previews, changeEdits }: EditWork,
+  group: string,
+  page: string,
+  inSource?: IsInSource,
+): TrackedEdit[] {
+  changeEdits((list) => chooseVersion(list, group, page, inSource));
+  for (const t of latest.current) if (t.notChosen) previews.resetIn(t);
+  return latest.current;
+}
+
+/**
+ * Record a change Claude proposed for a variant (propose_variant): `snap` is the element as its source screen shows
+ * it. Previews in the variant now if its page is up, else when it loads (replay).
+ */
+export function proposeChange(
+  { changeEdits, inspectors, scale, context }: EditWork,
+  variant: FrameModel,
+  sourceGroup: string,
+  snap: ElementSnapshot,
+  prop: StyleProp,
+  value: string,
+  scope: Scope | null,
+) {
+  const el = { ...snap, id: `${snap.id}~${variant.id}` };
+  changeEdits((list) => {
+    // The source may show a preview: its edit knows the value the page really had.
+    const real = originalValue(list, snap, prop, scope, sourceGroup) ?? snap.styles[prop];
+    const { css, payload } = valuesFor(scale, snap, prop, real, value, scope);
+    return recordChange(list, el, prop, css, payload, context, scope, variant.id, variant.id);
+  });
+  inspectors.send(variant.id, setStyleMessage(snap, el.id, prop, value, scope));
+}
+
+/** Start a new variant with copies of the edits its source shows; they preview once its page loads. */
+export function forkInto(
+  { changeEdits, previews, context }: EditWork,
+  source: FrameModel,
+  variant: FrameModel,
+  inSource?: IsInSource,
+) {
+  const group = previews.groupOf(source.id);
+  changeEdits((list) => [...list, ...forkEdits(list, group, source.path, variant.id, context.idFor, inSource)]);
+}
+
+/** The chosen version of a page went away: the others come back, with their previews. */
+export function reopenPage({ latest, previews, changeEdits }: EditWork, page: string) {
+  const back = latest.current.filter((t) => t.notChosen && samePage(t.edit.element.page, page));
+  changeEdits((list) => unchoose(list, page));
+  for (const t of back) previews.restorePreview(t);
+}
+
+const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.values, t.notChosen]);
+
+/** Go back to a list from before (undo): what differs loses its previews, and the list's own come back. */
+export function restoreList({ latest, previews, changeEdits }: EditWork, to: TrackedEdit[]) {
+  const before = new Set(latest.current.map(shownAs));
+  const after = new Set(to.map(shownAs));
+  for (const t of latest.current) if (!after.has(shownAs(t))) previews.resetIn(t);
+  changeEdits(() => to);
+  for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen) previews.restorePreview(t);
+}
+
+export function resetEverything({ frames, inspectors, changeEdits }: EditWork) {
+  for (const f of frames) inspectors.send(f.id, { type: 'reset' });
+  changeEdits(() => []);
+}
+
+/**
+ * Re-apply the edits for `page` in a screen that just loaded it; elements are found by selector. `skip` leaves out edits
+ * the source already carries (or is being checked for), so a preview never masks the real result.
+ */
+export function replayIn(
+  { latest, previews }: EditWork,
+  frameId: string,
+  page: string,
+  skip: IsInSource = () => false,
+) {
+  const group = previews.groupOf(frameId);
+  for (const t of latest.current) {
+    if (t.group === group && samePage(t.edit.element.page, page) && !skip(t)) previews.previewIn(frameId, t);
+  }
+}
+
+/** The changes on the selected element that apply in this scope. */
+export const changesInScope = (
+  { latest, previews }: EditWork,
+  { frameId, el }: ElementSelection,
+  scope: Scope | null,
+) =>
+  findEdit(latest.current, el, previews.groupOf(frameId))?.edit.changes.filter(
+    (c) => (c.media ?? null) === (scope?.media ?? null),
+  ) ?? [];

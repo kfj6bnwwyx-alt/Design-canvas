@@ -58,6 +58,52 @@ test('a built page takes over from its draft, with its place and comments', asyn
   await claude.close();
 });
 
+test('changing text in a draft saves the file as it was, with only that text changed', async ({ page }) => {
+  const doctype = '<!doctype html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/strict.dtd">';
+  const content = (text: string) => `<!-- first -->
+${doctype}
+<!-- second -->
+<html><head><title>Plans</title></head><body><p class="lead">${text} <b class="who" style="color: red">you</b></p></body></html>
+<!-- last -->
+`;
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: content('Hello there,') } });
+  await claude.close();
+  const draft = screen(page, 1);
+  await expect(draft.locator('b')).toHaveText('you');
+  const file = `${DRAFTS}/pricing.html`;
+  const original = await fs.readFile(file, 'utf8');
+
+  // A preview on the child, which lives in the page only.
+  await expect(async () => {
+    await draft.locator('b').click();
+    await expect(page.locator('.sel-name')).toHaveText('b.who', { timeout: 500 });
+  }).toPass();
+  const size = page.locator('.field[title="font-size"] input');
+  await size.click();
+  await size.press('Shift+ArrowUp');
+  await expect.poll(() => draft.locator('b').evaluate((el) => el.style.fontSize)).not.toBe('');
+
+  // Then a change on its parent, which holds the child as the page shows it.
+  await draft.locator('p').dblclick({ position: { x: 4, y: 8 } });
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('Oh! ');
+  await page.keyboard.press('Enter');
+  await expect(draft.locator('p')).toContainText('Oh! ');
+
+  await expect.poll(() => fs.readFile(file, 'utf8')).toContain('Oh! ');
+  const saved = await fs.readFile(file, 'utf8');
+  expect(saved).not.toContain('font-size');
+  expect(saved).toContain('<b class="who" style="color: red">you</b>');
+  expect(saved.startsWith(`<!-- first -->\n${doctype}\n<!-- second -->\n<html>`)).toBe(true);
+  expect(saved.trim().endsWith('</html>\n<!-- last -->')).toBe(true);
+
+  // Undo gives back the very file, however it was written.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFile(file, 'utf8')).toBe(original);
+});
+
 test('with no app at all, a canvas still works: draft a screen from the toolbar', async ({ page }) => {
   await fs.rm('fixtures/no-app/.canvas', { recursive: true, force: true });
   await page.request.delete('http://localhost:4413/__canvas/api/board/saved', {

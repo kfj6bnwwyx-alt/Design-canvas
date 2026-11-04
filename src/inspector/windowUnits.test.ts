@@ -4,6 +4,12 @@ import { pinWindowUnits } from './windowUnits.ts';
 const pin = (value: string) => pinWindowUnits(value, 800, 1280);
 
 describe('pinWindowUnits', () => {
+  it('leaves a whole value alone if it has a URL, as text in one can read just like a unit', () => {
+    for (const value of ['url(a.png?h=100vh)', 'url("hero 100vh.png")', '10vh url(a.png)', 'url(a.png) 50vh']) {
+      expect(pin(value)).toBe(value);
+    }
+  });
+
   it('turns window heights into px, in every flavour', () => {
     expect(pin('100vh')).toBe('800px');
     expect(pin('50svh')).toBe('400px');

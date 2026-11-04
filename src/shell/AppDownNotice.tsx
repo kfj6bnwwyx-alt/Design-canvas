@@ -1,4 +1,51 @@
+import type { AppStatus } from '../shared/appStatus.ts';
 import { useAppStatus } from './useAppStatus.ts';
+
+function Starting({ status }: { status: AppStatus }) {
+  return (
+    <>
+      <span>
+        Starting <code>{status.command}</code>…
+      </span>
+      {status.output && <span className="app-down-output">{status.output}</span>}
+    </>
+  );
+}
+
+function StartButton({ status, start }: { status: AppStatus; start: () => void }) {
+  return (
+    <button type="button" onClick={start} title={`In ${status.folder}`}>
+      {status.failed ? (
+        'Try again'
+      ) : (
+        <>
+          Run <code>{status.command}</code> in {status.folder.split('/').pop()}
+        </>
+      )}
+    </button>
+  );
+}
+
+function NotRunning({ status, start, host }: { status: AppStatus; start: () => void; host: string }) {
+  return (
+    <>
+      <span>{status.failed ? <code>{status.command}</code> : host}</span>
+      <span>{status.failed ? 'stopped before the app came up.' : "isn't running."}</span>
+      {status.failed && status.output && <span className="app-down-output">{status.output}</span>}
+      {status.command ? (
+        <StartButton status={status} start={start} />
+      ) : (
+        <span>Start it, and screens load by themselves.</span>
+      )}
+      {status.command && status.runs && (
+        <span className="app-down-output">
+          It runs <code>{status.runs}</code>, the project's own code, outside any sandbox and without the tokens in your
+          shell.
+        </span>
+      )}
+    </>
+  );
+}
 
 /** Shown over the canvas while the app isn't running; screens load by themselves once it is. */
 export function AppDownNotice({ target }: { target: string | null }) {
@@ -7,39 +54,7 @@ export function AppDownNotice({ target }: { target: string | null }) {
   const host = target ? new URL(target).host : 'The app';
   return (
     <div className="app-down" role="status">
-      {status.starting ? (
-        <>
-          <span>
-            Starting <code>{status.command}</code>…
-          </span>
-          {status.output && <span className="app-down-output">{status.output}</span>}
-        </>
-      ) : (
-        <>
-          <span>{status.failed ? <code>{status.command}</code> : host}</span>
-          <span>{status.failed ? 'stopped before the app came up.' : "isn't running."}</span>
-          {status.failed && status.output && <span className="app-down-output">{status.output}</span>}
-          {status.command ? (
-            <button type="button" onClick={start} title={`In ${status.folder}`}>
-              {status.failed ? (
-                'Try again'
-              ) : (
-                <>
-                  Run <code>{status.command}</code> in {status.folder.split('/').pop()}
-                </>
-              )}
-            </button>
-          ) : (
-            <span>Start it, and screens load by themselves.</span>
-          )}
-          {status.command && status.runs && (
-            <span className="app-down-output">
-              It runs <code>{status.runs}</code>, the project's own code, outside any sandbox and without the tokens in
-              your shell.
-            </span>
-          )}
-        </>
-      )}
+      {status.starting ? <Starting status={status} /> : <NotRunning status={status} start={start} host={host} />}
     </div>
   );
 }

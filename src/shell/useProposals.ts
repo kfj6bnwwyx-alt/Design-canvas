@@ -7,7 +7,7 @@ import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
-import { answerWith, existingScreen, scopeOf, sourceFrame } from './proposals.ts';
+import { answerWith, existingScreen, optionSource, scopeOf, sourceFrame } from './proposals.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
@@ -91,20 +91,23 @@ export function useProposals(opts: Options): (msg: Described) => void {
     return {};
   };
 
+  const showAgain = (shown: FrameModel, r: ScreenRequest, source: FrameModel | undefined) => {
+    const o = latest.current;
+    if (source && shown.id !== source.id) o.tagOption(shown, source.id);
+    if (r.name) o.rename(shown, r.name);
+    o.reload(shown);
+    o.reveal(shown);
+  };
+
   const addScreen = (r: ScreenRequest) => {
     const o = latest.current;
     if (!isPath(r.page)) return;
+    const source = optionSource(r.optionOf, o.frames);
     // An option goes at its screen's size, unless Claude says otherwise.
-    const source = r.optionOf
-      ? o.frames.find((f) => !f.variant && !f.optionOf && samePage(f.path, r.optionOf as string))
-      : undefined;
     const device = r.device ?? source?.device ?? DEFAULT_DEVICE.name;
     const shown = existingScreen({ ...r, device }, o.frames);
     if (shown) {
-      if (source && shown.id !== source.id) o.tagOption(shown, source.id);
-      if (r.name) o.rename(shown, r.name);
-      o.reload(shown);
-      o.reveal(shown);
+      showAgain(shown, r, source);
       return;
     }
     const frame = o.addScreen(r.page, device, r.name, source?.id);

@@ -33,36 +33,35 @@ function freeDirection(from: Point, to: Point, other?: Side): Point {
   return { x: 0, y: Math.sign(dy) || 1 };
 }
 
-/** The corners between two points, each heading out along its own direction. */
-function corners(p: Point, dp: Point, q: Point, dq: Point): Point[] {
-  if (!isAcross(dp) && !isAcross(dq)) return corners(flip(p), flip(dp), flip(q), flip(dq)).map(flip);
-  if (isAcross(dp) && isAcross(dq)) {
-    if (dp.x === dq.x) {
-      const x = dp.x > 0 ? Math.max(p.x, q.x) : Math.min(p.x, q.x);
-      return [
-        { x, y: p.y },
-        { x, y: q.y },
-      ];
-    }
-    // Facing each other: turn halfway across. Facing away: run between them instead.
-    if ((q.x - p.x) * dp.x >= 0) {
-      const x = (p.x + q.x) / 2;
-      return [
-        { x, y: p.y },
-        { x, y: q.y },
-      ];
-    }
-    const y = (p.y + q.y) / 2;
-    return [
-      { x: p.x, y },
-      { x: q.x, y },
-    ];
+const twoCorners = (a: Point, b: Point): Point[] => [a, b];
+
+/** Both ends leaving sideways. */
+function sidewaysCorners(p: Point, dp: Point, q: Point, dq: Point): Point[] {
+  if (dp.x === dq.x) {
+    const x = dp.x > 0 ? Math.max(p.x, q.x) : Math.min(p.x, q.x);
+    return twoCorners({ x, y: p.y }, { x, y: q.y });
   }
-  // One each way: a single corner, if neither end has to double back to reach it.
+  // Facing each other: turn halfway across. Facing away: run between them instead.
+  if ((q.x - p.x) * dp.x >= 0) {
+    const x = (p.x + q.x) / 2;
+    return twoCorners({ x, y: p.y }, { x, y: q.y });
+  }
+  const y = (p.y + q.y) / 2;
+  return twoCorners({ x: p.x, y }, { x: q.x, y });
+}
+
+/** One end each way: a single corner, if neither end has to double back to reach it. */
+function mixedCorner(p: Point, dp: Point, q: Point, dq: Point): Point[] {
   const corner = isAcross(dp) ? { x: q.x, y: p.y } : { x: p.x, y: q.y };
   const onward = (corner.x - p.x) * dp.x + (corner.y - p.y) * dp.y >= 0;
   const arrives = (corner.x - q.x) * dq.x + (corner.y - q.y) * dq.y >= 0;
   return onward && arrives ? [corner] : [isAcross(dp) ? { x: p.x, y: q.y } : { x: q.x, y: p.y }];
+}
+
+/** The corners between two points, each heading out along its own direction. */
+function corners(p: Point, dp: Point, q: Point, dq: Point): Point[] {
+  if (!isAcross(dp) && !isAcross(dq)) return sidewaysCorners(flip(p), flip(dp), flip(q), flip(dq)).map(flip);
+  return isAcross(dp) && isAcross(dq) ? sidewaysCorners(p, dp, q, dq) : mixedCorner(p, dp, q, dq);
 }
 
 /** Drop repeated points and points in the middle of a straight run. */

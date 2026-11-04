@@ -28,27 +28,33 @@ export interface DraftRestore {
   reload: (page: string) => void;
 }
 
+/** Put one draft back. False if its text couldn't be. One changed since by something else keeps that change. */
+async function restoreDraft(slug: string, wanted: string, was: string | undefined, o: DraftRestore): Promise<boolean> {
+  try {
+    const now = await o.read(slug);
+    if (now === null) return false;
+    if (now !== was) return true;
+    const written = await o.write(slug, wanted);
+    if (written) o.reload(draftPage(slug));
+    return written;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Put draft files back as they were in a snapshot. One changed since by something else, like Claude, keeps that change.
  * Every draft gets its try; rejects afterwards, naming those whose text couldn't be put back.
  */
-export async function restoreDrafts({ to, from, originals, read, write, reload }: DraftRestore): Promise<void> {
+export async function restoreDrafts(o: DraftRestore): Promise<void> {
+  const { to, from, originals } = o;
   const failed: string[] = [];
   for (const slug of new Set([...Object.keys(to), ...Object.keys(from)])) {
     const original = originals.get(slug);
     const wanted = to[slug] ?? original;
     const was = from[slug] ?? original;
     if (wanted === undefined || wanted === was) continue;
-    try {
-      const now = await read(slug);
-      if (now === null) failed.push(slug);
-      else if (now === was) {
-        if (await write(slug, wanted)) reload(draftPage(slug));
-        else failed.push(slug);
-      }
-    } catch {
-      failed.push(slug);
-    }
+    if (!(await restoreDraft(slug, wanted, was, o))) failed.push(slug);
   }
   if (failed.length) throw new Error(`Couldn’t undo the text in ${failed.join(', ')}: its file couldn’t be changed.`);
 }

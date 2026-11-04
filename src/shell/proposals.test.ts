@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NamedThing } from '../shared/names.ts';
 import type { FrameModel } from './board.ts';
-import { existingScreen, sourceFrame } from './proposals.ts';
+import { existingScreen, optionSource, sourceFrame } from './proposals.ts';
 
 const frame = (id: string, path: string, variant?: string): FrameModel => ({
   id,
@@ -16,6 +16,19 @@ const names: NamedThing[] = [
   { name: 'Orders · /orders · Laptop', kind: 'screen', page: '/orders', device: 'Laptop', frameId: 'b' },
 ];
 const p = (screen: string) => ({ screen, name: 'X', changes: [] });
+
+describe('optionSource', () => {
+  it('finds the ordinary screen on that page, and no other', () => {
+    expect(optionSource('/orders', frames)?.id).toBe('b');
+    expect(optionSource('/nowhere', frames)).toBeUndefined();
+    expect(optionSource(undefined, frames)).toBeUndefined();
+  });
+
+  it("isn't another option or a variant", () => {
+    const option = { ...frame('o', '/orders'), optionOf: 'b' };
+    expect(optionSource('/orders', [option, frame('v', '/orders', 'Roomy')])).toBeUndefined();
+  });
+});
 
 describe('sourceFrame', () => {
   it('finds the screen by copied name, then by path (never a variant), else the active one', () => {

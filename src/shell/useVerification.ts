@@ -30,6 +30,44 @@ interface Options {
   restorePreview: (t: TrackedEdit) => void;
 }
 
+type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
+
+/** What's wrong in the screens right now, measured one after the other. */
+async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): Promise<string[]> {
+  const problems: string[] = [];
+  for (const check of checks) {
+    const m = await measure(check.frameId, t, check.expected);
+    if (!m?.found) problems.push(`element not found on ${t.edit.element.page}`);
+    else problems.push(...differences(check.expected, m.styles, m.wanted));
+  }
+  return problems;
+}
+
+/**
+ * Measure until the styles match or time runs out, and return what's still wrong. Null if the edit moved on meanwhile:
+ * resent, withdrawn, discarded, or changed locally (then what's on screen is no longer what Claude applied).
+ */
+async function problemsOnceSettled(
+  t: TrackedEdit,
+  checks: Check[],
+  measure: Measure,
+  latest: { current: Options },
+): Promise<string[] | null> {
+  const id = t.edit.id;
+  const until = Date.now() + VERIFY_FOR;
+  for (;;) {
+    const problems = await problemsNow(t, checks, measure);
+    const now = latest.current.edits.find((e) => e.edit.id === id);
+    if (!now || sendState(now, latest.current.sent[id]) !== 'applied') {
+      // Checking took its preview away, and it's still an edit that isn't in the source.
+      if (now) latest.current.restorePreview(now);
+      return null;
+    }
+    if (!problems.length || Date.now() > until) return problems;
+    await new Promise((r) => setTimeout(r, RETRY_EVERY));
+  }
+}
+
 /**
  * Verify edits Claude marked applied: clear their previews, re-measure the
  * element in every screen that can show the change until the styles match or
@@ -50,31 +88,12 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   };
 
   const verify = async (t: TrackedEdit, checks: Check[]) => {
-    const id = t.edit.id;
     latest.current.clearPreview(t);
-    const until = Date.now() + VERIFY_FOR;
-    let problems: string[] = [];
-    for (;;) {
-      problems = [];
-      for (const check of checks) {
-        const m = await measure(check.frameId, t, check.expected);
-        if (!m?.found) problems.push(`element not found on ${t.edit.element.page}`);
-        else problems.push(...differences(check.expected, m.styles, m.wanted));
-      }
-      // Stop if the edit moved on meanwhile: resent, withdrawn, discarded, or changed locally
-      // (then what's on screen is no longer what Claude applied).
-      const now = latest.current.edits.find((e) => e.edit.id === id);
-      if (!now || sendState(now, latest.current.sent[id]) !== 'applied') {
-        // Checking took its preview away, and it's still an edit that isn't in the source.
-        if (now) latest.current.restorePreview(now);
-        return;
-      }
-      if (!problems.length || Date.now() > until) break;
-      await new Promise((r) => setTimeout(r, RETRY_EVERY));
-    }
+    const problems = await problemsOnceSettled(t, checks, measure, latest);
+    if (!problems) return;
     const unique = [...new Set(problems)];
     if (unique.length) latest.current.restorePreview(t);
-    await latest.current.setStatus(id, unique.length ? 'failed' : 'verified', unique.join('; ') || undefined);
+    await latest.current.setStatus(t.edit.id, unique.length ? 'failed' : 'verified', unique.join('; ') || undefined);
   };
 
   // Start on every edit that's newly applied and has screens to check in; others wait for one.

@@ -1,7 +1,7 @@
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel } from './board.ts';
-import { buildRequest, planPick } from './options.ts';
+import { buildRequest, type PickPlan, planPick } from './options.ts';
 
 interface Options {
   frames: FrameModel[];
@@ -18,30 +18,46 @@ interface Options {
   ask: (request: AskRequest) => Promise<unknown>;
 }
 
+interface Adoption {
+  slug: string;
+  html: string;
+}
+
+/** The page that moves into the source draft, read before anything changes so a missing file leaves the board as it was. */
+async function pageToAdopt(plan: PickPlan, readDraft: Options['readDraft']): Promise<Adoption | null> {
+  if (plan.next !== 'adopt') return null;
+  const winnerSlug = draftSlug(plan.winner.path);
+  const slug = draftSlug(plan.source.path);
+  const html = winnerSlug ? await readDraft(winnerSlug) : null;
+  if (!html || !slug) throw new Error(`The file behind "${frameLabel(plan.winner)}" is gone, so it can't be picked.`);
+  return { slug, html };
+}
+
+/** The screens that lost come off the board, and what's left is selected. */
+function takeOffBoard(plan: PickPlan, o: Options): void {
+  o.checkpoint();
+  for (const f of plan.remove) if (f.variant) o.discardVariant(f);
+  o.removeFrames(plan.remove.map((f) => f.id));
+  o.select(plan.next === 'adopt' || plan.next === 'nothing' ? plan.source.id : plan.winner.id);
+}
+
+/** What the winning takes, once the board is settled. */
+async function followUp(plan: PickPlan, adoption: Adoption | null, o: Options): Promise<void> {
+  if (adoption) await o.replaceDraft(adoption.slug, adoption.html);
+  if (plan.next === 'send') await o.sendVersion(plan.winner.id);
+  if (plan.next === 'build') {
+    o.updateFrame(plan.winner.id, { optionOf: undefined });
+    await o.ask(buildRequest(plan));
+  }
+}
+
 /** Choosing between options: the winner stays and the losers come off the board. Undo brings them back. */
 export function useOptions(o: Options) {
   return async (winnerId: string) => {
     const plan = planPick(o.frames, winnerId);
     if (!plan) return;
-    const { source, winner } = plan;
-    // Read before anything changes, so a winner whose file is gone leaves the board as it was.
-    const winnerSlug = plan.next === 'adopt' ? draftSlug(winner.path) : null;
-    const sourceSlug = draftSlug(source.path);
-    const html = winnerSlug ? await o.readDraft(winnerSlug) : null;
-    if (plan.next === 'adopt' && (!html || !sourceSlug)) {
-      throw new Error(`The file behind "${frameLabel(winner)}" is gone, so it can't be picked.`);
-    }
-
-    o.checkpoint();
-    for (const f of plan.remove) if (f.variant) o.discardVariant(f);
-    o.removeFrames(plan.remove.map((f) => f.id));
-    o.select(plan.next === 'adopt' || plan.next === 'nothing' ? source.id : winner.id);
-
-    if (plan.next === 'adopt' && html && sourceSlug) await o.replaceDraft(sourceSlug, html);
-    if (plan.next === 'send') await o.sendVersion(winner.id);
-    if (plan.next === 'build') {
-      o.updateFrame(winner.id, { optionOf: undefined });
-      await o.ask(buildRequest(plan));
-    }
+    const adoption = await pageToAdopt(plan, o.readDraft);
+    takeOffBoard(plan, o);
+    await followUp(plan, adoption, o);
   };
 }

@@ -4,6 +4,7 @@ import { deviceOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
+import { screenGate } from './frameShortcuts.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -58,6 +59,10 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   ctx.sendSettings(frameId);
   if (path) ctx.edits.replay(frameId, path, ctx.inSource);
 }
+
+const runFromScreen = (action: Action, ctx: MessageContext) => {
+  if (screenGate.mayRun(action)) ctx.run(action);
+};
 
 /**
  * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
@@ -118,7 +123,7 @@ export function handleInspectorMessage(
       ctx.setSpaceHeld(msg.down);
       break;
     case 'shortcut':
-      ctx.run(msg.action);
+      runFromScreen(msg.action, ctx);
       break;
     case 'pointer-over':
       ctx.setPointerOver(frameId, msg.page, msg.selection);

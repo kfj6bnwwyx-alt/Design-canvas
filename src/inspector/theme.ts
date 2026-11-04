@@ -10,17 +10,23 @@ export class ThemeOverride {
   private original: { has: boolean; value: string | null } | null = null;
 
   set(theme: Switch, value: string | null): void {
-    const html = document.documentElement;
-    if (theme.kind === 'class') {
-      if (!this.original) this.original = { has: html.classList.contains(theme.className), value: null };
-      const on = value === null ? this.original.has : value === theme.className;
-      html.classList.toggle(theme.className, on);
-    } else {
-      if (!this.original) this.original = { has: html.hasAttribute(theme.name), value: html.getAttribute(theme.name) };
-      const restore = value === null;
-      if (restore && !this.original.has) html.removeAttribute(theme.name);
-      else html.setAttribute(theme.name, (restore ? this.original.value : value) ?? '');
-    }
+    if (theme.kind === 'class') this.setClass(theme.className, value);
+    else this.setAttribute(theme.name, value);
     if (value === null) this.original = null;
+  }
+
+  private setClass(name: string, value: string | null): void {
+    const html = document.documentElement;
+    if (!this.original) this.original = { has: html.classList.contains(name), value: null };
+    const on = value === null ? this.original.has : value === name;
+    html.classList.toggle(name, on);
+  }
+
+  private setAttribute(name: string, value: string | null): void {
+    const html = document.documentElement;
+    if (!this.original) this.original = { has: html.hasAttribute(name), value: html.getAttribute(name) };
+    const restore = value === null;
+    if (restore && !this.original.has) html.removeAttribute(name);
+    else html.setAttribute(name, (restore ? this.original.value : value) ?? '');
   }
 }

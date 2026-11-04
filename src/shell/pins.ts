@@ -76,6 +76,38 @@ export const spotToShow = (
   return mine.find((s) => s.frameId === activeFrame) ?? mine[0];
 };
 
+/** A pin on a screen, wherever that screen shows the thread's page. */
+const screenSpots = (thread: Thread, offset: Offset, showing: FrameModel[], sizes: Record<string, Size>): PinSpot[] =>
+  showing.map((f) => ({
+    thread,
+    frameId: f.id,
+    ...at({ x: f.x, y: f.y, ...sizeOf(f, sizes) }, offset),
+    moved: false,
+  }));
+
+/** A pin on an element, where it's in view. `detached` when every screen that reported on it couldn't find it. */
+function elementSpots(
+  thread: Thread,
+  offset: Offset,
+  showing: FrameModel[],
+  sizes: Record<string, Size>,
+  rects: PinRects,
+): { spots: PinSpot[]; detached: boolean } {
+  const spots: PinSpot[] = [];
+  const reports = showing.flatMap((f) => {
+    const r = rects[f.id]?.[thread.id];
+    return r === undefined ? [] : [{ f, r }];
+  });
+  for (const { f, r } of reports) {
+    if (!r) continue;
+    const p = at(r.rect, offset);
+    const size = sizeOf(f, sizes);
+    if (p.x < 0 || p.y < 0 || p.x > size.width || p.y > size.height) continue;
+    spots.push({ thread, frameId: f.id, x: f.x + p.x, y: f.y + p.y, moved: r.moved });
+  }
+  return { spots, detached: reports.length > 0 && reports.every(({ r }) => !r) };
+}
+
 /**
  * Every pin's spot on the board, and the threads whose element no screen
  * showing their page can find (detached). Pins whose element has scrolled
@@ -98,28 +130,12 @@ export function placePins(
     }
     const showing = frames.filter((f) => connected[f.id] && samePage(f.path, a.page));
     if (a.kind === 'screen') {
-      for (const f of showing) {
-        const p = at({ x: f.x, y: f.y, ...sizeOf(f, sizes) }, a.offset);
-        spots.push({ thread, frameId: f.id, ...p, moved: false });
-      }
+      spots.push(...screenSpots(thread, a.offset, showing, sizes));
       continue;
     }
-    let reported = 0;
-    let missing = 0;
-    for (const f of showing) {
-      const r = rects[f.id]?.[thread.id];
-      if (r === undefined) continue;
-      reported++;
-      if (!r) {
-        missing++;
-        continue;
-      }
-      const p = at(r.rect, a.offset);
-      const size = sizeOf(f, sizes);
-      if (p.x < 0 || p.y < 0 || p.x > size.width || p.y > size.height) continue;
-      spots.push({ thread, frameId: f.id, x: f.x + p.x, y: f.y + p.y, moved: r.moved });
-    }
-    if (reported > 0 && missing === reported) detached.add(thread.id);
+    const placed = elementSpots(thread, a.offset, showing, sizes, rects);
+    spots.push(...placed.spots);
+    if (placed.detached) detached.add(thread.id);
   }
   return { spots, detached };
 }

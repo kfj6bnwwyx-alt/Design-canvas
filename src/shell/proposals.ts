@@ -28,6 +28,10 @@ export function existingScreen(r: ScreenRequest, frames: FrameModel[]): FrameMod
   return frames.find((f) => !f.variant && f.device === device && samePage(f.path, r.page));
 }
 
+/** The screen a new option is for: an ordinary one, on that page. */
+export const optionSource = (optionOf: string | undefined, frames: FrameModel[]): FrameModel | undefined =>
+  optionOf ? frames.find((f) => !f.variant && !f.optionOf && samePage(f.path, optionOf)) : undefined;
+
 /**
  * Tell the server how a request it sent came out, so the tool Claude called can say. `data` is the event that asked. A
  * failure to report only leaves that tool saying the canvas never answered.

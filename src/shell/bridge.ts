@@ -13,6 +13,12 @@ export interface Inspectors {
   welcome: (frameId: string) => void;
 }
 
+/** Which frame a message came from. */
+function frameOf(frames: Map<string, HTMLIFrameElement>, source: MessageEventSource | null): string | undefined {
+  for (const [id, el] of frames) if (el.contentWindow === source) return id;
+  return undefined;
+}
+
 /**
  * postMessage links to the inspectors running inside every canvas frame. The
  * frames are the app's origin or the drafts', not the shell's: messages are only
@@ -40,15 +46,12 @@ export function useInspectors(
     const listen = (e: MessageEvent) => {
       if (!origins || !isFrameOrigin(origins, e.origin) || !isEnvelope<unknown>(e.data)) return;
       const msg = parseInspectorMessage(e.data);
-      if (!msg) return;
-      for (const [id, el] of frames.current) {
-        if (el.contentWindow !== e.source) continue;
-        if (msg.type === 'hello') {
-          shown.current.set(id, e.origin);
-          send(id, { type: 'welcome' });
-        } else handler.current(id, msg, e.origin);
-        return;
-      }
+      const id = msg && frameOf(frames.current, e.source);
+      if (!msg || !id) return;
+      if (msg.type === 'hello') {
+        shown.current.set(id, e.origin);
+        send(id, { type: 'welcome' });
+      } else handler.current(id, msg, e.origin);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);

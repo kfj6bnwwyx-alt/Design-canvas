@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
 
@@ -19,6 +19,7 @@ function fakeContext() {
     draftText: vi.fn(),
     setPointerOver: vi.fn(),
     working: { pageLoaded: vi.fn() },
+    run: vi.fn(),
   };
 }
 
@@ -41,6 +42,30 @@ describe('draft-text', () => {
   it("isn't taken from the app's origin, where a page's scripts run", () => {
     handle(change, origins.app);
     expect(ctx.draftText).not.toHaveBeenCalled();
+  });
+});
+
+describe('shortcut', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const actedJustNow = (isActive: boolean) => vi.stubGlobal('navigator', { userActivation: { isActive } });
+
+  it('runs one that saves something when a key was just pressed', () => {
+    actedJustNow(true);
+    handle({ type: 'shortcut', action: 'delete' }, origins.app);
+    expect(ctx.run).toHaveBeenCalledExactlyOnceWith('delete');
+  });
+
+  it("doesn't when only a script could have sent it", () => {
+    actedJustNow(false);
+    handle({ type: 'shortcut', action: 'delete' }, origins.app);
+    expect(ctx.run).not.toHaveBeenCalled();
+  });
+
+  it('runs one that only changes the view either way', () => {
+    actedJustNow(false);
+    handle({ type: 'shortcut', action: 'zoom-in' }, origins.app);
+    expect(ctx.run).toHaveBeenCalledExactlyOnceWith('zoom-in');
   });
 });
 
