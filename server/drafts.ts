@@ -4,9 +4,15 @@ import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.t
 import { disarmedDraft } from './draftHtml.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
-import { listOwnFolder, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import { listOwnFolder, OwnFileTooLarge, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
 
 const NEW_DRAFT = 'New draft';
+
+/**
+ * A draft's file, in bytes. Claude's and the canvas's are smaller, and one written by hand may have an image or two in it.
+ * Checking what a draft does stops everything else, for most of a second at this size.
+ */
+const MAX_DRAFT_FILE = 8 * 1024 * 1024;
 
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en">
@@ -54,7 +60,7 @@ export class DraftFiles {
   }
 
   read(slug: string): Promise<string | null> {
-    return readOwnFile(this.root, this.file(slug));
+    return readOwnFile(this.root, this.file(slug), MAX_DRAFT_FILE);
   }
 
   /** The drafts there are, by slug. */
@@ -154,6 +160,22 @@ function html(res: http.ServerResponse, status: number, body: string, appOrigin:
     .end(served);
 }
 
+/** What to show for a draft page, and with what status. */
+async function draftToShow(drafts: DraftFiles, url: string): Promise<{ status: number; body: string }> {
+  const slug = draftSlug(url);
+  try {
+    const body = slug && (await drafts.read(slug));
+    if (body) return { status: 200, body };
+  } catch (err) {
+    if (!(err instanceof OwnFileTooLarge)) throw err;
+    const why =
+      "<h1>This draft is too large</h1>\n<p>Its file in .canvas/drafts is too large to show, so it wasn't read.</p>";
+    return { status: 413, body: page('Draft too large', why) };
+  }
+  const gone = '<h1>No such draft</h1>\n<p>Its file is gone from .canvas/drafts.</p>';
+  return { status: 404, body: page('No such draft', gone) };
+}
+
 /** Answer a request on the drafts' origin for a draft page, with the inspector in it. */
 export async function serveDraft(
   drafts: DraftFiles,
@@ -162,10 +184,8 @@ export async function serveDraft(
   appOrigin: string,
   shellPort?: number,
 ): Promise<void> {
-  const slug = draftSlug(url);
-  const body = slug && (await drafts.read(slug));
-  const missing = page('No such draft', '<h1>No such draft</h1>\n<p>Its file is gone from .canvas/drafts.</p>');
-  html(res, body ? 200 : 404, body || missing, appOrigin, shellPort);
+  const { status, body } = await draftToShow(drafts, url);
+  html(res, status, body, appOrigin, shellPort);
 }
 
 /** The page a canvas with no app answers with, for anything that isn't a draft. */

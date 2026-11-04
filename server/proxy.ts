@@ -3,7 +3,7 @@ import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import zlib from 'node:zlib';
 import { CookieJar } from './cookieJar.ts';
-import { escapeHtml } from './http.ts';
+import { escapeHtml, isThisMachine, sameOrigin } from './http.ts';
 import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
 
@@ -19,8 +19,6 @@ export interface ReviewOptions {
   headers?: Record<string, string>;
 }
 
-/** A cookie the browser will keep for the canvas's origin: one set for the deployed domain would be dropped. */
-
 /**
  * A pass-through proxy to `target`. HTML documents get the inspector script
  * injected; everything else, including websocket upgrades (HMR), is streamed
@@ -31,6 +29,8 @@ export class TargetProxy {
   readonly target: URL;
   readonly safe: SafeMode | null;
   private readonly agent: typeof http | typeof https;
+  /** The site's cookies stay here rather than in the browser, which would share them with every app on `localhost`. */
+  private readonly keepsCookies: boolean;
 
   /** The canvas's port, written into the inspector tag so only the canvas can switch the inspector on. */
   shellPort: number | undefined;
@@ -46,13 +46,14 @@ export class TargetProxy {
     this.safe = safe;
     this.shellPort = shellPort;
     this.agent = this.target.protocol === 'https:' ? https : http;
+    this.keepsCookies = !!review || !isThisMachine(this.target.hostname);
   }
 
   /** Rewrite headers so the target sees requests as if made to it directly. */
   private upstreamHeaders(req: http.IncomingMessage, inject: boolean): Headers {
     const proxyOrigin = `http://${req.headers.host}`;
     const headers: Headers = { ...req.headers, host: this.target.host };
-    if (this.review) this.forReview(headers, this.review);
+    if (this.keepsCookies) this.forAnotherMachine(headers);
     for (const name of ['origin', 'referer'] as const) {
       const value = headers[name];
       if (typeof value === 'string' && value.startsWith(proxyOrigin)) {
@@ -65,14 +66,17 @@ export class TargetProxy {
   }
 
   /**
-   * What goes to a deployed site in place of what this browser would send: `localhost` cookies and sign-ins belong to
-   * local apps, so they don't leave this machine.
+   * What goes to a site off this machine in place of what this browser would send: `localhost` cookies and sign-ins
+   * belong to local apps, so they don't leave. A browser adds those by itself, but a bearer token comes from the page's
+   * own script, so it's the site's to send, unless the site is under review, where the canvas is the only one signed in.
    */
-  private forReview(headers: Headers, review: ReviewOptions): void {
+  private forAnotherMachine(headers: Headers): void {
+    const { authorization } = headers;
     for (const name of ['cookie', 'authorization', 'proxy-authorization']) delete headers[name];
+    if (!this.review && /^bearer\s/i.test(authorization ?? '')) headers.authorization = authorization;
     const cookie = this.jar.header();
     if (cookie) headers.cookie = cookie;
-    Object.assign(headers, review.headers);
+    Object.assign(headers, this.review?.headers);
   }
 
   private downstreamHeaders(headers: Headers): Headers {
@@ -82,7 +86,7 @@ export class TargetProxy {
     if (typeof location === 'string' && location.startsWith(this.target.origin)) {
       out.location = location.slice(this.target.origin.length) || '/';
     }
-    if (this.review && out['set-cookie']) {
+    if (this.keepsCookies && out['set-cookie']) {
       this.jar.take(out['set-cookie']);
       delete out['set-cookie'];
     }
@@ -136,8 +140,8 @@ export class TargetProxy {
   }
 
   web(req: http.IncomingMessage, res: http.ServerResponse): void {
-    // Under review, the site's cookies are lent to whoever asks here, so another site doesn't get to.
-    if (this.review && req.headers['sec-fetch-site'] === 'cross-site') {
+    // The site's cookies are lent to whoever asks here, so another site doesn't get to.
+    if (this.keepsCookies && req.headers['sec-fetch-site'] === 'cross-site') {
       req.resume();
       res.writeHead(403).end();
       return;
@@ -187,6 +191,11 @@ export class TargetProxy {
   /** Tunnel a websocket upgrade (Vite/webpack/Angular HMR) to the target. */
   upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
     socket.on('error', () => socket.destroy());
+    // A socket gets the site's cookies too, and opens from this origin when it's the site's own page opening it.
+    if (this.keepsCookies && !sameOrigin(req)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n');
+      return;
+    }
     const blocked = this.safe && blockedUpgrade(req, this.safe);
     if (blocked) {
       this.safe?.onBlocked(blocked);

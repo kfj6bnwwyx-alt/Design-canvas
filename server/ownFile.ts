@@ -13,6 +13,19 @@ import { CANVAS_FOLDER } from '../src/shared/drafts.ts';
 /** A file in the project's `.canvas/`. */
 export const canvasFile = (root: string, name: string) => path.join(root, CANVAS_FOLDER, name);
 
+/** More than any of these should hold. One can come with a clone at any size, and reading it whole could stop the canvas. */
+export const MAX_OWN_FILE = 32 * 1024 * 1024;
+
+/** A file bigger than it's allowed to be: it's there, so it isn't "no file", but nothing should be made of it. */
+export class OwnFileTooLarge extends Error {
+  constructor(name: string) {
+    super(`${name} is too large for the canvas to read.`);
+  }
+}
+
+/** Whether the file system said no, rather than what was read being no use. */
+export const isFileError = (err: unknown): boolean => typeof (err as NodeJS.ErrnoException).code === 'string';
+
 /** Windows has no such flag, and making a link there takes more than a clone. */
 const NO_LINKS = constants.O_NOFOLLOW ?? 0;
 
@@ -44,10 +57,19 @@ async function withOwnFile<T>(root: string, file: string, none: T, use: (h: fs.F
 
 /**
  * A file's text, or null if there's none or it can't be trusted to be what it's called. A file that's there but can't
- * be read throws: taking it for empty would have the next save replace it.
+ * be read, or is over `max` bytes, throws: taking it for empty would have the next save replace it.
  */
-export const readOwnFile = (root: string, file: string): Promise<string | null> =>
-  withOwnFile<string | null>(root, file, null, (handle) => handle.readFile('utf8'));
+export const readOwnFile = (root: string, file: string, max = MAX_OWN_FILE): Promise<string | null> =>
+  withOwnFile<string | null>(root, file, null, async (handle) => {
+    if ((await handle.stat()).size > max) throw new OwnFileTooLarge(path.relative(root, file));
+    return handle.readFile('utf8');
+  });
+
+/** The text of one of the project's files that isn't the canvas's, which can be any size too. */
+export async function readProjectFile(file: string, max = MAX_OWN_FILE): Promise<string> {
+  if ((await fs.stat(file)).size > max) throw new OwnFileTooLarge(file);
+  return fs.readFile(file, 'utf8');
+}
 
 /** The end of a log, up to `bytes` of it, and how long the whole file is. */
 export const readOwnTail = (root: string, file: string, bytes: number) =>

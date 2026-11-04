@@ -3,7 +3,14 @@ import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts
 import { isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
-import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import {
+  canvasFile,
+  isFileError,
+  keepLocalFilesOutOfGit,
+  readOwnFile,
+  removeOwnFile,
+  writeOwnFile,
+} from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
@@ -35,10 +42,11 @@ export class EditStore {
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */
   async load(): Promise<void> {
     if (!this.root) return;
-    const text = await readOwnFile(this.root, canvasFile(this.root, 'edits.json'));
     try {
+      const text = await readOwnFile(this.root, canvasFile(this.root, 'edits.json'));
       for (const e of parseEdits(JSON.parse(text ?? ''))) this.edits.set(e.id, fromLastTime(e));
-    } catch {
+    } catch (err) {
+      if (isFileError(err)) throw err;
       // no file, or not ours: start empty
     }
   }

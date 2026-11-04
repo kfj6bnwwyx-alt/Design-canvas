@@ -6,7 +6,10 @@ import {
   appendOwnFile,
   keepLocalFilesOutOfGit,
   listOwnFolder,
+  MAX_OWN_FILE,
+  OwnFileTooLarge,
   readOwnFile,
+  readProjectFile,
   removeOwnFile,
   setAsideOwnFile,
   writeOwnFile,
@@ -107,6 +110,31 @@ describe('setting aside and keeping out of git', () => {
     expect(lines).toContain('mine.txt');
     expect(lines).toContain('claude.json*');
     expect(lines.filter((l) => l === 'edits.json')).toHaveLength(1);
+  });
+});
+
+describe('a file too large to read', () => {
+  // Takes no room on disk, so a test can afford one that would stop the canvas if it were read.
+  const sized = async (file: string, bytes: number) => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '');
+    await fs.truncate(file, bytes);
+  };
+
+  it("says so, rather than passing for no file, and reads one that's just small enough", async () => {
+    await sized(inCanvas('a.json'), MAX_OWN_FILE + 1);
+    await expect(readOwnFile(root, inCanvas('a.json'))).rejects.toThrow(OwnFileTooLarge);
+    await sized(inCanvas('b.json'), 10);
+    await expect(readOwnFile(root, inCanvas('b.json'), 10)).resolves.toHaveLength(10);
+    await expect(readOwnFile(root, inCanvas('b.json'), 9)).rejects.toThrow('.canvas/b.json is too large');
+  });
+
+  it("does the same for the project's other files", async () => {
+    const file = path.join(root, 'huge.css');
+    await sized(file, MAX_OWN_FILE + 1);
+    await expect(readProjectFile(file)).rejects.toThrow(OwnFileTooLarge);
+    await fs.writeFile(file, 'small');
+    await expect(readProjectFile(file)).resolves.toBe('small');
   });
 });
 

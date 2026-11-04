@@ -90,6 +90,33 @@ describe('a project that links its way out of .canvas/drafts', () => {
 });
 
 describe('serveDraft', () => {
+  it('shows that a draft is too large rather than reading it, and that the canvas is still there', async () => {
+    await drafts.write('huge', 'x');
+    await fs.truncate(path.join(root, '.canvas', 'drafts', 'huge.html'), 9 * 1024 * 1024);
+    await drafts.write('plan', '<!doctype html><p>Plan</p>');
+    const answer = async (url: string) => {
+      const out = { status: 0, body: '' };
+      const res = {
+        writeHead: (status: number) => {
+          out.status = status;
+          return res;
+        },
+        end: (body: string) => {
+          out.body = body;
+          return res;
+        },
+      };
+      await serveDraft(drafts, url, res as never, 'http://localhost:1');
+      return out;
+    };
+    expect(await answer('/__canvas-draft/huge')).toMatchObject({
+      status: 413,
+      body: expect.stringContaining('too large'),
+    });
+    expect((await answer('/__canvas-draft/plan')).status).toBe(200);
+    expect((await answer('/__canvas-draft/gone')).status).toBe(404);
+  });
+
   it('says not to sniff it or look up addresses in it', async () => {
     await drafts.write('plan', '<!doctype html><p>Plan</p>');
     const heard: Record<string, unknown> = {};

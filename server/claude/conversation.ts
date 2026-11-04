@@ -1,5 +1,12 @@
 import { isOpenTurn, parseTurns, type Turn } from '../../src/shared/claude.ts';
-import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, setAsideOwnFile, writeOwnFile } from '../ownFile.ts';
+import {
+  canvasFile,
+  isFileError,
+  keepLocalFilesOutOfGit,
+  readOwnFile,
+  setAsideOwnFile,
+  writeOwnFile,
+} from '../ownFile.ts';
 
 export interface Conversation {
   sessionId?: string;
@@ -23,9 +30,9 @@ export class ConversationFile {
 
   /** What's saved, and a note if there was something that couldn't be read, which is kept beside it rather than lost. */
   async load(): Promise<{ conversation: Conversation; notice: string | null }> {
-    const text = await readOwnFile(this.root, this.file);
-    if (text === null) return { conversation: { turns: [] }, notice: null };
     try {
+      const text = await readOwnFile(this.root, this.file);
+      if (text === null) return { conversation: { turns: [] }, notice: null };
       const saved = JSON.parse(text) as { sessionId?: unknown; turns?: unknown };
       return {
         conversation: {
@@ -35,7 +42,8 @@ export class ConversationFile {
         },
         notice: null,
       };
-    } catch {
+    } catch (err) {
+      if (isFileError(err)) throw err;
       return { conversation: { turns: [] }, notice: await this.setAside() };
     }
   }

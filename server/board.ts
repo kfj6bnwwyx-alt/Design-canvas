@@ -1,4 +1,4 @@
-import { canvasFile, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
+import { canvasFile, isFileError, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -14,10 +14,11 @@ export class BoardFile {
   constructor(private readonly root: string) {}
 
   async load(): Promise<void> {
-    const text = await readOwnFile(this.root, this.file());
     try {
+      const text = await readOwnFile(this.root, this.file());
       this.board = text === null ? null : (JSON.parse(text) as unknown);
-    } catch {
+    } catch (err) {
+      if (isFileError(err)) throw err;
       this.board = null;
       const kept = await setAsideOwnFile(this.root, this.file());
       this.notice = `The saved board couldn't be read, so this is a new one. The old file is ${kept}.`;

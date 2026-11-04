@@ -6,7 +6,7 @@ import { isFile } from './detect/files.ts';
 import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
-import { readOwnFile } from './ownFile.ts';
+import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -43,9 +43,9 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
       gaps: [...gaps, 'No project folder found.'],
     };
   }
-  const css = await Promise.all((await projectCss(root)).map((f) => fs.readFile(f, 'utf8').catch(() => '')));
+  const css = await Promise.all((await projectCss(root)).map((f) => readProjectFile(f).catch(() => '')));
   const text = stripComments(css.join('\n'));
-  const pkg = await fs.readFile(path.join(root, 'package.json'), 'utf8').catch(() => '');
+  const pkg = await readProjectFile(path.join(root, 'package.json')).catch(() => '');
   const config = await firstText(root, [
     'tailwind.config.js',
     'tailwind.config.ts',
@@ -153,10 +153,15 @@ async function findDocs(root: string): Promise<string[]> {
   return found;
 }
 
+function tooLargeIsNone(err: unknown): null {
+  if (isFileError(err)) throw err;
+  return null;
+}
+
 async function firstText(root: string, names: string[]): Promise<string> {
   for (const n of names) {
     // A link here could hand Claude any file as if it were the project's notes.
-    const text = await readOwnFile(root, path.join(root, n));
+    const text = await readOwnFile(root, path.join(root, n)).catch(tooLargeIsNone);
     if (text !== null) return text;
   }
   return '';

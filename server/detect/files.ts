@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readProjectFile } from '../ownFile.ts';
 
 export async function isFile(file: string): Promise<boolean> {
   return fs.stat(file).then(
@@ -15,7 +16,7 @@ export async function firstExisting(root: string, names: string[]): Promise<stri
 
 export async function readJson(file: string): Promise<Record<string, unknown> | null> {
   try {
-    return asRecord(JSON.parse(await fs.readFile(file, 'utf8')));
+    return asRecord(JSON.parse(await readProjectFile(file)));
   } catch {
     return null;
   }

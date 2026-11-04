@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../src/shared/project.ts';
 import { buildContext, readTokens, themeSwitch } from './context.ts';
 import { detectProject } from './detect.ts';
+import { MAX_OWN_FILE } from './ownFile.ts';
 
 const made: string[] = [];
 async function project(files: Record<string, string>): Promise<string> {
@@ -21,6 +22,17 @@ afterEach(async () => {
 });
 
 describe('tailwind config', () => {
+  it('passes over one too large to read, and over CSS that is', async () => {
+    const dir = await project({
+      'package.json': '{"devDependencies":{"tailwindcss":"^3.4.0"}}',
+      'tailwind.config.js': '',
+      'src/huge.css': '',
+    });
+    await fs.truncate(path.join(dir, 'tailwind.config.js'), MAX_OWN_FILE + 1);
+    await fs.truncate(path.join(dir, 'src', 'huge.css'), MAX_OWN_FILE + 1);
+    expect((await buildContext(await detectProject(dir))).theme).toBeNull();
+  });
+
   it("doesn't follow a link for it out of the project", async () => {
     const dir = await project({ 'package.json': '{"devDependencies":{"tailwindcss":"^3.4.0"}}' });
     const outside = await project({ 'theirs.js': "module.exports = { darkMode: 'class' };" });

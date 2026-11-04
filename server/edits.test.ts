@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
 import { EditStore, parseEdits, threadVerified } from './edits.ts';
+import { MAX_OWN_FILE } from './ownFile.ts';
 
 const edit = (id: string): Edit => ({
   id,
@@ -164,6 +165,18 @@ describe('the edits API', () => {
 });
 
 describe('restarting', () => {
+  it('starts empty when the file is too large to read', async () => {
+    const root = await tempDir();
+    const saved = path.join(root, '.canvas', 'edits.json');
+    await fs.mkdir(path.dirname(saved));
+    await fs.writeFile(saved, '');
+    await fs.truncate(saved, MAX_OWN_FILE + 1);
+    const store = new EditStore(root, () => {});
+    await store.load();
+    expect(store.list()).toEqual([]);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
   it('picks up the edits an earlier run saved', async () => {
     const root = await tempDir();
     const first = new EditStore(root, () => {});

@@ -1,5 +1,5 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TargetProxy } from './proxy.ts';
 
@@ -68,5 +68,58 @@ describe('a proxy reviewing a deployed site', () => {
     expect(seen['x-vercel-protection-bypass']).toBeUndefined();
     expect(res.headers.getSetCookie()[0]).toContain('Domain=.site.example');
     expect(await res.text()).toContain(`<a href="${origin}/about">`);
+  });
+});
+
+describe('a websocket to a site whose cookies the proxy keeps', () => {
+  let upgraded: http.IncomingHttpHeaders | null;
+  let proxyPort: number;
+
+  beforeAll(async () => {
+    upstream.on('upgrade', (req, socket) => {
+      upgraded = req.headers;
+      socket.end('HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: upgrade\r\n\r\n');
+    });
+    const proxy = new TargetProxy(origin, null, undefined, {});
+    const server = http.createServer((req, res) => proxy.web(req, res));
+    server.on('upgrade', (req, socket, head) => proxy.upgrade(req, socket, head));
+    proxies.push(server);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    proxyPort = (server.address() as AddressInfo).port;
+    await fetch(`http://localhost:${proxyPort}/`, { headers: { accept: 'text/html' } });
+  });
+
+  /** What comes back for an upgrade with this Origin, or none. */
+  const open = (from?: string) =>
+    new Promise<string>((resolve, reject) => {
+      upgraded = null;
+      const socket = net.connect(proxyPort, 'localhost');
+      let answer = '';
+      socket.on('data', (d) => {
+        answer += d;
+      });
+      socket.on('close', () => resolve(answer));
+      socket.on('error', reject);
+      const origin = from ? `origin: ${from}\r\n` : '';
+      socket.write(
+        `GET /socket HTTP/1.1\r\nhost: localhost:${proxyPort}\r\nconnection: upgrade\r\nupgrade: websocket\r\n${origin}\r\n`,
+      );
+    });
+
+  it.each(['https://evil.example', 'null', 'http://localhost:1'])(
+    "refuses one from %s, which would be using the site's cookies",
+    async (from) => {
+      expect(await open(from)).toContain('403');
+      expect(upgraded).toBeNull();
+    },
+  );
+
+  it("lets the site's own page open one, with the cookies it was given", async () => {
+    expect(await open(`http://localhost:${proxyPort}`)).toContain('101');
+    expect(upgraded?.cookie).toBe('session=1; other=2');
+  });
+
+  it('leaves a program on this machine alone, since no browser is lending anything', async () => {
+    expect(await open()).toContain('101');
   });
 });

@@ -1,6 +1,6 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { TailwindTheme } from '../../src/shared/project.ts';
+import { readProjectFile } from '../ownFile.ts';
 import { firstExisting, readJson } from './files.ts';
 import { projectCss } from './projectCss.ts';
 import { parseThemeCss } from './themeCss.ts';
@@ -54,7 +54,7 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
   const theme: Omit<TailwindTheme, 'version'> = {};
   const used: string[] = [];
   for (const file of files) {
-    const text = await fs.readFile(file, 'utf8').catch(() => '');
+    const text = await readProjectFile(file).catch(() => '');
     if (!text.includes('@theme')) continue;
     const parsed = parseThemeCss(text);
     if (!Object.keys(parsed).length) continue;

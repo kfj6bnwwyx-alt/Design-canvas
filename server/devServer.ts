@@ -6,6 +6,7 @@ import type { AppStatus } from '../src/shared/appStatus.ts';
 import { withoutSecrets } from './claude/command.ts';
 import { firstExisting } from './detect/files.ts';
 import { isThisMachine } from './http.ts';
+import { readProjectFile } from './ownFile.ts';
 
 const SCRIPTS = ['dev', 'start'];
 const RUNNERS: [lockfile: string, runner: string][] = [
@@ -49,7 +50,7 @@ function scriptText(scripts: Record<string, unknown>, script: string): string | 
 
 /** The runner and script that start this project's dev server, read from its package.json and lockfile. */
 export async function findDevCommand(root: string): Promise<DevCommand | null> {
-  const pkg = await fs.readFile(path.join(root, 'package.json'), 'utf8').catch(() => '');
+  const pkg = await readProjectFile(path.join(root, 'package.json')).catch(() => '');
   let scripts: Record<string, unknown> = {};
   try {
     scripts = JSON.parse(pkg).scripts ?? {};

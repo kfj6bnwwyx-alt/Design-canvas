@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Turn } from '../../src/shared/claude.ts';
+import { MAX_OWN_FILE } from '../ownFile.ts';
 import { ConversationFile } from './conversation.ts';
 
 let root: string;
@@ -17,6 +18,15 @@ afterEach(() => fs.rm(root, { recursive: true, force: true }));
 const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
 describe('ConversationFile', () => {
+  it('sets aside a conversation too large to read, and says so', async () => {
+    await fs.mkdir(path.dirname(file()));
+    await fs.writeFile(file(), '');
+    await fs.truncate(file(), MAX_OWN_FILE + 1);
+    const { conversation, notice } = await new ConversationFile(root).load();
+    expect(conversation.turns).toEqual([]);
+    expect(notice).toContain('claude.json.unreadable');
+  });
+
   it('starts empty with nothing saved', async () => {
     expect(await new ConversationFile(root).load()).toEqual({ conversation: { turns: [] }, notice: null });
   });

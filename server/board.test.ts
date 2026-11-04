@@ -6,12 +6,27 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BoardFile } from './board.ts';
 import { startCanvas } from './canvas.ts';
+import { MAX_OWN_FILE } from './ownFile.ts';
 
 const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), 'canvas-board-'));
 const cleanUp = (dir: string) => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 const board = { version: 2, frames: [{ id: 'f', path: '/', device: 'Laptop', x: 0, y: 0 }], notes: [], connectors: [] };
 
 describe('BoardFile', () => {
+  it('sets aside a board too large to read, and says so', async () => {
+    const root = await tempDir();
+    const saved = path.join(root, '.canvas', 'board.json');
+    await fs.mkdir(path.dirname(saved));
+    await fs.writeFile(saved, '');
+    await fs.truncate(saved, MAX_OWN_FILE + 1);
+    const file = new BoardFile(root);
+    await file.load();
+    expect(file.get()).toBeNull();
+    expect(file.notice).toContain('board.json.unreadable');
+    await expect(fs.stat(saved)).rejects.toThrow();
+    await cleanUp(root);
+  });
+
   it('keeps the board in .canvas/board.json, for the next start', async () => {
     const root = await tempDir();
     const file = new BoardFile(root);
