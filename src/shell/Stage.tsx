@@ -11,15 +11,16 @@ import {
 } from './board.ts';
 import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
-import type { Heights } from './connectors.ts';
 import { FrameView } from './FrameView.tsx';
 import { NoteCard } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
 import { trackPointer } from './pointerDrag.ts';
+import type { Heights } from './shapes.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
 import { useStagePan } from './useStagePan.ts';
 import type { View } from './viewport.ts';
 import './Stage.css';
+import type { FrameOrigins } from './frameOrigins.ts';
 
 export type Tool = 'inspect' | 'hand' | 'interact' | 'comment' | 'connect';
 
@@ -40,7 +41,7 @@ interface Props {
   editingNote: string | null;
   connected: Record<string, boolean>;
   /** The proxied app's origin: screens load from it (a separate origin from the shell's). */
-  appOrigin: string;
+  origins: FrameOrigins;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
   /** A screen's page finished loading. */
   onFrameLoad: (frameId: string) => void;
@@ -156,7 +157,7 @@ export function Stage(props: Props) {
             linkTarget={linkTarget === f.id}
             shield={shield}
             working={props.working[f.id] === null}
-            appOrigin={props.appOrigin}
+            origins={props.origins}
             register={props.register}
             onLoad={props.onFrameLoad}
             onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}

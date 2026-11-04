@@ -115,3 +115,29 @@ test('a box can be changed beyond text and spacing: clip, size, flex, colour, op
   await expect(card).toHaveCSS('opacity', '1');
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
 });
+
+test("a field keeps its unit, and a box that can't be sized says so", async ({ page }) => {
+  await open(page);
+  const card = screen(page, 0).locator('.card');
+  await card.locator('.card-header').click();
+  await page.getByRole('button', { name: 'Select parent' }).click();
+  await expect(page.locator('.sel-name')).toHaveText('section.card');
+  const field = (prop: string) => page.locator(`.field[title^="${prop}"]`);
+
+  const radius = field('border-radius').locator('input');
+  await radius.fill('50%');
+  await radius.press('Enter');
+  await expect(card).toHaveCSS('border-radius', '50%');
+  await expect(radius).toHaveValue('50%');
+  await radius.press('ArrowUp');
+  await expect(card).toHaveCSS('border-radius', '51%');
+
+  await expect(field('width').locator('input')).toBeEnabled();
+  await page.getByLabel('Display').selectOption('inline');
+  await expect(field('width').locator('input')).toBeDisabled();
+  await expect(field('height').locator('input')).toBeDisabled();
+  await expect(field('width')).toHaveAttribute('title', /does nothing/);
+
+  await page.getByRole('button', { name: 'Reset this element' }).click();
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});

@@ -1,5 +1,5 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import { hexToRgb, isTransparent, rgbToHex } from './colors.ts';
+import { compactRgb, hexToRgb, isTransparent, wellHex } from './colors.ts';
 
 /** What every control in the panel needs to show a property and change it. */
 export interface FieldProps {
@@ -68,18 +68,21 @@ interface ColorProps extends FieldProps {
   label: string;
 }
 
-/** A colour well with its value beside it. A colour the well can't show, like a wide-gamut one, reads as it is. */
+/**
+ * A colour well with its value beside it. The well has no alpha, so it shows the
+ * colour without it, and the value reads whole: nothing is written unless a new
+ * colour is picked, which is then opaque.
+ */
 export function ColorField({ prop, label, el, changed, onChange }: ColorProps) {
   const value = el.styles[prop];
-  const hex = rgbToHex(value);
-  const shown = isTransparent(value) ? 'None' : (hex ?? value);
+  const shown = isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
   return (
     <label className={fieldClass(changed, prop, ' color')} title={`${prop}: ${value}`}>
       <span className="color-label">{label}</span>
       <input
         type="color"
         aria-label={label}
-        value={hex ?? '#000000'}
+        value={wellHex(value) ?? '#000000'}
         onChange={(e) => onChange(prop, hexToRgb(e.target.value))}
       />
       <span className="color-value">{shown}</span>

@@ -1,0 +1,316 @@
+import type { TailwindTheme } from '../shared/project.ts';
+import type { StyleProp } from '../shared/protocol.ts';
+import { compactRgb, isTransparent } from './colors.ts';
+import type { Scope } from './edits.ts';
+import {
+  type CssScale,
+  fmt,
+  ladderRun,
+  near,
+  px,
+  sortedScale,
+  stepOnLadder,
+  stepOnScale,
+  stepRaw,
+} from './scaleCore.ts';
+import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
+
+/** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
+function tokens(classes: string): { variant: string; base: string }[] {
+  return classes
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((c) => {
+      // The last `:` outside brackets ends the variant (`[&:hover]:p-2` keeps its bracket).
+      let depth = 0;
+      let cut = -1;
+      for (let i = 0; i < c.length; i++) {
+        if (c[i] === '[') depth++;
+        else if (c[i] === ']') depth--;
+        else if (c[i] === ':' && depth === 0) cut = i;
+      }
+      const base = c.slice(cut + 1).replace(/^!|!$/g, '');
+      return { variant: c.slice(0, cut + 1), base };
+    });
+}
+
+/** Spacing keys of the default scale (v3's whole scale; v4 accepts any multiple of 0.25 but steps through these). */
+const SPACING_KEYS = [
+  0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64,
+  72, 80, 96,
+];
+/** Above the spacing keys sizes keep going in widening steps, in the same units: `w-320` is a real class in v4. */
+const SIZE_KEYS = [...ladderRun(104, 256, 8), ...ladderRun(272, 480, 16), ...ladderRun(512, 960, 32)];
+const TEXT_SIZES: Record<string, number> = {
+  xs: 12,
+  sm: 14,
+  base: 16,
+  lg: 18,
+  xl: 20,
+  '2xl': 24,
+  '3xl': 30,
+  '4xl': 36,
+  '5xl': 48,
+  '6xl': 60,
+  '7xl': 72,
+  '8xl': 96,
+  '9xl': 128,
+};
+const BREAKPOINTS: Record<string, number> = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
+/** v3's fixed `leading-3…10`, in rem steps of 0.25 (4px). */
+const V3_LEADING = [3, 4, 5, 6, 7, 8, 9, 10];
+
+/** `rounded-full`: 9999px in v3, `calc(infinity * 1px)` in v4, so anything this big is it. */
+const FULL_RADIUS = 9999;
+/** Tailwind 3's and 4's named radii, in px. They disagree on `sm` and which has `xs`; '' is v3's bare `rounded`. */
+const RADII_V3: Record<string, number> = { none: 0, sm: 2, '': 4, md: 6, lg: 8, xl: 12, '2xl': 16, '3xl': 24 };
+const RADII_V4: Record<string, number> = {
+  none: 0,
+  xs: 2,
+  sm: 4,
+  md: 6,
+  lg: 8,
+  xl: 12,
+  '2xl': 16,
+  '3xl': 24,
+  '4xl': 32,
+};
+
+/** Every opacity Tailwind names, by fives: in percent, the field's unit. */
+const OPACITY_PERCENTS = ladderRun(0, 100, 5);
+
+/** A project's Tailwind, with its theme laid over the defaults. */
+interface Tailwind {
+  unit: number;
+  v4: boolean;
+  sizes: Record<string, number>;
+  breakpoints: Record<string, number>;
+  radii: Record<string, number>;
+}
+
+const themed = (theme: TailwindTheme): Tailwind => ({
+  unit: theme.spacing ?? 4,
+  v4: theme.version === 4,
+  sizes: { ...TEXT_SIZES, ...theme.text },
+  breakpoints: { ...BREAKPOINTS, ...theme.breakpoints },
+  radii: theme.version === 4 ? RADII_V4 : RADII_V3,
+});
+
+/** A value as a class, and whether that's on the scale rather than an arbitrary value. */
+interface ClassFor {
+  cls: string;
+  on: boolean;
+}
+const named = (cls: string): ClassFor => ({ cls, on: true });
+const arbitrary = (cls: string): ClassFor => ({ cls, on: false });
+const underscored = (value: string) => value.trim().replace(/\s+/g, '_');
+const whole = (n: number) => Number.isInteger(Math.round(n * 1000) / 1000);
+
+const opacityClass = (value: string) => {
+  const opacity = Number(value);
+  const percent = opacity * 100;
+  // `opacity: 2` is valid CSS, clamped to 1, but `opacity-200` isn't a thing on any scale.
+  const onFives = opacity >= 0 && opacity <= 1 && whole(percent) && Math.round(percent) % 5 === 0;
+  return onFives ? named(`opacity-${fmt(percent)}`) : arbitrary(`opacity-[${value}]`);
+};
+
+/**
+ * The canvas can't see the project's palette, so it can't call any colour off
+ * it: a picked colour goes as an arbitrary value, unflagged, and Claude uses
+ * the palette's name when it has this same colour (server/mcp/instructions.ts).
+ */
+const colorClass = (prefix: string, value: string) => {
+  if (isTransparent(value)) return named(`${prefix}-transparent`);
+  if (value.toLowerCase() === 'currentcolor') return named(`${prefix}-current`);
+  return named(`${prefix}-[${compactRgb(value) ?? underscored(value)}]`);
+};
+
+const radiusClass = ({ radii }: Tailwind, value: string) => {
+  const n = px(value);
+  if (n !== null && n >= FULL_RADIUS) return named('rounded-full');
+  const name = n === null ? undefined : Object.keys(radii).find((k) => near(radii[k], n));
+  if (name === undefined) return arbitrary(`rounded-[${underscored(value)}]`);
+  return named(name ? `rounded-${name}` : 'rounded');
+};
+
+const textSizeClass = ({ sizes }: Tailwind, n: number) => {
+  const name = Object.keys(sizes).find((k) => near(sizes[k], n));
+  return name ? named(`text-${name}`) : arbitrary(`text-[${fmt(n)}px]`);
+};
+
+const leadingClass = ({ v4, unit }: Tailwind, n: number) => {
+  const k = n / (v4 ? unit : 4);
+  return whole(k) && (v4 || V3_LEADING.includes(k)) ? named(`leading-${fmt(k)}`) : arbitrary(`leading-[${fmt(n)}px]`);
+};
+
+/** Spacing, margin, gap: n units of the spacing scale; margins may be negative. */
+const spacingClass = ({ v4, unit }: Tailwind, prefix: string, n: number) => {
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  if (!v4 && near(abs, 1)) return named(`${sign}${prefix}-px`);
+  const quarter = Math.round((abs / unit) * 4) / 4;
+  return near(abs / unit, quarter) && (v4 || SPACING_KEYS.includes(quarter))
+    ? named(`${sign}${prefix}-${fmt(quarter)}`)
+    : arbitrary(`${sign}${prefix}-[${fmt(abs)}px]`);
+};
+
+/** Like spacing, but v3's scale stops at `w-96`: above that there's no scale to be off, only arbitrary values. */
+function sizeClass(tw: Tailwind, prefix: string, n: number): ClassFor {
+  const found = spacingClass(tw, prefix, n);
+  return !tw.v4 && n > SPACING_KEYS[SPACING_KEYS.length - 1] * 4 ? named(found.cls) : found;
+}
+
+function lengthClass(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
+  const { kind, tw: prefixes } = PROPS[prop];
+  const prefix = prefixes[0];
+  const n = px(value);
+  if (n === null) return arbitrary(`${prefix}-[${underscored(value)}]`);
+  if (kind === 'font-size') return textSizeClass(tw, n);
+  if (kind === 'line-height') return leadingClass(tw, n);
+  return kind === 'size' ? sizeClass(tw, prefix, n) : spacingClass(tw, prefix, n);
+}
+
+function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
+  const spec = PROPS[prop];
+  const v = normalValue(prop, value);
+  const row = spec.values?.[v]?.tw;
+  if (row) return named(row);
+  if (spec.kind === 'keyword') return arbitrary(`[${prop}:${underscored(v)}]`);
+  if (spec.kind === 'opacity') return opacityClass(v);
+  if (spec.kind === 'color') return colorClass(spec.tw[0], v);
+  if (spec.kind === 'radius') return radiusClass(tw, v);
+  if (spec.kind === 'font-weight') return arbitrary(`font-[${v}]`);
+  return lengthClass(tw, prop, v);
+}
+
+/** One end of a device range as a variant: the breakpoint where it lines up, or else an arbitrary width. */
+function widthVariant({ breakpoints }: Tailwind, width: number, prefix: string): string {
+  const name = Object.keys(breakpoints).find((k) => near(breakpoints[k], width));
+  return name ? `${prefix}${name}:` : `${prefix || 'min-'}[${fmt(width)}px]:`;
+}
+
+/** `md:max-xl:` for a device range, using the project's breakpoints where they line up. */
+function variantFor(tw: Tailwind, scope: Scope | null): string {
+  if (!scope) return '';
+  const min = /min-width:\s*([\d.]+)px/.exec(scope.media);
+  const max = /max-width:\s*([\d.]+)px/.exec(scope.media);
+  // Device ranges end just under the next width (767.98px): the breakpoint is the next whole px.
+  return (
+    (min ? widthVariant(tw, Number(min[1]), '') : '') + (max ? widthVariant(tw, Math.ceil(Number(max[1])), 'max-') : '')
+  );
+}
+
+/** What Tailwind reads as a length, not a colour, inside `text-[…]`. */
+const ARBITRARY_LENGTH = /^\[(length:|(clamp|calc|min|max)\(|[\d.]+(px|rem|em|%|vw|vh|ch)\])/;
+const ARBITRARY_COLOR = /^\[(#|color:|--|(rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|var)\(|[a-z]+\])/;
+const BUILT_IN_COLORS = new Set(['black', 'white', 'transparent', 'current', 'inherit']);
+/** A theme colour's name: `red-500`, or one the project added, like `brand-50` or `muted-foreground`. */
+const COLOR_NAME = /^[a-z]+(-[a-z0-9]+)*$/;
+/**
+ * Tailwind's own `bg-*` and `text-*` families that aren't colours. A name's
+ * shape can't rule them out and the scale doesn't have the project's palette to
+ * look it up in (docs/gaps.md), so these are the one thing checked by exclusion.
+ */
+const OTHER_UTILITIES = new Set(
+  'auto balance blend bottom center clip conic contain cover ellipsis end fixed gradient justify left linear local no none nowrap opacity origin position pretty radial repeat right scroll shadow size start top wrap'.split(
+    ' ',
+  ),
+);
+
+/** Whether what follows `bg-` or `text-` is a colour. */
+function isColor(v: string): boolean {
+  if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
+  // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
+  if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
+  const name = v.split('/')[0];
+  if (BUILT_IN_COLORS.has(name)) return true;
+  return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
+}
+
+/** Whether what follows a prefix is a value of this kind: `text-` and `bg-` have several uses. */
+function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
+  switch (PROPS[prop].kind) {
+    case 'font-size':
+      return v.split('/')[0] in tw.sizes || ARBITRARY_LENGTH.test(v);
+    case 'font-weight':
+      return /^\[\d+\]$/.test(v);
+    case 'radius':
+      return v in tw.radii || v === 'full' || v.startsWith('[');
+    case 'opacity':
+      return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
+    case 'color':
+      return !(v.split('/')[0] in tw.sizes) && isColor(v);
+    default:
+      return true;
+  }
+}
+
+/** The class in `classes` that sets a property, in this variant. */
+function currentClass(tw: Tailwind, prop: StyleProp, classes: string, want: string): string | null {
+  const here = tokens(classes).filter((t) => t.variant === want);
+  const spec = PROPS[prop];
+  const own = classesOf(prop, 'tw');
+  const hit = here.find((t) => own.includes(t.base) || spec.alsoSetBy?.tw?.test(t.base));
+  if (hit) return hit.variant + hit.base;
+  // Narrowest first: `pt-2` beats `py-4` beats `p-6` for padding-top.
+  for (const prefix of spec.tw) {
+    const pattern = new RegExp(`^-?${prefix}-(.+)$`);
+    const found = here.find((t) => {
+      const m = pattern.exec(t.base);
+      return !!m && isValueOf(tw, prop, m[1]);
+    });
+    if (found) return found.variant + found.base;
+  }
+  return null;
+}
+
+/** The scale of sizes: the spacing keys, then on up. Never ends: see stepOnLadder. */
+const sizeLadder = ({ unit }: Tailwind) => sortedScale([...SPACING_KEYS, ...SIZE_KEYS].map((k) => k * unit));
+
+/** The scale to step a property along; null when it has none. */
+function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
+  const spacing = sortedScale([...SPACING_KEYS.map((k) => k * tw.unit), ...(tw.v4 ? [] : [1])]);
+  switch (kind) {
+    case 'spacing':
+    case 'gap':
+      return spacing;
+    case 'margin':
+      return [
+        ...spacing
+          .filter((v) => v > 0)
+          .map((v) => -v)
+          .reverse(),
+        ...spacing,
+      ];
+    case 'font-size':
+      return sortedScale(Object.values(tw.sizes));
+    case 'radius':
+      return sortedScale([...Object.values(tw.radii), FULL_RADIUS]);
+    case 'line-height':
+      return tw.v4
+        ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16].map((k) => k * tw.unit)
+        : V3_LEADING.map((k) => k * 4);
+    case 'opacity':
+      return OPACITY_PERCENTS;
+    default:
+      return null;
+  }
+}
+
+function stepFor(tw: Tailwind, prop: StyleProp, value: number, steps: number): number {
+  const { kind } = PROPS[prop];
+  if (kind === 'size') return stepOnLadder(sizeLadder(tw), value, steps);
+  const list = stepsFor(tw, kind);
+  return list ? stepOnScale(list, value, steps) : stepRaw(prop, value, steps);
+}
+
+export function tailwindScale(theme: TailwindTheme): CssScale {
+  const tw = themed(theme);
+  return {
+    css: 'tailwind',
+    describe: (prop, value, scope) => variantFor(tw, scope) + classFor(tw, prop, value).cls,
+    current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
+    onScale: (prop, value) => classFor(tw, prop, value).on,
+    step: (prop, value, steps) => stepFor(tw, prop, value, steps),
+  };
+}

@@ -58,18 +58,88 @@ describe('plan', () => {
   });
 });
 
-describe('comparing', () => {
-  it('allows half a pixel on lengths and nothing elsewhere', () => {
-    expect(sameValue('16px', '16.4px')).toBe(true);
-    expect(sameValue('16px', '17px')).toBe(false);
-    expect(sameValue('600', '600')).toBe(true);
-    expect(sameValue('600', '700')).toBe(false);
+describe('sameValue', () => {
+  it('allows half a pixel on lengths', () => {
+    expect(sameValue('padding-top', '16px', '16.4px')).toBe(true);
+    expect(sameValue('padding-top', '16px', '17px')).toBe(false);
+    expect(sameValue('padding-top', '0', '0px')).toBe(true);
+    expect(sameValue('gap', '8px 4px', '8.2px 4px')).toBe(true);
+    expect(sameValue('gap', '8px 4px', '8px')).toBe(false);
   });
 
+  it('compares a keyword exactly', () => {
+    expect(sameValue('display', 'flex', 'flex')).toBe(true);
+    expect(sameValue('display', 'flex', 'block')).toBe(false);
+  });
+
+  it('reads weights by number or name', () => {
+    expect(sameValue('font-weight', '600', '600')).toBe(true);
+    expect(sameValue('font-weight', '600', '700')).toBe(false);
+    expect(sameValue('font-weight', 'bold', '700')).toBe(true);
+    expect(sameValue('font-weight', 'normal', '400')).toBe(true);
+  });
+
+  it('reads opacity as a percent or a number', () => {
+    expect(sameValue('opacity', '50%', '0.5')).toBe(true);
+    expect(sameValue('opacity', '0.5', '0.502')).toBe(true);
+    expect(sameValue('opacity', '0.5', '0.6')).toBe(false);
+  });
+
+  it('compares colours by how they look, across spaces', () => {
+    expect(sameValue('color', '#ff0000', 'rgb(255, 0, 0)')).toBe(true);
+    expect(sameValue('color', 'rgb(251, 44, 54)', 'oklch(0.637 0.237 25.331)')).toBe(true);
+    expect(sameValue('color', 'rgb(255, 0, 0)', 'oklch(0.637 0.237 25.331)')).toBe(false);
+    expect(sameValue('background-color', 'rgba(0, 0, 0, 0.5)', 'rgb(0, 0, 0)')).toBe(false);
+    // Not without the page: this comes back from it as rgb().
+    expect(sameValue('color', 'red', 'rgb(255, 0, 0)')).toBe(false);
+  });
+});
+
+describe('differences', () => {
   it('describes each difference for the failure reason', () => {
     expect(
       differences({ 'padding-top': '16px', 'font-weight': '600' }, { 'padding-top': '12px', 'font-weight': '600' }),
     ).toEqual(['padding-top: wanted 16px, got 12px']);
     expect(differences({ gap: '8px' }, {})).toEqual(['gap: wanted 8px, got nothing']);
+  });
+
+  it('uses what the page says a value comes to', () => {
+    const wanted = (computed: string) => ({ computed });
+    expect(
+      differences({ 'padding-top': '1rem' }, { 'padding-top': '16px' }, { 'padding-top': wanted('16px') }),
+    ).toEqual([]);
+    expect(differences({ width: '50%' }, { width: '600px' }, { width: wanted('600px') })).toEqual([]);
+    expect(differences({ width: '100%' }, { width: '600px' }, { width: wanted('1200px') })).toEqual([
+      'width: wanted 100% (1200px here), got 600px',
+    ]);
+    expect(differences({ 'line-height': '1.5' }, { 'line-height': '24px' }, { 'line-height': wanted('24px') })).toEqual(
+      [],
+    );
+    expect(differences({ color: 'red' }, { color: 'rgb(255, 0, 0)' }, { color: wanted('rgb(255, 0, 0)') })).toEqual([]);
+    expect(
+      differences({ 'font-weight': 'bolder' }, { 'font-weight': '700' }, { 'font-weight': wanted('700') }),
+    ).toEqual([]);
+  });
+
+  it('compares a mapped palette class with the colour asked for', () => {
+    const got = { 'background-color': 'oklch(0.637 0.237 25.331)' };
+    expect(differences({ 'background-color': 'rgb(251, 44, 54)' }, got)).toEqual([]);
+    expect(differences({ 'background-color': 'rgb(255, 0, 0)' }, got)).toHaveLength(1);
+  });
+
+  it('needs no page for values it can read itself', () => {
+    const unresolved = { unresolved: 'something holds it' };
+    expect(differences({ 'font-weight': 'bold' }, { 'font-weight': '700' }, { 'font-weight': unresolved })).toEqual([]);
+    expect(differences({ opacity: '50%' }, { opacity: '0.5' }, { opacity: unresolved })).toEqual([]);
+    expect(differences({ color: '#ff0000' }, { color: 'rgb(255, 0, 0)' }, { color: unresolved })).toEqual([]);
+    expect(differences({ 'padding-top': '16px' }, { 'padding-top': '16px' }, { 'padding-top': unresolved })).toEqual(
+      [],
+    );
+  });
+
+  it("says so when the page can't resolve a value", () => {
+    expect(
+      differences({ 'line-height': '1.5' }, { 'line-height': '24px' }, { 'line-height': { unresolved: 'nope' } }),
+    ).toEqual(["line-height: wanted 1.5, got 24px. Can't tell what 1.5 comes to here: nope"]);
   });
 });

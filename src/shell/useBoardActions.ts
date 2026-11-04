@@ -1,6 +1,8 @@
 import { draftPage } from '../shared/drafts.ts';
-import { boundsOf, type ConnectorEnd, type FrameModel, NOTE_SIZE, planSwap } from './board.ts';
+import { type ConnectorEnd, type FrameModel, NOTE_SIZE } from './board.ts';
+import { boundsOf, planSwap } from './boardLayout.ts';
 import type { Inspectors } from './bridge.ts';
+import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import type { useBoard } from './useBoard.ts';
@@ -11,13 +13,31 @@ import type { useSelection } from './useSelection.ts';
 import { DEFAULT_DEVICE, deviceByName, LABEL_SPACE } from './viewport.ts';
 
 interface Options {
-  boards: ReturnType<typeof useBoard>;
-  camera: ReturnType<typeof useCamera>;
-  selection: ReturnType<typeof useSelection>;
-  edits: ReturnType<typeof useEdits>;
-  sending: ReturnType<typeof useEditSending>;
+  boards: Pick<
+    ReturnType<typeof useBoard>,
+    | 'addConnector'
+    | 'addFrame'
+    | 'addNote'
+    | 'addScreen'
+    | 'addVariant'
+    | 'board'
+    | 'fitToPage'
+    | 'removeFrames'
+    | 'removeItem'
+    | 'renameVariant'
+    | 'resizeFrame'
+    | 'sizes'
+    | 'updateFrame'
+  >;
+  camera: Pick<ReturnType<typeof useCamera>, 'animateTo' | 'fitting' | 'worldCenter'>;
+  selection: Pick<
+    ReturnType<typeof useSelection>,
+    'active' | 'activeId' | 'canvasSel' | 'selectItem' | 'selection' | 'setActiveId' | 'setSelection'
+  >;
+  edits: Pick<ReturnType<typeof useEdits>, 'fork'>;
+  sending: Pick<ReturnType<typeof useEditSending>, 'discardVariant' | 'inSource'>;
   inspectors: Inspectors;
-  appOrigin: string | null;
+  origins: FrameOrigins | null;
   show: (layer: keyof Layers) => void;
   setTool: (tool: Tool) => void;
   setEditingNote: (id: string | null) => void;
@@ -125,7 +145,7 @@ export function useBoardActions(opts: Options) {
     opts.pageLeaving(frameId);
     boards.updateFrame(frameId, { path });
     // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
-    if (opts.appOrigin) inspectors.iframe(frameId)?.contentWindow?.location.replace(opts.appOrigin + path);
+    if (opts.origins) inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));
   };
 
   /** Screens showing one page go to another: a draft became a real page. */

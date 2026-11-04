@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
+import { type FrameOrigins, isFrameOrigin } from './frameOrigins.ts';
 import { useLatest } from './useLatest.ts';
 
 export interface Inspectors {
@@ -13,43 +14,48 @@ export interface Inspectors {
 
 /**
  * postMessage links to the inspectors running inside every canvas frame. The
- * frames are the app's origin (`appOrigin`), not the shell's: messages go only
- * there and are taken only from there. An inspector says `hello` and starts
- * once the shell answers `welcome`.
+ * frames are the app's origin or the drafts', not the shell's: messages are only
+ * taken from those, and go only to the one a frame is showing, as far as it's
+ * said. An inspector says `hello` and starts once the shell answers `welcome`.
  */
 export function useInspectors(
-  appOrigin: string | null,
+  origins: FrameOrigins | null,
   onMessage: (frameId: string, msg: InspectorMessage) => void,
 ): Inspectors {
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const handler = useLatest(onMessage);
-  const origin = useLatest(appOrigin);
+  // What each frame last said hello from: a screen can move between the app and a draft.
+  const shown = useRef(new Map<string, string>());
 
-  const send = useCallback(
-    (frameId: string, msg: ShellMessage) => {
-      if (!origin.current) return;
-      frames.current.get(frameId)?.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, origin.current);
-    },
-    [origin],
-  );
+  const send = useCallback((frameId: string, msg: ShellMessage) => {
+    const el = frames.current.get(frameId);
+    if (!el) return;
+    const target = shown.current.get(frameId) ?? new URL(el.src).origin;
+    el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
+  }, []);
 
   useEffect(() => {
     const listen = (e: MessageEvent) => {
-      if (!appOrigin || e.origin !== appOrigin || !isEnvelope<InspectorMessage>(e.data)) return;
+      if (!origins || !isFrameOrigin(origins, e.origin) || !isEnvelope<InspectorMessage>(e.data)) return;
       for (const [id, el] of frames.current) {
         if (el.contentWindow !== e.source) continue;
-        if (e.data.type === 'hello') send(id, { type: 'welcome' });
-        else handler.current(id, e.data);
+        if (e.data.type === 'hello') {
+          shown.current.set(id, e.origin);
+          send(id, { type: 'welcome' });
+        } else handler.current(id, e.data);
         return;
       }
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [handler, appOrigin, send]);
+  }, [handler, origins, send]);
 
   const register = useCallback((frameId: string, el: HTMLIFrameElement | null) => {
     if (el) frames.current.set(frameId, el);
-    else frames.current.delete(frameId);
+    else {
+      frames.current.delete(frameId);
+      shown.current.delete(frameId);
+    }
   }, []);
 
   const iframe = useCallback((frameId: string) => frames.current.get(frameId), []);

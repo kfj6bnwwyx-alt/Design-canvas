@@ -1,22 +1,20 @@
-import { useRef } from 'react';
-import { type NamedThing, resolveName } from '../shared/names.ts';
+import type { NamedThing } from '../shared/names.ts';
+import type { ShellOutcome } from '../shared/outcome.ts';
 import { isPath } from '../shared/paths.ts';
 import { type Proposal, parseProposal, parseScreenRequest, type ScreenRequest } from '../shared/proposal.ts';
-import type { ElementSnapshot, InspectorMessage, ShellMessage, StyleProp } from '../shared/protocol.ts';
+import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
 import { type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
+import { answerWith, existingScreen, scopeOf, sourceFrame } from './proposals.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { useBoard } from './useBoard.ts';
 import type { useBoardActions } from './useBoardActions.ts';
+import { type Described, useDescribe } from './useDescribe.ts';
 import type { useEdits } from './useEdits.ts';
 import { useLatest } from './useLatest.ts';
-import { DEFAULT_DEVICE, DEVICES } from './viewport.ts';
-
-const DESCRIBE_TIMEOUT = 2000;
-
-type Described = Extract<InspectorMessage, { type: 'described' }>;
+import { DEFAULT_DEVICE } from './viewport.ts';
 
 interface Options {
   frames: FrameModel[];
@@ -54,28 +52,6 @@ interface Options {
   ) => void;
 }
 
-const scopeOf = (breakpoint?: string): Scope | null => {
-  const device = breakpoint ? DEVICES.find((d) => d.name === breakpoint) : undefined;
-  return device ? { breakpoint: device.name, media: device.media } : null;
-};
-
-/** The screen a proposal names: a copied screen name, a page path, or else the active screen. */
-export function sourceFrame(p: Proposal, frames: FrameModel[], names: NamedThing[], active?: FrameModel) {
-  const found = resolveName(
-    names.filter((n) => n.kind === 'screen'),
-    p.screen,
-  );
-  const byName = 'match' in found ? frames.find((f) => f.id === found.match.frameId) : undefined;
-  const byPath = p.screen.startsWith('/') ? frames.find((f) => !f.variant && samePage(f.path, p.screen)) : undefined;
-  return byName ?? byPath ?? active;
-}
-
-/** A screen already showing what's asked for (an ordinary one, on that page at that size), so none is added twice. */
-export function existingScreen(r: ScreenRequest, frames: FrameModel[]): FrameModel | undefined {
-  const device = r.device ?? DEFAULT_DEVICE.name;
-  return frames.find((f) => !f.variant && f.device === device && samePage(f.path, r.page));
-}
-
 /**
  * What Claude proposes over MCP. Variants (propose_variant): a named variant of
  * the screen it names, starting as that screen's version, with each change read
@@ -86,46 +62,33 @@ export function existingScreen(r: ScreenRequest, frames: FrameModel[]): FrameMod
  */
 export function useProposals(opts: Options): (msg: Described) => void {
   const latest = useLatest(opts);
-  const waiting = useRef(new Map<string, (m: Described) => void>());
-  const seq = useRef(0);
+  const { snapshotOf, onDescribed } = useDescribe(opts.inspectors);
 
-  const snapshotOf = (frameId: string, selector: string) =>
-    new Promise<ElementSnapshot | null>((resolve) => {
-      const requestId = `d${++seq.current}`;
-      const timer = setTimeout(() => {
-        waiting.current.delete(requestId);
-        resolve(null);
-      }, DESCRIBE_TIMEOUT);
-      waiting.current.set(requestId, (m) => {
-        clearTimeout(timer);
-        resolve(m.element);
-      });
-      const msg: ShellMessage = { type: 'describe', requestId, selector };
-      latest.current.inspectors.send(frameId, msg);
-    });
-
-  const build = async (p: Proposal) => {
+  const build = async (p: Proposal): Promise<ShellOutcome> => {
     const o = latest.current;
     const source = sourceFrame(p, o.frames, o.names, o.active);
-    if (!source) return;
+    if (!source) return { error: `No screen shows "${p.screen}".` };
     const variant = o.addVariant(source, p.name);
-    if (!variant) return;
+    if (!variant) return { error: 'The board has no room for another variant.' };
     o.fork(source, variant);
     o.reveal(variant);
     const sourceGroup = o.groupOf(source.id);
+    const skipped: string[] = [];
     for (const c of p.changes) {
       const snap = await snapshotOf(source.id, c.selector);
-      if (!snap) continue; // not on that page: skipped rather than guessed
-      latest.current.propose(variant, sourceGroup, snap, c.prop, c.value, scopeOf(c.breakpoint));
+      if (snap) latest.current.propose(variant, sourceGroup, snap, c.prop, c.value, scopeOf(c.breakpoint));
+      else skipped.push(c.selector);
     }
+    return { skipped };
   };
 
-  const suggestEdits = async (s: Suggestion) => {
+  const suggestEdits = async (s: Suggestion): Promise<ShellOutcome> => {
     const frame = latest.current.frames.find((f) => !f.variant && samePage(f.path, s.page));
-    if (!frame) return;
+    if (!frame) return { error: `No screen shows ${s.page}.` };
     const snap = await snapshotOf(frame.id, s.selector);
-    if (!snap) return; // the element isn't there any more: nothing to preview on
+    if (!snap) return { error: `The thread's element, ${s.selector}, isn't on ${s.page} any more.` };
     for (const c of s.changes) latest.current.suggest(frame.id, snap, c.prop, c.value, scopeOf(c.breakpoint), s.thread);
+    return {};
   };
 
   const addScreen = (r: ScreenRequest) => {
@@ -160,18 +123,15 @@ export function useProposals(opts: Options): (msg: Described) => void {
 
   useServerEvent('propose-variant', (data) => {
     const p = parseProposal(data);
-    if (p) build(p).catch(() => {});
+    if (p) answerWith(data, build(p));
   });
 
   useServerEvent('suggest-edits', (data) => {
     const s = parseSuggestion(data);
-    if (s) suggestEdits(s).catch(() => {});
+    if (s) answerWith(data, suggestEdits(s));
   });
 
-  return (msg) => {
-    waiting.current.get(msg.requestId)?.(msg);
-    waiting.current.delete(msg.requestId);
-  };
+  return onDescribed;
 }
 
 interface BoardProposals {
@@ -179,9 +139,9 @@ interface BoardProposals {
   names: NamedThing[];
   active: FrameModel | undefined;
   inspectors: Inspectors;
-  boards: ReturnType<typeof useBoard>;
-  edits: ReturnType<typeof useEdits>;
-  actions: ReturnType<typeof useBoardActions>;
+  boards: Pick<ReturnType<typeof useBoard>, 'addScreen' | 'addVariant' | 'updateFrame'>;
+  edits: Pick<ReturnType<typeof useEdits>, 'change' | 'fork' | 'groupOf' | 'propose'>;
+  actions: Pick<ReturnType<typeof useBoardActions>, 'navigate' | 'reveal' | 'swapPage'>;
 }
 
 /**

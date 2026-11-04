@@ -1,4 +1,4 @@
-import type { Change, CssFramework, Edit, EditStatus, Framework } from '../shared/edit.ts';
+import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
@@ -121,47 +121,16 @@ export function recordChange(
   const key = changeKey(prop, scope?.media);
   const existing = findEdit(edits, el, group);
   const prior = existing?.edit.changes ?? [];
-  const had = prior.find((c) => sameChange(c, prop, scope));
   const values = { ...existing?.values };
   const original = values[key]?.from ?? css.from;
-  let changes: Change[];
-  if (original === css.to) {
-    changes = prior.filter((c) => c !== had);
-    delete values[key];
-  } else if (had) {
-    changes = prior.map((c) => (c === had ? withFlag({ ...c, to: payload.to }, payload.offScale) : c));
-    values[key] = { from: original, to: css.to };
-  } else {
-    const change: Change = {
-      prop,
-      from: payload.from,
-      to: payload.to,
-      ...(scope && { breakpoint: scope.breakpoint, media: scope.media }),
-    };
-    changes = [...prior, withFlag(change, payload.offScale)];
-    values[key] = { from: original, to: css.to };
-  }
+  const backToOriginal = original === css.to;
+  const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
+  if (backToOriginal) delete values[key];
+  else values[key] = { from: original, to: css.to };
 
   if (!existing) {
     if (!changes.length) return edits;
-    const edit: Edit = {
-      id: ctx.idFor(el.id),
-      framework: ctx.framework,
-      css: ctx.css,
-      element: {
-        source: null,
-        page: el.page,
-        selector: el.selector,
-        classes: el.classes,
-        text: el.text,
-        html: el.html,
-        similar: el.similar,
-      },
-      changes,
-      status: 'pending',
-      ...(thread && { thread }),
-    };
-    return [...edits, { frameId, elementId: el.id, group, edit, values }];
+    return [...edits, { frameId, elementId: el.id, group, edit: newEdit(el, changes, ctx, thread), values }];
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
   // Editing a version that wasn't chosen brings it back into play.
@@ -172,116 +141,46 @@ export function recordChange(
   });
 }
 
+function dropChange(prior: Change[], prop: string, scope: Scope | null): Change[] {
+  const had = prior.find((c) => sameChange(c, prop, scope));
+  return prior.filter((c) => c !== had);
+}
+
+/** The changes with this one added, or moved on from where it was: only its `to` changes. */
+function putChange(prior: Change[], prop: string, payload: PayloadPair, scope: Scope | null): Change[] {
+  const had = prior.find((c) => sameChange(c, prop, scope));
+  if (had) return prior.map((c) => (c === had ? withFlag({ ...c, to: payload.to }, payload.offScale) : c));
+  const change: Change = {
+    prop,
+    from: payload.from,
+    to: payload.to,
+    ...(scope && { breakpoint: scope.breakpoint, media: scope.media }),
+  };
+  return [...prior, withFlag(change, payload.offScale)];
+}
+
+function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, thread: string | undefined): Edit {
+  return {
+    id: ctx.idFor(el.id),
+    framework: ctx.framework,
+    css: ctx.css,
+    element: {
+      source: null,
+      page: el.page,
+      selector: el.selector,
+      classes: el.classes,
+      text: el.text,
+      html: el.html,
+      similar: el.similar,
+    },
+    changes,
+    status: 'pending',
+    ...(thread && { thread }),
+  };
+}
+
 /** The change with `offScale` set or cleared; the payload only carries the flag when it's true. */
 function withFlag(c: Change, offScale: boolean | undefined): Change {
   const { offScale: _, ...rest } = c;
   return offScale ? { ...rest, offScale: true } : rest;
-}
-
-/** The payload: each edit as Claude gets it, named after its variant when it came from one. */
-export function toPayload(
-  edits: TrackedEdit[],
-  variantName: (group: string) => string | undefined = () => undefined,
-): Edit[] {
-  return edits.map((t) => {
-    const name = t.group ? variantName(t.group) : undefined;
-    return name ? { ...t.edit, variant: name } : t.edit;
-  });
-}
-
-/**
- * Copies of the edits `source` shows (its group, on its page) for a new
- * variant, so it starts as the same version and only later differences count.
- * Copies get their own ids; their element ids are synthetic until the
- * variant's page reports its own (findEdit matches them by selector meanwhile).
- */
-export function forkEdits(
-  edits: TrackedEdit[],
-  sourceGroup: string,
-  page: string,
-  variantId: string,
-  idFor: (elementId: string) => string,
-  samePage: (a: string, b: string) => boolean,
-  inSource: (t: TrackedEdit) => boolean = () => false,
-): TrackedEdit[] {
-  // Only what the source previews: not edits already in the source (the variant's page shows those anyway).
-  return edits
-    .filter((t) => t.group === sourceGroup && samePage(t.edit.element.page, page) && !t.notChosen && !inSource(t))
-    .map((t) => {
-      const elementId = `${t.elementId}~${variantId}`;
-      const { notChosen: _, ...rest } = t;
-      return { ...rest, frameId: variantId, group: variantId, elementId, edit: { ...t.edit, id: idFor(elementId) } };
-    });
-}
-
-/** Bring a page's versions back into play (the chosen variant was discarded). */
-export function unchoose(
-  edits: TrackedEdit[],
-  page: string,
-  samePage: (a: string, b: string) => boolean,
-): TrackedEdit[] {
-  return edits.map((t) => {
-    if (!t.notChosen || !samePage(t.edit.element.page, page)) return t;
-    const { notChosen: _, ...rest } = t;
-    return rest;
-  });
-}
-
-/** Where an edit stands with Claude: not sent yet, changed since it was sent, or the server's status. */
-export type SendState = 'unsent' | 'changed' | EditStatus;
-
-export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
-  if (!sent) return 'unsent';
-  if (JSON.stringify(sent.changes) !== JSON.stringify(t.edit.changes)) return 'changed';
-  return sent.status;
-}
-
-/**
- * Edit ids on pages with more than one version (edits from the ordinary
- * screens and a variant, or several variants) where none has been chosen:
- * sending them all would ask Claude for two versions of the same thing.
- */
-export function undecided(
-  edits: TrackedEdit[],
-  samePage: (a: string, b: string) => boolean,
-  inSource: (t: TrackedEdit) => boolean = () => false,
-): Set<string> {
-  // In play: neither set aside as not chosen nor already in the source.
-  const live = edits.filter((t) => !t.notChosen && !inSource(t));
-  const out = new Set<string>();
-  for (const t of live) {
-    const page = t.edit.element.page;
-    const groups = new Set(live.filter((e) => samePage(e.edit.element.page, page)).map((e) => e.group));
-    if (groups.size > 1) out.add(t.edit.id);
-  }
-  return out;
-}
-
-/** Edits that need (re)sending: never sent, changed since, or failed; never a version not chosen or not yet picked. */
-export function needsSending(
-  edits: TrackedEdit[],
-  sent: Record<string, Edit>,
-  held: Set<string> = new Set(),
-): TrackedEdit[] {
-  return edits.filter((t) => {
-    if (t.notChosen || held.has(t.edit.id)) return false;
-    const s = sendState(t, sent[t.edit.id]);
-    return s === 'unsent' || s === 'changed' || s === 'failed';
-  });
-}
-
-/** Mark one group's edits on a page as the chosen version, every other group's on that page as not chosen. */
-export function chooseVersion(
-  edits: TrackedEdit[],
-  group: string,
-  page: string,
-  samePage: (a: string, b: string) => boolean,
-  inSource: (t: TrackedEdit) => boolean = () => false,
-): TrackedEdit[] {
-  return edits.map((t) => {
-    // Edits already in the source aren't a version to choose between.
-    if (!samePage(t.edit.element.page, page) || inSource(t)) return t;
-    const { notChosen: _, ...rest } = t;
-    return t.group === group ? rest : { ...rest, notChosen: true };
-  });
 }

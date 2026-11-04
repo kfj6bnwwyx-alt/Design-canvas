@@ -1,16 +1,9 @@
 import type { PointerEvent } from 'react';
 import { type Board, type Connector, SIDES, type Side } from './board.ts';
 import type { Size } from './camera.ts';
-import {
-  arrowHead,
-  connectorLine,
-  connectorRoute,
-  type Heights,
-  middleOf,
-  roundedPath,
-  shapeOf,
-  sidePoint,
-} from './connectors.ts';
+import { arrowHead, connectorRoute, middleOf, roundedPath } from './connectorRoute.ts';
+import { connectorLine } from './connectors.ts';
+import { type Heights, shapeOf, sidePoint } from './shapes.ts';
 
 /** Which end of a connector. */
 export type EndName = 'from' | 'to';

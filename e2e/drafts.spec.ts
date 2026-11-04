@@ -92,3 +92,34 @@ test("a draft's page can't reach other sites, and still works with the canvas", 
   await expect(page.locator('.sel-name')).toHaveText('h1.draft-heading');
   await claude.close();
 });
+
+test("a draft's script can't reach the running app, or send anything out", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Sealed', html: pageWith('Sealed') } });
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Sealed');
+  const frame = page.frames().find((f) => f.url().includes('/__canvas-draft/sealed'));
+  if (!frame) throw new Error('no frame for the draft');
+  const tried = await frame.evaluate(async () => {
+    const outcome = (p: Promise<Response>) =>
+      p.then(
+        (r) => r.status,
+        () => 'blocked',
+      );
+    return {
+      origin: location.origin,
+      app: await outcome(fetch('http://localhost:4420/')),
+      viaRedirect: await outcome(fetch('/')),
+      elsewhere: await outcome(fetch('https://example.com/')),
+      canvas: await outcome(fetch('http://localhost:4410/__canvas/api/comments')),
+    };
+  });
+  expect(tried).toEqual({
+    origin: 'http://localhost:4430',
+    app: 'blocked',
+    viaRedirect: 'blocked',
+    elsewhere: 'blocked',
+    canvas: 'blocked',
+  });
+  await claude.close();
+});

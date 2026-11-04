@@ -2,8 +2,9 @@ import { type PointerEvent, type RefObject, useState } from 'react';
 import type { Board, Connector, ConnectorEnd } from './board.ts';
 import type { EndName } from './Connectors.tsx';
 import type { Size } from './camera.ts';
-import { canConnect, type Heights, isAttached, itemAt, shapeOf, sideAt } from './connectors.ts';
+import { canConnect, isAttached } from './connectors.ts';
 import { trackPointer } from './pointerDrag.ts';
+import { type Heights, itemAt, shapeOf, sideAt } from './shapes.ts';
 import type { View } from './viewport.ts';
 
 /** A line following the pointer: being drawn, or (with an id) having an end re-attached. */

@@ -17,8 +17,8 @@ interface Options {
   sizes: Record<string, Size>;
   connected: Record<string, boolean>;
   activeFrame: FrameModel | undefined;
-  comments: ReturnType<typeof useComments>;
-  camera: ReturnType<typeof useCamera>;
+  comments: Pick<ReturnType<typeof useComments>, 'create' | 'move' | 'threads'>;
+  camera: Pick<ReturnType<typeof useCamera>, 'animateTo' | 'fitting' | 'getView'>;
   inspectors: Inspectors;
   tool: Tool;
   setTool: (tool: Tool) => void;
@@ -122,7 +122,7 @@ export function useCommentFlow(opts: Options) {
     const spots = now.spots.filter((s) => s.thread.id === id);
     const spot = spots.find((s) => s.frameId === opts.activeFrame?.id) ?? spots[0];
     if (!spot) return;
-    const v = camera.fitting({ x: spot.x - 240, y: spot.y - 180, width: 480, height: 360 }, camera.view.z);
+    const v = camera.fitting({ x: spot.x - 240, y: spot.y - 180, width: 480, height: 360 }, camera.getView().z);
     if (v) camera.animateTo(v);
   };
 

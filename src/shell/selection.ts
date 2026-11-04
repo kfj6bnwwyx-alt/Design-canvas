@@ -1,7 +1,8 @@
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
-import { connectorLine, connectorRoute } from './connectors.ts';
+import { connectorRoute } from './connectorRoute.ts';
+import { connectorLine } from './connectors.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
 /** What's selected on the canvas: an element inside a screen, a screen, or a note. */

@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useRef, useState } from 'react';
+import type { Ref } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import {
@@ -6,7 +6,6 @@ import {
   ConnectorIcon,
   CursorIcon,
   DraftIcon,
-  EyeIcon,
   FrameIcon,
   HandIcon,
   NoteIcon,
@@ -15,8 +14,11 @@ import {
   TidyIcon,
   UndoIcon,
 } from './icons.tsx';
-import { LAYER_LABELS, type Layers } from './layers.ts';
+import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
+import { ThemeMenu } from './ThemeMenu.tsx';
+import { ViewMenu } from './ViewMenu.tsx';
+import { ZoomMenu } from './ZoomMenu.tsx';
 import './Toolbar.css';
 
 const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }[] = [
@@ -48,100 +50,33 @@ interface Props {
 
 /** The floating canvas toolbar: tools | insert | arrange | zoom. */
 export function Toolbar(props: Props) {
-  const {
-    ref,
-    tool,
-    zoom,
-    canTidy,
-    canZoomToSelection,
-    hidden,
-    theme,
-    themeChoice,
-    onTheme,
-    onTool,
-    layers,
-    onToggleLayer,
-    run,
-  } = props;
+  const { ref, tool, zoom, canZoomToSelection, hidden, theme, themeChoice, onTheme, onTool, layers, run } = props;
   return (
     <div ref={ref} className="toolbar" role="toolbar" aria-label="Canvas tools" inert={hidden}>
-      <div className="tools" role="radiogroup" aria-label="Tool">
-        {TOOLS.map(({ tool: t, label, key, Icon }) => (
-          <button
-            type="button"
-            key={t}
-            role="radio"
-            aria-checked={tool === t}
-            aria-label={label}
-            title={`${label}  ${key}`}
-            className={`tool${tool === t ? ' on' : ''}`}
-            onClick={() => onTool(t)}
-          >
-            <Icon />
-          </button>
-        ))}
-      </div>
+      <ToolPicker tool={tool} onTool={onTool} />
       <span className="tool-sep" />
-      <button
-        type="button"
-        className="tool"
-        onClick={() => run('add-frame')}
-        title="Add a screen  F"
-        aria-label="Add a screen"
-      >
-        <FrameIcon />
-      </button>
-      <button
-        type="button"
-        className="tool"
-        onClick={() => run('add-draft')}
+      <ActionButton action="add-frame" run={run} Icon={FrameIcon} label="Add a screen" title="Add a screen  F" />
+      <ActionButton
+        action="add-draft"
+        run={run}
+        Icon={DraftIcon}
+        label="Add a draft"
         title="Add a draft, a screen that isn't in the app yet  D"
-        aria-label="Add a draft"
-      >
-        <DraftIcon />
-      </button>
-      <button
-        type="button"
-        className="tool"
-        onClick={() => run('add-note')}
-        title="Add a note  N"
-        aria-label="Add a note"
-      >
-        <NoteIcon />
-      </button>
+      />
+      <ActionButton action="add-note" run={run} Icon={NoteIcon} label="Add a note" title="Add a note  N" />
       <span className="tool-sep" />
-      <button
-        type="button"
-        className="tool"
-        onClick={() => run('undo')}
-        disabled={!props.canUndo}
-        title="Undo  ⌘Z"
-        aria-label="Undo"
-      >
-        <UndoIcon />
-      </button>
-      <button
-        type="button"
-        className="tool"
-        onClick={() => run('redo')}
-        disabled={!props.canRedo}
-        title="Redo  ⇧⌘Z"
-        aria-label="Redo"
-      >
-        <RedoIcon />
-      </button>
+      <ActionButton action="undo" run={run} Icon={UndoIcon} label="Undo" title="Undo  ⌘Z" disabled={!props.canUndo} />
+      <ActionButton action="redo" run={run} Icon={RedoIcon} label="Redo" title="Redo  ⇧⌘Z" disabled={!props.canRedo} />
       <span className="tool-sep" />
-      <button
-        type="button"
-        className="tool"
-        onClick={() => run('tidy-up')}
-        disabled={!canTidy}
+      <ActionButton
+        action="tidy-up"
+        run={run}
+        Icon={TidyIcon}
+        label="Tidy up screens"
         title="Tidy up screens into a row  ⌃⌥T"
-        aria-label="Tidy up screens"
-      >
-        <TidyIcon />
-      </button>
-      <ViewMenu layers={layers} onToggle={onToggleLayer} />
+        disabled={!props.canTidy}
+      />
+      <ViewMenu layers={layers} onToggle={props.onToggleLayer} />
       {theme && theme.kind !== 'media' && (
         <>
           <span className="tool-sep" />
@@ -154,164 +89,52 @@ export function Toolbar(props: Props) {
   );
 }
 
-/** Show or hide comments, notes and lines; it stays open to change several. */
-function ViewMenu({ layers, onToggle }: { layers: Layers; onToggle: (layer: keyof Layers) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useOutsideClose(open, () => setOpen(false));
-  const hiding = LAYER_LABELS.some(({ layer }) => !layers[layer]);
+function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
   return (
-    <div className="zoom-menu" ref={ref}>
-      <button
-        type="button"
-        className={`tool${hiding ? ' is-hiding' : ''}`}
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Show or hide"
-        title={hiding ? 'Show or hide: some things are hidden' : 'Show or hide comments, notes and connectors'}
-      >
-        <EyeIcon />
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          {LAYER_LABELS.map(({ layer, label }) => (
-            <button
-              type="button"
-              key={layer}
-              role="menuitemcheckbox"
-              aria-checked={layers[layer]}
-              onClick={() => onToggle(layer)}
-            >
-              <span>{label}</span>
-              <span aria-hidden="true">{layers[layer] ? '✓' : ''}</span>
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="tools" role="radiogroup" aria-label="Tool">
+      {TOOLS.map(({ tool: t, label, key, Icon }) => (
+        <button
+          type="button"
+          key={t}
+          role="radio"
+          aria-checked={tool === t}
+          aria-label={label}
+          title={`${label}  ${key}`}
+          className={`tool${tool === t ? ' on' : ''}`}
+          onClick={() => onTool(t)}
+        >
+          <Icon />
+        </button>
+      ))}
     </div>
   );
 }
 
-const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** The app's own themes, shown in every screen at once; "App default" leaves the page as it loads. */
-function ThemeMenu({
-  theme,
-  choice,
-  onChoose,
-}: {
-  theme: Exclude<ThemeSwitch, { kind: 'media' }>;
-  choice: string | null;
-  onChoose: (value: string | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useOutsideClose(open, () => setOpen(false));
-  const values = theme.kind === 'class' ? ['light', theme.className] : theme.values;
-  const items: { value: string | null; label: string }[] = [
-    { value: null, label: 'App default' },
-    ...values.map((v) => ({ value: v, label: titleCase(v) })),
-  ];
-  return (
-    <div className="zoom-menu" ref={ref}>
-      <button
-        type="button"
-        className="menu-select"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Theme shown in every screen"
-      >
-        {choice === null ? 'Theme' : titleCase(choice)}
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          {items.map((it) => (
-            <button
-              type="button"
-              key={it.label}
-              role="menuitemradio"
-              aria-checked={choice === it.value}
-              onClick={() => {
-                onChoose(it.value);
-                setOpen(false);
-              }}
-            >
-              <span>{it.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A ref for a popup that closes on a press anywhere outside it. */
-function useOutsideClose(open: boolean, close: () => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  const latest = useRef(close);
-  latest.current = close;
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) latest.current();
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [open]);
-  return ref;
-}
-
-const ZOOM_ITEMS: { action: Action; label: string; keys: string }[] = [
-  { action: 'zoom-in', label: 'Zoom in', keys: '⌘+' },
-  { action: 'zoom-out', label: 'Zoom out', keys: '⌘−' },
-  { action: 'zoom-100', label: 'Zoom to 100%', keys: '⇧0' },
-  { action: 'zoom-fit', label: 'Zoom to fit', keys: '⇧1' },
-  { action: 'zoom-selection', label: 'Zoom to selection', keys: '⇧2' },
-];
-
-function ZoomMenu({
-  zoom,
-  canZoomToSelection,
+function ActionButton({
+  action,
   run,
+  Icon,
+  label,
+  title,
+  disabled,
 }: {
-  zoom: number;
-  canZoomToSelection: boolean;
-  run: (a: Action) => void;
+  action: Action;
+  run: (action: Action) => void;
+  Icon: typeof CursorIcon;
+  label: string;
+  title: string;
+  disabled?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useOutsideClose(open, () => setOpen(false));
-
   return (
-    <div className="zoom-menu" ref={ref}>
-      <button
-        type="button"
-        className="menu-select"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Zoom"
-      >
-        {Math.round(zoom * 100)}%
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          {ZOOM_ITEMS.map((it) => (
-            <button
-              type="button"
-              key={it.action}
-              role="menuitem"
-              disabled={it.action === 'zoom-selection' && !canZoomToSelection}
-              onClick={() => {
-                run(it.action);
-                setOpen(false);
-              }}
-            >
-              <span>{it.label}</span>
-              <kbd>{it.keys}</kbd>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      className="tool"
+      onClick={() => run(action)}
+      disabled={disabled}
+      title={title}
+      aria-label={label}
+    >
+      <Icon />
+    </button>
   );
 }

@@ -9,9 +9,8 @@ import {
   type Note,
   newId,
   nextVariantName,
-  placeFrame,
-  tidyUp,
 } from './board.ts';
+import { placeFrame, tidyUp } from './boardLayout.ts';
 import { useChanges } from './useChanges.ts';
 import { useFrameSizes } from './useFrameSizes.ts';
 import { useSavedBoard } from './useSavedBoard.ts';

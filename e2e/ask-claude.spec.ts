@@ -245,9 +245,9 @@ test('@Claude in a comment is a prompt to work on, with the comment and what it 
   await page.getByRole('tab', { name: 'Claude' }).click();
   await expect(page.locator('.claude-asked')).toContainText('@claude tighten this');
   await expect(page.locator('.claude-about')).toContainText('.card-header');
-  // The fake says back what it was told after the request.
+  // The fake says back what it was told after the comment: marked as material, whoever wrote it.
   const reply = page.locator('.claude-text');
-  await expect(reply).toContainText('fix it');
+  await expect(reply).toContainText('<page-content>@claude tighten this</page-content>');
   await expect(reply).toContainText('This header feels cramped');
   await expect(reply).toContainText('reply_to_comment');
   await clearComments(page);

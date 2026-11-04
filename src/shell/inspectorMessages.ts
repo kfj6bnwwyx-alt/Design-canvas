@@ -16,12 +16,12 @@ import { applyWheel } from './viewport.ts';
 type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { type: T }>;
 
 export interface MessageContext {
-  boards: ReturnType<typeof useBoard>;
-  camera: ReturnType<typeof useCamera>;
-  commentFlow: ReturnType<typeof useCommentFlow>;
-  edits: ReturnType<typeof useEdits>;
-  selection: ReturnType<typeof useSelection>;
-  status: ReturnType<typeof useFrameStatus>;
+  boards: Pick<ReturnType<typeof useBoard>, 'board' | 'pageLoaded' | 'pageMeasured' | 'updateFrame'>;
+  camera: Pick<ReturnType<typeof useCamera>, 'setView'>;
+  commentFlow: Pick<ReturnType<typeof useCommentFlow>, 'closeFloating' | 'pageLoaded' | 'pinRects' | 'startComment'>;
+  edits: Pick<ReturnType<typeof useEdits>, 'replay'>;
+  selection: Pick<ReturnType<typeof useSelection>, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
+  status: Pick<ReturnType<typeof useFrameStatus>, 'elementAttached' | 'elementsDetached' | 'pageLoaded' | 'setTitle'>;
   inspectors: Inspectors;
   stage: HTMLElement | null;
   inSource: (t: TrackedEdit) => boolean;
@@ -44,6 +44,8 @@ export function handleInspectorMessage(frameId: string, msg: InspectorMessage, c
   const frame = boards.board?.frames.find((f) => f.id === frameId);
   switch (msg.type) {
     case 'ready':
+      // A page that's reloaded under the pointer never said it left.
+      ctx.setPointerOver(frameId, false, false);
       status.pageLoaded(frameId, msg.title);
       boards.pageLoaded(frameId);
       if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });

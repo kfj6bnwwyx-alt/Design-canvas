@@ -246,12 +246,18 @@
 
 .claude-approval code {
   display: block;
-  max-height: 120px;
+  max-height: 240px;
   overflow: auto;
   color: var(--muted);
   font-size: 11px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.claude-approval .claude-approval-long {
+  margin: 6px 0 0;
+  color: var(--warn);
+  font-size: 11px;
 }
 
 .claude-approval-actions {

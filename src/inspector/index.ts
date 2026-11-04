@@ -8,12 +8,13 @@ import { resolveAnchor } from './anchors.ts';
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { waitForShell } from './handshake.ts';
+import { measureStyles } from './measure.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
-import { gapOf, resolveSelector, snapshot } from './snapshot.ts';
+import { resolveSelector, snapshot } from './snapshot.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { WindowUnits } from './windowUnits.ts';
@@ -124,12 +125,12 @@ function start(shellOrigin: string): void {
         break;
       case 'measure': {
         const el = resolveAnchor(msg)?.el ?? null;
-        const cs = el ? getComputedStyle(el) : null;
-        // Same reading as the snapshot the edit started from, so values compare like for like.
-        const styles = Object.fromEntries(
-          msg.props.map((p) => [p, cs ? (p === 'gap' ? gapOf(cs) : cs.getPropertyValue(p)) : '']),
-        );
-        send({ type: 'measured', requestId: msg.requestId, found: !!el, styles });
+        send({
+          type: 'measured',
+          requestId: msg.requestId,
+          found: !!el,
+          ...(el ? measureStyles(el, msg.want) : { styles: {}, wanted: {} }),
+        });
         break;
       }
     }

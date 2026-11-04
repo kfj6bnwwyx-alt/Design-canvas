@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { type Board, boundsOf } from './board.ts';
+import type { Board } from './board.ts';
+import { boundsOf } from './boardLayout.ts';
 import type { Size } from './camera.ts';
 import type { useCamera } from './useCamera.ts';
 
@@ -10,7 +11,7 @@ import type { useCamera } from './useCamera.ts';
 export function useFitOnLoad(
   drawn: Board | null,
   sizes: Record<string, Size>,
-  camera: ReturnType<typeof useCamera>,
+  camera: Pick<ReturnType<typeof useCamera>, 'animateTo' | 'fitting' | 'jumpTo'>,
   uiHidden: boolean,
 ) {
   const loaded = !!drawn;

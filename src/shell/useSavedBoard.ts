@@ -1,5 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { type Board, boardText, holdBoard, openBoard, releaseHeldBoard, sendBoard } from './board.ts';
+import type { Board } from './board.ts';
+import { boardText } from './boardParse.ts';
+import { holdBoard, openBoard, releaseHeldBoard, sendBoard } from './boardStore.ts';
 import { useLatest } from './useLatest.ts';
 
 const SAVE_DELAY = 300;
@@ -10,6 +12,8 @@ export function useSavedBoard(target: string | null): [Board | null, Dispatch<Se
   // What the project's .canvas/board.json holds, as far as we know: unchanged boards aren't written,
   // so opening the canvas alone leaves no .canvas/ in the project.
   const savedText = useRef<string | null>(null);
+  // What will be there once what's on its way lands: going back to an earlier board while a save is out still needs one.
+  const queuedText = useRef<string | null>(null);
   const sending = useRef<Promise<void>>(Promise.resolve());
   // The server's stamp on the project's board, which a held change is on top of.
   const base = useRef<number | null>(null);
@@ -22,6 +26,7 @@ export function useSavedBoard(target: string | null): [Board | null, Dispatch<Se
       if (!current) return;
       base.current = stamp;
       savedText.current = held ? null : boardText(opened);
+      queuedText.current = savedText.current;
       setBoard(opened);
     });
     return () => {
@@ -32,12 +37,17 @@ export function useSavedBoard(target: string | null): [Board | null, Dispatch<Se
   useEffect(() => {
     if (!target || !board) return;
     const text = boardText(board);
-    if (text === savedText.current) return;
+    if (text === queuedText.current) return;
     const t = setTimeout(() => {
+      queuedText.current = text;
       // One at a time, in order, so an older board can't land after a newer one.
       sending.current = sending.current.then(async () => {
         const stamp = await sendBoard(target, board, base.current);
-        if (stamp === null) return;
+        if (stamp === null) {
+          // Didn't land: the next change tries again, and pagehide holds this one.
+          if (queuedText.current === text) queuedText.current = savedText.current;
+          return;
+        }
         base.current = stamp;
         savedText.current = text;
         if (latest.current && boardText(latest.current) === text) releaseHeldBoard(target);

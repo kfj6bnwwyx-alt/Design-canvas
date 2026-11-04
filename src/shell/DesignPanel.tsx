@@ -1,9 +1,11 @@
 import type { StyleProp } from '../shared/protocol.ts';
 import { ActivityList } from './ActivityList.tsx';
 import { type FrameModel, sizeOf } from './board.ts';
+import { ConnectorPanel } from './ConnectorPanel.tsx';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
-import { ConnectorPanel, FramePanel, NotePanel } from './ItemPanels.tsx';
+import { FramePanel } from './FramePanel.tsx';
+import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import type { Ready, Shell } from './useShell.ts';
@@ -134,7 +136,8 @@ export function DesignPanel({ shell, ready }: Props) {
         onResetAll={sending.resetAll}
         sent={sentEdits.sent}
         onSend={sending.send}
-        onWithdraw={(id) => sentEdits.withdraw([id]).catch(() => {})}
+        onWithdraw={(id) => sentEdits.withdraw([id])}
+        unreachable={sentEdits.unreachable}
         held={sending.held}
         variantName={sending.variantName}
         isDetached={sending.isDetached}

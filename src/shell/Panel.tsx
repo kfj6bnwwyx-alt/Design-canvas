@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { ClaudePanel } from './ClaudePanel.tsx';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { DesignPanel } from './DesignPanel.tsx';
-import { sendState } from './edits.ts';
+import { sendState } from './editSending.ts';
 import type { Ready, Shell } from './useShell.ts';
 import type { PanelView } from './useUiState.ts';
 import './Panel.css';

@@ -119,6 +119,42 @@ test('fails an applied edit that did not land, with the difference, and shows th
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
 
+test('verifies a value the page has to work out, typed in rem', async ({ page }) => {
+  await selectHeader(page);
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.fill('1rem');
+  await top.press('Enter');
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '16px');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  // The source change: `p-4` is 16px, which is what 1rem comes to here.
+  await screen(page)
+    .locator('.card-header')
+    .evaluate((el) => el.classList.replace('py-3', 'p-4'));
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('verifies a picked colour Claude mapped to a palette class, which computes to oklch()', async ({ page }) => {
+  await selectHeader(page);
+  await page.locator('.field[title^="color"] input[type="color"]').fill('#fb2c36');
+  await expect(change(page, 'color')).toHaveText(/text-\[#fb2c36\]$/);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  // The source change: Tailwind 4's `text-red-500`.
+  await screen(page)
+    .locator('head')
+    .evaluate((head) => {
+      const style = document.createElement('style');
+      style.textContent = '.card-header { color: oklch(0.637 0.237 25.331); }';
+      head.append(style);
+    });
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
 test('switches every screen to the app’s dark theme and back', async ({ page }) => {
   await page.goto('/__canvas/');
   await expect(screen(page).locator('.card-header')).toBeVisible();

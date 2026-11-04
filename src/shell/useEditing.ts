@@ -17,8 +17,8 @@ interface Options {
   inspectors: Inspectors;
   project: ProjectInfo;
   target: string | null;
-  status: ReturnType<typeof useFrameStatus>;
-  selection: ReturnType<typeof useSelection>;
+  status: Pick<ReturnType<typeof useFrameStatus>, 'connected' | 'detached'>;
+  selection: Pick<ReturnType<typeof useSelection>, 'active' | 'selFrame'>;
   /** Edits are limited to the device of the screen being edited. */
   scoped: boolean;
 }

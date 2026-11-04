@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Thread } from '../shared/comment.ts';
-import { ago, claudeState, linkedSummary } from './CommentsPanel.tsx';
+import { ago, claudeState, linkedSummary } from './threads.ts';
 
 describe('ago', () => {
   const now = Date.parse('2026-10-29T12:00:00Z');

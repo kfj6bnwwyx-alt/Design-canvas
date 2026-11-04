@@ -1,9 +1,12 @@
 // Checking that an applied edit really landed (SPEC.md section 6): which
 // screens can show it, and whether the measured styles match.
 
-import type { StyleProp } from '../shared/protocol.ts';
+import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import { type FrameModel, samePage } from './board.ts';
+import { sameColor } from './colors.ts';
 import { changeKey, type TrackedEdit } from './edits.ts';
+import { px } from './scaleCore.ts';
+import { type Compare, normalValue, PROPS } from './styleProps.ts';
 import { deviceByName } from './viewport.ts';
 
 /** The props one screen must show, and the values they should have. */
@@ -40,21 +43,66 @@ export function plan(t: TrackedEdit, frames: FrameModel[], connected: Record<str
   return [...checks.values()];
 }
 
-/** Whether two computed values agree: px lengths within half a pixel, anything else exactly. */
-export function sameValue(want: string, got: string): boolean {
-  const a = /^(-?[\d.]+)px$/.exec(want.trim());
-  const b = /^(-?[\d.]+)px$/.exec(got.trim());
-  if (a && b) return Math.abs(Number(a[1]) - Number(b[1])) <= 0.5;
-  return want.trim() === got.trim();
+/** Half a pixel either way: fractional layout and rounding, not a real difference. */
+const PX_SLACK = 0.5;
+/** Opacity and weights: `0.33` against a class's `33%`. */
+const NUMBER_SLACK = 0.005;
+
+/** Lengths within half a pixel, each part of a shorthand like `8px 4px` on its own. */
+function sameLength(a: string, b: string): boolean {
+  const left = a.split(/\s+/);
+  const right = b.split(/\s+/);
+  return (
+    left.length === right.length &&
+    left.every((part, i) => {
+      const x = px(part);
+      const y = px(right[i]);
+      return x === null || y === null ? part === right[i] : Math.abs(x - y) <= PX_SLACK;
+    })
+  );
 }
 
-/** The differences between what a screen should show and what it does, e.g. `padding-top: wanted 16px, got 12px`. */
+const sameNumber = (a: string, b: string) => Math.abs(Number(a) - Number(b)) <= NUMBER_SLACK;
+
+const COMPARE: Record<Compare, (a: string, b: string) => boolean> = {
+  length: sameLength,
+  number: sameNumber,
+  color: (a, b) => sameColor(a, b) ?? false,
+  keyword: () => false,
+};
+
+/** Whether two values of a property agree, in the way that property's values compare (see PROPS). */
+export function sameValue(prop: StyleProp, want: string, got: string): boolean {
+  const a = normalValue(prop, want);
+  const b = normalValue(prop, got);
+  return a === b || COMPARE[PROPS[prop].compare](a, b);
+}
+
+/** A failure reason: what was wanted, what that came to here if it says more, and what the page shows. */
+function difference(prop: string, want: string, got: string, resolved: ResolvedValue | undefined): string {
+  const here = resolved && 'computed' in resolved && resolved.computed !== want ? ` (${resolved.computed} here)` : '';
+  const why =
+    resolved && 'unresolved' in resolved ? `. Can't tell what ${want} comes to here: ${resolved.unresolved}` : '';
+  return `${prop}: wanted ${want}${here}, got ${got || 'nothing'}${why}`;
+}
+
+/**
+ * The differences between what a screen should show and what it does, e.g.
+ * `padding-top: wanted 16px, got 12px`. `wanted` has what each value comes to on
+ * the element, which is the real comparison for `50%` or `1rem`; a value that
+ * needs no page to read (`#ff0000`, `bold`) still counts if the page couldn't say.
+ */
 export function differences(
   expected: Partial<Record<StyleProp, string>>,
   got: Partial<Record<string, string>>,
+  wanted: Partial<Record<StyleProp, ResolvedValue>> = {},
 ): string[] {
-  return Object.entries(expected).flatMap(([prop, want]) => {
+  return (Object.entries(expected) as [StyleProp, string | undefined][]).flatMap(([prop, want]) => {
+    if (want === undefined) return [];
     const value = got[prop] ?? '';
-    return want === undefined || sameValue(want, value) ? [] : [`${prop}: wanted ${want}, got ${value || 'nothing'}`];
+    const resolved = wanted[prop];
+    const computed = resolved && 'computed' in resolved ? resolved.computed : null;
+    const same = sameValue(prop, want, value) || (computed !== null && sameValue(prop, computed, value));
+    return same ? [] : [difference(prop, want, value, resolved)];
   });
 }

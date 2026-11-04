@@ -6,6 +6,14 @@ import { parentOf, snapshot } from './snapshot.ts';
 /** Events swallowed in Inspect and Comment mode so the app never reacts to a selecting click. */
 const BLOCKED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick', 'contextmenu', 'submit'];
 
+/** Whether `outer` holds `node`, looking through shadow roots as a pointer event's path does. */
+function holds(outer: Element, node: Node): boolean {
+  for (let n: Node | null = node; n; n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null)) {
+    if (n === outer) return true;
+  }
+  return false;
+}
+
 /**
  * Hover and selection. In Inspect mode it owns the pointer: hover outlines,
  * click selects, and the app's own handlers never see those events. Comment
@@ -40,7 +48,7 @@ export class Picker {
     else this.send({ type: 'deselected' });
     // The pointer usually is on what was just clicked, and needn't move for that to count.
     const hovered = this.hovered;
-    this.reportPointer(this.pointer.page, !!el && !!hovered && el.contains(hovered));
+    this.reportPointer(this.pointer.page, !!el && !!hovered && holds(el, hovered));
   }
 
   private reportPointer(page: boolean, selection: boolean): void {

@@ -25,7 +25,7 @@ export default defineConfig({
       // and keeps its .canvas/ in the fixture (--project): the tests delete every thread, so they must
       // never share the folder a canvas you're using writes to.
       command:
-        'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410 --app-port 4420 --project fixtures/vite-react',
+        'npm run build && node bin/canvas.js --target http://localhost:5174 --port 4410 --app-port 4420 --draft-port 4430 --project fixtures/vite-react',
       url: 'http://localhost:4410/__canvas/',
       timeout: 120_000,
     },
@@ -37,18 +37,18 @@ export default defineConfig({
     },
     {
       command:
-        'node bin/canvas.js --target http://localhost:5176 --port 4411 --app-port 4421 --project fixtures/tailwind-html',
+        'node bin/canvas.js --target http://localhost:5176 --port 4411 --app-port 4421 --draft-port 4431 --project fixtures/tailwind-html',
       url: 'http://localhost:4411/__canvas/',
     },
     // Nothing running yet: the flow in e2e/devserver.spec.ts starts this fixture's dev script from the canvas.
     {
       command:
-        'node bin/canvas.js --target http://localhost:5177 --port 4412 --app-port 4422 --project fixtures/dev-script',
+        'node bin/canvas.js --target http://localhost:5177 --port 4412 --app-port 4422 --draft-port 4432 --project fixtures/dev-script',
       url: 'http://localhost:4412/__canvas/',
     },
     // No app at all: only drafts (e2e/drafts.spec.ts).
     {
-      command: 'node bin/canvas.js --no-app --port 4413 --app-port 4423 --project fixtures/no-app',
+      command: 'node bin/canvas.js --no-app --port 4413 --app-port 4423 --draft-port 4433 --project fixtures/no-app',
       url: 'http://localhost:4413/__canvas/',
     },
   ],

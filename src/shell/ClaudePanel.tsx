@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Approval, AskRequest, AskTarget, ClaudeState, Turn } from '../shared/claude.ts';
 import { boldRuns } from './boldRuns.ts';
+import { isSendKey } from './sendKey.ts';
 import './Claude.css';
 
 interface Props extends ClaudeState {
@@ -8,7 +9,7 @@ interface Props extends ClaudeState {
   working: boolean;
   /** What's selected, which a message here is about. */
   target: AskTarget | null;
-  onAsk: (request: AskRequest) => void;
+  onAsk: (request: AskRequest) => Promise<boolean>;
   onApprove: (id: string, allow: boolean) => void;
   onStop: () => void;
   onClear: () => void;
@@ -50,13 +51,20 @@ function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
+/** Past this, what's being approved doesn't fit its box, and what's below the fold counts as much as what's above it. */
+const LONG_DETAIL = 12;
+
 function ApprovalCard({ approval, onApprove }: { approval: Approval; onApprove: Props['onApprove'] }) {
+  const lines = approval.detail.split('\n').length;
   return (
     <div className="claude-approval" role="alert">
       <p>
         Claude wants to use <strong>{approval.tool}</strong>
       </p>
       <code>{approval.detail}</code>
+      {lines > LONG_DETAIL && (
+        <p className="claude-approval-long">{lines} lines. Scroll through all of it before you allow it.</p>
+      )}
       <div className="claude-approval-actions">
         <button type="button" onClick={() => onApprove(approval.id, false)}>
           Don't allow
@@ -84,7 +92,9 @@ export function ClaudePanel(props: Props) {
   const send = () => {
     const prompt = text.trim();
     if (!prompt) return;
-    props.onAsk({ prompt, mode: 'change', ...(target && { target }) });
+    props.onAsk({ prompt, mode: 'change', ...(target && { target }) }).then((sent) => {
+      if (!sent) setText(prompt);
+    });
     setText('');
   };
 
@@ -118,7 +128,7 @@ export function ClaudePanel(props: Props) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (isSendKey(e)) {
                 e.preventDefault();
                 send();
               }

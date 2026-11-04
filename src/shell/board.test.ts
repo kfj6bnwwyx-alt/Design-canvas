@@ -1,22 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_VERSION,
   type Board,
-  boundsOf,
   defaultBoard,
   FRAME_GAP,
   type FrameModel,
   frameLabel,
-  heldBoardWins,
   MAX_FRAME_HEIGHT,
   MIN_FRAME_HEIGHT,
-  parseBoard,
-  placeFrame,
-  planSwap,
   samePage,
   sizeOf,
-  tidyUp,
 } from './board.ts';
+import { boundsOf, placeFrame, planSwap, tidyUp } from './boardLayout.ts';
+import { BOARD_VERSION, parseBoard } from './boardParse.ts';
+import { heldBoardWins } from './boardStore.ts';
 import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });

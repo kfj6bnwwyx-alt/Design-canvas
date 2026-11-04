@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Board, boardText } from './board.ts';
+import type { Board } from './board.ts';
+import { boardText } from './boardParse.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type History, record, startHistory, stepBack, stepForward } from './history.ts';
 

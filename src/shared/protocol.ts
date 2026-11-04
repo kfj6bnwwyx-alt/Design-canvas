@@ -1,5 +1,5 @@
 // Messages exchanged between the canvas shell and the inspector script injected
-// into the proxied app. Both sides run on the proxy's origin and talk over
+// into each screen's page. They're on different origins and talk only over
 // window.postMessage; every message carries CHANNEL so unrelated messages from
 // the app are ignored.
 
@@ -64,6 +64,12 @@ export interface Rect {
   height: number;
 }
 
+/**
+ * What a proposed value comes to on one element, read from the page: `computed`
+ * is in the same form as a measured style. `unresolved` says why it couldn't tell.
+ */
+export type ResolvedValue = { computed: string } | { unresolved: string };
+
 /** Everything the shell knows about the selected element. */
 export interface ElementSnapshot {
   /** Inspector-assigned id, unique across page loads. Never written to the DOM. */
@@ -120,8 +126,17 @@ export type InspectorMessage =
   | { type: 'attached'; id: string }
   /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
   | { type: 'described'; requestId: string; element: ElementSnapshot | null }
-  /** The answer to `measure`: computed values, or `found: false` when the element isn't on the page. */
-  | { type: 'measured'; requestId: string; found: boolean; styles: Partial<Record<StyleProp, string>> }
+  /**
+   * The answer to `measure`: computed values, and what each wanted value comes to
+   * on this element; or `found: false` when the element isn't on the page.
+   */
+  | {
+      type: 'measured';
+      requestId: string;
+      found: boolean;
+      styles: Partial<Record<StyleProp, string>>;
+      wanted: Partial<Record<StyleProp, ResolvedValue>>;
+    }
   /**
    * A click in Comment mode, at page client `x`/`y`: on `element`, or on the
    * page itself (null: the body, or nothing in particular).
@@ -167,10 +182,18 @@ export type ShellMessage =
   | { type: 'select-child' }
   | { type: 'deselect' }
   /**
-   * Read computed styles for verification. The element is found by `selector`,
-   * or, when the source change altered its classes, by the same structure and `text`.
+   * Read computed styles for verification, and what each value in `want` comes to
+   * on the element (`1rem`, `50%`, `red`). The element is found by `selector`, or,
+   * when the source change altered its classes, by the same structure and `text`.
    */
-  | { type: 'measure'; requestId: string; selector: string; text: string; html?: string; props: StyleProp[] }
+  | {
+      type: 'measure';
+      requestId: string;
+      selector: string;
+      text: string;
+      html?: string;
+      want: Partial<Record<StyleProp, string>>;
+    }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
   | { type: 'describe'; requestId: string; selector: string }
   /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */

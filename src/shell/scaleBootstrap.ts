@@ -1,0 +1,69 @@
+import type { StyleProp } from '../shared/protocol.ts';
+import { type CssScale, near, px, stepOnScale, stepRaw } from './scaleCore.ts';
+import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
+
+/** Bootstrap 5's default spacers, 0–5, in px. */
+const BS_SPACERS = [0, 4, 8, 16, 24, 48];
+/** `fs-1…6` at full size (≥1200px wide). */
+const BS_FONT_SIZES: Record<string, number> = { '1': 40, '2': 32, '3': 28, '4': 24, '5': 20, '6': 16 };
+const fontSizeScale = Object.values(BS_FONT_SIZES).sort((a, b) => a - b);
+/** `opacity-0…100`, in percent, the field's unit. */
+const OPACITY_PERCENTS = [0, 25, 50, 75, 100];
+
+/** What each kind steps along; a kind that isn't here has no scale, and steps raw. */
+const STEPS: Partial<Record<Kind, number[]>> = {
+  'font-size': fontSizeScale,
+  // Margins too: Bootstrap 5 has no negative margin utilities by default, so they stop at 0.
+  spacing: BS_SPACERS,
+  margin: BS_SPACERS,
+  gap: BS_SPACERS,
+  opacity: OPACITY_PERCENTS,
+};
+
+function currentClass(prop: StyleProp, classes: string): string | null {
+  const list = classes.split(/\s+/);
+  const spec = PROPS[prop];
+  const own = classesOf(prop, 'bs');
+  const hit = list.find((c) => own.includes(c) || spec.alsoSetBy?.bs?.test(c));
+  if (hit) return hit;
+  for (const prefix of spec.bs) {
+    const pattern = new RegExp(`^${prefix}-([0-6]|auto)$`);
+    const found = list.find((c) => pattern.test(c));
+    if (found) return found;
+  }
+  return null;
+}
+
+function bsClass(prop: StyleProp, value: string): string | null {
+  const spec = PROPS[prop];
+  const v = normalValue(prop, value);
+  const row = spec.values?.[v]?.bs;
+  if (row) return row;
+  const prefix = spec.bs[0];
+  const n = px(v);
+  if (!prefix || n === null) return null;
+  if (spec.kind === 'font-size') {
+    const key = Object.keys(BS_FONT_SIZES).find((k) => near(BS_FONT_SIZES[k], n));
+    return key ? `fs-${key}` : null;
+  }
+  // Negative margins aren't in Bootstrap 5's default build.
+  const i = BS_SPACERS.findIndex((s) => near(s, n));
+  return i >= 0 ? `${prefix}-${i}` : null;
+}
+
+/**
+ * Bootstrap's utilities only go up from a breakpoint (`pt-md-4`), so a change
+ * limited to one device's range can't be a class: those stay raw CSS. Line
+ * height (`lh-*`) is relative to the font size, so it stays raw too, as do
+ * sizes: `w-50` is a utility, but no scale runs through px.
+ */
+export const bootstrapScale: CssScale = {
+  css: 'bootstrap',
+  describe: (prop, value, scope) => (scope ? value : (bsClass(prop, value) ?? value)),
+  current: (prop, classes, scope) => (scope ? null : currentClass(prop, classes)),
+  onScale: (prop, value) => !!PROPS[prop].bsRaw || bsClass(prop, value) !== null,
+  step: (prop, value, steps) => {
+    const list = STEPS[PROPS[prop].kind];
+    return list ? stepOnScale(list, value, steps) : stepRaw(prop, value, steps);
+  },
+};

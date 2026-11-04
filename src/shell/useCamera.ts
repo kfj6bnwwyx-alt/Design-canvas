@@ -1,7 +1,7 @@
-import { type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { CameraSpring } from './camera.ts';
-import { useLatest } from './useLatest.ts';
 import { type Box, fitRect, type View, zoomAt } from './viewport.ts';
+import { ViewStore } from './viewStore.ts';
 
 /**
  * The canvas camera: direct manipulation sets it immediately; commands
@@ -11,9 +11,8 @@ import { type Box, fitRect, type View, zoomAt } from './viewport.ts';
  * floating toolbar) when fitting.
  */
 export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: () => number) {
-  const [view, setView] = useState<View>({ x: 0, y: 0, z: 1 });
-  const latest = useLatest(view);
-  const spring = useMemo(() => new CameraSpring(setView), []);
+  const store = useMemo(() => new ViewStore({ x: 0, y: 0, z: 1 }), []);
+  const spring = useMemo(() => new CameraSpring(store.set), [store]);
   useEffect(() => () => spring.cancel(), [spring]);
 
   const rect = () => viewport.current?.getBoundingClientRect() ?? null;
@@ -22,19 +21,19 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
   const userSetView = useCallback(
     (update: (v: View) => View) => {
       spring.cancel();
-      setView(update);
+      store.set(update);
     },
-    [spring],
+    [spring, store],
   );
 
   const jumpTo = (to: View) => {
     spring.cancel();
-    setView(to);
+    store.set(to);
   };
 
   const animateTo = (to: View) => {
     const r = rect();
-    if (r) spring.animate(latest.current, to, r.width, r.height);
+    if (r) spring.animate(store.get(), to, r.width, r.height);
   };
 
   /** The view that fits `box`, or null before the viewport is laid out. */
@@ -47,16 +46,19 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
   const zoomTo = (z: (current: number) => number) => {
     const r = rect();
     if (!r) return;
-    const base = spring.target ?? latest.current;
+    const base = spring.target ?? store.get();
     animateTo(zoomAt(base, r.width / 2, r.height / 2, z(base.z)));
   };
 
   /** The world point at the centre of the viewport. */
   const worldCenter = () => {
     const r = rect();
-    const v = latest.current;
+    const v = store.get();
     return r ? { x: (r.width / 2 - v.x) / v.z, y: (r.height / 2 - v.y) / v.z } : { x: 0, y: 0 };
   };
 
-  return { view, setView: userSetView, jumpTo, animateTo, fitting, zoomTo, worldCenter };
+  return { store, getView: store.get, setView: userSetView, jumpTo, animateTo, fitting, zoomTo, worldCenter };
 }
+
+/** The camera's view, for what's drawn with it. Rendering with this follows every frame of a pan. */
+export const useView = (store: ViewStore): View => useSyncExternalStore(store.subscribe, store.get);

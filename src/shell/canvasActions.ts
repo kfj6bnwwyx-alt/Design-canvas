@@ -1,5 +1,6 @@
 import type { Action } from '../shared/input.ts';
-import { type Board, boundsOf } from './board.ts';
+import type { Board } from './board.ts';
+import { boundsOf } from './boardLayout.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import type { Layers } from './layers.ts';
@@ -13,11 +14,11 @@ import type { useSelection } from './useSelection.ts';
 import { stepZoom } from './viewport.ts';
 
 export interface ActionContext {
-  boards: ReturnType<typeof useBoard>;
-  actions: ReturnType<typeof useBoardActions>;
-  camera: ReturnType<typeof useCamera>;
-  commentFlow: ReturnType<typeof useCommentFlow>;
-  selection: ReturnType<typeof useSelection>;
+  boards: Pick<ReturnType<typeof useBoard>, 'board' | 'tidy'>;
+  actions: Pick<ReturnType<typeof useBoardActions>, 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected'>;
+  camera: Pick<ReturnType<typeof useCamera>, 'animateTo' | 'fitting' | 'zoomTo'>;
+  commentFlow: Pick<ReturnType<typeof useCommentFlow>, 'dismiss'>;
+  selection: Pick<ReturnType<typeof useSelection>, 'clearSelection' | 'elementSel' | 'selection'>;
   inspectors: Inspectors;
   drawn: Board | null;
   sizes: Record<string, Size>;

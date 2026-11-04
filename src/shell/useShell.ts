@@ -1,24 +1,23 @@
 import { useMemo, useRef } from 'react';
-import type { Action } from '../shared/input.ts';
 import { mentionable } from '../shared/mentions.ts';
-import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
+import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
 import type { Board, FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import { runCanvasAction } from './canvasActions.ts';
-import { handleInspectorMessage } from './inspectorMessages.ts';
+import type { FrameOrigins } from './frameOrigins.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { stillDrawn } from './selection.ts';
+import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
 import { useAskClaude } from './useAskClaude.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useBoardActions } from './useBoardActions.ts';
+import { useBoardCamera } from './useBoardCamera.ts';
 import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
-import { useCamera } from './useCamera.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
@@ -36,15 +35,10 @@ import { useWorking } from './useWorking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 
-/** Breathing room between fitted content and the floating toolbar. */
-const TOOLBAR_GAP = 8;
-
-/** The shell's state and what can be done with it: every hook, wired to the ones it needs. It holds no logic of its own. */
+/** The shell's state and what can be done with it: every hook, wired to the ones it needs. */
 export function useShell() {
-  const viewport = useRef<HTMLElement>(null);
-  const toolbar = useRef<HTMLDivElement>(null);
   const config = useCanvasConfig();
-  const { target, appOrigin, safe, me, project, context } = config;
+  const { target, origins, safe, me, project, context } = config;
   const ui = useUiState();
   const { tool, setTool, uiHidden, setPanelView } = ui;
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
@@ -56,14 +50,10 @@ export function useShell() {
   const { layers, show, toggle } = useLayers(target);
   // What's drawn: the board less anything hidden from view.
   const drawn = useMemo(() => board && visibleBoard(board, layers), [board, layers]);
-  // Fitting keeps clear of the floating toolbar, measured rather than assumed.
-  // Layout offsets ignore the slide-in transform, so this holds mid-animation too.
-  const camera = useCamera(viewport, () => {
-    const bar = toolbar.current;
-    const stage = viewport.current;
-    return uiHidden || !bar || !stage ? 0 : stage.clientHeight - bar.offsetTop + TOOLBAR_GAP;
-  });
-  const inspectors = useInspectors(appOrigin, onMessage);
+  const { viewport, toolbar, camera } = useBoardCamera(uiHidden);
+  // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: filled in at the end.
+  const events = useRef<ShellEvents | null>(null);
+  const inspectors = useInspectors(origins, (frameId, msg) => events.current?.onMessage(frameId, msg));
   const activity = useActivity();
   const comments = useComments();
   const status = useFrameStatus();
@@ -81,7 +71,7 @@ export function useShell() {
     scoped: ui.scoped,
   });
   const { edits, sending } = editing;
-  useShortcuts(run, ui.setSpaceHeld);
+  useShortcuts((action) => events.current?.run(action), ui.setSpaceHeld);
 
   // The inspector knows "inspect" (it owns clicks), "comment" (clicks drop pins) or "interact" (the page has them).
   const mode: InspectMode = tool === 'interact' ? 'interact' : tool === 'comment' ? 'comment' : 'inspect';
@@ -113,7 +103,7 @@ export function useShell() {
     edits,
     sending,
     inspectors,
-    appOrigin,
+    origins,
     show,
     setTool,
     setEditingNote: ui.setEditingNote,
@@ -152,9 +142,8 @@ export function useShell() {
     if (board && !stillDrawn(selection.selection, visibleBoard(board, next), sizes)) selection.setSelection(null);
   };
 
-  // Read through a ref by the bridge, so it always sees the current render's state.
-  function onMessage(frameId: string, msg: InspectorMessage) {
-    handleInspectorMessage(frameId, msg, {
+  events.current = shellEvents(
+    {
       boards,
       camera,
       commentFlow,
@@ -167,21 +156,19 @@ export function useShell() {
       sendSettings,
       draftText: (frameId, page, change) => {
         history.checkpoint();
-        draftText.commit(frameId, page, change).catch(() => {});
+        draftText.commit(frameId, page, change).catch(claude.report);
       },
       // Selecting an element shows its properties, but mustn't take Claude's conversation away mid-run.
-      setPanelView: (view) => setPanelView((now) => (now === 'claude' ? now : view)),
+      setPanelView: (view) => {
+        if (!claude.runs.working) setPanelView(view);
+      },
       setPointerOver: ui.setPointerOver,
       working,
       setSpaceHeld: ui.setSpaceHeld,
-      run,
       onMeasured: editing.onMeasured,
       onDescribed,
-    });
-  }
-
-  function run(action: Action) {
-    runCanvasAction(action, {
+    },
+    {
       boards,
       actions,
       camera,
@@ -202,8 +189,8 @@ export function useShell() {
         const kind = selection.selection?.kind;
         if (kind === 'element' || kind === 'frame') ui.signalCopy();
       },
-    });
-  }
+    },
+  );
 
   return {
     viewport,
@@ -234,7 +221,7 @@ export function useShell() {
     pickOption,
     mentionNames: mentionable(comments.threads, me),
     asking: board && askTarget(selection.selection, board),
-    run,
+    run: events.current.run,
   };
 }
 
@@ -245,12 +232,12 @@ export interface Ready {
   board: Board;
   drawn: Board;
   active: FrameModel;
-  appOrigin: string;
+  origins: FrameOrigins;
 }
 
 export function readyOf({ boards, drawn, selection, config }: Shell): Ready | null {
   const { board } = boards;
   const { active } = selection;
-  const { appOrigin } = config;
-  return board && drawn && active && appOrigin ? { board, drawn, active, appOrigin } : null;
+  const { origins } = config;
+  return board && drawn && active && origins ? { board, drawn, active, origins } : null;
 }

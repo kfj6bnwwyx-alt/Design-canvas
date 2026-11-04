@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
-import type { InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import type { InspectorMessage } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { sendState, type TrackedEdit } from './edits.ts';
+import { sendState } from './editSending.ts';
+import type { TrackedEdit } from './edits.ts';
 import { useLatest } from './useLatest.ts';
 import { type Check, differences, plan } from './verify.ts';
 
@@ -41,7 +42,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   const waiting = useRef(new Map<string, (m: Measured) => void>());
   const seq = useRef(0);
 
-  const measure = (frameId: string, t: TrackedEdit, props: StyleProp[]) =>
+  const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) =>
     new Promise<Measured | null>((resolve) => {
       const requestId = `m${++seq.current}`;
       const timer = setTimeout(() => {
@@ -53,7 +54,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
         resolve(m);
       });
       const { selector, text, html } = t.edit.element;
-      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, props });
+      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, want });
     });
 
   const verify = async (t: TrackedEdit, checks: Check[]) => {
@@ -64,14 +65,18 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     for (;;) {
       problems = [];
       for (const check of checks) {
-        const m = await measure(check.frameId, t, Object.keys(check.expected) as StyleProp[]);
+        const m = await measure(check.frameId, t, check.expected);
         if (!m?.found) problems.push(`element not found on ${t.edit.element.page}`);
-        else problems.push(...differences(check.expected, m.styles));
+        else problems.push(...differences(check.expected, m.styles, m.wanted));
       }
       // Stop if the edit moved on meanwhile: resent, withdrawn, discarded, or changed locally
       // (then what's on screen is no longer what Claude applied).
       const now = latest.current.edits.find((e) => e.edit.id === id);
-      if (!now || sendState(now, latest.current.sent[id]) !== 'applied') return;
+      if (!now || sendState(now, latest.current.sent[id]) !== 'applied') {
+        // Checking took its preview away, and it's still an edit that isn't in the source.
+        if (now) latest.current.restorePreview(now);
+        return;
+      }
       if (!problems.length || Date.now() > until) break;
       await new Promise((r) => setTimeout(r, RETRY_EVERY));
     }
@@ -91,7 +96,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       if (!checks) continue;
       running.current.add(id);
       verify(t, checks)
-        .catch(() => {})
+        .catch((err: Error) => console.warn(`canvas: couldn't check edit ${id}: ${err.message}`))
         .finally(() => running.current.delete(id));
     }
   }, [opts.edits, opts.sent, opts.frames, opts.connected]);

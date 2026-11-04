@@ -14,7 +14,7 @@ export function useAskClaude(setPanelView: (view: PanelView) => void, reloadPage
   });
   const ask = async (request: AskRequest) => {
     setPanelView('claude');
-    await runs.ask(request);
+    return runs.ask(request);
   };
   /** Something on the way to asking went wrong: the panel says what. */
   const report = (err: Error) => {

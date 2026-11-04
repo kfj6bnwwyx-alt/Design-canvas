@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { NamedThing } from '../shared/names.ts';
 import type { Board } from './board.ts';
-import { boardNotes } from './connectors.ts';
+import { boardNotes } from './boardNotes.ts';
 
 const REPORT_DELAY = 300;
 

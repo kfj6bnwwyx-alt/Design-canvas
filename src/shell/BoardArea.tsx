@@ -9,6 +9,7 @@ import { SafeMode } from './SafeMode.tsx';
 import { Stage } from './Stage.tsx';
 import { selectionBox } from './selection.ts';
 import { Toolbar } from './Toolbar.tsx';
+import { useView } from './useCamera.ts';
 import type { Ready, Shell } from './useShell.ts';
 
 interface Props {
@@ -38,6 +39,7 @@ function BoardOverlays({ shell, ready }: Props) {
   const { commentFlow, comments, ui, camera, boards, selection, claude } = shell;
   const { board } = ready;
   const box = selectionBox(selection.selection, board, boards.sizes);
+  const view = useView(camera.store);
   return (
     <>
       <AgentStatusLine status={shell.agentStatus} />
@@ -49,7 +51,7 @@ function BoardOverlays({ shell, ready }: Props) {
         sizes={boards.sizes}
         connected={shell.status.connected}
         rects={commentFlow.pinRects}
-        view={camera.view}
+        view={view}
         selectedId={commentFlow.floating?.id ?? commentFlow.openThread}
         floating={commentFlow.floating}
         draft={commentFlow.draft?.at ?? null}
@@ -66,7 +68,7 @@ function BoardOverlays({ shell, ready }: Props) {
         box={box}
         iconBox={askIconBox(selection.selection, box)}
         pointerOn={pointerOnSelection(selection.selection, ui.pointerOver)}
-        view={camera.view}
+        view={view}
         stage={shell.viewport.current}
         unavailable={claude.runs.unavailable}
         focusSignal={ui.askFocus}
@@ -78,13 +80,14 @@ function BoardOverlays({ shell, ready }: Props) {
 
 function BoardStage({ shell, ready }: Props) {
   const { boards, camera, ui, selection, actions, inspectors, commentFlow } = shell;
+  const view = useView(camera.store);
   return (
     <Stage
       viewport={shell.viewport}
       board={ready.drawn}
       sizes={boards.sizes}
       working={shell.working.marks}
-      view={camera.view}
+      view={view}
       setView={camera.setView}
       tool={ui.tool}
       spaceHeld={ui.spaceHeld}
@@ -92,7 +95,7 @@ function BoardStage({ shell, ready }: Props) {
       selected={selection.canvasSel}
       editingNote={ui.editingNote}
       connected={shell.status.connected}
-      appOrigin={ready.appOrigin}
+      origins={ready.origins}
       register={inspectors.register}
       onFrameLoad={inspectors.welcome}
       onBackgroundClick={(at) => {
@@ -124,6 +127,7 @@ function BoardStage({ shell, ready }: Props) {
 /** The canvas fills the whole column; the controls float over it. */
 export function BoardArea({ shell, ready }: Props) {
   const { ui, config, history, show } = shell;
+  const zoom = useView(shell.camera.store).z;
   return (
     <div className="stage-wrap">
       <BoardStage shell={shell} ready={ready} />
@@ -132,7 +136,7 @@ export function BoardArea({ shell, ready }: Props) {
       <Toolbar
         ref={shell.toolbar}
         tool={ui.tool}
-        zoom={shell.camera.view.z}
+        zoom={zoom}
         canTidy={ready.board.frames.length > 1}
         canUndo={history.canUndo}
         canRedo={history.canRedo}

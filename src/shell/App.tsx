@@ -8,7 +8,9 @@ export function App() {
   const shell = useShell();
   const ready = readyOf(shell);
   if (!ready) return <div className="app" />;
-  const { uiHidden, help, setHelp } = shell.ui;
+  const { help, setHelp } = shell.ui;
+  // Hiding the interface doesn't hide that Claude is waiting for a yes.
+  const uiHidden = shell.ui.uiHidden && !shell.claude.runs.approvals.length;
   return (
     <div className={`app${uiHidden ? ' ui-hidden' : ''}${shell.boards.tidying ? ' is-tidying' : ''}`}>
       <BoardArea shell={shell} ready={ready} />

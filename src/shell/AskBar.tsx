@@ -3,6 +3,7 @@ import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTI
 import { draftSlug } from '../shared/drafts.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { AskIcon } from './icons.tsx';
+import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
 import type { Box, View } from './viewport.ts';
 import './Claude.css';
@@ -21,7 +22,7 @@ interface Props {
   unavailable: string | null;
   /** Goes up to open the box with the cursor in it. */
   focusSignal: number;
-  onAsk: (request: AskRequest) => void;
+  onAsk: (request: AskRequest) => Promise<boolean>;
 }
 
 const COUNTS = Array.from({ length: MAX_OPTIONS - MIN_OPTIONS + 1 }, (_, i) => MIN_OPTIONS + i);
@@ -57,7 +58,7 @@ interface BoxProps {
   /** Held above, so what's typed survives closing it and clicking around the board. */
   text: string;
   setText: (text: string) => void;
-  onAsk: (request: AskRequest) => void;
+  onAsk: (request: AskRequest) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -82,13 +83,16 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
       ? 'Explore options for this draft. Its text says what it should be.'
       : 'Build this draft. Its text says what it should be.';
     const mode = exploring ? 'explore' : 'change';
-    onAsk({ prompt: wrote || fallback, mode, target, ...(exploring && { count }) });
+    // What was written comes back if it couldn't be sent: the panel says why.
+    onAsk({ prompt: wrote || fallback, mode, target, ...(exploring && { count }) }).then((sent) => {
+      if (!sent) setText(wrote);
+    });
     setText('');
     onClose();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (isSendKey(e)) {
       e.preventDefault();
       send();
     }

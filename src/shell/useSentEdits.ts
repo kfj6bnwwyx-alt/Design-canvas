@@ -25,23 +25,35 @@ async function post(path: string, body: unknown): Promise<Record<string, Edit>> 
 export function useSentEdits() {
   const [sent, setSent] = useState<Record<string, Edit>>({});
   const [loaded, setLoaded] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
 
   useEffect(() => {
     fetch(API)
       .then((r) => r.json())
       .then((list) => setSent(byId(list)))
-      .catch(() => {})
+      .catch(() => setUnreachable(true))
       .finally(() => setLoaded(true));
   }, []);
 
   useServerEvent('edits', (list) => setSent(byId(list)));
 
-  const send = useCallback((edits: Edit[]) => post('', { edits }).then(setSent), []);
-  const withdraw = useCallback((ids?: string[]) => post('/withdraw', { ids }).then(setSent), []);
+  /** Whether the server took it. If not, the edits list says so, so no caller has to. */
+  const attempt = useCallback(async (path: string, body: unknown): Promise<boolean> => {
+    try {
+      setSent(await post(path, body));
+      setUnreachable(false);
+      return true;
+    } catch {
+      setUnreachable(true);
+      return false;
+    }
+  }, []);
+  const send = useCallback((edits: Edit[]) => attempt('', { edits }), [attempt]);
+  const withdraw = useCallback((ids?: string[]) => attempt('/withdraw', { ids }), [attempt]);
   const setStatus = useCallback(
-    (id: string, status: EditStatus, reason?: string) => post('/status', { id, status, reason }).then(setSent),
-    [],
+    (id: string, status: EditStatus, reason?: string) => attempt('/status', { id, status, reason }),
+    [attempt],
   );
 
-  return { sent, loaded, send, withdraw, setStatus };
+  return { sent, loaded, unreachable, send, withdraw, setStatus };
 }

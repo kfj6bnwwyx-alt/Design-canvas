@@ -2,6 +2,7 @@ import { type PointerEvent, useCallback, useState } from 'react';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import type { Size } from './camera.ts';
+import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import type { ChoiceRole } from './options.ts';
 
 interface FrameViewProps {
@@ -14,7 +15,7 @@ interface FrameViewProps {
   shield: boolean;
   /** Claude is working on the screen as a whole. */
   working: boolean;
-  appOrigin: string;
+  origins: FrameOrigins;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
   onLoad: (frameId: string) => void;
   onLabelPointerDown: (e: PointerEvent<HTMLElement>) => void;
@@ -36,7 +37,7 @@ export function FrameView(props: FrameViewProps) {
   const label = frameLabel(frame);
   // The page navigates itself (links, history); later path changes come from
   // the shell replacing the location, so src stays what it was at mount.
-  const [src] = useState(props.appOrigin + frame.path);
+  const [src] = useState(frameUrl(props.origins, frame.path));
   const ref = useCallback((el: HTMLIFrameElement | null) => register(frame.id, el), [frame.id, register]);
   return (
     <div

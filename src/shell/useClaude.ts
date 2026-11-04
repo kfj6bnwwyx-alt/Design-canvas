@@ -48,9 +48,16 @@ export function useClaude(handlers: Handlers) {
   }, [takeLatest]);
   useServerEvent('claude', (data) => take(parseClaudeState(data)));
 
-  const ask = async (request: AskRequest) => {
+  /** Whether the request reached the server; if not, the panel says why. */
+  const ask = async (request: AskRequest): Promise<boolean> => {
     setError(null);
-    await post('/ask', request).catch((err: Error) => setError(err.message));
+    try {
+      await post('/ask', request);
+      return true;
+    } catch (err) {
+      setError((err as Error).message);
+      return false;
+    }
   };
 
   /** Tried, and it didn't work: says so in the panel. */

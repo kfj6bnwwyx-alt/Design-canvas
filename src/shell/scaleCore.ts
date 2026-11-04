@@ -1,0 +1,95 @@
+import type { CssFramework } from '../shared/edit.ts';
+import type { StyleProp } from '../shared/protocol.ts';
+import type { Scope } from './edits.ts';
+import { PROPS } from './styleProps.ts';
+
+/**
+ * How a CSS framework expresses and steps a property (SPEC.md section 3):
+ * raw CSS, Tailwind (theme scale, class swaps like `pt-3 → pt-4`) or
+ * Bootstrap (`0–5` spacing, `fs-1…6`), picked by framework detection.
+ */
+export interface CssScale {
+  css: CssFramework;
+  /**
+   * The payload value for a CSS value: a class (`pt-4`, `md:max-xl:pt-4`) when
+   * the framework can express it, an arbitrary-value class (`pt-[13px]`) or the
+   * raw value when it can't.
+   */
+  describe(prop: StyleProp, value: string, scope: Scope | null): string;
+  /** The class on the element that sets `prop` in this scope today, or null (then `from` is the CSS value). */
+  current(prop: StyleProp, classes: string, scope: Scope | null): string | null;
+  /** Whether `value` is on the framework's scale; false flags an edit for the guardrails. */
+  onScale(prop: StyleProp, value: string): boolean;
+  /** The next value when stepping `value` by `steps` (negative = down): px, or percent for opacity. */
+  step(prop: StyleProp, value: number, steps: number): number;
+}
+
+/** A step with no scale to follow: the property's own increment, and only margins go below zero. */
+export function stepRaw(prop: StyleProp, value: number, steps: number): number {
+  const { kind, rawStep } = PROPS[prop];
+  const next = value + steps * rawStep;
+  return kind === 'margin' ? next : Math.max(0, next);
+}
+
+export const rawCss: CssScale = {
+  css: 'none',
+  describe: (_prop, value) => value,
+  current: () => null,
+  onScale: () => true,
+  step: stepRaw,
+};
+
+/** `16px` → 16, `0` → 0; anything that isn't a plain px length (`normal`, `auto`, `1.5`) → null. */
+export function px(value: string): number | null {
+  const text = value.trim();
+  if (text === '0') return 0;
+  // Browsers write very large lengths in exponents: `rounded-full` is `3.35544e+07px`.
+  const m = /^(-?\d*\.?\d+(?:e[+-]?\d+)?)px$/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+
+export const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
+export const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+
+/**
+ * Step along a sorted list of values: from a value on the list move `steps`
+ * entries; from a value between entries the first step lands on the
+ * neighbour in that direction. Clamped to the ends.
+ */
+export function stepOnScale(list: number[], value: number, steps: number): number {
+  if (!list.length || steps === 0) return value + steps;
+  const exact = list.findIndex((v) => near(v, value));
+  let i: number;
+  if (exact >= 0) i = exact + steps;
+  else if (steps > 0) {
+    const above = list.findIndex((v) => v > value);
+    // Already past the top: stepping up must never make the value smaller.
+    if (above < 0) return value;
+    i = above + steps - 1;
+  } else {
+    const below = list.findLastIndex((v) => v < value);
+    if (below < 0) return value;
+    i = below + steps + 1;
+  }
+  return list[Math.max(0, Math.min(list.length - 1, i))];
+}
+
+/**
+ * Past the end of a size ladder there's no scale left, but a box can still be
+ * that big, so keep going by the ladder's last gap rather than getting stuck.
+ */
+export function stepOnLadder(ladder: number[], value: number, steps: number): number {
+  const top = ladder[ladder.length - 1];
+  if (value < top || (near(value, top) && steps < 0)) return stepOnScale(ladder, value, steps);
+  return Math.max(top, value + steps * (top - ladder[ladder.length - 2]));
+}
+
+/** Ascending, each once. */
+export const sortedScale = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
+
+/** `from` up to `to` in increments of `by`, including `to`. */
+export function ladderRun(from: number, to: number, by: number): number[] {
+  const out: number[] = [];
+  for (let v = from; v <= to; v += by) out.push(v);
+  return out;
+}

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { Scope } from './edits.ts';
-import { bootstrapScale, px, rawCss, scaleFor, stepOnScale, tailwindScale } from './scale.ts';
+import { scaleFor } from './scale.ts';
+import { bootstrapScale } from './scaleBootstrap.ts';
+import { px, rawCss, stepOnLadder, stepOnScale } from './scaleCore.ts';
+import { tailwindScale } from './scaleTailwind.ts';
 import { DEVICES } from './viewport.ts';
 
 const scope = (name: string): Scope => {
@@ -33,10 +36,26 @@ describe('stepOnScale', () => {
   });
 });
 
+describe('stepOnLadder', () => {
+  const ladder = [0, 4, 8, 16, 32];
+  it('climbs like a scale, and keeps going by the last gap past the top', () => {
+    expect(stepOnLadder(ladder, 8, 1)).toBe(16);
+    expect(stepOnLadder(ladder, 32, 1)).toBe(48);
+    expect(stepOnLadder(ladder, 100, 1)).toBe(116);
+    expect(stepOnLadder(ladder, 100, -1)).toBe(84);
+  });
+  it('comes back onto the ladder from above', () => {
+    expect(stepOnLadder(ladder, 40, -1)).toBe(32);
+    expect(stepOnLadder(ladder, 32, -1)).toBe(16);
+  });
+});
+
 describe('px', () => {
   it('reads plain px lengths only', () => {
     expect(px('16px')).toBe(16);
     expect(px('-4.5px')).toBe(-4.5);
+    expect(px('0')).toBe(0);
+    expect(px('3.35544e+07px')).toBe(33554400);
     expect(px('normal')).toBeNull();
     expect(px('1.5')).toBeNull();
   });
@@ -189,6 +208,37 @@ describe('the other properties', () => {
     expect(tw.onScale('overflow', 'visible hidden')).toBe(false);
   });
 
+  it('names the utilities that used to come out arbitrary', () => {
+    expect(tw.describe('justify-content', 'normal', null)).toBe('justify-normal');
+    expect(tw.describe('text-align', 'start', null)).toBe('text-start');
+    expect(tw.describe('width', 'auto', null)).toBe('w-auto');
+    expect(tw.describe('height', '100%', null)).toBe('h-full');
+    expect(tw.describe('width', '50%', null)).toBe('w-1/2');
+    expect(tw.describe('width', '100vw', null)).toBe('w-screen');
+    expect(tw.describe('display', 'none', null)).toBe('hidden');
+    expect(tw.describe('overflow', 'auto', null)).toBe('overflow-auto');
+    for (const [prop, value] of [
+      ['justify-content', 'normal'],
+      ['text-align', 'start'],
+      ['width', 'auto'],
+      ['height', '100%'],
+    ] as const) {
+      expect(tw.onScale(prop, value)).toBe(true);
+    }
+  });
+
+  it("sees every class that sets a keyword, so the old one doesn't stay and conflict", () => {
+    expect(tw.current('overflow', 'overflow-auto', null)).toBe('overflow-auto');
+    expect(tw.current('overflow', 'overflow-x-hidden', null)).toBe('overflow-x-hidden');
+    expect(tw.current('overflow', 'overflow-y-scroll p-2', null)).toBe('overflow-y-scroll');
+    expect(tw.current('display', 'hidden', null)).toBe('hidden');
+    expect(tw.current('display', 'inline-grid', null)).toBe('inline-grid');
+    expect(tw.current('display', 'hidden md:block', null)).toBe('hidden');
+    expect(tw.current('visibility', 'collapse', null)).toBe('collapse');
+    expect(tw.current('justify-content', 'justify-normal', null)).toBe('justify-normal');
+    expect(tw.current('text-align', 'text-start', null)).toBe('text-start');
+  });
+
   it('finds the class that sets it today', () => {
     expect(tw.current('overflow', 'p-2 overflow-hidden', null)).toBe('overflow-hidden');
     expect(tw.current('display', 'md:flex block', null)).toBe('block');
@@ -212,12 +262,52 @@ describe('the other properties', () => {
     expect(tw.describe('width', '48px', null)).toBe('w-12');
     expect(tw.describe('height', '13.5px', null)).toBe('h-[13.5px]');
     expect(tw.current('width', 'w-full', null)).toBe('w-full');
+    expect(tw.current('height', 'size-4 h-auto', null)).toBe('h-auto');
+  });
+
+  it('steps real sizes both ways, past where the spacing keys end', () => {
+    expect(tw.step('width', 1280, 1)).toBe(1344);
+    expect(tw.step('width', 1280, -1)).toBe(1216);
+    expect(tw.step('width', 384, 1)).toBe(416);
+    expect(tw.step('height', 48, 1)).toBe(56);
+    expect(tw.step('width', 3840, 1)).toBe(3968);
+    expect(tw.step('width', 5000, 1)).toBe(5128);
+    expect(tw.describe('width', '1280px', null)).toBe('w-320');
+    expect(tw.onScale('width', '1344px')).toBe(true);
+    expect(tw3.step('width', 1280, 1)).toBe(1344);
+  });
+
+  it('v3 has no size classes past w-96, so above that there is no scale to be off', () => {
+    expect(tw3.describe('width', '384px', null)).toBe('w-96');
+    expect(tw3.describe('width', '1280px', null)).toBe('w-[1280px]');
+    expect(tw3.onScale('width', '1280px')).toBe(true);
+    expect(tw3.onScale('width', '100px')).toBe(false);
   });
 
   it('opacity by fives', () => {
     expect(tw.describe('opacity', '0.5', null)).toBe('opacity-50');
+    expect(tw.describe('opacity', '50%', null)).toBe('opacity-50');
     expect(tw.describe('opacity', '0.33', null)).toBe('opacity-[0.33]');
     expect(tw.onScale('opacity', '0.33')).toBe(false);
+  });
+
+  it('keeps an out-of-range opacity off the scale', () => {
+    expect(tw.describe('opacity', '2', null)).toBe('opacity-[2]');
+    expect(tw.onScale('opacity', '2')).toBe(false);
+  });
+
+  it('steps opacity through each framework, in percent', () => {
+    expect(tw.step('opacity', 50, 1)).toBe(55);
+    expect(tw.step('opacity', 33, 1)).toBe(35);
+    expect(tw.step('opacity', 100, 1)).toBe(100);
+    expect(bootstrapScale.step('opacity', 50, 1)).toBe(75);
+    expect(bootstrapScale.step('opacity', 33, -1)).toBe(25);
+    expect(rawCss.step('opacity', 50, 1)).toBe(55);
+  });
+
+  it('weights by number or name', () => {
+    expect(tw.describe('font-weight', 'bold', null)).toBe('font-bold');
+    expect(bootstrapScale.describe('font-weight', 'bold', null)).toBe('fw-bold');
   });
 
   it('radii by the names each version has', () => {
@@ -227,9 +317,78 @@ describe('the other properties', () => {
     expect(tw.step('border-radius', 8, 1)).toBe(12);
   });
 
-  it('colours as hex, flagged since the palette may have a name for them', () => {
+  it('radii that Tailwind names beyond its list', () => {
+    expect(tw.describe('border-radius', '9999px', null)).toBe('rounded-full');
+    expect(tw3.describe('border-radius', '9999px', null)).toBe('rounded-full');
+    expect(tw.describe('border-radius', '3.35544e+07px', null)).toBe('rounded-full');
+    expect(tw.onScale('border-radius', '9999px')).toBe(true);
+    expect(tw.step('border-radius', 32, 1)).toBe(9999);
+    expect(tw3.describe('border-radius', '4px', null)).toBe('rounded');
+    expect(tw.describe('border-radius', '50%', null)).toBe('rounded-[50%]');
+    expect(tw3.current('border-radius', 'p-2 rounded', null)).toBe('rounded');
+    expect(tw.current('border-radius', 'rounded-full', null)).toBe('rounded-full');
+  });
+
+  it("colours as hex, unflagged: it can't see the palette, so it can't call one off it", () => {
     expect(tw.describe('background-color', 'rgb(31, 111, 235)', null)).toBe('bg-[#1f6feb]');
-    expect(tw.onScale('background-color', 'rgb(31, 111, 235)')).toBe(false);
+    expect(tw.onScale('background-color', 'rgb(31, 111, 235)')).toBe(true);
+    expect(tw.describe('color', '#FF0000', null)).toBe('text-[#FF0000]');
+    expect(tw.describe('color', 'oklch(0.5 0.1 200)', null)).toBe('text-[oklch(0.5_0.1_200)]');
+  });
+
+  it('keeps a colour’s alpha', () => {
+    expect(tw.describe('color', 'rgba(0, 0, 0, 0.5)', null)).toBe('text-[rgba(0,0,0,0.5)]');
+    expect(tw.describe('color', 'rgba(1, 2, 3, 1)', null)).toBe('text-[#010203]');
+  });
+
+  it('names the colours every Tailwind has', () => {
+    expect(tw.describe('background-color', 'rgba(0, 0, 0, 0)', null)).toBe('bg-transparent');
+    expect(tw.describe('color', 'currentColor', null)).toBe('text-current');
+  });
+
+  it('recognises colours, and nothing else, as the class that sets one', () => {
+    for (const cls of [
+      'bg-red-500',
+      'bg-red-500/50',
+      'bg-brand',
+      'bg-muted-foreground',
+      'bg-white',
+      'bg-transparent',
+    ]) {
+      expect(tw.current('background-color', cls, null)).toBe(cls);
+    }
+    for (const cls of [
+      'bg-[#fff]',
+      'bg-[rgb(1,2,3)]',
+      'bg-[oklch(0.5_0.1_200)]',
+      'bg-[var(--brand)]',
+      'bg-(--brand)',
+    ]) {
+      expect(tw.current('background-color', cls, null)).toBe(cls);
+    }
+    for (const cls of [
+      'bg-linear-to-r',
+      'bg-gradient-to-r',
+      'bg-radial',
+      'bg-conic-180',
+      'bg-opacity-50',
+      'bg-[url(/a.png)]',
+      'bg-[image:var(--x)]',
+      'bg-[length:10px]',
+      'bg-no-repeat',
+      'bg-clip-text',
+      'bg-blend-multiply',
+    ]) {
+      expect(tw.current('background-color', cls, null)).toBeNull();
+    }
+    expect(tw.current('color', 'text-shadow-lg', null)).toBeNull();
+    expect(tw.current('color', 'text-shadow-lg text-foreground', null)).toBe('text-foreground');
+    expect(tw.current('color', 'text-[15px]', null)).toBeNull();
+    expect(tw.current('color', 'text-sm/6', null)).toBeNull();
+    expect(tw.current('font-size', 'text-sm/6', null)).toBe('text-sm/6');
+    expect(tw.current('color', 'text-wrap text-balance text-ellipsis', null)).toBeNull();
+    expect(tw.current('color', 'text-[color:var(--x)]', null)).toBe('text-[color:var(--x)]');
+    expect(tw.current('font-size', 'text-[length:var(--x)]', null)).toBe('text-[length:var(--x)]');
   });
 
   it('keeps a device scope', () => {
@@ -247,5 +406,21 @@ describe('the other properties', () => {
     expect(bootstrapScale.describe('width', '100px', null)).toBe('100px');
     expect(bootstrapScale.onScale('width', '100px')).toBe(true);
     expect(bootstrapScale.current('display', 'p-2 d-flex', null)).toBe('d-flex');
+    expect(bootstrapScale.current('display', 'd-none', null)).toBe('d-none');
+    expect(bootstrapScale.current('overflow', 'overflow-x-auto', null)).toBe('overflow-x-auto');
+  });
+
+  it('Bootstrap: sizes are raw, in naming and in stepping alike', () => {
+    expect(bootstrapScale.step('width', 200, 1)).toBe(201);
+    expect(bootstrapScale.step('width', 200, -1)).toBe(199);
+    expect(bootstrapScale.step('height', 1280, 10)).toBe(1290);
+    expect(bootstrapScale.step('width', 0, -1)).toBe(0);
+  });
+
+  it('Bootstrap: its size utilities are known, though px is raw', () => {
+    expect(bootstrapScale.describe('width', '100%', null)).toBe('w-100');
+    expect(bootstrapScale.describe('height', '50%', null)).toBe('h-50');
+    expect(bootstrapScale.describe('width', 'auto', null)).toBe('w-auto');
+    expect(bootstrapScale.current('width', 'card w-100', null)).toBe('w-100');
   });
 });

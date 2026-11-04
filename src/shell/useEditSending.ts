@@ -1,12 +1,14 @@
 import { type FrameModel, samePage } from './board.ts';
-import { needsSending, sendState, type TrackedEdit, toPayload, undecided } from './edits.ts';
+import { needsSending, sendState, toPayload } from './editSending.ts';
+import type { TrackedEdit } from './edits.ts';
+import { undecided } from './editVersions.ts';
 import type { useEdits } from './useEdits.ts';
 import type { useSentEdits } from './useSentEdits.ts';
 
 interface Options {
   frames: FrameModel[];
-  edits: ReturnType<typeof useEdits>;
-  sentEdits: ReturnType<typeof useSentEdits>;
+  edits: Pick<ReturnType<typeof useEdits>, 'choose' | 'edits' | 'removeGroup' | 'reopen' | 'resetAll' | 'resetElement'>;
+  sentEdits: Pick<ReturnType<typeof useSentEdits>, 'send' | 'sent' | 'withdraw'>;
   connected: Record<string, boolean>;
   detached: Record<string, Set<string>>;
 }
@@ -24,12 +26,12 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
   const resetElement = (elementId: string) => {
     const id = edits.edits.find((t) => t.elementId === elementId)?.edit.id;
     edits.resetElement(elementId);
-    if (id && sentEdits.sent[id]) sentEdits.withdraw([id]).catch(() => {});
+    if (id && sentEdits.sent[id]) sentEdits.withdraw([id]);
   };
   const resetAll = () => {
     const ids = edits.edits.map((t) => t.edit.id).filter((id) => sentEdits.sent[id]);
     edits.resetAll();
-    if (ids.length) sentEdits.withdraw(ids).catch(() => {});
+    if (ids.length) sentEdits.withdraw(ids);
   };
 
   /** An edit whose element no screen showing it could find again (it changed beyond recognition, or is gone). */
@@ -80,7 +82,7 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     }
     edits.removeGroup(frame.id);
     const sent = ids.filter((id) => sentEdits.sent[id]);
-    if (sent.length) sentEdits.withdraw(sent).catch(() => {});
+    if (sent.length) sentEdits.withdraw(sent);
   };
 
   return {

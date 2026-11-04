@@ -1,46 +1,16 @@
-import { useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { type Board, type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { changedIn, offScaleIn, setStyleMessage, valuesFor } from './editMessages.ts';
 import { editPreviews } from './editPreviews.ts';
-import {
-  chooseVersion,
-  type EditContext,
-  findEdit,
-  forkEdits,
-  formatEditId,
-  originalValue,
-  recordChange,
-  type Scope,
-  type TrackedEdit,
-  unchoose,
-} from './edits.ts';
-import type { CssScale } from './scale.ts';
+import { type EditContext, findEdit, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
+import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
+import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
 import { useChanges } from './useChanges.ts';
+import { useEditContext } from './useEditContext.ts';
 import { useSavedEdits } from './useSavedEdits.ts';
-
-/** How edits are described to Claude, with ids that stay the same for an element. */
-function useEditContext(framework: EditContext['framework'], css: EditContext['css']): EditContext {
-  // Payload ids are stable per element (React may run state updaters twice), and the map
-  // outlives a change of framework (detection resolving after the first edit), so ids never repeat.
-  const ids = useRef(new Map<string, string>());
-  const next = useRef(1);
-  return useMemo(() => {
-    const known = ids.current;
-    return {
-      framework,
-      css,
-      idFor: (elementId) => {
-        const had = known.get(elementId);
-        if (had) return had;
-        const id = formatEditId(next.current++);
-        known.set(elementId, id);
-        return id;
-      },
-    };
-  }, [framework, css]);
-}
 
 /**
  * Pending edits and their live previews. A change previews in every screen
@@ -76,25 +46,10 @@ export function useEdits(
     const original = originalValue(latest.current, el, prop, scope, group) ?? el.styles[prop];
     // Going back to the original value removes the override instead of pinning it.
     // One id per edit everywhere, so resets reach every screen's copy.
-    const msg = {
-      type: 'set-style',
-      id: existing?.elementId ?? el.id,
-      selector: el.selector,
-      text: el.text,
-      html: el.html,
-      prop,
-      value: value === original ? null : value,
-      media: scope?.media ?? null,
-    } as const;
+    const msg = setStyleMessage(el, existing?.elementId ?? el.id, prop, value === original ? null : value, scope);
     for (const f of showing(group, el.page)) inspectors.send(f.id, msg);
     if (!showing(group, el.page).some((f) => f.id === frameId)) inspectors.send(frameId, msg);
-    // The payload's `from` is the class that sets the prop today, or its CSS value when no class does.
-    const css = { from: el.styles[prop], to: value };
-    const payload = {
-      from: scale.current(prop, el.classes, scope) ?? el.styles[prop],
-      to: scale.describe(prop, value, scope),
-      offScale: !scale.onScale(prop, value),
-    };
+    const { css, payload } = valuesFor(scale, el, prop, el.styles[prop], value, scope);
     changeEdits((list) => recordChange(list, el, prop, css, payload, context, scope, frameId, group, thread));
   };
 
@@ -133,24 +88,10 @@ export function useEdits(
     changeEdits((list) => {
       // The source may show a preview: its edit knows the value the page really had.
       const real = originalValue(list, snap, prop, scope, sourceGroup) ?? snap.styles[prop];
-      const css = { from: real, to: value };
-      const payload = {
-        from: scale.current(prop, snap.classes, scope) ?? real,
-        to: scale.describe(prop, value, scope),
-        offScale: !scale.onScale(prop, value),
-      };
+      const { css, payload } = valuesFor(scale, snap, prop, real, value, scope);
       return recordChange(list, el, prop, css, payload, context, scope, variant.id, variant.id);
     });
-    inspectors.send(variant.id, {
-      type: 'set-style',
-      id: el.id,
-      selector: snap.selector,
-      text: snap.text,
-      html: snap.html,
-      prop,
-      value,
-      media: scope?.media ?? null,
-    });
+    inspectors.send(variant.id, setStyleMessage(snap, el.id, prop, value, scope));
   };
 
   /** Drop every edit in a group (a discarded variant). */
@@ -205,18 +146,6 @@ export function useEdits(
       (c) => (c.media ?? null) === (scope?.media ?? null),
     ) ?? [];
 
-  /** Props changed on an element within one scope, for the panel's markers. */
-  const changedProps = (sel: ElementSelection, scope: Scope | null): Set<string> =>
-    new Set(inScope(sel, scope).map((c) => c.prop));
-
-  /** Changed props whose new value is off the scale, for the panel's warnings. */
-  const offScaleProps = (sel: ElementSelection, scope: Scope | null): Set<string> =>
-    new Set(
-      inScope(sel, scope)
-        .filter((c) => c.offScale)
-        .map((c) => c.prop),
-    );
-
   return {
     edits,
     change,
@@ -232,7 +161,7 @@ export function useEdits(
     replay,
     clearPreview,
     restorePreview,
-    changedProps,
-    offScaleProps,
+    changedProps: (sel: ElementSelection, scope: Scope | null) => changedIn(inScope(sel, scope)),
+    offScaleProps: (sel: ElementSelection, scope: Scope | null) => offScaleIn(inScope(sel, scope)),
   };
 }

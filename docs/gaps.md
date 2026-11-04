@@ -34,11 +34,12 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Allow is per action | There's no "always allow" for a run, so a big change means many clicks |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
-| A draft can still navigate | `DRAFT_CSP` stops a draft's page loading from other sites, but no browser setting stops a script sending its own frame elsewhere, with data in the address. Only what a run could read can leak this way, which is why secrets are kept from it |
+| A draft can still navigate | `draftCsp` stops a draft fetching from or loading from other sites, but no browser setting stops a script sending its own frame elsewhere, with data in the address. A draft has its own origin, so it has nothing of the app's to send: only what a run wrote into it can leak this way, which is why secrets are kept from runs |
+| Your own Claude settings aren't used | A run reads no settings files, so your own `permissions.deny`, MCP servers and hooks don't apply, and CLAUDE.md is read as a file rather than loaded. A cloned project's settings could otherwise run a command outside the sandbox or send Claude's traffic elsewhere |
+| Secrets in the environment by name only | Variables are dropped by name (`server/claude/command.ts`), so one called `MY_CONFIG` holding a key reaches a run |
 | Secrets by name only | `SECRET_FILES` knows the usual names. A key in `config/prod.json` or a source file is readable like any other file. `.env.example` is refused too |
 | No sandbox everywhere | On Windows, and Linux without bubblewrap, the sandbox does nothing, so `grep -r` can read a `.env` without asking. Only the Read rules are left |
 | Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends: a false `navigated`, or `draft-text` that rewrites a draft. It takes a page already written to attack the canvas |
-| Drafts share the app's origin | A draft's script can read the app's non-HttpOnly cookies and call its API, though it can only send them out by navigating |
 | Local processes count as trusted | A request with no `Origin` passes, so anything running on the machine can answer an approval. Whether the sandbox lets a run's own command reach loopback is unchecked |
 | Earlier runs' leftovers | A dev server left by a finished run outlives the canvas. It's kept deliberately, since a process group id can't safely be signalled long after its leader has gone |
 | Secrets in `.git/config` | A token in a remote's URL stays readable, since git can't run without that file |
@@ -122,6 +123,18 @@ Parked in [plan-hosting.md](plan-hosting.md), which has the estimates. SPEC.md a
 | No browser-only use | Review mode (2–3 weeks), live sessions through a relay (2–2.5 weeks) and multiplayer (3–4 weeks) are unbuilt | Review mode is the recommended start |
 
 An embedded local database isn't a gap: it would store what `.canvas/` already stores, and lose sharing through git. Revisit it with multiplayer.
+
+## Scales and verification
+
+| Gap | What happens | Way out |
+|---|---|---|
+| Tailwind 4's `--radius-*` | Theme radii aren't read: detection (`parseThemeCss`) doesn't pass them to the scale, so a custom radius comes out arbitrary and flagged, and arrows step through the default names | Add `radius` to `TailwindTheme`, as `text` is |
+| Custom colour names | `bg-primary` is recognised by excluding Tailwind's own non-colour families, since the scale doesn't have the project's palette. A plugin's `bg-noise` reads as a colour; a colour named `left-panel` doesn't | Pass the theme's `--color-*` to the scale and look names up |
+| Bootstrap's colours and radii | `text-primary`, `bg-primary` and `rounded-3` aren't seen as what sets the property, so `from` is the computed value and the old class may stay. Colours and radii go as raw CSS | Add them to the table, with the default theme's values |
+| Values under `!important` | A percent or unitless line height can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. Lengths and colours are fine | Resolve percents by hand against the parent |
+| Older browsers and `display` | Animating `display` needs a recent browser. Without it a keyword reads as written, so `inline` on a flex child, which computes to `block`, fails | |
+| `rounded-full` in its field | Reads as the huge length the browser reports (33554400) | Show the class's name |
+| Picking over alpha | The colour well has no alpha, so picking a colour makes it opaque | An alpha control |
 
 ## From earlier phases
 

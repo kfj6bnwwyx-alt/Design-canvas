@@ -9,10 +9,10 @@ import type { useSelection } from './useSelection.ts';
 import { useUndo } from './useUndo.ts';
 
 interface Options {
-  boards: ReturnType<typeof useBoard>;
-  edits: ReturnType<typeof useEdits>;
-  actions: ReturnType<typeof useBoardActions>;
-  selection: ReturnType<typeof useSelection>;
+  boards: Pick<ReturnType<typeof useBoard>, 'board' | 'restore' | 'sizes'>;
+  edits: Pick<ReturnType<typeof useEdits>, 'edits' | 'restore'>;
+  actions: Pick<ReturnType<typeof useBoardActions>, 'navigate' | 'reloadPage'>;
+  selection: Pick<ReturnType<typeof useSelection>, 'selection' | 'setSelection'>;
   layers: Layers;
 }
 

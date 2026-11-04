@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import type { Action } from '../shared/input.ts';
+import { useOutsideClose } from './useOutsideClose.ts';
+
+const ZOOM_ITEMS: { action: Action; label: string; keys: string }[] = [
+  { action: 'zoom-in', label: 'Zoom in', keys: '⌘+' },
+  { action: 'zoom-out', label: 'Zoom out', keys: '⌘−' },
+  { action: 'zoom-100', label: 'Zoom to 100%', keys: '⇧0' },
+  { action: 'zoom-fit', label: 'Zoom to fit', keys: '⇧1' },
+  { action: 'zoom-selection', label: 'Zoom to selection', keys: '⇧2' },
+];
+
+export function ZoomMenu({
+  zoom,
+  canZoomToSelection,
+  run,
+}: {
+  zoom: number;
+  canZoomToSelection: boolean;
+  run: (a: Action) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useOutsideClose(open, () => setOpen(false));
+
+  return (
+    <div className="zoom-menu" ref={ref}>
+      <button
+        type="button"
+        className="menu-select"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Zoom"
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {ZOOM_ITEMS.map((it) => (
+            <button
+              type="button"
+              key={it.action}
+              role="menuitem"
+              disabled={it.action === 'zoom-selection' && !canZoomToSelection}
+              onClick={() => {
+                run(it.action);
+                setOpen(false);
+              }}
+            >
+              <span>{it.label}</span>
+              <kbd>{it.keys}</kbd>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -21,7 +21,7 @@ Start your app's dev server as usual, then point the canvas at it:
 npm start -- --target http://localhost:5173
 ```
 
-Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
+Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
 
 The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 

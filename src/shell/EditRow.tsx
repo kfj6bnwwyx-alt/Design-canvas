@@ -1,0 +1,102 @@
+import type { Change, Edit } from '../shared/edit.ts';
+import { type SendState, sendState } from './editSending.ts';
+import type { TrackedEdit } from './edits.ts';
+import { CloseIcon } from './icons.tsx';
+
+const STATE_LABEL: Record<SendState, string> = {
+  unsent: 'Not sent',
+  changed: 'Changed since sent',
+  pending: 'Waiting for Claude',
+  applied: 'Applied, checking…',
+  verified: 'Verified',
+  failed: 'Failed',
+};
+
+function ChangeRow({ change: c, scaleName }: { change: Change; scaleName: string }) {
+  return (
+    <li className={c.offScale ? 'is-off-scale' : undefined}>
+      <span className="prop" title={c.media}>
+        {c.prop}
+        {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
+      </span>
+      <span className="vals">
+        <span className="from">{c.from}</span> <span className="to">{c.to}</span>
+      </span>
+      {c.offScale && (
+        <span className="off-scale" title="Sent as an arbitrary value. Step with ↑/↓ to snap onto the scale.">
+          Off the {scaleName} scale
+        </span>
+      )}
+    </li>
+  );
+}
+
+interface EditRowProps {
+  tracked: TrackedEdit;
+  selected: boolean;
+  /** The edit as the server holds it. */
+  sent: Edit | undefined;
+  held: boolean;
+  variant: string | undefined;
+  detached: boolean;
+  scaleName: string;
+  onSelect: (t: TrackedEdit) => void;
+  onRemove: (t: TrackedEdit) => void;
+  onOpenThread: (id: string) => void;
+}
+
+/** An edit in the list: its element, its changes and where it stands. */
+export function EditRow({ tracked: t, selected, sent, held, variant, detached, scaleName, ...on }: EditRowProps) {
+  const state = sendState(t, sent);
+  const label = t.notChosen
+    ? 'Not chosen'
+    : held && (state === 'unsent' || state === 'changed')
+      ? 'Pick a version: select a screen, then Send this version'
+      : STATE_LABEL[state];
+  // Failed: why. Applied or verified: what Claude says it changed (file:line).
+  const reason =
+    state === 'failed' ? sent?.reason : state === 'applied' || state === 'verified' ? sent?.note : undefined;
+  return (
+    <li className={selected ? 'is-selected' : undefined}>
+      <div className="edit-head">
+        <button type="button" className="edit-target" onClick={() => on.onSelect(t)} title={t.edit.element.selector}>
+          {variant && <span className="edit-variant">{variant}</span>}
+          <code>{t.edit.element.selector}</code>
+        </button>
+        <button
+          type="button"
+          className="icon"
+          onClick={() => on.onRemove(t)}
+          title="Discard edit"
+          aria-label="Discard edit"
+        >
+          <CloseIcon />
+        </button>
+      </div>
+      <ul className="changes">
+        {t.edit.changes.map((c) => (
+          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} />
+        ))}
+      </ul>
+      {t.edit.thread && (
+        <button
+          type="button"
+          className="link-btn edit-thread"
+          onClick={() => t.edit.thread && on.onOpenThread(t.edit.thread)}
+          title="Claude suggested this for a comment. The thread resolves once it's verified."
+        >
+          From a comment
+        </button>
+      )}
+      {detached && (
+        <p className="edit-detached">
+          Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
+        </p>
+      )}
+      <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
+        {label}
+        {reason && <span className="edit-reason">: {reason}</span>}
+      </p>
+    </li>
+  );
+}

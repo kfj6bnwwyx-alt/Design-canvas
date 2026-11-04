@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Thread } from '../shared/comment.ts';
-import { Byline } from './CommentsPanel.tsx';
+import { Byline } from './Byline.tsx';
 import { MentionField, MessageText } from './MentionField.tsx';
 import { placeCard } from './pins.ts';
 

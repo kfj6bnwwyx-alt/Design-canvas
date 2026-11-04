@@ -1,11 +1,112 @@
-// The panel's colour wells work in hex; computed styles, and so verification, in rgb().
+// Colours as the panel and verification need them: browsers report rgb() for
+// most but oklch() and friends for a modern palette, so comparing or showing a
+// colour means reading all of those.
 
-/** `rgb(1, 2, 3)` or `rgba(1, 2, 3, 0.5)` as `#010203`, or null for anything else. Alpha is dropped. */
-export function rgbToHex(value: string): string | null {
-  const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(value.trim());
-  if (!m) return null;
-  const channel = (n: string) => Number(n).toString(16).padStart(2, '0');
-  return `#${channel(m[1])}${channel(m[2])}${channel(m[3])}`;
+import { type Linear, labToRgb, lchToLab, linearToByte, oklabToRgb } from './colorSpaces.ts';
+
+/** sRGB channels 0–255 (not rounded), alpha 0–1. */
+export interface Srgb {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+/** A channel's number: `none` counts as 0, a percent scales to `whole`. */
+function channel(text: string, whole: number): number {
+  if (text === 'none') return 0;
+  return text.endsWith('%') ? (Number.parseFloat(text) / 100) * whole : Number.parseFloat(text);
+}
+
+/** `name(a b c / d)` or `name(a, b, c, d)`: the function's name and its arguments. */
+function functional(value: string): { name: string; args: string[] } | null {
+  const m = /^([a-z-]+)\(([^()]*)\)$/.exec(value);
+  return m ? { name: m[1], args: m[2].split(/[\s,/]+/).filter(Boolean) } : null;
+}
+
+const fromLinear = ([r, g, b]: Linear, alpha: string | undefined): Srgb => ({
+  r: linearToByte(r),
+  g: linearToByte(g),
+  b: linearToByte(b),
+  a: alpha === undefined ? 1 : channel(alpha, 1),
+});
+
+const fromSrgbFractions = (r: number, g: number, b: number, alpha: string | undefined): Srgb => ({
+  r: r * 255,
+  g: g * 255,
+  b: b * 255,
+  a: alpha === undefined ? 1 : channel(alpha, 1),
+});
+
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** Each colour function a browser reports, or that's common enough to be typed. */
+const READERS: Record<string, (args: string[]) => Srgb | null> = {
+  rgb: ([r, g, b, a]) => ({
+    r: channel(r, 255),
+    g: channel(g, 255),
+    b: channel(b, 255),
+    a: a === undefined ? 1 : channel(a, 1),
+  }),
+  oklab: ([l, a, b, alpha]) => fromLinear(oklabToRgb(channel(l, 1), channel(a, 0.4), channel(b, 0.4)), alpha),
+  oklch: ([l, c, h, alpha]) => {
+    const [a, b] = lchToLab(channel(c, 0.4), toRadians(channel(h, 360)));
+    return fromLinear(oklabToRgb(channel(l, 1), a, b), alpha);
+  },
+  lab: ([l, a, b, alpha]) => fromLinear(labToRgb(channel(l, 100), channel(a, 125), channel(b, 125)), alpha),
+  lch: ([l, c, h, alpha]) => {
+    const [a, b] = lchToLab(channel(c, 150), toRadians(channel(h, 360)));
+    return fromLinear(labToRgb(channel(l, 100), a, b), alpha);
+  },
+  // Only sRGB: a wide-gamut space would need its own matrix, so it reads as unknown.
+  color: ([space, r, g, b, a]) =>
+    space === 'srgb' ? fromSrgbFractions(channel(r, 1), channel(g, 1), channel(b, 1), a) : null,
+};
+READERS.rgba = READERS.rgb;
+
+function readHex(value: string): Srgb | null {
+  const short = /^#([\da-f])([\da-f])([\da-f])([\da-f])?$/.exec(value);
+  const long = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})?$/.exec(value);
+  const parts = long?.slice(1) ?? short?.slice(1).map((p) => p && p + p);
+  if (!parts) return null;
+  const [r, g, b, a] = parts.map((p) => (p ? Number.parseInt(p, 16) : undefined));
+  return { r: r as number, g: g as number, b: b as number, a: a === undefined ? 1 : a / 255 };
+}
+
+/** A colour in sRGB, or null for what can't be read without the page (`red`, `currentcolor`, `var(--x)`, `display-p3`). */
+export function parseColor(value: string): Srgb | null {
+  const text = value.trim().toLowerCase();
+  if (text === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  if (text.startsWith('#')) return readHex(text);
+  const fn = functional(text);
+  return fn ? (READERS[fn.name]?.(fn.args) ?? null) : null;
+}
+
+const hexByte = (n: number) =>
+  Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, '0');
+
+/** `#rrggbb` for a colour well, which has no alpha: this is for showing a colour, never for writing it back. */
+export function wellHex(value: string): string | null {
+  const c = parseColor(value);
+  return c && `#${hexByte(c.r)}${hexByte(c.g)}${hexByte(c.b)}`;
+}
+
+/**
+ * A computed `rgb()` or `rgba()` written compactly and whole: `#1f6feb`, or
+ * `rgba(0,0,0,0.5)` when it has alpha, which hex would only approximate. Null
+ * for anything else, which is better kept as it was written (`oklch()` may
+ * not fit in sRGB).
+ */
+export function compactRgb(value: string): string | null {
+  const text = value.trim();
+  if (!/^rgba?\(/.test(text)) return null;
+  const c = parseColor(text);
+  if (!c) return null;
+  return c.a >= 1
+    ? `#${hexByte(c.r)}${hexByte(c.g)}${hexByte(c.b)}`
+    : `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${c.a})`;
 }
 
 /** `#010203` as `rgb(1, 2, 3)`, which is how a browser reports it. */
@@ -15,4 +116,19 @@ export function hexToRgb(hex: string): string {
 }
 
 /** Whether a computed colour shows nothing at all, as an unset background does. */
-export const isTransparent = (value: string) => /^rgba\(.*,\s*0\)$/.test(value.trim()) || value === 'transparent';
+export const isTransparent = (value: string) => parseColor(value)?.a === 0;
+
+/** How far apart a channel may be: rounding to 8 bits, and a palette's oklch() against its hex, differ by this much. */
+const CHANNEL_SLACK = 2;
+const ALPHA_SLACK = 0.01;
+
+/** Whether two colours look the same in sRGB; null when either can't be read without the page. */
+export function sameColor(a: string, b: string): boolean | null {
+  const x = parseColor(a);
+  const y = parseColor(b);
+  if (!x || !y) return null;
+  if (Math.abs(x.a - y.a) > ALPHA_SLACK) return false;
+  // Fully transparent is the same whatever its channels say.
+  if (x.a <= ALPHA_SLACK) return true;
+  return [x.r - y.r, x.g - y.g, x.b - y.b].every((d) => Math.abs(d) <= CHANNEL_SLACK);
+}

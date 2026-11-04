@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { measureStyles } from './measure.ts';
+import { resolveValue } from './probe.ts';
+
+/**
+ * A stand-in for a browser's cascade: a real run is in e2e/edits.spec.ts. `base`
+ * is the computed style, `compute` what a value comes to, and props in `locked`
+ * ignore animations, as an `!important` rule does.
+ */
+function fakeElement(opts: {
+  base: Record<string, string>;
+  compute?: (prop: string, value: string) => string;
+  locked?: string[];
+}) {
+  const playing: { prop: string; value: string }[] = [];
+  const kebab = (prop: string) => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const computeOf = opts.compute ?? ((_p: string, v: string) => v);
+  const read = (prop: string) => {
+    const on = playing.find((p) => p.prop === prop);
+    return on && !opts.locked?.includes(prop) ? computeOf(prop, on.value) : (opts.base[prop] ?? '');
+  };
+  vi.stubGlobal('getComputedStyle', () => ({
+    getPropertyValue: read,
+    get rowGap() {
+      return read('row-gap') || read('gap');
+    },
+    get columnGap() {
+      return read('column-gap') || read('gap');
+    },
+  }));
+  const el = {
+    getAttribute: vi.fn(),
+    setAttribute: vi.fn(),
+    animate: vi.fn((keyframes: Record<string, string[]>) => {
+      const [[prop, values]] = Object.entries(keyframes);
+      const entry = { prop: kebab(prop), value: values[0] };
+      playing.push(entry);
+      return { cancel: () => playing.splice(playing.indexOf(entry), 1) };
+    }),
+  };
+  return { el: el as unknown as Element, fake: el, playing };
+}
+
+const rem = (_prop: string, value: string) => (value === '1rem' ? '16px' : value);
+
+describe('resolveValue', () => {
+  beforeEach(() => {
+    // Only what these cases need of CSS's grammar: numbers and px don't parse as colours.
+    vi.stubGlobal('CSS', {
+      supports: (prop: string, value: string) => {
+        if (value === 'banana') return false;
+        if (prop === 'outline-offset') return /\d(px|rem|em)$/.test(value);
+        const colourProp = /color/.test(prop);
+        const colourValue = /^(rgb|#|red$|currentcolor)/.test(value);
+        return colourProp ? colourValue : !colourValue;
+      },
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads what a value comes to on the element', () => {
+    const { el } = fakeElement({ base: { 'padding-top': '12px' }, compute: rem });
+    expect(resolveValue(el, 'padding-top', '1rem')).toEqual({ computed: '16px' });
+  });
+
+  it('resolves a colour name and percent the same way', () => {
+    const named = fakeElement({ base: { color: 'rgb(0, 0, 0)' }, compute: () => 'rgb(255, 0, 0)' });
+    expect(resolveValue(named.el, 'color', 'red')).toEqual({ computed: 'rgb(255, 0, 0)' });
+    const percent = fakeElement({ base: { width: '100px' }, compute: () => '600px' });
+    expect(resolveValue(percent.el, 'width', '50%')).toEqual({ computed: '600px' });
+  });
+
+  it('accepts a value that already matches, once it knows the property can move', () => {
+    const { el } = fakeElement({ base: { 'padding-top': '16px' }, compute: rem });
+    expect(resolveValue(el, 'padding-top', '1rem')).toEqual({ computed: '16px' });
+  });
+
+  it('never leaves an animation behind, and never touches an attribute', () => {
+    const { el, fake, playing } = fakeElement({ base: { 'padding-top': '16px' }, compute: rem });
+    resolveValue(el, 'padding-top', '1rem');
+    expect(fake.animate).toHaveBeenCalled();
+    expect(playing).toEqual([]);
+    expect(fake.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take an !important rule's value for the answer", () => {
+    const { el } = fakeElement({ base: { 'line-height': '20px' }, locked: ['line-height'] });
+    expect(resolveValue(el, 'line-height', '1.5')).toEqual({ unresolved: 'an !important rule holds this property' });
+  });
+
+  it('uses a property nothing holds for a length or colour under an !important rule', () => {
+    const { el } = fakeElement({
+      base: { 'padding-top': '16px', 'outline-offset': '0px' },
+      compute: rem,
+      locked: ['padding-top'],
+    });
+    expect(resolveValue(el, 'padding-top', '1rem')).toEqual({ computed: '16px' });
+  });
+
+  it("won't guess at a percent under an !important rule", () => {
+    const { el } = fakeElement({ base: { width: '600px' }, locked: ['width'] });
+    expect(resolveValue(el, 'width', '50%')).toEqual({ unresolved: 'an !important rule holds this property' });
+  });
+
+  it('says when a value is not valid CSS', () => {
+    const { el, fake } = fakeElement({ base: { width: '600px' } });
+    expect(resolveValue(el, 'width', 'banana')).toEqual({ unresolved: "the browser doesn't read it as a width" });
+    expect(fake.animate).not.toHaveBeenCalled();
+  });
+
+  it('measures a shorthand the way a snapshot does', () => {
+    const { el } = fakeElement({ base: { gap: '8px' }, compute: rem });
+    expect(measureStyles(el, { gap: '1rem' })).toEqual({
+      styles: { gap: '8px' },
+      wanted: { gap: { computed: '16px' } },
+    });
+  });
+
+  it("reports a page's patched animate as no answer", () => {
+    const { el, fake } = fakeElement({ base: { width: '600px' } });
+    fake.animate.mockImplementation(() => {
+      throw new Error('patched');
+    });
+    expect(measureStyles(el, { width: '50%' }).wanted.width).toEqual({ unresolved: 'trying it failed: patched' });
+  });
+});
