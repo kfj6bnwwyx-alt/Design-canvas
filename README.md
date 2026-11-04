@@ -5,7 +5,7 @@ A visual board in front of your running web app. Point it at any dev server (Rea
 Where to start:
 
 - **People:** [Run it](#run-it), then [Using the canvas](#using-the-canvas). [docs/index.html](docs/index.html) is the same in one page.
-- **AI agents:** [For AI agents](#for-ai-agents).
+- **AI agents:** [For AI agents](#for-ai-agents), and [docs/ai-tooling.html](docs/ai-tooling.html) for diagrams of how the pieces connect.
 - **Changing the canvas itself:** [Developing the canvas](#developing-the-canvas), [CLAUDE.md](CLAUDE.md), and [SPEC.md](SPEC.md) for the full design.
 
 **Status: pre-1.0, for your own machine.** Framework scales, verification after applying, comments, drafts, variants and Claude working from the board are all in. What it doesn't do yet is in [docs/gaps.md](docs/gaps.md).
