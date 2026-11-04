@@ -1,7 +1,8 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
+import { readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import { warnIfFailed } from './warn.ts';
 
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
 const FILE_NOTE =
@@ -25,13 +26,15 @@ export class EditStore {
     private readonly onChange: (edits: Edit[]) => void,
     /** Each change of an edit's state, with who made it: the activity log's only source. */
     private readonly onEvent: (event: EditActivity, edit: Edit, who: Actor, detail?: string) => void = () => {},
+    /** Someone sent edits: once for the send, however many it held. */
+    private readonly onSent: (who: Actor) => void = () => {},
   ) {}
 
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */
   async load(): Promise<void> {
     if (!this.root) return;
     try {
-      const saved = JSON.parse(await fs.readFile(path.join(this.root, '.canvas', 'edits.json'), 'utf8'));
+      const saved = JSON.parse((await readOwnFile(this.root, path.join(this.root, '.canvas', 'edits.json'))) ?? '');
       for (const e of parseEdits(saved))
         this.edits.set(e.id, { ...e, status: EDIT_STATUSES.includes(e.status) ? e.status : 'pending' });
     } catch {
@@ -60,6 +63,7 @@ export class EditStore {
       this.onEvent('sent', sent, who);
     }
     this.changed();
+    if (edits.length) this.onSent(who);
   }
 
   /** Move an edit to a new status. Returns the updated edit, or an error message. */
@@ -97,21 +101,15 @@ export class EditStore {
     const list = this.list();
     this.onChange(list);
     // Writes run one after another, so the file always ends up with the latest list.
-    this.writing = this.writing.then(() => this.write(list)).catch(() => {});
+    this.writing = this.writing.then(() => this.write(list)).catch(warnIfFailed('saving edits'));
   }
 
   private async write(list: Edit[]): Promise<void> {
     if (!this.root) return;
-    const dir = path.join(this.root, '.canvas');
-    const file = path.join(dir, 'edits.json');
-    if (!list.length) {
-      await fs.rm(file, { force: true });
-      return;
-    }
-    await fs.mkdir(dir, { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, `${JSON.stringify({ note: FILE_NOTE, edits: list }, null, 2)}\n`);
-    await fs.rename(tmp, file);
+    const file = path.join(this.root, '.canvas', 'edits.json');
+    if (list.length)
+      await writeOwnFile(this.root, file, `${JSON.stringify({ note: FILE_NOTE, edits: list }, null, 2)}\n`);
+    else await removeOwnFile(this.root, file);
   }
 }
 

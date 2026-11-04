@@ -12,6 +12,7 @@ const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--s
   -t, --target   URL of the running dev server to inspect (e.g. http://localhost:5173)
   -p, --port     Port for the canvas (default 4400)
       --app-port Port the proxied app is served on, a separate origin (default: the canvas's + 1)
+      --draft-port Port draft screens are served on, another origin (default: the app's + 1)
       --project  The app's source folder, read to detect its framework and CSS
                  scale (default: the current folder)
       --safe     Safe mode: refuse the app's writes (POST, PUT, PATCH, DELETE and
@@ -32,6 +33,7 @@ const { values, positionals } = parseArgs({
     target: { type: 'string', short: 't' },
     port: { type: 'string', short: 'p', default: '4400' },
     'app-port': { type: 'string' },
+    'draft-port': { type: 'string' },
     project: { type: 'string', default: '.' },
     safe: { type: 'boolean', default: false },
     review: { type: 'boolean', default: false },
@@ -85,11 +87,14 @@ const port = Number(values.port);
 const appPortArg = values['app-port'] === undefined ? undefined : Number(values['app-port']);
 const project = path.resolve(values.project);
 let appPort = appPortArg ?? port + 1;
+const draftPortArg = values['draft-port'] === undefined ? undefined : Number(values['draft-port']);
+let draftPort = draftPortArg ?? appPort + 1;
 try {
   const server = await startCanvas({
     target: targetUrl.href,
     port,
     appPort: appPortArg,
+    draftPort: draftPortArg,
     dev: values.dev,
     project,
     safe: safeMode ? { allow: values.allow } : undefined,
@@ -100,11 +105,14 @@ try {
       process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
   });
   appPort = (server.app.address() as AddressInfo).port;
+  draftPort = (server.draftsServer.address() as AddressInfo).port;
 } catch (err) {
-  const e = err as NodeJS.ErrnoException & { appPort?: boolean };
+  const e = err as NodeJS.ErrnoException & { appPort?: boolean; draftPort?: boolean };
   const inUse = e.appPort
     ? `Port ${appPort} (the app's, the canvas's + 1 by default) is in use; pass --app-port.`
-    : `Port ${port} is in use; pass --port.`;
+    : e.draftPort
+      ? `Port ${draftPort} (for drafts, the app's + 1 by default) is in use; pass --draft-port.`
+      : `Port ${port} is in use; pass --port.`;
   process.stderr.write(e.code === 'EADDRINUSE' ? `${inUse}\n` : `${e.stack ?? e}\n`);
   process.exit(1);
 }
@@ -116,6 +124,7 @@ const safeLine = safeMode ? `  Safe    on${values.allow.length ? ` (allowing ${v
 process.stdout.write(
   `\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${noApp ? 'none, drafts only' : targetUrl.href}\n` +
     `  App     http://localhost:${appPort}/ (the canvas frames it from here, on its own origin)\n` +
+    `  Drafts  http://localhost:${draftPort}/ (a third origin, for pages Claude writes)\n` +
     `  Source  ${project}\n${safeLine}` +
     `  MCP     http://localhost:${port}${MCP_PATH}\n` +
     `          connect Claude Code once: claude mcp add --transport http canvas http://localhost:${port}${MCP_PATH}\n\n`,

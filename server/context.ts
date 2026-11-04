@@ -5,6 +5,7 @@ import type { ProjectInfo } from '../src/shared/project.ts';
 import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
+import { readOwnFile, writeOwnFile } from './ownFile.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -144,7 +145,8 @@ async function findDocs(root: string): Promise<string[]> {
 
 async function firstText(root: string, names: string[]): Promise<string> {
   for (const n of names) {
-    const text = await fs.readFile(path.join(root, n), 'utf8').catch(() => null);
+    // A link here could hand Claude any file as if it were the project's notes.
+    const text = await readOwnFile(root, path.join(root, n));
     if (text !== null) return text;
   }
   return '';
@@ -170,9 +172,8 @@ export function contextCache(project: string): () => Promise<ProjectContext> {
     const value = detectProject(project).then(async (info) => {
       const ctx = await buildContext(info);
       if (info.root) {
-        const dir = path.join(info.root, '.canvas');
-        await fs.mkdir(dir, { recursive: true }).catch(() => {});
-        await fs.writeFile(path.join(dir, 'context.json'), `${JSON.stringify(ctx, null, 2)}\n`).catch(() => {});
+        const file = path.join(info.root, '.canvas', 'context.json');
+        await writeOwnFile(info.root, file, `${JSON.stringify(ctx, null, 2)}\n`).catch(() => {});
       }
       return ctx;
     });

@@ -2,19 +2,33 @@
 export type StreamEvent =
   | { type: 'session'; id: string }
   | { type: 'text'; text: string }
-  | { type: 'tool'; name: string; input: Record<string, unknown> }
+  | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'tool-result'; id: string; failed: boolean }
   | { type: 'result'; error: string | null };
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null;
 
-function toolsIn(message: unknown): StreamEvent[] {
+const blocksIn = (message: unknown): Json[] => {
   const content = isObject(message) ? message.content : null;
-  if (!Array.isArray(content)) return [];
-  return content
-    .filter((b): b is Json => isObject(b) && b.type === 'tool_use' && typeof b.name === 'string')
-    .map((b) => ({ type: 'tool', name: b.name as string, input: isObject(b.input) ? b.input : {} }));
-}
+  return Array.isArray(content) ? content.filter(isObject) : [];
+};
+
+const toolsIn = (message: unknown): StreamEvent[] =>
+  blocksIn(message)
+    .filter((b) => b.type === 'tool_use' && typeof b.name === 'string' && typeof b.id === 'string')
+    .map((b) => ({
+      type: 'tool',
+      id: b.id as string,
+      name: b.name as string,
+      input: isObject(b.input) ? b.input : {},
+    }));
+
+/** How each tool call came out: a refused one comes back as an error, so a call isn't yet something that happened. */
+const resultsIn = (message: unknown): StreamEvent[] =>
+  blocksIn(message)
+    .filter((b) => b.type === 'tool_result' && typeof b.tool_use_id === 'string')
+    .map((b) => ({ type: 'tool-result', id: b.tool_use_id as string, failed: b.is_error === true }));
 
 function resultOf(line: Json): StreamEvent {
   if (!line.is_error) return { type: 'result', error: null };
@@ -39,6 +53,7 @@ export function readLine(raw: string): StreamEvent[] {
     return type === 'text_delta' && typeof text === 'string' ? [{ type: 'text', text }] : [];
   }
   if (line.type === 'assistant') return toolsIn(line.message);
+  if (line.type === 'user') return resultsIn(line.message);
   if (line.type === 'result') return [resultOf(line)];
   return [];
 }
@@ -60,4 +75,20 @@ export function describeTool(name: string, input: Json): string | null {
   if (name === 'ToolSearch') return null;
   if (name === 'Grep' || name === 'Glob') return `Searched for ${String(input.pattern ?? 'files')}`;
   return name;
+}
+
+const UNDONE: [string, string][] = [
+  ['Changed ', "Didn't change "],
+  ['Ran ', "Didn't run "],
+  ['Read ', "Couldn't read "],
+  ['Drew ', "Didn't draw "],
+  ['Proposed ', "Didn't propose "],
+  ['Looked at ', "Couldn't look at "],
+  ['Searched for ', "Couldn't search for "],
+];
+
+/** The line for a tool call that was refused or failed, which says the opposite of what it would have. */
+export function didntHappen(line: string): string {
+  const undone = UNDONE.find(([did]) => line.startsWith(did));
+  return undone ? undone[1] + line.slice(undone[0].length) : `Didn't work: ${line}`;
 }

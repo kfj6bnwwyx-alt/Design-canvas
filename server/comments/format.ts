@@ -28,6 +28,16 @@ export function parseComments(text: string): Thread[] | null {
   return out;
 }
 
+/** How many threads the file's text holds, read or not: more than parseComments gave back means some would be lost. */
+export function storedThreads(text: string): number {
+  try {
+    const { threads } = JSON.parse(text) as { threads?: object };
+    return typeof threads === 'object' && threads ? Object.keys(threads).length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * The file's text: threads keyed by id in creation order, every field in a
  * fixed order, so two people's additions merge as separate hunks.

@@ -7,6 +7,7 @@ import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
 import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
 import type { Approvals } from '../claude/approvals.ts';
+import type { Refusable } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
 import type { EditStore } from '../edits.ts';
 import { registerApprovalTool } from './approvalTool.ts';
@@ -23,11 +24,11 @@ export interface McpOptions {
   /** The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them. */
   boardNotes?: () => BoardNotes | null;
   /** Show a variant in the canvas; returns why it couldn't, or null. */
-  propose?: (p: Proposal) => string | null;
+  propose?: (p: Proposal) => Promise<Refusable>;
   /** Put a screen on the open canvas's board; returns why it couldn't, or null. */
   addScreen?: (r: ScreenRequest) => string | null;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
-  suggest?: (s: Suggestion) => string | null;
+  suggest?: (s: Suggestion) => Promise<Refusable>;
   /** Show what Claude is doing; null clears it. */
   setStatus?: (status: AgentStatus | null) => void;
   /** A PNG of a page of the app at a device size. */
@@ -49,9 +50,9 @@ export function createMcpServer(
   const {
     names = () => [],
     boardNotes = () => null,
-    propose = () => 'Proposals are not available.',
+    propose = async () => 'Proposals are not available.',
     addScreen = () => 'Adding screens is not available.',
-    suggest = () => 'Suggestions are not available.',
+    suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
     screenshot,
     activity,

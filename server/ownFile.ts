@@ -1,0 +1,77 @@
+import { randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+/**
+ * Reading and writing the canvas's own files in a project. Those come with a clone, so a link there is the project's
+ * doing: `.canvas/drafts/a.html -> ../../.env` would serve a secret, and writing through one would change a file
+ * anywhere. So nothing on the way to one of these files may be a link, the file included.
+ */
+
+/** Windows has no such flag, and making a link there takes more than a clone. */
+const NO_LINKS = constants.O_NOFOLLOW ?? 0;
+
+/** Whether `dir` really is that folder of the project, with no link on the way to it. */
+async function isRealFolder(root: string, dir: string): Promise<boolean> {
+  const [realRoot, realDir] = await Promise.all([fs.realpath(root), fs.realpath(dir)]);
+  return realDir === path.join(realRoot, path.relative(root, dir));
+}
+
+/** A file's text, or null if there's none or it can't be trusted to be what it's called. */
+export async function readOwnFile(root: string, file: string): Promise<string | null> {
+  try {
+    if (!(await isRealFolder(root, path.dirname(file)))) return null;
+    const handle = await fs.open(file, constants.O_RDONLY | NO_LINKS);
+    try {
+      return await handle.readFile('utf8');
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** The names in one of these folders; none if it's a link. */
+export async function listOwnFolder(root: string, dir: string): Promise<string[]> {
+  try {
+    return (await isRealFolder(root, dir)) ? await fs.readdir(dir) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Replace a file whole, so a reader never sees half of it. Refuses a folder that's a link. */
+export async function writeOwnFile(root: string, file: string, text: string): Promise<void> {
+  const dir = path.dirname(file);
+  await fs.mkdir(dir, { recursive: true });
+  if (!(await isRealFolder(root, dir))) throw new Error(`${path.relative(root, dir)} is a link, so it wasn't written.`);
+  // A name no project can have ready, and `wx` won't write through one if it did. Renaming replaces a link itself.
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(tmp, text, { flag: 'wx' });
+  try {
+    await fs.rename(tmp, file);
+  } catch (err) {
+    await fs.rm(tmp, { force: true });
+    throw err;
+  }
+}
+
+/** Add to the end of a log, creating it if need be. Refuses a link, at the file or on the way to it. */
+export async function appendOwnFile(root: string, file: string, text: string): Promise<void> {
+  const dir = path.dirname(file);
+  await fs.mkdir(dir, { recursive: true });
+  if (!(await isRealFolder(root, dir))) throw new Error(`${path.relative(root, dir)} is a link, so it wasn't written.`);
+  const handle = await fs.open(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | NO_LINKS, 0o644);
+  try {
+    await handle.appendFile(text);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Delete a file, or a link standing in for one, without going through a folder that's a link. */
+export async function removeOwnFile(root: string, file: string): Promise<void> {
+  if (await isRealFolder(root, path.dirname(file)).catch(() => false)) await fs.rm(file, { force: true });
+}

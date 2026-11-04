@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommentAnchor } from '../../src/shared/comment.ts';
-import { parseComments } from './format.ts';
+import { parseComments, storedThreads } from './format.ts';
 
 const ana = { kind: 'person' as const, name: 'Ana' };
 const header: CommentAnchor = {
@@ -26,5 +26,12 @@ describe('parseComments', () => {
     expect(parseComments(JSON.stringify({ version: 2, threads: { t_1: t } }))).toBeNull();
     expect(parseComments('not json')).toBeNull();
     expect(parseComments('null')).toBeNull();
+  });
+});
+
+describe('storedThreads', () => {
+  it('counts what the file holds, whether or not each can be read', () => {
+    expect(storedThreads('{"version":1,"threads":{"a":{},"b":{}}}')).toBe(2);
+    expect(storedThreads('not json')).toBe(0);
   });
 });

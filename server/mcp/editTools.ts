@@ -7,7 +7,7 @@ import { CLAUDE } from '../activity.ts';
 import type { CommentStore } from '../comments.ts';
 import type { EditStore } from '../edits.ts';
 import { threadForClaude } from './commentTools.ts';
-import { COMMENTS_NOTE } from './instructions.ts';
+import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
@@ -35,8 +35,10 @@ export function registerEditTools(
     },
     async () => {
       const waiting = comments?.list().filter(awaitingClaude).map(threadForClaude) ?? [];
+      const edits = store.pending().map(forClaude);
       return text({
-        edits: store.pending().map(forClaude),
+        edits,
+        ...(edits.length && { editsNote: EDITS_NOTE }),
         comments: waiting,
         ...(waiting.length && { commentsNote: COMMENTS_NOTE }),
       });

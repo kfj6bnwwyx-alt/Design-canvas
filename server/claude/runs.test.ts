@@ -9,6 +9,10 @@ let root: string;
 let bin: string;
 
 /** A `claude` that runs this script: `--version` works, and the prompt arrives on stdin. */
+const S1 = '11111111-1111-4111-8111-111111111111';
+const S2 = '22222222-2222-4222-8222-222222222222';
+const OLD = '00000000-0000-4000-8000-000000000000';
+
 async function fakeClaude(script: string) {
   bin = path.join(root, 'fake-claude.mjs');
   await fs.writeFile(
@@ -52,8 +56,8 @@ afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retry
 
 describe('ClaudeRuns', () => {
   it('streams a reply into the conversation', async () => {
-    await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: 's1' }); say('Hel'); say('lo');
-emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'a.ts' } }] } });`);
+    await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: '${S1}' }); say('Hel'); say('lo');
+emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: 'a.ts' } }] } }); emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'c1' }] } });`);
     const { r, setStatus } = runs();
     await r.load();
     expect(r.ask({ prompt: 'Hi', mode: 'change', target: { page: '/', device: 'Laptop', name: 'Home' } })).toBeNull();
@@ -91,7 +95,7 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read',
   });
 
   it('carries on the conversation, and remembers it across a restart', async () => {
-    await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: 's1' }); say(args.join(' '));`);
+    await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: '${S1}' }); say(args.join(' '));`);
     const first = runs();
     await first.r.load();
     first.r.ask({ prompt: 'one', mode: 'change' });
@@ -104,14 +108,14 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read',
     expect(second.r.state().turns).toHaveLength(1);
     second.r.ask({ prompt: 'two', mode: 'change' });
     await settled(second.r);
-    expect(second.r.state().turns[1].parts[0].text).toContain('--resume s1');
+    expect(second.r.state().turns[1].parts[0].text).toContain(`--resume ${S1}`);
   });
 
   it('starts afresh when the saved conversation is gone', async () => {
     await fakeClaude(`if (args.includes('--resume')) { console.error('No conversation found'); process.exit(1); }
-emit({ type: 'system', subtype: 'init', session_id: 's2' }); say('fresh');`);
+emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     await fs.mkdir(path.join(root, '.canvas'));
-    await fs.writeFile(path.join(root, '.canvas', 'claude.json'), JSON.stringify({ sessionId: 'old', turns: [] }));
+    await fs.writeFile(path.join(root, '.canvas', 'claude.json'), JSON.stringify({ sessionId: OLD, turns: [] }));
     const { r } = runs();
     await r.load();
     r.ask({ prompt: 'hi', mode: 'change' });
@@ -186,7 +190,7 @@ emit({ type: 'system', subtype: 'init', session_id: 's2' }); say('fresh');`);
   });
 
   it('clears the conversation', async () => {
-    await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: 's1' }); say('ok');`);
+    await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: '${S1}' }); say('ok');`);
     const { r } = runs();
     await r.load();
     r.ask({ prompt: 'hi', mode: 'change' });

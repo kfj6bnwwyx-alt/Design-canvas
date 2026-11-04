@@ -29,24 +29,34 @@ export function shellServer(routes: http.RequestListener): http.Server {
   return server;
 }
 
+/** A port on the host this request came in on, so a page on `localhost` stays on `localhost`. */
+function originOn(req: http.IncomingMessage, port: number): string {
+  const host = (req.headers.host ?? LOOPBACK).replace(/:\d+$/, '');
+  return `http://${host}:${port}`;
+}
+
+const moved = (res: http.ServerResponse, location: string) => res.writeHead(302, { location }).end();
+
 interface AppServerOptions {
   proxy: TargetProxy;
-  drafts: DraftFiles;
   inspector: (res: http.ServerResponse) => Promise<void>;
+  /** Where drafts are served, known once it's listening. */
+  draftPort: () => number;
+  appPort: () => number;
   noApp?: boolean;
 }
 
 /** The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here. */
-export function appServer({ proxy, drafts, inspector, noApp }: AppServerOptions): http.Server {
+export function appServer({ proxy, inspector, draftPort, appPort, noApp }: AppServerOptions): http.Server {
   const app = http.createServer((req, res) => {
     if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
     const url = req.url ?? '/';
     if (url.split('?')[0] === INSPECTOR_PATH) {
       inspector(res).catch((err: Error) => fail(res, err));
     } else if (url.startsWith(DRAFT_BASE)) {
-      serveDraft(drafts, url, res, proxy.shellPort).catch((err: Error) => fail(res, err));
+      moved(res, originOn(req, draftPort()) + url);
     } else if (noApp) {
-      serveNoApp(res, proxy.shellPort);
+      serveNoApp(res, originOn(req, appPort()), proxy.shellPort);
     } else if (url === '/__canvas' || url.startsWith(BASE)) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
     } else {
@@ -54,8 +64,36 @@ export function appServer({ proxy, drafts, inspector, noApp }: AppServerOptions)
     }
   });
   app.on('upgrade', (req, socket, head) => {
-    if (!localHost(req) || (req.url ?? '').startsWith(BASE)) socket.destroy();
+    if (noApp || !localHost(req) || (req.url ?? '').startsWith(BASE)) socket.destroy();
     else proxy.upgrade(req, socket, head);
   });
   return app;
+}
+
+interface DraftServerOptions {
+  drafts: DraftFiles;
+  inspector: (res: http.ServerResponse) => Promise<void>;
+  appPort: () => number;
+  shellPort: () => number;
+}
+
+/**
+ * The drafts' origin: drafts and the inspector, each draft under `draftCsp`, and nothing else. A same-origin page with
+ * no such policy would let a draft's script out through it, so anything else goes to the app, as a different origin.
+ */
+export function draftServer({ drafts, inspector, appPort, shellPort }: DraftServerOptions): http.Server {
+  const server = http.createServer((req, res) => {
+    if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
+    const url = req.url ?? '/';
+    const appOrigin = originOn(req, appPort());
+    if (url.split('?')[0] === INSPECTOR_PATH) {
+      inspector(res).catch((err: Error) => fail(res, err));
+    } else if (url.startsWith(DRAFT_BASE)) {
+      serveDraft(drafts, url, res, appOrigin, shellPort()).catch((err: Error) => fail(res, err));
+    } else {
+      moved(res, appOrigin + url);
+    }
+  });
+  server.on('upgrade', (_req, socket) => socket.destroy());
+  return server;
 }

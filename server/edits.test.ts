@@ -36,6 +36,20 @@ describe('EditStore', () => {
     expect(seen.at(-1)).toEqual(['e_01:applied', 'e_02:failed']);
   });
 
+  it('tells once per send, however many edits it held, and not for an empty one', () => {
+    let sends = 0;
+    const store = new EditStore(
+      null,
+      () => {},
+      () => {},
+      () => sends++,
+    );
+    store.send([edit('e_01'), edit('e_02'), edit('e_03')]);
+    expect(sends).toBe(1);
+    store.send([]);
+    expect(sends).toBe(1);
+  });
+
   it('resends as pending, dropping the old reason and note', () => {
     const store = new EditStore(null, () => {});
     store.send([edit('e_01')]);

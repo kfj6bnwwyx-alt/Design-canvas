@@ -1,22 +1,19 @@
 import { fail, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { answer, api, at, guarded, type Route } from './route.ts';
+import { answer, api, at, type Route } from './route.ts';
 
 /** The project's dev server: whether it's up, and starting it. */
 export function appRoutes(o: RouteOptions): Route[] {
   return [
-    at(
-      api('app'),
-      guarded((_req, res) => answer(res, o.devServer.status())),
-    ),
+    at(api('app'), (_req, res) => answer(res, o.devServer.status())),
     at(
       api('app/start'),
-      guarded((_req, res) => {
+      (_req, res) => {
         o.devServer.start().then(
           (started) => json(res, { started }, started ? 200 : 409),
           (err: Error) => fail(res, err),
         );
-      }),
+      },
       'POST',
     ),
   ];

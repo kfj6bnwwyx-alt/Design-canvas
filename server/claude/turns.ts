@@ -1,6 +1,6 @@
 import type { AskRequest, Turn, TurnPart, TurnStatus } from '../../src/shared/claude.ts';
 import { aboutTarget } from './prompt.ts';
-import { describeTool, type StreamEvent } from './stream.ts';
+import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
 
 /** How much of the conversation the panel keeps. */
 const MAX_TURNS = 40;
@@ -11,7 +11,12 @@ export const nextQueued = (turns: Turn[]) => turns.find((t) => t.status === 'que
 
 export const isRunning = (turns: Turn[], id: string) => turns.some((t) => t.id === id && t.status === 'running');
 
-export const withTurn = (turns: Turn[], turn: Turn) => [...turns, turn].slice(-MAX_TURNS);
+/** Add a turn, letting go of the oldest finished ones past the limit. What's still to do stays, whatever its age. */
+export function withTurn(turns: Turn[], turn: Turn): Turn[] {
+  const all = [...turns, turn];
+  let over = all.length - MAX_TURNS;
+  return all.filter((t) => isOpen(t) || over-- <= 0);
+}
 
 export const withChange = (turns: Turn[], id: string, change: (t: Turn) => Turn) =>
   turns.map((t) => (t.id === id ? change(t) : t));
@@ -46,14 +51,29 @@ function withText(parts: TurnPart[], text: string): TurnPart[] {
     : [...parts, { kind: 'text', text }];
 }
 
-type ReplyEvent = Extract<StreamEvent, { type: 'text' | 'tool' }>;
+type ReplyEvent = Extract<StreamEvent, { type: 'text' | 'tool' | 'tool-result' }>;
 
-/** What a piece of a reply adds to its turn, and for a tool the status line it gives; null if nothing to show. */
-export function fromReply(event: ReplyEvent): { change: (t: Turn) => Turn; status?: string } | null {
-  if (event.type === 'text') {
-    return { change: (t) => ({ ...t, parts: withText(t.parts, event.text) }) };
+/** Tools a run has called and not heard back from, with the line each will get: until then nothing has happened. */
+export type ToolsUnderway = Map<string, string>;
+
+const withLine =
+  (text: string) =>
+  (t: Turn): Turn => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] });
+
+/** What a piece of a reply adds to its turn, and the status line it gives; null if nothing to show. */
+export function fromReply(
+  event: ReplyEvent,
+  underway: ToolsUnderway,
+): { change?: (t: Turn) => Turn; status?: string } | null {
+  if (event.type === 'text') return { change: (t) => ({ ...t, parts: withText(t.parts, event.text) }) };
+  if (event.type === 'tool') {
+    const text = describeTool(event.name, event.input);
+    if (!text) return null;
+    underway.set(event.id, text);
+    return { status: text };
   }
-  const text = describeTool(event.name, event.input);
-  if (!text) return null;
-  return { change: (t) => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] }), status: text };
+  const line = underway.get(event.id);
+  if (!line) return null;
+  underway.delete(event.id);
+  return { change: withLine(event.failed ? didntHappen(line) : line) };
 }

@@ -1,7 +1,7 @@
 import { parseAskRequest } from '../../src/shared/claude.ts';
 import { json, readJson } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { api, at, fromBody, guarded, type Handler, type Route } from './route.ts';
+import { api, at, fromBody, type Handler, type Route } from './route.ts';
 
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
 export function claudeRoutes({ runs }: RouteOptions): Route[] {
@@ -20,15 +20,16 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
     const { id, allow } = (body ?? {}) as { id?: unknown; allow?: unknown };
     return { answered: typeof id === 'string' && runs.approvals.answer(id, allow === true) };
   });
-  const doing = (act: () => void): Handler =>
-    guarded((_req, res) => {
+  const doing =
+    (act: () => void): Handler =>
+    (_req, res) => {
       act();
       json(res, runs.state());
-    });
+    };
   return [
     at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
-    at(api('claude/ask'), guarded(ask), 'POST'),
-    at(api('claude/approve'), guarded(approve), 'POST'),
+    at(api('claude/ask'), ask, 'POST'),
+    at(api('claude/approve'), approve, 'POST'),
     at(
       api('claude/stop'),
       doing(() => runs.stop()),

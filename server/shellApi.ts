@@ -5,7 +5,7 @@ import { EDIT_STATUSES, type EditStatus } from '../src/shared/edit.ts';
 import { CANVAS } from './activity.ts';
 import type { CommentStore } from './comments.ts';
 import { type EditStore, parseEdits } from './edits.ts';
-import { BASE, json, localHost, readJson, sameOrigin } from './http.ts';
+import { BASE, json, readJson } from './http.ts';
 
 /**
  * The shell's side of the edit store: `GET /api/edits` lists, `POST` sends,
@@ -17,7 +17,6 @@ export function editsApi(store: EditStore, person: Actor) {
     const route = (req.url ?? '').slice(`${BASE}api/edits`.length).split('?')[0];
     if (req.method === 'GET' && route === '') return json(res, store.list());
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
-    if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
     const body = (await readJson(req)) as Record<string, unknown> | null;
     if (route === '') {
       store.send(parseEdits(body), person);
@@ -55,7 +54,6 @@ export function commentsApi(store: CommentStore, person: Actor) {
     const answer = (extra: object = {}) => json(res, { threads: store.list(), rev: store.revision(), ...extra });
     if (req.method === 'GET' && route === '') return answer();
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
-    if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
     const body = (await readJson(req)) as Record<string, unknown> | null;
     const id = typeof body?.id === 'string' ? body.id : '';
     let result: Thread | string;

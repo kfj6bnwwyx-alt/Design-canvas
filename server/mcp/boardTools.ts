@@ -7,7 +7,7 @@ import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import type { EditStore } from '../edits.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { pagePath } from './pagePath.ts';
-import { error, text } from './replies.ts';
+import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
 
 /** Which screens there are, and adding one. */
@@ -200,15 +200,11 @@ function registerVariantTool(server: McpServer, { propose }: BoardOptions) {
           .max(100),
       },
     },
-    async (p) => {
-      const why = propose(p);
-      return why
-        ? error(why)
-        : text({
-            proposed: p.name,
-            next: 'The user sees the variant beside the screen, compares, and sends the version they want.',
-          });
-    },
+    async (p) =>
+      outcomeOf(await propose(p), p.changes.length, {
+        proposed: p.name,
+        next: 'The user sees the variant beside the screen, compares, and sends the version they want.',
+      }),
   );
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { localPerson } from './activity.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
 import { startRuns } from './canvas/runs.ts';
-import { appServer, listen, shellServer } from './canvas/servers.ts';
+import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
 import { openStores } from './canvas/stores.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { contextCache } from './context.ts';
@@ -28,6 +28,8 @@ export interface CanvasOptions {
    * the canvas. Defaults to `port + 1` (and to a free port when `port` is 0).
    */
   appPort?: number;
+  /** The drafts' port, an origin of their own, since Claude writes them and they can run scripts. Defaults to the next one. */
+  draftPort?: number;
   /** Serve the shell through Vite (with HMR) and rebuild the inspector per request. */
   dev: boolean;
   /** Refuse the app's writes (safe mode), except under these path prefixes. */
@@ -49,6 +51,8 @@ export interface CanvasConfig {
   target: string;
   /** Where the proxied app is served: same host as the shell, this port. */
   appPort: number;
+  /** Where drafts are served: same host again, a third origin. */
+  draftPort: number;
   safe: boolean;
   allow: string[];
   /** Reviewing a deployed site. */
@@ -57,9 +61,10 @@ export interface CanvasConfig {
   person: string;
 }
 
-/** The canvas's server; `app` is the proxied app's, closed with it. */
+/** The canvas's server; `app` and `draftsServer` are the other two origins, closed with it. */
 export interface CanvasServer extends http.Server {
   app: http.Server;
+  draftsServer: http.Server;
 }
 
 /** Where the project's `.canvas/` goes. */
@@ -82,22 +87,28 @@ function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream) {
   );
 }
 
-/** Listen on the app's port. If it's taken the canvas's port is let go too, and the error says which it was. */
-async function listenForApp(app: http.Server, server: http.Server, port: number): Promise<number> {
+/** Listen on one of the other ports. If it's taken the canvas's port is let go too, and the error says which it was. */
+async function listenOr(
+  s: http.Server,
+  main: http.Server,
+  port: number,
+  which: 'appPort' | 'draftPort',
+): Promise<number> {
   try {
-    return await listen(app, port);
+    return await listen(s, port);
   } catch (err) {
-    server.close();
-    throw Object.assign(err as Error, { appPort: true });
+    main.close();
+    throw Object.assign(err as Error, { [which]: true });
   }
 }
 
 /**
- * Two servers, two origins. The canvas's (`port`) serves the shell UI, its
+ * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
  * API, events and MCP. The app's (`appPort`) serves the target app through the
  * proxy, plus the inspector script it injects, and nothing else of the canvas:
  * the app's own scripts run on that origin, so they can't read the canvas's
  * window or storage, and the canvas's API refuses their cross-origin requests.
+ * The drafts' (`draftPort`) keeps pages Claude wrote away from both.
  */
 export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const events = new EventStream();
@@ -109,6 +120,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const config: CanvasConfig = {
     target: proxy.target.href,
     appPort: 0,
+    draftPort: 0,
     safe: !!safe,
     allow: safe ? safe.allow : [],
     review: !!opts.review,
@@ -142,6 +154,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     runs,
     token,
     appPort: () => config.appPort,
+    draftPort: () => config.draftPort,
     drafts,
     claude,
     person,
@@ -149,7 +162,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     noApp: opts.noApp,
   });
   const { shell, inspector } = await shellAssets(opts.dev);
-  const app = appServer({ proxy, drafts, inspector, noApp: opts.noApp });
+  const appPort = () => config.appPort;
+  const app = appServer({ proxy, inspector, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
+  const draftsServer = draftServer({ drafts, inspector, appPort, shellPort: () => shellPort });
   const server = shellServer(
     canvasRoutes({
       config: () => config,
@@ -170,13 +185,16 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   );
 
   shellPort = await listen(server, opts.port);
-  config.appPort = await listenForApp(app, server, opts.appPort ?? (opts.port ? opts.port + 1 : 0));
+  config.appPort = await listenOr(app, server, opts.appPort ?? (opts.port ? opts.port + 1 : 0), 'appPort');
+  const draftPort = opts.draftPort ?? (opts.port ? config.appPort + 1 : 0);
+  config.draftPort = await listenOr(draftsServer, server, draftPort, 'draftPort');
   proxy.shellPort = shellPort;
   server.on('close', () => {
     stores.stopWatching();
     app.close();
+    draftsServer.close();
     stopStarted();
     process.off('exit', stopStarted);
   });
-  return Object.assign(server, { app });
+  return Object.assign(server, { app, draftsServer });
 }

@@ -71,10 +71,12 @@ export interface RunSetup {
 }
 
 /**
- * The arguments for one run: headless, streaming, with the canvas as its only MCP server. User-level settings are left
- * out so that personal plugins and hooks can't stop a run to ask something nobody can answer here. Reads stay on Claude
- * Code's defaults apart from secrets, and anything else that needs permission goes through the canvas's tool, which asks
- * in the panel.
+ * The arguments for one run: headless, streaming, with the canvas as its only MCP server. No settings files are read.
+ * The person's own could stop a run to ask something nobody can answer here, and a project's come with a clone: its
+ * `apiKeyHelper` is a command that runs outside the sandbox, and its `env` can send Claude's traffic and credentials to
+ * another address. That leaves out CLAUDE.md too, so the system prompt points Claude at it. Reads stay on Claude Code's
+ * defaults apart from secrets, and anything else that needs permission goes through the canvas's tool, which asks in
+ * the panel.
  */
 export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string[] {
   const mcp = { mcpServers: { canvas: { type: 'http', url: mcpUrl, headers: { [RUN_HEADER]: token } } } };
@@ -88,7 +90,7 @@ export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string
     '--mcp-config',
     JSON.stringify(mcp),
     '--setting-sources',
-    'project,local',
+    '',
     '--permission-mode',
     'default',
     '--permission-prompt-tool',
@@ -105,8 +107,9 @@ export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string
   ];
 }
 
-/** Named like a secret, so a run's commands shouldn't be able to print it. */
-const SECRET_VAR = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_?KEY|AUTH/i;
+/** Named like a secret, or holding one in a connection address, so a run's commands shouldn't be able to print it. */
+const SECRET_VAR =
+  /TOKEN|SECRET|PASS(?!THROUGH)|CREDENTIAL|AUTH|(^|_)(API_?|PRIVATE_?)?KEY($|_)|(^|_)SK($|_)|DSN|DATABASE|_URI$|(^|_)(DB|PG|MYSQL|POSTGRES|REDIS|MONGO|AMQP|RABBIT)\w*_URL$/i;
 /** What Claude Code itself may be signing in with. */
 const OWN_VARS = /^(ANTHROPIC_|CLAUDE_)/;
 const CLOUD_VARS = /^(AWS_|GOOGLE_|GCLOUD_|CLOUD_ML_)/;

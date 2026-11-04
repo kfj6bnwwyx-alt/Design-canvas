@@ -1,0 +1,70 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { appendOwnFile, listOwnFolder, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+
+let root: string;
+const inCanvas = (name: string) => path.join(root, '.canvas', name);
+
+beforeEach(async () => {
+  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-own-')));
+  await fs.writeFile(path.join(root, '.env'), 'SECRET=1');
+});
+
+afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+
+describe('own files', () => {
+  it('writes and reads back, leaving no temporary file', async () => {
+    await writeOwnFile(root, inCanvas('a.json'), 'one');
+    await writeOwnFile(root, inCanvas('a.json'), 'two');
+    expect(await readOwnFile(root, inCanvas('a.json'))).toBe('two');
+    expect(await listOwnFolder(root, path.join(root, '.canvas'))).toEqual(['a.json']);
+  });
+
+  it('reads nothing when there is no file', async () => {
+    expect(await readOwnFile(root, inCanvas('none.json'))).toBeNull();
+  });
+
+  it("won't read through a link at the file", async () => {
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.symlink('../.env', inCanvas('leak.html'));
+    expect(await readOwnFile(root, inCanvas('leak.html'))).toBeNull();
+  });
+
+  it("won't read, list or write through a linked folder", async () => {
+    await fs.mkdir(path.join(root, 'elsewhere'));
+    await fs.writeFile(path.join(root, 'elsewhere', 'a.json'), 'theirs');
+    await fs.symlink('elsewhere', path.join(root, '.canvas'));
+    expect(await readOwnFile(root, inCanvas('a.json'))).toBeNull();
+    expect(await listOwnFolder(root, path.join(root, '.canvas'))).toEqual([]);
+    await expect(writeOwnFile(root, inCanvas('a.json'), 'ours')).rejects.toThrow('is a link');
+    await removeOwnFile(root, inCanvas('a.json'));
+    expect(await fs.readFile(path.join(root, 'elsewhere', 'a.json'), 'utf8')).toBe('theirs');
+  });
+
+  it('replaces a link at the file rather than writing through it', async () => {
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.symlink('../.env', inCanvas('a.json'));
+    await writeOwnFile(root, inCanvas('a.json'), 'ours');
+    expect(await fs.readFile(path.join(root, '.env'), 'utf8')).toBe('SECRET=1');
+    expect(await readOwnFile(root, inCanvas('a.json'))).toBe('ours');
+  });
+
+  it('appends, and refuses to append through a link', async () => {
+    await appendOwnFile(root, inCanvas('log'), 'a');
+    await appendOwnFile(root, inCanvas('log'), 'b');
+    expect(await readOwnFile(root, inCanvas('log'))).toBe('ab');
+    await fs.symlink('../.env', inCanvas('link'));
+    await expect(appendOwnFile(root, inCanvas('link'), 'c')).rejects.toThrow();
+    expect(await fs.readFile(path.join(root, '.env'), 'utf8')).toBe('SECRET=1');
+  });
+
+  it('removes a link, not what it points to', async () => {
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.symlink('../.env', inCanvas('a.json'));
+    await removeOwnFile(root, inCanvas('a.json'));
+    expect(await listOwnFolder(root, path.join(root, '.canvas'))).toEqual([]);
+    expect(await fs.readFile(path.join(root, '.env'), 'utf8')).toBe('SECRET=1');
+  });
+});

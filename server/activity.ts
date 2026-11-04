@@ -5,6 +5,8 @@ import path from 'node:path';
 import type { ActivityEvent, Actor, CommentActivity, EditActivity } from '../src/shared/activity.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
+import { appendOwnFile } from './ownFile.ts';
+import { warnIfFailed } from './warn.ts';
 
 const KEEP = 500;
 /** On start, only the tail is read; past this size the file is rotated to activity.old.jsonl. */
@@ -80,11 +82,8 @@ export class ActivityLog {
     if (this.root) {
       const line = `${JSON.stringify(e)}\n`;
       this.writing = this.writing
-        .then(async () => {
-          await fs.mkdir(path.dirname(this.file()), { recursive: true });
-          await fs.appendFile(this.file(), line);
-        })
-        .catch(() => {});
+        .then(() => appendOwnFile(this.root as string, this.file(), line))
+        .catch(warnIfFailed('saving activity'));
     }
   }
 

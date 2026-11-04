@@ -1,5 +1,5 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -13,10 +13,12 @@ export class BoardFile {
   constructor(private readonly root: string) {}
 
   async load(): Promise<void> {
-    this.board = await fs
-      .readFile(this.file(), 'utf8')
-      .then((text) => JSON.parse(text) as unknown)
-      .catch(() => null);
+    const text = await readOwnFile(this.root, this.file());
+    try {
+      this.board = text === null ? null : (JSON.parse(text) as unknown);
+    } catch {
+      this.board = null;
+    }
   }
 
   get(): unknown {
@@ -49,15 +51,8 @@ export class BoardFile {
   }
 
   private async write(board: object | null): Promise<void> {
-    const file = this.file();
-    if (!board) {
-      await fs.rm(file, { force: true });
-      return;
-    }
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, `${JSON.stringify(board, null, 2)}\n`);
-    await fs.rename(tmp, file);
+    if (board) await writeOwnFile(this.root, this.file(), `${JSON.stringify(board, null, 2)}\n`);
+    else await removeOwnFile(this.root, this.file());
   }
 
   private file(): string {

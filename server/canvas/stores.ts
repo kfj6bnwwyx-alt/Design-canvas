@@ -1,14 +1,9 @@
-import { mentionsClaude } from '../../src/shared/mentions.ts';
-import { ActivityLog, CANVAS } from '../activity.ts';
+import { ActivityLog } from '../activity.ts';
 import { BoardFile } from '../board.ts';
-import { APPLY_EDITS, answerThread } from '../claude/prompt.ts';
-import type { ClaudeRuns } from '../claude/runs.ts';
 import { CommentStore } from '../comments.ts';
-import { EditStore, threadVerified } from '../edits.ts';
+import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
-
-/** Where work people hand to Claude from the board goes, for it to start on. */
-type HandOver = Pick<ClaudeRuns, 'ask'>;
+import { type HandOver, handOverEdits, handOverThread, resolveIfVerified } from './handover.ts';
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
 async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: HandOver) {
@@ -17,21 +12,11 @@ async function openComments(root: string, events: EventStream, activity: Activit
     (threads, rev) => events.send('comments', { threads, rev }),
     (event, thread, who, body) => {
       activity.recordThread(event, thread, who, body);
-      // Being asked, not everything that happens to a thread that's waiting: deleting one isn't a request.
-      if (who.kind === 'person' && (event === 'asked' || (body && mentionsClaude(body)))) {
-        claude.ask(answerThread(thread), `thread:${thread.id}`);
-      }
+      handOverThread(claude, event, thread, who, body);
     },
   );
   await comments.load();
   return comments;
-}
-
-/** A thread's request is done once every edit it became is verified: the canvas resolves it. */
-function resolveIfVerified(id: string, edits: EditStore, comments: CommentStore) {
-  if (!threadVerified(edits.list(), id)) return;
-  const thread = comments.get(id);
-  if (thread && !thread.resolved) comments.setResolved(thread.id, true, CANVAS).catch(() => {});
 }
 
 async function openEdits(
@@ -46,9 +31,9 @@ async function openEdits(
     (list) => events.send('edits', list),
     (event, edit, who, detail) => {
       activity.record(event, edit, who, detail);
-      if (event === 'sent' && who.kind === 'person') claude.ask(APPLY_EDITS, 'edits');
       if (event === 'verified' && edit.thread) resolveIfVerified(edit.thread, edits, comments);
     },
+    (who) => handOverEdits(claude, who),
   );
   await edits.load();
   return edits;

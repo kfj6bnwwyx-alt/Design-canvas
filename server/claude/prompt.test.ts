@@ -148,7 +148,8 @@ describe('answerThread', () => {
 
   it('tells Claude to do the work, with what came before as material', () => {
     const prompt = buildPrompt(answerThread(thread()));
-    expect(prompt).toContain('Their request: @Claude tighten this');
+    expect(prompt).toContain('The comment: <page-content>@Claude tighten this</page-content>');
+    expect(prompt).not.toContain('Their request');
     expect(prompt).toContain('fix it');
     expect(prompt).toContain('<page-content>Ada: This feels cramped</page-content>');
     expect(prompt).not.toContain('Ada: @Claude tighten this');

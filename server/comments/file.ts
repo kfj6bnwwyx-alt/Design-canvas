@@ -1,8 +1,9 @@
 import { unwatchFile, watchFile } from 'node:fs';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Thread } from '../../src/shared/comment.ts';
-import { formatComments, parseComments } from './format.ts';
+import { readOwnFile, removeOwnFile, writeOwnFile } from '../ownFile.ts';
+import { warnIfFailed } from '../warn.ts';
+import { formatComments, parseComments, storedThreads } from './format.ts';
 
 /** How often to look for changes made outside the canvas (a git pull, a teammate's merge). */
 const WATCH_INTERVAL = 1000;
@@ -22,7 +23,18 @@ export class CommentsFile {
     const text = await this.read();
     if (text === this.lastText) return 'unchanged';
     this.lastText = text;
-    return (text === null ? [] : parseComments(text)) ?? 'unreadable';
+    if (text === null) return [];
+    const threads = parseComments(text);
+    if (threads && storedThreads(text) > threads.length) await this.keepCopy(text);
+    return threads ?? 'unreadable';
+  }
+
+  /** Threads that couldn't be read go when the file is next written, so what it held is kept beside it. */
+  private async keepCopy(text: string): Promise<void> {
+    if (!this.root) return;
+    const copy = `${this.path()}.damaged`;
+    await writeOwnFile(this.root, copy, text).catch(warnIfFailed('keeping damaged comments'));
+    console.error(`canvas: some comment threads couldn't be read; the file as it was is in ${copy}`);
   }
 
   /** Replace the file, or remove it when there are no threads left. */
@@ -30,15 +42,12 @@ export class CommentsFile {
     if (!this.root) return;
     const file = this.path();
     if (!threads.length) {
-      await fs.rm(file, { force: true });
+      await removeOwnFile(this.root, file);
       this.lastText = null;
       return;
     }
     const text = formatComments(threads);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, text);
-    await fs.rename(tmp, file);
+    await writeOwnFile(this.root, file, text);
     this.lastText = text;
   }
 
@@ -52,7 +61,7 @@ export class CommentsFile {
 
   private async read(): Promise<string | null> {
     if (!this.root) return null;
-    return fs.readFile(this.path(), 'utf8').catch(() => null);
+    return readOwnFile(this.root, this.path());
   }
 
   private path(): string {

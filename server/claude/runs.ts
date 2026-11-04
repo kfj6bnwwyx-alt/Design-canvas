@@ -1,5 +1,6 @@
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { AskRequest, ClaudeState, Turn, TurnStatus } from '../../src/shared/claude.ts';
+import { warnIfFailed } from '../warn.ts';
 import { Approvals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
@@ -9,7 +10,17 @@ import { ClaudeProcess, type RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
 import type { StreamEvent } from './stream.ts';
-import { ended, fromReply, isRunning, newTurn, nextQueued, withChange, withOpenStopped, withTurn } from './turns.ts';
+import {
+  ended,
+  fromReply,
+  isRunning,
+  newTurn,
+  nextQueued,
+  type ToolsUnderway,
+  withChange,
+  withOpenStopped,
+  withTurn,
+} from './turns.ts';
 
 export interface RunsOptions {
   root: string;
@@ -61,7 +72,7 @@ export class ClaudeRuns {
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
   private save() {
-    this.saved.save({ sessionId: this.sessionId, turns: this.turns }).catch(() => {});
+    this.saved.save({ sessionId: this.sessionId, turns: this.turns }).catch(warnIfFailed('saving the conversation'));
   }
 
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
@@ -91,6 +102,7 @@ export class ClaudeRuns {
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
     let said = false;
+    const underway: ToolsUnderway = new Map();
     this.current = new ClaudeProcess(
       {
         bin: this.o.bin,
@@ -100,7 +112,7 @@ export class ClaudeRuns {
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
       },
       (event) => {
-        said = this.take(turn, event) || said;
+        said = this.take(turn, event, underway) || said;
       },
       (end) => {
         if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn);
@@ -121,7 +133,7 @@ export class ClaudeRuns {
   }
 
   /** One event from a run. Returns whether it produced anything the person sees. */
-  private take(turn: Turn, event: Exclude<StreamEvent, { type: 'result' }>): boolean {
+  private take(turn: Turn, event: Exclude<StreamEvent, { type: 'result' }>, underway: ToolsUnderway): boolean {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
     if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {
@@ -129,9 +141,9 @@ export class ClaudeRuns {
       this.save();
       return false;
     }
-    const reply = fromReply(event);
+    const reply = fromReply(event, underway);
     if (!reply) return false;
-    this.update(turn.id, reply.change);
+    if (reply.change) this.update(turn.id, reply.change);
     if (reply.status) this.o.setStatus({ text: reply.status, ...(turn.page && { page: turn.page }) });
     this.broadcast.soon();
     return true;

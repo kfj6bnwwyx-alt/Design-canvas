@@ -1,8 +1,8 @@
-import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
 import { injectInspector } from './inject.ts';
+import { listOwnFolder, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
 
 const NEW_DRAFT = 'New draft';
 
@@ -49,25 +49,22 @@ export class DraftFiles {
 
   /** Write a draft, replacing one of the same name. Returns the project-relative file. */
   async write(slug: string, html: string): Promise<string> {
-    await fs.mkdir(path.dirname(this.file(slug)), { recursive: true });
-    const tmp = `${this.file(slug)}.tmp`;
-    await fs.writeFile(tmp, html);
-    await fs.rename(tmp, this.file(slug));
+    await writeOwnFile(this.root, this.file(slug), html);
     return draftFile(slug);
   }
 
   read(slug: string): Promise<string | null> {
-    return fs.readFile(this.file(slug), 'utf8').catch(() => null);
+    return readOwnFile(this.root, this.file(slug));
   }
 
   /** The drafts there are, by slug. */
   async list(): Promise<string[]> {
-    const files = await fs.readdir(path.dirname(this.file('x'))).catch(() => [] as string[]);
+    const files = await listOwnFolder(this.root, path.dirname(this.file('x')));
     return files.filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -'.html'.length));
   }
 
   async remove(slug: string): Promise<void> {
-    await fs.rm(this.file(slug), { force: true });
+    await removeOwnFile(this.root, this.file(slug));
   }
 
   /** A new empty draft, with a name not used yet. */
@@ -123,46 +120,46 @@ export async function pageServed(target: URL, page: string): Promise<boolean> {
 }
 
 /**
- * Claude writes these pages without asking, and they can run scripts, so nothing in one may reach another site: what a
- * page could send out is whatever Claude was talked into putting in it. Google Fonts is let through for the look of a
- * draft, and only sees which fonts are asked for.
+ * Claude writes these pages without asking, and they can run scripts, so they get an origin of their own (see
+ * `draftServer`): nothing in one can read the running app, or anything else served to it. They may use what the app
+ * serves for its look, and Google Fonts, which only sees which fonts are asked for. Anything else, fetching included,
+ * stays on the draft's own origin.
  */
-export const DRAFT_CSP = [
-  "default-src 'self' data: blob:",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "form-action 'none'",
-  "base-uri 'none'",
-].join('; ');
+export const draftCsp = (appOrigin: string) =>
+  [
+    "default-src 'self' data: blob:",
+    `script-src 'self' 'unsafe-inline' ${appOrigin}`,
+    `style-src 'self' 'unsafe-inline' ${appOrigin} https://fonts.googleapis.com`,
+    `font-src 'self' data: ${appOrigin} https://fonts.gstatic.com`,
+    `img-src 'self' data: blob: ${appOrigin}`,
+    "object-src 'none'",
+    "form-action 'none'",
+    "base-uri 'none'",
+  ].join('; ');
 
-const html = (res: http.ServerResponse, status: number, body: string, shellPort?: number) =>
+const html = (res: http.ServerResponse, status: number, body: string, appOrigin: string, shellPort?: number) =>
   res
     .writeHead(status, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': DRAFT_CSP,
+      'content-security-policy': draftCsp(appOrigin),
     })
     .end(injectInspector(body, shellPort));
 
-/** Answer a request on the app's origin for a draft page, with the inspector in it. */
+/** Answer a request on the drafts' origin for a draft page, with the inspector in it. */
 export async function serveDraft(
   drafts: DraftFiles,
   url: string,
   res: http.ServerResponse,
+  appOrigin: string,
   shellPort?: number,
 ): Promise<void> {
   const slug = draftSlug(url);
   const body = slug && (await drafts.read(slug));
-  if (body) html(res, 200, body, shellPort);
-  else
-    html(
-      res,
-      404,
-      page('No such draft', '<h1>No such draft</h1>\n<p>Its file is gone from .canvas/drafts.</p>'),
-      shellPort,
-    );
+  const missing = page('No such draft', '<h1>No such draft</h1>\n<p>Its file is gone from .canvas/drafts.</p>');
+  html(res, body ? 200 : 404, body || missing, appOrigin, shellPort);
 }
 
 /** The page a canvas with no app answers with, for anything that isn't a draft. */
-export const serveNoApp = (res: http.ServerResponse, shellPort?: number) => html(res, 404, NO_APP_PAGE, shellPort);
+export const serveNoApp = (res: http.ServerResponse, appOrigin: string, shellPort?: number) =>
+  html(res, 404, NO_APP_PAGE, appOrigin, shellPort);

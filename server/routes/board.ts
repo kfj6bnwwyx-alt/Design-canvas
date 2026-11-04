@@ -1,9 +1,10 @@
 import { DRAFT_BASE, draftSlug } from '../../src/shared/drafts.ts';
+import { parseOutcomeReport } from '../../src/shared/outcome.ts';
 import type { BoardFile } from '../board.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { json, readJson } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { answer, api, at, fromBody, guarded, type Handler, type Route } from './route.ts';
+import { answer, api, at, fromBody, type Handler, type Route } from './route.ts';
 
 /** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. */
 function savedBoardRoute(savedBoard: BoardFile): Handler {
@@ -51,24 +52,30 @@ function draftRoute(drafts: DraftFiles): Handler {
 /** What the shell reports about its board, the board as saved, and draft screens. */
 export function boardRoutes(o: RouteOptions): Route[] {
   return [
-    at(api('names'), guarded(fromBody((body) => ({ count: o.claude.reportNames(body) }))), 'POST'),
+    at(
+      api('proposal-outcome'),
+      fromBody((body) => {
+        const report = parseOutcomeReport(body);
+        return { heard: !!report && o.claude.outcomes.report(report) };
+      }),
+      'POST',
+    ),
+    at(
+      api('names'),
+      fromBody((body) => ({ count: o.claude.reportNames(body) })),
+      'POST',
+    ),
     at(
       api('board'),
-      guarded(
-        fromBody((body) => {
-          const { notes, lines } = o.claude.reportBoard(body);
-          return { notes: notes.length, lines: lines.length };
-        }),
-      ),
+      fromBody((body) => {
+        const { notes, lines } = o.claude.reportBoard(body);
+        return { notes: notes.length, lines: lines.length };
+      }),
       'POST',
     ),
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
-    at(api('board/saved'), guarded(savedBoardRoute(o.savedBoard))),
-    at(
-      api('drafts'),
-      guarded((_req, res) => answer(res, o.drafts.createBlank())),
-      'POST',
-    ),
-    { matches: (path) => path.startsWith(api('drafts/')), handle: guarded(draftRoute(o.drafts)) },
+    at(api('board/saved'), savedBoardRoute(o.savedBoard)),
+    at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
+    { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },
   ];
 }

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DRAFT_CSP, DraftFiles, type PromoteDeps, pageServed, promoteDraft } from './drafts.ts';
+import { DraftFiles, draftCsp, type PromoteDeps, pageServed, promoteDraft } from './drafts.ts';
 
 let root: string;
 let drafts: DraftFiles;
@@ -74,16 +74,38 @@ describe('promoteDraft', () => {
   });
 });
 
-describe('DRAFT_CSP', () => {
-  const directive = (name: string) => DRAFT_CSP.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
+describe('a project that links its way out of .canvas/drafts', () => {
+  it("doesn't serve the file a link points to, or write through a linked folder", async () => {
+    await fs.writeFile(path.join(root, '.env'), 'SECRET=1');
+    await drafts.write('real', '<p>real</p>');
+    await fs.symlink('../../.env', path.join(root, '.canvas', 'drafts', 'leak.html'));
+    expect(await drafts.read('leak')).toBeNull();
 
-  it('lets a page reach only its own origin, and fonts', () => {
+    await fs.rm(path.join(root, '.canvas', 'drafts'), { recursive: true });
+    await fs.mkdir(path.join(root, 'elsewhere'));
+    await fs.symlink('../elsewhere', path.join(root, '.canvas', 'drafts'));
+    await expect(drafts.write('owned', '<p>x</p>')).rejects.toThrow('is a link');
+    expect(await fs.readdir(path.join(root, 'elsewhere'))).toEqual([]);
+  });
+});
+
+describe('draftCsp', () => {
+  const APP = 'http://localhost:1';
+  const csp = draftCsp(APP);
+  const directive = (name: string) => csp.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
+
+  it('keeps everything on its own origin, fetching included', () => {
     expect(directive('default-src')).toBe("default-src 'self' data: blob:");
-    expect(DRAFT_CSP.match(/https?:\/\/[^\s;]+/g)).toEqual([
-      'https://fonts.googleapis.com',
-      'https://fonts.gstatic.com',
-    ]);
+    expect(directive('connect-src')).toBe('');
+    expect(directive('frame-src')).toBe('');
     expect(directive('form-action')).toBe("form-action 'none'");
+    expect(directive('object-src')).toBe("object-src 'none'");
+  });
+
+  it("lets a draft load the app's look, and fonts, and nothing from anywhere else", () => {
+    for (const name of ['script-src', 'style-src', 'font-src', 'img-src']) expect(directive(name)).toContain(APP);
+    const others = (csp.match(/https?:\/\/[^\s;]+/g) ?? []).filter((u) => u !== APP);
+    expect(new Set(others)).toEqual(new Set(['https://fonts.googleapis.com', 'https://fonts.gstatic.com']));
   });
 });
 

@@ -47,6 +47,16 @@ const send = (edits: Edit[]) =>
     body: JSON.stringify({ edits }),
   });
 
+/** Answer for the shell, about the last request in the event stream so far. */
+const reportOutcome = (stream: string, outcome: object) => {
+  const requestId = [...stream.matchAll(/"requestId":"(\w+)"/g)].at(-1)?.[1];
+  return fetch(`${origin}/__canvas/api/proposal-outcome`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId, ...outcome }),
+  });
+};
+
 const textOf = (r: Awaited<ReturnType<Client['callTool']>>) => (r.content as { type: string; text: string }[])[0].text;
 
 describe('the canvas MCP server', () => {
@@ -250,11 +260,19 @@ describe('the canvas MCP server', () => {
     const wrong = await client.callTool({ name: 'propose_variant', arguments: { ...proposal, screen: 'Pricing' } });
     expect(wrong.isError).toBe(true);
     expect(textOf(wrong)).toMatch(/Orders · \/orders · Laptop/);
-    const ok = await client.callTool({ name: 'propose_variant', arguments: proposal });
-    expect(ok.isError).toBeFalsy();
+    // It waits to hear from the canvas, and tells Claude what the canvas left out.
+    const twoChanges = {
+      ...proposal,
+      changes: [...proposal.changes, { selector: '.nothing', prop: 'padding-top', value: '8px' }],
+    };
+    const asked = client.callTool({ name: 'propose_variant', arguments: twoChanges });
     let seen = '';
     while (reader && !seen.includes('propose-variant')) seen += new TextDecoder().decode((await reader.read()).value);
     expect(seen).toContain('"name":"Roomy"');
+    await reportOutcome(seen, { skipped: ['.nothing'] });
+    const ok = await asked;
+    expect(ok.isError).toBeFalsy();
+    expect(textOf(ok)).toContain('.nothing');
     ctrl.abort();
     await client.close();
   });
@@ -342,13 +360,24 @@ describe('the canvas MCP server', () => {
     const ctrl = new AbortController();
     const stream = await fetch(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
     const reader = stream.body?.getReader();
-    const ok = await client.callTool({ name: 'suggest_edits', arguments: args });
-    expect(ok.isError).toBeFalsy();
-    expect(JSON.parse(textOf(ok)).messages.at(-1)).toMatchObject({ from: 'you', body: 'Try 16px top padding.' });
+    const answered = client.callTool({ name: 'suggest_edits', arguments: args });
     let seen = '';
     while (reader && !seen.includes('suggest-edits')) seen += new TextDecoder().decode((await reader.read()).value);
     expect(seen).toContain('"selector":".card > .header"');
     expect(seen).toContain('"value":"16px"');
+    await reportOutcome(seen, {});
+    const ok = await answered;
+    expect(ok.isError).toBeFalsy();
+    expect(JSON.parse(textOf(ok)).messages.at(-1)).toMatchObject({ from: 'you', body: 'Try 16px top padding.' });
+
+    // If the canvas can't find the element, Claude hears why and nothing's said in the thread.
+    const seenBefore = seen.length;
+    const gone = client.callTool({ name: 'suggest_edits', arguments: args });
+    while (reader && !seen.slice(seenBefore).includes('suggest-edits')) {
+      seen += new TextDecoder().decode((await reader.read()).value);
+    }
+    await reportOutcome(seen.slice(seenBefore), { error: "That element isn't there any more." });
+    expect((await gone).isError).toBe(true);
 
     const screenThread = await fetch(`${origin}/__canvas/api/comments`, {
       method: 'POST',

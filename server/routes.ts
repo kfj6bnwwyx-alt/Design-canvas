@@ -9,7 +9,7 @@ import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { DevServer } from './devServer.ts';
 import type { DraftFiles } from './drafts.ts';
 import type { EventStream } from './events.ts';
-import { BASE, json, localHost } from './http.ts';
+import { BASE, json, localHost, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
@@ -47,6 +47,8 @@ export function canvasRoutes(o: RouteOptions): Handler {
   return (req, res) => {
     // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
     if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
+    // Every route, including one added later: nothing here is for another site, the app included.
+    if (!sameOrigin(req)) return json(res, { error: 'forbidden' }, 403);
     const url = req.url ?? '/';
     if (url === '/__canvas' || !url.startsWith(BASE)) {
       // The app lives on its own port; anything else here goes to the canvas.

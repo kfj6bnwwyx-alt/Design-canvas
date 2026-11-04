@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { BASE, fail, json, readJson, sameOrigin } from '../http.ts';
+import { BASE, fail, json, readJson } from '../http.ts';
 
 export type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 
@@ -15,14 +15,6 @@ export const at = (url: string, handle: Handler, method?: string): Route => ({
   matches: (_path, full, m) => full === url && (!method || m === method),
   handle,
 });
-
-/** Refuses other origins: for anything that changes state or runs something. */
-export const guarded =
-  (handle: Handler): Handler =>
-  (req, res) => {
-    if (!sameOrigin(req)) return json(res, { error: 'forbidden' }, 403);
-    handle(req, res);
-  };
 
 /** Answer with a promise's value as JSON, or a server error. */
 export const answer = <T>(res: http.ServerResponse, value: Promise<T>) =>

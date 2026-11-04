@@ -1,9 +1,14 @@
 import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
+import type { ShellOutcome } from '../src/shared/outcome.ts';
 import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
 import type { EventStream } from './events.ts';
+import { ShellOutcomes } from './shellOutcomes.ts';
+
+/** Why it wasn't even tried; or else what the canvas said came of it, null if it never said. */
+export type Refusable = string | ShellOutcome | null;
 
 /** What the shell's saved board holds (`MAX_FRAMES` in src/shell/board.ts). */
 const MAX_SCREENS = 50;
@@ -25,7 +30,14 @@ export class ClaudeOnCanvas {
   private currentStatus: AgentStatus | null = null;
   private statusFade: NodeJS.Timeout | undefined;
 
-  constructor(private readonly events: EventStream) {}
+  readonly outcomes: ShellOutcomes;
+
+  constructor(
+    private readonly events: EventStream,
+    patience?: number,
+  ) {
+    this.outcomes = new ShellOutcomes(patience);
+  }
 
   private get screens() {
     return this.currentNames.filter((n) => n.kind === 'screen');
@@ -45,8 +57,15 @@ export class ClaudeOnCanvas {
     return this.notes;
   }
 
+  /** Send a request to the open canvas, and wait for what came of it. */
+  private ask(event: string, request: object): Promise<ShellOutcome | null> {
+    const { requestId, outcome } = this.outcomes.start();
+    this.events.send(event, { ...request, requestId });
+    return outcome;
+  }
+
   /** A variant Claude proposes goes to the open canvas, which builds it. */
-  readonly propose = (p: Proposal): string | null => {
+  readonly propose = async (p: Proposal): Promise<Refusable> => {
     if (!this.events.listeners) return 'The canvas is not open in a browser, so there is nowhere to show a variant.';
     // The screen must exist: by copied name, or a page an ordinary screen shows.
     const { screens } = this;
@@ -56,19 +75,17 @@ export class ClaudeOnCanvas {
       const list = screens.map((n) => n.name).join('; ');
       return `No screen called "${p.screen}". Screens: ${list}. Use one of these names, or a page one of them shows.`;
     }
-    this.events.send('propose-variant', p);
-    return null;
+    return this.ask('propose-variant', p);
   };
 
   /** Edits Claude suggests for a thread preview in the open canvas, on a screen showing the thread's page. */
-  readonly suggest = (s: Suggestion): string | null => {
+  readonly suggest = async (s: Suggestion): Promise<Refusable> => {
     if (!this.events.listeners) return 'The canvas is not open in a browser, so there is nowhere to preview edits.';
     const shown = this.screens.some((n) => pageOf(n.page) === pageOf(s.page));
     if (this.currentNames.length && !shown) {
       return `No screen shows ${s.page}. Ask the user to open it in the canvas, or change the source and reply.`;
     }
-    this.events.send('suggest-edits', s);
-    return null;
+    return this.ask('suggest-edits', s);
   };
 
   /** A screen Claude asks for goes on the open canvas's board. */

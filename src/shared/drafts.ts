@@ -1,5 +1,5 @@
-// A draft screen is a page that isn't in the app yet: plain HTML in `.canvas/drafts/`, served on the app's origin at a
-// reserved path. To the board it's a screen like any other, so comments, edits and variants work on it unchanged.
+// A draft screen is a page that isn't in the app yet: plain HTML in `.canvas/drafts/`, served on an origin of its own at
+// a reserved path. To the board it's a screen like any other, so comments, edits and variants work on it unchanged.
 
 export const DRAFT_BASE = '/__canvas-draft/';
 export const DRAFT_FOLDER = '.canvas/drafts';

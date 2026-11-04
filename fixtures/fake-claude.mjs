@@ -18,6 +18,8 @@ const page = (heading) => `<!doctype html><html><body><h1 class="made">${heading
 
 let prompt = '';
 for await (const chunk of process.stdin) prompt += chunk;
+/** What the person asked for: said outright, or in the comment they handed over. */
+const askedFor = (text) => text.split('Their request: ')[1] ?? text.split('The comment: ')[1] ?? text;
 const quoted = (key) => prompt.match(new RegExp(`${key}: "([^"]+)"`))?.[1];
 
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
@@ -25,9 +27,13 @@ const client = new Client({ name: 'fake-claude', version: '1.0.0' });
 await client.connect(
   new StreamableHTTPClientTransport(new URL(canvas.url), { requestInit: { headers: canvas.headers } }),
 );
+let calls = 0;
 const call = async (name, input) => {
-  emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: `mcp__canvas__${name}`, input }] } });
-  return client.callTool({ name, arguments: input });
+  const id = `call_${++calls}`;
+  emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: `mcp__canvas__${name}`, input }] } });
+  const answer = await client.callTool({ name, arguments: input });
+  emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !!answer.isError }] } });
+  return answer;
 };
 
 emit({ type: 'system', subtype: 'init', session_id: 'fake-session' });
@@ -65,7 +71,7 @@ if (picked) {
   say('Waiting.');
   await new Promise(() => {});
 } else {
-  say(`You said: ${prompt.split('Their request: ')[1] ?? prompt}`);
+  say(`You said: ${askedFor(prompt)}`);
 }
 
 emit({ type: 'result', is_error: false, session_id: 'fake-session', result: 'ok' });

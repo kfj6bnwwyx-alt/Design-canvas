@@ -5,6 +5,7 @@ import { awaitingClaude, describeAnchor, type Thread } from '../../src/shared/co
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { CLAUDE } from '../activity.ts';
+import type { Refusable } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
@@ -38,7 +39,7 @@ export function threadForClaude(t: Thread) {
 export function registerCommentTools(
   server: McpServer,
   comments: CommentStore,
-  suggest: (s: Suggestion) => string | null,
+  suggest: (s: Suggestion) => Promise<Refusable>,
   setStatus: (status: AgentStatus | null) => void,
 ) {
   const outcome = (result: Thread | string) =>
@@ -144,8 +145,10 @@ export function registerCommentTools(
         );
       }
       const { page, selector, text: elText, html } = t.anchor;
-      const why = suggest({ thread: id, page, selector, text: elText, html, changes });
-      if (why) return error(why);
+      const result = await suggest({ thread: id, page, selector, text: elText, html, changes });
+      // The note says what's now on the screen, so it only goes up if something is.
+      if (typeof result === 'string') return error(result);
+      if (result?.error) return error(result.error);
       setStatus({ text: 'Suggested edits', page });
       return outcome(await comments.reply(id, note, CLAUDE));
     },

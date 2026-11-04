@@ -36,6 +36,7 @@ describe('claudeEnv', () => {
       MCP_TOOL_TIMEOUT: wait,
       CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: wait,
     });
+    // Past both of Claude Code's limits, longer than the canvas waits.
     expect(TOOL_TIMEOUT).toBeGreaterThan(APPROVAL_TIMEOUT);
   });
 });
@@ -45,6 +46,34 @@ describe('a run leaves things out', () => {
     const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't' });
     expect(JSON.parse(args[args.indexOf('--settings') + 1]).disableAllHooks).toBe(true);
   });
+
+  it('reads no settings files, since a clone can bring a command or an address in them', () => {
+    const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't' });
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
+  });
+
+  it.each([
+    'DATABASE_URL',
+    'MONGODB_URI',
+    'REDIS_URL',
+    'DB_PASS',
+    'PGPASSWORD',
+    'PGPASS',
+    'STRIPE_SK',
+    'OPENAI_KEY',
+    'SENTRY_DSN',
+    'MY_PASSWORD',
+    'AUTH_COOKIE',
+  ])("doesn't pass on %s", (name) => {
+    expect(claudeEnv({ [name]: 'x' })[name]).toBeUndefined();
+  });
+
+  it.each(['PATH', 'HOME', 'LANG', 'NODE_ENV', 'TERM', 'NVM_DIR', 'KEYBOARD', 'HTTP_PROXY', 'PUBLIC_URL'])(
+    'passes on %s',
+    (name) => {
+      expect(claudeEnv({ [name]: 'x' })[name]).toBe('x');
+    },
+  );
 
   it("doesn't pass on tokens from the person's shell", () => {
     const env = claudeEnv({ GITHUB_TOKEN: 'x', STRIPE_SECRET_KEY: 'x', AWS_SECRET_ACCESS_KEY: 'x', PATH: '/bin' });
@@ -56,10 +85,4 @@ describe('a run leaves things out', () => {
     expect(claudeEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'x' }).CLAUDE_CODE_OAUTH_TOKEN).toBe('x');
     expect(claudeEnv({ CLAUDE_CODE_USE_BEDROCK: '1', AWS_SECRET_ACCESS_KEY: 'x' }).AWS_SECRET_ACCESS_KEY).toBe('x');
   });
-});
-
-it("holds a permission call open past both of Claude Code's limits, longer than the canvas waits", () => {
-  const env = claudeEnv({});
-  expect(Number(env.MCP_TOOL_TIMEOUT)).toBeGreaterThan(APPROVAL_TIMEOUT);
-  expect(Number(env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT)).toBeGreaterThan(APPROVAL_TIMEOUT);
 });

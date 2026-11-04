@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeTool, readLine } from './stream.ts';
+import { describeTool, didntHappen, readLine } from './stream.ts';
 
 const line = (v: unknown) => JSON.stringify(v);
 
@@ -21,11 +21,28 @@ describe('readLine', () => {
       message: {
         content: [
           { type: 'text', text: 'Hi' },
-          { type: 'tool_use', name: 'Read', input: { file_path: 'a.ts' } },
+          { type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: 'a.ts' } },
         ],
       },
     });
-    expect(readLine(raw)).toEqual([{ type: 'tool', name: 'Read', input: { file_path: 'a.ts' } }]);
+    expect(readLine(raw)).toEqual([{ type: 'tool', id: 'c1', name: 'Read', input: { file_path: 'a.ts' } }]);
+  });
+
+  it('takes how each tool call came out', () => {
+    const raw = line({
+      type: 'user',
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'c1', content: 'ok' },
+          { type: 'tool_result', tool_use_id: 'c2', is_error: true, content: 'refused' },
+          { type: 'text', text: 'not a result' },
+        ],
+      },
+    });
+    expect(readLine(raw)).toEqual([
+      { type: 'tool-result', id: 'c1', failed: false },
+      { type: 'tool-result', id: 'c2', failed: true },
+    ]);
   });
 
   it('reports how a run ended', () => {
@@ -51,5 +68,13 @@ describe('describeTool', () => {
 
   it('leaves out tools that only report back', () => {
     expect(describeTool('mcp__canvas__set_status', {})).toBeNull();
+  });
+});
+
+describe('didntHappen', () => {
+  it('says what was refused rather than what was tried', () => {
+    expect(didntHappen('Changed src/app.css')).toBe("Didn't change src/app.css");
+    expect(didntHappen('Ran npm test')).toBe("Didn't run npm test");
+    expect(didntHappen('WebFetch')).toBe("Didn't work: WebFetch");
   });
 });
