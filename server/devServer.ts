@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import type { AppStatus } from '../src/shared/appStatus.ts';
 import { withoutSecrets } from './claude/command.ts';
+import { firstExisting } from './detect/files.ts';
 import { isThisMachine } from './http.ts';
 
 const SCRIPTS = ['dev', 'start'];
@@ -23,7 +24,11 @@ export interface DevCommand {
   script: string;
   /** What the script runs, as package.json has it. */
   text: string;
+  /** A file here that can change what a package manager really runs, whatever the script says. */
+  overriddenBy: string | null;
 }
+
+const RUNNER_CONFIGS = ['.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs', 'bunfig.toml'];
 
 /** Past this, nobody reads what they're about to run, so it isn't offered. */
 const MAX_SCRIPT = 2000;
@@ -55,14 +60,15 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
   if (!script) return null;
   const text = scriptText(scripts, script);
   if (text === null) return null;
+  const overriddenBy = await firstExisting(root, RUNNER_CONFIGS);
   for (const [lockfile, runner] of RUNNERS) {
     const found = await fs.access(path.join(root, lockfile)).then(
       () => true,
       () => false,
     );
-    if (found) return { runner, script, text };
+    if (found) return { runner, script, text, overriddenBy };
   }
-  return { runner: 'npm', script, text };
+  return { runner: 'npm', script, text, overriddenBy };
 }
 
 /** Whether anything answers on the target's port. */
@@ -105,12 +111,22 @@ export class DevServer {
 
   async status(): Promise<AppStatus> {
     if (this.noApp)
-      return { up: true, command: null, runs: null, folder: this.root, starting: false, output: '', failed: false };
+      return {
+        up: true,
+        command: null,
+        runs: null,
+        overriddenBy: null,
+        folder: this.root,
+        starting: false,
+        output: '',
+        failed: false,
+      };
     const [up, command] = await Promise.all([reachable(this.target), this.command()]);
     return {
       up,
       command: command && `${command.runner} run ${command.script}`,
       runs: command?.text ?? null,
+      overriddenBy: command?.overriddenBy ?? null,
       folder: this.root,
       starting: !!this.child,
       output: this.output,

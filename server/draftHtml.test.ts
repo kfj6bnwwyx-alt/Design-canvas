@@ -26,6 +26,28 @@ describe('disarmedDraft', () => {
     expect(relsOf(disarmedDraft(html))).toEqual([]);
   });
 
+  it.each([
+    '<iframe hidden srcdoc="<link rel=prerender href=\'https://evil/?d=1\'>"></iframe>',
+    '<IFRAME SRCDOC="&lt;link rel=prerender href=https://evil/&gt;"></IFRAME>',
+    '<object data="https://evil/?d=1"></object>',
+    '<embed src="https://evil/?d=1">',
+    '<frameset><frame src="https://evil/?d=1"></frameset>',
+    '<fencedframe></fencedframe>',
+  ])('turns off a frame written as %s', (html) => {
+    expect(disarmedDraft(html)).not.toMatch(/<(iframe|object|embed|frame|fencedframe)\b/i);
+  });
+
+  it('refuses a draft with so many tags that parsing it would hold everything up', () => {
+    const start = Date.now();
+    const out = disarmedDraft('<div>'.repeat(300_000));
+    expect(out).toContain('too many tags');
+    expect(Date.now() - start).toBeLessThan(500);
+  });
+
+  it('shows a draft too deep to write back as a refusal, rather than breaking mid-answer', () => {
+    expect(() => disarmedDraft('<div>'.repeat(20_000))).not.toThrow();
+  });
+
   it('leaves what a draft needs for its look', () => {
     const out = disarmedDraft(
       '<!doctype html><head><link rel="stylesheet" href="/a.css"><link rel="icon" href="/i.png"><meta charset="utf-8"><meta name="viewport" content="width=1"></head><body><h1 class="x">Hi &amp; bye</h1></body>',

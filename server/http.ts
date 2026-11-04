@@ -8,6 +8,8 @@ export const BASE = '/__canvas/';
  * without one (curl, MCP clients, and a page's plain `<img>` or link) pass here, so nothing a GET does may matter.
  */
 export function sameOrigin(req: http.IncomingMessage): boolean {
+  // A browser says so even where it sends no Origin, as with an `<img>` or an event stream. Opening a link is fine.
+  if (req.headers['sec-fetch-site'] === 'cross-site' && req.headers['sec-fetch-dest'] !== 'document') return false;
   const origin = req.headers.origin;
   if (origin === undefined) return true;
   return origin === `http://${req.headers.host}`;

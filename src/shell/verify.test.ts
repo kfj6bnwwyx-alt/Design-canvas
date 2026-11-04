@@ -37,6 +37,16 @@ describe('plan', () => {
   const frames = [frame('a', '/orders', 'Laptop'), frame('b', '/orders#x', 'Tablet'), frame('c', '/', 'Laptop')];
   const all = { a: true, b: true, c: true };
 
+  it("checks an edit only where it shows: its variant, or the screens that aren't variants", () => {
+    const variant = { ...frame('v', '/orders', 'Laptop'), variant: { name: 'V', of: 'a' } };
+    const screens = [frame('a', '/orders', 'Laptop'), variant];
+    const on = { a: true, v: true };
+    const ofVariant = { ...editWith(false), group: 'v' };
+    const shared = { ...editWith(false), group: '' };
+    expect(plan(ofVariant, screens, on)?.map((c) => c.frameId)).toEqual(['v']);
+    expect(plan(shared, screens, on)?.map((c) => c.frameId)).toEqual(['a']);
+  });
+
   it('checks every connected screen on the page', () => {
     expect(plan(editWith(false), frames, all)).toEqual([
       { frameId: 'a', expected: { 'padding-top': '16px' } },

@@ -120,7 +120,8 @@ test('a draft asks for nothing elsewhere on its own, even with a link no policy 
   const html = `<!doctype html><html><head><title>Leaky</title>
     <link rel="prerender" href="${away}"><link rel="pre&#114;ender" href="${away}">
     <meta http-equiv="refresh" content="0;url=${away}"></head>
-    <body><h1 class="draft-heading">Leaky</h1></body></html>`;
+    <body><h1 class="draft-heading">Leaky</h1>
+    <iframe hidden srcdoc="<link rel=prerender href='${away}'>"></iframe></body></html>`;
   await claude.callTool({ name: 'draft_screen', arguments: { name: 'Leaky', html } });
   await claude.close();
   try {

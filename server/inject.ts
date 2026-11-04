@@ -7,17 +7,20 @@ export const INSPECTOR_PATH = '/__canvas/inspector.js';
  * host (see src/inspector/handshake.ts).
  */
 export function injectInspector(html: string, shellPort?: number): string {
-  if (html.includes('data-canvas-inspector')) return html;
+  const tag = `<script src="${INSPECTOR_PATH}" data-canvas-inspector`;
+  if (html.includes(tag)) return html;
   const port = shellPort === undefined ? '' : ` data-shell-port="${shellPort}"`;
-  const TAG = `<script src="${INSPECTOR_PATH}" data-canvas-inspector${port} defer></script>`;
-  for (const re of [/<head(\s[^>]*)?>/i, /<html(\s[^>]*)?>/i]) {
-    const m = re.exec(html);
-    if (m) {
-      const at = m.index + m[0].length;
-      return html.slice(0, at) + TAG + html.slice(at);
-    }
+  const TAG = `${tag}${port} defer></script>`;
+  const at = endOfTag(html, 'head') ?? endOfTag(html, 'html') ?? 0;
+  return html.slice(0, at) + TAG + html.slice(at);
+}
+
+/** Where the first of these tags ends, passing over any written in a comment. */
+function endOfTag(html: string, name: string): number | null {
+  for (const m of html.matchAll(new RegExp(`<!--[\\s\\S]*?(?:-->|$)|<${name}(\\s[^>]*)?>`, 'gi'))) {
+    if (!m[0].startsWith('<!--')) return m.index + m[0].length;
   }
-  return TAG + html;
+  return null;
 }
 
 /**

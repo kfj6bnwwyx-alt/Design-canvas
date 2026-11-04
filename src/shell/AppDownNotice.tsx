@@ -41,6 +41,12 @@ function NotRunning({ status, start, host }: { status: AppStatus; start: () => v
         <span className="app-down-output">
           It runs <code>{status.runs}</code>, the project's own code, outside any sandbox and without the tokens in your
           shell.
+          {status.overriddenBy && (
+            <>
+              {' '}
+              Its <code>{status.overriddenBy}</code> can change what really runs, so read that first.
+            </>
+          )}
         </span>
       )}
     </>

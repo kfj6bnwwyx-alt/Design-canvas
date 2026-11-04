@@ -89,7 +89,59 @@ export class TargetProxy {
     return out;
   }
 
+  private answer(up: http.IncomingMessage, res: http.ServerResponse, inject: boolean): void {
+    // The app going down halfway through must show as a broken response, not one that never ends.
+    up.on('error', () => res.destroy());
+    const headers = this.downstreamHeaders(up.headers);
+    if (!inject || !String(up.headers['content-type'] ?? '').includes('text/html')) {
+      res.writeHead(statusOf(up), up.statusMessage, headers);
+      up.pipe(res);
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    up.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_PAGE) res.destroy();
+      else chunks.push(c);
+    });
+    up.on('end', () => {
+      try {
+        this.sendPage(up, res, headers, Buffer.concat(chunks));
+      } catch {
+        res.destroy();
+      }
+    });
+  }
+
+  private sendPage(up: http.IncomingMessage, res: http.ServerResponse, headers: Headers, raw: Buffer): void {
+    let body: Buffer;
+    try {
+      body = decode(raw, up.headers['content-encoding']);
+    } catch {
+      // Undecodable: pass the original bytes through untouched.
+      res.writeHead(statusOf(up), up.statusMessage, headers);
+      res.end(raw);
+      return;
+    }
+    // One character per byte, so a page in any encoding that keeps ASCII as it is comes through unchanged.
+    const page = body.toString('latin1');
+    const local = this.review ? localizeLinks(page, this.target.origin) : page;
+    const out = Buffer.from(injectInspector(local, this.shellPort), 'latin1');
+    delete headers['content-encoding'];
+    delete headers['transfer-encoding'];
+    headers['content-length'] = String(out.length);
+    res.writeHead(statusOf(up), up.statusMessage, headers);
+    res.end(out);
+  }
+
   web(req: http.IncomingMessage, res: http.ServerResponse): void {
+    // Under review, the site's cookies are lent to whoever asks here, so another site doesn't get to.
+    if (this.review && req.headers['sec-fetch-site'] === 'cross-site') {
+      req.resume();
+      res.writeHead(403).end();
+      return;
+    }
     const blocked = this.safe && blockedRequest(req, this.safe);
     if (blocked) {
       this.safe?.onBlocked(blocked);
@@ -109,38 +161,19 @@ export class TargetProxy {
         headers: this.upstreamHeaders(req, inject),
       },
       (up) => {
-        up.on('error', () => res.destroy());
-        const headers = this.downstreamHeaders(up.headers);
-        const isHtml = String(up.headers['content-type'] ?? '').includes('text/html');
-        // The app going down halfway through must show as a broken response, not one that never ends.
-        if (!inject || !isHtml) {
-          res.writeHead(up.statusCode ?? 502, up.statusMessage, headers);
-          up.pipe(res);
-          return;
+        // Whatever comes back is the target's to get wrong, and it mustn't take the canvas down with it.
+        try {
+          this.answer(up, res, inject);
+        } catch {
+          res.destroy();
         }
-        const chunks: Buffer[] = [];
-        up.on('data', (c: Buffer) => chunks.push(c));
-        up.on('end', () => {
-          let body: Buffer = Buffer.concat(chunks);
-          try {
-            body = decode(body, up.headers['content-encoding']);
-          } catch {
-            // Undecodable: pass the original bytes through untouched.
-            res.writeHead(up.statusCode ?? 502, up.statusMessage, headers);
-            res.end(body);
-            return;
-          }
-          const page = body.toString('utf8');
-          const local = this.review ? localizeLinks(page, this.target.origin) : page;
-          const out = Buffer.from(injectInspector(local, this.shellPort), 'utf8');
-          delete headers['content-encoding'];
-          delete headers['transfer-encoding'];
-          headers['content-length'] = String(out.length);
-          res.writeHead(up.statusCode ?? 200, up.statusMessage, headers);
-          res.end(out);
-        });
       },
     );
+    // Upgrading what wasn't asked to be: nothing's coming, so don't leave the page waiting.
+    upstream.on('upgrade', (_up, socket) => {
+      socket.destroy();
+      res.destroy();
+    });
     upstream.on('error', (err) => {
       if (res.headersSent) return res.destroy();
       res.writeHead(502, { 'content-type': 'text/html; charset=utf-8' });
@@ -190,8 +223,13 @@ export class TargetProxy {
   }
 }
 
-/** A page that unpacks to more than this isn't a page: a small response could otherwise fill the memory. */
-const UNPACKING = { maxOutputLength: 64 * 1024 * 1024 };
+/** A page bigger than this isn't a page: a small response could otherwise fill the memory. */
+const MAX_PAGE = 64 * 1024 * 1024;
+const UNPACKING = { maxOutputLength: MAX_PAGE };
+
+/** Sending on a status outside this throws, and any server can answer with one. */
+const statusOf = ({ statusCode = 502 }: http.IncomingMessage) =>
+  statusCode >= 200 && statusCode <= 999 ? statusCode : 502;
 
 function decode(body: Buffer, encoding: string | undefined): Buffer {
   switch (encoding) {

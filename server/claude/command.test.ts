@@ -42,6 +42,13 @@ describe('claudeEnv', () => {
 });
 
 describe('a run leaves things out', () => {
+  it('drops a password in an address, whatever the variable is called', () => {
+    expect(claudeEnv({ CLOUDINARY_URL: 'cloudinary://123:abc@acme' }).CLOUDINARY_URL).toBeUndefined();
+    expect(claudeEnv({ HOMEPAGE: 'https://example.com/a:b' }).HOMEPAGE).toBe('https://example.com/a:b');
+    // Claude can't reach anything behind a proxy without this one.
+    expect(claudeEnv({ HTTPS_PROXY: 'http://me:pw@proxy' }).HTTPS_PROXY).toBe('http://me:pw@proxy');
+  });
+
   it("doesn't run a project's hooks", () => {
     const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't' });
     expect(JSON.parse(args[args.indexOf('--settings') + 1]).disableAllHooks).toBe(true);
@@ -55,6 +62,7 @@ describe('a run leaves things out', () => {
   it.each([
     'DATABASE_URL',
     'DIRECT_URL',
+    'MYSQL_PWD',
     'GITHUB_PAT',
     'GH_PAT',
     'STRIPEKEY',

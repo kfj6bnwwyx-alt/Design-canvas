@@ -126,10 +126,19 @@ export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string
 
 /** Named like a secret, or holding one in a connection address, so a run's commands shouldn't be able to print it. */
 const SECRET_VAR =
-  /TOKEN|SECRET|PASS(?!THROUGH)|CREDENTIAL|AUTH|COOKIE|JWT|WEBHOOK|KUBECONFIG|NETRC|DIRECT_URL|KEY$|(^|_)PAT($|_)|(^|_)(API_?|PRIVATE_?)?KEY($|_)|(^|_)SK($|_)|DSN|DATABASE|_URI$|(^|_)(DB|PG|MYSQL|POSTGRES|REDIS|MONGO|AMQP|RABBIT)\w*_URL$/i;
-/** The environment with anything named like a secret taken out, for running what came with a project. */
+  /TOKEN|SECRET|PASS(?!THROUGH)|CREDENTIAL|AUTH|COOKIE|JWT|WEBHOOK|KUBECONFIG|NETRC|DIRECT_URL|_PWD$|KEY$|(^|_)PAT($|_)|(^|_)(API_?|PRIVATE_?)?KEY($|_)|(^|_)SK($|_)|DSN|DATABASE|_URI$|(^|_)(DB|PG|MYSQL|POSTGRES|REDIS|MONGO|AMQP|RABBIT)\w*_URL$/i;
+/** A password in an address, whatever the variable's called. */
+const SECRET_VALUE = /\/\/[^/\s:@]+:[^/\s@]+@/;
+/** Claude Code can't reach anything without its own settings, or a proxy it has to go through. */
+const NEEDED_VARS = /^(ANTHROPIC_|CLAUDE_)|PROXY$/i;
+const holdsPassword = (name: string, value: string | undefined) =>
+  !NEEDED_VARS.test(name) && SECRET_VALUE.test(value ?? '');
+
+/** The environment with anything that looks like a secret taken out, for running what came with a project. */
 export const withoutSecrets = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_VAR.test(name)));
+  Object.fromEntries(
+    Object.entries(env).filter(([name, value]) => !SECRET_VAR.test(name) && !SECRET_VALUE.test(value ?? '')),
+  );
 
 /** What Claude Code itself may be signing in with. */
 const OWN_VARS = /^(ANTHROPIC_|CLAUDE_)/;
@@ -146,7 +155,7 @@ const keepVar = (name: string, env: NodeJS.ProcessEnv) => {
  */
 export function claudeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ...rest } = env;
-  const kept = Object.entries(rest).filter(([name]) => keepVar(name, env));
+  const kept = Object.entries(rest).filter(([name, value]) => keepVar(name, env) && !holdsPassword(name, value));
   // Two limits: one on the whole call, and one on silence, which keep-alive messages don't count against.
   const wait = String(TOOL_TIMEOUT);
   return { ...Object.fromEntries(kept), MCP_TOOL_TIMEOUT: wait, CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: wait };

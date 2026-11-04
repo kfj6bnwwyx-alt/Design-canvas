@@ -141,7 +141,8 @@ export const draftCsp = (appOrigin: string) =>
     'sandbox allow-scripts allow-same-origin',
   ].join('; ');
 
-const html = (res: http.ServerResponse, status: number, body: string, appOrigin: string, shellPort?: number) =>
+function html(res: http.ServerResponse, status: number, body: string, appOrigin: string, shellPort?: number) {
+  const served = injectInspector(disarmedDraft(body), shellPort);
   res
     .writeHead(status, {
       'content-type': 'text/html; charset=utf-8',
@@ -150,7 +151,8 @@ const html = (res: http.ServerResponse, status: number, body: string, appOrigin:
       'x-content-type-options': 'nosniff',
       'x-dns-prefetch-control': 'off',
     })
-    .end(injectInspector(disarmedDraft(body), shellPort));
+    .end(served);
+}
 
 /** Answer a request on the drafts' origin for a draft page, with the inspector in it. */
 export async function serveDraft(

@@ -60,3 +60,20 @@ describe('localizeLinks', () => {
     }
   });
 });
+
+describe('finding where the inspector goes', () => {
+  it('passes over a head in a comment', () => {
+    const out = injectInspector('<html><!-- <head> --><head></head></html>');
+    expect(out).toContain('<!-- <head> -->');
+    expect(out.indexOf('data-canvas-inspector')).toBeGreaterThan(out.indexOf('-->'));
+  });
+
+  it("isn't put off by a page that only mentions it", () => {
+    expect(injectInspector('<head></head><p>data-canvas-inspector</p>')).toContain('<script src=');
+  });
+
+  it("doesn't add it twice", () => {
+    const once = injectInspector('<head></head>');
+    expect(injectInspector(once)).toBe(once);
+  });
+});

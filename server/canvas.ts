@@ -215,6 +215,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       person,
       shell,
     }),
+    opts.dev,
   );
 
   const ports = await listenAll(opts, server, app, draftsServer);

@@ -135,6 +135,17 @@ describe('a link in the drafts folder', () => {
   });
 });
 
+describe('what the person reads', () => {
+  it('writes out characters that would make a command look like something else', () => {
+    const detail = approvalDetail({ command: 'echo safe\u202E; rm -rf x\u200B' }, ROOT);
+    expect(detail).toBe('echo safe\\u{202e}; rm -rf x\\u{200b}');
+  });
+
+  it('keeps line breaks and tabs', () => {
+    expect(approvalDetail({ command: 'a\n\tb' }, ROOT)).toBe('a\n\tb');
+  });
+});
+
 describe('links', () => {
   let root: string;
   const draftsDir = () => path.join(root, '.canvas', 'drafts');

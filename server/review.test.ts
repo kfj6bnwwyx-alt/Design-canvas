@@ -59,6 +59,10 @@ describe('a proxy reviewing a deployed site', () => {
     expect(seen.cookie).toBe('session=1; other=2');
   });
 
+  it('refuses another site, which would otherwise be using the cookies it keeps', async () => {
+    await expect(through({}, { 'sec-fetch-site': 'cross-site' })).resolves.toMatchObject({ status: 403 });
+  });
+
   it('leaves all that alone for a dev server', async () => {
     const res = await through();
     expect(seen['x-vercel-protection-bypass']).toBeUndefined();

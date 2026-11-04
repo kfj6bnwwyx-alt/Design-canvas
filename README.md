@@ -167,7 +167,7 @@ The canvas, the proxied app and the drafts are separate origins (three ports), s
 
 | Path | What it is |
 |---|---|
-| `server/` | The CLI and proxy: routing, HTML injection, websocket tunnelling. No runtime dependencies. |
+| `server/` | The CLI and proxy: routing, HTML injection, websocket tunnelling. |
 | `src/shared/` | Types and rules both sides use: the message protocol, the edit payload, shortcuts and wheel handling. |
 | `src/inspector/` | The script injected into each page. `index.ts` wires `registry` (element ids, mirrors), `previews` (live overrides), `picker` (hover, select, overlay) and `gestures` (forwarding canvas input to the shell). |
 | `src/shell/` | The React UI. `App.tsx` draws `BoardArea` and `Panel` from `useShell`, which wires the hooks together (`useBoard`, `useCamera`, `useEditing`, `useShortcuts`). Pure logic lives in plain modules (`board`, `edits`, `viewport`, `camera`) with unit tests. |

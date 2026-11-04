@@ -1,5 +1,5 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TargetProxy } from './proxy.ts';
@@ -78,6 +78,83 @@ afterAll(() => {
 });
 
 const document = { 'sec-fetch-dest': 'document', accept: 'text/html' };
+
+/** A server that answers everything with these exact bytes, as nothing well-behaved would. */
+async function answering(raw: string) {
+  const server = net.createServer((socket) => {
+    socket.once('data', () => socket.end(raw, 'latin1'));
+    socket.on('error', () => {});
+  });
+  const origin = `http://127.0.0.1:${await listen(server as unknown as http.Server)}`;
+  const proxy = new TargetProxy(origin);
+  const front = http.createServer((req, res) => proxy.web(req, res));
+  const url = `http://127.0.0.1:${await listen(front)}`;
+  return {
+    url,
+    close: () => {
+      server.close();
+      front.close();
+    },
+  };
+}
+
+describe('a target that answers badly', () => {
+  it.each(['099 x', '000 x', '100 Continue'])('turns status %s into a bad gateway, staying up', async (status) => {
+    const { url, close } = await answering(`HTTP/1.1 ${status}\r\nContent-Length: 0\r\n\r\n`);
+    const res = await fetch(`${url}/`, { signal: AbortSignal.timeout(2000) }).catch(() => null);
+    close();
+    expect(res?.status ?? 502).toBe(502);
+  });
+
+  it('does the same for a page, whose answer comes later', async () => {
+    const raw = 'HTTP/1.1 099 x\r\nContent-Type: text/html\r\nContent-Length: 4\r\n\r\n<p/>';
+    const { url, close } = await answering(raw);
+    const res = await fetch(`${url}/`, { headers: document, signal: AbortSignal.timeout(2000) });
+    close();
+    expect(res.status).toBe(502);
+  });
+
+  it('breaks the response when it upgrades what nobody asked it to, rather than hanging', async () => {
+    const { url, close } = await answering('HTTP/1.1 101 Switching\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n');
+    await expect(fetch(`${url}/`, { signal: AbortSignal.timeout(1000) })).rejects.toThrow(/fetch failed|socket/i);
+    close();
+  });
+
+  it("leaves a page that isn't UTF-8 as it was", async () => {
+    const latin1 = Buffer.from('<html><head></head><body>café</body></html>', 'latin1');
+    const headers = `HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${latin1.length}\r\n\r\n`;
+    const { url, close } = await answering(headers + latin1.toString('latin1'));
+    const res = await fetch(`${url}/`, { headers: document });
+    const bytes = Buffer.from(await res.arrayBuffer());
+    close();
+    expect(bytes.includes(Buffer.from('café', 'latin1'))).toBe(true);
+  });
+
+  it("doesn't unpack without limit: a bomb goes through as it came", async () => {
+    const bomb = zlib.gzipSync(Buffer.alloc(65 * 1024 * 1024));
+    const upstream = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' }).end(bomb);
+    });
+    const proxy = new TargetProxy(`http://127.0.0.1:${await listen(upstream)}`);
+    const front = http.createServer((req, res) => proxy.web(req, res));
+    const out = await new Promise<number>((resolve, reject) => {
+      listen(front).then((port) => {
+        http
+          .get({ host: '127.0.0.1', port, headers: document }, (res) => {
+            let size = 0;
+            res.on('data', (d) => {
+              size += d.length;
+            });
+            res.on('end', () => resolve(size));
+          })
+          .on('error', reject);
+      });
+    });
+    upstream.close();
+    front.close();
+    expect(out).toBe(bomb.length);
+  });
+});
 
 describe('TargetProxy', () => {
   it('breaks the response when the app dies halfway, rather than leaving it hanging', async () => {

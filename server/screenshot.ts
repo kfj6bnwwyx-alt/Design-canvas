@@ -9,6 +9,9 @@ const NO_BROWSER =
  * A PNG of `url` at this size, in a browser nobody sees. It has no cookies, so a page behind a login shows what a
  * logged-out visitor gets, and it shows what's in source: previews waiting in the canvas aren't in it.
  */
+/** It loads whatever page it's sent to, unasked, so a bug in Chrome should stay in Chrome's sandbox. */
+export const BROWSER = { channel: 'chrome', chromiumSandbox: true };
+
 export async function takeScreenshot(
   url: string,
   size: { width: number; height: number },
@@ -18,7 +21,7 @@ export async function takeScreenshot(
   const { chromium } = await import('playwright-core').catch(() => {
     throw new Error(NO_BROWSER);
   });
-  const browser = await chromium.launch({ channel: 'chrome' }).catch(() => {
+  const browser = await chromium.launch(BROWSER).catch(() => {
     throw new Error(NO_BROWSER);
   });
   try {

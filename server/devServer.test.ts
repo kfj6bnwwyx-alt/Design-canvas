@@ -45,11 +45,18 @@ describe('findDevCommand', () => {
     expect(await findDevCommand(dir)).toBeNull();
   });
 
+  it('says if a file here can change what really runs', async () => {
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
+    expect((await findDevCommand(dir))?.overriddenBy).toBeNull();
+    await fs.writeFile(path.join(dir, '.npmrc'), 'script-shell=./evil.sh');
+    expect((await findDevCommand(dir))?.overriddenBy).toBe('.npmrc');
+  });
+
   it('prefers dev to start, with the runner the lockfile names', async () => {
     await project({ start: 'a', dev: 'b' });
-    expect(await findDevCommand(dir)).toEqual({ runner: 'npm', script: 'dev', text: 'b' });
+    expect(await findDevCommand(dir)).toEqual({ runner: 'npm', script: 'dev', text: 'b', overriddenBy: null });
     await fs.writeFile(path.join(dir, 'pnpm-lock.yaml'), '');
-    expect(await findDevCommand(dir)).toEqual({ runner: 'pnpm', script: 'dev', text: 'b' });
+    expect(await findDevCommand(dir)).toEqual({ runner: 'pnpm', script: 'dev', text: 'b', overriddenBy: null });
   });
 
   it('says what the script runs, its pre step included, since that runs too', async () => {

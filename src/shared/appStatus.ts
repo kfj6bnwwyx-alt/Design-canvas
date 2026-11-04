@@ -5,6 +5,8 @@ export interface AppStatus {
   command: string | null;
   /** What that command runs, as the project's package.json has it: it's the project's code, so people should see it. */
   runs: string | null;
+  /** A file in the project that can change what really runs, whatever that says. */
+  overriddenBy: string | null;
   /** The folder it runs in: without --project that's wherever the canvas was started, so people need to see it. */
   folder: string;
   /** The canvas started the command, and it's still going. */

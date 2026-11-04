@@ -89,6 +89,40 @@ describe('who can reach it', () => {
       socket.on('error', reject);
     });
 
+  it("doesn't serve a service worker, which would outlive this project on this origin", async () => {
+    const res = await fetch(`${app}/sw.js`, { headers: { 'service-worker': 'script' } });
+    expect(res.status).toBe(403);
+    const inspector = await fetch(`${app}/__canvas/inspector.js`, { headers: { 'service-worker': 'script' } });
+    expect(inspector.status).toBe(403);
+  });
+
+  it("sends the drafts' origin elsewhere for anything that isn't a draft", async () => {
+    const draftPort = (canvas.draftsServer.address() as AddressInfo).port;
+    const res = await fetch(`http://localhost:${draftPort}/secret`, { redirect: 'manual' });
+    expect(res.status).toBeGreaterThanOrEqual(300);
+    expect(res.status).toBeLessThan(400);
+    expect(res.headers.get('location')).toBe(`${app}/secret`);
+  });
+
+  it("answers another site's request with no Origin on it, as an image or event stream sends", async () => {
+    const res = await fetch(`${shell}/__canvas/api/events`, {
+      headers: { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'empty' },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('lets someone follow a link to the canvas from another site', async () => {
+    const res = await fetch(`${shell}/__canvas/`, {
+      headers: { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'document' },
+    });
+    expect(res.status).not.toBe(403);
+  });
+
+  it('only lets its own page run its own scripts', async () => {
+    const res = await fetch(`${shell}/__canvas/`);
+    expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+  });
+
   it("won't pass a websocket from a rebound hostname to the app", async () => {
     let upgrades = 0;
     const count = () => {
@@ -214,7 +248,7 @@ describe('separate origins for the canvas and the app', () => {
 
   it("won't let the canvas be framed", async () => {
     const res = await fetch(`${shell}/__canvas/api/config`);
-    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 });

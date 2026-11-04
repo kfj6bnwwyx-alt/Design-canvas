@@ -15,13 +15,20 @@ export const listen = (s: http.Server, port: number) =>
     s.listen(port, LOOPBACK, () => resolve((s.address() as AddressInfo).port));
   });
 
-/** Shell responses can't be framed: the app (or any page) can't embed the canvas to steer clicks. */
-const NO_FRAMING = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
+/**
+ * Shell responses can't be framed: the app (or any page) can't embed the canvas to steer clicks. And this page is the
+ * one that can say yes for the person, so it runs no script but its own. Vite's dev mode needs an inline one.
+ */
+const shellHeaders = (dev: boolean) => ({
+  'x-frame-options': 'DENY',
+  'content-security-policy': `frame-ancestors 'none'${dev ? '' : "; script-src 'self'; object-src 'none'; base-uri 'none'"}`,
+});
 
 /** The canvas's origin: everything goes through `routes`, unframeable. */
-export function shellServer(routes: http.RequestListener): http.Server {
+export function shellServer(routes: http.RequestListener, dev = false): http.Server {
+  const headers = Object.entries(shellHeaders(dev));
   const server = http.createServer((req, res) => {
-    for (const [name, value] of Object.entries(NO_FRAMING)) res.setHeader(name, value);
+    for (const [name, value] of headers) res.setHeader(name, value);
     routes(req, res);
   });
   // Shell HMR runs on its own port in dev; nothing else upgrades on the canvas's port.
@@ -64,6 +71,8 @@ export function appServer({ proxy, inspector, draftPort, appPort, noApp }: AppSe
   const app = http.createServer(
     safely((req, res) => {
       if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      // A worker would outlive this project on this origin, and read and rewrite the next project's pages.
+      if (req.headers['service-worker']) return json(res, { error: 'no service workers in the canvas' }, 403);
       const url = req.url ?? '/';
       if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
       if (url.startsWith(DRAFT_BASE)) return moved(res, originOn(req, draftPort()) + url);

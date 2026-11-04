@@ -77,8 +77,14 @@ function fileShown(file: string, root: string): string {
   return `${shown} (a link: this really changes ${real ?? 'a file it would create, wherever the link leads'})`;
 }
 
+/** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */
+const withHiddenShown = (text: string) =>
+  text.replace(/[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
+
 /** What a tool would do, for the person deciding. */
-export function approvalDetail(input: Input, root: string): string {
+export const approvalDetail = (input: Input, root: string): string => withHiddenShown(rawDetail(input, root));
+
+function rawDetail(input: Input, root: string): string {
   if (typeof input.command === 'string') return input.command;
   if (typeof input.file_path === 'string') {
     const file = fileShown(input.file_path, root);
