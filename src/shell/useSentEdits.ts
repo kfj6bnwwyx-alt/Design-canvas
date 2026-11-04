@@ -18,11 +18,22 @@ async function post(path: string, body: unknown): Promise<Record<string, Edit>> 
   return byId(await res.json());
 }
 
+export interface SentEditsApi {
+  sent: Record<string, Edit>;
+  /** The first list has arrived. */
+  loaded: boolean;
+  unreachable: boolean;
+  /** Each resolves to whether the server took it. If not, the edits list says so, so no caller has to. */
+  send: (edits: Edit[]) => Promise<boolean>;
+  withdraw: (ids?: string[]) => Promise<boolean>;
+  setStatus: (id: string, status: EditStatus, reason?: string) => Promise<boolean>;
+}
+
 /**
  * Edits as the server holds them (sent to Claude, with their status), kept in
  * step through the event stream. `loaded` turns true once the first list arrived.
  */
-export function useSentEdits() {
+export function useSentEdits(): SentEditsApi {
   const [sent, setSent] = useState<Record<string, Edit>>({});
   const [loaded, setLoaded] = useState(false);
   const [unreachable, setUnreachable] = useState(false);

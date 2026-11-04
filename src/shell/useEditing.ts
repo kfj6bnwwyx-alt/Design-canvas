@@ -1,15 +1,20 @@
 import { useMemo } from 'react';
 import type { ProjectInfo } from '../shared/project.ts';
+import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { scaleFor } from './scale.ts';
-import { useEditSending } from './useEditSending.ts';
-import { useEdits } from './useEdits.ts';
-import type { useFrameStatus } from './useFrameStatus.ts';
-import type { useSelection } from './useSelection.ts';
-import { useSentEdits } from './useSentEdits.ts';
+import type { CssScale } from './scaleCore.ts';
+import { type EditSendingApi, useEditSending } from './useEditSending.ts';
+import { type EditsApi, useEdits } from './useEdits.ts';
+import type { FrameStatusApi } from './useFrameStatus.ts';
+import type { SelectionApi } from './useSelection.ts';
+import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { useVerification } from './useVerification.ts';
+import type { Device } from './viewport.ts';
+
+type Measured = Extract<InspectorMessage, { type: 'measured' }>;
 
 interface Options {
   board: Board | null;
@@ -17,14 +22,34 @@ interface Options {
   inspectors: Inspectors;
   project: ProjectInfo;
   target: string | null;
-  status: Pick<ReturnType<typeof useFrameStatus>, 'connected' | 'detached'>;
-  selection: Pick<ReturnType<typeof useSelection>, 'active' | 'selFrame'>;
+  status: Pick<FrameStatusApi, 'connected' | 'detached'>;
+  selection: Pick<SelectionApi, 'active' | 'selFrame'>;
   /** Edits are limited to the device of the screen being edited. */
   scoped: boolean;
 }
 
+export interface EditingApi {
+  scale: CssScale;
+  sentEdits: SentEditsApi;
+  edits: EditsApi;
+  sending: EditSendingApi;
+  onMeasured: (msg: Measured) => void;
+  /** What edits are limited to, when they are. */
+  scope: Scope | null;
+  scopeDevice: Device | null;
+}
+
 /** Edits from making them to checking they landed: the local ones, those sent to Claude, and the scale they snap to. */
-export function useEditing({ board, frames, inspectors, project, target, status, selection, scoped }: Options) {
+export function useEditing({
+  board,
+  frames,
+  inspectors,
+  project,
+  target,
+  status,
+  selection,
+  scoped,
+}: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();

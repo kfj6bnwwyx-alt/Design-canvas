@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { type AskRequest, type ClaudeState, NO_CLAUDE, parseClaudeState, type Turn } from '../shared/claude.ts';
+import {
+  type AskRequest,
+  type ClaudeState,
+  isOpenTurn,
+  NO_CLAUDE,
+  parseClaudeState,
+  type Turn,
+} from '../shared/claude.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -23,10 +30,20 @@ interface Handlers {
   onFinished: (turn: Turn) => void;
 }
 
-const isOpen = (t: Turn) => t.status === 'queued' || t.status === 'running';
+export interface ClaudeRunsApi extends ClaudeState {
+  error: string | null;
+  working: boolean;
+  /** Whether the request reached the server; if not, the panel says why. */
+  ask: (request: AskRequest) => Promise<boolean>;
+  /** Tried, and it didn't work: says so in the panel. */
+  report: (err: Error) => void;
+  approve: (id: string, allow: boolean) => Promise<unknown>;
+  stop: () => Promise<unknown>;
+  clear: () => Promise<unknown>;
+}
 
 /** Claude working from the board, as the server has it: current on load, then live. */
-export function useClaude(handlers: Handlers) {
+export function useClaude(handlers: Handlers): ClaudeRunsApi {
   const [state, setState] = useState<ClaudeState>(NO_CLAUDE);
   const [error, setError] = useState<string | null>(null);
   const latest = useLatest(handlers);
@@ -34,8 +51,8 @@ export function useClaude(handlers: Handlers) {
 
   const take = (next: ClaudeState) => {
     if (next.approvals.length > seen.current.approvals) latest.current.onApproval();
-    for (const t of next.turns) if (!isOpen(t) && seen.current.open.has(t.id)) latest.current.onFinished(t);
-    seen.current = { approvals: next.approvals.length, open: new Set(next.turns.filter(isOpen).map((t) => t.id)) };
+    for (const t of next.turns) if (!isOpenTurn(t) && seen.current.open.has(t.id)) latest.current.onFinished(t);
+    seen.current = { approvals: next.approvals.length, open: new Set(next.turns.filter(isOpenTurn).map((t) => t.id)) };
     setState(next);
   };
   const takeLatest = useLatest(take);
@@ -66,7 +83,7 @@ export function useClaude(handlers: Handlers) {
   return {
     ...state,
     error,
-    working: state.turns.some(isOpen),
+    working: state.turns.some(isOpenTurn),
     ask,
     report,
     approve: (id: string, allow: boolean) => post('/approve', { id, allow }).catch(report),

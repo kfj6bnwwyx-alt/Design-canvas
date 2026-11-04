@@ -1,7 +1,19 @@
 import { useState } from 'react';
 
+export interface FrameStatusApi {
+  connected: Record<string, boolean>;
+  titles: Record<string, string>;
+  /** Per screen, the element ids whose previews couldn't find their element on this load. */
+  detached: Record<string, Set<string>>;
+  setTitle: (frameId: string, title: string) => void;
+  pageLoaded: (frameId: string, title: string) => void;
+  pageLeaving: (frameId: string) => void;
+  elementsDetached: (frameId: string, ids: string[]) => void;
+  elementAttached: (frameId: string, id: string) => void;
+}
+
 /** What each screen's page has told the shell: whether it's connected, its title, and previews that lost their element. */
-export function useFrameStatus() {
+export function useFrameStatus(): FrameStatusApi {
   const [connected, setConnected] = useState<Record<string, boolean>>({});
   const [titles, setTitles] = useState<Record<string, string>>({});
   // Per screen, the element ids whose previews couldn't find their element on this load.

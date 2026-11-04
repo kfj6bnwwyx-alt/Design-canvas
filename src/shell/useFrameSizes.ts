@@ -5,6 +5,27 @@ import { type Fits, type HeightSource, loadFits, nextFit, type Reading, saveFits
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
 
+/** How big each screen is drawn, and what changes it. */
+export interface FrameSizesApi {
+  /** Sizes that differ from what the device and a set height say: mid-animation, or fitted to the page. */
+  sizes: Record<string, Size>;
+  /** Switch a screen's device, springing its size. Returns the size it's heading to. */
+  resizeFrame: (id: string, deviceName: string) => Size | null;
+  /** Give a screen a height of its own, which it keeps whatever its page does. */
+  setFrameHeight: (id: string, height: number) => void;
+  /** Go back to following the page. */
+  fitToPage: (id: string) => void;
+  /** What a screen's page measured; a screen with a height of its own ignores it. */
+  pageMeasured: (id: string, reading: Reading) => void;
+  /** A new page load: its first measurement has nothing to be compared with. */
+  pageLoaded: (id: string) => void;
+  heightSource: (frame: FrameModel) => HeightSource;
+  /** How long the page is when it's more than the screen follows. */
+  fullHeight: (frame: FrameModel) => number | undefined;
+  /** A screen left the board. */
+  forget: (id: string) => void;
+}
+
 /**
  * How big each screen is drawn: animated resizes, a height someone set, or its page's measured height.
  * `changeFrame` applies a change to one screen on the board.
@@ -13,7 +34,7 @@ export function useFrameSizes(
   target: string | null,
   frames: FrameModel[] | undefined,
   changeFrame: (id: string, change: (frame: FrameModel) => FrameModel) => void,
-) {
+): FrameSizesApi {
   // Screen sizes mid-animation; a screen without an entry is its device's size.
   const [springSizes, setSizes] = useState<Record<string, Size>>({});
   // How tall each page was measured: a screen with no height of its own follows its page.
@@ -94,7 +115,9 @@ export function useFrameSizes(
   };
 
   /** A new page load: its first measurement has nothing to be compared with. */
-  const pageLoaded = (id: string) => readings.current.delete(id);
+  const pageLoaded = (id: string) => {
+    readings.current.delete(id);
+  };
 
   /** Where a screen's height comes from. */
   const heightSource = (frame: FrameModel): HeightSource => {

@@ -29,12 +29,23 @@ async function post(path: string, body: unknown): Promise<{ listing: Listing | n
   return { listing: listingOf(data), thread: parseThread(data?.thread) };
 }
 
+export interface CommentsApi {
+  threads: Thread[];
+  create: (anchor: CommentAnchor, body: string, breakpoint?: string) => Promise<Thread | null>;
+  reply: (id: string, body: string) => Promise<Thread | null>;
+  resolve: (id: string, resolved: boolean) => Promise<Thread | null>;
+  move: (id: string, anchor: CommentAnchor, breakpoint?: string) => Promise<Thread | null>;
+  remove: (id: string) => Promise<Thread | null>;
+  /** Hand a thread to Claude, or take it back. */
+  ask: (id: string, asking: boolean) => Promise<Thread | null>;
+}
+
 /**
  * Comment threads as the server holds them (`.canvas/comments.json`), kept in
  * step through the event stream. Lists arrive from responses and events on
  * different connections, so each carries a revision and only newer ones count.
  */
-export function useComments() {
+export function useComments(): CommentsApi {
   const [threads, setThreads] = useState<Thread[]>([]);
   const rev = useRef(-1);
   const take = useCallback((listing: Listing | null) => {

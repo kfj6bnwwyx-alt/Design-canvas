@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { CLAUDE_NAME, mentionAt, splitMentions, suggestNames } from '../shared/mentions.ts';
+import { mentionKey } from './mentionKeys.ts';
 
 interface Props {
   value: string;
@@ -44,6 +45,20 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
     });
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const key = mentionKey(e, options.length > 0);
+    if (!key) return;
+    e.preventDefault();
+    if (key.do === 'move') setPick((p) => (p + key.step + options.length) % options.length);
+    else if (key.do === 'pick') choose(options[Math.min(pick, options.length - 1)]);
+    else if (key.do === 'submit') onSubmit();
+    else if (key.do === 'escape') onEscape(e.currentTarget);
+    else {
+      e.stopPropagation();
+      setTyping(null);
+    }
+  };
+
   return (
     <div className="mention-field">
       <textarea
@@ -60,34 +75,7 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
         }}
         onSelect={(e) => follow(e.currentTarget)}
         onBlur={() => setTyping(null)}
-        onKeyDown={(e) => {
-          if (options.length) {
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault();
-              const step = e.key === 'ArrowDown' ? 1 : -1;
-              setPick((p) => (p + step + options.length) % options.length);
-              return;
-            }
-            if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey) || e.key === 'Tab') {
-              e.preventDefault();
-              choose(options[Math.min(pick, options.length - 1)]);
-              return;
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              setTyping(null);
-              return;
-            }
-          }
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            onSubmit();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            onEscape(e.currentTarget);
-          }
-        }}
+        onKeyDown={onKeyDown}
       />
       {options.length > 0 && (
         <ul className="mention-options" aria-label="Mention">

@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ALL_LAYERS, type Layers, loadLayers, saveLayers } from './layers.ts';
 
+export interface LayersApi {
+  layers: Layers;
+  /** Using a tool or adding a note brings its kind back into view, so what's made is never invisible. */
+  show: (layer: keyof Layers) => void;
+  /** Returns the layers after the change. */
+  toggle: (layer: keyof Layers) => Layers;
+}
+
 /** Which kinds of things the board shows, remembered per browser. */
-export function useLayers(target: string | null) {
+export function useLayers(target: string | null): LayersApi {
   const [layers, setLayers] = useState<Layers>(ALL_LAYERS);
 
   useEffect(() => {

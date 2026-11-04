@@ -1,5 +1,6 @@
 // The board as it's saved, and reading it back: it may be corrupt, edited by hand or from an older version.
 
+import { isObject } from '../shared/guards.ts';
 import { isPath } from '../shared/paths.ts';
 import {
   type Board,
@@ -31,7 +32,6 @@ const MAX_NOTES = 500;
 const MAX_CONNECTORS = 1000;
 const ID = /^[\w-]{1,64}$/;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');

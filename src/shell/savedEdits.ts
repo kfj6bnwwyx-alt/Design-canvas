@@ -5,6 +5,7 @@
 // elements again.
 
 import type { Change, Edit } from '../shared/edit.ts';
+import { isObject } from '../shared/guards.ts';
 import type { Pair, TrackedEdit } from './edits.ts';
 
 export const EDITS_VERSION = 1;
@@ -14,7 +15,6 @@ const ID = /^[\w~-]{1,200}$/;
 
 const storageKey = (target: string) => `canvas:edits:${target}`;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max = 10_000): v is string => typeof v === 'string' && v.length <= max;
 
 function isChange(c: unknown): c is Change {

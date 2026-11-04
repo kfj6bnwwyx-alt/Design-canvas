@@ -1,12 +1,13 @@
 import type { BoardEnd, BoardNotes } from '../shared/boardNotes.ts';
 import type { NamedThing } from '../shared/names.ts';
 import { type Board, type ConnectorEnd, NOTE_SIZE, sizeOf } from './board.ts';
+import type { Size } from './camera.ts';
 import { isAttached } from './connectors.ts';
 import { markedText } from './notes.ts';
 import { centerOf } from './shapes.ts';
 
 /** The notes and lines as Claude reads them, with screens by the names people copy. A note hidden from AI stays out, with its lines. */
-export function boardNotes(board: Board, names: NamedThing[]): BoardNotes {
+export function boardNotes(board: Board, names: NamedThing[], sizes: Record<string, Size>): BoardNotes {
   const screen = (id: string) => {
     const frame = board.frames.find((f) => f.id === id);
     if (!frame) return null;
@@ -25,7 +26,7 @@ export function boardNotes(board: Board, names: NamedThing[]): BoardNotes {
       .map((n) => {
         const c = centerOf({ x: n.x, y: n.y, ...NOTE_SIZE, angle: 0 });
         const under = board.frames.find((f) => {
-          const size = sizeOf(f, {});
+          const size = sizeOf(f, sizes);
           return c.x >= f.x && c.x <= f.x + size.width && c.y >= f.y && c.y <= f.y + size.height;
         });
         const over = under && screen(under.id);

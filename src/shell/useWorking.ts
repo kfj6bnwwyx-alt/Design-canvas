@@ -13,8 +13,15 @@ interface Options {
   inspectors: Inspectors;
 }
 
+export interface WorkingApi {
+  /** Screens Claude is working on: the element in each, or null for the whole screen. */
+  marks: Record<string, string | null>;
+  /** A new page load starts with nothing marked. */
+  pageLoaded: (frameId: string) => void;
+}
+
 /** What Claude is working on, shown on the board: screens by the shell, elements by the inspector in their page. */
-export function useWorking({ turns, status, frames, connected, inspectors }: Options) {
+export function useWorking({ turns, status, frames, connected, inspectors }: Options): WorkingApi {
   const marks = useMemo(() => workingScreens(workingOn(turns, status), frames), [turns, status, frames]);
   const sent = useRef<Record<string, string | null>>({});
 

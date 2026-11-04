@@ -92,6 +92,25 @@ test('double-clicking text in a draft changes it in the file, and undo takes it 
   await expect(screen(page, 1).locator('h1')).toHaveText('Pricing');
 });
 
+test("an undo of draft text that can't be written says so", async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add a draft' }).click();
+  const heading = screen(page, 1).locator('h1');
+  await expect(heading).toHaveText('New draft');
+  await heading.dblclick();
+  await page.keyboard.type('Pricing');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fs.readFile(`${DRAFTS}/new-draft.html`, 'utf8')).toContain('<h1>Pricing</h1>');
+
+  await page.route('**/__canvas/api/drafts/new-draft', (route) =>
+    route.request().method() === 'PUT' ? route.fulfill({ status: 500, body: '{}' }) : route.continue(),
+  );
+  await undo(page).click();
+
+  await expect(page.locator('.claude-error')).toContainText('Couldn’t undo the text in new-draft');
+  expect(await fs.readFile(`${DRAFTS}/new-draft.html`, 'utf8')).toContain('<h1>Pricing</h1>');
+});
+
 test('undo puts a draft text change back, in the file and on the screen', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add a draft' }).click();

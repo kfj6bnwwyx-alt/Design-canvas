@@ -12,6 +12,44 @@ import { useChanges } from './useChanges.ts';
 import { useEditContext } from './useEditContext.ts';
 import { useSavedEdits } from './useSavedEdits.ts';
 
+type IsInSource = (t: TrackedEdit) => boolean;
+
+export interface EditsApi {
+  edits: TrackedEdit[];
+  /** `thread`: the comment thread the change answers, for one Claude suggested there. */
+  change: (sel: ElementSelection, prop: StyleProp, value: string, scope: Scope | null, thread?: string) => void;
+  /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
+  resetElement: (elementId: string) => void;
+  resetAll: () => void;
+  /** Go back to a list from before (undo). */
+  restore: (to: TrackedEdit[]) => void;
+  /** Drop every edit in a group (a discarded variant). */
+  removeGroup: (group: string) => void;
+  /** Start a new variant with copies of the edits its source shows. */
+  fork: (source: FrameModel, variant: FrameModel, inSource?: IsInSource) => void;
+  /** The chosen version of a page went away: the others come back, with their previews. */
+  reopen: (page: string) => void;
+  /** Pick one version of a page. Returns the list as it now stands. */
+  choose: (group: string, page: string, inSource?: IsInSource) => TrackedEdit[];
+  /** Record a change Claude proposed for a variant (propose_variant). */
+  propose: (
+    variant: FrameModel,
+    sourceGroup: string,
+    snap: ElementSnapshot,
+    prop: StyleProp,
+    value: string,
+    scope: Scope | null,
+  ) => void;
+  groupOf: (frameId: string) => string;
+  /** Re-apply the edits for `page` in a screen that just loaded it, less those `skip` leaves out. */
+  replay: (frameId: string, page: string, skip?: IsInSource) => void;
+  /** Drop an element's previews in every screen, keeping its edit (to measure the source's styles). */
+  clearPreview: (t: TrackedEdit) => void;
+  restorePreview: (t: TrackedEdit) => void;
+  changedProps: (sel: ElementSelection, scope: Scope | null) => Set<string>;
+  offScaleProps: (sel: ElementSelection, scope: Scope | null) => Set<string>;
+}
+
 /**
  * Pending edits and their live previews. A change previews in every screen
  * showing the same page; screens that load a page later get its edits replayed.
@@ -23,7 +61,7 @@ export function useEdits(
   framework: EditContext['framework'],
   /** The target app: edits are saved per target and come back after a reload. */
   target: string | null = null,
-) {
+): EditsApi {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   // Changes build on each other within a tick: picking a version right after discarding another.
   const { latest, change: changeEdits } = useChanges(edits, setEdits);

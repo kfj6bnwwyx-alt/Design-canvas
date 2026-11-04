@@ -6,6 +6,7 @@ import type { Inspectors } from './bridge.ts';
 import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { useLatest } from './useLatest.ts';
+import { useRequests } from './useRequests.ts';
 import { type Check, differences, plan } from './verify.ts';
 
 /** How long to keep re-measuring while the app reloads (HMR, or a full reload). */
@@ -39,23 +40,14 @@ interface Options {
 export function useVerification(opts: Options): (msg: Measured) => void {
   const latest = useLatest(opts);
   const running = useRef(new Set<string>());
-  const waiting = useRef(new Map<string, (m: Measured) => void>());
-  const seq = useRef(0);
+  const requests = useRequests<Measured>('m', MEASURE_TIMEOUT);
 
-  const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) =>
-    new Promise<Measured | null>((resolve) => {
-      const requestId = `m${++seq.current}`;
-      const timer = setTimeout(() => {
-        waiting.current.delete(requestId);
-        resolve(null);
-      }, MEASURE_TIMEOUT);
-      waiting.current.set(requestId, (m) => {
-        clearTimeout(timer);
-        resolve(m);
-      });
-      const { selector, text, html } = t.edit.element;
-      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, want });
-    });
+  const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
+    const { selector, text, html } = t.edit.element;
+    return requests.ask((requestId) =>
+      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, want }),
+    );
+  };
 
   const verify = async (t: TrackedEdit, checks: Check[]) => {
     const id = t.edit.id;
@@ -101,8 +93,5 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     }
   }, [opts.edits, opts.sent, opts.frames, opts.connected]);
 
-  return (msg) => {
-    waiting.current.get(msg.requestId)?.(msg);
-    waiting.current.delete(msg.requestId);
-  };
+  return requests.answered;
 }

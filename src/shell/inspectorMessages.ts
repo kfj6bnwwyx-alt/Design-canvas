@@ -3,25 +3,25 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { TrackedEdit } from './edits.ts';
-import type { useBoard } from './useBoard.ts';
-import type { useCamera } from './useCamera.ts';
-import type { useCommentFlow } from './useCommentFlow.ts';
+import type { BoardApi } from './useBoard.ts';
+import type { CameraApi } from './useCamera.ts';
+import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { TextChange } from './useDraftText.ts';
-import type { useEdits } from './useEdits.ts';
-import type { useFrameStatus } from './useFrameStatus.ts';
-import type { useSelection } from './useSelection.ts';
+import type { EditsApi } from './useEdits.ts';
+import type { FrameStatusApi } from './useFrameStatus.ts';
+import type { SelectionApi } from './useSelection.ts';
 import type { PanelView } from './useUiState.ts';
 import { applyWheel } from './viewport.ts';
 
 type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { type: T }>;
 
 export interface MessageContext {
-  boards: Pick<ReturnType<typeof useBoard>, 'board' | 'pageLoaded' | 'pageMeasured' | 'updateFrame'>;
-  camera: Pick<ReturnType<typeof useCamera>, 'setView'>;
-  commentFlow: Pick<ReturnType<typeof useCommentFlow>, 'closeFloating' | 'pageLoaded' | 'pinRects' | 'startComment'>;
-  edits: Pick<ReturnType<typeof useEdits>, 'replay'>;
-  selection: Pick<ReturnType<typeof useSelection>, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
-  status: Pick<ReturnType<typeof useFrameStatus>, 'elementAttached' | 'elementsDetached' | 'pageLoaded' | 'setTitle'>;
+  boards: Pick<BoardApi, 'board' | 'pageLoaded' | 'pageMeasured' | 'updateFrame'>;
+  camera: Pick<CameraApi, 'setView'>;
+  commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'pageLoaded' | 'pinRects' | 'startComment'>;
+  edits: Pick<EditsApi, 'replay'>;
+  selection: Pick<SelectionApi, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
+  status: Pick<FrameStatusApi, 'elementAttached' | 'elementsDetached' | 'pageLoaded' | 'setTitle'>;
   inspectors: Inspectors;
   stage: HTMLElement | null;
   inSource: (t: TrackedEdit) => boolean;

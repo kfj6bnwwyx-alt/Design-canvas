@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { type FrameOrigins, isFrameOrigin } from './frameOrigins.ts';
+import { parseInspectorMessage } from './inspectorParse.ts';
 import { useLatest } from './useLatest.ts';
 
 export interface Inspectors {
@@ -36,13 +37,15 @@ export function useInspectors(
 
   useEffect(() => {
     const listen = (e: MessageEvent) => {
-      if (!origins || !isFrameOrigin(origins, e.origin) || !isEnvelope<InspectorMessage>(e.data)) return;
+      if (!origins || !isFrameOrigin(origins, e.origin) || !isEnvelope<unknown>(e.data)) return;
+      const msg = parseInspectorMessage(e.data);
+      if (!msg) return;
       for (const [id, el] of frames.current) {
         if (el.contentWindow !== e.source) continue;
-        if (e.data.type === 'hello') {
+        if (msg.type === 'hello') {
           shown.current.set(id, e.origin);
           send(id, { type: 'welcome' });
-        } else handler.current(id, e.data);
+        } else handler.current(id, msg);
         return;
       }
     };

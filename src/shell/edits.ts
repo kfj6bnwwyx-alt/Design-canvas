@@ -1,5 +1,6 @@
 import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { samePage } from './board.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
 export interface TrackedEdit {
@@ -77,14 +78,10 @@ export function findEdit(edits: TrackedEdit[], el: ElementRef, group = ''): Trac
   return (
     edits.find((t) => t.elementId === el.id) ??
     edits.find(
-      (t) =>
-        t.group === group && t.edit.element.selector === el.selector && pageOf(t.edit.element.page) === pageOf(el.page),
+      (t) => t.group === group && t.edit.element.selector === el.selector && samePage(t.edit.element.page, el.page),
     )
   );
 }
-
-/** A page without its #hash: the same page, as samePage in board.ts compares them. */
-const pageOf = (page: string) => page.split('#')[0];
 
 /** The CSS value a prop had (in this scope) before any change in this session, if it has been changed. */
 export function originalValue(

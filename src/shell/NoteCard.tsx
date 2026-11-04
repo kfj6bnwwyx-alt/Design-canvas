@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, type PointerEvent, useEffect, useLayoutEffect, useRef } from 'react';
 import { NOTE_ANGLE, NOTE_SIZE, type Note } from './board.ts';
 import { type NoteRun, runsFromDom } from './notes.ts';
 
@@ -15,31 +15,26 @@ function useReportHeight(id: string, onHeight: (id: string, height: number) => v
   return ref;
 }
 
+/** What a note tells the board. One object for the board's whole life, so a note redraws only for what it shows. */
+export interface NoteEvents {
+  onPointerDown: (e: PointerEvent<HTMLElement>, note: Note) => void;
+  onEdit: (id: string | null) => void;
+  onChange: (id: string, runs: NoteRun[]) => void;
+  onHideFromAI: (id: string, hidden: boolean) => void;
+  onHeight: (id: string, height: number) => void;
+}
+
 interface Props {
   note: Note;
   selected: boolean;
   linkTarget: boolean;
   editing: boolean;
-  onPointerDown: (e: PointerEvent<HTMLElement>) => void;
-  onEdit: (id: string | null) => void;
-  onChange: (runs: NoteRun[]) => void;
-  onHideFromAI: (hidden: boolean) => void;
-  onHeight: (id: string, height: number) => void;
+  events: NoteEvents;
 }
 
 /** A note on the canvas: tilted and in its own colour, so it reads as a note and not as part of the design. */
-export function NoteCard({
-  note,
-  selected,
-  linkTarget,
-  editing,
-  onPointerDown,
-  onEdit,
-  onChange,
-  onHideFromAI,
-  onHeight,
-}: Props) {
-  const ref = useReportHeight(note.id, onHeight);
+export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, editing, events }: Props) {
+  const ref = useReportHeight(note.id, events.onHeight);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
@@ -52,11 +47,15 @@ export function NoteCard({
         minHeight: NOTE_SIZE.height,
         transform: `rotate(${NOTE_ANGLE}deg)`,
       }}
-      onPointerDown={onPointerDown}
-      onDoubleClick={() => onEdit(note.id)}
+      onPointerDown={(e) => events.onPointerDown(e, note)}
+      onDoubleClick={() => events.onEdit(note.id)}
     >
       {editing ? (
-        <NoteEditor runs={note.runs} onChange={onChange} onDone={() => onEdit(null)} />
+        <NoteEditor
+          runs={note.runs}
+          onChange={(runs) => events.onChange(note.id, runs)}
+          onDone={() => events.onEdit(null)}
+        />
       ) : note.runs.length ? (
         <p>
           {note.runs.map((r, i) =>
@@ -77,14 +76,14 @@ export function NoteCard({
         <input
           type="checkbox"
           checked={!!note.hiddenFromAI}
-          onChange={(e) => onHideFromAI(e.target.checked)}
+          onChange={(e) => events.onHideFromAI(note.id, e.target.checked)}
           // After a click, canvas shortcuts go back to working (a focused input keeps them).
           onClick={(e) => e.detail > 0 && e.currentTarget.blur()}
         />
       </label>
     </div>
   );
-}
+});
 
 /** Rich text, as in a document: ⌘B bolds the selection. React leaves its contents alone while it's open. */
 function NoteEditor({

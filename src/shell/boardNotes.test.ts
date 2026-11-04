@@ -32,6 +32,7 @@ describe('boardNotes', () => {
         ],
       },
       names,
+      {},
     );
     expect(out.notes[0]).toEqual({ id: 's', text: 'Too **tight**' });
     expect(out.lines).toEqual([
@@ -58,6 +59,7 @@ describe('boardNotes', () => {
         ],
       },
       names,
+      {},
     );
     expect(out.notes.map((n) => n.id)).toEqual(['n']);
     expect(out.lines.map((l) => l.id)).toEqual(['e']);
@@ -66,6 +68,13 @@ describe('boardNotes', () => {
 
   it('says which screen a note is laid over', () => {
     const over = { ...board, notes: [{ id: 'o', x: 1100, y: 100, runs: [] }] };
-    expect(boardNotes(over, names).notes[0].over).toEqual({ screen: 'Home · / · Laptop', page: '/' });
+    expect(boardNotes(over, names, {}).notes[0].over).toEqual({ screen: 'Home · / · Laptop', page: '/' });
+  });
+
+  it('goes by how tall a screen is drawn, which for one following a long page is more than its device', () => {
+    const low = { ...board, notes: [{ id: 'o', x: 1100, y: 3000, runs: [] }] };
+    expect(boardNotes(low, names, {}).notes[0].over).toBeUndefined();
+    const fitted = { f: { width: 1280, height: 4000 } };
+    expect(boardNotes(low, names, fitted).notes[0].over).toEqual({ screen: 'Home · / · Laptop', page: '/' });
   });
 });

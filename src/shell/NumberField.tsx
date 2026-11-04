@@ -1,5 +1,6 @@
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { parseField, showField, stepPlain, stepStart, typedValue } from './fieldValue.ts';
+import { useScrubLabel } from './useScrubLabel.ts';
 
 interface Props {
   label: string;
@@ -19,8 +20,6 @@ interface Props {
   disabled?: boolean;
   title?: string;
 }
-
-const SCRUB_PX_PER_STEP = 4;
 
 /**
  * A length or number: type and press Enter, use ↑/↓ (Shift = ×10), or drag the
@@ -49,7 +48,6 @@ export function NumberField({
     setDraftFor(value);
     setDraft(null);
   }
-  const scrub = useRef<{ x: number; start: number; last: number } | null>(null);
   // The last number sent and the prop it was based on: until the inspector
   // echoes it back, fast repeated steps build on it instead of the stale prop.
   const sent = useRef<{ n: number; base: string } | null>(null);
@@ -60,6 +58,7 @@ export function NumberField({
     onChange(css);
   };
   const stepTo = (n: number) => send(`${n}${unit}`, n);
+  const scrubbing = useScrubLabel({ disabled, from: () => stepStart(value, fallback), stepBy, onStep: stepTo });
 
   const commit = () => {
     if (draft === null) return;
@@ -77,36 +76,12 @@ export function NumberField({
     stepTo(stepBy(start(), dir * (e.shiftKey ? 10 : 1)));
   };
 
-  const onPointerDown = (e: PointerEvent<HTMLSpanElement>) => {
-    if (disabled) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const from = stepStart(value, fallback);
-    scrub.current = { x: e.clientX, start: from, last: from };
-  };
-  const onPointerMove = (e: PointerEvent<HTMLSpanElement>) => {
-    const s = scrub.current;
-    if (!s) return;
-    const steps = Math.trunc((e.clientX - s.x) / SCRUB_PX_PER_STEP) * (e.shiftKey ? 10 : 1);
-    const next = stepBy(s.start, steps);
-    if (next !== s.last) {
-      s.last = next;
-      stepTo(next);
-    }
-  };
-  const onPointerUp = () => (scrub.current = null);
-
   return (
     <label
       className={`field${changed ? ' is-changed' : ''}${warn ? ' is-off-scale' : ''}${disabled ? ' is-disabled' : ''}`}
       title={[title, warn].filter(Boolean).join('\n')}
     >
-      <span
-        className="field-label"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-      >
+      <span className="field-label" {...scrubbing}>
         {label}
       </span>
       <input

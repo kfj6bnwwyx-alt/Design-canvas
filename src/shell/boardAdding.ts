@@ -1,0 +1,93 @@
+import { draftPage } from '../shared/drafts.ts';
+import { type ConnectorEnd, type FrameModel, NOTE_SIZE } from './board.ts';
+import { boundsOf } from './boardLayout.ts';
+import type { Layers } from './layers.ts';
+import type { Tool } from './Stage.tsx';
+import type { BoardApi } from './useBoard.ts';
+import type { CameraApi } from './useCamera.ts';
+import type { EditSendingApi } from './useEditSending.ts';
+import type { EditsApi } from './useEdits.ts';
+import type { SelectionApi } from './useSelection.ts';
+import { DEFAULT_DEVICE } from './viewport.ts';
+
+export interface AddingOptions {
+  boards: Pick<BoardApi, 'addConnector' | 'addFrame' | 'addNote' | 'addScreen' | 'addVariant' | 'board' | 'sizes'>;
+  camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'worldCenter'>;
+  selection: Pick<SelectionApi, 'active' | 'selectItem'>;
+  edits: Pick<EditsApi, 'fork'>;
+  sending: Pick<EditSendingApi, 'inSource'>;
+  show: (layer: keyof Layers) => void;
+  setTool: (tool: Tool) => void;
+  setEditingNote: (id: string | null) => void;
+  /** A new draft is on the board: say what it should be. */
+  onDraftAdded: () => void;
+}
+
+export interface AddingActions {
+  /** Fit the board with a screen just added, which it may not have drawn yet. */
+  reveal: (frame: FrameModel) => void;
+  addFrame: () => void;
+  /** A new empty draft, a screen that isn't in the app yet, at the device of the screen in use. */
+  addDraft: () => Promise<void>;
+  /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
+  duplicateAsVariant: (frameId: string) => void;
+  addNote: () => void;
+  /** A line the Connector tool just drew: selected, ready to style or delete, with the tool put down. */
+  addConnector: (from: ConnectorEnd, to: ConnectorEnd) => void;
+}
+
+/** Adding to the board, with what has to follow: selecting what's new, and bringing it into view. */
+export function boardAdding(opts: AddingOptions): AddingActions {
+  const { boards, camera, selection, edits, sending } = opts;
+  const { board, sizes } = boards;
+  const { active, selectItem } = selection;
+
+  const reveal = (frame: FrameModel) => {
+    if (!board) return;
+    const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
+    if (v) camera.animateTo(v);
+  };
+
+  const selectAndReveal = (frame: FrameModel) => {
+    selectItem({ kind: 'frame', id: frame.id });
+    reveal(frame);
+  };
+
+  return {
+    reveal,
+    addFrame: () => {
+      const frame = active && boards.addFrame(active);
+      if (frame) selectAndReveal(frame);
+    },
+    addDraft: async () => {
+      const res = await fetch('/__canvas/api/drafts', { method: 'POST' });
+      if (!res.ok) return;
+      const { slug, name } = (await res.json()) as { slug: string; name: string };
+      const frame = boards.addScreen(draftPage(slug), active?.device ?? DEFAULT_DEVICE.name, name);
+      if (!frame) return;
+      selectAndReveal(frame);
+      opts.onDraftAdded();
+    },
+    duplicateAsVariant: (frameId) => {
+      const source = board?.frames.find((f) => f.id === frameId);
+      const frame = source && boards.addVariant(source);
+      if (!source || !frame) return;
+      edits.fork(source, frame, sending.inSource);
+      selectAndReveal(frame);
+    },
+    addNote: () => {
+      opts.show('notes');
+      const c = camera.worldCenter();
+      const note = boards.addNote(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
+      if (!note) return;
+      selectItem({ kind: 'note', id: note.id });
+      opts.setEditingNote(note.id);
+    },
+    addConnector: (from, to) => {
+      const connector = boards.addConnector(from, to);
+      if (!connector) return;
+      selectItem({ kind: 'connector', id: connector.id });
+      opts.setTool('inspect');
+    },
+  };
+}

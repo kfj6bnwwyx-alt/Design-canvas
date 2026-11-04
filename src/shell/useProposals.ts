@@ -9,10 +9,10 @@ import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { answerWith, existingScreen, scopeOf, sourceFrame } from './proposals.ts';
 import { useServerEvent } from './serverEvents.ts';
-import type { useBoard } from './useBoard.ts';
-import type { useBoardActions } from './useBoardActions.ts';
+import type { BoardApi } from './useBoard.ts';
+import type { BoardActionsApi } from './useBoardActions.ts';
 import { type Described, useDescribe } from './useDescribe.ts';
-import type { useEdits } from './useEdits.ts';
+import type { EditsApi } from './useEdits.ts';
 import { useLatest } from './useLatest.ts';
 import { DEFAULT_DEVICE } from './viewport.ts';
 
@@ -139,9 +139,9 @@ interface BoardProposals {
   names: NamedThing[];
   active: FrameModel | undefined;
   inspectors: Inspectors;
-  boards: Pick<ReturnType<typeof useBoard>, 'addScreen' | 'addVariant' | 'updateFrame'>;
-  edits: Pick<ReturnType<typeof useEdits>, 'change' | 'fork' | 'groupOf' | 'propose'>;
-  actions: Pick<ReturnType<typeof useBoardActions>, 'navigate' | 'reveal' | 'swapPage'>;
+  boards: Pick<BoardApi, 'addScreen' | 'addVariant' | 'updateFrame'>;
+  edits: Pick<EditsApi, 'change' | 'fork' | 'groupOf' | 'propose'>;
+  actions: Pick<BoardActionsApi, 'navigate' | 'reveal' | 'swapPage'>;
 }
 
 /**

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { parseInspectorMessage as parse } from './inspectorParse.ts';
+
+const element: ElementSnapshot = {
+  id: 'e1',
+  tag: 'div',
+  selector: 'div.card',
+  classes: 'card',
+  text: 'Hello',
+  html: '<div class="card">Hello</div>',
+  page: '/',
+  styles: Object.fromEntries(STYLE_PROPS.map((p) => [p, '1px'])) as Record<StyleProp, string>,
+  display: 'block',
+  rect: { x: 0, y: 0, width: 10, height: 10 },
+  ancestors: ['body'],
+  overridden: ['gap'],
+  similar: 1,
+};
+
+describe('parseInspectorMessage', () => {
+  it.each([
+    [{ type: 'hello' }],
+    [{ type: 'ready', url: 'http://localhost:1/a?b#c', title: 'A' }],
+    [{ type: 'selected', element }],
+    [{ type: 'described', requestId: 'r', element: null }],
+    [{ type: 'draft-text', path: [0, 2], text: 'a', html: 'b' }],
+    [{ type: 'wheel', wheel: { dx: 1, dy: 0, zoom: false }, x: 1, y: 2 }],
+    [{ type: 'shortcut', action: 'undo' }],
+    [{ type: 'measured', requestId: 'r', found: false, styles: {}, wanted: {} }],
+    [{ type: 'measured', requestId: 'r', found: true, styles: { gap: '1px' }, wanted: { gap: { computed: '1px' } } }],
+    [{ type: 'pin-rects', rects: { t1: null, t2: { rect: element.rect, moved: true } } }],
+  ])('takes %j', (msg) => {
+    expect(parse({ ...msg, channel: 'canvas' })).toEqual({ ...msg, channel: 'canvas' });
+  });
+
+  it.each([
+    ['not an object', 'selected'],
+    ['null', null],
+    ['an unknown type', { type: 'nonsense' }],
+    ['a type off the prototype', { type: 'constructor' }],
+    ['a selection with no element', { type: 'selected' }],
+    ['a selection with an empty element', { type: 'selected', element: {} }],
+    ['an element missing its styles', { type: 'selected', element: { ...element, styles: {} } }],
+    ['an element whose rect is not numbers', { type: 'selected', element: { ...element, rect: { x: 'a' } } }],
+    ['an element with an unknown override', { type: 'selected', element: { ...element, overridden: ['zoom'] } }],
+    ['a URL that does not parse', { type: 'ready', url: 'not a url', title: 'A' }],
+    ['a height of NaN', { type: 'page-height', height: Number.NaN, viewport: 1 }],
+    ['a negative path', { type: 'draft-text', path: [-1], text: 'a', html: 'b' }],
+    ['an unknown shortcut', { type: 'shortcut', action: 'format-disk' }],
+    ['a shortcut named for the prototype', { type: 'shortcut', action: 'toString' }],
+    ['ids that are not a list', { type: 'detached', ids: 'a' }],
+    [
+      'a measurement of an unknown prop',
+      { type: 'measured', requestId: 'r', found: true, styles: { zoom: '1' }, wanted: {} },
+    ],
+    ['pins that are not rects', { type: 'pin-rects', rects: { t1: { rect: 1, moved: true } } }],
+  ])('drops %s', (_why, msg) => {
+    expect(parse(msg)).toBeNull();
+  });
+});

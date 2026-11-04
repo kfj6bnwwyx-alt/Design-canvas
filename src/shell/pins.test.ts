@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
+import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
-import { offsetIn, pinRefsFor, placeCard, placePins, statusOf } from './pins.ts';
+import { clickedAnchor, offsetIn, pinRefsFor, placeCard, placePins, spotToShow, statusOf } from './pins.ts';
 
 const thread = (id: string, anchor: CommentAnchor): Thread => ({
   id,
@@ -24,6 +25,48 @@ const b: FrameModel = { id: 'b', path: '/#top', device: 'Mobile', x: 500, y: 0 }
 const other: FrameModel = { id: 'c', path: '/settings', device: 'Mobile', x: 1000, y: 0 };
 const all = { a: true, b: true, c: true };
 const box = (x: number, y: number) => ({ rect: { x, y, width: 100, height: 20 }, moved: false });
+
+describe('clickedAnchor', () => {
+  const size = { width: 100, height: 200 };
+  it('pins to the screen when no element was under the click', () => {
+    expect(clickedAnchor(a, size, 50, 50, null)).toEqual({ kind: 'screen', page: '/', offset: { x: 0.5, y: 0.25 } });
+  });
+  it('pins to the element, with the click measured inside it', () => {
+    const el = {
+      page: '/p',
+      selector: '.h',
+      text: 'T',
+      html: '<h1>',
+      rect: { x: 10, y: 10, width: 20, height: 20 },
+    } as ElementSnapshot;
+    expect(clickedAnchor(a, size, 20, 15, el)).toEqual({
+      kind: 'element',
+      page: '/p',
+      selector: '.h',
+      text: 'T',
+      html: '<h1>',
+      offset: { x: 0.5, y: 0.25 },
+    });
+  });
+});
+
+describe('spotToShow', () => {
+  const spot = (id: string, frameId: string | null) => ({
+    thread: thread(id, element()),
+    frameId,
+    x: 0,
+    y: 0,
+    moved: false,
+  });
+  const spots = [spot('t1', 'a'), spot('t1', 'b'), spot('t2', 'c')];
+  it("prefers the pin on the active screen, then the thread's first", () => {
+    expect(spotToShow(spots, 't1', 'b')?.frameId).toBe('b');
+    expect(spotToShow(spots, 't1', 'c')?.frameId).toBe('a');
+  });
+  it('finds nothing for a thread with no pin', () => {
+    expect(spotToShow(spots, 't9', 'a')).toBeUndefined();
+  });
+});
 
 describe('placePins', () => {
   it('puts an element pin on each screen showing its page, where that screen sees the element', () => {

@@ -1,11 +1,42 @@
-import { useCallback, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
 import type { PointerOver } from './askTarget.ts';
 import type { Tool } from './Stage.tsx';
 
 export type PanelView = 'design' | 'comments' | 'claude';
 
+export interface UiApi {
+  editingNote: string | null;
+  setEditingNote: (id: string | null) => void;
+  tool: Tool;
+  setTool: (tool: Tool) => void;
+  spaceHeld: boolean;
+  setSpaceHeld: (held: boolean) => void;
+  uiHidden: boolean;
+  toggleUi: () => void;
+  help: boolean;
+  setHelp: Dispatch<SetStateAction<boolean>>;
+  /** Edits are limited to the device of the screen being edited. */
+  scoped: boolean;
+  setScoped: (scoped: boolean) => void;
+  themeChoice: string | null;
+  setThemeChoice: (choice: string | null) => void;
+  panelView: PanelView;
+  setPanelView: (view: PanelView) => void;
+  /** Goes up when a line's label should take focus. */
+  labelFocus: number;
+  focusLabel: () => void;
+  /** Goes up when the selection's name should be copied. */
+  copySignal: number;
+  signalCopy: () => void;
+  /** Goes up when the box for asking Claude should take focus. */
+  askFocus: number;
+  focusAsk: () => void;
+  pointerOver: PointerOver | null;
+  setPointerOver: (frameId: string, page: boolean, selection: boolean) => void;
+}
+
 /** What the shell itself is showing, as opposed to what's on the board. Signals go up to ask something to happen once. */
-export function useUiState() {
+export function useUiState(): UiApi {
   const [editingNote, setEditingNote] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('inspect');
   const [spaceHeld, setSpaceHeld] = useState(false);

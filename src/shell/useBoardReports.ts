@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { NamedThing } from '../shared/names.ts';
 import type { Board } from './board.ts';
 import { boardNotes } from './boardNotes.ts';
+import type { Size } from './camera.ts';
 
 const REPORT_DELAY = 300;
 
@@ -17,8 +18,8 @@ function useReport(url: string, body: string | null) {
 }
 
 /** Keep the server's copy of what Claude can ask about: names for resolve_name, notes and lines for get_board_notes. */
-export function useBoardReports(board: Board | null, names: NamedThing[]) {
+export function useBoardReports(board: Board | null, names: NamedThing[], sizes: Record<string, Size>) {
   useReport('/__canvas/api/names', JSON.stringify({ names }));
   // Moving things around doesn't change this text.
-  useReport('/__canvas/api/board', board ? JSON.stringify(boardNotes(board, names)) : null);
+  useReport('/__canvas/api/board', board ? JSON.stringify(boardNotes(board, names, sizes)) : null);
 }

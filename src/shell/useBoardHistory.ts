@@ -1,23 +1,30 @@
 import { useMemo } from 'react';
 import { type Layers, visibleBoard } from './layers.ts';
 import { stillDrawn } from './selection.ts';
-import type { useBoard } from './useBoard.ts';
-import type { useBoardActions } from './useBoardActions.ts';
-import { useDraftText } from './useDraftText.ts';
-import type { useEdits } from './useEdits.ts';
-import type { useSelection } from './useSelection.ts';
-import { useUndo } from './useUndo.ts';
+import type { BoardApi } from './useBoard.ts';
+import type { BoardActionsApi } from './useBoardActions.ts';
+import { type DraftTextApi, useDraftText } from './useDraftText.ts';
+import type { EditsApi } from './useEdits.ts';
+import type { SelectionApi } from './useSelection.ts';
+import { type UndoApi, useUndo } from './useUndo.ts';
 
 interface Options {
-  boards: Pick<ReturnType<typeof useBoard>, 'board' | 'restore' | 'sizes'>;
-  edits: Pick<ReturnType<typeof useEdits>, 'edits' | 'restore'>;
-  actions: Pick<ReturnType<typeof useBoardActions>, 'navigate' | 'reloadPage'>;
-  selection: Pick<ReturnType<typeof useSelection>, 'selection' | 'setSelection'>;
+  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'>;
+  edits: Pick<EditsApi, 'edits' | 'restore'>;
+  actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
+  selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
   layers: Layers;
+  /** Says what went wrong, where other failures on the board are said. */
+  report: (err: Error) => void;
+}
+
+export interface BoardHistoryApi {
+  draftText: DraftTextApi;
+  history: UndoApi;
 }
 
 /** Text changed in place on a draft, and undo over that, the board and the edits. */
-export function useBoardHistory({ boards, edits, actions, selection, layers }: Options) {
+export function useBoardHistory({ boards, edits, actions, selection, layers, report }: Options): BoardHistoryApi {
   const { board, sizes } = boards;
   const draftText = useDraftText(actions.reloadPage);
   const snapshot = useMemo(
@@ -27,7 +34,7 @@ export function useBoardHistory({ boards, edits, actions, selection, layers }: O
   const history = useUndo(snapshot, (to, from) => {
     boards.restore(to.board);
     edits.restore(to.edits);
-    draftText.restore(to.drafts, from.drafts).catch(() => {});
+    draftText.restore(to.drafts, from.drafts).catch(report);
     // A screen's page changing takes a load, unlike the rest of the board.
     for (const f of to.board.frames) {
       const was = from.board.frames.find((old) => old.id === f.id);

@@ -2,19 +2,36 @@ import { type FrameModel, samePage } from './board.ts';
 import { needsSending, sendState, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
-import type { useEdits } from './useEdits.ts';
-import type { useSentEdits } from './useSentEdits.ts';
+import type { EditsApi } from './useEdits.ts';
+import type { SentEditsApi } from './useSentEdits.ts';
 
 interface Options {
   frames: FrameModel[];
-  edits: Pick<ReturnType<typeof useEdits>, 'choose' | 'edits' | 'removeGroup' | 'reopen' | 'resetAll' | 'resetElement'>;
-  sentEdits: Pick<ReturnType<typeof useSentEdits>, 'send' | 'sent' | 'withdraw'>;
+  edits: Pick<EditsApi, 'choose' | 'edits' | 'removeGroup' | 'reopen' | 'resetAll' | 'resetElement'>;
+  sentEdits: Pick<SentEditsApi, 'send' | 'sent' | 'withdraw'>;
   connected: Record<string, boolean>;
   detached: Record<string, Set<string>>;
 }
 
+export interface EditSendingApi {
+  /** Already in the source, or not chosen: its preview stays off. */
+  inSource: (t: TrackedEdit) => boolean;
+  /** Pages with several versions and none picked: their edits wait for "Send this version". */
+  held: Set<string>;
+  resetElement: (elementId: string) => void;
+  resetAll: () => void;
+  isDetached: (t: TrackedEdit) => boolean;
+  variantName: (group: string) => string | undefined;
+  send: () => Promise<boolean>;
+  versionsOf: (frame: FrameModel) => number;
+  /** Send one version of a page (this frame's); the others are marked not chosen. */
+  sendVersion: (frameId: string) => Promise<void>;
+  /** A discarded variant takes its edits with it (and back from Claude, if sent). */
+  discardVariant: (frame: FrameModel) => void;
+}
+
 /** Edits on their way to Claude: which to send, which versions to choose between, and taking them back. */
-export function useEditSending({ frames, edits, sentEdits, connected, detached }: Options) {
+export function useEditSending({ frames, edits, sentEdits, connected, detached }: Options): EditSendingApi {
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
   const inSource = (t: TrackedEdit) =>

@@ -1,22 +1,7 @@
 import { useRef, useState } from 'react';
-import { draftSlug } from '../shared/drafts.ts';
+import { draftPage, draftSlug } from '../shared/drafts.ts';
 import { withContent } from './draftDocument.ts';
-
-const api = (slug: string) => `/__canvas/api/drafts/${slug}`;
-
-const readDraft = async (slug: string): Promise<string | null> => {
-  const res = await fetch(api(slug));
-  return res.ok ? ((await res.json()) as { html: string }).html : null;
-};
-
-const writeDraft = async (slug: string, html: string): Promise<boolean> => {
-  const res = await fetch(api(slug), {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ html }),
-  });
-  return res.ok;
-};
+import { readDraft, restoreDrafts, writeDraft } from './draftFiles.ts';
 
 export interface TextChange {
   path: number[];
@@ -24,11 +9,22 @@ export interface TextChange {
   html: string;
 }
 
+export interface DraftTextApi {
+  /** The text of each draft changed here, as of the last change: part of what undo puts back. */
+  drafts: Record<string, string>;
+  commit: (frameId: string, page: string, change: TextChange) => Promise<void>;
+  /** A draft takes on a whole new page: the winning option. Undo brings back what it said. */
+  replace: (slug: string, html: string) => Promise<void>;
+  /** Put drafts back as they were in a snapshot; rejects if one couldn't be. See restoreDrafts. */
+  restore: (to: Record<string, string>, from: Record<string, string>) => Promise<void>;
+  read: (slug: string) => Promise<string | null>;
+}
+
 /**
  * Changes people make to a draft's text on the canvas, written straight to its file. `reload` shows a draft's file
  * again in the screens on it, except one that already shows the change.
  */
-export function useDraftText(reload: (page: string, except?: string) => void) {
+export function useDraftText(reload: (page: string, except?: string) => void): DraftTextApi {
   // The text of each draft changed here, as of the last change: part of what undo puts back.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   // Each one's file before the first change, which is what undoing that change goes back to.
@@ -54,19 +50,13 @@ export function useDraftText(reload: (page: string, except?: string) => void) {
     if (source === null || !(await writeDraft(slug, html))) return;
     if (!originals.current.has(slug)) originals.current.set(slug, source);
     setDrafts((all) => ({ ...all, [slug]: html }));
-    reload(`/__canvas-draft/${slug}`);
+    reload(draftPage(slug));
   };
 
-  /** Put drafts back as they were in a snapshot. One changed since by something else, like Claude, keeps that change. */
-  const restore = async (to: Record<string, string>, from: Record<string, string>) => {
+  /** Put drafts back as they were in a snapshot; rejects if one couldn't be. See restoreDrafts. */
+  const restore = (to: Record<string, string>, from: Record<string, string>) => {
     setDrafts(to);
-    for (const slug of new Set([...Object.keys(to), ...Object.keys(from)])) {
-      const original = originals.current.get(slug);
-      const wanted = to[slug] ?? original;
-      const was = from[slug] ?? original;
-      if (wanted === undefined || wanted === was || (await readDraft(slug)) !== was) continue;
-      if (await writeDraft(slug, wanted)) reload(`/__canvas-draft/${slug}`);
-    }
+    return restoreDrafts({ to, from, originals: originals.current, read: readDraft, write: writeDraft, reload });
   };
 
   return { drafts, commit, replace, restore, read: readDraft };

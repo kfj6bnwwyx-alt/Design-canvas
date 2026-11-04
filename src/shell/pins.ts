@@ -4,7 +4,7 @@
 // page; a canvas thread at its own spot.
 
 import type { CommentAnchor, Offset, Thread } from '../shared/comment.ts';
-import type { PinRect, PinRef } from '../shared/protocol.ts';
+import type { ElementSnapshot, PinRect, PinRef } from '../shared/protocol.ts';
 import { type FrameModel, samePage, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 
@@ -16,6 +16,12 @@ export interface PinSpot {
   y: number;
   /** Its element was found by a fallback (its selector no longer finds it), so it may be the wrong one. */
   moved: boolean;
+}
+
+export interface PlacedPins {
+  spots: PinSpot[];
+  /** Threads whose element no screen showing their page can find. */
+  detached: Set<string>;
 }
 
 /** Per screen, per thread: where its element is, or null when that screen can't find it. */
@@ -46,6 +52,29 @@ export function offsetIn(box: { x: number; y: number; width: number; height: num
   return { x: f(x, box.x, box.width), y: f(y, box.y, box.height) };
 }
 
+/** What a click with the Comment tool at `x`/`y` in a screen pins to: the element under it, or the screen itself. */
+export function clickedAnchor(
+  frame: FrameModel,
+  size: Size,
+  x: number,
+  y: number,
+  element: ElementSnapshot | null,
+): CommentAnchor {
+  if (!element) return { kind: 'screen', page: frame.path, offset: offsetIn({ x: 0, y: 0, ...size }, x, y) };
+  const { page, selector, text, html, rect } = element;
+  return { kind: 'element', page, selector, text, html, offset: offsetIn(rect, x, y) };
+}
+
+/** Which of a thread's pins to bring into view: the one on the active screen, if it's there. */
+export const spotToShow = (
+  spots: PinSpot[],
+  threadId: string,
+  activeFrame: string | undefined,
+): PinSpot | undefined => {
+  const mine = spots.filter((s) => s.thread.id === threadId);
+  return mine.find((s) => s.frameId === activeFrame) ?? mine[0];
+};
+
 /**
  * Every pin's spot on the board, and the threads whose element no screen
  * showing their page can find (detached). Pins whose element has scrolled
@@ -57,7 +86,7 @@ export function placePins(
   sizes: Record<string, Size>,
   connected: Record<string, boolean>,
   rects: PinRects,
-): { spots: PinSpot[]; detached: Set<string> } {
+): PlacedPins {
   const spots: PinSpot[] = [];
   const detached = new Set<string>();
   for (const thread of threads) {

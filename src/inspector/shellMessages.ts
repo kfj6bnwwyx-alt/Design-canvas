@@ -1,0 +1,89 @@
+import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
+import { resolveAnchor } from './anchors.ts';
+import { measureStyles } from './measure.ts';
+import type { Picker } from './picker.ts';
+import type { PinTracker } from './pins.ts';
+import type { Previews } from './previews.ts';
+import type { ElementRegistry } from './registry.ts';
+import { resolveSelector, snapshot } from './snapshot.ts';
+import type { ThemeOverride } from './theme.ts';
+import type { WindowUnits } from './windowUnits.ts';
+import type { WorkingMark } from './working.ts';
+
+/** The inspector's parts, as a message from the shell acts on them. */
+export interface InspectorParts {
+  send: (msg: InspectorMessage) => void;
+  setMode: (mode: InspectMode) => void;
+  registry: Pick<ElementRegistry, 'own' | 'idOf'>;
+  previews: Pick<Previews, 'set' | 'reset' | 'props'>;
+  picker: Pick<Picker, 'clearHover' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
+  theme: Pick<ThemeOverride, 'set'>;
+  pins: Pick<PinTracker, 'track'>;
+  working: Pick<WorkingMark, 'set'>;
+  windowUnits: Pick<WindowUnits, 'pin'>;
+  measureHeight: () => void;
+}
+
+/** What each message from the shell does. A flat list of cases on purpose: one place to read the protocol's other half. */
+export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): void {
+  const { send, registry, previews, picker } = parts;
+  switch (msg.type) {
+    case 'set-mode':
+      parts.setMode(msg.mode);
+      picker.clearHover();
+      break;
+    case 'set-style':
+      previews.set(msg);
+      break;
+    case 'reset':
+      previews.reset(msg.id, msg.selector ? { selector: msg.selector, text: msg.text, html: msg.html } : undefined);
+      picker.report();
+      break;
+    case 'select': {
+      const el = registry.own(msg.id);
+      if (el?.isConnected) picker.select(el);
+      break;
+    }
+    case 'select-parent':
+      picker.selectParent();
+      break;
+    case 'select-child':
+      picker.selectChild();
+      break;
+    case 'deselect':
+      picker.select(null);
+      break;
+    case 'set-theme':
+      parts.theme.set(msg.theme, msg.value);
+      picker.report();
+      break;
+    case 'describe': {
+      const el = resolveSelector(msg.selector);
+      const element = el ? snapshot(el, registry.idOf(el), previews.props(el)) : null;
+      send({ type: 'described', requestId: msg.requestId, element });
+      break;
+    }
+    case 'pin-window':
+      parts.windowUnits.pin(msg.height);
+      break;
+    case 'fit-height':
+      parts.measureHeight();
+      break;
+    case 'track-pins':
+      parts.pins.track(msg.pins);
+      break;
+    case 'working':
+      parts.working.set(msg.selector);
+      break;
+    case 'measure': {
+      const el = resolveAnchor(msg)?.el ?? null;
+      send({
+        type: 'measured',
+        requestId: msg.requestId,
+        found: !!el,
+        ...(el ? measureStyles(el, msg.want) : { styles: {}, wanted: {} }),
+      });
+      break;
+    }
+  }
+}

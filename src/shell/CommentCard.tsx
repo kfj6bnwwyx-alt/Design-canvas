@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Thread } from '../shared/comment.ts';
 import { Byline } from './Byline.tsx';
 import { MentionField, MessageText } from './MentionField.tsx';
 import { placeCard } from './pins.ts';
+import { useBusyAction } from './useBusyAction.ts';
+import { useFitInParent } from './useFitInParent.ts';
 
 interface Props {
   thread: Thread;
@@ -18,40 +20,11 @@ interface Props {
 
 /** A comment floating beside its pin: read it, respond, mark it complete or delete it. */
 export function CommentCard({ thread: t, pin, names, onReply, onResolve, onDelete, onClose }: Props) {
-  const ref = useRef<HTMLElement>(null);
-  const [fit, setFit] = useState({ width: 280, height: 200, areaWidth: 0, areaHeight: 0 });
+  const { ref, size, area } = useFitInParent<HTMLElement>({ width: 280, height: 200 });
   const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, act } = useBusyAction();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Measured every render: replies make it taller, and resizing the window moves the edges.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const area = el?.parentElement;
-    if (!el || !area) return;
-    const next = {
-      width: el.offsetWidth,
-      height: el.offsetHeight,
-      areaWidth: area.clientWidth,
-      areaHeight: area.clientHeight,
-    };
-    setFit((f) => (Object.entries(next).every(([k, v]) => f[k as keyof typeof f] === v) ? f : next));
-  });
-
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError('');
-    try {
-      await fn();
-      return true;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
   const reply = async () => {
     if (!body.trim() || busy) return;
     if (await act(() => onReply(t.id, body))) setBody('');
@@ -63,17 +36,12 @@ export function CommentCard({ thread: t, pin, names, onReply, onResolve, onDelet
     if (await act(() => onDelete(t.id))) onClose();
   };
 
-  const place = placeCard(
-    pin,
-    { width: fit.width, height: fit.height },
-    { width: fit.areaWidth, height: fit.areaHeight },
-  );
   return (
     <section
       ref={ref}
       className="comment-card comment-float"
       aria-label="Comment"
-      style={place}
+      style={placeCard(pin, size, area)}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <ol className="comment-messages scrolls-itself">

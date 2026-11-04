@@ -5,6 +5,7 @@ import { CommentCard } from './CommentCard.tsx';
 import type { Size } from './camera.ts';
 import { MentionField } from './MentionField.tsx';
 import { type PinRectStore, placePins } from './pins.ts';
+import { useBusyAction } from './useBusyAction.ts';
 import type { View } from './viewport.ts';
 import './Comments.css';
 
@@ -104,18 +105,9 @@ function Composer({
   onCancel: () => void;
 }) {
   const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const post = async () => {
-    if (!body.trim() || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await onPost(body);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not post');
-      setBusy(false);
-    }
+  const { busy, error, act } = useBusyAction('Could not post');
+  const post = () => {
+    if (body.trim() && !busy) act(() => onPost(body));
   };
   return (
     // Keeps presses in the composer from reaching the canvas.

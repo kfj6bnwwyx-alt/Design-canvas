@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { Board } from './board.ts';
-import { selectionBox, stillDrawn } from './selection.ts';
+import { frameOfSelection, selectionBox, stillDrawn } from './selection.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
 const board: Board = {
@@ -9,6 +9,15 @@ const board: Board = {
   notes: [{ id: 'n', x: 5, y: 6, runs: [] }],
   connectors: [{ id: 'c', from: { item: 'f' }, to: { item: 'n' }, arrow: 'end', dash: false }],
 } as Board;
+
+describe('frameOfSelection', () => {
+  it('is the screen, or the one an element is in; nothing for anything else', () => {
+    expect(frameOfSelection({ kind: 'frame', id: 'f' })).toBe('f');
+    expect(frameOfSelection({ kind: 'element', frameId: 'g', el: {} as ElementSnapshot })).toBe('g');
+    expect(frameOfSelection({ kind: 'note', id: 'n' })).toBeNull();
+    expect(frameOfSelection(null)).toBeNull();
+  });
+});
 
 describe('selectionBox', () => {
   it('places an element by its screen', () => {

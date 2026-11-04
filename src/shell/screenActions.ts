@@ -1,0 +1,78 @@
+import { planSwap } from './boardLayout.ts';
+import type { Inspectors } from './bridge.ts';
+import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
+import { frameOfSelection } from './selection.ts';
+import type { BoardApi } from './useBoard.ts';
+import type { CameraApi } from './useCamera.ts';
+import type { SelectionApi } from './useSelection.ts';
+import { deviceByName, LABEL_SPACE } from './viewport.ts';
+
+export interface ScreenOptions {
+  boards: Pick<BoardApi, 'board' | 'fitToPage' | 'removeFrames' | 'renameVariant' | 'resizeFrame' | 'updateFrame'>;
+  camera: Pick<CameraApi, 'animateTo' | 'fitting'>;
+  selection: Pick<SelectionApi, 'selectItem' | 'selection'>;
+  inspectors: Inspectors;
+  origins: FrameOrigins | null;
+  pageLeaving: (frameId: string) => void;
+}
+
+export interface ScreenActions {
+  /** A variant's name is its variant's; any other screen's is its own. */
+  renameFrame: (frameId: string, name: string) => void;
+  fitFrame: (frameId: string) => void;
+  resizeFrame: (frameId: string, device: string) => void;
+  navigate: (frameId: string, to: string) => void;
+  /** Screens showing one page go to another: a draft became a real page. */
+  swapPage: (from: string, to: string) => void;
+  /** Show a page's file again in the screens on it, except one that already shows the change. */
+  reloadPage: (page: string, except?: string) => void;
+}
+
+/** What can be done to a screen: its name, its size, and the page it shows. */
+export function screenActions(opts: ScreenOptions): ScreenActions {
+  const { boards, camera, selection, inspectors } = opts;
+  const { board } = boards;
+  const find = (frameId: string) => board?.frames.find((f) => f.id === frameId);
+
+  const navigate = (frameId: string, to: string) => {
+    const path = to.startsWith('/') ? to : `/${to}`;
+    opts.pageLeaving(frameId);
+    boards.updateFrame(frameId, { path });
+    // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
+    if (opts.origins) inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));
+  };
+
+  return {
+    navigate,
+    renameFrame: (frameId, name) => {
+      if (find(frameId)?.variant) boards.renameVariant(frameId, name);
+      else boards.updateFrame(frameId, { name });
+    },
+    fitFrame: (frameId) => {
+      boards.fitToPage(frameId);
+      inspectors.send(frameId, { type: 'fit-height' });
+    },
+    resizeFrame: (frameId, device) => {
+      const frame = find(frameId);
+      const to = boards.resizeFrame(frameId, device);
+      inspectors.send(frameId, { type: 'pin-window', height: deviceByName(device).height });
+      // With one screen the camera follows it; with several it stays put, as in Figma.
+      if (!frame || !to || board?.frames.length !== 1) return;
+      const box = { x: frame.x, y: frame.y - LABEL_SPACE, width: to.width, height: to.height + LABEL_SPACE };
+      const v = camera.fitting(box, 1);
+      if (v) camera.animateTo(v);
+    },
+    swapPage: (from, to) => {
+      const { move, drop } = planSwap(board?.frames ?? [], from, to);
+      for (const frame of move) navigate(frame.id, to);
+      if (!drop.length) return;
+      const id = frameOfSelection(selection.selection);
+      const stays = drop.find((d) => d.frame.id === id)?.stays;
+      if (stays) selection.selectItem({ kind: 'frame', id: stays.id });
+      boards.removeFrames(drop.map((d) => d.frame.id));
+    },
+    reloadPage: (page, except) => {
+      for (const frame of board?.frames ?? []) if (frame.path === page && frame.id !== except) navigate(frame.id, page);
+    },
+  };
+}

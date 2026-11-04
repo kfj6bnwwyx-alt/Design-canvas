@@ -1,22 +1,14 @@
-import { type PointerEvent, type ReactNode, type RefObject, useCallback, useState } from 'react';
-import { isTyping } from '../shared/input.ts';
-import {
-  type Board,
-  type CanvasItem,
-  type Connector,
-  type ConnectorEnd,
-  type FrameModel,
-  type Note,
-  sizeOf,
-} from './board.ts';
+import { type ReactNode, type RefObject, useState } from 'react';
+import { type Board, type CanvasItem, type Connector, type ConnectorEnd, type Note, sizeOf } from './board.ts';
 import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
-import { FrameView } from './FrameView.tsx';
-import { NoteCard } from './NoteCard.tsx';
+import { type FrameEvents, FrameView } from './FrameView.tsx';
+import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
-import { trackPointer } from './pointerDrag.ts';
 import type { Heights } from './shapes.ts';
+import { useItemDrag } from './useItemDrag.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
+import { useStableEvents } from './useStableEvents.ts';
 import { useStagePan } from './useStagePan.ts';
 import type { View } from './viewport.ts';
 import './Stage.css';
@@ -78,12 +70,7 @@ interface Props {
  */
 export function Stage(props: Props) {
   const { viewport, board, sizes, view, setView, tool, spaceHeld, onBackgroundClick } = props;
-  const [moving, setMoving] = useState(false);
   const [heights, setHeights] = useState<Heights>({});
-  const onHeight = useCallback(
-    (id: string, height: number) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
-    [],
-  );
   const canPan = spaceHeld || tool === 'hand';
   const { panning, handlers } = useStagePan(viewport, view, setView, canPan, onBackgroundClick);
   const { link, over, onConnectPress, onLinePointerDown, onHandlePointerDown } = useLinkDrag({
@@ -99,36 +86,32 @@ export function Stage(props: Props) {
     onReconnect: props.onReconnect,
   });
   const linkTarget = over?.item ?? null;
-
-  /** Press selects it, and dragging follows the pointer in world px. Space/hand drags still pan over items. */
-  const startDrag = (e: PointerEvent<HTMLElement>, item: CanvasItem, follow: (dx: number, dy: number) => void) => {
-    e.stopPropagation();
-    e.preventDefault();
-    props.onSelect(item);
-    const start = { x: e.clientX, y: e.clientY };
-    trackPointer(
-      e,
-      (ev) => {
-        setMoving(true);
-        follow((ev.clientX - start.x) / view.z, (ev.clientY - start.y) / view.z);
-      },
-      // `moving` keeps the shield up, and the pages take no clicks until it goes.
-      () => setMoving(false),
-    );
-  };
-
-  const itemDrag = (item: CanvasItem, origin: { x: number; y: number }) => (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || canPan || isTyping(e.target)) return;
-    startDrag(e, item, (dx, dy) => props.onMove(item, origin.x + dx, origin.y + dy));
-  };
-
-  /** Drag a screen's bottom edge: its height follows. */
-  const heightDrag = (frame: FrameModel, height: number) => (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || canPan) return;
-    startDrag(e, { kind: 'frame', id: frame.id }, (_dx, dy) => props.onFrameHeight(frame.id, height + dy));
-  };
+  const { moving, dragItem, dragHeight } = useItemDrag({
+    zoom: view.z,
+    canPan,
+    onSelect: props.onSelect,
+    onMove: props.onMove,
+    onFrameHeight: props.onFrameHeight,
+  });
+  const frameEvents = useStableEvents<FrameEvents>({
+    register: props.register,
+    onLoad: props.onFrameLoad,
+    onLabelPointerDown: (e, f) => dragItem(e, { kind: 'frame', id: f.id }, f),
+    onRename: props.onRenameFrame,
+    onHeightPointerDown: dragHeight,
+    onFit: props.onFitFrame,
+    onPick: props.onPick,
+  });
+  const noteEvents = useStableEvents<NoteEvents>({
+    onPointerDown: (e, n) => dragItem(e, { kind: 'note', id: n.id }, n),
+    onEdit: props.onEditNote,
+    onChange: (id, runs) => props.onNoteChange(id, { runs }),
+    onHideFromAI: (id, hiddenFromAI) => props.onNoteChange(id, { hiddenFromAI }),
+    onHeight: (id, height) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
+  });
 
   const roles = choiceRoles(board.frames);
+  const resizable = tool !== 'connect' && tool !== 'comment';
   const grid = 24 * view.z;
   // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines.
   const shield = canPan || panning || moving || !!link || tool === 'connect';
@@ -146,30 +129,27 @@ export function Stage(props: Props) {
         className="world"
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ['--z' as string]: view.z }}
       >
-        {board.frames.map((f) => (
-          <FrameView
-            key={f.id}
-            frame={f}
-            size={sizeOf(f, sizes)}
-            active={f.id === props.activeFrameId}
-            connected={!!props.connected[f.id]}
-            selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
-            linkTarget={linkTarget === f.id}
-            shield={shield}
-            working={props.working[f.id] === null}
-            origins={props.origins}
-            register={props.register}
-            onLoad={props.onFrameLoad}
-            onLabelPointerDown={itemDrag({ kind: 'frame', id: f.id }, f)}
-            onRename={(name) => props.onRenameFrame(f.id, name)}
-            onHeightPointerDown={
-              tool === 'connect' || tool === 'comment' ? undefined : heightDrag(f, sizeOf(f, sizes).height)
-            }
-            onFit={() => props.onFitFrame(f.id)}
-            choice={roles[f.id]}
-            onPick={() => props.onPick(f.id)}
-          />
-        ))}
+        {board.frames.map((f) => {
+          const { width, height } = sizeOf(f, sizes);
+          return (
+            <FrameView
+              key={f.id}
+              frame={f}
+              width={width}
+              height={height}
+              active={f.id === props.activeFrameId}
+              connected={!!props.connected[f.id]}
+              selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
+              linkTarget={linkTarget === f.id}
+              shield={shield}
+              working={props.working[f.id] === null}
+              origins={props.origins}
+              resizable={resizable}
+              choice={roles[f.id]}
+              events={frameEvents}
+            />
+          );
+        })}
         <Connectors
           board={board}
           sizes={sizes}
@@ -189,11 +169,7 @@ export function Stage(props: Props) {
             selected={props.selected?.kind === 'note' && props.selected.id === n.id}
             linkTarget={linkTarget === n.id}
             editing={props.editingNote === n.id}
-            onPointerDown={itemDrag({ kind: 'note', id: n.id }, n)}
-            onEdit={props.onEditNote}
-            onChange={(runs) => props.onNoteChange(n.id, { runs })}
-            onHideFromAI={(hiddenFromAI) => props.onNoteChange(n.id, { hiddenFromAI })}
-            onHeight={onHeight}
+            events={noteEvents}
           />
         ))}
         {props.marker}

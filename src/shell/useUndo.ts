@@ -3,6 +3,7 @@ import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type History, record, startHistory, stepBack, stepForward } from './history.ts';
+import { useLatest } from './useLatest.ts';
 
 /** Everything undo can put back. */
 export interface Snapshot {
@@ -18,14 +19,22 @@ const SETTLE = 400;
 const same = (a: Snapshot, b: Snapshot) =>
   a.edits === b.edits && a.drafts === b.drafts && (a.board === b.board || boardText(a.board) === boardText(b.board));
 
+export interface UndoApi {
+  /** End the current step: something separate from it is about to change. */
+  checkpoint: () => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
 /**
  * Undo and redo for what's on the canvas. It watches the state rather than each way of changing it, so anything new
  * that changes the board or edits can be undone without touching this. `restore` makes a snapshot the current state.
  */
-export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: Snapshot) => void) {
+export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: Snapshot) => void): UndoApi {
   const history = useRef<History<Snapshot> | null>(null);
-  const latest = useRef(current);
-  latest.current = current;
+  const latest = useLatest(current);
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -42,7 +51,7 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     const h = history.current;
     const now = latest.current;
     if (h && now && !same(h.present, now)) show(record(h, now));
-  }, [show]);
+  }, [show, latest]);
 
   useEffect(() => {
     if (!current) return;
@@ -77,7 +86,7 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
     };
-  }, [settle]);
+  }, [settle, latest]);
 
   const go = (step: (h: History<Snapshot>) => History<Snapshot>) => {
     settle();
@@ -90,7 +99,6 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
   };
 
   return {
-    /** End the current step: something separate from it is about to change. */
     checkpoint: settle,
     undo: () => go(stepBack),
     redo: () => go(stepForward),

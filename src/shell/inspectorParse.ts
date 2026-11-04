@@ -1,0 +1,110 @@
+// The inspector runs inside the page, beside whatever else the page runs, so anything it sends could be forged: a page
+// can post a message with the canvas's channel on it. Nothing past the shell's boundary should have to wonder.
+
+import { isObject } from '../shared/guards.ts';
+import type { Action } from '../shared/input.ts';
+import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
+
+type Check = (v: unknown) => boolean;
+
+const str: Check = (v) => typeof v === 'string';
+const num: Check = (v) => typeof v === 'number' && Number.isFinite(v);
+const bool: Check = (v) => typeof v === 'boolean';
+const url: Check = (v) => typeof v === 'string' && URL.canParse(v);
+const nullOr =
+  (check: Check): Check =>
+  (v) =>
+    v === null || check(v);
+const listOf =
+  (check: Check): Check =>
+  (v) =>
+    Array.isArray(v) && v.every(check);
+const recordOf =
+  (check: Check): Check =>
+  (v) =>
+    isObject(v) && Object.values(v).every(check);
+const shape =
+  (fields: Record<string, Check>): Check =>
+  (v) =>
+    isObject(v) && Object.entries(fields).every(([key, check]) => check(v[key]));
+
+const styleProp: Check = (v) => (STYLE_PROPS as readonly unknown[]).includes(v);
+/** Values for some of the style props. */
+const someProps =
+  (check: Check): Check =>
+  (v) =>
+    isObject(v) && Object.entries(v).every(([prop, value]) => styleProp(prop) && check(value));
+
+const rect = shape({ x: num, y: num, width: num, height: num });
+const snapshot = shape({
+  id: str,
+  tag: str,
+  selector: str,
+  classes: str,
+  text: str,
+  html: str,
+  page: str,
+  styles: shape(Object.fromEntries(STYLE_PROPS.map((prop) => [prop, str]))),
+  display: str,
+  rect,
+  ancestors: listOf(str),
+  overridden: listOf(styleProp),
+  similar: num,
+});
+const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
+
+// Spelled out so a new action has to be added here: the type system can't check a string at run time.
+const ACTIONS: Record<Action, true> = {
+  'tool-inspect': true,
+  'tool-hand': true,
+  'tool-interact': true,
+  'tool-comment': true,
+  'tool-connect': true,
+  'zoom-in': true,
+  'zoom-out': true,
+  'zoom-100': true,
+  'zoom-fit': true,
+  'zoom-selection': true,
+  deselect: true,
+  'select-parent': true,
+  'select-child': true,
+  'toggle-ui': true,
+  'add-frame': true,
+  'add-draft': true,
+  'add-note': true,
+  undo: true,
+  redo: true,
+  delete: true,
+  'tidy-up': true,
+  'copy-name': true,
+  help: true,
+};
+const action: Check = (v) => typeof v === 'string' && Object.hasOwn(ACTIONS, v);
+
+const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
+  hello: {},
+  ready: { url, title: str },
+  navigated: { url, title: str },
+  'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
+  selected: { element: snapshot },
+  'pointer-over': { page: bool, selection: bool },
+  deselected: {},
+  wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
+  shortcut: { action },
+  'pan-by': { dx: num, dy: num },
+  'pan-key': { down: bool },
+  detached: { ids: listOf(str) },
+  attached: { id: str },
+  described: { requestId: str, element: nullOr(snapshot) },
+  measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
+  'comment-at': { x: num, y: num, element: nullOr(snapshot) },
+  'page-height': { height: num, viewport: num },
+  'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
+};
+
+/** A message as the inspector would send it, or null for anything else. */
+export function parseInspectorMessage(data: unknown): InspectorMessage | null {
+  if (!isObject(data) || typeof data.type !== 'string' || !Object.hasOwn(MESSAGES, data.type)) return null;
+  const fields = MESSAGES[data.type as InspectorMessage['type']];
+  return shape(fields)(data) ? (data as unknown as InspectorMessage) : null;
+}

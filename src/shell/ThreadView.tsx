@@ -5,6 +5,7 @@ import type { SendState } from './editSending.ts';
 import { MessageText } from './MentionField.tsx';
 import { ThreadReply } from './ThreadReply.tsx';
 import { claudeState, linkedSummary } from './threads.ts';
+import { useBusyAction } from './useBusyAction.ts';
 
 export interface ThreadViewProps {
   /** Threads whose element no screen showing their page can find. */
@@ -28,29 +29,9 @@ export interface ThreadViewProps {
   linkedEdits: (threadId: string) => SendState[];
 }
 
-/** Runs a thread's actions one at a time, holding on to what went wrong with the last. */
-function useThreadAction() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError('');
-    try {
-      await fn();
-      return true;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, act };
-}
-
 /** One thread with its replies. */
 export function ThreadView({ thread: t, ...props }: { thread: Thread } & ThreadViewProps) {
-  const { busy, error, act } = useThreadAction();
+  const { busy, error, act } = useBusyAction();
   const linked = linkedSummary(props.linkedEdits(t.id));
   const remove = async () => {
     if (await act(() => props.onDelete(t.id))) props.onOpen(null);

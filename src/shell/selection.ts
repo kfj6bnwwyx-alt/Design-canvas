@@ -12,6 +12,12 @@ export type ElementSelection = Extract<Selection, { kind: 'element' }>;
 
 export const isElement = (s: Selection | null): s is ElementSelection => s?.kind === 'element';
 
+/** The screen a selection is on: the screen itself, or the one an element is in. */
+export function frameOfSelection(s: Selection | null): string | null {
+  if (s?.kind === 'frame') return s.id;
+  return s?.kind === 'element' ? s.frameId : null;
+}
+
 /** Where the selection is on the board, for zooming to it. */
 export function selectionBox(selection: Selection | null, board: Board, sizes: Record<string, Size>): Box | null {
   if (!selection) return null;

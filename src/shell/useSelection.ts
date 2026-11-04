@@ -1,10 +1,27 @@
-import { useState } from 'react';
-import type { Board, CanvasItem } from './board.ts';
+import { type Dispatch, type SetStateAction, useState } from 'react';
+import type { Board, CanvasItem, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { isElement, type Selection } from './selection.ts';
+import { type ElementSelection, isElement, type Selection } from './selection.ts';
+
+export interface SelectionApi {
+  activeId: string;
+  setActiveId: (id: string) => void;
+  selection: Selection | null;
+  setSelection: Dispatch<SetStateAction<Selection | null>>;
+  /** The screen in use: the one last picked, or the first. */
+  active: FrameModel | undefined;
+  elementSel: ElementSelection | null;
+  canvasSel: CanvasItem | null;
+  /** The screen the selected element is in. */
+  selFrame: FrameModel | undefined;
+  clearSelection: () => void;
+  selectItem: (item: CanvasItem) => void;
+  /** The page in this screen no longer has a selected element. */
+  elementGone: (frameId: string) => void;
+}
 
 /** What's selected on the canvas, and which screen is active. */
-export function useSelection(board: Board | null, inspectors: Inspectors) {
+export function useSelection(board: Board | null, inspectors: Inspectors): SelectionApi {
   const [activeId, setActiveId] = useState('');
   const [selection, setSelection] = useState<Selection | null>(null);
 

@@ -2,6 +2,10 @@ import { keyBelongsToTarget, matchShortcut, normalizeWheel } from '../shared/inp
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { nestedScroller } from './scroll.ts';
 
+type Send = (msg: InspectorMessage) => void;
+
+const CAPTURE = true;
+
 /**
  * Canvas navigation belongs to the shell even with the pointer or focus in the
  * page: wheel (pan and pinch zoom), middle-drag, Space and the canvas
@@ -12,23 +16,27 @@ import { nestedScroller } from './scroll.ts';
  * Install before the picker: its Inspect-mode blocker would otherwise swallow
  * middle-button presses.
  */
-export function forwardCanvasGestures(send: (msg: InspectorMessage) => void, mode: () => InspectMode): void {
-  let middle: { x: number; y: number } | null = null;
-  // Whether we told the shell Space is down, so focus loss can release it.
-  let spaceDown = false;
-  const capture = true;
-
-  const releaseSpace = () => {
-    if (!spaceDown) return;
-    spaceDown = false;
-    send({ type: 'pan-key', down: false });
-  };
-  // Ends every gesture in flight: the window lost focus, the tab was hidden, or the pointer was taken away.
+export function forwardCanvasGestures(send: Send, mode: () => InspectMode): void {
+  const endDrag = forwardMiddleDrag(send);
+  forwardWheel(send, mode);
+  const releaseSpace = forwardKeys(send, mode);
+  // Ends every gesture in flight: the window lost focus, or the tab was hidden. A key released after focus left the page never sends keyup here.
   const endGestures = () => {
-    middle = null;
+    endDrag();
     releaseSpace();
   };
+  window.addEventListener('blur', endGestures);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) endGestures();
+  });
+}
 
+/** Middle-button drags pan the canvas. Returns how to end one in flight. */
+function forwardMiddleDrag(send: Send): () => void {
+  let middle: { x: number; y: number } | null = null;
+  const end = () => {
+    middle = null;
+  };
   window.addEventListener(
     'pointerdown',
     (e) => {
@@ -39,7 +47,7 @@ export function forwardCanvasGestures(send: (msg: InspectorMessage) => void, mod
       // Keep receiving moves after the pointer leaves the frame.
       document.documentElement.setPointerCapture(e.pointerId);
     },
-    capture,
+    CAPTURE,
   );
   window.addEventListener(
     'pointermove',
@@ -49,25 +57,28 @@ export function forwardCanvasGestures(send: (msg: InspectorMessage) => void, mod
       send({ type: 'pan-by', dx: e.screenX - middle.x, dy: e.screenY - middle.y });
       middle = { x: e.screenX, y: e.screenY };
     },
-    capture,
+    CAPTURE,
   );
   window.addEventListener(
     'pointerup',
     (e) => {
-      if (e.button === 1) middle = null;
+      if (e.button === 1) end();
     },
-    capture,
+    CAPTURE,
   );
-  window.addEventListener('pointercancel', () => (middle = null), capture);
-  document.documentElement.addEventListener('lostpointercapture', () => (middle = null));
+  window.addEventListener('pointercancel', end, CAPTURE);
+  document.documentElement.addEventListener('lostpointercapture', end);
   window.addEventListener(
     'auxclick',
     (e) => {
       if (e.button === 1) e.preventDefault();
     },
-    capture,
+    CAPTURE,
   );
+  return end;
+}
 
+function forwardWheel(send: Send, mode: () => InspectMode): void {
   window.addEventListener(
     'wheel',
     (e) => {
@@ -78,9 +89,19 @@ export function forwardCanvasGestures(send: (msg: InspectorMessage) => void, mod
       e.preventDefault();
       send({ type: 'wheel', wheel, x: e.clientX, y: e.clientY });
     },
-    { passive: false, capture },
+    { passive: false, capture: CAPTURE },
   );
+}
 
+/** Space and the canvas shortcuts. Returns how to let go of Space, for when its keyup won't come. */
+function forwardKeys(send: Send, mode: () => InspectMode): () => void {
+  // Whether we told the shell Space is down, so focus loss can release it.
+  let spaceDown = false;
+  const releaseSpace = () => {
+    if (!spaceDown) return;
+    spaceDown = false;
+    send({ type: 'pan-key', down: false });
+  };
   window.addEventListener(
     'keydown',
     (e) => {
@@ -101,18 +122,14 @@ export function forwardCanvasGestures(send: (msg: InspectorMessage) => void, mod
       e.stopImmediatePropagation();
       send({ type: 'shortcut', action });
     },
-    capture,
+    CAPTURE,
   );
   window.addEventListener(
     'keyup',
     (e) => {
       if (e.code === 'Space') releaseSpace();
     },
-    capture,
+    CAPTURE,
   );
-  // A key released after focus left the page never sends keyup here.
-  window.addEventListener('blur', endGestures);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) endGestures();
-  });
+  return releaseSpace;
 }

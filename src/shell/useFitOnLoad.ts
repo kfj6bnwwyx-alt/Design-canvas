@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Board } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
 import type { Size } from './camera.ts';
-import type { useCamera } from './useCamera.ts';
+import type { CameraApi } from './useCamera.ts';
 
 /**
  * Fit everything when the board first loads (instantly), and after hiding or showing the UI (animated, alongside the
@@ -11,7 +11,7 @@ import type { useCamera } from './useCamera.ts';
 export function useFitOnLoad(
   drawn: Board | null,
   sizes: Record<string, Size>,
-  camera: Pick<ReturnType<typeof useCamera>, 'animateTo' | 'fitting' | 'jumpTo'>,
+  camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'jumpTo'>,
   uiHidden: boolean,
 ) {
   const loaded = !!drawn;

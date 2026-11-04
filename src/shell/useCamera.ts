@@ -3,6 +3,21 @@ import { CameraSpring } from './camera.ts';
 import { type Box, fitRect, type View, zoomAt } from './viewport.ts';
 import { ViewStore } from './viewStore.ts';
 
+export interface CameraApi {
+  store: ViewStore;
+  getView: () => View;
+  /** Wheel, drag and pinch: immediate, and they take over from any animation. */
+  setView: (update: (v: View) => View) => void;
+  jumpTo: (to: View) => void;
+  animateTo: (to: View) => void;
+  /** The view that fits `box`, or null before the viewport is laid out. */
+  fitting: (box: Box | null, maxZoom: number, pad?: number) => View | null;
+  /** Zoom about the viewport centre. Repeated steps build on where a running animation is heading. */
+  zoomTo: (z: (current: number) => number) => void;
+  /** The world point at the centre of the viewport. */
+  worldCenter: () => { x: number; y: number };
+}
+
 /**
  * The canvas camera: direct manipulation sets it immediately; commands
  * (fit, zoom steps, zoom to selection) spring to it.
@@ -10,7 +25,7 @@ import { ViewStore } from './viewStore.ts';
  * `bottomInset` returns the strip to keep clear at the bottom (under the
  * floating toolbar) when fitting.
  */
-export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: () => number) {
+export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: () => number): CameraApi {
   const store = useMemo(() => new ViewStore({ x: 0, y: 0, z: 1 }), []);
   const spring = useMemo(() => new CameraSpring(store.set), [store]);
   useEffect(() => () => spring.cancel(), [spring]);

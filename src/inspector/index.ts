@@ -4,17 +4,16 @@
 
 import { DRAFT_BASE } from '../shared/drafts.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
-import { resolveAnchor } from './anchors.ts';
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { waitForShell } from './handshake.ts';
-import { measureStyles } from './measure.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
-import { resolveSelector, snapshot } from './snapshot.ts';
+import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
+import { resolveSelector } from './snapshot.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { WindowUnits } from './windowUnits.ts';
@@ -44,100 +43,14 @@ if (window.parent !== window && shellPort && !window.__canvasInspector) {
 
 function start(shellOrigin: string): void {
   const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
-  let mode: InspectMode = 'inspect';
-  const currentMode = () => mode;
-
-  const overlay = new Overlay();
-  const registry = new ElementRegistry();
-  forwardCanvasGestures(send, currentMode); // before the picker: see forwardCanvasGestures
-  const previews = new Previews(
-    registry,
-    (el) => {
-      if (el === picker.selected) picker.report();
-    },
-    (ids) => send({ type: 'detached', ids }),
-    (id) => send({ type: 'attached', id }),
-  );
-  // Before the picker, which swallows double-clicks. Only a draft has a file to write text to.
-  const textEditor = location.pathname.startsWith(DRAFT_BASE) ? new TextEditor(send, currentMode) : null;
-  const picker = new Picker(
-    send,
-    currentMode,
-    registry,
-    overlay,
-    (el) => previews.props(el),
-    (e) => !!textEditor?.owns(e),
-  );
-
-  const theme = new ThemeOverride();
-  const pins = new PinTracker(send);
-  const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
-  const windowUnits = new WindowUnits();
-  const measureHeight = watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport }));
-  const handle = (msg: ShellMessage) => {
-    switch (msg.type) {
-      case 'set-mode':
-        mode = msg.mode;
-        picker.clearHover();
-        break;
-      case 'set-style':
-        previews.set(msg);
-        break;
-      case 'reset':
-        previews.reset(msg.id, msg.selector ? { selector: msg.selector, text: msg.text, html: msg.html } : undefined);
-        picker.report();
-        break;
-      case 'select': {
-        const el = registry.own(msg.id);
-        if (el?.isConnected) picker.select(el);
-        break;
-      }
-      case 'select-parent':
-        picker.selectParent();
-        break;
-      case 'select-child':
-        picker.selectChild();
-        break;
-      case 'deselect':
-        picker.select(null);
-        break;
-      case 'set-theme':
-        theme.set(msg.theme, msg.value);
-        picker.report();
-        break;
-      case 'describe': {
-        const el = resolveSelector(msg.selector);
-        const element = el ? snapshot(el, registry.idOf(el), previews.props(el)) : null;
-        send({ type: 'described', requestId: msg.requestId, element });
-        break;
-      }
-      case 'pin-window':
-        windowUnits.pin(msg.height);
-        break;
-      case 'fit-height':
-        measureHeight();
-        break;
-      case 'track-pins':
-        pins.track(msg.pins);
-        break;
-      case 'working':
-        working.set(msg.selector);
-        break;
-      case 'measure': {
-        const el = resolveAnchor(msg)?.el ?? null;
-        send({
-          type: 'measured',
-          requestId: msg.requestId,
-          found: !!el,
-          ...(el ? measureStyles(el, msg.want) : { styles: {}, wanted: {} }),
-        });
-        break;
-      }
-    }
-  };
+  const { parts, overlay, picker, pins, working, previews } = createParts(send);
   window.addEventListener('message', (e: MessageEvent) => {
-    if (e.source === window.parent && e.origin === shellOrigin && isEnvelope<ShellMessage>(e.data)) handle(e.data);
+    if (e.source === window.parent && e.origin === shellOrigin && isEnvelope<ShellMessage>(e.data)) {
+      handleShellMessage(e.data, parts);
+    }
   });
+  followFrameResizes(previews, picker);
+  reportNavigation(send);
 
   // Redraw every frame: cheap, and keeps boxes right through scrolling,
   // animations, HMR and our own tweaks.
@@ -147,23 +60,6 @@ function start(shellOrigin: string): void {
     working.update();
     requestAnimationFrame(frame);
   };
-
-  // The frame resizes when the canvas switches device (animated): re-resolve
-  // breakpoint previews every step, re-report the selection once it settles.
-  let settle = 0;
-  window.addEventListener('resize', () => {
-    previews.refresh();
-    clearTimeout(settle);
-    settle = window.setTimeout(() => picker.report(), RESIZE_SETTLE);
-  });
-
-  let lastUrl = location.href;
-  setInterval(() => {
-    if (location.href === lastUrl) return;
-    lastUrl = location.href;
-    send({ type: 'navigated', url: location.href, title: document.title });
-  }, NAV_POLL);
-
   const ready = () => {
     overlay.mount();
     requestAnimationFrame(frame);
@@ -171,4 +67,68 @@ function start(shellOrigin: string): void {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
   else ready();
+}
+
+/** The inspector's parts. Installed in this order: the gestures and the text editor before the picker, which swallows what they listen for. */
+function createParts(send: (msg: InspectorMessage) => void) {
+  let mode: InspectMode = 'inspect';
+  const currentMode = () => mode;
+
+  const overlay = new Overlay();
+  const registry = new ElementRegistry();
+  forwardCanvasGestures(send, currentMode);
+  const previews = new Previews(
+    registry,
+    (el) => {
+      if (el === picker.selected) picker.report();
+    },
+    (ids) => send({ type: 'detached', ids }),
+    (id) => send({ type: 'attached', id }),
+  );
+  // Only a draft has a file to write text to.
+  const textEditor = location.pathname.startsWith(DRAFT_BASE) ? new TextEditor(send, currentMode) : null;
+  const picker = new Picker(
+    send,
+    currentMode,
+    registry,
+    overlay,
+    (el) => previews.props(el),
+    (e) => !!textEditor?.owns(e),
+  );
+  const pins = new PinTracker(send);
+  const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
+  const parts: InspectorParts = {
+    send,
+    setMode: (next) => {
+      mode = next;
+    },
+    registry,
+    previews,
+    picker,
+    theme: new ThemeOverride(),
+    pins,
+    working,
+    windowUnits: new WindowUnits(),
+    measureHeight: watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport })),
+  };
+  return { parts, overlay, picker, pins, working, previews };
+}
+
+/** The frame resizes when the canvas switches device (animated): re-resolve breakpoint previews every step, re-report the selection once it settles. */
+function followFrameResizes(previews: Previews, picker: Picker): void {
+  let settle = 0;
+  window.addEventListener('resize', () => {
+    previews.refresh();
+    clearTimeout(settle);
+    settle = window.setTimeout(() => picker.report(), RESIZE_SETTLE);
+  });
+}
+
+function reportNavigation(send: (msg: InspectorMessage) => void): void {
+  let lastUrl = location.href;
+  setInterval(() => {
+    if (location.href === lastUrl) return;
+    lastUrl = location.href;
+    send({ type: 'navigated', url: location.href, title: document.title });
+  }, NAV_POLL);
 }

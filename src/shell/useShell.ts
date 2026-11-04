@@ -1,13 +1,15 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
-import type { Board, FrameModel } from './board.ts';
+import type { BoardAreaProps } from './BoardArea.tsx';
+import type { FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
-import type { FrameOrigins } from './frameOrigins.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
+import type { PanelProps } from './Panel.tsx';
+import { type Ready, readyOf } from './ready.ts';
 import { stillDrawn } from './selection.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
@@ -35,8 +37,20 @@ import { useWorking } from './useWorking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 
+/** What App draws from: each area's props are checked against what it declares it needs. */
+export interface ShellView {
+  /** Null until there's a board to draw. */
+  ready: Ready | null;
+  uiHidden: boolean;
+  tidying: boolean;
+  help: boolean;
+  closeHelp: () => void;
+  board: Omit<BoardAreaProps, 'ready'>;
+  panel: Omit<PanelProps, 'ready'>;
+}
+
 /** The shell's state and what can be done with it: every hook, wired to the ones it needs. */
-export function useShell() {
+export function useShell(): ShellView {
   const config = useCanvasConfig();
   const { target, origins, safe, me, project, context } = config;
   const ui = useUiState();
@@ -51,7 +65,7 @@ export function useShell() {
   // What's drawn: the board less anything hidden from view.
   const drawn = useMemo(() => board && visibleBoard(board, layers), [board, layers]);
   const { viewport, toolbar, camera } = useBoardCamera(uiHidden);
-  // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: filled in at the end.
+  // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: kept up to date at the end.
   const events = useRef<ShellEvents | null>(null);
   const inspectors = useInspectors(origins, (frameId, msg) => events.current?.onMessage(frameId, msg));
   const activity = useActivity();
@@ -81,7 +95,7 @@ export function useShell() {
     () => nameIndex(board?.frames ?? NO_FRAMES, status.titles, elementSel, edits.edits),
     [board?.frames, status.titles, elementSel, edits.edits],
   );
-  useBoardReports(board, names);
+  useBoardReports(board, names, sizes);
 
   const sendSettings = useInspectorSettings(inspectors, board?.frames, mode, theme, ui.themeChoice);
   const commentFlow = useCommentFlow({
@@ -118,7 +132,7 @@ export function useShell() {
     connected: status.connected,
     inspectors,
   });
-  const { draftText, history } = useBoardHistory({ boards, edits, actions, selection, layers });
+  const { draftText, history } = useBoardHistory({ boards, edits, actions, selection, layers, report: claude.report });
   const onDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
   const pickOption = useOptions({
     frames,
@@ -142,7 +156,7 @@ export function useShell() {
     if (board && !stillDrawn(selection.selection, visibleBoard(board, next), sizes)) selection.setSelection(null);
   };
 
-  events.current = shellEvents(
+  const now = shellEvents(
     {
       boards,
       camera,
@@ -192,52 +206,65 @@ export function useShell() {
     },
   );
 
+  useLayoutEffect(() => {
+    events.current = now;
+  });
+
+  const asking = board && askTarget(selection.selection, board);
+  const mentionNames = mentionable(comments.threads, me);
+  const connected = status.connected;
   return {
-    viewport,
-    toolbar,
-    config,
-    ui,
-    theme,
-    blocked,
-    boards,
-    agentStatus,
-    working,
-    layers,
-    show,
-    toggleLayer,
-    drawn,
-    camera,
-    inspectors,
-    activity,
-    comments,
-    status,
-    selection,
-    editing,
-    names,
-    commentFlow,
-    actions,
-    claude,
-    history,
-    pickOption,
-    mentionNames: mentionable(comments.threads, me),
-    asking: board && askTarget(selection.selection, board),
-    run: events.current.run,
+    ready: readyOf(board, drawn, active, origins),
+    // Hiding the interface doesn't hide that Claude is waiting for a yes.
+    uiHidden: ui.uiHidden && !claude.runs.approvals.length,
+    tidying: boards.tidying,
+    help: ui.help,
+    closeHelp: () => ui.setHelp(false),
+    board: {
+      config,
+      blocked,
+      viewport,
+      toolbar,
+      camera,
+      ui,
+      boards,
+      selection,
+      actions,
+      inspectors,
+      comments,
+      commentFlow,
+      connected,
+      claude,
+      agentStatus,
+      working: working.marks,
+      layers,
+      show,
+      toggleLayer,
+      history,
+      theme,
+      run: now.run,
+      pickOption,
+      mentionNames,
+      asking,
+    },
+    panel: {
+      target,
+      connected,
+      names,
+      activity,
+      run: now.run,
+      ui,
+      boards,
+      selection,
+      editing,
+      actions,
+      inspectors,
+      comments,
+      commentFlow,
+      claude,
+      asking,
+      me,
+      mentionNames,
+    },
   };
-}
-
-export type Shell = ReturnType<typeof useShell>;
-
-/** What the shell can't draw without. */
-export interface Ready {
-  board: Board;
-  drawn: Board;
-  active: FrameModel;
-  origins: FrameOrigins;
-}
-
-export function readyOf({ boards, drawn, selection, config }: Shell): Ready | null {
-  const { board } = boards;
-  const { active } = selection;
-  const { origins } = config;
-  return board && drawn && active && origins ? { board, drawn, active, origins } : null;
 }

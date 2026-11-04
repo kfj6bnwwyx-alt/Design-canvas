@@ -1,10 +1,20 @@
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { useClaude } from './useClaude.ts';
+import { type ClaudeRunsApi, useClaude } from './useClaude.ts';
 import type { PanelView } from './useUiState.ts';
 
+export interface AskClaudeApi {
+  runs: ClaudeRunsApi;
+  ask: (request: AskRequest) => Promise<boolean>;
+  /** Something on the way to asking went wrong: the panel says what. */
+  report: (err: Error) => void;
+}
+
 /** Claude from the board: asking shows the conversation, and so does Claude needing a yes. */
-export function useAskClaude(setPanelView: (view: PanelView) => void, reloadPage: (page: string) => void) {
+export function useAskClaude(
+  setPanelView: (view: PanelView) => void,
+  reloadPage: (page: string) => void,
+): AskClaudeApi {
   const runs = useClaude({
     onApproval: () => setPanelView('claude'),
     // A draft Claude changed by hand rather than with draft_screen hasn't reloaded yet.

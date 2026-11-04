@@ -49,7 +49,7 @@ export function HeightField({
           Fit
         </button>
       </div>
-      {full && (
+      {!!full && (
         <p className="hint">
           The page is {full.toLocaleString('en')}px tall, so it scrolls in the screen. Type a height to see more.
         </p>
