@@ -35,6 +35,7 @@ export class CommentStore {
   /** Every read and write, one after another. */
   private queue: Promise<unknown> = Promise.resolve();
   private readonly file: CommentsFile;
+  private readonly written = new Set<string>();
   /** Set while the file can't be read: changes are refused rather than written over it. */
   private problem: string | null = null;
   /** Starts at the clock, so a restarted canvas's revisions still beat the ones an open shell saw. */
@@ -72,6 +73,11 @@ export class CommentStore {
 
   get(id: string): Thread | undefined {
     return this.threads.get(id);
+  }
+
+  /** Whether this canvas wrote a message since it started, so its author is who it says: the file's could be anyone's. */
+  wroteHere(messageId: string): boolean {
+    return this.written.has(messageId);
   }
 
   /** The latest revision: goes up with every change. */
@@ -225,7 +231,9 @@ export class CommentStore {
       return false;
     }
     this.problem = null;
-    this.threads = new Map(found.map((t) => [t.id, t]));
+    // Who asked Claude is only held here, so it outlives a re-read of the file.
+    const held = (t: Thread) => this.threads.get(t.id)?.askedClaude;
+    this.threads = new Map(found.map((t) => [t.id, held(t) ? { ...t, askedClaude: held(t) } : t]));
     return true;
   }
 
@@ -234,7 +242,9 @@ export class CommentStore {
   }
 
   private message(body: string, author: Actor): CommentMessage {
-    return { id: newId('m'), author, body, createdAt: new Date().toISOString() };
+    const id = newId('m');
+    this.written.add(id);
+    return { id, author, body, createdAt: new Date().toISOString() };
   }
 }
 

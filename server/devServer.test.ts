@@ -70,6 +70,24 @@ describe('DevServer', () => {
     await vi.waitFor(async () => expect((await dev.status()).up).toBe(false), { timeout: 5_000, interval: 100 });
   }, 20_000);
 
+  it("doesn't give the project's script the tokens in the shell", async () => {
+    const port = await freePort();
+    await fs.writeFile(
+      path.join(dir, 'env.cjs'),
+      "require('fs').writeFileSync('seen.txt', [process.env.CANVAS_TEST_TOKEN, process.env.CANVAS_TEST_PLAIN].join())",
+    );
+    await project({ dev: 'node env.cjs' });
+    process.env.CANVAS_TEST_TOKEN = 'secret';
+    process.env.CANVAS_TEST_PLAIN = 'plain';
+    const dev = new DevServer(dir, `http://localhost:${port}`);
+    await dev.start();
+    delete process.env.CANVAS_TEST_TOKEN;
+    delete process.env.CANVAS_TEST_PLAIN;
+    const seen = () => fs.readFile(path.join(dir, 'seen.txt'), 'utf8');
+    await vi.waitFor(() => expect(seen()).resolves.toBe(',plain'), { timeout: 10_000, interval: 100 });
+    dev.stop();
+  }, 15_000);
+
   it('reports a script that stops before the app is up, with what it printed', async () => {
     const port = await freePort();
     await project({ dev: `node -e "console.error('boom'); process.exit(1)"` });

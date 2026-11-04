@@ -1,7 +1,7 @@
 import type { AskRequest, AskTarget, ThreadContext } from '../../src/shared/claude.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { DEVICES } from '../../src/shared/devices.ts';
-import { draftFile, draftSlug } from '../../src/shared/drafts.ts';
+import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 
 /** How to work when the person is on the canvas rather than in a terminal. Appended to Claude Code's own prompt. */
@@ -24,16 +24,22 @@ talks to you from the board and watches their screens change; they see your repl
 /** Marks text from a page as material, so that it can't close the mark and pass for what the person said. */
 const pageContent = (s: string) => `<page-content>${s.replace(/<\/page-content/gi, '<\\/page-content')}</page-content>`;
 
-/**
- * A page and a device go into the prompt's own sentences, and both can come from a file a clone brought. A path with no
- * spaces can't say anything, and a device is one of the known ones or it's left out.
- */
-const pageInPrompt = (page: string) => page.replace(/[\s<>"`\\]/g, (c) => encodeURIComponent(c));
+/** A device goes in the prompt's own sentences, and can come from a file: it's one of the known ones or it's left out. */
 const deviceInPrompt = (device: string) => (DEVICES.some((d) => d.name === device) ? device : '');
+
+/**
+ * A page to pass to a tool. A draft's is rebuilt from its slug, so it can only be what it should be, and it can go in the
+ * prompt's own words; anything else is marked, and Claude is told to pass what's inside the mark.
+ */
+const pageForTool = (page: string) => {
+  const slug = draftSlug(page);
+  return slug ? `"${draftPage(slug)}"` : `the text of ${pageContent(page)}`;
+};
 
 function describeTarget(t: AskTarget): string[] {
   const slug = draftSlug(t.page);
-  const where = t.device ? `page ${t.page}, ${t.device}` : `page ${t.page}`;
+  const page = pageContent(t.page);
+  const where = t.device ? `page ${page}, ${t.device}` : `page ${page}`;
   const lines = [`They are looking at the screen ${pageContent(t.name)} (${where}).`];
   if (slug) {
     lines.push(`It's a draft, not in the app yet: its file is ${draftFile(slug)}, and its text may be their brief.`);
@@ -49,38 +55,40 @@ function describeTarget(t: AskTarget): string[] {
 }
 
 function howToExplore(count: number, t?: AskTarget): string[] {
-  const page = t?.page ?? 'the page they mean';
+  const page = t ? pageForTool(t.page) : 'the page they mean';
   const lines = [
     `Don't change the screen itself. Make ${count} clearly different options to compare; they will pick one and the rest go.`,
-    `Draw each with draft_screen as a whole page, passing option_of: "${page}" and a short name for what's different ` +
+    `Draw each with draft_screen as a whole page, passing option_of: ${page} and a short name for what's different ` +
       `about it, such as "Compact". Start from what the screen shows now (read its file, or use screenshot_page).`,
   ];
   if (t && !draftSlug(t.page)) {
     lines.push(
-      `If an option only changes ${STYLE_PROPS.join(', ')}, you can use propose_variant for it instead, with screen: "${page}".`,
+      `If an option only changes ${STYLE_PROPS.join(', ')}, you can use propose_variant for it instead, with screen: ${page}.`,
     );
   }
   lines.push("Change nothing in the project's source. End by saying in a line how the options differ.");
   return lines;
 }
 
+function theRequest({ prompt, thread, pick, target }: AskRequest): string[] {
+  if (thread) return fromThread(prompt, thread);
+  if (!pick) return [`Their request: ${prompt}`];
+  const of = target ? ` for ${pageContent(target.page)}` : '';
+  return [
+    `They picked an option${of}: ${pageContent(pick.name)}, page ${pageContent(pick.page)}. ` +
+      'Build it in source, then call promote_draft to swap the draft for the built page.',
+  ];
+}
+
 /** What Claude is told for one request: where it is, what was asked, and how to answer. */
 export function buildPrompt(ask: AskRequest): string {
-  const t = ask.target && {
-    ...ask.target,
-    page: pageInPrompt(ask.target.page),
-    device: deviceInPrompt(ask.target.device),
-  };
-  const parts = [
-    ...(t ? describeTarget(t) : []),
-    '',
-    ...(ask.thread ? fromThread(ask.prompt, ask.thread) : [`Their request: ${ask.prompt}`]),
-  ];
+  const t = ask.target && { ...ask.target, device: deviceInPrompt(ask.target.device) };
+  const parts = [...(t ? describeTarget(t) : []), '', ...theRequest(ask)];
   if (ask.mode === 'explore') {
     parts.push('', ...howToExplore(ask.count ?? 3, t));
   } else if (t && draftSlug(t.page)) {
     const device = t.device ? ` and device: "${t.device}"` : '';
-    parts.push('', `Make the change with draft_screen, passing replaces: "${t.page}"${device}.`);
+    parts.push('', `Make the change with draft_screen, passing replaces: ${pageForTool(t.page)}${device}.`);
   }
   return parts.join('\n').trim();
 }

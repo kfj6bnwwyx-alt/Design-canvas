@@ -38,9 +38,11 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | A link in a draft | Someone clicking a link in a draft goes where it says, with whatever's in the address. It takes a click, and the page says where in the status bar |
 | Your own Claude settings aren't used | A run reads no settings files, so your own `permissions.deny`, MCP servers and hooks don't apply, and CLAUDE.md is read as a file rather than loaded. A cloned project's settings could otherwise run a command outside the sandbox or send Claude's traffic elsewhere |
 | Secrets in the environment by name only | Variables are dropped by name (`server/claude/command.ts`), so one called `MY_CONFIG` holding a key reaches a run |
+| An address can carry something | A run can't load a page with a query or hash, and what a draft loads from the app goes without its query. A path still gets through, so what a run read can reach the app's log, or anything on the page that reports its address |
+| Remote targets | Claude doesn't run unless the target is on this machine, including a staging site you're working on locally |
 | Secrets by name only | `SECRET_FILES` knows the usual names. A key in `config/prod.json` or a source file is readable like any other file. `.env.example` is refused too |
 | No sandbox everywhere | On Windows, and Linux without bubblewrap and socat, a run has no sandbox, so `grep -r` can read a `.env` without asking. The panel says so (`whyNoSandbox`), and only the Read rules are left |
-| Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends: a false `navigated`, or `draft-text` that rewrites a draft. It takes a page already written to attack the canvas |
+| Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends, such as a false selection. It can't reach beyond its own origin: a page's message is checked against where it came from, and only the drafts' origin, where no page script runs, can change a draft |
 | Local processes count as trusted | The canvas has no sign-in. Only a request sending the canvas's own `Origin` can answer an approval, but a local process can send that header too. `npm run test:claude` checks that a run's own command can't reach this machine's servers without someone saying yes to the network |
 | Starting the app | *Run* runs the project's own script outside any sandbox, without the tokens in your shell. The notice shows what it runs, but a package manager's own config in the project can change how |
 | Earlier runs' leftovers | A dev server left by a finished run outlives the canvas. It's kept deliberately, since a process group id can't safely be signalled long after its leader has gone |
@@ -71,7 +73,7 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Gap | What happens |
 |---|---|
 | Nothing is detected | Framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
-| No project context | Tokens, breakpoints and components stay empty, and `.canvas/context.json` isn't written. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
+| No project context | Tokens, breakpoints and components stay empty, . Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
 | Saving depends on where you start it | With no `--project`, `.canvas/` goes in the current folder at the first change, even if that's your home folder |
 
 Generated output (a build folder or a static mirror) has a related catch: Claude's changes land in the generated files, and the next build overwrites them. The canvas can't tell that a folder is generated.
@@ -85,6 +87,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Two canvases on one project | They share `board.json`, so each can overwrite the other |
 | Newer files | A board from a newer canvas that this one can't read opens as the default, and the next change overwrites the file. One that isn't JSON at all is kept as `board.json.unreadable` |
 | Merge conflicts | `board.json` is plain JSON with no merge help when shared through git |
+| Waiting threads after a restart | Who asked Claude about a thread is held in memory, since the file can come with a clone. After a restart a thread isn't waiting until someone asks again, and a teammate's doesn't show as asked |
 | Older boards | One saved in a browser moves over only if that browser opens the canvas while the project has no board. Otherwise the project's wins, and the old one is dropped at that browser's next save |
 | Stamp in the file | The server's `savedAt` changes on every save, so `board.json` always shows a change in git |
 | Still per browser | Unsent edits and show/hide settings stay in browser storage |

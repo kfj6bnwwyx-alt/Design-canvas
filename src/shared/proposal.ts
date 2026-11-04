@@ -65,3 +65,6 @@ export function parseScreenRequest(data: unknown): ScreenRequest | null {
     ...(typeof r.optionOf === 'string' && r.optionOf.startsWith('/') && { optionOf: r.optionOf }),
   };
 }
+
+/** The most screens a board holds. */
+export const MAX_SCREENS = 50;

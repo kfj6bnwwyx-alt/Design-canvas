@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isPath } from './paths.ts';
+import { isPath, samePage } from './paths.ts';
+
+describe('samePage', () => {
+  it('ignores the hash but not the query', () => {
+    expect(samePage('/orders#top', '/orders')).toBe(true);
+    expect(samePage('/orders?page=2', '/orders')).toBe(false);
+  });
+});
 
 describe('isPath', () => {
   it('takes paths on the app', () => {

@@ -4,8 +4,8 @@ import net from 'node:net';
 import path from 'node:path';
 import type { AppStatus } from '../src/shared/appStatus.ts';
 import { withoutSecrets } from './claude/command.ts';
+import { isThisMachine } from './http.ts';
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const SCRIPTS = ['dev', 'start'];
 const RUNNERS: [lockfile: string, runner: string][] = [
   ['pnpm-lock.yaml', 'pnpm'],
@@ -93,7 +93,7 @@ export class DevServer {
   }
 
   private async command() {
-    return LOCAL_HOSTS.has(this.target.hostname) ? findDevCommand(this.root) : null;
+    return isThisMachine(this.target.hostname) ? findDevCommand(this.root) : null;
   }
 
   async status(): Promise<AppStatus> {

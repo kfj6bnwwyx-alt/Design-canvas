@@ -66,8 +66,9 @@ export function createMcpServer(
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
   registerEditTools(server, store, comments, setStatus);
-  registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot });
-  if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus });
+  const run = !!approvals;
+  registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot, run });
+  if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus, run });
   if (comments) registerCommentTools(server, comments, suggest, setStatus);
   if (approvals) registerApprovalTool(server, approvals);
   registerResources(server, store, context, activity);

@@ -1,6 +1,7 @@
 import { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { EventStream } from '../events.ts';
+import { isThisMachine } from '../http.ts';
 import { MCP_PATH } from '../mcp.ts';
 import type { ReviewOptions } from '../proxy.ts';
 import { LOOPBACK } from './servers.ts';
@@ -11,6 +12,9 @@ interface RunsWiring {
   /** The `claude` command; without it, Claude only comes in over MCP. */
   claudeBin?: string;
   review?: ReviewOptions;
+  /** What the canvas shows. */
+  target: URL;
+  noApp?: boolean;
   events: EventStream;
   claude: ClaudeOnCanvas;
   /** The canvas's port, known for certain once it's listening. */
@@ -18,10 +22,11 @@ interface RunsWiring {
 }
 
 /** Why Claude can't be run from this canvas, if so. */
-function whyNoRuns({ claudeBin, review }: Pick<RunsWiring, 'claudeBin' | 'review'>): string | undefined {
+function whyNoRuns({ claudeBin, review, target, noApp }: RunsWiring): string | undefined {
   if (!claudeBin) return 'Claude is switched off on this canvas.';
-  if (review) {
-    return "Claude doesn't run while reviewing a deployed site: its pages aren't yours, and there's no source here to change.";
+  // What's on its pages would go into prompts, and a page Claude was shown would tell that site what it asked for.
+  if (review || (!noApp && !isThisMachine(target.hostname))) {
+    return "Claude doesn't run for a site on another machine: its pages aren't yours, and there's no source here to change.";
   }
   return undefined;
 }

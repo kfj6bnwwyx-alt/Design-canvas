@@ -1,20 +1,25 @@
 import type http from 'node:http';
 import type { Connect } from 'vite';
+import type { Actor } from '../src/shared/activity.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
+import type { CommentStore } from './comments.ts';
 import type { DevServer } from './devServer.ts';
 import type { DraftFiles } from './drafts.ts';
+import type { EditStore } from './edits.ts';
 import type { EventStream } from './events.ts';
 import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
+import { commentRoutes } from './routes/comments.ts';
+import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { api, at } from './routes/route.ts';
-import { storeRoutes } from './routes/stores.ts';
+import { mcpRoutes } from './routes/stores.ts';
 
 export interface RouteOptions {
   config: () => unknown;
@@ -28,8 +33,10 @@ export interface RouteOptions {
   context: () => Promise<ProjectContext>;
   project: () => Promise<ProjectInfo>;
   mcp: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
-  comments: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
-  edits: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
+  comments: CommentStore;
+  edits: EditStore;
+  /** Who's using the canvas, for what they do through it. */
+  person: Actor;
   shell: Connect.NextHandleFunction;
 }
 
@@ -42,7 +49,9 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...claudeRoutes(o),
     ...boardRoutes(o),
     ...projectRoutes(o),
-    ...storeRoutes(o),
+    ...commentRoutes(o),
+    ...editRoutes(o),
+    ...mcpRoutes(o),
   ];
   return safely((req, res) => {
     // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
@@ -58,6 +67,7 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     const path = url.split('?')[0];
     const route = routes.find((r) => r.matches(path, url, req.method));
     if (route) return route.handle(req, res);
+    if (path.startsWith(api(''))) return json(res, { error: 'not found' }, 404);
     return o.shell(req, res, () => res.writeHead(404).end());
   });
 }

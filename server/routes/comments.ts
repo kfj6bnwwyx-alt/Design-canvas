@@ -1,0 +1,80 @@
+import type http from 'node:http';
+import { type CommentAnchor, parseAnchor, type Thread } from '../../src/shared/comment.ts';
+import { json } from '../http.ts';
+import type { RouteOptions } from '../routes.ts';
+import { api, at, type Handler, onBody, type Route } from './route.ts';
+
+type Body = Record<string, unknown>;
+
+const breakpointIn = (body: Body) => (typeof body.breakpoint === 'string' ? body.breakpoint : undefined);
+
+/**
+ * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
+ * store's revision, plus the one it touched.
+ */
+export function commentRoutes({ comments, person }: RouteOptions): Route[] {
+  const answer = (res: http.ServerResponse, extra: object = {}) =>
+    json(res, { threads: comments.list(), rev: comments.revision(), ...extra });
+
+  const refused = (res: http.ServerResponse, why: string, known: boolean) =>
+    json(res, { error: why }, why === comments.trouble() ? 409 : known ? 400 : 404);
+
+  /** A change to one thread, by the id in the body. */
+  const changing = (change: (id: string, body: Body) => Promise<Thread | string>): Handler =>
+    onBody(async (body, res) => {
+      const id = typeof body.id === 'string' ? body.id : '';
+      const result = await change(id, body);
+      if (typeof result === 'string') return refused(res, result, !!comments.get(id));
+      return answer(res, { thread: result });
+    });
+
+  /** The same, for a change that needs an anchor. */
+  const withAnchor =
+    (use: (anchor: CommentAnchor, body: Body) => Promise<Thread | string>): Handler =>
+    (req, res) =>
+      onBody(async (body) => {
+        const anchor = parseAnchor(body.anchor);
+        if (!anchor) return json(res, { error: 'need an anchor' }, 400);
+        const result = await use(anchor, body);
+        if (typeof result === 'string') {
+          return refused(res, result, body.id === undefined || !!comments.get(String(body.id)));
+        }
+        return answer(res, { thread: result });
+      })(req, res);
+
+  return [
+    at(api('comments'), (_req, res) => answer(res), 'GET'),
+    at(
+      api('comments'),
+      withAnchor((anchor, body) =>
+        comments.create({ anchor, breakpoint: breakpointIn(body), body: body.body }, person),
+      ),
+      'POST',
+    ),
+    at(
+      api('comments/reply'),
+      changing((id, body) => comments.reply(id, body.body, person)),
+      'POST',
+    ),
+    at(
+      api('comments/resolve'),
+      changing((id, body) => comments.setResolved(id, body.resolved !== false, person)),
+      'POST',
+    ),
+    at(
+      api('comments/move'),
+      withAnchor((anchor, body) => comments.move(String(body.id ?? ''), anchor, breakpointIn(body), person)),
+      'POST',
+    ),
+    at(
+      api('comments/delete'),
+      changing((id) => comments.remove(id, person)),
+      'POST',
+    ),
+    at(
+      api('comments/ask'),
+      changing((id, body) => comments.ask(id, body.asking !== false, person)),
+      'POST',
+    ),
+  ];
+}

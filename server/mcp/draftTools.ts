@@ -5,7 +5,7 @@ import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { DraftFiles } from '../drafts.ts';
-import { pagePath } from './pagePath.ts';
+import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
 
 export interface DraftOptions {
@@ -14,10 +14,12 @@ export interface DraftOptions {
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
   setStatus: (status: AgentStatus | null) => void;
+  /** It's a run the canvas started. */
+  run: boolean;
 }
 
 /** Screens that don't exist in the app yet: drawing one, and swapping it for the real page once that's built. */
-export function registerDraftTools(server: McpServer, { drafts, addScreen, promote, setStatus }: DraftOptions) {
+export function registerDraftTools(server: McpServer, { drafts, addScreen, promote, setStatus, run }: DraftOptions) {
   server.registerTool(
     'draft_screen',
     {
@@ -73,7 +75,7 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
           .min(1)
           .max(2048)
           .describe('The draft\'s page, as list_screens shows it: "/__canvas-draft/checkout".'),
-        page: pagePath().describe('The built page: "/checkout".'),
+        page: pageToLoad(run).describe('The built page: "/checkout".'),
       },
     },
     async ({ draft, page }) => {

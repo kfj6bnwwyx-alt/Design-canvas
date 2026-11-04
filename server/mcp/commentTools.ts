@@ -1,8 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import { awaitingClaude, describeAnchor, type Thread } from '../../src/shared/comment.ts';
+import { awaitingClaude, type CommentMessage, describeAnchor, type Thread } from '../../src/shared/comment.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
+import { samePage } from '../../src/shared/paths.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { CLAUDE } from '../activity.ts';
@@ -11,8 +12,14 @@ import type { CommentStore } from '../comments.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
+/** Who wrote a message. It's only "you" if the canvas saw Claude write it: a file can say whatever it likes of itself. */
+function whoSaid(m: CommentMessage, store: Pick<CommentStore, 'wroteHere'>): string {
+  if (!store.wroteHere(m.id)) return `${m.author.name} (from the saved file)`;
+  return m.author.kind === 'claude' ? 'you' : m.author.name;
+}
+
 /** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
-export function threadForClaude(t: Thread) {
+export function threadForClaude(t: Thread, store: Pick<CommentStore, 'wroteHere'>) {
   const a = t.anchor;
   const anchor =
     a.kind === 'element'
@@ -28,11 +35,7 @@ export function threadForClaude(t: Thread) {
     resolved: t.resolved,
     waitingForYou: awaitingClaude(t),
     ...(t.askedClaude && { askedBy: t.askedClaude.by }),
-    messages: t.messages.map((m) => ({
-      from: m.author.kind === 'claude' ? 'you' : m.author.name,
-      body: m.body,
-      at: m.createdAt,
-    })),
+    messages: t.messages.map((m) => ({ from: whoSaid(m, store), body: m.body, at: m.createdAt })),
   };
 }
 
@@ -44,7 +47,7 @@ export function registerCommentTools(
   setStatus: (status: AgentStatus | null) => void,
 ) {
   const outcome = (result: Thread | string) =>
-    typeof result === 'string' ? error(result) : text(threadForClaude(result));
+    typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
 
   server.registerTool(
     'list_comments',
@@ -64,9 +67,9 @@ export function registerCommentTools(
       const threads = comments
         .list()
         .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
-        .filter((t) => !page || (t.anchor.kind !== 'canvas' && t.anchor.page.split('#')[0] === page.split('#')[0]))
+        .filter((t) => !page || (t.anchor.kind !== 'canvas' && samePage(t.anchor.page, page)))
         .filter((t) => !waiting || awaitingClaude(t));
-      return text({ note: COMMENTS_NOTE, threads: threads.map(threadForClaude) });
+      return text({ note: COMMENTS_NOTE, threads: threads.map((t) => threadForClaude(t, comments)) });
     },
   );
 

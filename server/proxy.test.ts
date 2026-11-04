@@ -37,6 +37,11 @@ function startUpstream() {
         res.write(': open\n\n');
         streamClosed = new Promise((resolve) => req.once('close', () => resolve()));
         return;
+      case '/dies':
+        res.writeHead(200, { 'content-type': 'text/plain', 'content-length': '100' });
+        res.write('part');
+        setTimeout(() => res.destroy(), 20);
+        return;
       case '/binary':
         res.writeHead(200, { 'content-type': 'application/octet-stream' });
         return res.end(Buffer.from([0, 1, 2, 255]));
@@ -75,6 +80,11 @@ afterAll(() => {
 const document = { 'sec-fetch-dest': 'document', accept: 'text/html' };
 
 describe('TargetProxy', () => {
+  it('breaks the response when the app dies halfway, rather than leaving it hanging', async () => {
+    const res = await fetch(`${proxyUrl}/dies`);
+    await expect(res.text()).rejects.toThrow();
+  });
+
   it('closes its side of a stream when the client leaves', async () => {
     const leaving = new AbortController();
     const res = await fetch(`${proxyUrl}/stream`, { signal: leaving.signal });

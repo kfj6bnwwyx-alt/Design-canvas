@@ -16,7 +16,6 @@ import { EventStream } from './events.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
-import { commentsApi, editsApi } from './shellApi.ts';
 import { shellAssets } from './shellFiles.ts';
 
 export interface CanvasOptions {
@@ -136,6 +135,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     token,
     claudeBin: opts.claudeBin,
     review: opts.review,
+    target: proxy.target,
+    noApp: opts.noApp,
     events,
     claude,
     shellPort: () => shellPort,
@@ -188,8 +189,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       context,
       project: () => detectProject(opts.project),
       mcp,
-      comments: commentsApi(stores.comments, person),
-      edits: editsApi(stores.edits, person),
+      comments: stores.comments,
+      edits: stores.edits,
+      person,
       shell,
     }),
   );

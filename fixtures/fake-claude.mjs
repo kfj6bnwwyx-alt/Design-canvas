@@ -20,7 +20,11 @@ let prompt = '';
 for await (const chunk of process.stdin) prompt += chunk;
 /** What the person asked for: said outright, or in the comment they handed over. */
 const askedFor = (text) => text.split('Their request: ')[1] ?? text.split('The comment: ')[1] ?? text;
-const quoted = (key) => prompt.match(new RegExp(`${key}: "([^"]+)"`))?.[1];
+/** A value the prompt gives for a tool: in quotes if it's a draft's, or else the text of a mark. */
+const forTool = (key) => {
+  const found = prompt.match(new RegExp(`${key}: (?:"([^"]+)"|the text of <page-content>([^<]+)</page-content>)`));
+  return found?.[1] ?? found?.[2];
+};
 
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
 const client = new Client({ name: 'fake-claude', version: '1.0.0' });
@@ -38,11 +42,13 @@ const call = async (name, input) => {
 
 emit({ type: 'system', subtype: 'init', session_id: 'fake-session' });
 
-const picked = prompt.match(/\((\/__canvas-draft\/[^)]+)\) for (\S+)\. Build it/);
-const optionOf = quoted('option_of');
-const replaces = quoted('replaces');
+const picked = prompt.match(
+  /They picked an option for <page-content>([^<]+)<\/page-content>: .*, page <page-content>([^<]+)<\/page-content>/,
+);
+const optionOf = forTool('option_of');
+const replaces = forTool('replaces');
 if (picked) {
-  await call('promote_draft', { draft: picked[1], page: picked[2] });
+  await call('promote_draft', { draft: picked[2], page: picked[1] });
   say('I built your pick.');
 } else if (optionOf) {
   await call('draft_screen', { name: 'Compact', html: page('Compact'), option_of: optionOf });

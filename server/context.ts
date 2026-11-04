@@ -6,7 +6,7 @@ import { isFile } from './detect/files.ts';
 import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
-import { canvasFile, readOwnFile, writeOwnFile } from './ownFile.ts';
+import { readOwnFile } from './ownFile.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -155,22 +155,12 @@ async function firstText(root: string, names: string[]): Promise<string> {
 
 const CONTEXT_TTL = 5000;
 
-/**
- * The project context, rebuilt at most every few seconds (it reads the
- * project's CSS and file tree) and mirrored into `.canvas/context.json`.
- */
+/** The project context, rebuilt at most every few seconds, since it reads the project's CSS and file tree. */
 export function contextCache(project: string): () => Promise<ProjectContext> {
   let cached: { at: number; value: Promise<ProjectContext> } | null = null;
   return () => {
     if (cached && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
-    const value = detectProject(project).then(async (info) => {
-      const ctx = await buildContext(info);
-      if (info.root) {
-        const file = canvasFile(info.root, 'context.json');
-        await writeOwnFile(info.root, file, `${JSON.stringify(ctx, null, 2)}\n`).catch(() => {});
-      }
-      return ctx;
-    });
+    const value = detectProject(project).then(buildContext);
     cached = { at: Date.now(), value };
     value.catch(() => (cached = null));
     return value;

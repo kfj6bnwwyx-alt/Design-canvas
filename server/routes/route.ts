@@ -1,4 +1,5 @@
 import type http from 'node:http';
+import { isObject } from '../../src/shared/guards.ts';
 import { BASE, fail, type Handler, json, readJson, refuse } from '../http.ts';
 
 export type { Handler };
@@ -10,9 +11,9 @@ export interface Route {
 
 export const api = (name: string) => `${BASE}api/${name}`;
 
-/** Exactly this URL, and optionally this method. Anything else falls through to the next route. */
-export const at = (url: string, handle: Handler, method?: string): Route => ({
-  matches: (_path, full, m) => full === url && (!method || m === method),
+/** Exactly this path, and optionally this method. Anything else falls through to the next route. */
+export const at = (at: string, handle: Handler, method?: string): Route => ({
+  matches: (path, _url, m) => path === at && (!method || m === method),
   handle,
 });
 
@@ -29,4 +30,12 @@ export const fromBody =
   (req, res) =>
     readJson(req)
       .then((body) => json(res, use(body)))
+      .catch((err: Error) => refuse(res, err));
+
+/** A handler for a request's JSON body, which is an object or nothing. A body that can't be read gets a 400 or 413. */
+export const onBody =
+  (use: (body: Record<string, unknown>, res: http.ServerResponse) => unknown): Handler =>
+  (req, res) =>
+    readJson(req)
+      .then((body) => use(isObject(body) ? body : {}, res))
       .catch((err: Error) => refuse(res, err));

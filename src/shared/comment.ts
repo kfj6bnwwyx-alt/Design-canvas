@@ -4,6 +4,7 @@
 
 import type { Actor } from './activity.ts';
 import { isObject } from './guards.ts';
+import { isId } from './ids.ts';
 import { isPath } from './paths.ts';
 
 /** Where in a box a pin sits: 0–1 across and down. */
@@ -54,7 +55,6 @@ export const MAX_BODY = 10_000;
 export const MAX_MESSAGES = 500;
 export const MAX_THREADS = 2000;
 
-const ID = /^[\w-]{1,64}$/;
 const ACTOR_KINDS: readonly Actor['kind'][] = ['person', 'claude', 'canvas'];
 
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -93,7 +93,7 @@ function parseAsked(v: unknown): AskedClaude | null {
 }
 
 function parseMessage(v: unknown): CommentMessage | null {
-  if (!isObject(v) || !str(v.id, 64) || !ID.test(v.id) || !str(v.createdAt, 64)) return null;
+  if (!isObject(v) || !isId(v.id) || !str(v.createdAt, 64)) return null;
   const author = parseActor(v.author);
   const body = cleanBody(v.body);
   return author && body ? { id: v.id, author, body, createdAt: v.createdAt } : null;
@@ -101,7 +101,7 @@ function parseMessage(v: unknown): CommentMessage | null {
 
 /** A thread from untrusted JSON (the file, possibly edited by hand or merged); null when it isn't usable. */
 export function parseThread(v: unknown): Thread | null {
-  if (!isObject(v) || !str(v.id, 64) || !ID.test(v.id) || !Array.isArray(v.messages)) return null;
+  if (!isObject(v) || !isId(v.id) || !Array.isArray(v.messages)) return null;
   const anchor = parseAnchor(v.anchor);
   const messages = v.messages
     .slice(0, MAX_MESSAGES)

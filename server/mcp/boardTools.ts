@@ -7,12 +7,12 @@ import { resolveName } from '../../src/shared/names.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import type { EditStore } from '../edits.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
-import { pagePath } from './pagePath.ts';
+import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
 
 /** Which screens there are, and adding one. */
-function registerScreenTools(server: McpServer, { names, addScreen, setStatus }: BoardOptions) {
+function registerScreenTools(server: McpServer, { names, addScreen, setStatus, run }: BoardOptions) {
   server.registerTool(
     'list_screens',
     {
@@ -44,7 +44,7 @@ function registerScreenTools(server: McpServer, { names, addScreen, setStatus }:
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
         'comes into view instead of being added twice. The page must exist on the dev server to show anything.',
       inputSchema: {
-        page: pagePath().describe('The page, as a path on the app: "/checkout".'),
+        page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
       },
@@ -59,7 +59,7 @@ function registerScreenTools(server: McpServer, { names, addScreen, setStatus }:
 }
 
 /** Claude's own presence: saying what it's doing, and seeing what it did. */
-function registerPresenceTools(server: McpServer, { setStatus, screenshot }: BoardOptions) {
+function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }: BoardOptions) {
   server.registerTool(
     'set_status',
     {
@@ -89,7 +89,7 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot }: Boa
         "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
         'it, and it has no login, so a page behind one shows what a logged-out visitor gets.',
       inputSchema: {
-        page: pagePath().describe('The page, as a path on the app: "/checkout".'),
+        page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         full_page: z.boolean().optional().describe('The whole scrolling page instead of the first screenful.'),
       },
@@ -214,4 +214,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
 type BoardOptions = Required<
   Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'approvals'>
 > &
-  Pick<McpOptions, 'screenshot'>;
+  Pick<McpOptions, 'screenshot'> & {
+    /** It's a run the canvas started. */
+    run: boolean;
+  };

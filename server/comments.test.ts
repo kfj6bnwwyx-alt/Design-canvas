@@ -207,19 +207,45 @@ describe('asking Claude', () => {
     expect(events).toEqual(['commented', 'asked', 'replied', 'replied', 'replied', 'asked', 'unasked', 'resolved']);
   });
 
-  it('keeps who asked through the file, in its place among the fields', async () => {
-    const asked: Thread = { ...theirs, askedClaude: { at: '2026-10-02T09:00:00.000Z', by: 'Bo' } };
+  it("doesn't take a file's word that Claude was asked: it could have come with a clone", async () => {
+    const asked: Thread = { ...theirs, askedClaude: { at: '2026-10-02T09:00:00.000Z', by: 'You' } };
     const text = formatComments([asked]);
-    expect(Object.keys(JSON.parse(text).threads.t_theirs)).toEqual([
-      'id',
-      'anchor',
-      'resolved',
-      'askedClaude',
-      'createdAt',
-      'messages',
-    ]);
-    expect(parseComments(text)).toEqual([asked]);
+    expect(JSON.parse(text).threads.t_theirs).not.toHaveProperty('askedClaude');
+    const planted = JSON.parse(text);
+    planted.threads.t_theirs.askedClaude = asked.askedClaude;
+    expect(parseComments(JSON.stringify(planted))).toEqual([theirs]);
     expect(parseThread({ ...asked, askedClaude: { at: 5 } })).not.toHaveProperty('askedClaude');
+  });
+
+  it('holds who asked through a re-read of the file, for as long as it runs', async () => {
+    const root = await tempDir();
+    const store = new CommentStore(root, () => {});
+    await store.load();
+    const anchor = { kind: 'canvas', x: 0, y: 0 } as const;
+    const made = await store.create({ anchor, body: 'Hi' }, ana);
+    if (typeof made === 'string') throw new Error(made);
+    await store.ask(made.id, true, ana);
+    await store.create({ anchor, body: 'Another' }, ana);
+    expect(store.get(made.id)?.askedClaude?.by).toBe(ana.name);
+    const fresh = new CommentStore(root, () => {});
+    await fresh.load();
+    expect(fresh.get(made.id)?.askedClaude).toBeUndefined();
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("refuses changes rather than replacing a file it isn't allowed to read", async () => {
+    const root = await tempDir();
+    const store = new CommentStore(root, () => {});
+    await store.load();
+    const anchor = { kind: 'canvas', x: 0, y: 0 } as const;
+    await store.create({ anchor, body: 'Hi' }, ana);
+    const file = path.join(root, '.canvas', 'comments.json');
+    await fs.chmod(file, 0o000);
+    const out = await store.create({ anchor, body: 'Another' }, ana);
+    await fs.chmod(file, 0o644);
+    expect(out).toBe(store.trouble());
+    expect(Object.keys(JSON.parse(await fs.readFile(file, 'utf8')).threads)).toHaveLength(1);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 });
 

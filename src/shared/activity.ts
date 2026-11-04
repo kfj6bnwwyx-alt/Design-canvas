@@ -1,3 +1,5 @@
+import { isObject } from './guards.ts';
+
 // The activity log (docs/plan-comments.md "Activity log"): one event per change
 // of an edit's state or a comment thread, with who did it. Kept in
 // .canvas/activity.jsonl.
@@ -35,6 +37,19 @@ export interface ActivityEvent {
   changes: string;
   /** Claude's note (applied), or the reason (failed). */
   detail?: string;
+}
+
+const isText = (v: unknown): v is string => typeof v === 'string';
+const ACTORS: readonly unknown[] = ['person', 'claude', 'canvas'];
+
+/** An event from a line of the log, which can hold anything; null when it isn't one. */
+export function parseActivity(v: unknown): ActivityEvent | null {
+  if (!isObject(v) || !isText(v.at) || !isText(v.event) || !isObject(v.who)) return null;
+  if (!ACTORS.includes(v.who.kind) || !isText(v.who.name)) return null;
+  const fields = [v.page, v.selector, v.text, v.changes];
+  const optional = [v.edit, v.thread, v.variant, v.detail];
+  if (!fields.every(isText) || !optional.every((o) => o === undefined || isText(o))) return null;
+  return v as unknown as ActivityEvent;
 }
 
 /** One line for an event, e.g. `Claude applied: padding-top py-3 → pt-3.5`. */

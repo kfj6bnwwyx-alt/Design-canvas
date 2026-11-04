@@ -74,6 +74,31 @@ describe('requests it should survive', () => {
   });
 });
 
+describe('a site on another machine', () => {
+  it("doesn't run Claude for it, whatever command is set", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-remote-'));
+    const remote = await startCanvas({
+      target: 'https://remote.example/',
+      port: 0,
+      dev: false,
+      project: dir,
+      claudeBin: 'claude',
+    });
+    const url = `http://localhost:${(remote.address() as AddressInfo).port}/__canvas/api/claude`;
+    expect((await (await fetch(url)).json()).unavailable).toContain('another machine');
+    remote.close();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+});
+
+describe('the API', () => {
+  it("answers an address it doesn't have, rather than giving a script the shell's page", async () => {
+    const res = await fetch(`${shell}/__canvas/api/nothing-here`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not found' });
+  });
+});
+
 describe('answering for the person', () => {
   const approve = (headers: Record<string, string>) =>
     fetch(`${shell}/__canvas/api/claude/approve`, {

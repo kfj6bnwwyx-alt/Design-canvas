@@ -33,7 +33,20 @@ export const SECRET_FILES = [
   '.secrets',
 ];
 
-const HOME_SECRETS = ['~/.ssh', '~/.aws', '~/.gnupg', '~/.config/gh', '~/.docker', '~/.kube', '~/.npmrc', '~/.netrc'];
+const HOME_SECRETS = [
+  '~/.ssh',
+  '~/.aws',
+  '~/.azure',
+  '~/.gnupg',
+  '~/.config/gh',
+  '~/.config/gcloud',
+  '~/.docker',
+  '~/.kube',
+  '~/.npmrc',
+  '~/.netrc',
+  '~/.pgpass',
+  '~/.git-credentials',
+];
 
 const secretRules = () => SECRET_FILES.flatMap((f) => [`Read(./${f})`, `Read(./**/${f})`]);
 

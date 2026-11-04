@@ -19,7 +19,13 @@ export class CommentsFile {
 
   /** What's changed since we last saw the file. */
   async changes(): Promise<FileChange> {
-    const text = await this.read();
+    let text: string | null;
+    try {
+      text = await this.read();
+    } catch {
+      // There, but not readable: it isn't gone, so nothing may write over it.
+      return 'unreadable';
+    }
     if (text === this.lastText) return 'unchanged';
     this.lastText = text;
     if (text === null) return [];

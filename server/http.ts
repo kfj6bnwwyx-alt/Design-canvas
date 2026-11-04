@@ -21,7 +21,12 @@ export const fromOwnPage = (req: http.IncomingMessage): boolean => req.headers.o
  * where an attacker's domain resolves to 127.0.0.1 to reach the canvas.
  */
 export function localHost(req: http.IncomingMessage): boolean {
-  const host = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  return isThisMachine((req.headers.host ?? '').replace(/:\d+$/, ''));
+}
+
+/** Whether a host name means this machine, as `URL` or a Host header writes it. */
+export function isThisMachine(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '');
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
 }
 

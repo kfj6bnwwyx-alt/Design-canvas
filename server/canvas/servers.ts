@@ -35,6 +35,19 @@ function originOn(req: http.IncomingMessage, port: number): string {
   return `http://${host}:${port}`;
 }
 
+/**
+ * What a draft loads for its look: an image or stylesheet the app's own pages didn't ask for. It goes without its query,
+ * since `<img src="/?data=...">` is the one way left for a draft to put something in the app's log or, with something
+ * like an image optimizer's `?url=`, further. A path can still say something, but only to the app.
+ */
+export function forTheApp(req: Pick<http.IncomingMessage, 'url' | 'headers'>): string {
+  const url = req.url ?? '/';
+  const site = req.headers['sec-fetch-site'];
+  const dest = req.headers['sec-fetch-dest'];
+  const elsewhere = typeof site === 'string' && site !== 'same-origin' && site !== 'none';
+  return elsewhere && dest !== 'document' && dest !== 'iframe' ? url.split('?')[0] : url;
+}
+
 const moved = (res: http.ServerResponse, location: string) => res.writeHead(302, { location }).end();
 
 interface AppServerOptions {
@@ -60,6 +73,7 @@ export function appServer({ proxy, inspector, draftPort, appPort, noApp }: AppSe
           .writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
           .end('The canvas is on its own port.');
       }
+      req.url = forTheApp(req);
       return proxy.web(req, res);
     }),
   );

@@ -34,7 +34,12 @@ export function registerEditTools(
       annotations: { readOnlyHint: true },
     },
     async () => {
-      const waiting = comments?.list().filter(awaitingClaude).map(threadForClaude) ?? [];
+      const waiting = comments
+        ? comments
+            .list()
+            .filter(awaitingClaude)
+            .map((t) => threadForClaude(t, comments))
+        : [];
       const edits = store.pending().map(forClaude);
       return text({
         edits,

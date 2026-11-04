@@ -1,16 +1,31 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import type { ActivityEvent, Actor, CommentActivity, EditActivity } from '../src/shared/activity.ts';
+import {
+  type ActivityEvent,
+  type Actor,
+  type CommentActivity,
+  type EditActivity,
+  parseActivity,
+} from '../src/shared/activity.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
-import { appendOwnFile, canvasFile } from './ownFile.ts';
+import { samePage } from '../src/shared/paths.ts';
+import { appendOwnFile, canvasFile, readOwnTail } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
 const KEEP = 500;
 /** On start, only the tail is read; past this size the file is rotated to activity.old.jsonl. */
 const TAIL_BYTES = 512 * 1024;
 const ROTATE_AT = 5 * 1024 * 1024;
+
+function activityLine(line: string): ActivityEvent | null {
+  try {
+    return parseActivity(JSON.parse(line));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The activity log: appended to `.canvas/activity.jsonl` in the project (one
@@ -29,18 +44,15 @@ export class ActivityLog {
   /** Pick up the latest events an earlier run wrote. */
   async load(): Promise<void> {
     if (!this.root) return;
-    const text = await readTail(this.file(), TAIL_BYTES);
-    const size = (await fs.stat(this.file()).catch(() => null))?.size ?? 0;
+    const { text, size } = await readOwnTail(this.root, this.file(), TAIL_BYTES);
     if (size > ROTATE_AT) await fs.rename(this.file(), this.file().replace(/\.jsonl$/, '.old.jsonl')).catch(() => {});
-    // The first line of a tail is usually cut short: JSON.parse skips it below.
-    const lines = text.split('\n').filter(Boolean).slice(-KEEP);
-    this.events = lines.flatMap((l) => {
-      try {
-        return [JSON.parse(l) as ActivityEvent];
-      } catch {
-        return [];
-      }
-    });
+    // The first line of a tail is usually cut short, and any of them could be anything: only events get through.
+    this.events = text
+      .split('\n')
+      .filter(Boolean)
+      .slice(-KEEP)
+      .map(activityLine)
+      .filter((e): e is ActivityEvent => !!e);
   }
 
   record(event: EditActivity, edit: Edit, who: Actor, detail?: string): void {
@@ -88,8 +100,7 @@ export class ActivityLog {
 
   /** The latest events, newest last; only those on `page` (ignoring #hash) when given. */
   recent(limit = 100, page?: string): ActivityEvent[] {
-    const on = (p: string) => p.split('#')[0];
-    const list = page ? this.events.filter((e) => on(e.page) === on(page)) : this.events;
+    const list = page ? this.events.filter((e) => samePage(e.page, page)) : this.events;
     return list.slice(-limit);
   }
 
@@ -100,21 +111,6 @@ export class ActivityLog {
 
   private file(): string {
     return canvasFile(this.root ?? '', 'activity.jsonl');
-  }
-}
-
-/** The last `bytes` of a file as text ('' when it doesn't exist). */
-async function readTail(file: string, bytes: number): Promise<string> {
-  const handle = await fs.open(file, 'r').catch(() => null);
-  if (!handle) return '';
-  try {
-    const { size } = await handle.stat();
-    const length = Math.min(size, bytes);
-    const buf = Buffer.alloc(length);
-    await handle.read(buf, 0, length, size - length);
-    return buf.toString('utf8');
-  } finally {
-    await handle.close();
   }
 }
 

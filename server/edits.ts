@@ -1,6 +1,7 @@
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
 import { isObject } from '../src/shared/guards.ts';
+import { isId } from '../src/shared/ids.ts';
 import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
@@ -33,9 +34,9 @@ export class EditStore {
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */
   async load(): Promise<void> {
     if (!this.root) return;
+    const text = await readOwnFile(this.root, canvasFile(this.root, 'edits.json'));
     try {
-      const saved = JSON.parse((await readOwnFile(this.root, canvasFile(this.root, 'edits.json'))) ?? '');
-      for (const e of parseEdits(saved)) this.edits.set(e.id, fromLastTime(e));
+      for (const e of parseEdits(JSON.parse(text ?? ''))) this.edits.set(e.id, fromLastTime(e));
     } catch {
       // no file, or not ours: start empty
     }
@@ -134,13 +135,11 @@ export function parseEdits(data: unknown): Edit[] {
     .slice(0, 500)
     .map((e) => {
       // A thread link is only kept when it reads as a thread id.
-      if (e.thread === undefined || (typeof e.thread === 'string' && ID.test(e.thread))) return e;
+      if (e.thread === undefined || isId(e.thread)) return e;
       const { thread: _, ...rest } = e;
       return rest;
     });
 }
-
-const ID = /^[\w-]{1,64}$/;
 
 /**
  * Whether every sent edit linked to `thread` is verified (and there is at least
@@ -155,8 +154,7 @@ function isEdit(v: unknown): v is Edit {
   if (!isObject(v)) return false;
   const e = v as Partial<Edit>;
   return (
-    typeof e.id === 'string' &&
-    ID.test(e.id) &&
+    isId(e.id) &&
     isObject(e.element) &&
     typeof e.element.selector === 'string' &&
     typeof e.element.page === 'string' &&

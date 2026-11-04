@@ -2,7 +2,8 @@ import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { ShellOutcome } from '../src/shared/outcome.ts';
-import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
+import { withoutHash } from '../src/shared/paths.ts';
+import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
 import type { EventStream } from './events.ts';
 import { ShellOutcomes } from './shellOutcomes.ts';
@@ -10,13 +11,8 @@ import { ShellOutcomes } from './shellOutcomes.ts';
 /** Why it wasn't even tried; or else what the canvas said came of it, null if it never said. */
 export type Refusable = string | ShellOutcome | null;
 
-/** What the shell's saved board holds (`MAX_FRAMES` in src/shell/board.ts). */
-const MAX_SCREENS = 50;
-
 /** Claude's status fades after this long with no activity from it. */
 const STATUS_FADE = 60_000;
-
-const pageOf = (path: string) => path.split('#')[0];
 
 /**
  * What Claude and the open canvas know about each other. The shell reports the names and notes on its board, and
@@ -70,7 +66,7 @@ export class ClaudeOnCanvas {
     // The screen must exist: by copied name, or a page an ordinary screen shows.
     const { screens } = this;
     const byName = 'match' in resolveName(screens, p.screen);
-    const byPath = p.screen.startsWith('/') && screens.some((n) => pageOf(n.page) === pageOf(p.screen));
+    const byPath = p.screen.startsWith('/') && screens.some((n) => withoutHash(n.page) === withoutHash(p.screen));
     if (screens.length && !byName && !byPath) {
       const list = screens.map((n) => n.name).join('; ');
       return `No screen called "${p.screen}". Screens: ${list}. Use one of these names, or a page one of them shows.`;
@@ -81,7 +77,7 @@ export class ClaudeOnCanvas {
   /** Edits Claude suggests for a thread preview in the open canvas, on a screen showing the thread's page. */
   readonly suggest = async (s: Suggestion): Promise<Refusable> => {
     if (!this.events.listeners) return 'The canvas is not open in a browser, so there is nowhere to preview edits.';
-    const shown = this.screens.some((n) => pageOf(n.page) === pageOf(s.page));
+    const shown = this.screens.some((n) => withoutHash(n.page) === withoutHash(s.page));
     if (this.currentNames.length && !shown) {
       return `No screen shows ${s.page}. Ask the user to open it in the canvas, or change the source and reply.`;
     }

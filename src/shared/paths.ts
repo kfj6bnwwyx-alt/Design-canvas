@@ -14,3 +14,9 @@ export const isPath = (v: unknown): v is string => {
     return false;
   }
 };
+
+/** A path without its #hash, which names a spot on the page rather than another page. */
+export const withoutHash = (path: string) => path.split('#')[0];
+
+/** Two paths show the same page when they match without their #hash. */
+export const samePage = (a: string, b: string) => withoutHash(a) === withoutHash(b);

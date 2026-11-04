@@ -93,8 +93,13 @@ export class TargetProxy {
         headers: this.upstreamHeaders(req, inject),
       },
       (up) => {
+        up.on('error', () => res.destroy());
         const headers = this.downstreamHeaders(up.headers);
         const isHtml = String(up.headers['content-type'] ?? '').includes('text/html');
+        // The app going down halfway through must show as a broken response, not one that never ends.
+        up.once('close', () => {
+          if (!up.complete) res.destroy();
+        });
         if (!inject || !isHtml) {
           res.writeHead(up.statusCode ?? 502, up.statusMessage, headers);
           up.pipe(res);
@@ -121,7 +126,6 @@ export class TargetProxy {
           res.writeHead(up.statusCode ?? 200, up.statusMessage, headers);
           res.end(out);
         });
-        up.on('error', () => res.destroy());
       },
     );
     upstream.on('error', (err) => {

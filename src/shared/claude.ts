@@ -26,6 +26,8 @@ export interface AskRequest {
   target?: AskTarget;
   /** The comment thread this came from. Only the server sets it: a POST can't. */
   thread?: ThreadContext;
+  /** The option someone picked, to build. Its name and page come off the board, so the prompt treats them as material. */
+  pick?: { name: string; page: string };
 }
 
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
@@ -96,6 +98,10 @@ function parseTarget(v: unknown): AskTarget | undefined {
   };
 }
 
+function parsePick(v: unknown): AskRequest['pick'] {
+  return isObject(v) && isPath(v.page) ? { name: text(v.name, 200), page: v.page } : undefined;
+}
+
 /** A request from untrusted JSON (the shell's POST), or null. */
 export function parseAskRequest(data: unknown): AskRequest | null {
   if (!isObject(data)) return null;
@@ -103,7 +109,10 @@ export function parseAskRequest(data: unknown): AskRequest | null {
   const prompt = text(a.prompt, MAX_PROMPT).trim();
   if (!prompt) return null;
   const target = parseTarget(a.target);
-  if (a.mode !== 'explore') return { prompt, mode: 'change', ...(target && { target }) };
+  if (a.mode !== 'explore') {
+    const pick = parsePick(a.pick);
+    return { prompt, mode: 'change', ...(target && { target }), ...(pick && { pick }) };
+  }
   const count = typeof a.count === 'number' ? Math.round(a.count) : DEFAULT_OPTIONS;
   return {
     prompt,

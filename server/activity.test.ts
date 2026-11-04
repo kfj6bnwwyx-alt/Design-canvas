@@ -92,3 +92,31 @@ describe('EditStore events', () => {
     ]);
   });
 });
+
+describe('what the file can hold', () => {
+  it("won't read through a link", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
+    await fs.mkdir(path.join(root, '.canvas'));
+    const secret = path.join(root, 'secret.jsonl');
+    const line = { at: 'x', who: ana, event: 'sent', page: '/', selector: '', text: 'secret', changes: '' };
+    await fs.writeFile(secret, `${JSON.stringify(line)}\n`);
+    await fs.symlink(secret, path.join(root, '.canvas', 'activity.jsonl'));
+    const log = new ActivityLog(root);
+    await log.load();
+    expect(log.recent()).toEqual([]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it('keeps only what reads as an event, so a stray line breaks nothing', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
+    await fs.mkdir(path.join(root, '.canvas'));
+    const good = { at: 'x', who: ana, event: 'sent', page: '/a', selector: '', text: '', changes: '' };
+    const lines = ['not json', '{"event":"sent","at":"x"}', JSON.stringify({ ...good, page: 5 }), JSON.stringify(good)];
+    await fs.writeFile(path.join(root, '.canvas', 'activity.jsonl'), `${lines.join('\n')}\n`);
+    const log = new ActivityLog(root);
+    await log.load();
+    expect(log.recent(100, '/a')).toEqual([good]);
+    expect(log.recent()).toHaveLength(1);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});

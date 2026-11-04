@@ -95,3 +95,12 @@ describe('setting aside and keeping out of git', () => {
     expect(lines.filter((l) => l === 'edits.json')).toHaveLength(1);
   });
 });
+
+describe('a file that is there but not readable', () => {
+  it('says so, rather than passing for no file, which the next save would replace', async () => {
+    await writeOwnFile(root, inCanvas('a.json'), 'mine');
+    await fs.chmod(inCanvas('a.json'), 0o000);
+    await expect(readOwnFile(root, inCanvas('a.json'))).rejects.toThrow();
+    await fs.chmod(inCanvas('a.json'), 0o644);
+  });
+});

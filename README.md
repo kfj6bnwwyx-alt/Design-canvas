@@ -2,7 +2,7 @@
 
 A framework-agnostic visual canvas for tweaking a running web app. Point it at any dev server (React, Vue, Angular, Svelte, plain HTML), click an element, adjust its type and spacing live, and collect the changes as structured edits for Claude Code to apply to source. See [SPEC.md](SPEC.md) for the full design.
 
-**Status: phase 1.** Proxy, infinite pan/zoom canvas, inspector, live tweaks and a pending-edits list. Edits are raw CSS values for now. Framework scales (Tailwind/Bootstrap) and the MCP server come in phases 2–3.
+**Status: pre-1.0, for your own machine.** Framework scales, verification after applying, comments, drafts, variants and Claude working from the board are all in. What it doesn't do yet is in [docs/gaps.md](docs/gaps.md).
 
 ## Requirements
 
@@ -151,7 +151,7 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 - **Variants.** Select a screen and press *Duplicate as variant* to try another version beside it: it starts with the same edits, and from then on edits made in it stay in it (and the original's stay out of it). Rename it in the panel. When a page has more than one version, select the screen you prefer and press *Send this version to Claude*; the others are marked *Not chosen*. Claude can make variants too: ask it to "show me two options" for something and it adds them to the canvas without touching the source.
 - **Names.** The panel shows the selection's name, e.g. `Recent orders · /orders · Tablet`. Click it (or press `⇧C`) to copy it, and paste it to Claude to point at that element or screen.
 - **Theme.** When the app switches theme with a class or attribute on `<html>` (Tailwind's `dark`, `data-theme`, Bootstrap's `data-bs-theme`), the toolbar's Theme menu shows every screen in that theme.
-- **Context for Claude.** The canvas gathers your project's breakpoints, design tokens, components and convention docs into `.canvas/context.json` and serves them to Claude over MCP. Add `.canvas/` to your `.gitignore` if you don't want to commit it.
+- **Context for Claude.** The canvas gathers your project's breakpoints, design tokens, components and convention docs and serves them to Claude over MCP.
 - **Frame size**: select a screen and pick Desktop, Laptop, Tablet or Mobile in the panel. The frame springs to its new size while the camera refits, so you see the page reflow; zoom commands animate the same way. Scrolling or dragging mid-animation takes the camera straight away, and reduced-motion users get an instant switch. The zoom menu next to it lists the zoom commands.
 
 ## How it works
@@ -163,7 +163,7 @@ browser ── http://localhost:4400/__canvas/   the canvas: shell UI, API, even
                                  websockets/HMR are tunnelled untouched)
 ```
 
-The canvas and the proxied app are separate origins (two ports), so the app's own scripts can't reach the canvas's window, storage or API. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
+The canvas, the proxied app and the drafts are separate origins (three ports), so the app's own scripts can't reach the canvas's window, storage or API. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
 
 | Path | What it is |
 |---|---|
@@ -176,7 +176,7 @@ The canvas and the proxied app are separate origins (two ports), so the app's ow
 | `e2e/` | Playwright flows against the fixture through a built canvas. |
 | `fixtures/` | Sample targets: a Vite React app and a plain HTML site. |
 
-Seams for later phases: `src/shell/scale.ts` (`CssScale`, Tailwind/Bootstrap snapping, phase 2), `src/shell/delivery.ts` (`EditSink`, MCP server and `.canvas/edits.json`, phase 3), and `EditElement.source` (`file:line` mapping, phase 4).
+One seam for later: `EditElement.source`, for a `file:line` mapping (phase 4). Until then Claude finds an element from what the edit says about it.
 
 ## Developing the canvas
 

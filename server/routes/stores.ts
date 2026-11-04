@@ -1,22 +1,14 @@
-import { fail, refuse } from '../http.ts';
+import { fail } from '../http.ts';
 import { MCP_PATH } from '../mcp.ts';
 import type { RouteOptions } from '../routes.ts';
-import { api, type Route } from './route.ts';
+import type { Route } from './route.ts';
 
-/** Handlers that do their own routing and checks: MCP, comments and edits. */
-export function storeRoutes(o: RouteOptions): Route[] {
+/** MCP, which does its own checks: its clients aren't pages. */
+export function mcpRoutes(o: RouteOptions): Route[] {
   return [
     {
       matches: (path) => path === MCP_PATH,
       handle: (req, res) => o.mcp(req, res).catch((err: Error) => fail(res, err)),
-    },
-    {
-      matches: (path) => path.startsWith(api('comments')),
-      handle: (req, res) => o.comments(req, res).catch((err: Error) => refuse(res, err)),
-    },
-    {
-      matches: (_path, url) => url.startsWith(api('edits')),
-      handle: (req, res) => o.edits(req, res).catch((err: Error) => refuse(res, err)),
     },
   ];
 }

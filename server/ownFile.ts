@@ -22,27 +22,49 @@ async function isRealFolder(root: string, dir: string): Promise<boolean> {
   return realDir === path.join(realRoot, path.relative(root, dir));
 }
 
-/** A file's text, or null if there's none or it can't be trusted to be what it's called. */
-export async function readOwnFile(root: string, file: string): Promise<string | null> {
+/** There's nothing there, or a link where we won't follow one. Anything else, like no permission, isn't "no file". */
+const isAbsent = (err: unknown) => ['ENOENT', 'ENOTDIR', 'ELOOP'].includes((err as NodeJS.ErrnoException).code ?? '');
+
+/** Run this with an open file, or answer `none` if there's no file or it can't be trusted to be what it's called. */
+async function withOwnFile<T>(root: string, file: string, none: T, use: (h: fs.FileHandle) => Promise<T>): Promise<T> {
   try {
-    if (!(await isRealFolder(root, path.dirname(file)))) return null;
+    if (!(await isRealFolder(root, path.dirname(file)))) return none;
     const handle = await fs.open(file, constants.O_RDONLY | NO_LINKS);
     try {
-      return await handle.readFile('utf8');
+      return await use(handle);
     } finally {
       await handle.close();
     }
-  } catch {
-    return null;
+  } catch (err) {
+    if (isAbsent(err)) return none;
+    throw err;
   }
 }
+
+/**
+ * A file's text, or null if there's none or it can't be trusted to be what it's called. A file that's there but can't
+ * be read throws: taking it for empty would have the next save replace it.
+ */
+export const readOwnFile = (root: string, file: string): Promise<string | null> =>
+  withOwnFile<string | null>(root, file, null, (handle) => handle.readFile('utf8'));
+
+/** The end of a log, up to `bytes` of it, and how long the whole file is. */
+export const readOwnTail = (root: string, file: string, bytes: number) =>
+  withOwnFile(root, file, { text: '', size: 0 }, async (handle) => {
+    const { size } = await handle.stat();
+    const length = Math.min(size, bytes);
+    const buf = Buffer.alloc(length);
+    await handle.read(buf, 0, length, size - length);
+    return { text: buf.toString('utf8'), size };
+  });
 
 /** The names in one of these folders; none if it's a link. */
 export async function listOwnFolder(root: string, dir: string): Promise<string[]> {
   try {
     return (await isRealFolder(root, dir)) ? await fs.readdir(dir) : [];
-  } catch {
-    return [];
+  } catch (err) {
+    if (isAbsent(err)) return [];
+    throw err;
   }
 }
 

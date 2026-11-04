@@ -155,6 +155,50 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     expect(r.state().turns.map((t) => t.status)).toEqual(['stopped', 'stopped']);
   });
 
+  it('ignores what a stopped run says on its way out', async () => {
+    await fakeClaude(`
+      process.on('SIGTERM', () => { say('too late'); setTimeout(() => process.exit(0), 50); });
+      say('going');
+      await new Promise(() => setInterval(() => {}, 1000));
+    `);
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' });
+    await vi.waitFor(
+      () =>
+        expect(
+          r
+            .state()
+            .turns[0].parts.map((p) => p.text)
+            .join(''),
+        ).toContain('going'),
+      {
+        timeout: 5000,
+      },
+    );
+    r.stop();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(
+      r
+        .state()
+        .turns[0].parts.map((p) => p.text)
+        .join(''),
+    ).not.toContain('too late');
+  });
+
+  it('says when a keyed request is over, however it ended', async () => {
+    await fakeClaude(`say('ok');`);
+    const { r } = runs();
+    const ended: string[] = [];
+    r.onRequestEnded((key) => ended.push(key));
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' }, 'thread:t1');
+    await settled(r);
+    r.ask({ prompt: 'two', mode: 'change' }, 'thread:t2');
+    r.stop();
+    expect(ended).toEqual(['thread:t1', 'thread:t2']);
+  });
+
   it('queues work handed over repeatedly only once while it waits', async () => {
     await fakeClaude(`say('ok');`);
     const { r } = runs();
