@@ -1,7 +1,9 @@
 // The board as it's saved, and reading it back: it may be corrupt, edited by hand or from an older version.
 
 import { isObject } from '../shared/guards.ts';
+import { isId } from '../shared/ids.ts';
 import { isPath } from '../shared/paths.ts';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 import {
   type Board,
   CONNECTOR_ARROWS,
@@ -27,10 +29,8 @@ const OLD_VERSIONS: unknown[] = [undefined, 1];
 // Limits on anything read back from storage (or, later, a synced board).
 export const MAX_SAVED = 1_000_000;
 const MAX_COORD = 1_000_000;
-const MAX_FRAMES = 50;
 const MAX_NOTES = 500;
 const MAX_CONNECTORS = 1000;
-const ID = /^[\w-]{1,64}$/;
 
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -40,7 +40,7 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 const uniqueIds = () => {
   const seen = new Set<string>();
   const take = (id: unknown): id is string => {
-    if (typeof id !== 'string' || !ID.test(id) || seen.has(id)) return false;
+    if (!isId(id) || seen.has(id)) return false;
     seen.add(id);
     return true;
   };
@@ -58,10 +58,10 @@ function parseFrame(f: unknown, ids: Ids): FrameModel | null {
   if (typeof f.height === 'number' && Number.isFinite(f.height)) frame.height = clampFrameHeight(f.height);
   const v = f.variant;
   // A name cleared to retype it stays a variant.
-  if (isObject(v) && typeof v.of === 'string' && ID.test(v.of)) {
+  if (isObject(v) && isId(v.of)) {
     frame.variant = { name: text(v.name, MAX_VARIANT_NAME) || 'Variant', of: v.of };
   }
-  if (typeof f.optionOf === 'string' && ID.test(f.optionOf)) frame.optionOf = f.optionOf;
+  if (isId(f.optionOf)) frame.optionOf = f.optionOf;
   return frame;
 }
 
@@ -116,7 +116,7 @@ export function parseBoard(data: unknown): Board | null {
   if (!isObject(data)) return null;
   if (data.version !== BOARD_VERSION && !OLD_VERSIONS.includes(data.version)) return null;
   const ids = uniqueIds();
-  const frames = readUpTo(listOf(data.frames), MAX_FRAMES, (f) => parseFrame(f, ids));
+  const frames = readUpTo(listOf(data.frames), MAX_SCREENS, (f) => parseFrame(f, ids));
   if (!frames.length) return null;
   const notes = readUpTo(listOf(data.notes), MAX_NOTES, (n) => parseNote(n, ids));
   const room = MAX_NOTES - notes.length;

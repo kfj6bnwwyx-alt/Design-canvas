@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { InspectorMessage } from '../shared/protocol.ts';
+import { useInspectors } from './bridge.ts';
+import { renderHook } from './testRender.ts';
+
+const origins = { app: 'http://localhost:4420', draft: 'http://localhost:4430' };
+const pan = { channel: 'canvas', type: 'pan-by', dx: 1, dy: 2 };
+
+const deliver = (origin: string, source: unknown, data: unknown = pan) =>
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', { origin, source: source as Window | null, data }));
+  });
+
+/** One screen registered, with a window to match messages against and to answer through. */
+function setUp() {
+  const onMessage = vi.fn<(id: string, msg: InspectorMessage, from: string) => void>();
+  const view = renderHook(() => useInspectors(origins, onMessage));
+  const source = { postMessage: vi.fn() };
+  const iframe = { contentWindow: source, src: `${origins.app}/` } as unknown as HTMLIFrameElement;
+  view.result.current.register('f1', iframe);
+  return { source, onMessage, unmount: view.unmount };
+}
+
+describe('useInspectors', () => {
+  it("hands on a screen's message, with the origin it came from", () => {
+    const { source, onMessage, unmount } = setUp();
+    deliver(origins.app, source);
+    deliver(origins.draft, source);
+    expect(onMessage.mock.calls.map(([id, , from]) => [id, from])).toEqual([
+      ['f1', origins.app],
+      ['f1', origins.draft],
+    ]);
+    unmount();
+  });
+
+  it("drops a message from any other origin, even out of a screen's own window", () => {
+    const { source, onMessage, unmount } = setUp();
+    deliver('http://evil.example', source);
+    deliver('null', source);
+    expect(onMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("drops a message from the right origin that isn't from a screen", () => {
+    const { onMessage, unmount } = setUp();
+    deliver(origins.app, window);
+    deliver(origins.app, null);
+    expect(onMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('answers a hello only on the origin it came from', () => {
+    const { source, onMessage, unmount } = setUp();
+    deliver('http://evil.example', source, { channel: 'canvas', type: 'hello' });
+    expect(source.postMessage).not.toHaveBeenCalled();
+    deliver(origins.draft, source, { channel: 'canvas', type: 'hello' });
+    expect(source.postMessage).toHaveBeenCalledExactlyOnceWith({ channel: 'canvas', type: 'welcome' }, origins.draft);
+    expect(onMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+});

@@ -1,7 +1,7 @@
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel } from './board.ts';
-import { type PickPlan, planPick } from './options.ts';
+import { buildRequest, planPick } from './options.ts';
 
 interface Options {
   frames: FrameModel[];
@@ -17,14 +17,6 @@ interface Options {
   select: (frameId: string) => void;
   ask: (request: AskRequest) => Promise<unknown>;
 }
-
-const buildRequest = ({ source, winner }: PickPlan): AskRequest => ({
-  prompt:
-    `I picked the option "${frameLabel(winner)}" (${winner.path}) for ${source.path}. ` +
-    `Build it in source, then call promote_draft to swap the draft for the built page.`,
-  mode: 'change',
-  target: { page: source.path, device: source.device, name: frameLabel(source) },
-});
 
 /** Choosing between options: the winner stays and the losers come off the board. Undo brings them back. */
 export function useOptions(o: Options) {

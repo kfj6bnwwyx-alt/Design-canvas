@@ -1,0 +1,300 @@
+// What the shell's two areas are given, grouped by what it's about rather than by which hook it comes from. Each is a
+// plain object of what the board and the panel use, so nothing under them has to know the hooks. The fields are listed
+// one by one so a domain holds no more than its type says.
+
+import type { ActivityEvent } from '../shared/activity.ts';
+import type { AgentStatus } from '../shared/agentStatus.ts';
+import type { AskTarget } from '../shared/claude.ts';
+import type { ThemeSwitch } from '../shared/context.ts';
+import type { Action } from '../shared/input.ts';
+import type { NamedThing } from '../shared/names.ts';
+import type { BlockedNotice } from './blocked.ts';
+import type { Inspectors } from './bridge.ts';
+import type { TrackedEdit } from './edits.ts';
+import type { Layers } from './layers.ts';
+import type { AskClaudeApi } from './useAskClaude.ts';
+import type { BoardApi } from './useBoard.ts';
+import type { BoardActionsApi } from './useBoardActions.ts';
+import type { BoardCameraApi } from './useBoardCamera.ts';
+import type { ShellConfig } from './useCanvasConfig.ts';
+import type { CommentFlowApi } from './useCommentFlow.ts';
+import type { CommentsApi } from './useComments.ts';
+import type { EditingApi } from './useEditing.ts';
+import type { SelectionApi } from './useSelection.ts';
+import type { UiApi } from './useUiState.ts';
+import type { UndoApi } from './useUndo.ts';
+import type { WorkingApi } from './useWorking.ts';
+
+/** The project on the canvas, and what safe mode has refused. */
+export interface ConfigDomain
+  extends Pick<ShellConfig, 'target' | 'project' | 'context' | 'safe' | 'review' | 'notice'> {
+  blocked: BlockedNotice[];
+}
+
+/** How the canvas is being looked at and worked with, apart from what's on it. */
+export interface ViewDomain
+  extends Pick<BoardCameraApi, 'viewport' | 'toolbar'>,
+    Pick<BoardCameraApi['camera'], 'store' | 'setView'>,
+    Pick<
+      UiApi,
+      | 'tool'
+      | 'setTool'
+      | 'spaceHeld'
+      | 'uiHidden'
+      | 'themeChoice'
+      | 'setThemeChoice'
+      | 'panelView'
+      | 'setPanelView'
+      | 'setHelp'
+    >,
+    Pick<UndoApi, 'canUndo' | 'canRedo'> {
+  theme: Exclude<ThemeSwitch, { kind: 'media' }> | null;
+  layers: Layers;
+  show: (layer: keyof Layers) => void;
+  toggleLayer: (layer: keyof Layers) => void;
+  run: (action: Action) => void;
+}
+
+/** The screens, notes and lines on the board, and what can be done to them. */
+export interface BoardDomain
+  extends Pick<
+      BoardApi,
+      | 'sizes'
+      | 'moveItem'
+      | 'setFrameHeight'
+      | 'updateNote'
+      | 'updateConnector'
+      | 'updateFrame'
+      | 'renameVariant'
+      | 'heightSource'
+      | 'fullHeight'
+    >,
+    Pick<
+      BoardActionsApi,
+      'renameFrame' | 'fitFrame' | 'addConnector' | 'resizeFrame' | 'navigate' | 'deleteSelected' | 'duplicateAsVariant'
+    >,
+    Pick<Inspectors, 'register' | 'welcome'>,
+    Pick<UiApi, 'editingNote' | 'setEditingNote' | 'labelFocus' | 'focusLabel'> {
+  /** The target app. */
+  target: string | null;
+  connected: Record<string, boolean>;
+  working: WorkingApi['marks'];
+  names: NamedThing[];
+  activity: ActivityEvent[];
+}
+
+/** What's selected, on the board or in a page. */
+export interface SelectionDomain
+  extends Pick<SelectionApi, 'canvasSel' | 'elementSel' | 'clearSelection' | 'selectItem'>,
+    Pick<UiApi, 'pointerOver' | 'copySignal'> {
+  selected: SelectionApi['selection'];
+  /** Select an element in a screen's page. */
+  selectInPage: (frameId: string, elementId: string) => void;
+}
+
+type Edits = EditingApi['edits'];
+type Sending = EditingApi['sending'];
+type Sent = EditingApi['sentEdits'];
+
+/** The edits made here, and sending them to Claude. */
+export interface EditsDomain
+  extends Pick<Edits, 'changedProps' | 'offScaleProps' | 'change'>,
+    Pick<
+      Sending,
+      'held' | 'resetElement' | 'resetAll' | 'isDetached' | 'variantName' | 'send' | 'versionsOf' | 'sendVersion'
+    >,
+    Pick<Sent, 'sent' | 'unreachable' | 'withdraw'>,
+    Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice'>,
+    Pick<UiApi, 'setScoped'> {
+  list: TrackedEdit[];
+}
+
+/** The threads, and what's going on with them on the board. */
+export interface CommentsDomain
+  extends Pick<CommentsApi, 'threads' | 'reply' | 'resolve' | 'remove' | 'ask'>,
+    Pick<
+      CommentFlowApi,
+      | 'pinRects'
+      | 'pins'
+      | 'floating'
+      | 'openThread'
+      | 'draft'
+      | 'repinning'
+      | 'commentError'
+      | 'openFloating'
+      | 'closeFloating'
+      | 'openFromList'
+      | 'postComment'
+      | 'cancelDraft'
+      | 'placeComment'
+      | 'repin'
+    > {
+  /** Your name. */
+  me: string;
+  /** Those you can mention. */
+  names: string[];
+}
+
+/** Claude: what it's doing, and asking it for something. */
+export interface ClaudeDomain extends Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>, Pick<UiApi, 'askFocus'> {
+  status: AgentStatus | null;
+  /** What asking would be about. */
+  target: AskTarget | null;
+  pickOption: (id: string) => Promise<void>;
+}
+
+export interface ShellDomains {
+  config: ConfigDomain;
+  view: ViewDomain;
+  board: BoardDomain;
+  selection: SelectionDomain;
+  edits: EditsDomain;
+  comments: CommentsDomain;
+  claude: ClaudeDomain;
+}
+
+export function configDomain(config: ShellConfig, blocked: BlockedNotice[]): ConfigDomain {
+  const { target, project, context, safe, review, notice } = config;
+  return { target, project, context, safe, review, notice, blocked };
+}
+
+interface ViewParts extends Pick<ViewDomain, 'theme' | 'layers' | 'show' | 'toggleLayer' | 'run'> {
+  frame: BoardCameraApi;
+  ui: UiApi;
+  history: Pick<UndoApi, 'canUndo' | 'canRedo'>;
+}
+
+export function viewDomain({ frame, ui, history, theme, layers, show, toggleLayer, run }: ViewParts): ViewDomain {
+  return {
+    viewport: frame.viewport,
+    toolbar: frame.toolbar,
+    store: frame.camera.store,
+    setView: frame.camera.setView,
+    tool: ui.tool,
+    setTool: ui.setTool,
+    spaceHeld: ui.spaceHeld,
+    uiHidden: ui.uiHidden,
+    themeChoice: ui.themeChoice,
+    setThemeChoice: ui.setThemeChoice,
+    panelView: ui.panelView,
+    setPanelView: ui.setPanelView,
+    setHelp: ui.setHelp,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+    theme,
+    layers,
+    show,
+    toggleLayer,
+    run,
+  };
+}
+
+interface BoardParts extends Pick<BoardDomain, 'target' | 'connected' | 'working' | 'names' | 'activity'> {
+  boards: BoardApi;
+  actions: BoardActionsApi;
+  inspectors: Inspectors;
+  ui: UiApi;
+}
+
+export function boardDomain({ boards, actions, inspectors, ui, ...rest }: BoardParts): BoardDomain {
+  return {
+    ...rest,
+    sizes: boards.sizes,
+    moveItem: boards.moveItem,
+    setFrameHeight: boards.setFrameHeight,
+    updateNote: boards.updateNote,
+    updateConnector: boards.updateConnector,
+    updateFrame: boards.updateFrame,
+    renameVariant: boards.renameVariant,
+    heightSource: boards.heightSource,
+    fullHeight: boards.fullHeight,
+    renameFrame: actions.renameFrame,
+    fitFrame: actions.fitFrame,
+    addConnector: actions.addConnector,
+    resizeFrame: actions.resizeFrame,
+    navigate: actions.navigate,
+    deleteSelected: actions.deleteSelected,
+    duplicateAsVariant: actions.duplicateAsVariant,
+    register: inspectors.register,
+    welcome: inspectors.welcome,
+    editingNote: ui.editingNote,
+    setEditingNote: ui.setEditingNote,
+    labelFocus: ui.labelFocus,
+    focusLabel: ui.focusLabel,
+  };
+}
+
+export function selectionDomain(selection: SelectionApi, ui: UiApi, inspectors: Inspectors): SelectionDomain {
+  return {
+    selected: selection.selection,
+    canvasSel: selection.canvasSel,
+    elementSel: selection.elementSel,
+    clearSelection: selection.clearSelection,
+    selectItem: selection.selectItem,
+    pointerOver: ui.pointerOver,
+    copySignal: ui.copySignal,
+    selectInPage: (frameId, elementId) => inspectors.send(frameId, { type: 'select', id: elementId }),
+  };
+}
+
+export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
+  const { edits, sending, sentEdits } = editing;
+  return {
+    list: edits.edits,
+    changedProps: edits.changedProps,
+    offScaleProps: edits.offScaleProps,
+    change: edits.change,
+    held: sending.held,
+    resetElement: sending.resetElement,
+    resetAll: sending.resetAll,
+    isDetached: sending.isDetached,
+    variantName: sending.variantName,
+    send: sending.send,
+    versionsOf: sending.versionsOf,
+    sendVersion: sending.sendVersion,
+    sent: sentEdits.sent,
+    unreachable: sentEdits.unreachable,
+    withdraw: sentEdits.withdraw,
+    scale: editing.scale,
+    scope: editing.scope,
+    scopeDevice: editing.scopeDevice,
+    setScoped: ui.setScoped,
+  };
+}
+
+export function commentsDomain(
+  comments: CommentsApi,
+  flow: CommentFlowApi,
+  people: Pick<CommentsDomain, 'me' | 'names'>,
+): CommentsDomain {
+  return {
+    ...people,
+    threads: comments.threads,
+    reply: comments.reply,
+    resolve: comments.resolve,
+    remove: comments.remove,
+    ask: comments.ask,
+    pinRects: flow.pinRects,
+    pins: flow.pins,
+    floating: flow.floating,
+    openThread: flow.openThread,
+    draft: flow.draft,
+    repinning: flow.repinning,
+    commentError: flow.commentError,
+    openFloating: flow.openFloating,
+    closeFloating: flow.closeFloating,
+    openFromList: flow.openFromList,
+    postComment: flow.postComment,
+    cancelDraft: flow.cancelDraft,
+    placeComment: flow.placeComment,
+    repin: flow.repin,
+  };
+}
+
+export function claudeDomain(
+  claude: AskClaudeApi,
+  ui: UiApi,
+  rest: Pick<ClaudeDomain, 'status' | 'target' | 'pickOption'>,
+): ClaudeDomain {
+  return { ...rest, ask: claude.ask, report: claude.report, runs: claude.runs, askFocus: ui.askFocus };
+}

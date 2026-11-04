@@ -1,5 +1,6 @@
 import type { AgentStatus } from '../shared/agentStatus.ts';
-import { type FrameModel, samePage, sizeOf } from './board.ts';
+import { samePage } from '../shared/paths.ts';
+import { type FrameModel, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 
 /** Where Claude's marker sits on the board: over the top-right corner of the screen showing its page. */

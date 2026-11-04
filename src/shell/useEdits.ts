@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import { type Board, type FrameModel, samePage } from './board.ts';
+import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { changedIn, offScaleIn, setStyleMessage, valuesFor } from './editMessages.ts';
 import { editPreviews } from './editPreviews.ts';
@@ -104,7 +105,7 @@ export function useEdits(
    * list as it now stands.
    */
   const choose = (group: string, page: string, inSource?: (t: TrackedEdit) => boolean): TrackedEdit[] => {
-    changeEdits((list) => chooseVersion(list, group, page, samePage, inSource));
+    changeEdits((list) => chooseVersion(list, group, page, inSource));
     for (const t of latest.current) if (t.notChosen) resetIn(t);
     return latest.current;
   };
@@ -139,13 +140,13 @@ export function useEdits(
   const fork = (source: FrameModel, variant: FrameModel, inSource?: (t: TrackedEdit) => boolean) =>
     changeEdits((list) => [
       ...list,
-      ...forkEdits(list, groupOf(source.id), source.path, variant.id, context.idFor, samePage, inSource),
+      ...forkEdits(list, groupOf(source.id), source.path, variant.id, context.idFor, inSource),
     ]);
 
   /** The chosen version of a page went away: the others come back, with their previews. */
   const reopen = (page: string) => {
     const back = latest.current.filter((t) => t.notChosen && samePage(t.edit.element.page, page));
-    changeEdits((list) => unchoose(list, page, samePage));
+    changeEdits((list) => unchoose(list, page));
     for (const t of back) restorePreview(t);
   };
 

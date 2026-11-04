@@ -1,8 +1,9 @@
 // Checking that an applied edit really landed (SPEC.md section 6): which
 // screens can show it, and whether the measured styles match.
 
+import { samePage } from '../shared/paths.ts';
 import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
-import { type FrameModel, samePage } from './board.ts';
+import type { FrameModel } from './board.ts';
 import { sameColor } from './colors.ts';
 import { changeKey, type TrackedEdit } from './edits.ts';
 import { px } from './scaleCore.ts';

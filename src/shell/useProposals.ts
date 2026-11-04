@@ -1,10 +1,10 @@
 import type { NamedThing } from '../shared/names.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
-import { isPath } from '../shared/paths.ts';
+import { isPath, samePage } from '../shared/paths.ts';
 import { type Proposal, parseProposal, parseScreenRequest, type ScreenRequest } from '../shared/proposal.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
-import { type FrameModel, samePage } from './board.ts';
+import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { answerWith, existingScreen, scopeOf, sourceFrame } from './proposals.ts';

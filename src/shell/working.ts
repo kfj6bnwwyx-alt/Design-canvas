@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
-import { type FrameModel, samePage } from './board.ts';
+import { samePage } from '../shared/paths.ts';
+import type { FrameModel } from './board.ts';
 
 /** Something Claude is working on: an element on a page, or the page as a whole. */
 export interface Working {

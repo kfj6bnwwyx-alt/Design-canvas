@@ -1,8 +1,9 @@
 // Options to choose between: screens Claude drew for another screen (`optionOf`) and variants of it (`variant.of`).
 // Picking one keeps it and removes the rest.
 
+import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import type { FrameModel } from './board.ts';
+import { type FrameModel, frameLabel } from './board.ts';
 
 const sourceId = (f: FrameModel) => f.optionOf ?? f.variant?.of;
 
@@ -50,3 +51,14 @@ export function planPick(frames: FrameModel[], winnerId: string): PickPlan | nul
     ? { source, winner, remove: options, next: 'adopt' }
     : { source, winner, remove: others, next: 'build' };
 }
+
+/**
+ * Asking Claude to build the winner. The prompt is what the panel shows; the winner's name and page come off the board,
+ * so they go in `pick` for the server to word for the model, not in anything read as an instruction.
+ */
+export const buildRequest = ({ source, winner }: Pick<PickPlan, 'source' | 'winner'>): AskRequest => ({
+  prompt: `Build the option I picked: ${frameLabel(winner)}`,
+  mode: 'change',
+  pick: { name: frameLabel(winner), page: winner.path },
+  target: { page: source.path, device: source.device, name: frameLabel(source) },
+});

@@ -30,3 +30,10 @@ export function waitForShell(shellPort: string, onWelcome: (shellOrigin: string)
   window.addEventListener('message', listen);
   window.parent.postMessage({ channel: CHANNEL, type: 'hello' }, '*');
 }
+
+/** What the shell says, once it's known: only from the parent frame, on the shell's origin. */
+export function listenToShell(shellOrigin: string, onMessage: (msg: ShellMessage) => void): void {
+  window.addEventListener('message', (e: MessageEvent) => {
+    if (e.source === window.parent && e.origin === shellOrigin && isEnvelope<ShellMessage>(e.data)) onMessage(e.data);
+  });
+}

@@ -3,6 +3,7 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { TrackedEdit } from './edits.ts';
+import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -23,6 +24,7 @@ export interface MessageContext {
   selection: Pick<SelectionApi, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
   status: Pick<FrameStatusApi, 'elementAttached' | 'elementsDetached' | 'pageLoaded' | 'setTitle'>;
   inspectors: Inspectors;
+  origins: FrameOrigins | null;
   stage: HTMLElement | null;
   inSource: (t: TrackedEdit) => boolean;
   /** Tell a screen that just loaded the current mode and theme. */
@@ -38,32 +40,52 @@ export interface MessageContext {
   onDescribed: (msg: Message<'described'>) => void;
 }
 
-/** What the shell does about each message from a screen's inspector. */
-export function handleInspectorMessage(frameId: string, msg: InspectorMessage, ctx: MessageContext): void {
+/** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */
+function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
+  const { boards, commentFlow, inspectors, selection, status } = ctx;
+  const frame = boards.board?.frames.find((f) => f.id === frameId);
+  const path = pagePath(msg.url, from);
+  // A page that's reloaded under the pointer never said it left.
+  ctx.setPointerOver(frameId, false, false);
+  status.pageLoaded(frameId, msg.title);
+  boards.pageLoaded(frameId);
+  if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
+  inspectors.send(frameId, { type: 'fit-height' });
+  commentFlow.pageLoaded(frameId);
+  ctx.working.pageLoaded(frameId);
+  selection.elementGone(frameId);
+  if (path) boards.updateFrame(frameId, { path });
+  ctx.sendSettings(frameId);
+  if (path) ctx.edits.replay(frameId, path, ctx.inSource);
+}
+
+/**
+ * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
+ * scripts can post anything the inspector can, so what changes saved things is checked against it.
+ */
+export function handleInspectorMessage(
+  frameId: string,
+  msg: InspectorMessage,
+  from: string,
+  ctx: MessageContext,
+): void {
   const { boards, camera, commentFlow, selection, status, inspectors } = ctx;
   const frame = boards.board?.frames.find((f) => f.id === frameId);
   switch (msg.type) {
     case 'ready':
-      // A page that's reloaded under the pointer never said it left.
-      ctx.setPointerOver(frameId, false, false);
-      status.pageLoaded(frameId, msg.title);
-      boards.pageLoaded(frameId);
-      if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
-      inspectors.send(frameId, { type: 'fit-height' });
-      commentFlow.pageLoaded(frameId);
-      ctx.working.pageLoaded(frameId);
-      selection.elementGone(frameId);
-      boards.updateFrame(frameId, { path: pathOf(msg.url) });
-      ctx.sendSettings(frameId);
-      ctx.edits.replay(frameId, pathOf(msg.url), ctx.inSource);
+      pageReady(frameId, msg, from, ctx);
       break;
     case 'draft-text':
-      if (frame) ctx.draftText(frameId, frame.path, msg);
+      // A draft's own scripts don't run on the drafts' origin, so only the inspector can say this from there.
+      if (frame && from === ctx.origins?.draft) ctx.draftText(frameId, frame.path, msg);
       break;
-    case 'navigated':
-      boards.updateFrame(frameId, { path: pathOf(msg.url) });
+    case 'navigated': {
+      const path = pagePath(msg.url, from);
+      if (!path) break;
+      boards.updateFrame(frameId, { path });
       status.setTitle(frameId, msg.title);
       break;
+    }
     case 'selected': {
       // One selection on the canvas: picking in another screen clears the old one.
       const { elementSel } = selection;
@@ -120,9 +142,4 @@ export function handleInspectorMessage(frameId: string, msg: InspectorMessage, c
       status.elementAttached(frameId, msg.id);
       break;
   }
-}
-
-function pathOf(url: string): string {
-  const u = new URL(url);
-  return u.pathname + u.search + u.hash;
 }

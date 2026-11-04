@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { type ActivityEvent, describeEvent } from '../shared/activity.ts';
-import { samePage } from './board.ts';
+import { samePage } from '../shared/paths.ts';
 
 interface Props {
   events: ActivityEvent[];

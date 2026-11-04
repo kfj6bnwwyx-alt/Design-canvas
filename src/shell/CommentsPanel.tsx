@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { pageOf, type Thread } from '../shared/comment.ts';
-import { samePage } from './board.ts';
+import { samePage } from '../shared/paths.ts';
 import { ThreadItem } from './ThreadItem.tsx';
 import { ThreadView, type ThreadViewProps } from './ThreadView.tsx';
 

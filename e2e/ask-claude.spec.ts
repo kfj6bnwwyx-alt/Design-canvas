@@ -149,7 +149,7 @@ test('picking an option for a page of the app builds it, and leaves one screen o
   await labelOf(page, 'Compact').getByRole('button', { name: 'Pick this' }).click();
 
   // Claude was asked to build it and swap the draft for the page, which the board already shows.
-  await expect(page.locator('.claude-asked').last()).toContainText('I picked the option "Compact"');
+  await expect(page.locator('.claude-asked').last()).toContainText('Build the option I picked: Compact');
   await expect(page.locator('.claude-text').last()).toHaveText('I built your pick.');
   await expect(page.locator('.device')).toHaveCount(1);
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();

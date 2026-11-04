@@ -3,12 +3,20 @@ import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
-import type { BoardAreaProps } from './BoardArea.tsx';
 import type { FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
+import {
+  boardDomain,
+  claudeDomain,
+  commentsDomain,
+  configDomain,
+  editsDomain,
+  type ShellDomains,
+  selectionDomain,
+  viewDomain,
+} from './domains.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
-import type { PanelProps } from './Panel.tsx';
 import { type Ready, readyOf } from './ready.ts';
 import { stillDrawn } from './selection.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
@@ -37,7 +45,7 @@ import { useWorking } from './useWorking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 
-/** What App draws from: each area's props are checked against what it declares it needs. */
+/** What App draws from: each area takes the domains it needs. */
 export interface ShellView {
   /** Null until there's a board to draw. */
   ready: Ready | null;
@@ -45,8 +53,7 @@ export interface ShellView {
   tidying: boolean;
   help: boolean;
   closeHelp: () => void;
-  board: Omit<BoardAreaProps, 'ready'>;
-  panel: Omit<PanelProps, 'ready'>;
+  domains: ShellDomains;
 }
 
 /** The shell's state and what can be done with it: every hook, wired to the ones it needs. */
@@ -67,7 +74,7 @@ export function useShell(): ShellView {
   const { viewport, toolbar, camera } = useBoardCamera(uiHidden);
   // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: kept up to date at the end.
   const events = useRef<ShellEvents | null>(null);
-  const inspectors = useInspectors(origins, (frameId, msg) => events.current?.onMessage(frameId, msg));
+  const inspectors = useInspectors(origins, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
   const activity = useActivity();
   const comments = useComments();
   const status = useFrameStatus();
@@ -165,6 +172,7 @@ export function useShell(): ShellView {
       selection,
       status,
       inspectors,
+      origins,
       stage: viewport.current,
       inSource: sending.inSource,
       sendSettings,
@@ -211,8 +219,6 @@ export function useShell(): ShellView {
   });
 
   const asking = board && askTarget(selection.selection, board);
-  const mentionNames = mentionable(comments.threads, me);
-  const connected = status.connected;
   return {
     ready: readyOf(board, drawn, active, origins),
     // Hiding the interface doesn't hide that Claude is waiting for a yes.
@@ -220,51 +226,33 @@ export function useShell(): ShellView {
     tidying: boards.tidying,
     help: ui.help,
     closeHelp: () => ui.setHelp(false),
-    board: {
-      config,
-      blocked,
-      viewport,
-      toolbar,
-      camera,
-      ui,
-      boards,
-      selection,
-      actions,
-      inspectors,
-      comments,
-      commentFlow,
-      connected,
-      claude,
-      agentStatus,
-      working: working.marks,
-      layers,
-      show,
-      toggleLayer,
-      history,
-      theme,
-      run: now.run,
-      pickOption,
-      mentionNames,
-      asking,
-    },
-    panel: {
-      target,
-      connected,
-      names,
-      activity,
-      run: now.run,
-      ui,
-      boards,
-      selection,
-      editing,
-      actions,
-      inspectors,
-      comments,
-      commentFlow,
-      claude,
-      asking,
-      me,
-      mentionNames,
+    domains: {
+      config: configDomain(config, blocked),
+      view: viewDomain({
+        frame: { viewport, toolbar, camera },
+        ui,
+        history,
+        theme,
+        layers,
+        show,
+        toggleLayer,
+        run: now.run,
+      }),
+      board: boardDomain({
+        boards,
+        actions,
+        inspectors,
+        ui,
+        target,
+        connected: status.connected,
+        working: working.marks,
+        names,
+        activity,
+      }),
+      selection: selectionDomain(selection, ui, inspectors),
+      edits: editsDomain(editing, ui),
+      comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
+      claude: claudeDomain(claude, ui, { status: agentStatus, target: asking, pickOption }),
     },
   };
 }

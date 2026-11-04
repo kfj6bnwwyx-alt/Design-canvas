@@ -4,8 +4,9 @@
 // page; a canvas thread at its own spot.
 
 import type { CommentAnchor, Offset, Thread } from '../shared/comment.ts';
+import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, PinRect, PinRef } from '../shared/protocol.ts';
-import { type FrameModel, samePage, sizeOf } from './board.ts';
+import { type FrameModel, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 
 export interface PinSpot {

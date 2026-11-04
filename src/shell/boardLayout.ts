@@ -1,16 +1,7 @@
 // Where things go on the board.
 
-import {
-  type Board,
-  deviceOf,
-  FRAME_GAP,
-  type FrameModel,
-  NOTE_ANGLE,
-  NOTE_SIZE,
-  newId,
-  samePage,
-  sizeOf,
-} from './board.ts';
+import { samePage } from '../shared/paths.ts';
+import { type Board, deviceOf, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 

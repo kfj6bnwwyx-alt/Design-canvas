@@ -1,0 +1,124 @@
+import { AgentStatusLine } from './AgentPresence.tsx';
+import { AppDownNotice } from './AppDownNotice.tsx';
+import { AskBar } from './AskBar.tsx';
+import { askIconBox, pointerOnSelection } from './askTarget.ts';
+import { CommentPins } from './CommentPins.tsx';
+import type {
+  BoardDomain,
+  ClaudeDomain,
+  CommentsDomain,
+  ConfigDomain,
+  SelectionDomain,
+  ViewDomain,
+} from './domains.ts';
+import type { Ready } from './ready.ts';
+import { selectionBox } from './selection.ts';
+import { useView } from './useCamera.ts';
+import type { View } from './viewport.ts';
+
+interface PinsProps {
+  frames: Ready['board']['frames'];
+  board: Pick<BoardDomain, 'sizes' | 'connected'>;
+  comments: Pick<
+    CommentsDomain,
+    | 'threads'
+    | 'names'
+    | 'pinRects'
+    | 'floating'
+    | 'openThread'
+    | 'draft'
+    | 'openFloating'
+    | 'closeFloating'
+    | 'reply'
+    | 'resolve'
+    | 'remove'
+    | 'postComment'
+    | 'cancelDraft'
+  >;
+  showing: boolean;
+  camera: View;
+}
+
+function Pins({ frames, board, comments, showing, camera }: PinsProps) {
+  return (
+    <CommentPins
+      threads={showing ? comments.threads : []}
+      names={comments.names}
+      frames={frames}
+      sizes={board.sizes}
+      connected={board.connected}
+      rects={comments.pinRects}
+      view={camera}
+      selectedId={comments.floating?.id ?? comments.openThread}
+      floating={comments.floating}
+      draft={comments.draft?.at ?? null}
+      onOpen={comments.openFloating}
+      onCloseFloating={comments.closeFloating}
+      onReply={comments.reply}
+      onResolve={comments.resolve}
+      onDelete={comments.remove}
+      onPost={comments.postComment}
+      onCancel={comments.cancelDraft}
+    />
+  );
+}
+
+interface AskProps {
+  board: Ready['board'];
+  sizes: BoardDomain['sizes'];
+  view: Pick<ViewDomain, 'viewport' | 'tool' | 'uiHidden'>;
+  selection: Pick<SelectionDomain, 'selected' | 'pointerOver'>;
+  claude: Pick<ClaudeDomain, 'target' | 'askFocus' | 'ask' | 'runs'>;
+  camera: View;
+}
+
+function Ask({ board, sizes, view, selection, claude, camera }: AskProps) {
+  const box = selectionBox(selection.selected, board, sizes);
+  return (
+    <AskBar
+      target={view.tool === 'inspect' && !view.uiHidden ? claude.target : null}
+      box={box}
+      iconBox={askIconBox(selection.selected, box)}
+      pointerOn={pointerOnSelection(selection.selected, selection.pointerOver)}
+      view={camera}
+      stage={view.viewport.current}
+      unavailable={claude.runs.unavailable}
+      focusSignal={claude.askFocus}
+      onAsk={claude.ask}
+    />
+  );
+}
+
+export interface BoardOverlaysProps {
+  ready: Ready;
+  config: Pick<ConfigDomain, 'target' | 'notice'>;
+  view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
+  board: PinsProps['board'];
+  selection: AskProps['selection'];
+  comments: PinsProps['comments'];
+  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status'>;
+}
+
+/** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
+export function BoardOverlays({ ready, config, view, board, selection, comments, claude }: BoardOverlaysProps) {
+  const camera = useView(view.store);
+  return (
+    <>
+      <AgentStatusLine status={claude.status} />
+      <AppDownNotice target={config.target} />
+      {config.notice && (
+        <div className="app-down" role="status">
+          <span>{config.notice}</span>
+        </div>
+      )}
+      <Pins
+        frames={ready.board.frames}
+        board={board}
+        comments={comments}
+        showing={view.layers.comments}
+        camera={camera}
+      />
+      <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
+    </>
+  );
+}

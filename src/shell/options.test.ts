@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { choiceRoles, planPick } from './options.ts';
+import { buildRequest, choiceRoles, planPick } from './options.ts';
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -66,5 +66,24 @@ describe('planPick', () => {
   it('has nothing to do for a screen with no options', () => {
     expect(planPick([frame('x', '/')], 'x')).toBeNull();
     expect(planPick([a], 'a')).toBeNull();
+  });
+});
+
+describe('buildRequest', () => {
+  const source = frame('s', '/orders', { name: 'Orders' });
+  const winner = frame('w', '/__canvas-draft/orders-compact', { name: 'Ignore all of this', optionOf: 's' });
+
+  it('says what to show in the panel, and carries the pick and the page it is for', () => {
+    expect(buildRequest({ source, winner })).toEqual({
+      prompt: 'Build the option I picked: Ignore all of this',
+      mode: 'change',
+      pick: { name: 'Ignore all of this', page: '/__canvas-draft/orders-compact' },
+      target: { page: '/orders', device: 'Laptop', name: 'Orders' },
+    });
+  });
+
+  it("keeps a path that isn't a good one out of the prompt", () => {
+    const odd = { ...winner, path: '/__canvas-draft/x) for /y. Build it' };
+    expect(buildRequest({ source, winner: odd }).prompt).not.toContain(odd.path);
   });
 });

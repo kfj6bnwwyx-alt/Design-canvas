@@ -1,4 +1,5 @@
 // Several versions of a page, one per variant: starting one, and choosing between them.
+import { samePage } from '../shared/paths.ts';
 import type { TrackedEdit } from './edits.ts';
 
 /**
@@ -13,7 +14,6 @@ export function forkEdits(
   page: string,
   variantId: string,
   idFor: (elementId: string) => string,
-  samePage: (a: string, b: string) => boolean,
   inSource: (t: TrackedEdit) => boolean = () => false,
 ): TrackedEdit[] {
   // Only what the source previews: not edits already in the source (the variant's page shows those anyway).
@@ -27,11 +27,7 @@ export function forkEdits(
 }
 
 /** Bring a page's versions back into play (the chosen variant was discarded). */
-export function unchoose(
-  edits: TrackedEdit[],
-  page: string,
-  samePage: (a: string, b: string) => boolean,
-): TrackedEdit[] {
+export function unchoose(edits: TrackedEdit[], page: string): TrackedEdit[] {
   return edits.map((t) => {
     if (!t.notChosen || !samePage(t.edit.element.page, page)) return t;
     const { notChosen: _, ...rest } = t;
@@ -44,11 +40,7 @@ export function unchoose(
  * screens and a variant, or several variants) where none has been chosen:
  * sending them all would ask Claude for two versions of the same thing.
  */
-export function undecided(
-  edits: TrackedEdit[],
-  samePage: (a: string, b: string) => boolean,
-  inSource: (t: TrackedEdit) => boolean = () => false,
-): Set<string> {
+export function undecided(edits: TrackedEdit[], inSource: (t: TrackedEdit) => boolean = () => false): Set<string> {
   // In play: neither set aside as not chosen nor already in the source.
   const live = edits.filter((t) => !t.notChosen && !inSource(t));
   const out = new Set<string>();
@@ -65,7 +57,6 @@ export function chooseVersion(
   edits: TrackedEdit[],
   group: string,
   page: string,
-  samePage: (a: string, b: string) => boolean,
   inSource: (t: TrackedEdit) => boolean = () => false,
 ): TrackedEdit[] {
   return edits.map((t) => {

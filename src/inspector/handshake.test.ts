@@ -1,0 +1,72 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listenToShell, waitForShell } from './handshake.ts';
+
+const happyDOM = (globalThis as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
+
+const SHELL = 'http://localhost:4410';
+const welcome = { channel: 'canvas', type: 'welcome' };
+
+/** A message as the browser would deliver it, from the given window and origin. */
+const deliver = (origin: string, source: Window | null = window.parent, data: unknown = welcome) =>
+  window.dispatchEvent(new MessageEvent('message', { origin, source, data }));
+
+const stranger = () => ({}) as Window;
+
+beforeEach(() => {
+  happyDOM.setURL('http://localhost:4420/');
+  vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('waitForShell', () => {
+  it('starts when the shell answers', () => {
+    const started = vi.fn();
+    waitForShell('4410', started);
+    deliver(SHELL);
+    expect(started).toHaveBeenCalledExactlyOnceWith(SHELL);
+  });
+
+  it('stays off for an answer from another origin, even from the parent', () => {
+    const started = vi.fn();
+    waitForShell('4410', started);
+    deliver('http://evil.example');
+    deliver('http://localhost:9999');
+    expect(started).not.toHaveBeenCalled();
+    deliver(SHELL); // Takes its listener away, for the next test.
+  });
+
+  it('stays off for an answer from a window that is not its parent', () => {
+    const started = vi.fn();
+    waitForShell('4410', started);
+    deliver(SHELL, stranger());
+    expect(started).not.toHaveBeenCalled();
+    deliver(SHELL);
+  });
+});
+
+describe('listenToShell', () => {
+  const message = { channel: 'canvas', type: 'deselect' };
+
+  it('takes what the shell sends', () => {
+    const heard = vi.fn();
+    listenToShell(SHELL, heard);
+    deliver(SHELL, window.parent, message);
+    expect(heard).toHaveBeenCalledExactlyOnceWith(message);
+  });
+
+  it('ignores another origin, even from the parent', () => {
+    const heard = vi.fn();
+    listenToShell(SHELL, heard);
+    deliver('http://evil.example', window.parent, message);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('ignores another window on the right origin, and anything off the channel', () => {
+    const heard = vi.fn();
+    listenToShell(SHELL, heard);
+    deliver(SHELL, stranger(), message);
+    deliver(SHELL, window.parent, { type: 'deselect' });
+    expect(heard).not.toHaveBeenCalled();
+  });
+});

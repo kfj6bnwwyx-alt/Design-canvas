@@ -7,7 +7,6 @@ import {
   frameLabel,
   MAX_FRAME_HEIGHT,
   MIN_FRAME_HEIGHT,
-  samePage,
   sizeOf,
 } from './board.ts';
 import { boundsOf, placeFrame, planSwap, tidyUp } from './boardLayout.ts';
@@ -63,13 +62,6 @@ describe('placeFrame', () => {
   it('uses the animated size while a frame is resizing', () => {
     const board: Board = { frames: [frame('a', 0, 0)], notes: [], connectors: [] };
     expect(placeFrame(board, '/', 'Mobile', { a: { width: 1000, height: 800 } }).x).toBe(1000 + FRAME_GAP);
-  });
-});
-
-describe('samePage', () => {
-  it('ignores the hash but not the query', () => {
-    expect(samePage('/orders#top', '/orders')).toBe(true);
-    expect(samePage('/orders?page=2', '/orders')).toBe(false);
   });
 });
 

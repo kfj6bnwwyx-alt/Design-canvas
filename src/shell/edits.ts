@@ -1,6 +1,6 @@
 import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
+import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { samePage } from './board.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
 export interface TrackedEdit {

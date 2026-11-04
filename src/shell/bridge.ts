@@ -21,7 +21,8 @@ export interface Inspectors {
  */
 export function useInspectors(
   origins: FrameOrigins | null,
-  onMessage: (frameId: string, msg: InspectorMessage) => void,
+  /** `from` is the origin the browser says sent it, which a page can't forge. */
+  onMessage: (frameId: string, msg: InspectorMessage, from: string) => void,
 ): Inspectors {
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const handler = useLatest(onMessage);
@@ -45,7 +46,7 @@ export function useInspectors(
         if (msg.type === 'hello') {
           shown.current.set(id, e.origin);
           send(id, { type: 'welcome' });
-        } else handler.current(id, msg);
+        } else handler.current(id, msg, e.origin);
         return;
       }
     };

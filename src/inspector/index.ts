@@ -3,10 +3,10 @@
 // inspector's parts to the shell, on the shell's origin.
 
 import { DRAFT_BASE } from '../shared/drafts.ts';
-import { CHANNEL, type InspectMode, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
+import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
-import { waitForShell } from './handshake.ts';
+import { listenToShell, waitForShell } from './handshake.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
@@ -44,11 +44,7 @@ if (window.parent !== window && shellPort && !window.__canvasInspector) {
 function start(shellOrigin: string): void {
   const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
   const { parts, overlay, picker, pins, working, previews } = createParts(send);
-  window.addEventListener('message', (e: MessageEvent) => {
-    if (e.source === window.parent && e.origin === shellOrigin && isEnvelope<ShellMessage>(e.data)) {
-      handleShellMessage(e.data, parts);
-    }
-  });
+  listenToShell(shellOrigin, (msg) => handleShellMessage(msg, parts));
   followFrameResizes(previews, picker);
   reportNavigation(send);
 

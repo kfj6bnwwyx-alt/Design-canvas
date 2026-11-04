@@ -1,0 +1,80 @@
+import type { ReactNode } from 'react';
+import { AgentMarker } from './AgentPresence.tsx';
+import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import type { Ready } from './ready.ts';
+import { Stage } from './Stage.tsx';
+import { useView } from './useCamera.ts';
+
+export interface BoardStageProps {
+  ready: Ready;
+  view: Pick<ViewDomain, 'viewport' | 'store' | 'setView' | 'tool' | 'spaceHeld' | 'setPanelView'>;
+  board: Pick<
+    BoardDomain,
+    | 'sizes'
+    | 'working'
+    | 'connected'
+    | 'editingNote'
+    | 'setEditingNote'
+    | 'focusLabel'
+    | 'register'
+    | 'welcome'
+    | 'moveItem'
+    | 'renameFrame'
+    | 'setFrameHeight'
+    | 'fitFrame'
+    | 'updateNote'
+    | 'addConnector'
+    | 'updateConnector'
+  >;
+  selection: Pick<SelectionDomain, 'canvasSel' | 'clearSelection' | 'selectItem'>;
+  comments: Pick<CommentsDomain, 'closeFloating' | 'placeComment'>;
+  claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report'>;
+  /** Drawn over the board in screen px. */
+  children?: ReactNode;
+}
+
+/** The infinite canvas, following the camera. Only this and what's drawn over it redraw on a pan. */
+export function BoardStage({ ready, view, board, selection, comments, claude, children }: BoardStageProps) {
+  const camera = useView(view.store);
+  return (
+    <Stage
+      viewport={view.viewport}
+      board={ready.drawn}
+      sizes={board.sizes}
+      working={board.working}
+      view={camera}
+      setView={view.setView}
+      tool={view.tool}
+      spaceHeld={view.spaceHeld}
+      activeFrameId={ready.active.id}
+      selected={selection.canvasSel}
+      editingNote={board.editingNote}
+      connected={board.connected}
+      origins={ready.origins}
+      register={board.register}
+      onFrameLoad={board.welcome}
+      onBackgroundClick={(at) => {
+        comments.closeFloating();
+        if (view.tool !== 'comment') return selection.clearSelection();
+        comments.placeComment({ kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at);
+      }}
+      onSelect={selection.selectItem}
+      onMove={board.moveItem}
+      onRenameFrame={board.renameFrame}
+      onFrameHeight={board.setFrameHeight}
+      onFitFrame={board.fitFrame}
+      onPick={(id) => claude.pickOption(id).catch(claude.report)}
+      marker={<AgentMarker status={claude.status} board={ready.board} sizes={board.sizes} />}
+      onEditNote={board.setEditingNote}
+      onNoteChange={board.updateNote}
+      onConnect={board.addConnector}
+      onReconnect={board.updateConnector}
+      onEditLabel={() => {
+        view.setPanelView('design');
+        board.focusLabel();
+      }}
+    >
+      {children}
+    </Stage>
+  );
+}

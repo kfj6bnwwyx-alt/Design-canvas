@@ -1,4 +1,5 @@
-import { type FrameModel, samePage } from './board.ts';
+import { samePage } from '../shared/paths.ts';
+import type { FrameModel } from './board.ts';
 import { needsSending, sendState, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
@@ -37,7 +38,7 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
   const inSource = (t: TrackedEdit) =>
     !!t.notChosen || ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
   // Pages with several versions and none picked: their edits wait for "Send this version".
-  const held = undecided(edits.edits, samePage, inSource);
+  const held = undecided(edits.edits, inSource);
 
   // Discarding an edit Claude already has takes it back, so it isn't applied after all.
   const resetElement = (elementId: string) => {

@@ -98,11 +98,6 @@ export const NOTE_ANGLE = -5;
 
 export const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
-/** Two paths show the same page when they match without their #hash. */
-export function samePage(a: string, b: string): boolean {
-  return a.split('#')[0] === b.split('#')[0];
-}
-
 export function deviceOf(frame: FrameModel): Device {
   return deviceByName(frame.device);
 }

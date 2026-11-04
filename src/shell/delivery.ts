@@ -1,10 +1,6 @@
 import type { Edit } from '../shared/edit.ts';
 
-/**
- * Where pending edits go. Phase 3 adds the MCP server sink (Claude Code pulls
- * them via `get_pending_edits`) and a `.canvas/edits.json` sink; phase 1 has
- * the clipboard fallback from SPEC.md.
- */
+/** Somewhere pending edits can go other than to Claude: `useEditSending` sends them to the canvas's server for that. */
 export interface EditSink {
   label: string;
   send(edits: Edit[]): Promise<void>;

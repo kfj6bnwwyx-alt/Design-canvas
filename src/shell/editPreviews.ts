@@ -1,5 +1,6 @@
+import { samePage } from '../shared/paths.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import { type FrameModel, samePage } from './board.ts';
+import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { changeKey, type TrackedEdit } from './edits.ts';
 

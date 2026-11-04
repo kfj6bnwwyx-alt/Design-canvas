@@ -1,5 +1,6 @@
+import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, open, screen, view } from './helpers.ts';
+import { clearBoardBeforeEach, connectClaude, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -14,6 +15,15 @@ const body = (page: Page) => screen(page, 0).locator('body');
 /** Post from inside the page, as a script of its own could, with the canvas's channel on it. */
 const forge = (page: Page, message: Record<string, unknown>) =>
   body(page).evaluate((_, msg) => window.parent.postMessage({ channel: 'canvas', ...msg }, '*'), message);
+
+/** Messages are handled in order, so once this valid one has moved the board the ones before it have been seen. */
+async function settled(page: Page) {
+  const before = await view(page);
+  await forge(page, { type: 'pan-by', dx: 25, dy: 25 });
+  await expect.poll(() => view(page)).not.toBe(before);
+}
+
+const DRAFTS = 'fixtures/vite-react/.canvas/drafts';
 
 test("a page's script can't navigate the canvas away", async ({ page }) => {
   await open(page);
@@ -59,16 +69,13 @@ test('the page still runs as itself: storage, and the shell sending it elsewhere
 
 test("a forged message is dropped, and doesn't take the board down", async ({ page }) => {
   await open(page);
-  const before = await view(page);
 
   await forge(page, { type: 'selected' });
   await forge(page, { type: 'selected', element: {} });
   await forge(page, { type: 'selected', element: { id: 'x', tag: 'div', styles: null, rect: 'nope' } });
   await forge(page, { type: 'ready', url: 'not a url', title: 7 });
   await forge(page, { type: 'nonsense' });
-  // Messages are handled in order, so once this valid one has moved the board the others have been seen.
-  await forge(page, { type: 'pan-by', dx: 25, dy: 25 });
-  await expect.poll(() => view(page)).not.toBe(before);
+  await settled(page);
 
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.placeholder')).toContainText('Nothing selected');
@@ -76,4 +83,50 @@ test("a forged message is dropped, and doesn't take the board down", async ({ pa
   // And the canvas carries on working.
   await screen(page, 0).locator('.card-header').click();
   await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+});
+
+test("a forged address doesn't move the screen, or lose it on reload", async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').click();
+  const path = page.getByRole('textbox', { name: 'Page path' });
+  await expect(path).toHaveValue('/');
+
+  await forge(page, { type: 'navigated', url: 'foo:@evil.example/', title: 'Gone' });
+  await forge(page, { type: 'ready', url: 'foo:@evil.example/', title: 'Gone' });
+  await forge(page, { type: 'navigated', url: 'http://evil.example/somewhere', title: 'Gone' });
+  await settled(page);
+  await expect(path).toHaveValue('/');
+
+  await page.reload();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await page.locator('.device-label').click();
+  await expect(path).toHaveValue('/');
+});
+
+test("a page of the app can't write to a draft by saying it's on one", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const html =
+    '<!doctype html><html><head><title>Plans</title></head><body><h1 class="draft-heading">Plans</h1></body></html>';
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html } });
+  await claude.close();
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Plans');
+  const file = `${DRAFTS}/pricing.html`;
+  const before = await fs.readFile(file, 'utf8');
+
+  try {
+    // An address on its own origin is believed, so the screen now says it's on the draft, while the page is still the app's.
+    const url = await body(page).evaluate(() => `${location.origin}/__canvas-draft/pricing`);
+    await forge(page, { type: 'navigated', url, title: 'Plans' });
+    await settled(page);
+    await forge(page, { type: 'draft-text', path: [0], text: 'Plans', html: 'Forged' });
+    await settled(page);
+
+    // A write would be on its way by now: give it the time one takes, then read what's there.
+    await page.waitForTimeout(500);
+    expect(await fs.readFile(file, 'utf8')).toBe(before);
+  } finally {
+    await fs.rm(DRAFTS, { recursive: true, force: true });
+  }
 });

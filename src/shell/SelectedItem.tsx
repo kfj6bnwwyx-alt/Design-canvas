@@ -1,0 +1,158 @@
+import type { StyleProp } from '../shared/protocol.ts';
+import { type FrameModel, sizeOf } from './board.ts';
+import { ConnectorPanel } from './ConnectorPanel.tsx';
+import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import { FramePanel } from './FramePanel.tsx';
+import { NotePanel } from './NotePanel.tsx';
+import { selectionName } from './names.ts';
+import type { Ready } from './ready.ts';
+import { SelectionPanel } from './SelectionPanel.tsx';
+
+interface ElementProps {
+  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal'>;
+  edits: Pick<
+    EditsDomain,
+    'scale' | 'scope' | 'scopeDevice' | 'setScoped' | 'changedProps' | 'offScaleProps' | 'change' | 'resetElement'
+  >;
+  run: ViewDomain['run'];
+  name: string;
+}
+
+function ElementProperties({ selection, edits, run, name }: ElementProps) {
+  const { elementSel } = selection;
+  const { scope } = edits;
+  if (!elementSel) return null;
+  return (
+    <SelectionPanel
+      el={elementSel.el}
+      name={name}
+      copySignal={selection.copySignal}
+      scale={edits.scale}
+      changed={edits.changedProps(elementSel, scope)}
+      offScale={edits.offScaleProps(elementSel, scope)}
+      scope={scope}
+      device={edits.scopeDevice?.name ?? ''}
+      onScopeChange={edits.setScoped}
+      onChange={(prop: StyleProp, value: string) => edits.change(elementSel, prop, value, scope)}
+      onSelectParent={() => run('select-parent')}
+      onReset={() => edits.resetElement(elementSel.el.id)}
+    />
+  );
+}
+
+interface ScreenProps {
+  frame: FrameModel;
+  name: string;
+  canDelete: boolean;
+  copySignal: number;
+  board: Pick<
+    BoardDomain,
+    | 'target'
+    | 'connected'
+    | 'sizes'
+    | 'resizeFrame'
+    | 'navigate'
+    | 'deleteSelected'
+    | 'duplicateAsVariant'
+    | 'renameVariant'
+    | 'renameFrame'
+    | 'updateFrame'
+    | 'heightSource'
+    | 'fullHeight'
+    | 'setFrameHeight'
+    | 'fitFrame'
+  >;
+  edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion'>;
+}
+
+function ScreenProperties({ frame, name, canDelete, copySignal, board, edits }: ScreenProps) {
+  return (
+    <FramePanel
+      // Remount per screen and page so the path draft starts fresh.
+      key={`${frame.id}:${frame.path}`}
+      frame={frame}
+      name={name}
+      copySignal={copySignal}
+      host={board.target ?? ''}
+      connected={!!board.connected[frame.id]}
+      canDelete={canDelete}
+      onDevice={(device) => board.resizeFrame(frame.id, device)}
+      onNavigate={(path) => board.navigate(frame.id, path)}
+      onDelete={board.deleteSelected}
+      onDuplicateVariant={() => board.duplicateAsVariant(frame.id)}
+      versions={edits.versionsOf(frame)}
+      onSendVersion={() => edits.sendVersion(frame.id)}
+      onRenameVariant={(variant) => board.renameVariant(frame.id, variant)}
+      onRename={(next) => board.renameFrame(frame.id, next)}
+      onReady={(isReady) => board.updateFrame(frame.id, { ready: isReady })}
+      height={Math.round(sizeOf(frame, board.sizes).height)}
+      heightSource={board.heightSource(frame)}
+      fullHeight={board.fullHeight(frame)}
+      onHeight={(height) => board.setFrameHeight(frame.id, height)}
+      onFit={() => board.fitFrame(frame.id)}
+    />
+  );
+}
+
+export interface SelectedItemProps {
+  ready: Ready;
+  view: Pick<ViewDomain, 'run' | 'setHelp'>;
+  board: ScreenProps['board'] &
+    Pick<BoardDomain, 'names' | 'editingNote' | 'setEditingNote' | 'labelFocus' | 'updateNote' | 'updateConnector'>;
+  selection: ElementProps['selection'] & Pick<SelectionDomain, 'selected'>;
+  edits: ElementProps['edits'] & ScreenProps['edits'];
+}
+
+/** Whatever's selected, with its controls. */
+export function SelectedItem({ ready, view, board, selection, edits }: SelectedItemProps) {
+  const { board: items, active } = ready;
+  const { selected, copySignal } = selection;
+  const name = selectionName(selected, board.names, items.frames);
+  if (selected?.kind === 'element') {
+    return <ElementProperties selection={selection} edits={edits} run={view.run} name={name} />;
+  }
+  const frame = selected?.kind === 'frame' ? items.frames.find((f) => f.id === selected.id) : undefined;
+  if (frame) {
+    return (
+      <ScreenProperties
+        frame={frame}
+        name={name}
+        canDelete={items.frames.length > 1}
+        copySignal={copySignal}
+        board={board}
+        edits={edits}
+      />
+    );
+  }
+  const note = selected?.kind === 'note' ? items.notes.find((n) => n.id === selected.id) : undefined;
+  if (note) {
+    return (
+      <NotePanel
+        note={note}
+        editing={board.editingNote === note.id}
+        onRuns={(runs) => board.updateNote(note.id, { runs })}
+        onEdit={() => board.setEditingNote(note.id)}
+        onDelete={board.deleteSelected}
+      />
+    );
+  }
+  const connector = selected?.kind === 'connector' ? items.connectors.find((c) => c.id === selected.id) : undefined;
+  if (connector) {
+    return (
+      <ConnectorPanel
+        connector={connector}
+        labelFocus={board.labelFocus}
+        onChange={(patch) => board.updateConnector(connector.id, patch)}
+        onDelete={board.deleteSelected}
+      />
+    );
+  }
+  return (
+    <p className="placeholder">
+      {board.connected[active.id] ? 'Nothing selected' : 'Waiting for the page…'}
+      <button type="button" className="link-btn" onClick={() => view.setHelp(true)}>
+        Shortcuts <kbd>?</kbd>
+      </button>
+    </p>
+  );
+}
