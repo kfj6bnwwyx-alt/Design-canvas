@@ -8,7 +8,7 @@ import type { Action, Wheel } from './input.ts';
 
 export const CHANNEL = 'canvas';
 
-/** CSS properties the panel can tweak in phase 1. */
+/** CSS properties the panel can change. */
 export const STYLE_PROPS = [
   'font-size',
   'line-height',
@@ -22,6 +22,19 @@ export const STYLE_PROPS = [
   'margin-bottom',
   'margin-left',
   'gap',
+  'width',
+  'height',
+  'overflow',
+  'display',
+  'flex-direction',
+  'align-items',
+  'justify-content',
+  'text-align',
+  'color',
+  'background-color',
+  'opacity',
+  'border-radius',
+  'visibility',
 ] as const;
 
 export type StyleProp = (typeof STYLE_PROPS)[number];
@@ -84,6 +97,8 @@ export type InspectorMessage =
   /** Someone changed text in place on a draft: the element's position under body, what it held and now holds. */
   | { type: 'draft-text'; path: number[]; text: string; html: string }
   | { type: 'selected'; element: ElementSnapshot }
+  /** Where the pointer is: over this page at all, and over what's selected in it. Sent when either changes. */
+  | { type: 'pointer-over'; page: boolean; selection: boolean }
   | { type: 'deselected' }
   /**
    * A wheel the canvas owns (pan, or pinch/⌘-scroll zoom) that happened over
@@ -160,6 +175,8 @@ export type ShellMessage =
   | { type: 'describe'; requestId: string; selector: string }
   /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */
   | { type: 'track-pins'; pins: PinRef[] }
+  /** Claude is working on this element: mark it, until told otherwise. */
+  | { type: 'working'; selector: string | null }
   /**
    * Show the page in one of the app's own themes by setting its class or
    * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.

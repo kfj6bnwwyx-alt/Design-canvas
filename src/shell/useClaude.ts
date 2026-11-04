@@ -53,13 +53,17 @@ export function useClaude(handlers: Handlers) {
     await post('/ask', request).catch((err: Error) => setError(err.message));
   };
 
+  /** Tried, and it didn't work: says so in the panel. */
+  const report = (err: Error) => setError(err.message);
+
   return {
     ...state,
     error,
     working: state.turns.some(isOpen),
     ask,
-    approve: (id: string, allow: boolean) => post('/approve', { id, allow }).catch(() => {}),
-    stop: () => post('/stop').catch(() => {}),
-    clear: () => post('/clear').catch(() => {}),
+    report,
+    approve: (id: string, allow: boolean) => post('/approve', { id, allow }).catch(report),
+    stop: () => post('/stop').catch(report),
+    clear: () => post('/clear').catch(report),
   };
 }

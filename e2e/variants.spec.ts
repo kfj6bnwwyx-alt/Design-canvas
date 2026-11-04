@@ -81,6 +81,42 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
 
+test('picking a variant sends its edits and removes the other variants, with theirs', async ({ page }) => {
+  const size = page.locator('.field[title="font-size"] input');
+  const variantWithFont = async (i: number, px: string) => {
+    // By its name: the middle of the label can be its "Keep this".
+    await page.locator('.device-name').first().click();
+    await page.getByRole('button', { name: 'Duplicate as variant' }).click();
+    await expect(page.locator('.device')).toHaveCount(i + 1);
+    await screen(page, i).locator('.card-header').click();
+    await expect(page.locator('.device').nth(i)).toHaveClass(/is-active/);
+    await size.fill(px);
+    await size.press('Enter');
+    await expect(screen(page, i).locator('.card-header')).toHaveCSS('font-size', `${px}px`);
+  };
+  await open(page);
+  await variantWithFont(1, '30');
+  await variantWithFont(2, '40');
+
+  await page.locator('.device-label').nth(2).getByRole('button', { name: 'Pick this' }).click();
+
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect
+    .poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json()))
+    .toEqual([
+      expect.objectContaining({ variant: 'Variant B', changes: [{ prop: 'font-size', from: '14px', to: '40px' }] }),
+    ]);
+  // Variant A's edit went with it; none of its edits are left to come back.
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+
+  // Clean up the shared server.
+  await page.locator('.device-label').nth(1).click();
+  await page.getByRole('button', { name: 'Discard variant' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await page.request.post('/__canvas/api/claude/clear', { data: {} });
+});
+
 test('resetting one version never clears another version’s previews', async ({ page }) => {
   await open(page);
   await bumpHeaderFont(page, 0); // original 24px

@@ -3,6 +3,9 @@ import { z } from 'zod';
 import type { Approvals } from '../claude/approvals.ts';
 import { APPROVAL_TOOL } from '../claude/command.ts';
 
+/** Often enough that nothing between Claude Code and here takes a quiet connection for a dead one. */
+const KEEP_ALIVE = 30_000;
+
 /** The permission tool for runs the canvas started: Claude Code calls it, and it waits for the person's answer. */
 export function registerApprovalTool(server: McpServer, approvals: Approvals) {
   server.registerTool(
@@ -16,9 +19,19 @@ export function registerApprovalTool(server: McpServer, approvals: Approvals) {
         tool_use_id: z.string().optional(),
       },
     },
-    async ({ tool_name, input }) => {
-      const decision = await approvals.request(tool_name, input);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(decision) }] };
+    async ({ tool_name, input }, { signal, sendNotification }) => {
+      const beat = setInterval(() => {
+        sendNotification({
+          method: 'notifications/message',
+          params: { level: 'debug', data: 'Waiting for the person on the canvas.' },
+        }).catch(() => {});
+      }, KEEP_ALIVE);
+      try {
+        const decision = await approvals.request(tool_name, input, signal);
+        return { content: [{ type: 'text' as const, text: JSON.stringify(decision) }] };
+      } finally {
+        clearInterval(beat);
+      }
     },
   );
 }

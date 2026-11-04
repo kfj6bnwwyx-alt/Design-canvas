@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DraftFiles, type PromoteDeps, promoteDraft } from './drafts.ts';
+import { DRAFT_CSP, DraftFiles, type PromoteDeps, pageServed, promoteDraft } from './drafts.ts';
 
 let root: string;
 let drafts: DraftFiles;
@@ -69,5 +71,66 @@ describe('promoteDraft', () => {
     }
     expect(await promoteDraft(deps().all, 'nothing', '/checkout')).toContain('no draft');
     expect(await drafts.list()).toEqual(['checkout']);
+  });
+});
+
+describe('DRAFT_CSP', () => {
+  const directive = (name: string) => DRAFT_CSP.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
+
+  it('lets a page reach only its own origin, and fonts', () => {
+    expect(directive('default-src')).toBe("default-src 'self' data: blob:");
+    expect(DRAFT_CSP.match(/https?:\/\/[^\s;]+/g)).toEqual([
+      'https://fonts.googleapis.com',
+      'https://fonts.gstatic.com',
+    ]);
+    expect(directive('form-action')).toBe("form-action 'none'");
+  });
+});
+
+describe('pageServed', () => {
+  const serve = (status: number, headers: Record<string, string> = {}) =>
+    new Promise<http.Server>((resolve) => {
+      const server = http.createServer((_req, res) => {
+        res.writeHead(status, headers);
+        res.end();
+      });
+      server.listen(0, '127.0.0.1', () => resolve(server));
+    });
+  const urlOf = (server: http.Server) => new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+
+  it('asks only the app, whatever the path says', async () => {
+    let asked = 0;
+    const elsewhere = http.createServer((_req, res) => {
+      asked++;
+      res.end();
+    });
+    await new Promise<void>((resolve) => elsewhere.listen(0, '127.0.0.1', resolve));
+    const app = await serve(200);
+    const host = urlOf(elsewhere).host;
+    expect(await pageServed(urlOf(app), `/\\${host}/?d=secret`)).toBe(false);
+    expect(await pageServed(urlOf(app), `//${host}/`)).toBe(false);
+    expect(asked).toBe(0);
+    app.close();
+    elsewhere.close();
+  });
+
+  it('takes a redirect as an answer, without following it off the app', async () => {
+    let asked = 0;
+    const elsewhere = http.createServer((_req, res) => {
+      asked++;
+      res.end();
+    });
+    await new Promise<void>((resolve) => elsewhere.listen(0, '127.0.0.1', resolve));
+    const app = await serve(302, { location: urlOf(elsewhere).href });
+    expect(await pageServed(urlOf(app), '/old')).toBe(true);
+    expect(asked).toBe(0);
+    app.close();
+    elsewhere.close();
+  });
+
+  it('takes an error as no answer', async () => {
+    const app = await serve(404);
+    expect(await pageServed(urlOf(app), '/nope')).toBe(false);
+    app.close();
   });
 });

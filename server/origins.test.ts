@@ -39,6 +39,34 @@ afterAll(async () => {
 
 const page = { 'sec-fetch-dest': 'document', accept: 'text/html' };
 
+describe('who can reach it', () => {
+  it('listens on this machine only', () => {
+    expect((canvas.address() as AddressInfo).address).toBe('127.0.0.1');
+    expect((canvas.app.address() as AddressInfo).address).toBe('127.0.0.1');
+  });
+
+  /** fetch won't set Host, so this is a raw request, as a rebound hostname would send. */
+  const statusFor = (port: number, urlPath: string, host: string) =>
+    new Promise<number>((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: urlPath, headers: { host } }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        })
+        .on('error', reject);
+    });
+
+  it('answers nothing to a rebound hostname, reading included', async () => {
+    const appPort = (canvas.app.address() as AddressInfo).port;
+    for (const p of ['claude', 'config', 'comments', 'edits', 'activity', 'context', 'project', 'events']) {
+      expect(await statusFor(shellPort, `/__canvas/api/${p}`, 'evil.example')).toBe(403);
+    }
+    expect(await statusFor(shellPort, '/__canvas/', 'evil.example')).toBe(403);
+    expect(await statusFor(appPort, '/', 'evil.example')).toBe(403);
+    expect(await statusFor(shellPort, '/__canvas/api/claude', `localhost:${shellPort}`)).toBe(200);
+  });
+});
+
 describe('separate origins for the canvas and the app', () => {
   it('serves the app, with the inspector tag naming the canvas port, on the app port only', async () => {
     const html = await (await fetch(`${app}/`, { headers: page })).text();

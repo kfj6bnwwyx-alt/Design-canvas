@@ -28,6 +28,8 @@ interface Props {
   board: Board;
   /** Frame sizes mid-animation. */
   sizes: Record<string, Size>;
+  /** Screens Claude is working on: the element in each, or null for the whole screen. */
+  working: Record<string, string | null>;
   view: View;
   setView: (update: (v: View) => View) => void;
   tool: Tool;
@@ -153,6 +155,7 @@ export function Stage(props: Props) {
             selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
             linkTarget={linkTarget === f.id}
             shield={shield}
+            working={props.working[f.id] === null}
             appOrigin={props.appOrigin}
             register={props.register}
             onLoad={props.onFrameLoad}

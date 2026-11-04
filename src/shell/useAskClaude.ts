@@ -1,0 +1,25 @@
+import type { AskRequest } from '../shared/claude.ts';
+import { draftSlug } from '../shared/drafts.ts';
+import { useClaude } from './useClaude.ts';
+import type { PanelView } from './useUiState.ts';
+
+/** Claude from the board: asking shows the conversation, and so does Claude needing a yes. */
+export function useAskClaude(setPanelView: (view: PanelView) => void, reloadPage: (page: string) => void) {
+  const runs = useClaude({
+    onApproval: () => setPanelView('claude'),
+    // A draft Claude changed by hand rather than with draft_screen hasn't reloaded yet.
+    onFinished: (turn) => {
+      if (turn.page && draftSlug(turn.page)) reloadPage(turn.page);
+    },
+  });
+  const ask = async (request: AskRequest) => {
+    setPanelView('claude');
+    await runs.ask(request);
+  };
+  /** Something on the way to asking went wrong: the panel says what. */
+  const report = (err: Error) => {
+    setPanelView('claude');
+    runs.report(err);
+  };
+  return { runs, ask, report };
+}

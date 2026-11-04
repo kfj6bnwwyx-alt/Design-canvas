@@ -12,6 +12,7 @@ export class Overlay {
   private readonly margin: HTMLElement;
   private readonly padding: HTMLElement;
   private readonly tag: HTMLElement;
+  private readonly working: HTMLElement;
 
   constructor() {
     this.host = document.createElement('canvas-inspector-overlay');
@@ -25,15 +26,31 @@ export class Overlay {
       .padding { border-style: solid; border-color: rgba(120,200,120,.4); }
       .tag { font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
              background: #4f8cff; padding: 0 6px; border-radius: 3px; white-space: nowrap; }
+      .working { overflow: hidden; outline: 1px solid rgba(79,140,255,.55); background: rgba(79,140,255,.08); }
+      .working::before { content: ''; position: absolute; inset: 0;
+             background: linear-gradient(105deg, transparent 25%, rgba(79,140,255,.4) 50%, transparent 75%);
+             animation: sweep 1.6s linear infinite; }
+      @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+      @media (prefers-reduced-motion: reduce) {
+        .working { background: rgba(79,140,255,.18); }
+        .working::before { animation: none; display: none; }
+      }
     </style>
     <div class="margin"></div><div class="padding"></div>
-    <div class="hover"></div><div class="selected"></div><div class="tag"></div>`;
+    <div class="working"></div><div class="hover"></div><div class="selected"></div><div class="tag"></div>`;
     const q = (c: string) => root.querySelector(`.${c}`) as HTMLElement;
     this.hover = q('hover');
     this.selected = q('selected');
     this.margin = q('margin');
     this.padding = q('padding');
     this.tag = q('tag');
+    this.working = q('working');
+  }
+
+  /** The element Claude is working on. `data-working` is how a flow can tell, past the closed shadow root. */
+  drawWorking(rect: DOMRect | null): void {
+    place(this.working, rect);
+    this.host.toggleAttribute('data-working', this.working.style.display === 'block');
   }
 
   mount(): void {

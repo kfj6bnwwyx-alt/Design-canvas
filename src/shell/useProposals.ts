@@ -1,12 +1,16 @@
 import { useRef } from 'react';
 import { type NamedThing, resolveName } from '../shared/names.ts';
+import { isPath } from '../shared/paths.ts';
 import { type Proposal, parseProposal, parseScreenRequest, type ScreenRequest } from '../shared/proposal.ts';
 import type { ElementSnapshot, InspectorMessage, ShellMessage, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
-import { type FrameModel, isPath, samePage } from './board.ts';
+import { type FrameModel, samePage } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { useServerEvent } from './serverEvents.ts';
+import type { useBoard } from './useBoard.ts';
+import type { useBoardActions } from './useBoardActions.ts';
+import type { useEdits } from './useEdits.ts';
 import { useLatest } from './useLatest.ts';
 import { DEFAULT_DEVICE, DEVICES } from './viewport.ts';
 
@@ -168,4 +172,39 @@ export function useProposals(opts: Options): (msg: Described) => void {
     waiting.current.get(msg.requestId)?.(msg);
     waiting.current.delete(msg.requestId);
   };
+}
+
+interface BoardProposals {
+  frames: FrameModel[];
+  names: NamedThing[];
+  active: FrameModel | undefined;
+  inspectors: Inspectors;
+  boards: ReturnType<typeof useBoard>;
+  edits: ReturnType<typeof useEdits>;
+  actions: ReturnType<typeof useBoardActions>;
+}
+
+/**
+ * Variants Claude proposes over MCP (propose_variant) appear beside their screen; edits it suggests for a thread
+ * (suggest_edits) preview as unsent edits.
+ */
+export function useBoardProposals({ frames, names, active, inspectors, boards, edits, actions }: BoardProposals) {
+  return useProposals({
+    frames,
+    names,
+    active,
+    inspectors,
+    groupOf: edits.groupOf,
+    addVariant: boards.addVariant,
+    addScreen: boards.addScreen,
+    swapPage: actions.swapPage,
+    reload: (frame) => actions.navigate(frame.id, frame.path),
+    rename: (frame, name) => boards.updateFrame(frame.id, { name }),
+    tagOption: (frame, optionOf) => boards.updateFrame(frame.id, { optionOf }),
+    fork: edits.fork,
+    propose: edits.propose,
+    suggest: (frameId, el, prop, value, scope, thread) =>
+      edits.change({ kind: 'element', frameId, el }, prop, value, scope, thread),
+    reveal: actions.reveal,
+  });
 }

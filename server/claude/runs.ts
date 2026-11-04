@@ -1,13 +1,12 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { createInterface } from 'node:readline';
+import { spawn } from 'node:child_process';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import type { AskRequest, ClaudeState, Turn, TurnStatus } from '../../src/shared/claude.ts';
+import type { AskRequest, ClaudeState, Turn, TurnPart, TurnStatus } from '../../src/shared/claude.ts';
 import { Approvals } from './approvals.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
+import { ConversationFile } from './conversation.ts';
+import { ClaudeProcess, type RunEnd } from './process.ts';
 import { aboutTarget, buildPrompt } from './prompt.ts';
-import { describeTool, readLine, type StreamEvent } from './stream.ts';
+import { describeTool, type StreamEvent } from './stream.ts';
 
 /** How much of the conversation the panel keeps. */
 const MAX_TURNS = 40;
@@ -38,16 +37,28 @@ function commandWorks(bin: string): Promise<boolean> {
   });
 }
 
+const isOpen = (t: Turn) => t.status === 'queued' || t.status === 'running';
+
+/** A reply's text arrives in pieces, which join up until something else comes between them. */
+function withText(parts: TurnPart[], text: string): TurnPart[] {
+  const last = parts.at(-1);
+  return last?.kind === 'text'
+    ? [...parts.slice(0, -1), { kind: 'text', text: last.text + text }]
+    : [...parts, { kind: 'text', text }];
+}
+
 /**
  * Claude working for the person at the board: one conversation, one request at a time, each a run of `claude -p`
- * carrying on the last. The conversation is kept in `.canvas/claude.json`, so it's still there after a restart.
+ * carrying on the last.
  */
 export class ClaudeRuns {
   readonly approvals: Approvals;
+  private readonly saved: ConversationFile;
   private turns: Turn[] = [];
   private sessionId: string | undefined;
   private unavailable: string | null;
-  private child: ChildProcess | null = null;
+  private notice: string | null = null;
+  private current: ClaudeProcess | null = null;
   private seq = 0;
   private broadcastTimer: NodeJS.Timeout | undefined;
   /** Requests that shouldn't be queued twice, by key, while they wait. */
@@ -58,30 +69,19 @@ export class ClaudeRuns {
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
     this.approvals = new Approvals(o.root, () => this.broadcast());
-  }
-
-  private get file() {
-    return path.join(this.o.root, '.canvas', 'claude.json');
+    this.saved = new ConversationFile(o.root);
   }
 
   async load(): Promise<void> {
-    try {
-      const saved = JSON.parse(await fs.readFile(this.file, 'utf8'));
-      if (typeof saved.sessionId === 'string') this.sessionId = saved.sessionId;
-      // A run can't outlive the canvas: anything unfinished stopped with it.
-      if (Array.isArray(saved.turns)) {
-        this.turns = (saved.turns as Turn[]).map((t) =>
-          t.status === 'running' || t.status === 'queued' ? { ...t, status: 'stopped' as const } : t,
-        );
-      }
-    } catch {
-      // nothing saved yet
-    }
+    const { conversation, notice } = await this.saved.load();
+    this.turns = conversation.turns;
+    this.sessionId = conversation.sessionId;
+    this.notice = notice;
     if (!this.unavailable && !(await commandWorks(this.o.bin))) this.unavailable = NOT_INSTALLED;
   }
 
   state(): ClaudeState {
-    return { unavailable: this.unavailable, turns: this.turns, approvals: this.approvals.list() };
+    return { unavailable: this.unavailable, turns: this.turns, approvals: this.approvals.list(), notice: this.notice };
   }
 
   private broadcast() {
@@ -94,9 +94,9 @@ export class ClaudeRuns {
     this.broadcastTimer ??= setTimeout(() => this.broadcast(), BROADCAST_EVERY).unref();
   }
 
-  private async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, `${JSON.stringify({ sessionId: this.sessionId, turns: this.turns }, null, 2)}\n`);
+  /** Nothing's lost if a save fails but the next one to work has all of it. */
+  private save() {
+    this.saved.save({ sessionId: this.sessionId, turns: this.turns }).catch(() => {});
   }
 
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
@@ -111,6 +111,7 @@ export class ClaudeRuns {
       prompt: request.prompt,
       ...(about && { about }),
       ...(request.target && { page: request.target.page }),
+      ...(request.target?.element && { selector: request.target.element.selector }),
       status: 'queued',
       parts: [],
     };
@@ -125,8 +126,12 @@ export class ClaudeRuns {
     this.turns = this.turns.map((t) => (t.id === id ? change(t) : t));
   }
 
+  private isRunning(id: string) {
+    return this.turns.some((t) => t.id === id && t.status === 'running');
+  }
+
   private startNext() {
-    if (this.child) return;
+    if (this.current) return;
     const next = this.turns.find((t) => t.status === 'queued');
     if (next) this.run(next);
   }
@@ -135,54 +140,47 @@ export class ClaudeRuns {
     for (const [key, id] of this.queuedOnce) if (id === turn.id) this.queuedOnce.delete(key);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
-    const args = claudeArgs({ mcpUrl: this.o.mcpUrl(), token: this.o.token, sessionId: resume });
-    const child = spawn(this.o.bin, args, {
-      cwd: this.o.root,
-      env: claudeEnv(process.env),
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    this.child = child;
-    child.stdin?.end(this.prompts.get(turn.id) ?? turn.prompt);
-
-    let error: string | null = null;
     let said = false;
-    let stderr = '';
-    child.stderr?.on('data', (c: Buffer) => {
-      stderr = (stderr + c.toString()).slice(-2000);
-    });
-    createInterface({ input: child.stdout as NodeJS.ReadableStream }).on('line', (line) => {
-      for (const event of readLine(line)) {
-        if (event.type === 'result') error = event.error;
-        else said = this.take(turn, event) || said;
-      }
-    });
-    child.on('error', (err) => {
-      error = err.message;
-    });
-    child.on('close', (code) => {
-      // The conversation it was asked to carry on is gone: start a new one rather than failing every request.
-      if (resume && !said && code !== 0 && /no conversation found/i.test(`${stderr} ${error ?? ''}`)) {
-        this.sessionId = undefined;
-        this.run(turn, undefined);
-        return;
-      }
-      this.finish(turn.id, code === 0 && !error ? 'done' : 'failed', error ?? stderr.trim());
-    });
+    this.current = new ClaudeProcess(
+      {
+        bin: this.o.bin,
+        args: claudeArgs({ root: this.o.root, mcpUrl: this.o.mcpUrl(), token: this.o.token, sessionId: resume }),
+        cwd: this.o.root,
+        env: claudeEnv(process.env),
+        prompt: this.prompts.get(turn.id) ?? turn.prompt,
+      },
+      (event) => {
+        said = this.take(turn, event) || said;
+      },
+      (end) => {
+        if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn);
+        else this.finish(turn.id, end.ok ? 'done' : 'failed', end.detail);
+      },
+    );
+  }
+
+  /** The conversation it was asked to carry on no longer exists. */
+  private conversationGone(id: string, { detail, stderr }: RunEnd) {
+    return this.isRunning(id) && /no conversation found/i.test(`${stderr} ${detail}`);
+  }
+
+  /** Better a new conversation than failing every request from here on. */
+  private startOver(turn: Turn) {
+    this.sessionId = undefined;
+    this.run(turn, undefined);
   }
 
   /** One event from a run. Returns whether it produced anything the person sees. */
   private take(turn: Turn, event: Exclude<StreamEvent, { type: 'result' }>): boolean {
+    // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
+    if (!this.isRunning(turn.id)) return false;
     if (event.type === 'session') {
       this.sessionId = event.id;
+      this.save();
       return false;
     }
     if (event.type === 'text') {
-      this.update(turn.id, (t) => {
-        const last = t.parts.at(-1);
-        return last?.kind === 'text'
-          ? { ...t, parts: [...t.parts.slice(0, -1), { kind: 'text', text: last.text + event.text }] }
-          : { ...t, parts: [...t.parts, { kind: 'text', text: event.text }] };
-      });
+      this.update(turn.id, (t) => ({ ...t, parts: withText(t.parts, event.text) }));
       this.broadcastSoon();
       return true;
     }
@@ -196,7 +194,7 @@ export class ClaudeRuns {
   }
 
   private finish(id: string, status: TurnStatus, detail: string) {
-    this.child = null;
+    this.current = null;
     this.prompts.delete(id);
     this.approvals.denyAll('The run ended.');
     this.update(id, (t) => {
@@ -204,17 +202,18 @@ export class ClaudeRuns {
       return { ...t, status, ...(status === 'failed' && { error: detail.slice(0, 2000) || 'Claude stopped.' }) };
     });
     this.o.setStatus(null);
-    this.save().catch(() => {});
+    this.save();
     this.startNext();
     this.broadcast();
   }
 
   /** Stop the run in progress, and whatever's waiting behind it. */
   stop(): void {
-    this.turns = this.turns.map((t) => (t.status === 'queued' || t.status === 'running' ? stopped(t) : t));
+    this.turns = this.turns.map((t) => (isOpen(t) ? { ...t, status: 'stopped' } : t));
     this.queuedOnce.clear();
+    this.prompts.clear();
     this.approvals.denyAll('The person stopped this run.');
-    this.child?.kill('SIGTERM');
+    this.current?.stop();
     this.broadcast();
   }
 
@@ -223,15 +222,14 @@ export class ClaudeRuns {
     this.stop();
     this.turns = [];
     this.sessionId = undefined;
-    this.save().catch(() => {});
+    this.notice = null;
+    this.save();
     this.broadcast();
   }
 
   /** The canvas is closing. */
   close(): void {
     clearTimeout(this.broadcastTimer);
-    this.child?.kill('SIGTERM');
+    this.current?.kill();
   }
 }
-
-const stopped = (t: Turn): Turn => ({ ...t, status: 'stopped' });

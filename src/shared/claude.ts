@@ -21,6 +21,14 @@ export interface AskRequest {
   /** How many options, when exploring. */
   count?: number;
   target?: AskTarget;
+  /** The comment thread this came from. Only the server sets it: a POST can't. */
+  thread?: ThreadContext;
+}
+
+/** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
+export interface ThreadContext {
+  id: string;
+  earlier: { who: string; body: string }[];
 }
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
@@ -39,6 +47,8 @@ export interface Turn {
   about?: string;
   /** The page it was about, for showing the work there. */
   page?: string;
+  /** The element on that page, when it was about one. */
+  selector?: string;
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
@@ -57,9 +67,11 @@ export interface ClaudeState {
   unavailable: string | null;
   turns: Turn[];
   approvals: Approval[];
+  /** Something the person should know about the conversation, such as an earlier one that couldn't be read. */
+  notice: string | null;
 }
 
-export const NO_CLAUDE: ClaudeState = { unavailable: 'Connecting…', turns: [], approvals: [] };
+export const NO_CLAUDE: ClaudeState = { unavailable: 'Connecting…', turns: [], approvals: [], notice: null };
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
@@ -95,12 +107,48 @@ export function parseAskRequest(data: unknown): AskRequest | null {
   };
 }
 
+const STATUSES: readonly TurnStatus[] = ['queued', 'running', 'done', 'failed', 'stopped'];
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isText = (v: unknown): v is string => typeof v === 'string';
+
+function parsePart(v: unknown): TurnPart | null {
+  if (!isRecord(v) || !isText(v.text)) return null;
+  return v.kind === 'text' || v.kind === 'tool' ? { kind: v.kind, text: v.text } : null;
+}
+
+function parseTurn(v: unknown): Turn | null {
+  if (!isRecord(v) || !isText(v.id) || !isText(v.prompt)) return null;
+  const status = STATUSES.find((s) => s === v.status);
+  if (!status) return null;
+  return {
+    id: v.id,
+    prompt: v.prompt,
+    ...(isText(v.about) && { about: v.about }),
+    ...(isText(v.page) && { page: v.page }),
+    ...(isText(v.selector) && { selector: v.selector }),
+    status,
+    parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
+    ...(isText(v.error) && { error: v.error }),
+  };
+}
+
+/** The turns in untrusted JSON (a file, a server event), leaving out anything that isn't one. */
+export function parseTurns(data: unknown): Turn[] {
+  return Array.isArray(data) ? data.map(parseTurn).filter((t) => t !== null) : [];
+}
+
+function parseApproval(v: unknown): Approval | null {
+  if (!isRecord(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
+  return { id: v.id, tool: v.tool, detail: v.detail };
+}
+
 /** A state from untrusted JSON (a server event), or the empty one. */
 export function parseClaudeState(data: unknown): ClaudeState {
-  const s = (data ?? {}) as Partial<ClaudeState>;
+  const s = isRecord(data) ? data : {};
   return {
-    unavailable: typeof s.unavailable === 'string' ? s.unavailable : null,
-    turns: Array.isArray(s.turns) ? s.turns : [],
-    approvals: Array.isArray(s.approvals) ? s.approvals : [],
+    unavailable: isText(s.unavailable) ? s.unavailable : null,
+    turns: parseTurns(s.turns),
+    approvals: Array.isArray(s.approvals) ? s.approvals.map(parseApproval).filter((a) => a !== null) : [],
+    notice: isText(s.notice) ? s.notice : null,
   };
 }

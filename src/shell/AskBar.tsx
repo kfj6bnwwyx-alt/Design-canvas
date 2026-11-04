@@ -1,19 +1,25 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { askSpot } from './askTarget.ts';
+import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
+import { AskIcon } from './icons.tsx';
+import { useLatest } from './useLatest.ts';
 import type { Box, View } from './viewport.ts';
 import './Claude.css';
 
 interface Props {
-  /** What a request would be about; the box only shows with something to ask about. */
+  /** What a request would be about; there's only a way to ask with something to ask about. */
   target: AskTarget | null;
   box: Box | null;
+  /** Where its icon sits. */
+  iconBox: Box | null;
+  /** The pointer is on what's selected, so the icon shows. */
+  pointerOn: boolean;
   view: View;
   stage: HTMLElement | null;
   /** Why Claude can't run here, if so. */
   unavailable: string | null;
-  /** Goes up to put the cursor in the box. */
+  /** Goes up to open the box with the cursor in it. */
   focusSignal: number;
   onAsk: (request: AskRequest) => void;
 }
@@ -25,46 +31,73 @@ const placeholderFor = (target: AskTarget, isDraft: boolean) => {
   return isDraft ? 'What should this screen be?' : 'Ask Claude to change this screen…';
 };
 
-/** The box under the selected screen or element, for asking Claude to change it or to explore options for it. */
-export function AskBar({ target, box, view, stage, unavailable, focusSignal, onAsk }: Props) {
-  // Held here, so what's typed survives clicking around the board.
-  const [text, setText] = useState('');
+/** What the box is open for: going to something else closes it. */
+const keyOf = (t: AskTarget | null) => t && `${t.page}|${t.device}|${t.element?.selector ?? ''}`;
+
+/** An element's height as it changes, for one that's only sometimes there. */
+function useMeasuredHeight(initial: number) {
+  const [height, setHeight] = useState(initial);
+  const watching = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: HTMLElement | null) => {
+    watching.current?.disconnect();
+    watching.current = null;
+    if (!el) return;
+    setHeight(el.offsetHeight);
+    watching.current = new ResizeObserver(() => setHeight(el.offsetHeight));
+    watching.current.observe(el);
+  }, []);
+  return [ref, height] as const;
+}
+
+interface BoxProps {
+  target: AskTarget;
+  left: number;
+  top: number;
+  measure: (el: HTMLElement | null) => void;
+  /** Held above, so what's typed survives closing it and clicking around the board. */
+  text: string;
+  setText: (text: string) => void;
+  onAsk: (request: AskRequest) => void;
+  onClose: () => void;
+}
+
+/** The box itself. It updates what's selected; drawing several options to choose from is something to opt into. */
+function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: BoxProps) {
+  const [exploring, setExploring] = useState(false);
   const [count, setCount] = useState(DEFAULT_OPTIONS);
   const input = useRef<HTMLTextAreaElement>(null);
 
-  // Only a new signal moves the cursor here.
   useEffect(() => {
-    if (focusSignal) input.current?.focus();
-  }, [focusSignal]);
+    input.current?.focus();
+  }, []);
 
-  if (!target || !box || !stage || unavailable) return null;
   const isDraft = !!draftSlug(target.page) && !target.element;
-  const spot = askSpot(box, view, { width: stage.clientWidth, height: stage.clientHeight });
   const wrote = text.trim();
   // A draft's own text can be the brief, so an empty box still has something to go on.
   const canSend = !!wrote || isDraft;
 
-  const send = (mode: AskRequest['mode']) => {
+  const send = () => {
     if (!canSend) return;
-    const fallback =
-      mode === 'explore'
-        ? 'Explore options for this draft. Its text says what it should be.'
-        : 'Build this draft. Its text says what it should be.';
-    onAsk({ prompt: wrote || fallback, mode, target, ...(mode === 'explore' && { count }) });
+    const fallback = exploring
+      ? 'Explore options for this draft. Its text says what it should be.'
+      : 'Build this draft. Its text says what it should be.';
+    const mode = exploring ? 'explore' : 'change';
+    onAsk({ prompt: wrote || fallback, mode, target, ...(exploring && { count }) });
     setText('');
+    onClose();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      send('change');
+      send();
     }
-    if (e.key === 'Escape') e.currentTarget.blur();
+    if (e.key === 'Escape') onClose();
   };
 
   return (
     // Presses here don't select or pan the board behind it.
-    <div className="ask-bar" style={{ left: spot.left, top: spot.top }} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={measure} className="ask-bar" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
       <textarea
         ref={input}
         rows={1}
@@ -75,25 +108,87 @@ export function AskBar({ target, box, view, stage, unavailable, focusSignal, onA
         onKeyDown={onKeyDown}
       />
       <div className="ask-actions">
-        <button type="button" className="ask-explore" disabled={!canSend} onClick={() => send('explore')}>
-          Explore
-        </button>
-        <select
-          className="ask-count"
-          aria-label="How many options"
-          value={count}
-          onChange={(e) => setCount(Number(e.target.value))}
+        <button
+          type="button"
+          className="ask-explore"
+          aria-pressed={exploring}
+          title="Draw several versions to choose between, instead of changing this one"
+          onClick={() => setExploring(!exploring)}
         >
-          {COUNTS.map((n) => (
-            <option key={n} value={n}>
-              {n} options
-            </option>
-          ))}
-        </select>
-        <button type="button" className="ask-send" disabled={!canSend} onClick={() => send('change')}>
-          {isDraft ? 'Build' : 'Ask Claude'}
+          Explore options
+        </button>
+        {exploring && (
+          <select
+            className="ask-count"
+            aria-label="How many options"
+            value={count}
+            onChange={(e) => setCount(Number(e.target.value))}
+          >
+            {COUNTS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" className="ask-send" disabled={!canSend} onClick={send}>
+          {exploring ? `Draw ${count} options` : isDraft ? 'Build' : 'Ask Claude'}
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Asking Claude about what's selected: a tiny icon at its top right while the pointer is on it, which opens the box.
+ * Otherwise nothing here gets in the way of the page.
+ */
+export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk }: Props) {
+  const [text, setText] = useState('');
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const [measure, height] = useMeasuredHeight(ASK_HEIGHT);
+  const key = keyOf(target);
+  const latestKey = useLatest(key);
+  if (openFor && openFor !== key) setOpenFor(null);
+
+  // A new draft opens it: saying what the draft should be is the next thing to do.
+  useEffect(() => {
+    if (focusSignal) setOpenFor(latestKey.current);
+  }, [focusSignal, latestKey]);
+
+  if (!target || !box || !iconBox || !stage || unavailable) return null;
+  const size = { width: stage.clientWidth, height: stage.clientHeight };
+  const open = openFor === key;
+  const icon = askIconSpot(iconBox, view, size);
+  const spot = askSpot(box, view, size, height);
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`ask-icon${pointerOn ? ' is-near' : ''}${open ? ' is-open' : ''}`}
+        style={icon}
+        aria-label="Ask Claude about this"
+        aria-expanded={open}
+        title="Ask Claude"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => setOpenFor(open ? null : key)}
+      >
+        <AskIcon />
+      </button>
+      {open && (
+        <AskBox
+          key={key}
+          target={target}
+          left={spot.left}
+          top={spot.top}
+          measure={measure}
+          text={text}
+          setText={setText}
+          onAsk={onAsk}
+          onClose={() => setOpenFor(null)}
+        />
+      )}
+    </>
   );
 }

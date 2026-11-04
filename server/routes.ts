@@ -46,11 +46,11 @@ const at = (url: string, handle: Handler, method?: string): Route => ({
   handle,
 });
 
-/** Refuses other origins and rebound hostnames: for anything that changes state or runs something. */
+/** Refuses other origins: for anything that changes state or runs something. */
 const guarded =
   (handle: Handler): Handler =>
   (req, res) => {
-    if (!sameOrigin(req) || !localHost(req)) return json(res, { error: 'forbidden' }, 403);
+    if (!sameOrigin(req)) return json(res, { error: 'forbidden' }, 403);
     handle(req, res);
   };
 
@@ -240,6 +240,8 @@ export function canvasRoutes(o: RouteOptions): Handler {
     ...storeRoutes(o),
   ];
   return (req, res) => {
+    // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
+    if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
     const url = req.url ?? '/';
     if (url === '/__canvas' || !url.startsWith(BASE)) {
       // The app lives on its own port; anything else here goes to the canvas.

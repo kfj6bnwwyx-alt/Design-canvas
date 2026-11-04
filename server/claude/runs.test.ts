@@ -48,7 +48,7 @@ const settled = (r: ClaudeRuns) =>
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-runs-'));
 });
-afterEach(() => fs.rm(root, { recursive: true, force: true }));
+afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
 describe('ClaudeRuns', () => {
   it('streams a reply into the conversation', async () => {
@@ -173,6 +173,16 @@ emit({ type: 'system', subtype: 'init', session_id: 's2' }); say('fresh');`);
     const off = runs({ disabled: 'Reviewing.' });
     await off.r.load();
     expect(off.r.state().unavailable).toBe('Reviewing.');
+  });
+
+  it('says which element a turn is about, for showing the work on it', async () => {
+    await fakeClaude(`say('ok');`);
+    const { r } = runs();
+    await r.load();
+    const element = { selector: '.a', text: 'Hi', html: '<b>Hi</b>' };
+    r.ask({ prompt: 'hi', mode: 'change', target: { page: '/', device: 'Laptop', name: 'Home', element } });
+    expect(r.state().turns[0]).toMatchObject({ page: '/', selector: '.a' });
+    await settled(r);
   });
 
   it('clears the conversation', async () => {

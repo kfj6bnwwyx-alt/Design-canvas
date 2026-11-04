@@ -12,6 +12,8 @@ interface FrameViewProps {
   selected: boolean;
   linkTarget: boolean;
   shield: boolean;
+  /** Claude is working on the screen as a whole. */
+  working: boolean;
   appOrigin: string;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
   onLoad: (frameId: string) => void;
@@ -101,6 +103,7 @@ export function FrameView(props: FrameViewProps) {
         )}
       </div>
       <iframe ref={ref} src={src} title={`${label} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
+      {props.working && <div className="device-working" aria-hidden="true" />}
       {shield && <div className="shield" />}
       {props.onHeightPointerDown && (
         // biome-ignore lint/a11y/noStaticElementInteractions: a drag handle; the panel has the same control as a field

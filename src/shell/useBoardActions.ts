@@ -1,5 +1,5 @@
 import { draftPage } from '../shared/drafts.ts';
-import { boundsOf, type ConnectorEnd, type FrameModel, NOTE_SIZE } from './board.ts';
+import { boundsOf, type ConnectorEnd, type FrameModel, NOTE_SIZE, planSwap } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
@@ -130,7 +130,14 @@ export function useBoardActions(opts: Options) {
 
   /** Screens showing one page go to another: a draft became a real page. */
   const swapPage = (from: string, to: string) => {
-    for (const frame of board?.frames ?? []) if (frame.path === from) navigate(frame.id, to);
+    const { move, drop } = planSwap(board?.frames ?? [], from, to);
+    for (const frame of move) navigate(frame.id, to);
+    if (!drop.length) return;
+    const { selection: selected } = selection;
+    const id = selected?.kind === 'frame' ? selected.id : selected?.kind === 'element' ? selected.frameId : null;
+    const stays = drop.find((d) => d.frame.id === id)?.stays;
+    if (stays) selectItem({ kind: 'frame', id: stays.id });
+    boards.removeFrames(drop.map((d) => d.frame.id));
   };
 
   /** Show a page's file again in the screens on it, except one that already shows the change. */

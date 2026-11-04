@@ -108,20 +108,41 @@ export async function promoteDraft(deps: PromoteDeps, slug: string, page: string
   return null;
 }
 
-/** Whether the app answers for this page, rather than with an error or not at all. */
+/** Whether the app answers for this page, rather than with an error or not at all. It never asks anyone else. */
 export async function pageServed(target: URL, page: string): Promise<boolean> {
   try {
-    const res = await fetch(new URL(page, target), { signal: AbortSignal.timeout(5000) });
+    const url = new URL(page, target);
+    if (url.origin !== target.origin) return false;
+    // A redirect is an answer, and following one could leave the app.
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
     await res.body?.cancel();
-    return res.ok;
+    return res.status < 400;
   } catch {
     return false;
   }
 }
 
+/**
+ * Claude writes these pages without asking, and they can run scripts, so nothing in one may reach another site: what a
+ * page could send out is whatever Claude was talked into putting in it. Google Fonts is let through for the look of a
+ * draft, and only sees which fonts are asked for.
+ */
+export const DRAFT_CSP = [
+  "default-src 'self' data: blob:",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join('; ');
+
 const html = (res: http.ServerResponse, status: number, body: string, shellPort?: number) =>
   res
-    .writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+    .writeHead(status, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': DRAFT_CSP,
+    })
     .end(injectInspector(body, shellPort));
 
 /** Answer a request on the app's origin for a draft page, with the inspector in it. */

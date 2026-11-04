@@ -4,11 +4,11 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import { deviceOf, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
-import type { PanelView } from './Panel.tsx';
 import { offsetIn, PinRectStore, pinRefsFor, placePins, statusOf } from './pins.ts';
 import type { Tool } from './Stage.tsx';
 import type { useCamera } from './useCamera.ts';
 import type { useComments } from './useComments.ts';
+import type { PanelView } from './useUiState.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 

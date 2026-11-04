@@ -3,7 +3,7 @@ import type http from 'node:http';
 export const BASE = '/__canvas/';
 
 /**
- * Whether a request may change canvas state. The canvas listens on localhost,
+ * Whether a request may change canvas state. The canvas listens on this machine only,
  * so any web page the user has open could otherwise POST to it: browsers send
  * an Origin header on cross-site requests, and it must be our own. Requests
  * without one (curl, MCP clients) come from the user's own machine.

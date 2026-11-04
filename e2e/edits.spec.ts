@@ -68,3 +68,50 @@ test('the activity log shows who sent, applied and withdrew an edit', async ({ p
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect(newest).toContainText('withdrawn');
 });
+
+test('a box can be changed beyond text and spacing: clip, size, flex, colour, opacity', async ({ page }) => {
+  await open(page);
+  const card = screen(page, 0).locator('.card');
+  await card.locator('.card-header').click();
+  await page.getByRole('button', { name: 'Select parent' }).click();
+
+  const field = (prop: string) => page.locator(`.field[title^="${prop}"]`);
+  const clip = page.getByRole('switch', { name: 'Clip' });
+  const before = await clip.isChecked();
+  await clip.click();
+  await expect(clip).toBeChecked({ checked: !before });
+  await expect(card).toHaveCSS('overflow', before ? 'visible' : 'hidden');
+  await expect(field('overflow')).toHaveClass(/is-changed/);
+
+  const width = field('width').locator('input');
+  await width.fill('400');
+  await width.press('Enter');
+  await expect(card).toHaveCSS('width', '400px');
+
+  // Flex's own controls come with it.
+  await expect(page.getByLabel('Direction')).toHaveCount(0);
+  await page.getByLabel('Display').selectOption('flex');
+  await expect(card).toHaveCSS('display', 'flex');
+  await page.getByLabel('Direction').selectOption('column');
+  await expect(card).toHaveCSS('flex-direction', 'column');
+
+  await page.getByRole('textbox', { name: 'Fill' }).or(page.getByLabel('Fill')).fill('#1f6feb');
+  await expect(card).toHaveCSS('background-color', 'rgb(31, 111, 235)');
+
+  const opacity = field('opacity').locator('input');
+  await opacity.fill('50');
+  await opacity.press('Enter');
+  await expect(card).toHaveCSS('opacity', '0.5');
+  await expect(field('opacity').locator('input')).toHaveValue('50');
+
+  const show = page.getByRole('switch', { name: 'Show' });
+  await show.click();
+  await expect(card).toHaveCSS('visibility', 'hidden');
+  await show.click();
+
+  // They're edits like any other, and go when it's reset.
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Reset this element' }).click();
+  await expect(card).toHaveCSS('opacity', '1');
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});

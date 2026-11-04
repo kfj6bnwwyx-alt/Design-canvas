@@ -171,3 +171,81 @@ describe('bootstrapScale', () => {
     expect(bootstrapScale.step('padding-top', 64, 1)).toBe(64);
   });
 });
+
+describe('the other properties', () => {
+  const tw = tailwindScale({ version: 4 });
+  const tw3 = tailwindScale({ version: 3 });
+
+  it('names keywords as their Tailwind class', () => {
+    expect(tw.describe('overflow', 'hidden', null)).toBe('overflow-hidden');
+    expect(tw.describe('visibility', 'hidden', null)).toBe('invisible');
+    expect(tw.describe('flex-direction', 'column', null)).toBe('flex-col');
+    expect(tw.describe('justify-content', 'space-between', null)).toBe('justify-between');
+    expect(tw.onScale('overflow', 'hidden')).toBe(true);
+  });
+
+  it('uses an arbitrary property for a keyword with no class', () => {
+    expect(tw.describe('overflow', 'visible hidden', null)).toBe('[overflow:visible_hidden]');
+    expect(tw.onScale('overflow', 'visible hidden')).toBe(false);
+  });
+
+  it('finds the class that sets it today', () => {
+    expect(tw.current('overflow', 'p-2 overflow-hidden', null)).toBe('overflow-hidden');
+    expect(tw.current('display', 'md:flex block', null)).toBe('block');
+    expect(tw.current('text-align', 'text-sm text-center', null)).toBe('text-center');
+    expect(tw.current('overflow', 'p-2', null)).toBeNull();
+  });
+
+  it('keeps text sizes, alignment and colours apart, though all are text-*', () => {
+    const classes = 'text-sm text-center text-red-500';
+    expect(tw.current('font-size', classes, null)).toBe('text-sm');
+    expect(tw.current('text-align', classes, null)).toBe('text-center');
+    expect(tw.current('color', classes, null)).toBe('text-red-500');
+  });
+
+  it("doesn't take a background image for a colour", () => {
+    expect(tw.current('background-color', 'bg-cover bg-blue-500', null)).toBe('bg-blue-500');
+    expect(tw.current('background-color', 'bg-gradient-to-r', null)).toBeNull();
+  });
+
+  it('sizes on the spacing scale', () => {
+    expect(tw.describe('width', '48px', null)).toBe('w-12');
+    expect(tw.describe('height', '13.5px', null)).toBe('h-[13.5px]');
+    expect(tw.current('width', 'w-full', null)).toBe('w-full');
+  });
+
+  it('opacity by fives', () => {
+    expect(tw.describe('opacity', '0.5', null)).toBe('opacity-50');
+    expect(tw.describe('opacity', '0.33', null)).toBe('opacity-[0.33]');
+    expect(tw.onScale('opacity', '0.33')).toBe(false);
+  });
+
+  it('radii by the names each version has', () => {
+    expect(tw.describe('border-radius', '4px', null)).toBe('rounded-sm');
+    expect(tw3.describe('border-radius', '2px', null)).toBe('rounded-sm');
+    expect(tw.describe('border-radius', '5px', null)).toBe('rounded-[5px]');
+    expect(tw.step('border-radius', 8, 1)).toBe(12);
+  });
+
+  it('colours as hex, flagged since the palette may have a name for them', () => {
+    expect(tw.describe('background-color', 'rgb(31, 111, 235)', null)).toBe('bg-[#1f6feb]');
+    expect(tw.onScale('background-color', 'rgb(31, 111, 235)')).toBe(false);
+  });
+
+  it('keeps a device scope', () => {
+    expect(tw.describe('overflow', 'hidden', { breakpoint: 'Tablet', media: '(min-width: 768px)' })).toBe(
+      'md:overflow-hidden',
+    );
+  });
+
+  it('Bootstrap: utilities where it has them, and raw CSS without a warning where it has none', () => {
+    expect(bootstrapScale.describe('overflow', 'hidden', null)).toBe('overflow-hidden');
+    expect(bootstrapScale.describe('display', 'flex', null)).toBe('d-flex');
+    expect(bootstrapScale.describe('opacity', '0.5', null)).toBe('opacity-50');
+    expect(bootstrapScale.describe('opacity', '0.4', null)).toBe('0.4');
+    expect(bootstrapScale.onScale('opacity', '0.4')).toBe(false);
+    expect(bootstrapScale.describe('width', '100px', null)).toBe('100px');
+    expect(bootstrapScale.onScale('width', '100px')).toBe(true);
+    expect(bootstrapScale.current('display', 'p-2 d-flex', null)).toBe('d-flex');
+  });
+});

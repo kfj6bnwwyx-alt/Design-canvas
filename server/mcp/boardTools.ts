@@ -6,15 +6,12 @@ import { resolveName } from '../../src/shared/names.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import type { EditStore } from '../edits.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
+import { pagePath } from './pagePath.ts';
 import { error, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
 
-/** What's on the board: the screens, Claude's status on it, its notes, the names people copy, and variants. */
-export function registerBoardTools(
-  server: McpServer,
-  store: EditStore,
-  { names, addScreen, setStatus, screenshot, boardNotes, propose }: BoardOptions,
-) {
+/** Which screens there are, and adding one. */
+function registerScreenTools(server: McpServer, { names, addScreen, setStatus }: BoardOptions) {
   server.registerTool(
     'list_screens',
     {
@@ -46,12 +43,7 @@ export function registerBoardTools(
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
         'comes into view instead of being added twice. The page must exist on the dev server to show anything.',
       inputSchema: {
-        page: z
-          .string()
-          .min(1)
-          .max(2048)
-          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
-          .describe('The page, as a path on the app: "/checkout".'),
+        page: pagePath().describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
         device: z
           .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
@@ -66,7 +58,10 @@ export function registerBoardTools(
       return text({ ok: true, page: args.page, device: args.device ?? 'Laptop' });
     },
   );
+}
 
+/** Claude's own presence: saying what it's doing, and seeing what it did. */
+function registerPresenceTools(server: McpServer, { setStatus, screenshot }: BoardOptions) {
   server.registerTool(
     'set_status',
     {
@@ -77,12 +72,7 @@ export function registerBoardTools(
         'empty text clears it.',
       inputSchema: {
         text: z.string().max(MAX_STATUS).describe('A few words, e.g. "Building the checkout page". Empty clears it.'),
-        page: z
-          .string()
-          .max(2048)
-          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
-          .optional()
-          .describe('The page you are working on: "/checkout".'),
+        page: pagePath().optional().describe('The page you are working on: "/checkout".'),
       },
       annotations: { readOnlyHint: true },
     },
@@ -101,12 +91,7 @@ export function registerBoardTools(
         "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
         'it, and it has no login, so a page behind one shows what a logged-out visitor gets.',
       inputSchema: {
-        page: z
-          .string()
-          .min(1)
-          .max(2048)
-          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
-          .describe('The page, as a path on the app: "/checkout".'),
+        page: pagePath().describe('The page, as a path on the app: "/checkout".'),
         device: z
           .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
           .optional()
@@ -126,7 +111,10 @@ export function registerBoardTools(
       }
     },
   );
+}
 
+/** What people left on the board, and the names they copy from it. */
+function registerReadingTools(server: McpServer, store: EditStore, { names, boardNotes }: BoardOptions) {
   server.registerTool(
     'get_board_notes',
     {
@@ -172,7 +160,9 @@ export function registerBoardTools(
       return text({ exact: false, candidates: found.candidates });
     },
   );
+}
 
+function registerVariantTool(server: McpServer, { propose }: BoardOptions) {
   server.registerTool(
     'propose_variant',
     {
@@ -220,6 +210,14 @@ export function registerBoardTools(
           });
     },
   );
+}
+
+/** What's on the board: the screens, Claude's status on it, its notes, the names people copy, and variants. */
+export function registerBoardTools(server: McpServer, store: EditStore, options: BoardOptions) {
+  registerScreenTools(server, options);
+  registerPresenceTools(server, options);
+  registerReadingTools(server, store, options);
+  registerVariantTool(server, options);
 }
 
 type BoardOptions = Required<

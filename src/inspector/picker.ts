@@ -14,6 +14,7 @@ const BLOCKED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick',
 export class Picker {
   hovered: Element | null = null;
   selected: Element | null = null;
+  private pointer = { page: false, selection: false };
 
   constructor(
     private readonly send: (msg: InspectorMessage) => void,
@@ -37,6 +38,15 @@ export class Picker {
     this.selected = el;
     if (el) this.report();
     else this.send({ type: 'deselected' });
+    // The pointer usually is on what was just clicked, and needn't move for that to count.
+    const hovered = this.hovered;
+    this.reportPointer(this.pointer.page, !!el && !!hovered && el.contains(hovered));
+  }
+
+  private reportPointer(page: boolean, selection: boolean): void {
+    if (page === this.pointer.page && selection === this.pointer.selection) return;
+    this.pointer = { page, selection };
+    this.send({ type: 'pointer-over', page, selection });
   }
 
   selectParent(): void {
@@ -83,10 +93,14 @@ export class Picker {
       'pointermove',
       (e) => {
         this.hovered = this.mode() === 'interact' ? null : this.pick(e);
+        this.reportPointer(true, !!this.selected && e.composedPath().includes(this.selected));
       },
       true,
     );
-    document.addEventListener('pointerleave', () => this.clearHover());
+    document.addEventListener('pointerleave', () => {
+      this.clearHover();
+      this.reportPointer(false, false);
+    });
   }
 
   /** A comment pin dropped on `el`, or on the page itself when that's the body. */

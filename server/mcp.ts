@@ -26,7 +26,8 @@ export function mcpHandler(
     // Only runs the canvas started get the tool that asks the person; other clients have their own way to ask.
     const ours = runs && req.headers[RUN_HEADER] === runs.token;
     const server = createMcpServer(store, context, ours ? { ...opts, approvals: runs.approvals } : opts);
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    // A run's calls can wait a long time on the person, so they answer over a stream that can show signs of life.
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !ours });
     res.on('close', () => {
       transport.close().catch(() => {});
       server.close().catch(() => {});

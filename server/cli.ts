@@ -108,8 +108,8 @@ try {
   process.exit(1);
 }
 
-// Through exit, so a dev server the canvas started stops with it.
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));
+// Through exit, so a dev server or a run of Claude the canvas started stops with it.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
 
 const safeLine = safeMode ? `  Safe    on${values.allow.length ? ` (allowing ${values.allow.join(', ')})` : ''}\n` : '';
 process.stdout.write(

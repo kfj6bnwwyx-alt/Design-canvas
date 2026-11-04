@@ -104,6 +104,7 @@ export function ClaudePanel(props: Props) {
         {approvals.map((a) => (
           <ApprovalCard key={a.id} approval={a} onApprove={props.onApprove} />
         ))}
+        {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && <p className="claude-error">{props.error}</p>}
         <div ref={end} />
       </div>

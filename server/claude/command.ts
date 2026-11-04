@@ -5,7 +5,64 @@ export const APPROVAL_TOOL = 'approve_tool';
 /** Marks MCP requests as coming from a run the canvas started, which alone get the permission tool. */
 export const RUN_HEADER = 'x-canvas-run';
 
+/**
+ * Reading inside the project needs no yes, so the files that hold secrets are kept from a run: what it can read, a
+ * page's text could talk it into putting somewhere. Named narrowly, since a run that can't read `src/credentials.ts`
+ * can't work on it.
+ */
+export const SECRET_FILES = [
+  '.env',
+  '.env.*',
+  '*.pem',
+  '*.key',
+  '*.p12',
+  '*.pfx',
+  'id_rsa*',
+  'id_ed25519*',
+  '.netrc',
+  '.npmrc',
+  '.pypirc',
+  '.pgpass',
+  '.envrc',
+  '.dev.vars',
+  '*.tfvars',
+  'credentials.json',
+  'secrets.json',
+  'secrets.yml',
+  'secrets.yaml',
+  '.secrets',
+];
+
+const HOME_SECRETS = ['~/.ssh', '~/.aws', '~/.gnupg', '~/.config/gh', '~/.docker', '~/.kube', '~/.npmrc', '~/.netrc'];
+
+const secretRules = () => SECRET_FILES.flatMap((f) => [`Read(./${f})`, `Read(./**/${f})`]);
+
+/**
+ * The Read rules only cover the Read tool, and Claude Code lets read-only shell commands through without asking, so
+ * `grep -r` would read those files anyway. Its sandbox stops that at the operating system, and sends anything reaching
+ * the network to the permission tool. Commands can't opt out of it: what needs more is for the person to run themselves.
+ * Where there's no sandbox to be had (Windows, Linux without bubblewrap) this does nothing, and only the rules are left.
+ */
+const runSettings = (root: string) => ({
+  // A cloned project's hooks would run with no one asked: headless, there's no dialog to trust the folder.
+  disableAllHooks: true,
+  sandbox: {
+    enabled: true,
+    autoAllowBashIfSandboxed: false,
+    allowUnsandboxedCommands: false,
+    filesystem: {
+      // Absolute: a relative pattern here isn't taken from the project, and silently protects nothing in it.
+      denyRead: [...SECRET_FILES.flatMap((f) => [`${root}/${f}`, `${root}/**/${f}`]), ...HOME_SECRETS],
+    },
+  },
+});
+
+/** How long a permission call stays open waiting for the person, past which Approvals has already said no. */
+export const TOOL_TIMEOUT = 40 * 60 * 1000;
+
 export interface RunSetup {
+  /** The project's real path. */
+  root: string;
   mcpUrl: string;
   /** Sent in RUN_HEADER. */
   token: string;
@@ -16,9 +73,10 @@ export interface RunSetup {
 /**
  * The arguments for one run: headless, streaming, with the canvas as its only MCP server. User-level settings are left
  * out so that personal plugins and hooks can't stop a run to ask something nobody can answer here. Reads stay on Claude
- * Code's defaults, and anything else that needs permission goes through the canvas's tool, which asks in the panel.
+ * Code's defaults apart from secrets, and anything else that needs permission goes through the canvas's tool, which asks
+ * in the panel.
  */
-export function claudeArgs({ mcpUrl, token, sessionId }: RunSetup): string[] {
+export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string[] {
   const mcp = { mcpServers: { canvas: { type: 'http', url: mcpUrl, headers: { [RUN_HEADER]: token } } } };
   return [
     '-p',
@@ -37,16 +95,35 @@ export function claudeArgs({ mcpUrl, token, sessionId }: RunSetup): string[] {
     `mcp__canvas__${APPROVAL_TOOL}`,
     '--allowedTools',
     'mcp__canvas__*',
+    '--settings',
+    JSON.stringify(runSettings(root)),
     '--disallowedTools',
-    'AskUserQuestion',
+    ['AskUserQuestion', ...secretRules()].join(','),
     '--append-system-prompt',
     CANVAS_SYSTEM_PROMPT,
     ...(sessionId ? ['--resume', sessionId] : []),
   ];
 }
 
-/** The environment for a run: a canvas started from inside Claude Code mustn't look like a nested session. */
+/** Named like a secret, so a run's commands shouldn't be able to print it. */
+const SECRET_VAR = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_?KEY|AUTH/i;
+/** What Claude Code itself may be signing in with. */
+const OWN_VARS = /^(ANTHROPIC_|CLAUDE_)/;
+const CLOUD_VARS = /^(AWS_|GOOGLE_|GCLOUD_|CLOUD_ML_)/;
+
+const keepVar = (name: string, env: NodeJS.ProcessEnv) => {
+  if (!SECRET_VAR.test(name) || OWN_VARS.test(name)) return true;
+  return CLOUD_VARS.test(name) && !!(env.CLAUDE_CODE_USE_BEDROCK || env.CLAUDE_CODE_USE_VERTEX);
+};
+
+/**
+ * The environment for a run: a canvas started from inside Claude Code mustn't look like a nested session, a permission
+ * call has to outlast someone taking their time to answer, and a run has no need of the tokens in the person's shell.
+ */
 export function claudeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ...rest } = env;
-  return rest;
+  const kept = Object.entries(rest).filter(([name]) => keepVar(name, env));
+  // Two limits: one on the whole call, and one on silence, which keep-alive messages don't count against.
+  const wait = String(TOOL_TIMEOUT);
+  return { ...Object.fromEntries(kept), MCP_TOOL_TIMEOUT: wait, CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: wait };
 }

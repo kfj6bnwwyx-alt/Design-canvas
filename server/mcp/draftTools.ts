@@ -4,6 +4,7 @@ import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { draftPage, draftSlug, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { DraftFiles } from '../drafts.ts';
+import { pagePath } from './pagePath.ts';
 import { error, text } from './replies.ts';
 
 /** The most HTML one draft may hold: a page, not a place to keep images. */
@@ -27,8 +28,9 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
         'Draw a new screen on the canvas from HTML, without touching source or needing the app to run: for ideas, ' +
         'and for trying a page before building it. The HTML goes in .canvas/drafts and shows as a screen people can ' +
         'comment on and edit. Calling it again with the same name replaces that draft and reloads it; call it with ' +
-        'another device to show it at another size. Write one self-contained page. To look like the app, link its ' +
-        'stylesheets by path, which only load while the app runs, or copy its tokens from canvas://context.',
+        'another device to show it at another size. Write one self-contained page: it can only load from the app and ' +
+        'Google Fonts, so put images inline. To look like the app, link its stylesheets by path, which only load while ' +
+        'the app runs, or copy its tokens from canvas://context.',
       inputSchema: {
         name: z.string().min(1).max(60).describe('What to call the screen, e.g. "Checkout". It names the file, too.'),
         html: z.string().min(1).max(MAX_DRAFT).describe('The whole page, from <!doctype html> on.'),
@@ -41,10 +43,7 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
           .max(2048)
           .optional()
           .describe('Rewrite this draft, whatever name you give it: its page, like "/__canvas-draft/checkout".'),
-        option_of: z
-          .string()
-          .max(2048)
-          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
+        option_of: pagePath()
           .optional()
           .describe(
             'This is one of several options for that page, to choose between. The canvas shows it beside the screen with a way to pick it.',
@@ -79,12 +78,7 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
           .min(1)
           .max(2048)
           .describe('The draft\'s page, as list_screens shows it: "/__canvas-draft/checkout".'),
-        page: z
-          .string()
-          .min(1)
-          .max(2048)
-          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
-          .describe('The built page: "/checkout".'),
+        page: pagePath().describe('The built page: "/checkout".'),
       },
     },
     async ({ draft, page }) => {

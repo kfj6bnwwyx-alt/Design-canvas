@@ -1,5 +1,7 @@
 // What's on the canvas: screens (frames, each showing a page of the app at a
 // device size), notes and the lines connecting them, positioned in world px. Saved per target app in the browser so a layout survives reloads.
+
+import { isPath } from '../shared/paths.ts';
 import type { Size } from './camera.ts';
 import { type NoteRun, parseRuns } from './notes.ts';
 import { type Box, DEFAULT_DEVICE, type Device, deviceByName, LABEL_SPACE } from './viewport.ts';
@@ -196,7 +198,6 @@ const MAX_COORD = 1_000_000;
 const MAX_FRAMES = 50;
 const MAX_NOTES = 500;
 const MAX_CONNECTORS = 1000;
-const MAX_PATH = 2048;
 const ID = /^[\w-]{1,64}$/;
 
 /**
@@ -280,18 +281,6 @@ export function parseBoard(data: unknown): Board | null {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
-// Same-origin paths only: `//host`, `/\host`, or `/\t/host` (browsers drop tabs and newlines) would load
-// another site in the frame. Whitespace controls are refused outright, then the path must resolve on our origin.
-const PROBE = 'http://canvas.invalid';
-const hasControl = (v: string) => [...v].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
-export const isPath = (v: unknown): v is string => {
-  if (typeof v !== 'string' || v.length > MAX_PATH || !v.startsWith('/') || hasControl(v)) return false;
-  try {
-    return new URL(v, PROBE).origin === PROBE;
-  } catch {
-    return false;
-  }
-};
 
 /** The board as saved: what's compared to tell whether it changed, and what's sent to the server. */
 export function boardText(board: Board): string {
@@ -399,4 +388,21 @@ export async function sendBoard(target: string, board: Board, base: number | nul
     .catch(() => null);
   if (stamp === null) holdBoard(target, board, base);
   return stamp;
+}
+
+/**
+ * Screens going from one page to another: those that can go, and those that would only repeat a screen already showing
+ * it at that size, which come off the board.
+ */
+export function planSwap(frames: FrameModel[], from: string, to: string) {
+  const already = frames.filter((f) => !f.variant && f.path !== from && samePage(f.path, to));
+  const moving = frames.filter((f) => f.path === from);
+  const stayingFor = (f: FrameModel) => already.find((a) => a.device === f.device);
+  return {
+    move: moving.filter((f) => !stayingFor(f)),
+    drop: moving.flatMap((f) => {
+      const stays = stayingFor(f);
+      return stays ? [{ frame: f, stays }] : [];
+    }),
+  };
 }

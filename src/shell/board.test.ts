@@ -12,6 +12,7 @@ import {
   MIN_FRAME_HEIGHT,
   parseBoard,
   placeFrame,
+  planSwap,
   samePage,
   sizeOf,
   tidyUp,
@@ -19,6 +20,43 @@ import {
 import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });
+
+describe('planSwap', () => {
+  const screen = (id: string, path: string, device = 'Laptop', more: Partial<FrameModel> = {}): FrameModel => ({
+    id,
+    path,
+    device,
+    x: 0,
+    y: 0,
+    ...more,
+  });
+
+  it('moves screens to the new page', () => {
+    const plan = planSwap([screen('a', '/__canvas-draft/x')], '/__canvas-draft/x', '/x');
+    expect(plan.move.map((f) => f.id)).toEqual(['a']);
+    expect(plan.drop).toEqual([]);
+  });
+
+  it('drops a screen that would repeat one already on that page at that size', () => {
+    const page = screen('page', '/');
+    const plan = planSwap(
+      [page, screen('won', '/__canvas-draft/x'), screen('m', '/__canvas-draft/x', 'Mobile')],
+      '/__canvas-draft/x',
+      '/',
+    );
+    expect(plan.drop).toEqual([{ frame: expect.objectContaining({ id: 'won' }), stays: page }]);
+    expect(plan.move.map((f) => f.id)).toEqual(['m']);
+  });
+
+  it("doesn't count a variant as already showing the page", () => {
+    const plan = planSwap(
+      [screen('v', '/', 'Laptop', { variant: { name: 'A', of: 'z' } }), screen('won', '/d')],
+      '/d',
+      '/',
+    );
+    expect(plan.drop).toEqual([]);
+  });
+});
 
 describe('placeFrame', () => {
   it('goes to the right of the rightmost frame, top-aligned', () => {

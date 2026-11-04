@@ -136,3 +136,9 @@ export const TidyIcon = () => (
     <rect x="10.5" y="4" width="3" height="8" rx=".5" />
   </Icon>
 );
+
+export const AskIcon = () => (
+  <Icon>
+    <path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12 6.6 8.4 3 7l3.6-1.4L8 2zM12.5 11l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4z" />
+  </Icon>
+);

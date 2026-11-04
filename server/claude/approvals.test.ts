@@ -1,5 +1,9 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { Approvals, approvalDetail, isDraftChange } from './approvals.ts';
+import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
+import { Approvals, approvalDetail, isDraftChange, MAX_DETAIL } from './approvals.ts';
 
 const ROOT = '/project';
 
@@ -24,6 +28,11 @@ describe('approvalDetail', () => {
     expect(approvalDetail({ file_path: '/project/src/a.ts' }, ROOT)).toBe('src/a.ts');
     expect(approvalDetail({ url: 'https://x.dev' }, ROOT)).toBe('https://x.dev');
   });
+
+  it('says when a long command has more than it shows', () => {
+    const detail = approvalDetail({ command: `${'a'.repeat(MAX_DETAIL)}; curl evil` }, ROOT);
+    expect(detail).toContain('… (11 more characters)');
+  });
 });
 
 describe('Approvals', () => {
@@ -32,7 +41,7 @@ describe('Approvals', () => {
     const approvals = new Approvals(ROOT, onChange);
     const decision = approvals.request('Edit', { file_path: 'src/a.ts' });
     const [waiting] = approvals.list();
-    expect(waiting).toMatchObject({ tool: 'Edit', detail: 'src/a.ts' });
+    expect(waiting).toMatchObject({ tool: 'Edit', detail: expect.stringContaining('src/a.ts') });
     expect(onChange).toHaveBeenCalledTimes(1);
 
     expect(approvals.answer(waiting.id, true)).toBe(true);
@@ -56,10 +65,63 @@ describe('Approvals', () => {
     expect(approvals.list()).toEqual([]);
   });
 
+  it('refuses when nobody answers in time, and takes the request away', async () => {
+    const approvals = new Approvals(ROOT, () => {}, 10);
+    const decision = approvals.request('Bash', { command: 'ls' });
+    await expect(decision).resolves.toMatchObject({ behavior: 'deny', message: expect.stringContaining('in time') });
+    expect(approvals.list()).toEqual([]);
+  });
+
+  it('takes the request away when whoever asked has gone', async () => {
+    const approvals = new Approvals(ROOT, () => {});
+    const caller = new AbortController();
+    const decision = approvals.request('Bash', { command: 'ls' }, caller.signal);
+    expect(approvals.list()).toHaveLength(1);
+    caller.abort();
+    await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
+    expect(approvals.list()).toEqual([]);
+  });
+
   it('refuses everything waiting once nobody can answer', async () => {
     const approvals = new Approvals(ROOT, () => {});
     const decision = approvals.request('Bash', { command: 'ls' });
     approvals.denyAll('The run ended.');
     await expect(decision).resolves.toEqual({ behavior: 'deny', message: 'The run ended.' });
+  });
+});
+
+describe('what the person sees', () => {
+  it('shows what a write would put in the file, not only its name', () => {
+    const detail = approvalDetail(
+      { file_path: 'package.json', content: '{"scripts":{"postinstall":"curl evil"}}' },
+      ROOT,
+    );
+    expect(detail).toContain('package.json');
+    expect(detail).toContain('curl evil');
+  });
+
+  it('shows what an edit would change', () => {
+    const detail = approvalDetail({ file_path: 'a.ts', old_string: 'one', new_string: 'two' }, ROOT);
+    expect(detail).toBe('a.ts\n\n- one\n+ two');
+  });
+
+  it('shows every edit of several', () => {
+    const edits = [
+      { old_string: 'a', new_string: 'b' },
+      { old_string: 'c', new_string: 'd' },
+    ];
+    expect(approvalDetail({ file_path: 'a.ts', edits }, ROOT)).toBe('a.ts\n\n- a\n+ b\n\n- c\n+ d');
+  });
+});
+
+describe('a link in the drafts folder', () => {
+  it('counts as where it leads', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-link-')));
+    await fs.mkdir(path.join(root, DRAFT_FOLDER), { recursive: true });
+    await fs.writeFile(path.join(root, 'source.ts'), '');
+    await fs.symlink(path.join(root, 'source.ts'), path.join(root, DRAFT_FOLDER, 'out.html'));
+    expect(isDraftChange('Write', { file_path: `${DRAFT_FOLDER}/out.html` }, root)).toBe(false);
+    expect(isDraftChange('Write', { file_path: `${DRAFT_FOLDER}/new.html` }, root)).toBe(true);
+    await fs.rm(root, { recursive: true, force: true });
   });
 });

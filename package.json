@@ -17,7 +17,8 @@
     "fixture:html": "node fixtures/plain-html/serve.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:claude": "CANVAS_REAL_CLAUDE=1 vitest run server/claude/contract.test.ts"
   },
   "engines": {
     "node": ">=20"

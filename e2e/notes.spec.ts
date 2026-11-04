@@ -20,7 +20,7 @@ test('writes a note with bold text, keeps it across reloads and deletes it', asy
   await expect(note.locator('span')).toHaveCSS('font-weight', '400');
   expect(await note.evaluate((el) => (el as HTMLElement).style.transform)).toBe('rotate(-5deg)');
 
-  await page.waitForTimeout(400);
+  // Not waiting for the save: a reload straight after a change has to keep it.
   await page.reload();
   await expect(note.locator('b')).toHaveText('this');
 
@@ -58,7 +58,7 @@ test('hides a note from Claude with its checkbox, without moving or opening it',
   expect(await note.getAttribute('style')).toBe(before);
   await expect(page.locator('.note-editor')).toHaveCount(0);
 
-  await page.waitForTimeout(400);
+  // Not waiting for the save: a reload straight after a change has to keep it.
   await page.reload();
   await expect(box).toBeChecked();
 

@@ -59,7 +59,11 @@ export function createMcpServer(
     drafts,
     approvals,
   } = opts;
-  const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  const server = new McpServer(
+    { name: 'canvas', version: '0.1.0' },
+    // Logging is the permission tool's keep-alive.
+    { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
+  );
   registerEditTools(server, store, comments, setStatus);
   registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus });

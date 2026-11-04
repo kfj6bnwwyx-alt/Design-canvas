@@ -4,6 +4,8 @@ import { CopyName } from './CopyName.tsx';
 import type { Scope } from './edits.ts';
 import { LinkIcon, ParentIcon, ResetIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
+import { SelectField } from './StyleFields.tsx';
+import { AppearanceGroup, LayoutGroup, TEXT_ALIGNS } from './StyleGroups.tsx';
 import type { CssScale } from './scale.ts';
 
 interface Props {
@@ -49,6 +51,7 @@ export function SelectionPanel({
   const step = (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s);
   const firstClass = el.classes.split(' ')[0];
   const warn = (prop: StyleProp) => (offScale.has(prop) ? OFF_SCALE : undefined);
+  const group = { el, changed, onChange, warn, step };
 
   return (
     <section className="selection">
@@ -105,6 +108,8 @@ export function SelectionPanel({
         </button>
       </div>
 
+      <LayoutGroup {...group} />
+
       <div className="group">
         <h3>Text</h3>
         <div className="row three">
@@ -137,6 +142,9 @@ export function SelectionPanel({
             </select>
           </label>
         </div>
+        <div className="stack">
+          <SelectField {...group} prop="text-align" label="Align" options={TEXT_ALIGNS} />
+        </div>
       </div>
 
       <div className="group">
@@ -160,6 +168,8 @@ export function SelectionPanel({
           </div>
         )}
       </div>
+
+      <AppearanceGroup {...group} />
     </section>
   );
 }

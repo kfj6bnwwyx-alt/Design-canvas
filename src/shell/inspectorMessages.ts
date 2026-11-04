@@ -3,7 +3,6 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { TrackedEdit } from './edits.ts';
-import type { PanelView } from './Panel.tsx';
 import type { useBoard } from './useBoard.ts';
 import type { useCamera } from './useCamera.ts';
 import type { useCommentFlow } from './useCommentFlow.ts';
@@ -11,6 +10,7 @@ import type { TextChange } from './useDraftText.ts';
 import type { useEdits } from './useEdits.ts';
 import type { useFrameStatus } from './useFrameStatus.ts';
 import type { useSelection } from './useSelection.ts';
+import type { PanelView } from './useUiState.ts';
 import { applyWheel } from './viewport.ts';
 
 type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { type: T }>;
@@ -30,6 +30,8 @@ export interface MessageContext {
   /** Someone changed text in place on a draft. */
   draftText: (frameId: string, page: string, change: TextChange) => void;
   setPanelView: (view: PanelView) => void;
+  setPointerOver: (frameId: string, page: boolean, selection: boolean) => void;
+  working: { pageLoaded: (frameId: string) => void };
   setSpaceHeld: (down: boolean) => void;
   run: (action: Action) => void;
   onMeasured: (msg: Message<'measured'>) => void;
@@ -47,6 +49,7 @@ export function handleInspectorMessage(frameId: string, msg: InspectorMessage, c
       if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
       inspectors.send(frameId, { type: 'fit-height' });
       commentFlow.pageLoaded(frameId);
+      ctx.working.pageLoaded(frameId);
       selection.elementGone(frameId);
       boards.updateFrame(frameId, { path: pathOf(msg.url) });
       ctx.sendSettings(frameId);
@@ -92,6 +95,9 @@ export function handleInspectorMessage(frameId: string, msg: InspectorMessage, c
       break;
     case 'shortcut':
       ctx.run(msg.action);
+      break;
+    case 'pointer-over':
+      ctx.setPointerOver(frameId, msg.page, msg.selection);
       break;
     case 'measured':
       ctx.onMeasured(msg);

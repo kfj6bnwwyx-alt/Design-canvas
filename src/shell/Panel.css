@@ -377,17 +377,17 @@
   cursor: pointer;
 }
 
-.copy-name:hover .copy-name-text,
-.copy-name:focus-visible .copy-name-text {
-  color: var(--text);
-}
-
 .copy-name-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.copy-name:hover .copy-name-text,
+.copy-name:focus-visible .copy-name-text {
+  color: var(--text);
 }
 
 .copy-name-hint {
@@ -607,4 +607,83 @@
 
 .height-row .field {
   flex: 1;
+}
+
+.row.three.spaced {
+  margin-top: 4px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.row + .stack {
+  margin-top: 4px;
+}
+
+.field.labelled,
+.field.color {
+  gap: 8px;
+  width: 100%;
+  padding-left: 8px;
+}
+
+.field.labelled > span,
+.field.color .color-label {
+  flex: none;
+  width: 52px;
+  color: var(--muted);
+}
+
+.field.labelled select {
+  flex: 1;
+  min-width: 0;
+}
+
+.field.color input[type="color"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.field.color input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.field.color input[type="color"]::-webkit-color-swatch {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.field.color .color-value {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field.toggle {
+  gap: 6px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+.field.toggle input {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field.toggle span {
+  color: var(--text);
 }

@@ -55,7 +55,7 @@ test('shows and hides comments, notes and connectors, and remembers it', async (
   await expect(item('Notes')).toHaveAttribute('aria-checked', 'false');
 
   // It's remembered, and the threads themselves are all still there.
-  await page.waitForTimeout(400);
+  // Not waiting for the save: a reload straight after a change has to keep it.
   await page.reload();
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
   await expect(note).toHaveCount(0);
@@ -93,7 +93,7 @@ test('names a frame: its name and size sit above it, and Esc goes back', async (
 
   // The panel has it too, and it survives a reload.
   await expect(page.getByRole('textbox', { name: 'Name of frame' })).toHaveValue('Checkout');
-  await page.waitForTimeout(400);
+  // Not waiting for the save: a reload straight after a change has to keep it.
   await page.reload();
   await expect(label.locator('.device-name')).toHaveText('Checkout');
 
@@ -195,6 +195,7 @@ test("a browser's old board doesn't replace a newer one in the project", async (
 
 test('opening the canvas alone saves nothing in the project', async ({ page, request }) => {
   await open(page);
+  // Nothing should happen, so all there is to wait for is time: longer than a save's delay.
   await page.waitForTimeout(600);
   expect(await (await request.get('/__canvas/api/board/saved')).json()).toBeNull();
 });

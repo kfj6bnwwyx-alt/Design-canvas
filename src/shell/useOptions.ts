@@ -36,7 +36,9 @@ export function useOptions(o: Options) {
     const winnerSlug = plan.next === 'adopt' ? draftSlug(winner.path) : null;
     const sourceSlug = draftSlug(source.path);
     const html = winnerSlug ? await o.readDraft(winnerSlug) : null;
-    if (plan.next === 'adopt' && (!html || !sourceSlug)) return;
+    if (plan.next === 'adopt' && (!html || !sourceSlug)) {
+      throw new Error(`The file behind "${frameLabel(winner)}" is gone, so it can't be picked.`);
+    }
 
     o.checkpoint();
     for (const f of plan.remove) if (f.variant) o.discardVariant(f);

@@ -118,7 +118,7 @@ function Composer({
     }
   };
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: keeps presses in the composer from reaching the canvas
+    // Keeps presses in the composer from reaching the canvas.
     <div className="comment-composer" style={style} onPointerDown={(e) => e.stopPropagation()}>
       <span className="comment-pin is-draft" aria-hidden="true" />
       <form

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
@@ -12,25 +13,63 @@ type Input = Record<string, unknown>;
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 
 const DENIED = 'The person said no on the canvas. Do not try again; say what you would have done.';
+const NO_ANSWER = "Nobody answered on the canvas in time. Don't try again; say what you would have done.";
 
-/** Drafts aren't the project's source and can be undone, so changing one needs no yes. Everything else does. */
+/** How long a request waits for an answer. */
+export const APPROVAL_TIMEOUT = 30 * 60 * 1000;
+/** Enough to judge a whole file or a long command by, and it says when there's more. */
+export const MAX_DETAIL = 20_000;
+
+const clipped = (s: string) =>
+  s.length > MAX_DETAIL ? `${s.slice(0, MAX_DETAIL)}… (${s.length - MAX_DETAIL} more characters)` : s;
+
+/** Where a path really leads, for a file that may not exist yet. */
+function realPath(file: string): string {
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    const parent = path.dirname(file);
+    return parent === file ? file : path.join(realPath(parent), path.basename(file));
+  }
+}
+
+/**
+ * Drafts aren't the project's source and can be undone, so changing one needs no yes. Everything else does, including
+ * a link in the drafts folder that leads out of it, which a repository can bring with it.
+ */
 export function isDraftChange(tool: string, input: Input, root: string): boolean {
   if (!FILE_TOOLS.has(tool) || typeof input.file_path !== 'string') return false;
-  const relative = path.relative(path.join(root, DRAFT_FOLDER), path.resolve(root, input.file_path));
+  const relative = path.relative(path.join(root, DRAFT_FOLDER), realPath(path.resolve(root, input.file_path)));
   return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
-/** A few words on what a tool would do, for the person deciding. */
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** What a file tool would change, since the path alone doesn't say: an added `postinstall` is just "package.json". */
+function fileChange(input: Input): string {
+  if (typeof input.content === 'string') return input.content;
+  if (typeof input.old_string !== 'string' && !Array.isArray(input.edits)) return '';
+  const edits = Array.isArray(input.edits) ? (input.edits as Input[]) : [input];
+  return edits.map((e) => `- ${text(e.old_string)}\n+ ${text(e.new_string)}`).join('\n\n');
+}
+
+/** What a tool would do, for the person deciding. */
 export function approvalDetail(input: Input, root: string): string {
-  if (typeof input.command === 'string') return input.command.slice(0, 500);
-  if (typeof input.file_path === 'string') return path.relative(root, path.resolve(root, input.file_path));
-  return typeof input.url === 'string' ? input.url : JSON.stringify(input).slice(0, 500);
+  if (typeof input.command === 'string') return clipped(input.command);
+  if (typeof input.file_path === 'string') {
+    const file = path.relative(root, path.resolve(root, input.file_path));
+    const change = fileChange(input);
+    return clipped(change ? `${file}\n\n${change}` : file);
+  }
+  return clipped(typeof input.url === 'string' ? input.url : JSON.stringify(input));
 }
 
 interface Waiting {
   approval: Approval;
   input: Input;
   resolve: (d: Decision) => void;
+  /** Lets go of what's watching for the request to end some other way. */
+  release: () => void;
 }
 
 /** Requests waiting for the person's answer. Each holds a tool call open until it comes. */
@@ -41,18 +80,29 @@ export class Approvals {
   constructor(
     private readonly root: string,
     private readonly onChange: () => void,
+    private readonly timeout = APPROVAL_TIMEOUT,
   ) {}
 
   list(): Approval[] {
     return [...this.waiting.values()].map((w) => w.approval);
   }
 
-  request(tool: string, input: Input): Promise<Decision> {
+  /** Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. */
+  request(tool: string, input: Input, gone?: AbortSignal): Promise<Decision> {
     if (isDraftChange(tool, input, this.root)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     return new Promise((resolve) => {
       const id = `a${++this.seq}`;
+      const refuse = (message: string) => () => this.settle(id, () => ({ behavior: 'deny', message }));
+      const timer = setTimeout(refuse(NO_ANSWER), this.timeout);
+      timer.unref();
+      const left = refuse('The request was dropped.');
+      gone?.addEventListener('abort', left, { once: true });
+      const release = () => {
+        clearTimeout(timer);
+        gone?.removeEventListener('abort', left);
+      };
       const approval = { id, tool, detail: approvalDetail(input, this.root) };
-      this.waiting.set(id, { approval, input, resolve });
+      this.waiting.set(id, { approval, input, resolve, release });
       this.onChange();
     });
   }
@@ -61,6 +111,7 @@ export class Approvals {
     const w = this.waiting.get(id);
     if (!w) return false;
     this.waiting.delete(id);
+    w.release();
     w.resolve(decide(w));
     this.onChange();
     return true;

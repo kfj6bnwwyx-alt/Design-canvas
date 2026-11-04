@@ -34,6 +34,16 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Allow is per action | There's no "always allow" for a run, so a big change means many clicks |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
+| A draft can still navigate | `DRAFT_CSP` stops a draft's page loading from other sites, but no browser setting stops a script sending its own frame elsewhere, with data in the address. Only what a run could read can leak this way, which is why secrets are kept from it |
+| Secrets by name only | `SECRET_FILES` knows the usual names. A key in `config/prod.json` or a source file is readable like any other file. `.env.example` is refused too |
+| No sandbox everywhere | On Windows, and Linux without bubblewrap, the sandbox does nothing, so `grep -r` can read a `.env` without asking. Only the Read rules are left |
+| Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends: a false `navigated`, or `draft-text` that rewrites a draft. It takes a page already written to attack the canvas |
+| Drafts share the app's origin | A draft's script can read the app's non-HttpOnly cookies and call its API, though it can only send them out by navigating |
+| Local processes count as trusted | A request with no `Origin` passes, so anything running on the machine can answer an approval. Whether the sandbox lets a run's own command reach loopback is unchecked |
+| Earlier runs' leftovers | A dev server left by a finished run outlives the canvas. It's kept deliberately, since a process group id can't safely be signalled long after its leader has gone |
+| Secrets in `.git/config` | A token in a remote's URL stays readable, since git can't run without that file |
+| An element that's gone doesn't shimmer | If a run's element isn't in a screen, say the page navigated, that screen shows nothing until it's back. The status line and marker still show the work |
+| Sandboxed commands can fail | A command the sandbox blocks can't ask to run outside it. Running it yourself is the way out |
 | Tokens | Runs use your Claude plan like any other Claude Code session, and exploring draws several whole pages |
 
 ## Undo

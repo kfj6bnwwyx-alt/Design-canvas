@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Stands in for the `claude` command in the browser flows: same arguments and output format, no model. It reads what
 // the canvas asks for and calls the canvas's real MCP tools, so everything but Claude's judgement is exercised.
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -30,9 +32,13 @@ const call = async (name, input) => {
 
 emit({ type: 'system', subtype: 'init', session_id: 'fake-session' });
 
+const picked = prompt.match(/\((\/__canvas-draft\/[^)]+)\) for (\S+)\. Build it/);
 const optionOf = quoted('option_of');
 const replaces = quoted('replaces');
-if (optionOf) {
+if (picked) {
+  await call('promote_draft', { draft: picked[1], page: picked[2] });
+  say('I built your pick.');
+} else if (optionOf) {
   await call('draft_screen', { name: 'Compact', html: page('Compact'), option_of: optionOf });
   await call('draft_screen', { name: 'Roomy', html: page('Roomy'), option_of: optionOf });
   say('Compact is tighter, Roomy has more space.');
@@ -51,6 +57,11 @@ if (optionOf) {
   const { behavior } = JSON.parse(answer.content[0].text);
   say(behavior === 'allow' ? 'Allowed, so I changed it.' : 'Not allowed, so I left it.');
 } else if (prompt.includes('wait forever')) {
+  // A flow checks this process and what it started go when the canvas does.
+  if (process.env.CANVAS_FAKE_PIDS) {
+    const child = spawn('sleep', ['300'], { stdio: 'ignore' });
+    writeFileSync(process.env.CANVAS_FAKE_PIDS, JSON.stringify([process.pid, child.pid]));
+  }
   say('Waiting.');
   await new Promise(() => {});
 } else {

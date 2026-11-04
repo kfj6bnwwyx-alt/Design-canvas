@@ -17,6 +17,7 @@ import { gapOf, resolveSelector, snapshot } from './snapshot.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { WindowUnits } from './windowUnits.ts';
+import { WorkingMark } from './working.ts';
 
 declare global {
   interface Window {
@@ -69,6 +70,7 @@ function start(shellOrigin: string): void {
 
   const theme = new ThemeOverride();
   const pins = new PinTracker(send);
+  const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
   const windowUnits = new WindowUnits();
   const measureHeight = watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport }));
   const handle = (msg: ShellMessage) => {
@@ -117,6 +119,9 @@ function start(shellOrigin: string): void {
       case 'track-pins':
         pins.track(msg.pins);
         break;
+      case 'working':
+        working.set(msg.selector);
+        break;
       case 'measure': {
         const el = resolveAnchor(msg)?.el ?? null;
         const cs = el ? getComputedStyle(el) : null;
@@ -138,6 +143,7 @@ function start(shellOrigin: string): void {
   const frame = () => {
     picker.draw();
     pins.update();
+    working.update();
     requestAnimationFrame(frame);
   };
 

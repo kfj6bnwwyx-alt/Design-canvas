@@ -9,7 +9,7 @@ describe('parseProposal', () => {
         name: '  Roomy ',
         changes: [
           { selector: '.a', prop: 'gap', value: '8px' },
-          { selector: '.a', prop: 'color', value: 'red' },
+          { selector: '.a', prop: 'not-a-prop', value: 'red' },
           { selector: '.a', prop: 'gap', value: 8 },
           { selector: '.b', prop: 'padding-top', value: '24px', breakpoint: 'Tablet' },
         ],

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import type { Thread } from '../src/shared/comment.ts';
 import { deviceByName } from '../src/shared/devices.ts';
 import { DRAFT_BASE } from '../src/shared/drafts.ts';
 import { mentionsClaude } from '../src/shared/mentions.ts';
@@ -17,7 +19,7 @@ import { DevServer } from './devServer.ts';
 import { DraftFiles, pageServed, promoteDraft, serveDraft, serveNoApp } from './drafts.ts';
 import { EditStore, threadVerified } from './edits.ts';
 import { EventStream } from './events.ts';
-import { BASE, fail } from './http.ts';
+import { BASE, fail, json, localHost } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
 import { MCP_PATH, mcpHandler } from './mcp.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
@@ -78,7 +80,7 @@ const NO_FRAMING = { 'x-frame-options': 'DENY', 'content-security-policy': "fram
 /** Work people hand to Claude from the board, for it to start on. */
 interface HandOver {
   edits: () => void;
-  thread: (id: string) => void;
+  thread: (thread: Thread) => void;
 }
 
 /** The project's edits, comments and activity, in its `.canvas/` folder, with changes going out over `events`. */
@@ -107,7 +109,7 @@ async function openStores(root: string, events: EventStream, handOver: HandOver)
     (event, thread, who, body) => {
       activity.recordThread(event, thread, who, body);
       // Being asked, not everything that happens to a thread that's waiting: deleting one isn't a request.
-      if (who.kind === 'person' && (event === 'asked' || (body && mentionsClaude(body)))) handOver.thread(thread.id);
+      if (who.kind === 'person' && (event === 'asked' || (body && mentionsClaude(body)))) handOver.thread(thread);
     },
   );
   await comments.load();
@@ -117,11 +119,54 @@ async function openStores(root: string, events: EventStream, handOver: HandOver)
   return { activity, edits, comments, savedBoard, stopWatching: comments.watch() };
 }
 
+/** On this machine only: the canvas has no sign-in, and it can run things. */
+const LOOPBACK = '127.0.0.1';
+
 const listen = (s: http.Server, port: number) =>
   new Promise<number>((resolve, reject) => {
     s.once('error', reject);
-    s.listen(port, () => resolve((s.address() as AddressInfo).port));
+    s.listen(port, LOOPBACK, () => resolve((s.address() as AddressInfo).port));
   });
+
+interface AppServerOptions {
+  proxy: TargetProxy;
+  drafts: DraftFiles;
+  inspector: (res: http.ServerResponse) => Promise<void>;
+  noApp?: boolean;
+}
+
+/** The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here. */
+function appServer({ proxy, drafts, inspector, noApp }: AppServerOptions): http.Server {
+  const app = http.createServer((req, res) => {
+    if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
+    const url = req.url ?? '/';
+    if (url.split('?')[0] === INSPECTOR_PATH) {
+      inspector(res).catch((err: Error) => fail(res, err));
+    } else if (url.startsWith(DRAFT_BASE)) {
+      serveDraft(drafts, url, res, proxy.shellPort).catch((err: Error) => fail(res, err));
+    } else if (noApp) {
+      serveNoApp(res, proxy.shellPort);
+    } else if (url === '/__canvas' || url.startsWith(BASE)) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
+    } else {
+      proxy.web(req, res);
+    }
+  });
+  app.on('upgrade', (req, socket, head) => {
+    if (!localHost(req) || (req.url ?? '').startsWith(BASE)) socket.destroy();
+    else proxy.upgrade(req, socket, head);
+  });
+  return app;
+}
+
+/** Why Claude can't be run from this canvas, if so. */
+function whyNoRuns({ claudeBin, review }: CanvasOptions): string | undefined {
+  if (!claudeBin) return 'Claude is switched off on this canvas.';
+  if (review) {
+    return "Claude doesn't run while reviewing a deployed site: its pages aren't yours, and there's no source here to change.";
+  }
+  return undefined;
+}
 
 /**
  * Two servers, two origins. The canvas's (`port`) serves the shell UI, its
@@ -142,7 +187,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   };
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
-  const root = (await detectProject(opts.project)).root ?? path.resolve(opts.project);
+  // Its real path: the sandbox a run works in matches real paths only, so through a symlink it would protect nothing.
+  const root = await fs.realpath((await detectProject(opts.project)).root ?? path.resolve(opts.project));
   const person = await localPerson(root);
   const config: CanvasConfig = {
     target: proxy.target.href,
@@ -154,7 +200,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   };
   const handOver: HandOver = {
     edits: () => runs.ask(APPLY_EDITS, 'edits'),
-    thread: (id) => runs.ask(answerThread(id), `thread:${id}`),
+    thread: (thread) => runs.ask(answerThread(thread), `thread:${thread.id}`),
   };
   const { activity, edits, comments, savedBoard, stopWatching } = await openStores(root, events, handOver);
   const context = contextCache(opts.project);
@@ -163,13 +209,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const runs = new ClaudeRuns({
     root,
     bin: opts.claudeBin ?? 'claude',
-    mcpUrl: () => `http://localhost:${shellPort}${MCP_PATH}`,
+    mcpUrl: () => `http://${LOOPBACK}:${shellPort}${MCP_PATH}`,
     token,
-    disabled: !opts.claudeBin
-      ? 'Claude is switched off on this canvas.'
-      : opts.review
-        ? "Claude doesn't run while reviewing a deployed site: its pages aren't yours, and there's no source here to change."
-        : undefined,
+    disabled: whyNoRuns(opts),
     onState: (state) => events.send('claude', state),
     setStatus: claude.setStatus,
   });
@@ -189,8 +231,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     );
   // The project's dev server, if someone asks the canvas to start it.
   const devServer = new DevServer(root, proxy.target.href, !!opts.noApp);
-  const stopDevServer = () => devServer.stop();
-  process.once('exit', stopDevServer);
+  // Whatever way the canvas goes, what it started goes with it.
+  const stopStarted = () => {
+    runs.close();
+    devServer.stop();
+  };
+  process.once('exit', stopStarted);
   const mcp = mcpHandler(
     edits,
     context,
@@ -212,25 +258,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   );
   const { shell, inspector } = await shellAssets(opts.dev);
 
-  // The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here.
-  const app = http.createServer((req, res) => {
-    const url = req.url ?? '/';
-    if (url.split('?')[0] === INSPECTOR_PATH) {
-      inspector(res).catch((err: Error) => fail(res, err));
-    } else if (url.startsWith(DRAFT_BASE)) {
-      serveDraft(drafts, url, res, proxy.shellPort).catch((err: Error) => fail(res, err));
-    } else if (opts.noApp) {
-      serveNoApp(res, proxy.shellPort);
-    } else if (url === '/__canvas' || url.startsWith(BASE)) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
-    } else {
-      proxy.web(req, res);
-    }
-  });
-  app.on('upgrade', (req, socket, head) => {
-    if ((req.url ?? '').startsWith(BASE)) socket.destroy();
-    else proxy.upgrade(req, socket, head);
-  });
+  const app = appServer({ proxy, drafts, inspector, noApp: opts.noApp });
 
   const routes = canvasRoutes({
     config: () => config,
@@ -265,10 +293,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   proxy.shellPort = shellPort;
   server.on('close', () => {
     stopWatching();
-    runs.close();
     app.close();
-    devServer.stop();
-    process.off('exit', stopDevServer);
+    stopStarted();
+    process.off('exit', stopStarted);
   });
   return Object.assign(server, { app });
 }

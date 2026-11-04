@@ -14,12 +14,74 @@ test.afterEach(() => fs.rm(DRAFTS, { recursive: true, force: true }));
 
 const askBar = (page: Page) => page.locator('.ask-bar');
 const labelOf = (page: Page, name: string) => page.locator('.device-label', { hasText: name });
+const askIcon = (page: Page) => page.getByRole('button', { name: 'Ask Claude about this' });
+
+/** Point at the selected screen and open the box from its icon. */
+async function openAsk(page: Page, frame = 0) {
+  await page.locator('.device iframe').nth(frame).hover();
+  await askIcon(page).click();
+  await expect(askBar(page)).toBeVisible();
+}
+
+/** The same box, set to draw options rather than change the screen. */
+async function exploreOptions(page: Page, prompt: string) {
+  await askBar(page).getByLabel('Ask Claude').fill(prompt);
+  await askBar(page).getByRole('button', { name: 'Explore options' }).click();
+  await askBar(page).getByRole('button', { name: 'Draw 3 options' }).click();
+}
 
 async function addDraft(page: Page) {
   await open(page);
   await page.getByRole('button', { name: 'Add a draft' }).click();
   await expect(screen(page, 1).locator('h1')).toHaveText('New draft');
 }
+
+test('the box stays closed until its icon is pressed, and the icon only shows on what is selected', async ({
+  page,
+}) => {
+  await open(page);
+  const header = screen(page, 0).locator('.card-header');
+  await expect(askBar(page)).toHaveCount(0);
+  await expect(askIcon(page)).toHaveCount(0);
+
+  // Selected, with the pointer on it: the icon is there, and the box still isn't.
+  await header.click();
+  await expect(askIcon(page)).toBeVisible();
+  await expect(askBar(page)).toHaveCount(0);
+
+  // On something else, it goes.
+  await screen(page, 0).locator('h1').hover();
+  await expect(askIcon(page)).toBeHidden();
+
+  // Back on it, it can be reached and pressed, though the pointer leaves the page to get there.
+  await header.hover();
+  await askIcon(page).click();
+  await expect(askBar(page).getByLabel('Ask Claude')).toBeFocused();
+
+  // Escape closes it, keeping what was typed; so does selecting something else.
+  await page.keyboard.type('Half a thought');
+  await page.keyboard.press('Escape');
+  await expect(askBar(page)).toHaveCount(0);
+  await header.hover();
+  await askIcon(page).click();
+  await expect(askBar(page).getByLabel('Ask Claude')).toHaveValue('Half a thought');
+  await screen(page, 0).locator('h1').click();
+  await expect(askBar(page)).toHaveCount(0);
+});
+
+test('asking just updates what is selected; options are something to opt into', async ({ page }) => {
+  await open(page);
+  await screen(page, 0).locator('.card-header').click();
+  await askIcon(page).click();
+  await expect(askBar(page).getByLabel('How many options')).toHaveCount(0);
+  await expect(askBar(page).getByRole('button', { name: 'Explore options' })).toHaveAttribute('aria-pressed', 'false');
+  await askBar(page).getByLabel('Ask Claude').fill('Make this bolder');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  await expect(page.locator('.claude-text')).toContainText('Make this bolder');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(askBar(page)).toHaveCount(0);
+});
 
 test('a new draft asks what it should be, and Build makes it', async ({ page }) => {
   await addDraft(page);
@@ -46,8 +108,7 @@ test('exploring a draft draws options; picking one keeps it and removes the rest
   page,
 }) => {
   await addDraft(page);
-  await askBar(page).getByLabel('Ask Claude').fill('A pricing page');
-  await askBar(page).getByRole('button', { name: 'Explore' }).click();
+  await exploreOptions(page, 'A pricing page');
 
   const compact = labelOf(page, 'Compact');
   await expect(compact.locator('.device-option')).toHaveText('Option');
@@ -70,8 +131,7 @@ test('exploring a draft draws options; picking one keeps it and removes the rest
 
 test('keeping the screen as it was removes the options', async ({ page }) => {
   await addDraft(page);
-  await askBar(page).getByLabel('Ask Claude').fill('A pricing page');
-  await askBar(page).getByRole('button', { name: 'Explore' }).click();
+  await exploreOptions(page, 'A pricing page');
   await expect(page.locator('.device')).toHaveCount(4);
 
   await labelOf(page, 'New draft').getByRole('button', { name: 'Keep this' }).click();
@@ -79,9 +139,39 @@ test('keeping the screen as it was removes the options', async ({ page }) => {
   await expect(screen(page, 1).locator('h1')).toHaveText('New draft');
 });
 
+test('picking an option for a page of the app builds it, and leaves one screen on that page', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await exploreOptions(page, 'Other layouts');
+  await expect(page.locator('.device')).toHaveCount(3);
+
+  await labelOf(page, 'Compact').getByRole('button', { name: 'Pick this' }).click();
+
+  // Claude was asked to build it and swap the draft for the page, which the board already shows.
+  await expect(page.locator('.claude-asked').last()).toContainText('I picked the option "Compact"');
+  await expect(page.locator('.claude-text').last()).toHaveText('I built your pick.');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(page.locator('.device-pick')).toHaveCount(0);
+  await expect(fs.access(`${DRAFTS}/option-compact.html`)).rejects.toThrow();
+});
+
+test('an option that can no longer be picked says why', async ({ page }) => {
+  await addDraft(page);
+  await exploreOptions(page, 'A pricing page');
+  await expect(page.locator('.device')).toHaveCount(4);
+  for (const file of await fs.readdir(DRAFTS)) if (file !== 'new-draft.html') await fs.rm(`${DRAFTS}/${file}`);
+
+  await labelOf(page, 'Compact').getByRole('button', { name: 'Pick this' }).click();
+  await expect(page.locator('.claude-error')).toContainText("can't be picked");
+  await expect(page.locator('.device')).toHaveCount(4);
+});
+
 test('an element can be asked about directly, with what it is sent along', async ({ page }) => {
   await open(page);
   await screen(page, 0).locator('.card-header').click();
+  await askIcon(page).click();
   await askBar(page).getByLabel('Ask Claude').fill('Make this bolder');
   await askBar(page).getByLabel('Ask Claude').press('Enter');
 
@@ -92,6 +182,7 @@ test('an element can be asked about directly, with what it is sent along', async
 test('changing source waits for a yes in the panel', async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();
+  await openAsk(page);
   await askBar(page).getByLabel('Ask Claude').fill('change the source');
   await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
 
@@ -108,6 +199,7 @@ test('changing source waits for a yes in the panel', async ({ page }) => {
 test('saying no is passed on, and a run can be stopped', async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();
+  await openAsk(page);
   await askBar(page).getByLabel('Ask Claude').fill('change the source');
   await askBar(page).getByLabel('Ask Claude').press('Enter');
   await page.getByRole('button', { name: "Don't allow" }).click();
@@ -133,13 +225,55 @@ test('the conversation is still there after a reload', async ({ page }) => {
   await expect(page.locator('.claude-text')).toContainText('hello there');
 });
 
-test('asking on a comment thread starts Claude straight away', async ({ page }) => {
+test('@Claude in a comment is a prompt to work on, with the comment and what it is pinned to', async ({ page }) => {
   await clearComments(page);
   await open(page);
-  await page.request.post('/__canvas/api/comments', {
-    data: { anchor: { kind: 'screen', page: '/', offset: { x: 0.5, y: 0.5 } }, body: '@Claude tighten this' },
+  const anchor = {
+    kind: 'element',
+    page: '/',
+    selector: '.card-header',
+    text: 'Recent orders',
+    html: '<div class="card-header">Recent orders</div>',
+    offset: { x: 0.5, y: 0.5 },
+  };
+  const created = await page.request.post('/__canvas/api/comments', {
+    data: { anchor, body: 'This header feels cramped' },
   });
+  const { thread } = (await created.json()) as { thread: { id: string } };
+  await page.request.post('/__canvas/api/comments/reply', { data: { id: thread.id, body: '@claude tighten this' } });
+
   await page.getByRole('tab', { name: 'Claude' }).click();
-  await expect(page.locator('.claude-asked')).toContainText('comment thread');
+  await expect(page.locator('.claude-asked')).toContainText('@claude tighten this');
+  await expect(page.locator('.claude-about')).toContainText('.card-header');
+  // The fake says back what it was told after the request.
+  const reply = page.locator('.claude-text');
+  await expect(reply).toContainText('fix it');
+  await expect(reply).toContainText('This header feels cramped');
+  await expect(reply).toContainText('reply_to_comment');
   await clearComments(page);
+});
+
+test('what Claude is working on shimmers until it is done', async ({ page }) => {
+  await open(page);
+  // A screen as a whole.
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('wait forever');
+  await askBar(page).getByLabel('Ask Claude').press('Enter');
+  await expect(page.locator('.device-working')).toHaveCount(1);
+  await expect(page.locator('.device').first().locator('.device-working')).toBeAttached();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.locator('.device-working')).toHaveCount(0);
+
+  // One element: the mark is in its page, and the screen around it stays clear.
+  const overlay = screen(page, 0).locator('canvas-inspector-overlay');
+  await expect(overlay).not.toHaveAttribute('data-working');
+  await screen(page, 0).locator('.card-header').click();
+  await askIcon(page).click();
+  await askBar(page).getByLabel('Ask Claude').fill('wait forever');
+  await askBar(page).getByLabel('Ask Claude').press('Enter');
+  await expect(overlay).toHaveAttribute('data-working');
+  await expect(page.locator('.device-working')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(overlay).not.toHaveAttribute('data-working');
 });
