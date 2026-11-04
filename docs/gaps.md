@@ -11,9 +11,9 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
 | Screens need the app's dev server | With the server down a screen says so, and the canvas offers to start it, but there's nothing to see until it's up; the board, notes and comments still load | Last-seen snapshots of each screen | 3–5 days |
-| Drafts aren't the real thing | A draft (`.canvas/drafts/`, from `draft_screen`, *Add a draft* or `--no-app`) needs no app, but it's a copy: it doesn't use your components, its links to the app's stylesheets need the app running, and it has to be built for real and swapped with `promote_draft`. Edits on it use the project's scale even if the draft doesn't have those classes | Small, per catch |
+| Drafts aren't the real thing | A draft (`.canvas/drafts/`, from `draft_screen`, *Add a draft* or `--no-app`) needs no app, but it's a copy: it doesn't use your components, its links to the app's stylesheets need the app running, and it has to be built for real and swapped with `promote_draft`. Edits on it use the project's scale even if the draft doesn't have those classes | Small, per catch | |
 | Starting needs the right port | The dev script has to serve on `--target`'s port; otherwise the canvas keeps waiting, showing its last line of output. It can't start a backend beyond that script | Read the port from the output | Small |
-| Reviewers need the canvas | `--review` shows a deployed site with nothing of the app running, but each reviewer still runs the canvas on their machine, shares `.canvas/` through git, and needs someone with the repo to apply edits. Opening a link with nothing installed needs the hosted relay and sign-in ([plan-hosting.md](plan-hosting.md)) | 2–3 weeks, after sign-in |
+| Reviewers need the canvas | `--review` shows a deployed site with nothing of the app running, but each reviewer still runs the canvas on their machine, shares `.canvas/` through git, and needs someone with the repo to apply edits. Opening a link with nothing installed needs the hosted relay and sign-in ([plan-hosting.md](plan-hosting.md)) | 2–3 weeks, after sign-in | |
 
 ## Drafts and review
 
@@ -39,12 +39,14 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Your own Claude settings aren't used | A run reads no settings files, so your own `permissions.deny`, MCP servers and hooks don't apply, and CLAUDE.md is read as a file rather than loaded. A cloned project's settings could otherwise run a command outside the sandbox or send Claude's traffic elsewhere |
 | Secrets in the environment by name only | Variables are dropped by name (`server/claude/command.ts`), so one called `MY_CONFIG` holding a key reaches a run |
 | An address can carry something | A run can't load a page with a query or hash, and what a draft loads from the app goes without its query. A path still gets through, so what a run read can reach the app's log, or anything on the page that reports its address |
+| Reviewing with cookies | In `--review` the site's cookies stay on the canvas's server, shared by everyone using that canvas, and a page's script can't read or set them. A site that needs `document.cookie`, as some CSRF schemes do, won't work |
+| HMR in safe mode | Only Vite's at `/` gets through by protocol, since a page can ask for any protocol. A custom `server.hmr.path` or `base` means reloading by hand |
 | Remote targets | Claude doesn't run unless the target is on this machine, including a staging site you're working on locally |
 | Secrets by name only | `SECRET_FILES` knows the usual names. A key in `config/prod.json` or a source file is readable like any other file. `.env.example` is refused too |
 | No sandbox everywhere | On Windows, and Linux without bubblewrap and socat, a run has no sandbox, so `grep -r` can read a `.env` without asking. The panel says so (`whyNoSandbox`), and only the Read rules are left |
-| Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends, such as a false selection. It can't reach beyond its own origin: a page's message is checked against where it came from, and only the drafts' origin, where no page script runs, can change a draft |
+| Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends, such as a false selection, or its own view of the page. Shortcuts that save need a key or click in a screen in the last few seconds, and aren't taken within that time of the shell's own, nor faster than twice a second. So a page can still act just after a click in its own screen: delete what's selected or add a draft, all of it undoable. It can't reach beyond its own origin, and only the drafts' origin, where no page script runs, can change a draft. A private channel the page can't reach would close this |
 | Local processes count as trusted | The canvas has no sign-in. Only a request sending the canvas's own `Origin` can answer an approval, but a local process can send that header too. `npm run test:claude` checks that a run's own command can't reach this machine's servers without someone saying yes to the network |
-| Starting the app | *Run* runs the project's own script outside any sandbox, without the tokens in your shell. The notice shows what it runs, but a package manager's own config in the project can change how |
+| Starting the app | *Run* runs the project's own script outside any sandbox, without the tokens in your shell. The notice shows what it runs and its `pre` and `post` steps, but not another script it calls, but a package manager's own config in the project can change how |
 | Earlier runs' leftovers | A dev server left by a finished run outlives the canvas. It's kept deliberately, since a process group id can't safely be signalled long after its leader has gone |
 | Secrets in `.git/config` | A token in a remote's URL stays readable, since git can't run without that file |
 | An element that's gone doesn't shimmer | If a run's element isn't in a screen, say the page navigated, that screen shows nothing until it's back. The status line and marker still show the work |
@@ -73,7 +75,7 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Gap | What happens |
 |---|---|
 | Nothing is detected | Framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
-| No project context | Tokens, breakpoints and components stay empty, . Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
+| No project context | Tokens, breakpoints and components stay empty. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
 | Saving depends on where you start it | With no `--project`, `.canvas/` goes in the current folder at the first change, even if that's your home folder |
 
 Generated output (a build folder or a static mirror) has a related catch: Claude's changes land in the generated files, and the next build overwrites them. The canvas can't tell that a folder is generated.

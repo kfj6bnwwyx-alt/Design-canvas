@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DraftFiles, draftCsp, type PromoteDeps, pageServed, promoteDraft, withoutMetaCommands } from './drafts.ts';
+import { DraftFiles, draftCsp, type PromoteDeps, pageServed, promoteDraft, serveDraft } from './drafts.ts';
 
 let root: string;
 let drafts: DraftFiles;
@@ -89,16 +89,20 @@ describe('a project that links its way out of .canvas/drafts', () => {
   });
 });
 
-describe('withoutMetaCommands', () => {
-  it('turns off a refresh however it is written', () => {
-    for (const html of [
-      '<meta http-equiv="refresh" content="0;url=https://evil">',
-      "<META HTTP-EQUIV='re&#102;resh' content=0;url=https://evil>",
-      "<meta a=b' http-equiv=refresh content=0;url=https://evil>",
-      '<meta/http-equiv=refresh content=0;url=https://evil>',
-    ]) {
-      expect(withoutMetaCommands(html).toLowerCase()).not.toContain('http-equiv');
-    }
+describe('serveDraft', () => {
+  it('says not to sniff it or look up addresses in it', async () => {
+    await drafts.write('plan', '<!doctype html><p>Plan</p>');
+    const heard: Record<string, unknown> = {};
+    const res = {
+      writeHead: (_status: number, headers: Record<string, unknown>) => {
+        Object.assign(heard, headers);
+        return res;
+      },
+      end: () => res,
+    };
+    await serveDraft(drafts, '/__canvas-draft/plan', res as never, 'http://localhost:1');
+    expect(heard['x-content-type-options']).toBe('nosniff');
+    expect(heard['x-dns-prefetch-control']).toBe('off');
   });
 });
 

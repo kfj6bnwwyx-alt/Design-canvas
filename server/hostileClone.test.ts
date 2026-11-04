@@ -1,0 +1,48 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type CanvasServer, startCanvas } from './canvas.ts';
+
+// What a repository can bring in its `.canvas/`. It isn't what the canvas would have written, and the canvas still starts.
+const STORES = ['board.json', 'edits.json', 'claude.json', 'activity.jsonl', 'comments.json'];
+
+let root: string;
+let canvas: CanvasServer | undefined;
+
+const start = async () => {
+  canvas = await startCanvas({ target: 'http://drafts.localhost/', port: 0, dev: false, project: root, noApp: true });
+  return canvas;
+};
+
+afterEach(async () => {
+  canvas?.close();
+  canvas = undefined;
+  await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+});
+
+describe('a clone that brings something odd', () => {
+  it.each(STORES)('starts with a folder where %s goes', async (name) => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-'));
+    await fs.mkdir(path.join(root, '.canvas', name), { recursive: true });
+    await expect(start()).resolves.toBeDefined();
+  });
+
+  it('starts with a file where .canvas goes', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-'));
+    await fs.writeFile(path.join(root, '.canvas'), 'not a folder');
+    await expect(start()).resolves.toBeDefined();
+  });
+
+  it('drops an edit too incomplete for Claude to read', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-'));
+    await fs.mkdir(path.join(root, '.canvas'));
+    const element = { page: '/', selector: '.a' };
+    const edits = [{ id: 'e1', status: 'pending', element, changes: [{ prop: 'x', from: '1', to: '2' }] }];
+    await fs.writeFile(path.join(root, '.canvas', 'edits.json'), JSON.stringify({ edits }));
+    const running = await start();
+    const { port } = running.address() as { port: number };
+    const list = await (await fetch(`http://localhost:${port}/__canvas/api/edits`)).json();
+    expect(JSON.stringify(list)).not.toContain('e1');
+  });
+});

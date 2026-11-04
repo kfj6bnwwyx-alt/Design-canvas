@@ -227,6 +227,9 @@ describe('asking Claude', () => {
     await store.ask(made.id, true, ana);
     await store.create({ anchor, body: 'Another' }, ana);
     expect(store.get(made.id)?.askedClaude?.by).toBe(ana.name);
+    // Writing goes through reading the file again, which doesn't know who asked.
+    await store.create({ anchor, body: 'And another' }, ana);
+    expect(store.get(made.id)?.askedClaude?.by).toBe(ana.name);
     const fresh = new CommentStore(root, () => {});
     await fresh.load();
     expect(fresh.get(made.id)?.askedClaude).toBeUndefined();

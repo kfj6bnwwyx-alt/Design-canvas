@@ -66,67 +66,55 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: '?', label: 'Keyboard shortcuts' },
 ];
 
+/** With ⌘ or Ctrl. */
+function commandShortcut(e: KeyLike): Action | null {
+  if (e.code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo';
+  if (e.code === 'KeyY' && !e.shiftKey) return 'redo';
+  if (e.shiftKey) return null;
+  if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
+  if (e.code === 'Minus' || e.key === '-') return 'zoom-out';
+  if (e.code === 'Backslash' || e.key === '\\') return 'toggle-ui';
+  return null;
+}
+
+/** With Shift, by the key's place, since what it types varies by layout. */
+const SHIFT_KEYS: Record<string, Action> = {
+  Digit0: 'zoom-100',
+  Digit1: 'zoom-fit',
+  Digit2: 'zoom-selection',
+  Enter: 'select-parent',
+  Slash: 'help',
+  KeyC: 'copy-name',
+};
+
+/** On their own, by what the key says. */
+const PLAIN_KEYS: Record<string, Action> = {
+  v: 'tool-inspect',
+  h: 'tool-hand',
+  i: 'tool-interact',
+  c: 'tool-comment',
+  l: 'tool-connect',
+  f: 'add-frame',
+  d: 'add-draft',
+  n: 'add-note',
+  backspace: 'delete',
+  delete: 'delete',
+  '=': 'zoom-in',
+  '+': 'zoom-in',
+  '-': 'zoom-out',
+  escape: 'deselect',
+  enter: 'select-child',
+};
+
+const from = (table: Record<string, Action>, key: string) => (Object.hasOwn(table, key) ? table[key] : null);
+
 export function matchShortcut(e: KeyLike): Action | null {
   if (e.altKey) return e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyT' ? 'tidy-up' : null;
-  if (e.metaKey || e.ctrlKey) {
-    if (e.code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo';
-    if (e.code === 'KeyY' && !e.shiftKey) return 'redo';
-    if (e.shiftKey) return null;
-    if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
-    if (e.code === 'Minus' || e.key === '-') return 'zoom-out';
-    if (e.code === 'Backslash' || e.key === '\\') return 'toggle-ui';
-    return null;
-  }
+  if (e.metaKey || e.ctrlKey) return commandShortcut(e);
   // `?` is Shift + / on US layouts but not everywhere; trust the character.
   if (e.key === '?') return 'help';
-  if (e.shiftKey) {
-    switch (e.code) {
-      case 'Digit0':
-        return 'zoom-100';
-      case 'Digit1':
-        return 'zoom-fit';
-      case 'Digit2':
-        return 'zoom-selection';
-      case 'Enter':
-        return 'select-parent';
-      case 'Slash':
-        return 'help';
-      case 'KeyC':
-        return 'copy-name';
-    }
-    return e.key === '+' ? 'zoom-in' : null;
-  }
-  switch (e.key.toLowerCase()) {
-    case 'v':
-      return 'tool-inspect';
-    case 'h':
-      return 'tool-hand';
-    case 'i':
-      return 'tool-interact';
-    case 'c':
-      return 'tool-comment';
-    case 'l':
-      return 'tool-connect';
-    case 'f':
-      return 'add-frame';
-    case 'd':
-      return 'add-draft';
-    case 'n':
-      return 'add-note';
-    case 'backspace':
-    case 'delete':
-      return 'delete';
-    case '=':
-    case '+':
-      return 'zoom-in';
-    case '-':
-      return 'zoom-out';
-    case 'escape':
-      return 'deselect';
-    case 'enter':
-      return 'select-child';
-  }
-  return null;
+  if (e.shiftKey) return from(SHIFT_KEYS, e.code) ?? (e.key === '+' ? 'zoom-in' : null);
+  return from(PLAIN_KEYS, e.key.toLowerCase());
 }
 
 export function isTyping(target: EventTarget | null): boolean {

@@ -6,7 +6,8 @@ import { localPerson } from './activity.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
 import { startRuns } from './canvas/runs.ts';
 import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
-import { openStores } from './canvas/stores.ts';
+import { openStores, type Stores } from './canvas/stores.ts';
+import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { contextCache } from './context.ts';
 import { detectProject } from './detect.ts';
@@ -103,6 +104,40 @@ async function listenOr(
   }
 }
 
+function firstConfig(target: URL, safe: ReturnType<typeof safeMode>, review: boolean, person: string): CanvasConfig {
+  return {
+    target: target.href,
+    appPort: 0,
+    draftPort: 0,
+    safe: !!safe,
+    allow: safe ? safe.allow : [],
+    review,
+    person,
+    notice: null,
+  };
+}
+
+/** What a page that's just connected needs to catch up. */
+const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas) => ({
+  claude: runs.state(),
+  edits: stores.edits.list(),
+  comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
+  agent: claude.status(),
+});
+
+/** Each origin on its port: asked for by name, or the one after the last, or any if the canvas's was. */
+async function listenAll(opts: CanvasOptions, server: http.Server, app: http.Server, draftsServer: http.Server) {
+  const shellPort = await listen(server, opts.port);
+  const appPort = await listenOr(app, [server], opts.appPort ?? (opts.port ? opts.port + 1 : 0), 'appPort');
+  const draftPort = await listenOr(
+    draftsServer,
+    [server, app],
+    opts.draftPort ?? (opts.port ? appPort + 1 : 0),
+    'draftPort',
+  );
+  return { shellPort, appPort, draftPort };
+}
+
 /**
  * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
  * API, events and MCP. The app's (`appPort`) serves the target app through the
@@ -118,16 +153,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const root = await projectRoot(opts.project);
   const person = await localPerson(root);
-  const config: CanvasConfig = {
-    target: proxy.target.href,
-    appPort: 0,
-    draftPort: 0,
-    safe: !!safe,
-    allow: safe ? safe.allow : [],
-    review: !!opts.review,
-    person: person.name,
-    notice: null,
-  };
+  const config = firstConfig(proxy.target, safe, !!opts.review, person.name);
   const claude = new ClaudeOnCanvas(events);
   const token = randomUUID();
   const runs = await startRuns({
@@ -143,12 +169,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   });
   const stores = await openStores(root, events, runs);
   config.notice = stores.savedBoard.notice;
-  events.onConnect(() => ({
-    claude: runs.state(),
-    edits: stores.edits.list(),
-    comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
-    agent: claude.status(),
-  }));
+  events.onConnect(() => whatsGoingOn(runs, stores, claude));
   const context = contextCache(opts.project);
   const drafts = new DraftFiles(root);
   // The project's dev server, if someone asks the canvas to start it.
@@ -196,10 +217,10 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     }),
   );
 
-  shellPort = await listen(server, opts.port);
-  config.appPort = await listenOr(app, [server], opts.appPort ?? (opts.port ? opts.port + 1 : 0), 'appPort');
-  const draftPort = opts.draftPort ?? (opts.port ? config.appPort + 1 : 0);
-  config.draftPort = await listenOr(draftsServer, [server, app], draftPort, 'draftPort');
+  const ports = await listenAll(opts, server, app, draftsServer);
+  shellPort = ports.shellPort;
+  config.appPort = ports.appPort;
+  config.draftPort = ports.draftPort;
   proxy.shellPort = shellPort;
   server.on('close', () => {
     stores.stopWatching();

@@ -22,8 +22,18 @@ interface RunsWiring {
 }
 
 /** Why Claude can't be run from this canvas, if so. */
-function whyNoRuns({ claudeBin, review, target, noApp }: RunsWiring): string | undefined {
+export function whyNoRuns({
+  claudeBin,
+  review,
+  target,
+  noApp,
+  root,
+}: Pick<RunsWiring, 'claudeBin' | 'review' | 'target' | 'noApp' | 'root'>): string | undefined {
   if (!claudeBin) return 'Claude is switched off on this canvas.';
+  // The rules keeping secrets from a run's commands are patterns, starting with this folder's path.
+  if (/[*?[\]{}]/.test(root)) {
+    return `Claude doesn't run in a folder with any of * ? [ ] { } in its path, since its commands could then read your secrets: ${root}`;
+  }
   // What's on its pages would go into prompts, and a page Claude was shown would tell that site what it asked for.
   if (review || (!noApp && !isThisMachine(target.hostname))) {
     return "Claude doesn't run for a site on another machine: its pages aren't yours, and there's no source here to change.";

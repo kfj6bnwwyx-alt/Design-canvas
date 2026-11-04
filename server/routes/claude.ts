@@ -1,9 +1,16 @@
 import { parseAskRequest } from '../../src/shared/claude.ts';
+import type { Approvals } from '../claude/approvals.ts';
 import { fromOwnPage, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, fromBody, type Handler, type Route } from './route.ts';
 
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
+/** Only a plain `true` is a yes, for something that runs on someone's machine. */
+export function answerFrom(approvals: Pick<Approvals, 'answer'>, body: unknown): { answered: boolean } {
+  const { id, allow } = (body ?? {}) as { id?: unknown; allow?: unknown };
+  return { answered: typeof id === 'string' && approvals.answer(id, allow === true) };
+}
+
 export function claudeRoutes({ runs }: RouteOptions): Route[] {
   const ask: Handler = (req, res) =>
     readJson(req)
@@ -14,10 +21,7 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
         json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
       })
       .catch((err: Error) => refuse(res, err));
-  const answerApproval = fromBody((body) => {
-    const { id, allow } = (body ?? {}) as { id?: unknown; allow?: unknown };
-    return { answered: typeof id === 'string' && runs.approvals.answer(id, allow === true) };
-  });
+  const answerApproval = fromBody((body) => answerFrom(runs.approvals, body));
   // Only what's on the canvas's page can say yes for the person, not a command that found the port.
   const approve: Handler = (req, res) =>
     fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);

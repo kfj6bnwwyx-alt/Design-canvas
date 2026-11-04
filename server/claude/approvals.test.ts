@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
 import { Approvals, approvalDetail, isDraftChange, MAX_DETAIL } from './approvals.ts';
 
@@ -132,5 +132,48 @@ describe('a link in the drafts folder', () => {
     expect(isDraftChange('Write', { file_path: `${DRAFT_FOLDER}/out.html` }, root)).toBe(false);
     expect(isDraftChange('Write', { file_path: `${DRAFT_FOLDER}/new.html` }, root)).toBe(true);
     await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('links', () => {
+  let root: string;
+  const draftsDir = () => path.join(root, '.canvas', 'drafts');
+
+  beforeEach(async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-links-')));
+    await fs.mkdir(draftsDir(), { recursive: true });
+  });
+  afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+
+  it("doesn't take a link that leads nowhere yet for a draft, since writing through it creates its target", async () => {
+    await fs.symlink('../../vite.config.js', path.join(draftsDir(), 'x.html'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/x.html' }, root)).toBe(false);
+  });
+
+  it('nor one on the way to the file', async () => {
+    await fs.symlink('../../gone', path.join(draftsDir(), 'sub'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/sub/x.html' }, root)).toBe(false);
+  });
+
+  it('still takes a new draft for a draft', () => {
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/new.html' }, root)).toBe(true);
+  });
+
+  it('says where a link really goes, for the person deciding', async () => {
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-outside-')));
+    await fs.writeFile(path.join(outside, 'target.ts'), 'x');
+    await fs.symlink(path.join(outside, 'target.ts'), path.join(root, 'config.ts'));
+    const detail = approvalDetail({ file_path: 'config.ts', content: 'y' }, root);
+    expect(detail.split('\n')[0]).toContain(path.join(outside, 'target.ts'));
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+
+  it("says so if a link's target isn't there yet", async () => {
+    await fs.symlink('../gone.ts', path.join(root, 'config.ts'));
+    expect(approvalDetail({ file_path: 'config.ts', content: 'y' }, root).split('\n')[0]).toContain('a link');
+  });
+
+  it("doesn't mention links when there are none", () => {
+    expect(approvalDetail({ file_path: 'src/a.ts', content: 'y' }, root).split('\n')[0]).toBe(path.join('src', 'a.ts'));
   });
 });

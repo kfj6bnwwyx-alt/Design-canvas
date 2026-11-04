@@ -25,15 +25,21 @@ export interface DevCommand {
   text: string;
 }
 
-/** The longest script worth showing whole. */
-const MAX_SCRIPT = 400;
+/** Past this, nobody reads what they're about to run, so it isn't offered. */
+const MAX_SCRIPT = 2000;
 
-/** What the script and its `pre` step run, for the person to read before saying go. */
-function scriptText(scripts: Record<string, unknown>, script: string): string {
-  const pre = scripts[`pre${script}`];
-  const steps = typeof pre === 'string' ? [pre, scripts[script]] : [scripts[script]];
-  const text = steps.join(' && ');
-  return text.length > MAX_SCRIPT ? `${text.slice(0, MAX_SCRIPT)}…` : text;
+/**
+ * What the script and its `pre` and `post` steps run, for the person to read before saying go. Spaces, line breaks and
+ * characters that don't show could otherwise hide the end of it.
+ */
+function scriptText(scripts: Record<string, unknown>, script: string): string | null {
+  const steps = [`pre${script}`, script, `post${script}`].map((name) => scripts[name]);
+  const text = steps
+    .filter((step) => typeof step === 'string')
+    .join(' && ')
+    .replace(/[\s\p{C}]+/gu, ' ')
+    .trim();
+  return text.length > MAX_SCRIPT ? null : text;
 }
 
 /** The runner and script that start this project's dev server, read from its package.json and lockfile. */
@@ -48,6 +54,7 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
   const script = SCRIPTS.find((s) => typeof scripts[s] === 'string');
   if (!script) return null;
   const text = scriptText(scripts, script);
+  if (text === null) return null;
   for (const [lockfile, runner] of RUNNERS) {
     const found = await fs.access(path.join(root, lockfile)).then(
       () => true,

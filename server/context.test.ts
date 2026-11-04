@@ -20,6 +20,23 @@ afterEach(async () => {
   for (const d of made.splice(0)) await fs.rm(d, { recursive: true, force: true });
 });
 
+describe('tailwind config', () => {
+  it("doesn't follow a link for it out of the project", async () => {
+    const dir = await project({ 'package.json': '{"devDependencies":{"tailwindcss":"^3.4.0"}}' });
+    const outside = await project({ 'theirs.js': "module.exports = { darkMode: 'class' };" });
+    await fs.symlink(path.join(outside, 'theirs.js'), path.join(dir, 'tailwind.config.js'));
+    expect((await buildContext(await detectProject(dir))).theme).toBeNull();
+  });
+
+  it('reads it when it is really here', async () => {
+    const dir = await project({
+      'package.json': '{"devDependencies":{"tailwindcss":"^3.4.0"}}',
+      'tailwind.config.js': "module.exports = { darkMode: 'class' };",
+    });
+    expect((await buildContext(await detectProject(dir))).theme).toEqual({ kind: 'class', className: 'dark' });
+  });
+});
+
 describe('readTokens', () => {
   it('reads custom properties from :root, html and @theme', () => {
     expect(

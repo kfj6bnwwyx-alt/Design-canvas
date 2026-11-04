@@ -155,6 +155,17 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     expect(r.state().turns.map((t) => t.status)).toEqual(['stopped', 'stopped']);
   });
 
+  it('refuses what a run was waiting on once it ends by itself', async () => {
+    await fakeClaude(`say('ok');`);
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' });
+    const decision = r.approvals.request('Bash', { command: 'ls' });
+    await settled(r);
+    await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
+    expect(r.approvals.list()).toEqual([]);
+  });
+
   it('ignores what a stopped run says on its way out', async () => {
     await fakeClaude(`
       process.on('SIGTERM', () => { say('too late'); setTimeout(() => process.exit(0), 50); });

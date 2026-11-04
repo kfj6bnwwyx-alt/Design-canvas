@@ -9,13 +9,16 @@ export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
   for (const body of themeBodies(stripComments(css))) {
     for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
       const px = toPx(value.trim());
-      if (px === null) continue;
-      if (name === 'spacing') out.spacing = px;
-      else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };
-      else if (name.startsWith('breakpoint-')) out.breakpoints = { ...out.breakpoints, [name.slice(11)]: px };
+      if (px !== null) addToTheme(out, name, px);
     }
   }
   return out;
+}
+
+function addToTheme(out: Omit<TailwindTheme, 'version'>, name: string, px: number): void {
+  if (name === 'spacing') out.spacing = px;
+  else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };
+  else if (name.startsWith('breakpoint-')) out.breakpoints = { ...out.breakpoints, [name.slice(11)]: px };
 }
 
 /** The top-level declarations of each `@theme { … }`, with nested blocks (`@keyframes`) cut out. */

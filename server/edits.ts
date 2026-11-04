@@ -1,5 +1,6 @@
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
+import { isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
 import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
@@ -148,17 +149,4 @@ export function parseEdits(data: unknown): Edit[] {
 export function threadVerified(edits: Edit[], thread: string): boolean {
   const linked = edits.filter((e) => e.thread === thread);
   return linked.length > 0 && linked.every((e) => e.status === 'verified');
-}
-
-function isEdit(v: unknown): v is Edit {
-  if (!isObject(v)) return false;
-  const e = v as Partial<Edit>;
-  return (
-    isId(e.id) &&
-    isObject(e.element) &&
-    typeof e.element.selector === 'string' &&
-    typeof e.element.page === 'string' &&
-    Array.isArray(e.changes) &&
-    e.changes.every((c) => typeof c?.prop === 'string' && typeof c.from === 'string' && typeof c.to === 'string')
-  );
 }

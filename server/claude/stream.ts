@@ -61,21 +61,41 @@ export function readLine(raw: string): StreamEvent[] {
 
 const fileName = (v: unknown) => (typeof v === 'string' ? v.split('/').slice(-2).join('/') : '');
 
-/** A tool call as a few words for the panel. Canvas tools that only report back aren't worth a line. */
+const said = (input: Json, key: string, otherwise: string) => String(input[key] ?? otherwise);
+
+type Describe = (input: Json) => string | null;
+
+const nothing: Describe = () => null;
+const changed: Describe = (input) => `Changed ${fileName(input.file_path ?? input.path) || 'a file'}`;
+const searched: Describe = (input) => `Searched for ${said(input, 'pattern', 'files')}`;
+
+/** Canvas tools that only report back aren't worth a line. */
+const CANVAS_TOOLS: Record<string, Describe> = {
+  set_status: nothing,
+  approve_tool: nothing,
+  draft_screen: (input) => `Drew ${said(input, 'name', 'a draft')}`,
+  propose_variant: (input) => `Proposed ${said(input, 'name', 'a variant')}`,
+  screenshot_page: (input) => `Looked at ${said(input, 'page', 'the page')}`,
+};
+
+const TOOLS: Record<string, Describe> = {
+  Bash: (input) => `Ran ${said(input, 'command', '').slice(0, 80)}`,
+  Read: (input) => `Read ${fileName(input.file_path ?? input.path) || 'a file'}`,
+  Edit: changed,
+  MultiEdit: changed,
+  Write: changed,
+  ToolSearch: nothing,
+  Grep: searched,
+  Glob: searched,
+};
+
+const own = (table: Record<string, Describe>, name: string) => (Object.hasOwn(table, name) ? table[name] : undefined);
+
+/** A tool call as a few words for the panel. */
 export function describeTool(name: string, input: Json): string | null {
-  const canvas = name.startsWith('mcp__canvas__') ? name.slice('mcp__canvas__'.length) : null;
-  if (canvas === 'set_status' || canvas === 'approve_tool') return null;
-  if (canvas === 'draft_screen') return `Drew ${String(input.name ?? 'a draft')}`;
-  if (canvas === 'propose_variant') return `Proposed ${String(input.name ?? 'a variant')}`;
-  if (canvas === 'screenshot_page') return `Looked at ${String(input.page ?? 'the page')}`;
-  if (canvas) return canvas.replaceAll('_', ' ');
-  if (name === 'Bash') return `Ran ${String(input.command ?? '').slice(0, 80)}`;
-  const file = fileName(input.file_path ?? input.path);
-  if (name === 'Read') return file ? `Read ${file}` : 'Read a file';
-  if (name === 'Edit' || name === 'MultiEdit' || name === 'Write') return file ? `Changed ${file}` : 'Changed a file';
-  if (name === 'ToolSearch') return null;
-  if (name === 'Grep' || name === 'Glob') return `Searched for ${String(input.pattern ?? 'files')}`;
-  return name;
+  if (!name.startsWith('mcp__canvas__')) return (own(TOOLS, name) ?? (() => name))(input);
+  const canvas = name.slice('mcp__canvas__'.length);
+  return (own(CANVAS_TOOLS, canvas) ?? (() => canvas.replaceAll('_', ' ')))(input);
 }
 
 const UNDONE: [string, string][] = [

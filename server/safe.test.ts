@@ -6,6 +6,17 @@ import { TargetProxy } from './proxy.ts';
 import { BLOCKED_HEADER, type BlockedRequest, underPrefix } from './safe.ts';
 
 describe('underPrefix', () => {
+  it.each([
+    '/api/search/../delete',
+    '/api/search/..%2fdelete',
+    '/api/search/%2e%2e/delete',
+    '/api/search/%252e%252e/x',
+    '/api/search/..\\x',
+    '/api/search/%zz',
+  ])("doesn't count %s, which could reach somewhere else", (path) => {
+    expect(underPrefix(path, ['/api/search'])).toBe(false);
+  });
+
   it('matches on path segment boundaries, ignoring the query', () => {
     expect(underPrefix('/api/search', ['/api/search'])).toBe(true);
     expect(underPrefix('/api/search/users?q=a', ['/api/search'])).toBe(true);
@@ -112,7 +123,9 @@ describe('TargetProxy in safe mode', () => {
     expect(await upgrade('/socket')).toBe(403);
     // HMR paths match exactly: an app socket under /ws is the app's.
     expect(await upgrade('/ws/chat')).toBe(403);
+    // A page can ask for any protocol, so saying Vite's doesn't get it anywhere else.
+    expect(await upgrade('/ws/chat', { 'sec-websocket-protocol': 'vite-hmr' })).toBe(403);
     expect(reached).toEqual(['upgrade /', 'upgrade /ws', 'upgrade /_next/webpack-hmr']);
-    expect(blocked.map((b) => b.path)).toEqual(['/socket', '/ws/chat']);
+    expect(blocked.map((b) => b.path)).toEqual(['/socket', '/ws/chat', '/ws/chat']);
   });
 });

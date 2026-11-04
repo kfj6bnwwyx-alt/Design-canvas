@@ -112,25 +112,34 @@ export function themeSwitch(css: string, pkg: string, config: string, project: P
   return null;
 }
 
-async function componentIndex(root: string): Promise<{ name: string; file: string }[]> {
-  const out: { name: string; file: string }[] = [];
-  const walk = async (dir: string, depth: number) => {
-    if (depth < 0 || out.length >= MAX_COMPONENTS) return;
-    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-    for (const e of entries) {
-      if (out.length >= MAX_COMPONENTS) return;
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) await walk(full, depth - 1);
-        continue;
-      }
-      const m = COMPONENT_FILE.exec(e.name);
-      // Plain .ts only counts as Angular's `*.component.ts`; tests, stories and entry files never do.
-      if (!m || (m[3] === 'ts' && !m[2]) || /\.(test|spec|stories)$|^(index|main)$/.test(m[1])) continue;
-      out.push({ name: pascal(m[1]), file: path.relative(root, full) });
-    }
-  };
-  for (const d of COMPONENT_DIRS) await walk(path.join(root, d), 6);
+/** A file's component, if it holds one. Plain .ts only counts as Angular's `*.component.ts`; tests, stories and entry files never do. */
+function componentName(file: string): string | null {
+  const m = COMPONENT_FILE.exec(file);
+  if (!m || (m[3] === 'ts' && !m[2]) || /\.(test|spec|stories)$|^(index|main)$/.test(m[1])) return null;
+  return pascal(m[1]);
+}
+
+const worthEntering = (folder: string) => !SKIP_DIRS.has(folder) && !folder.startsWith('.');
+
+type Component = { name: string; file: string };
+
+const entriesOf = (dir: string) => fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+
+async function collectComponents(root: string, dir: string, depth: number, out: Component[]): Promise<void> {
+  if (depth < 0) return;
+  for (const e of await entriesOf(dir)) {
+    if (out.length >= MAX_COMPONENTS) return;
+    const full = path.join(dir, e.name);
+    const name = componentName(e.name);
+    if (e.isDirectory()) {
+      if (worthEntering(e.name)) await collectComponents(root, full, depth - 1, out);
+    } else if (name) out.push({ name, file: path.relative(root, full) });
+  }
+}
+
+async function componentIndex(root: string): Promise<Component[]> {
+  const out: Component[] = [];
+  for (const d of COMPONENT_DIRS) await collectComponents(root, path.join(root, d), 6, out);
   return out;
 }
 

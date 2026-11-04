@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import zlib from 'node:zlib';
+import { CookieJar } from './cookieJar.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
@@ -19,7 +20,6 @@ export interface ReviewOptions {
 }
 
 /** A cookie the browser will keep for the canvas's origin: one set for the deployed domain would be dropped. */
-export const withoutCookieDomain = (cookie: string) => cookie.replace(/;\s*domain=[^;]*/i, '');
 
 /**
  * A pass-through proxy to `target`. HTML documents get the inspector script
@@ -40,6 +40,7 @@ export class TargetProxy {
     safe: SafeMode | null = null,
     shellPort?: number,
     private readonly review?: ReviewOptions,
+    private readonly jar = new CookieJar(),
   ) {
     this.target = new URL(target);
     this.safe = safe;
@@ -50,7 +51,8 @@ export class TargetProxy {
   /** Rewrite headers so the target sees requests as if made to it directly. */
   private upstreamHeaders(req: http.IncomingMessage, inject: boolean): Headers {
     const proxyOrigin = `http://${req.headers.host}`;
-    const headers: Headers = { ...req.headers, ...this.review?.headers, host: this.target.host };
+    const headers: Headers = { ...req.headers, host: this.target.host };
+    if (this.review) this.forReview(headers, this.review);
     for (const name of ['origin', 'referer'] as const) {
       const value = headers[name];
       if (typeof value === 'string' && value.startsWith(proxyOrigin)) {
@@ -62,6 +64,17 @@ export class TargetProxy {
     return headers;
   }
 
+  /**
+   * What goes to a deployed site in place of what this browser would send: `localhost` cookies and sign-ins belong to
+   * local apps, so they don't leave this machine.
+   */
+  private forReview(headers: Headers, review: ReviewOptions): void {
+    for (const name of ['cookie', 'authorization', 'proxy-authorization']) delete headers[name];
+    const cookie = this.jar.header();
+    if (cookie) headers.cookie = cookie;
+    Object.assign(headers, review.headers);
+  }
+
   private downstreamHeaders(headers: Headers): Headers {
     const out: Headers = { ...headers };
     for (const name of BLOCKING_HEADERS) delete out[name];
@@ -69,7 +82,10 @@ export class TargetProxy {
     if (typeof location === 'string' && location.startsWith(this.target.origin)) {
       out.location = location.slice(this.target.origin.length) || '/';
     }
-    if (this.review && out['set-cookie']) out['set-cookie'] = out['set-cookie'].map(withoutCookieDomain);
+    if (this.review && out['set-cookie']) {
+      this.jar.take(out['set-cookie']);
+      delete out['set-cookie'];
+    }
     return out;
   }
 
@@ -97,9 +113,6 @@ export class TargetProxy {
         const headers = this.downstreamHeaders(up.headers);
         const isHtml = String(up.headers['content-type'] ?? '').includes('text/html');
         // The app going down halfway through must show as a broken response, not one that never ends.
-        up.once('close', () => {
-          if (!up.complete) res.destroy();
-        });
         if (!inject || !isHtml) {
           res.writeHead(up.statusCode ?? 502, up.statusMessage, headers);
           up.pipe(res);
@@ -177,14 +190,17 @@ export class TargetProxy {
   }
 }
 
+/** A page that unpacks to more than this isn't a page: a small response could otherwise fill the memory. */
+const UNPACKING = { maxOutputLength: 64 * 1024 * 1024 };
+
 function decode(body: Buffer, encoding: string | undefined): Buffer {
   switch (encoding) {
     case 'gzip':
-      return zlib.gunzipSync(body);
+      return zlib.gunzipSync(body, UNPACKING);
     case 'br':
-      return zlib.brotliDecompressSync(body);
+      return zlib.brotliDecompressSync(body, UNPACKING);
     case 'deflate':
-      return zlib.inflateSync(body);
+      return zlib.inflateSync(body, UNPACKING);
     case undefined:
     case 'identity':
       return body;

@@ -37,6 +37,17 @@ describe('ActivityLog', () => {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
+  it('moves a very long file aside when it starts', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
+    await fs.mkdir(path.join(root, '.canvas'));
+    const file = path.join(root, '.canvas', 'activity.jsonl');
+    await fs.writeFile(file, 'x'.repeat(5 * 1024 * 1024 + 1));
+    await new ActivityLog(root).load();
+    await expect(fs.access(file)).rejects.toThrow();
+    await expect(fs.access(path.join(root, '.canvas', 'activity.old.jsonl'))).resolves.toBeUndefined();
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
   it('reads only the newest events of a long file', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
     await fs.mkdir(path.join(root, '.canvas'));

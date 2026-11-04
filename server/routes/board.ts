@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
@@ -41,14 +42,18 @@ function draftRoute(drafts: DraftFiles): Handler {
         if (html === null) return json(res, { error: 'not found' }, 404);
         if (req.method === 'GET') return json(res, { html });
         if (req.method !== 'PUT') return json(res, { error: 'method not allowed' }, 405);
-        const body = (await readJson(req, MAX_DRAFT_BODY)) as { html?: unknown } | null;
-        if (typeof body?.html !== 'string' || !body.html) return json(res, { error: 'need html' }, 400);
-        if (body.html.length > MAX_DRAFT) throw new BadRequest('That draft is too large to save.', 413);
-        await drafts.write(slug, body.html);
+        await drafts.write(slug, await draftFromBody(req));
         json(res, { ok: true });
       })
       .catch((err: Error) => refuse(res, err));
   };
+}
+
+async function draftFromBody(req: IncomingMessage): Promise<string> {
+  const body = (await readJson(req, MAX_DRAFT_BODY)) as { html?: unknown } | null;
+  if (typeof body?.html !== 'string' || !body.html) throw new BadRequest('need html', 400);
+  if (body.html.length > MAX_DRAFT) throw new BadRequest('That draft is too large to save.', 413);
+  return body.html;
 }
 
 /** What the shell reports about its board, the board as saved, and draft screens. */

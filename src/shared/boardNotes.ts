@@ -50,24 +50,27 @@ function parseEnd(v: unknown): BoardEnd | null {
 /** What the shell posted, from untrusted JSON: whatever isn't one is dropped. */
 export function parseBoardNotes(data: unknown): BoardNotes {
   const d = isObject(data) ? data : {};
-  const notes: BoardNote[] = [];
-  for (const n of Array.isArray(d.notes) ? d.notes.slice(0, 500) : []) {
-    if (!isObject(n) || typeof n.id !== 'string' || typeof n.text !== 'string') continue;
-    const over = isObject(n.over) && typeof n.over.screen === 'string' ? n.over : null;
-    notes.push({
-      id: short(n.id, 64),
-      text: short(n.text, 20_000),
-      ...(over && { over: { screen: short(over.screen, MAX_NAME), page: short(over.page, 2048) } }),
-    });
-  }
-  const lines: BoardLine[] = [];
-  for (const l of Array.isArray(d.lines) ? d.lines.slice(0, 1000) : []) {
-    if (!isObject(l) || typeof l.id !== 'string') continue;
-    const from = parseEnd(l.from);
-    const to = parseEnd(l.to);
-    if (!from || !to) continue;
-    const label = short(l.label, 200);
-    lines.push({ id: short(l.id, 64), from, to, arrow: short(l.arrow, 10), ...(label && { label }) });
-  }
-  return { notes, lines };
+  return { notes: parsed(d.notes, 500, parseNote), lines: parsed(d.lines, 1000, parseLine) };
+}
+
+const parsed = <T>(list: unknown, max: number, parse: (item: unknown) => T | null): T[] =>
+  (Array.isArray(list) ? list.slice(0, max) : []).map(parse).filter((item) => item !== null);
+
+function parseNote(n: unknown): BoardNote | null {
+  if (!isObject(n) || typeof n.id !== 'string' || typeof n.text !== 'string') return null;
+  const over = isObject(n.over) && typeof n.over.screen === 'string' ? n.over : null;
+  return {
+    id: short(n.id, 64),
+    text: short(n.text, 20_000),
+    ...(over && { over: { screen: short(over.screen, MAX_NAME), page: short(over.page, 2048) } }),
+  };
+}
+
+function parseLine(l: unknown): BoardLine | null {
+  if (!isObject(l) || typeof l.id !== 'string') return null;
+  const from = parseEnd(l.from);
+  const to = parseEnd(l.to);
+  if (!from || !to) return null;
+  const label = short(l.label, 200);
+  return { id: short(l.id, 64), from, to, arrow: short(l.arrow, 10), ...(label && { label }) };
 }

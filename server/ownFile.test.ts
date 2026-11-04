@@ -51,6 +51,20 @@ describe('own files', () => {
     expect(await fs.readFile(path.join(root, 'elsewhere', 'a.json'), 'utf8')).toBe('theirs');
   });
 
+  it("makes no folders through a link it won't write through", async () => {
+    await fs.mkdir(path.join(root, 'outside'));
+    await fs.symlink('outside', path.join(root, '.canvas'));
+    const file = path.join(root, '.canvas', 'drafts', 'a.html');
+    await expect(writeOwnFile(root, file, 'x')).rejects.toThrow('is a link');
+    await expect(appendOwnFile(root, file, 'x')).rejects.toThrow('is a link');
+    expect(await fs.readdir(path.join(root, 'outside'))).toEqual([]);
+  });
+
+  it('finds no file at a folder standing in for one', async () => {
+    await fs.mkdir(inCanvas('board.json'), { recursive: true });
+    expect(await readOwnFile(root, inCanvas('board.json'))).toBeNull();
+  });
+
   it('replaces a link at the file rather than writing through it', async () => {
     await fs.mkdir(path.join(root, '.canvas'));
     await fs.symlink('../.env', inCanvas('a.json'));

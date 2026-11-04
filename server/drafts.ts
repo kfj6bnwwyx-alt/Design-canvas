@@ -1,6 +1,7 @@
 import type http from 'node:http';
 import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
+import { disarmedDraft } from './draftHtml.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
 import { listOwnFolder, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
@@ -122,9 +123,8 @@ export async function pageServed(target: URL, page: string): Promise<boolean> {
  * Claude writes these pages without asking, from whatever it was given to read, so nothing in one may send anything
  * anywhere. No script of a draft's runs: a script can send its own frame to another site with data in the address,
  * and no policy stops that. Only the inspector runs, from this origin, and `nosniff` stops one draft being loaded as a
- * script by another. `sandbox` stops a new window or moving the page around the frame, though with `allow-scripts`,
- * which the inspector needs, not a `<meta>` refresh: `withoutMetaCommands` sees to that. What's left is a link someone
- * clicks.
+ * script by another. `sandbox` stops a new window or moving the page around the frame. Some things get past all of that
+ * (`<meta>` refresh, `<link rel="prerender">`), and `disarmedDraft` takes those out. What's left is a link someone clicks.
  * Drafts may use what the app serves for its look, and Google Fonts, which only sees which fonts are asked for.
  */
 export const draftCsp = (appOrigin: string) =>
@@ -141,12 +141,6 @@ export const draftCsp = (appOrigin: string) =>
     'sandbox allow-scripts allow-same-origin',
   ].join('; ');
 
-/**
- * Turn off `<meta http-equiv>`, the one way left for a page with no script to send itself elsewhere. An attribute's name
- * can't be written with entities, and scanning for the tag can be fooled by a stray quote, so this goes by the name.
- */
-export const withoutMetaCommands = (html: string) => html.replace(/http-equiv/gi, 'data-off');
-
 const html = (res: http.ServerResponse, status: number, body: string, appOrigin: string, shellPort?: number) =>
   res
     .writeHead(status, {
@@ -156,7 +150,7 @@ const html = (res: http.ServerResponse, status: number, body: string, appOrigin:
       'x-content-type-options': 'nosniff',
       'x-dns-prefetch-control': 'off',
     })
-    .end(injectInspector(withoutMetaCommands(body), shellPort));
+    .end(injectInspector(disarmedDraft(body), shellPort));
 
 /** Answer a request on the drafts' origin for a draft page, with the inspector in it. */
 export async function serveDraft(

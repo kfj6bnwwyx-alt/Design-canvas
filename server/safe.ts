@@ -27,9 +27,20 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const HMR_PROTOCOLS = ['vite-hmr', 'vite-ping'];
 const HMR_PATHS = ['/ws', '/sockjs-node', '/_next/webpack-hmr', '/ng-cli-ws', '/__webpack_hmr'];
 
+/** Whether an app might take this path for one higher up, however it's written: `/a/../b`, `/a/..%2fb`, `/a/%2e%2e/b`. */
+function climbs(pathname: string): boolean {
+  try {
+    const decoded = decodeURIComponent(decodeURIComponent(pathname));
+    return decoded.includes('\\') || decoded.split('/').includes('..');
+  } catch {
+    return true;
+  }
+}
+
 /** Whether `path` (with any query) falls under one of the `prefixes`, on a segment boundary. */
 export function underPrefix(path: string, prefixes: string[]): boolean {
   const pathname = path.split(/[?#]/)[0];
+  if (climbs(pathname)) return false;
   return prefixes.some((p) => {
     const prefix = p.endsWith('/') ? p.slice(0, -1) : p;
     return pathname === prefix || pathname.startsWith(`${prefix}/`) || (prefix === '' && pathname.startsWith('/'));
@@ -50,8 +61,10 @@ export function blockedUpgrade(req: http.IncomingMessage, safe: SafeMode): Block
   const protocols = String(req.headers['sec-websocket-protocol'] ?? '')
     .split(',')
     .map((p) => p.trim());
-  if (protocols.some((p) => HMR_PROTOCOLS.includes(p))) return null;
-  if (HMR_PATHS.includes(path.split(/[?#]/)[0]) || underPrefix(path, safe.allow)) return null;
+  const pathname = path.split(/[?#]/)[0];
+  // A page can ask for any protocol, so that only counts where Vite listens.
+  if (pathname === '/' && protocols.some((p) => HMR_PROTOCOLS.includes(p))) return null;
+  if (HMR_PATHS.includes(pathname) || underPrefix(path, safe.allow)) return null;
   return { kind: 'websocket', method: 'GET', path };
 }
 

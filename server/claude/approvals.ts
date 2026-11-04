@@ -22,13 +22,27 @@ export const MAX_DETAIL = 200_000;
 
 const TOO_LONG = `That's too long to show the person for a yes. Do it in smaller pieces, each under ${MAX_DETAIL} characters.`;
 
-/** Where a path really leads, for a file that may not exist yet. */
-function realPath(file: string): string {
+const isLink = (file: string) => {
+  try {
+    return fs.lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Where a path really leads, for a file that may not exist yet. Null for a link that leads nowhere yet: writing through
+ * one creates its target, wherever that is.
+ */
+function realPath(file: string): string | null {
   try {
     return fs.realpathSync(file);
   } catch {
+    if (isLink(file)) return null;
     const parent = path.dirname(file);
-    return parent === file ? file : path.join(realPath(parent), path.basename(file));
+    if (parent === file) return file;
+    const real = realPath(parent);
+    return real && path.join(real, path.basename(file));
   }
 }
 
@@ -38,7 +52,9 @@ function realPath(file: string): string {
  */
 export function isDraftChange(tool: string, input: Input, root: string): boolean {
   if (!FILE_TOOLS.has(tool) || typeof input.file_path !== 'string') return false;
-  const relative = path.relative(path.join(root, DRAFT_FOLDER), realPath(path.resolve(root, input.file_path)));
+  const real = realPath(path.resolve(root, input.file_path));
+  if (!real) return false;
+  const relative = path.relative(path.join(root, DRAFT_FOLDER), real);
   return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
@@ -52,11 +68,20 @@ function fileChange(input: Input): string {
   return edits.map((e) => `- ${text(e.old_string)}\n+ ${text(e.new_string)}`).join('\n\n');
 }
 
+/** A file's name for the person deciding, which says so if a link makes it some other file. */
+function fileShown(file: string, root: string): string {
+  const shown = path.relative(root, path.resolve(root, file));
+  const real = realPath(path.resolve(root, file));
+  const realRoot = realPath(root) ?? root;
+  if (real === path.join(realRoot, shown)) return shown;
+  return `${shown} (a link: this really changes ${real ?? 'a file it would create, wherever the link leads'})`;
+}
+
 /** What a tool would do, for the person deciding. */
 export function approvalDetail(input: Input, root: string): string {
   if (typeof input.command === 'string') return input.command;
   if (typeof input.file_path === 'string') {
-    const file = path.relative(root, path.resolve(root, input.file_path));
+    const file = fileShown(input.file_path, root);
     const change = fileChange(input);
     return change ? `${file}\n\n${change}` : file;
   }

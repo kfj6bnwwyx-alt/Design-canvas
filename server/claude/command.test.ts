@@ -54,6 +54,15 @@ describe('a run leaves things out', () => {
 
   it.each([
     'DATABASE_URL',
+    'DIRECT_URL',
+    'GITHUB_PAT',
+    'GH_PAT',
+    'STRIPEKEY',
+    'COOKIE',
+    'JWT',
+    'SLACK_WEBHOOK',
+    'KUBECONFIG',
+    'NETRC',
     'MONGODB_URI',
     'REDIS_URL',
     'DB_PASS',

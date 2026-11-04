@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MAX_DRAFT } from '../src/shared/drafts.ts';
 import { type CanvasServer, startCanvas } from './canvas.ts';
 
-// The canvas and the proxied app are separate origins (two ports), so the app's
+// The canvas, the proxied app and the drafts are separate origins (three ports), so the app's
 // own scripts can't reach the canvas's window, storage or API.
 
 let upstream: http.Server;
@@ -64,6 +65,74 @@ describe('who can reach it', () => {
     expect(await statusFor(shellPort, '/__canvas/', 'evil.example')).toBe(403);
     expect(await statusFor(appPort, '/', 'evil.example')).toBe(403);
     expect(await statusFor(shellPort, '/__canvas/api/claude', `localhost:${shellPort}`)).toBe(200);
+  });
+
+  it('answers nothing to a rebound hostname on the drafts origin either', async () => {
+    const draftPort = (canvas.draftsServer.address() as AddressInfo).port;
+    expect(await statusFor(draftPort, '/__canvas-draft/plan', 'evil.example')).toBe(403);
+    expect(await statusFor(draftPort, '/__canvas-draft/plan', `localhost:${draftPort}`)).not.toBe(403);
+  });
+
+  /** What a socket on this port is told when it asks to upgrade: empty if it's just closed. */
+  const upgradeAnswer = (port: number, host: string) =>
+    new Promise<string>((resolve, reject) => {
+      const socket = net.connect(port, '127.0.0.1', () =>
+        socket.write(
+          `GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGVzdA==\r\n\r\n`,
+        ),
+      );
+      let heard = '';
+      socket.on('data', (d) => {
+        heard += d;
+      });
+      socket.on('close', () => resolve(heard));
+      socket.on('error', reject);
+    });
+
+  it("won't pass a websocket from a rebound hostname to the app", async () => {
+    let upgrades = 0;
+    const count = () => {
+      upgrades++;
+    };
+    upstream.on('upgrade', count);
+    await upgradeAnswer((canvas.app.address() as AddressInfo).port, 'evil.example');
+    upstream.off('upgrade', count);
+    expect(upgrades).toBe(0);
+  });
+
+  it("serves nothing above the shell's own folder", async () => {
+    const answer = await new Promise<number>((resolve, reject) => {
+      http
+        .get(
+          {
+            host: '127.0.0.1',
+            port: shellPort,
+            path: '/__canvas/%2e%2e/%2e%2e/package.json',
+            headers: { host: 'localhost' },
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        )
+        .on('error', reject);
+    });
+    expect(answer).toBe(403);
+  });
+});
+
+describe('saving a draft', () => {
+  it("refuses one too large, with the size it's over by no means saved", async () => {
+    await fs.mkdir(path.join(root, '.canvas', 'drafts'), { recursive: true });
+    const file = path.join(root, '.canvas', 'drafts', 'big.html');
+    await fs.writeFile(file, '<p>small</p>');
+    const res = await fetch(`${shell}/__canvas/api/drafts/big`, {
+      method: 'PUT',
+      headers: { origin: shell, 'content-type': 'application/json' },
+      body: JSON.stringify({ html: 'x'.repeat(MAX_DRAFT + 1) }),
+    });
+    expect(res.status).toBe(413);
+    expect(await fs.readFile(file, 'utf8')).toBe('<p>small</p>');
   });
 });
 

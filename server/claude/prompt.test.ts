@@ -19,6 +19,8 @@ describe('buildPrompt', () => {
     const element = { selector: '.card', text: 'Hi', html: '<b>Hi</b>' };
     const prompt = buildPrompt({ prompt: 'Bolder', mode: 'change', target: { ...home, element } });
     expect(prompt).toContain('Selector: <page-content>.card</page-content>');
+    expect(prompt).toContain('Its text: <page-content>Hi</page-content>');
+    expect(prompt).toContain('Its HTML: <page-content><b>Hi</b></page-content>');
     expect(prompt).toContain('<b>Hi</b>');
   });
 

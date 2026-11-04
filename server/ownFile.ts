@@ -23,7 +23,8 @@ async function isRealFolder(root: string, dir: string): Promise<boolean> {
 }
 
 /** There's nothing there, or a link where we won't follow one. Anything else, like no permission, isn't "no file". */
-const isAbsent = (err: unknown) => ['ENOENT', 'ENOTDIR', 'ELOOP'].includes((err as NodeJS.ErrnoException).code ?? '');
+const isAbsent = (err: unknown) =>
+  ['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR'].includes((err as NodeJS.ErrnoException).code ?? '');
 
 /** Run this with an open file, or answer `none` if there's no file or it can't be trusted to be what it's called. */
 async function withOwnFile<T>(root: string, file: string, none: T, use: (h: fs.FileHandle) => Promise<T>): Promise<T> {
@@ -68,11 +69,22 @@ export async function listOwnFolder(root: string, dir: string): Promise<string[]
   }
 }
 
+/** Make a folder of the project, a step at a time: going through a link would make folders wherever it leads. */
+async function makeOwnFolder(root: string, dir: string): Promise<void> {
+  let at = root;
+  for (const part of path.relative(root, dir).split(path.sep).filter(Boolean)) {
+    at = path.join(at, part);
+    await fs.mkdir(at).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'EEXIST') throw err;
+    });
+    if ((await fs.lstat(at)).isSymbolicLink())
+      throw new Error(`${path.relative(root, at)} is a link, so it wasn't written.`);
+  }
+}
+
 /** Replace a file whole, so a reader never sees half of it. Refuses a folder that's a link. */
 export async function writeOwnFile(root: string, file: string, text: string): Promise<void> {
-  const dir = path.dirname(file);
-  await fs.mkdir(dir, { recursive: true });
-  if (!(await isRealFolder(root, dir))) throw new Error(`${path.relative(root, dir)} is a link, so it wasn't written.`);
+  await makeOwnFolder(root, path.dirname(file));
   // A name no project can have ready, and `wx` won't write through one if it did. Renaming replaces a link itself.
   const tmp = `${file}.${randomUUID()}.tmp`;
   await fs.writeFile(tmp, text, { flag: 'wx' });
@@ -86,9 +98,7 @@ export async function writeOwnFile(root: string, file: string, text: string): Pr
 
 /** Add to the end of a log, creating it if need be. Refuses a link, at the file or on the way to it. */
 export async function appendOwnFile(root: string, file: string, text: string): Promise<void> {
-  const dir = path.dirname(file);
-  await fs.mkdir(dir, { recursive: true });
-  if (!(await isRealFolder(root, dir))) throw new Error(`${path.relative(root, dir)} is a link, so it wasn't written.`);
+  await makeOwnFolder(root, path.dirname(file));
   const handle = await fs.open(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | NO_LINKS, 0o644);
   try {
     await handle.appendFile(text);
