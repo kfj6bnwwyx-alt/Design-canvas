@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (file: string) => fs.readFileSync(path.join(import.meta.dirname, '..', file), 'utf8');
+
+/** What each way of being told how to use the canvas has to mention. */
+const GUIDES = ['README.md', 'docs/index.html'].map((file) => [file, read(file)] as const);
+
+/** The MCP tools: the approval tool isn't here, being only for runs the canvas started. */
+const TOOLS = ['boardTools', 'commentTools', 'draftTools', 'editTools'].flatMap((name) =>
+  [...read(`server/mcp/${name}.ts`).matchAll(/registerTool\(\s*'(\w+)'/g)].map((m) => m[1]),
+);
+
+const OPTIONS = [...read('server/cli.ts').matchAll(/^\s+'?([a-z-]+)'?: \{ type: '/gm)].map((m) => `--${m[1]}`);
+
+describe('the guides', () => {
+  it('are checking against real lists', () => {
+    expect(TOOLS).toContain('get_pending_edits');
+    expect(OPTIONS).toContain('--no-claude');
+  });
+
+  it.each(GUIDES)('%s names every MCP tool and option', (_file, text) => {
+    expect(TOOLS.filter((t) => !text.includes(t))).toEqual([]);
+    expect(OPTIONS.filter((o) => !text.includes(o))).toEqual([]);
+  });
+});
