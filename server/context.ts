@@ -2,10 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectContext, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
+import { isFile } from './detect/files.ts';
 import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
-import { readOwnFile, writeOwnFile } from './ownFile.ts';
+import { canvasFile, readOwnFile, writeOwnFile } from './ownFile.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -152,13 +153,6 @@ async function firstText(root: string, names: string[]): Promise<string> {
   return '';
 }
 
-async function isFile(file: string): Promise<boolean> {
-  return fs.stat(file).then(
-    (s) => s.isFile(),
-    () => false,
-  );
-}
-
 const CONTEXT_TTL = 5000;
 
 /**
@@ -172,7 +166,7 @@ export function contextCache(project: string): () => Promise<ProjectContext> {
     const value = detectProject(project).then(async (info) => {
       const ctx = await buildContext(info);
       if (info.root) {
-        const file = path.join(info.root, '.canvas', 'context.json');
+        const file = canvasFile(info.root, 'context.json');
         await writeOwnFile(info.root, file, `${JSON.stringify(ctx, null, 2)}\n`).catch(() => {});
       }
       return ctx;

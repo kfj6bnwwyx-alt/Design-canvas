@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import type { AppStatus } from '../src/shared/appStatus.ts';
+import { withoutSecrets } from './claude/command.ts';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const SCRIPTS = ['dev', 'start'];
@@ -17,8 +18,26 @@ const PROBE_TIMEOUT = 500;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
 
+export interface DevCommand {
+  runner: string;
+  script: string;
+  /** What the script runs, as package.json has it. */
+  text: string;
+}
+
+/** The longest script worth showing whole. */
+const MAX_SCRIPT = 400;
+
+/** What the script and its `pre` step run, for the person to read before saying go. */
+function scriptText(scripts: Record<string, unknown>, script: string): string {
+  const pre = scripts[`pre${script}`];
+  const steps = typeof pre === 'string' ? [pre, scripts[script]] : [scripts[script]];
+  const text = steps.join(' && ');
+  return text.length > MAX_SCRIPT ? `${text.slice(0, MAX_SCRIPT)}…` : text;
+}
+
 /** The runner and script that start this project's dev server, read from its package.json and lockfile. */
-export async function findDevCommand(root: string): Promise<{ runner: string; script: string } | null> {
+export async function findDevCommand(root: string): Promise<DevCommand | null> {
   const pkg = await fs.readFile(path.join(root, 'package.json'), 'utf8').catch(() => '');
   let scripts: Record<string, unknown> = {};
   try {
@@ -28,14 +47,15 @@ export async function findDevCommand(root: string): Promise<{ runner: string; sc
   }
   const script = SCRIPTS.find((s) => typeof scripts[s] === 'string');
   if (!script) return null;
+  const text = scriptText(scripts, script);
   for (const [lockfile, runner] of RUNNERS) {
     const found = await fs.access(path.join(root, lockfile)).then(
       () => true,
       () => false,
     );
-    if (found) return { runner, script };
+    if (found) return { runner, script, text };
   }
-  return { runner: 'npm', script };
+  return { runner: 'npm', script, text };
 }
 
 /** Whether anything answers on the target's port. */
@@ -77,11 +97,13 @@ export class DevServer {
   }
 
   async status(): Promise<AppStatus> {
-    if (this.noApp) return { up: true, command: null, folder: this.root, starting: false, output: '', failed: false };
+    if (this.noApp)
+      return { up: true, command: null, runs: null, folder: this.root, starting: false, output: '', failed: false };
     const [up, command] = await Promise.all([reachable(this.target), this.command()]);
     return {
       up,
       command: command && `${command.runner} run ${command.script}`,
+      runs: command?.text ?? null,
       folder: this.root,
       starting: !!this.child,
       output: this.output,
@@ -99,6 +121,8 @@ export class DevServer {
     // Its own process group, so stopping it takes the server the runner started, too.
     const child = spawn(command.runner, ['run', command.script], {
       cwd: this.root,
+      // It's the project's code, and not in a sandbox: the person sees what it runs, and it doesn't get their tokens.
+      env: withoutSecrets(process.env),
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });

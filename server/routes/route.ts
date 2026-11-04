@@ -1,7 +1,7 @@
 import type http from 'node:http';
-import { BASE, fail, json, readJson } from '../http.ts';
+import { BASE, fail, type Handler, json, readJson, refuse } from '../http.ts';
 
-export type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
+export type { Handler };
 
 export interface Route {
   matches: (path: string, url: string, method: string | undefined) => boolean;
@@ -26,9 +26,7 @@ export const answer = <T>(res: http.ServerResponse, value: Promise<T>) =>
 /** Answer with what `use` makes of the request's JSON body, or a 400 if it can't be read. */
 export const fromBody =
   (use: (body: unknown) => unknown): Handler =>
-  (req, res) => {
-    readJson(req).then(
-      (body) => json(res, use(body)),
-      (err: Error) => json(res, { error: err.message }, 400),
-    );
-  };
+  (req, res) =>
+    readJson(req)
+      .then((body) => json(res, use(body)))
+      .catch((err: Error) => refuse(res, err));

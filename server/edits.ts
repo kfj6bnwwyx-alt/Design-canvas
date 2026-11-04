@@ -1,7 +1,7 @@
-import path from 'node:path';
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
-import { readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import { isObject } from '../src/shared/guards.ts';
+import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
@@ -34,9 +34,8 @@ export class EditStore {
   async load(): Promise<void> {
     if (!this.root) return;
     try {
-      const saved = JSON.parse((await readOwnFile(this.root, path.join(this.root, '.canvas', 'edits.json'))) ?? '');
-      for (const e of parseEdits(saved))
-        this.edits.set(e.id, { ...e, status: EDIT_STATUSES.includes(e.status) ? e.status : 'pending' });
+      const saved = JSON.parse((await readOwnFile(this.root, canvasFile(this.root, 'edits.json'))) ?? '');
+      for (const e of parseEdits(saved)) this.edits.set(e.id, fromLastTime(e));
     } catch {
       // no file, or not ours: start empty
     }
@@ -106,31 +105,42 @@ export class EditStore {
 
   private async write(list: Edit[]): Promise<void> {
     if (!this.root) return;
-    const file = path.join(this.root, '.canvas', 'edits.json');
-    if (list.length)
-      await writeOwnFile(this.root, file, `${JSON.stringify({ note: FILE_NOTE, edits: list }, null, 2)}\n`);
-    else await removeOwnFile(this.root, file);
+    const file = canvasFile(this.root, 'edits.json');
+    if (!list.length) return removeOwnFile(this.root, file);
+    await writeOwnFile(this.root, file, `${JSON.stringify({ note: FILE_NOTE, edits: list }, null, 2)}\n`);
+    await keepLocalFilesOutOfGit(this.root);
   }
 }
 
 const ANYONE: Actor = { kind: 'person', name: 'You' };
 
+const NOT_SENT_THIS_TIME = 'Sent before the canvas last started. Send it again if you still want it.';
+
+/**
+ * An edit as a saved file has it. Sending is what tells Claude to go ahead, and the file can come with a clone, so what
+ * was waiting doesn't go to Claude until someone here sends it again.
+ */
+function fromLastTime(e: Edit): Edit {
+  const known = EDIT_STATUSES.includes(e.status) && e.status !== 'pending';
+  return known ? e : { ...e, status: 'failed', reason: NOT_SENT_THIS_TIME };
+}
+
 /** Edits from untrusted JSON (the shell's POST body), keeping only well-formed ones. */
 export function parseEdits(data: unknown): Edit[] {
-  const list = typeof data === 'object' && data !== null ? (data as { edits?: unknown }).edits : null;
+  const list = isObject(data) ? data.edits : null;
   if (!Array.isArray(list)) return [];
   return list
     .filter(isEdit)
     .slice(0, 500)
     .map((e) => {
       // A thread link is only kept when it reads as a thread id.
-      if (e.thread === undefined || (typeof e.thread === 'string' && THREAD_ID.test(e.thread))) return e;
+      if (e.thread === undefined || (typeof e.thread === 'string' && ID.test(e.thread))) return e;
       const { thread: _, ...rest } = e;
       return rest;
     });
 }
 
-const THREAD_ID = /^[\w-]{1,64}$/;
+const ID = /^[\w-]{1,64}$/;
 
 /**
  * Whether every sent edit linked to `thread` is verified (and there is at least
@@ -142,14 +152,14 @@ export function threadVerified(edits: Edit[], thread: string): boolean {
 }
 
 function isEdit(v: unknown): v is Edit {
-  if (typeof v !== 'object' || v === null) return false;
+  if (!isObject(v)) return false;
   const e = v as Partial<Edit>;
   return (
     typeof e.id === 'string' &&
-    /^[\w-]{1,64}$/.test(e.id) &&
-    typeof e.element === 'object' &&
-    e.element !== null &&
+    ID.test(e.id) &&
+    isObject(e.element) &&
     typeof e.element.selector === 'string' &&
+    typeof e.element.page === 'string' &&
     Array.isArray(e.changes) &&
     e.changes.every((c) => typeof c?.prop === 'string' && typeof c.from === 'string' && typeof c.to === 'string')
   );

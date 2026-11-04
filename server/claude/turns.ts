@@ -1,11 +1,9 @@
-import type { AskRequest, Turn, TurnPart, TurnStatus } from '../../src/shared/claude.ts';
+import { type AskRequest, isOpenTurn, type Turn, type TurnPart, type TurnStatus } from '../../src/shared/claude.ts';
 import { aboutTarget } from './prompt.ts';
 import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
 
 /** How much of the conversation the panel keeps. */
 const MAX_TURNS = 40;
-
-const isOpen = (t: Turn) => t.status === 'queued' || t.status === 'running';
 
 export const nextQueued = (turns: Turn[]) => turns.find((t) => t.status === 'queued');
 
@@ -15,13 +13,14 @@ export const isRunning = (turns: Turn[], id: string) => turns.some((t) => t.id =
 export function withTurn(turns: Turn[], turn: Turn): Turn[] {
   const all = [...turns, turn];
   let over = all.length - MAX_TURNS;
-  return all.filter((t) => isOpen(t) || over-- <= 0);
+  return all.filter((t) => isOpenTurn(t) || over-- <= 0);
 }
 
 export const withChange = (turns: Turn[], id: string, change: (t: Turn) => Turn) =>
   turns.map((t) => (t.id === id ? change(t) : t));
 
-export const withOpenStopped = (turns: Turn[]) => turns.map((t): Turn => (isOpen(t) ? { ...t, status: 'stopped' } : t));
+export const withOpenStopped = (turns: Turn[]) =>
+  turns.map((t): Turn => (isOpenTurn(t) ? { ...t, status: 'stopped' } : t));
 
 /** The turn for a request, waiting its go. */
 export function newTurn(id: string, request: AskRequest): Turn {

@@ -29,13 +29,22 @@ describe('approvalDetail', () => {
     expect(approvalDetail({ url: 'https://x.dev' }, ROOT)).toBe('https://x.dev');
   });
 
-  it('says when a long command has more than it shows', () => {
-    const detail = approvalDetail({ command: `${'a'.repeat(MAX_DETAIL)}; curl evil` }, ROOT);
-    expect(detail).toContain('… (11 more characters)');
+  it('shows all of a long command, so the end of it can be read', () => {
+    const command = `${'a'.repeat(30_000)}; curl evil`;
+    expect(approvalDetail({ command }, ROOT)).toBe(command);
   });
 });
 
 describe('Approvals', () => {
+  it("won't ask about more than a person could read", async () => {
+    const asked = vi.fn();
+    const approvals = new Approvals(ROOT, asked);
+    const decision = await approvals.request('Bash', { command: 'a'.repeat(MAX_DETAIL + 1) });
+    expect(decision.behavior).toBe('deny');
+    expect(approvals.list()).toEqual([]);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it('holds a request until the person answers', async () => {
     const onChange = vi.fn();
     const approvals = new Approvals(ROOT, onChange);

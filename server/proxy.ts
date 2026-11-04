@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import zlib from 'node:zlib';
+import { escapeHtml } from './http.ts';
 import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
 
@@ -128,6 +129,8 @@ export class TargetProxy {
       res.writeHead(502, { 'content-type': 'text/html; charset=utf-8' });
       res.end(unreachablePage(this.target.href, err.message));
     });
+    // A client that leaves takes its side with it: an event stream to the app would otherwise stay open for good.
+    res.once('close', () => upstream.destroy());
     req.pipe(upstream);
   }
 
@@ -200,11 +203,10 @@ function rawHeaders(raw: string[]): string {
 const RETRY_EVERY = 1500;
 
 function unreachablePage(target: string, reason: string): string {
-  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html><meta charset="utf-8"><title>Target unreachable</title>
 <body style="font:14px/1.5 system-ui;padding:32px;color:#333">
-<h1 style="font-size:18px">Canvas can't reach ${esc(target)}</h1>
-<p>Is the dev server running?${reason ? ` (${esc(reason)})` : ''}</p>
+<h1 style="font-size:18px">Canvas can't reach ${escapeHtml(target)}</h1>
+<p>Is the dev server running?${reason ? ` (${escapeHtml(reason)})` : ''}</p>
 <p>This page loads by itself once it's up.</p>
 <script>setInterval(()=>fetch(location.href,{cache:'no-store'}).then(r=>{if(r.status!==502)location.reload()}).catch(()=>{}),${RETRY_EVERY})</script></body>`;
 }

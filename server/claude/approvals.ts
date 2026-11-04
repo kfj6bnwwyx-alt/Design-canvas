@@ -17,11 +17,10 @@ const NO_ANSWER = "Nobody answered on the canvas in time. Don't try again; say w
 
 /** How long a request waits for an answer. */
 export const APPROVAL_TIMEOUT = 30 * 60 * 1000;
-/** Enough to judge a whole file or a long command by, and it says when there's more. */
-export const MAX_DETAIL = 20_000;
+/** Past this it's not something a person can read before saying yes, so it isn't asked. */
+export const MAX_DETAIL = 200_000;
 
-const clipped = (s: string) =>
-  s.length > MAX_DETAIL ? `${s.slice(0, MAX_DETAIL)}… (${s.length - MAX_DETAIL} more characters)` : s;
+const TOO_LONG = `That's too long to show the person for a yes. Do it in smaller pieces, each under ${MAX_DETAIL} characters.`;
 
 /** Where a path really leads, for a file that may not exist yet. */
 function realPath(file: string): string {
@@ -55,13 +54,13 @@ function fileChange(input: Input): string {
 
 /** What a tool would do, for the person deciding. */
 export function approvalDetail(input: Input, root: string): string {
-  if (typeof input.command === 'string') return clipped(input.command);
+  if (typeof input.command === 'string') return input.command;
   if (typeof input.file_path === 'string') {
     const file = path.relative(root, path.resolve(root, input.file_path));
     const change = fileChange(input);
-    return clipped(change ? `${file}\n\n${change}` : file);
+    return change ? `${file}\n\n${change}` : file;
   }
-  return clipped(typeof input.url === 'string' ? input.url : JSON.stringify(input));
+  return typeof input.url === 'string' ? input.url : JSON.stringify(input);
 }
 
 interface Waiting {
@@ -90,6 +89,8 @@ export class Approvals {
   /** Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. */
   request(tool: string, input: Input, gone?: AbortSignal): Promise<Decision> {
     if (isDraftChange(tool, input, this.root)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    const detail = approvalDetail(input, this.root);
+    if (detail.length > MAX_DETAIL) return Promise.resolve({ behavior: 'deny', message: TOO_LONG });
     return new Promise((resolve) => {
       const id = `a${++this.seq}`;
       const refuse = (message: string) => () => this.settle(id, () => ({ behavior: 'deny', message }));
@@ -101,7 +102,7 @@ export class Approvals {
         clearTimeout(timer);
         gone?.removeEventListener('abort', left);
       };
-      const approval = { id, tool, detail: approvalDetail(input, this.root) };
+      const approval = { id, tool, detail };
       this.waiting.set(id, { approval, input, resolve, release });
       this.onChange();
     });

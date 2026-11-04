@@ -4,7 +4,7 @@ export const INSPECTOR_PATH = '/__canvas/inspector.js';
  * Insert the inspector script tag into an HTML document: right after `<head>`
  * when there is one, else after `<html>`, else at the very start. `shellPort`
  * tells the inspector which origin may switch it on: the canvas's, on the same
- * host (see the handshake in src/inspector/index.ts).
+ * host (see src/inspector/handshake.ts).
  */
 export function injectInspector(html: string, shellPort?: number): string {
   if (html.includes('data-canvas-inspector')) return html;

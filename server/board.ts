@@ -1,5 +1,4 @@
-import path from 'node:path';
-import { readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import { canvasFile, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -8,6 +7,8 @@ import { readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
  */
 export class BoardFile {
   private board: unknown = null;
+  /** Something the person should know, such as a saved board that couldn't be read. */
+  notice: string | null = null;
   private writing: Promise<void> = Promise.resolve();
 
   constructor(private readonly root: string) {}
@@ -18,6 +19,8 @@ export class BoardFile {
       this.board = text === null ? null : (JSON.parse(text) as unknown);
     } catch {
       this.board = null;
+      const kept = await setAsideOwnFile(this.root, this.file());
+      this.notice = `The saved board couldn't be read, so this is a new one. The old file is ${kept}.`;
     }
   }
 
@@ -56,6 +59,6 @@ export class BoardFile {
   }
 
   private file(): string {
-    return path.join(this.root, '.canvas', 'board.json');
+    return canvasFile(this.root, 'board.json');
   }
 }

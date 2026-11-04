@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { CANVAS_FOLDER } from '../src/shared/drafts.ts';
 
 /**
  * Reading and writing the canvas's own files in a project. Those come with a clone, so a link there is the project's
  * doing: `.canvas/drafts/a.html -> ../../.env` would serve a secret, and writing through one would change a file
  * anywhere. So nothing on the way to one of these files may be a link, the file included.
  */
+
+/** A file in the project's `.canvas/`. */
+export const canvasFile = (root: string, name: string) => path.join(root, CANVAS_FOLDER, name);
 
 /** Windows has no such flag, and making a link there takes more than a clone. */
 const NO_LINKS = constants.O_NOFOLLOW ?? 0;
@@ -74,4 +78,28 @@ export async function appendOwnFile(root: string, file: string, text: string): P
 /** Delete a file, or a link standing in for one, without going through a folder that's a link. */
 export async function removeOwnFile(root: string, file: string): Promise<void> {
   if (await isRealFolder(root, path.dirname(file)).catch(() => false)) await fs.rm(file, { force: true });
+}
+
+/**
+ * Move a file that can't be read out of the way, keeping what it held: the next save would replace it otherwise, and a
+ * merge conflict is often all that's wrong with it. Returns its new name, relative to the project.
+ */
+export async function setAsideOwnFile(root: string, file: string): Promise<string> {
+  const kept = `${file}.unreadable`;
+  await fs.rename(file, kept);
+  return path.relative(root, kept);
+}
+
+/** What's in `.canvas/` that's one person's rather than the project's. */
+const LOCAL_FILES = ['claude.json*', 'edits.json', '*.unreadable', '*.damaged'];
+
+/** The rest of `.canvas/` is shared through git; these aren't. Adds to a `.gitignore` that's already there. */
+export async function keepLocalFilesOutOfGit(root: string): Promise<void> {
+  const file = canvasFile(root, '.gitignore');
+  const text = (await readOwnFile(root, file)) ?? '';
+  const lines = text.split(/\r?\n/);
+  const missing = LOCAL_FILES.filter((name) => !lines.includes(name));
+  if (!missing.length) return;
+  const start = text && !text.endsWith('\n') ? `${text}\n` : text;
+  await writeOwnFile(root, file, `${start}${missing.join('\n')}\n`);
 }

@@ -3,11 +3,12 @@ import type http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
+import { isFile } from './detect/files.ts';
 import { BASE, fail } from './http.ts';
 
 // In dev this file runs from server/, built it runs from dist/server/.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = (await exists(path.join(HERE, '../package.json')))
+const REPO = (await isFile(path.join(HERE, '../package.json')))
   ? path.resolve(HERE, '..')
   : path.resolve(HERE, '../..');
 
@@ -43,13 +44,23 @@ async function devShell(): Promise<Connect.NextHandleFunction> {
     });
 }
 
+/** A URL's path as text, or null for one that isn't properly encoded. */
+function decoded(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 function staticShell(dir: string): Connect.NextHandleFunction {
   return async (req, res) => {
-    const rel = decodeURIComponent((req.url ?? '').slice(BASE.length).split('?')[0]);
+    const rel = decoded((req.url ?? '').slice(BASE.length).split('?')[0]);
+    if (rel === null) return void res.writeHead(400).end();
     let file = path.join(dir, rel);
-    if (!file.startsWith(dir)) return void res.writeHead(403).end();
+    if (file !== dir && !file.startsWith(dir + path.sep)) return void res.writeHead(403).end();
     // SPA fallback: anything that isn't a file is the shell's index.html.
-    if (!rel || !(await exists(file))) file = path.join(dir, 'index.html');
+    if (!rel || !(await isFile(file))) file = path.join(dir, 'index.html');
     try {
       const body = await fs.readFile(file);
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
@@ -80,11 +91,4 @@ function staticInspector(file: string) {
 function sendScript(res: http.ServerResponse, body: Uint8Array): void {
   res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-store' });
   res.end(body);
-}
-
-async function exists(file: string): Promise<boolean> {
-  return fs.stat(file).then(
-    (s) => s.isFile(),
-    () => false,
-  );
 }

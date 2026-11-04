@@ -28,7 +28,7 @@ export interface CanvasOptions {
    * the canvas. Defaults to `port + 1` (and to a free port when `port` is 0).
    */
   appPort?: number;
-  /** The drafts' port, an origin of their own, since Claude writes them and they can run scripts. Defaults to the next one. */
+  /** The drafts' port, an origin of their own, since Claude writes them. Defaults to the next one. */
   draftPort?: number;
   /** Serve the shell through Vite (with HMR) and rebuild the inspector per request. */
   dev: boolean;
@@ -59,6 +59,8 @@ export interface CanvasConfig {
   review: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
+  /** Something to tell the person on opening, such as a saved board that couldn't be read. */
+  notice: string | null;
 }
 
 /** The canvas's server; `app` and `draftsServer` are the other two origins, closed with it. */
@@ -87,17 +89,17 @@ function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream) {
   );
 }
 
-/** Listen on one of the other ports. If it's taken the canvas's port is let go too, and the error says which it was. */
+/** Listen on one of the other ports. If it's taken those already listening let go too, and the error says which it was. */
 async function listenOr(
   s: http.Server,
-  main: http.Server,
+  others: http.Server[],
   port: number,
   which: 'appPort' | 'draftPort',
 ): Promise<number> {
   try {
     return await listen(s, port);
   } catch (err) {
-    main.close();
+    for (const other of others) other.close();
     throw Object.assign(err as Error, { [which]: true });
   }
 }
@@ -125,6 +127,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     allow: safe ? safe.allow : [],
     review: !!opts.review,
     person: person.name,
+    notice: null,
   };
   const claude = new ClaudeOnCanvas(events);
   const token = randomUUID();
@@ -138,6 +141,13 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     shellPort: () => shellPort,
   });
   const stores = await openStores(root, events, runs);
+  config.notice = stores.savedBoard.notice;
+  events.onConnect(() => ({
+    claude: runs.state(),
+    edits: stores.edits.list(),
+    comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
+    agent: claude.status(),
+  }));
   const context = contextCache(opts.project);
   const drafts = new DraftFiles(root);
   // The project's dev server, if someone asks the canvas to start it.
@@ -185,9 +195,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   );
 
   shellPort = await listen(server, opts.port);
-  config.appPort = await listenOr(app, server, opts.appPort ?? (opts.port ? opts.port + 1 : 0), 'appPort');
+  config.appPort = await listenOr(app, [server], opts.appPort ?? (opts.port ? opts.port + 1 : 0), 'appPort');
   const draftPort = opts.draftPort ?? (opts.port ? config.appPort + 1 : 0);
-  config.draftPort = await listenOr(draftsServer, server, draftPort, 'draftPort');
+  config.draftPort = await listenOr(draftsServer, [server, app], draftPort, 'draftPort');
   proxy.shellPort = shellPort;
   server.on('close', () => {
     stores.stopWatching();

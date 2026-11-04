@@ -49,7 +49,7 @@ While Claude works, a line over the canvas says what it's doing and a marker sit
 
 ### Draft screens that aren't in the app
 
-Ask Claude to draft a screen, or press *Add a draft* (`D`) in the toolbar. A draft is plain HTML in `.canvas/drafts/`, on the board like any other screen, so you can comment on it and edit it without changing source or running the app. Double-click any text in a draft to change it right there: Enter or clicking away keeps it (written to the file), Esc drops it, and Shift+Enter starts a new line. For anything beyond text, comment with `@Claude`. Once it's built for real, Claude swaps it for the real page with `promote_draft`: its screens keep their place and comments.
+Ask Claude to draft a screen, or press *Add a draft* (`D`) in the toolbar. A draft is plain HTML in `.canvas/drafts/`, whose own scripts don't run, on the board like any other screen, so you can comment on it and edit it without changing source or running the app. Double-click any text in a draft to change it right there: Enter or clicking away keeps it (written to the file), Esc drops it, and Shift+Enter starts a new line. For anything beyond text, comment with `@Claude`. Once it's built for real, Claude swaps it for the real page with `promote_draft`: its screens keep their place and comments.
 
 With no app at all, start with drafts only:
 

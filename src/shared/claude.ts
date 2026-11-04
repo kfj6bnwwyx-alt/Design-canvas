@@ -1,3 +1,6 @@
+import { isObject } from './guards.ts';
+import { isPath } from './paths.ts';
+
 // Claude inside the canvas: what people ask for from the board, and how a run looks while it happens.
 
 export const MAX_PROMPT = 10_000;
@@ -71,15 +74,18 @@ export interface ClaudeState {
   notice: string | null;
 }
 
+/** Asked for, and not over yet. */
+export const isOpenTurn = (t: Turn) => t.status === 'queued' || t.status === 'running';
+
 export const NO_CLAUDE: ClaudeState = { unavailable: 'Connecting…', turns: [], approvals: [], notice: null };
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 function parseTarget(v: unknown): AskTarget | undefined {
-  if (typeof v !== 'object' || v === null) return undefined;
-  const t = v as Record<string, unknown>;
-  const page = text(t.page, 2048);
-  if (!page.startsWith('/')) return undefined;
+  if (!isObject(v)) return undefined;
+  const t = v;
+  const page = t.page;
+  if (!isPath(page)) return undefined;
   const el = t.element as Record<string, unknown> | null | undefined;
   const selector = text(el?.selector, 1000);
   return {
@@ -92,8 +98,8 @@ function parseTarget(v: unknown): AskTarget | undefined {
 
 /** A request from untrusted JSON (the shell's POST), or null. */
 export function parseAskRequest(data: unknown): AskRequest | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const a = data as Record<string, unknown>;
+  if (!isObject(data)) return null;
+  const a = data;
   const prompt = text(a.prompt, MAX_PROMPT).trim();
   if (!prompt) return null;
   const target = parseTarget(a.target);
@@ -108,16 +114,15 @@ export function parseAskRequest(data: unknown): AskRequest | null {
 }
 
 const STATUSES: readonly TurnStatus[] = ['queued', 'running', 'done', 'failed', 'stopped'];
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 function parsePart(v: unknown): TurnPart | null {
-  if (!isRecord(v) || !isText(v.text)) return null;
+  if (!isObject(v) || !isText(v.text)) return null;
   return v.kind === 'text' || v.kind === 'tool' ? { kind: v.kind, text: v.text } : null;
 }
 
 function parseTurn(v: unknown): Turn | null {
-  if (!isRecord(v) || !isText(v.id) || !isText(v.prompt)) return null;
+  if (!isObject(v) || !isText(v.id) || !isText(v.prompt)) return null;
   const status = STATUSES.find((s) => s === v.status);
   if (!status) return null;
   return {
@@ -138,13 +143,13 @@ export function parseTurns(data: unknown): Turn[] {
 }
 
 function parseApproval(v: unknown): Approval | null {
-  if (!isRecord(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
+  if (!isObject(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
   return { id: v.id, tool: v.tool, detail: v.detail };
 }
 
 /** A state from untrusted JSON (a server event), or the empty one. */
 export function parseClaudeState(data: unknown): ClaudeState {
-  const s = isRecord(data) ? data : {};
+  const s = isObject(data) ? data : {};
   return {
     unavailable: isText(s.unavailable) ? s.unavailable : null,
     turns: parseTurns(s.turns),

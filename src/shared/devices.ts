@@ -7,7 +7,9 @@ export interface Device {
   media: string;
 }
 
-export const DEVICES: Device[] = [
+export const DEVICE_NAMES = ['Desktop', 'Laptop', 'Tablet', 'Mobile'] as const;
+
+export const DEVICES: (Device & { name: (typeof DEVICE_NAMES)[number] })[] = [
   { name: 'Desktop', width: 1440, height: 900, media: '(min-width: 1440px)' },
   { name: 'Laptop', width: 1280, height: 800, media: '(min-width: 1280px) and (max-width: 1439.98px)' },
   { name: 'Tablet', width: 768, height: 1024, media: '(min-width: 768px) and (max-width: 1279.98px)' },

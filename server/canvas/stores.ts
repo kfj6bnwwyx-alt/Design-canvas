@@ -1,12 +1,15 @@
 import { ActivityLog } from '../activity.ts';
 import { BoardFile } from '../board.ts';
+import type { ClaudeRuns } from '../claude/runs.ts';
 import { CommentStore } from '../comments.ts';
 import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
-import { type HandOver, handOverEdits, handOverThread, resolveIfVerified } from './handover.ts';
+import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
+
+type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
-async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: HandOver) {
+async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: Runs) {
   const comments = new CommentStore(
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
@@ -15,6 +18,7 @@ async function openComments(root: string, events: EventStream, activity: Activit
       handOverThread(claude, event, thread, who, body);
     },
   );
+  claude.onRequestEnded((key) => releaseThread(key, comments));
   await comments.load();
   return comments;
 }
@@ -40,7 +44,7 @@ async function openEdits(
 }
 
 /** The project's edits, comments and activity, in its `.canvas/` folder, with changes going out over `events`. */
-export async function openStores(root: string, events: EventStream, claude: HandOver) {
+export async function openStores(root: string, events: EventStream, claude: Runs) {
   // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
   const activity = new ActivityLog(root, (e) => events.send('activity', e));
   await activity.load();

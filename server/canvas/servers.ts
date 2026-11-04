@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DRAFT_BASE } from '../../src/shared/drafts.ts';
 import { type DraftFiles, serveDraft, serveNoApp } from '../drafts.ts';
-import { BASE, fail, json, localHost } from '../http.ts';
+import { BASE, json, localHost, safely } from '../http.ts';
 import { INSPECTOR_PATH } from '../inject.ts';
 import type { TargetProxy } from '../proxy.ts';
 
@@ -48,24 +48,28 @@ interface AppServerOptions {
 
 /** The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here. */
 export function appServer({ proxy, inspector, draftPort, appPort, noApp }: AppServerOptions): http.Server {
-  const app = http.createServer((req, res) => {
-    if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
-    const url = req.url ?? '/';
-    if (url.split('?')[0] === INSPECTOR_PATH) {
-      inspector(res).catch((err: Error) => fail(res, err));
-    } else if (url.startsWith(DRAFT_BASE)) {
-      moved(res, originOn(req, draftPort()) + url);
-    } else if (noApp) {
-      serveNoApp(res, originOn(req, appPort()), proxy.shellPort);
-    } else if (url === '/__canvas' || url.startsWith(BASE)) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
-    } else {
-      proxy.web(req, res);
-    }
-  });
+  const app = http.createServer(
+    safely((req, res) => {
+      if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      const url = req.url ?? '/';
+      if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
+      if (url.startsWith(DRAFT_BASE)) return moved(res, originOn(req, draftPort()) + url);
+      if (noApp) return serveNoApp(res, originOn(req, appPort()), proxy.shellPort);
+      if (url === '/__canvas' || url.startsWith(BASE)) {
+        return res
+          .writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+          .end('The canvas is on its own port.');
+      }
+      return proxy.web(req, res);
+    }),
+  );
   app.on('upgrade', (req, socket, head) => {
-    if (noApp || !localHost(req) || (req.url ?? '').startsWith(BASE)) socket.destroy();
-    else proxy.upgrade(req, socket, head);
+    if (noApp || !localHost(req) || (req.url ?? '').startsWith(BASE)) return void socket.destroy();
+    try {
+      proxy.upgrade(req, socket, head);
+    } catch {
+      socket.destroy();
+    }
   });
   return app;
 }
@@ -82,18 +86,16 @@ interface DraftServerOptions {
  * no such policy would let a draft's script out through it, so anything else goes to the app, as a different origin.
  */
 export function draftServer({ drafts, inspector, appPort, shellPort }: DraftServerOptions): http.Server {
-  const server = http.createServer((req, res) => {
-    if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
-    const url = req.url ?? '/';
-    const appOrigin = originOn(req, appPort());
-    if (url.split('?')[0] === INSPECTOR_PATH) {
-      inspector(res).catch((err: Error) => fail(res, err));
-    } else if (url.startsWith(DRAFT_BASE)) {
-      serveDraft(drafts, url, res, appOrigin, shellPort()).catch((err: Error) => fail(res, err));
-    } else {
-      moved(res, appOrigin + url);
-    }
-  });
+  const server = http.createServer(
+    safely((req, res) => {
+      if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
+      const url = req.url ?? '/';
+      const appOrigin = originOn(req, appPort());
+      if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
+      if (url.startsWith(DRAFT_BASE)) return serveDraft(drafts, url, res, appOrigin, shellPort());
+      return moved(res, appOrigin + url);
+    }),
+  );
   server.on('upgrade', (_req, socket) => socket.destroy());
   return server;
 }

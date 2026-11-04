@@ -1,3 +1,5 @@
+import { isObject } from '../../src/shared/guards.ts';
+
 /** What matters to the panel in one line of Claude Code's stream-json output. */
 export type StreamEvent =
   | { type: 'session'; id: string }
@@ -7,7 +9,6 @@ export type StreamEvent =
   | { type: 'result'; error: string | null };
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null;
 
 const blocksIn = (message: unknown): Json[] => {
   const content = isObject(message) ? message.content : null;

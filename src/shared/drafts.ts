@@ -1,8 +1,13 @@
 // A draft screen is a page that isn't in the app yet: plain HTML in `.canvas/drafts/`, served on an origin of its own at
 // a reserved path. To the board it's a screen like any other, so comments, edits and variants work on it unchanged.
 
+/** The canvas's folder in a project. */
+export const CANVAS_FOLDER = '.canvas';
+
 export const DRAFT_BASE = '/__canvas-draft/';
-export const DRAFT_FOLDER = '.canvas/drafts';
+export const DRAFT_FOLDER = `${CANVAS_FOLDER}/drafts`;
+/** The most HTML one draft may hold: a page, not a place to keep images. */
+export const MAX_DRAFT = 900_000;
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 

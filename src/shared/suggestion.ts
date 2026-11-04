@@ -2,6 +2,7 @@
 // (docs/plan-comments.md phase C): the server forwards them to the open canvas,
 // which previews them as unsent edits on the thread's element.
 
+import { isObject } from './guards.ts';
 import { STYLE_PROPS, type StyleProp } from './protocol.ts';
 
 export interface SuggestedChange {
@@ -24,8 +25,6 @@ export interface Suggestion {
 }
 
 export const MAX_SUGGESTED_CHANGES = 20;
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /** A suggestion from untrusted JSON (the event payload), or null. */
 export function parseSuggestion(data: unknown): Suggestion | null {

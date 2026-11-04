@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_STATUS } from '../../src/shared/agentStatus.ts';
+import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftFile, draftSlug } from '../../src/shared/drafts.ts';
 import { resolveName } from '../../src/shared/names.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
@@ -45,10 +46,7 @@ function registerScreenTools(server: McpServer, { names, addScreen, setStatus }:
       inputSchema: {
         page: pagePath().describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
-        device: z
-          .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
-          .optional()
-          .describe('The screen size. Laptop if left out.'),
+        device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
       },
     },
     async (args) => {
@@ -92,10 +90,7 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot }: Boa
         'it, and it has no login, so a page behind one shows what a logged-out visitor gets.',
       inputSchema: {
         page: pagePath().describe('The page, as a path on the app: "/checkout".'),
-        device: z
-          .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
-          .optional()
-          .describe('The screen size. Laptop if left out.'),
+        device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         full_page: z.boolean().optional().describe('The whole scrolling page instead of the first screenful.'),
       },
       annotations: { readOnlyHint: true },
@@ -188,7 +183,7 @@ function registerVariantTool(server: McpServer, { propose }: BoardOptions) {
               prop: z.enum(STYLE_PROPS).describe('The CSS property.'),
               value: z.string().min(1).max(100).describe('The new CSS value, e.g. "16px" or "600".'),
               breakpoint: z
-                .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
+                .enum(DEVICE_NAMES)
                 .optional()
                 .describe(
                   "Only at this device's width range. Leave it out unless the user asked for a change at one screen " +

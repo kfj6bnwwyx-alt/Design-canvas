@@ -67,6 +67,28 @@ describe('who can reach it', () => {
   });
 });
 
+describe('requests it should survive', () => {
+  it('answers a badly encoded URL instead of going down with whatever was running', async () => {
+    expect((await fetch(`${shell}/__canvas/%E0%A4%A`)).status).toBe(400);
+    expect((await fetch(`${shell}/__canvas/api/config`)).status).toBe(200);
+  });
+});
+
+describe('answering for the person', () => {
+  const approve = (headers: Record<string, string>) =>
+    fetch(`${shell}/__canvas/api/claude/approve`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ id: 'a1', allow: true }),
+    });
+
+  it("won't take a yes from anything but the canvas's page", async () => {
+    expect((await approve({})).status).toBe(403);
+    expect((await approve({ origin: 'http://localhost:1' })).status).toBe(403);
+    expect((await approve({ origin: shell })).status).toBe(200);
+  });
+});
+
 describe('separate origins for the canvas and the app', () => {
   it('serves the app, with the inspector tag naming the canvas port, on the app port only', async () => {
     const html = await (await fetch(`${app}/`, { headers: page })).text();

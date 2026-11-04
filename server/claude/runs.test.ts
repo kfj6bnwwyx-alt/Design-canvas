@@ -80,7 +80,9 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
     r.ask({ prompt: 'Hi', mode: 'change', target: { page: '/', device: 'Laptop', name: 'Home' } });
     await settled(r);
     expect(r.state().turns[0].prompt).toBe('Hi');
-    expect(r.state().turns[0].parts[0].text).toContain('They are looking at the screen "Home"');
+    expect(r.state().turns[0].parts[0].text).toContain(
+      'They are looking at the screen <page-content>Home</page-content>',
+    );
   });
 
   it('runs one request at a time, in order', async () => {

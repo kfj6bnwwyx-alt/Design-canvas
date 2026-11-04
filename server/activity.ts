@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import path from 'node:path';
 import type { ActivityEvent, Actor, CommentActivity, EditActivity } from '../src/shared/activity.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
-import { appendOwnFile } from './ownFile.ts';
+import { appendOwnFile, canvasFile } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
 const KEEP = 500;
@@ -100,7 +99,7 @@ export class ActivityLog {
   }
 
   private file(): string {
-    return path.join(this.root ?? '', '.canvas', 'activity.jsonl');
+    return canvasFile(this.root ?? '', 'activity.jsonl');
   }
 }
 

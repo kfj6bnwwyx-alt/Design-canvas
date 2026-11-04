@@ -3,6 +3,8 @@
 // .canvas/comments.json so it's shared through git with the code.
 
 import type { Actor } from './activity.ts';
+import { isObject } from './guards.ts';
+import { isPath } from './paths.ts';
 
 /** Where in a box a pin sits: 0–1 across and down. */
 export interface Offset {
@@ -55,7 +57,6 @@ export const MAX_THREADS = 2000;
 const ID = /^[\w-]{1,64}$/;
 const ACTOR_KINDS: readonly Actor['kind'][] = ['person', 'claude', 'canvas'];
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const unit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
@@ -75,7 +76,7 @@ export function parseAnchor(v: unknown): CommentAnchor | null {
   if (!isObject(v)) return null;
   const offset = isObject(v.offset) && unit(v.offset.x) && unit(v.offset.y) ? { x: v.offset.x, y: v.offset.y } : null;
   if (v.kind === 'canvas') return coord(v.x) && coord(v.y) ? { kind: 'canvas', x: v.x, y: v.y } : null;
-  if (!str(v.page, 2048) || !v.page.startsWith('/') || !offset) return null;
+  if (!isPath(v.page) || !offset) return null;
   if (v.kind === 'screen') return { kind: 'screen', page: v.page, offset };
   if (v.kind !== 'element' || !str(v.selector, 2000) || !v.selector || !str(v.text, 10_000) || !str(v.html, 10_000))
     return null;

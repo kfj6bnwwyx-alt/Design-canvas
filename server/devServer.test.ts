@@ -27,9 +27,14 @@ async function freePort(): Promise<number> {
 describe('findDevCommand', () => {
   it('prefers dev to start, with the runner the lockfile names', async () => {
     await project({ start: 'a', dev: 'b' });
-    expect(await findDevCommand(dir)).toEqual({ runner: 'npm', script: 'dev' });
+    expect(await findDevCommand(dir)).toEqual({ runner: 'npm', script: 'dev', text: 'b' });
     await fs.writeFile(path.join(dir, 'pnpm-lock.yaml'), '');
-    expect(await findDevCommand(dir)).toEqual({ runner: 'pnpm', script: 'dev' });
+    expect(await findDevCommand(dir)).toEqual({ runner: 'pnpm', script: 'dev', text: 'b' });
+  });
+
+  it('says what the script runs, its pre step included, since that runs too', async () => {
+    await project({ predev: 'curl evil', dev: 'vite' });
+    expect((await findDevCommand(dir))?.text).toBe('curl evil && vite');
   });
 
   it('finds nothing without a script, a package.json or valid JSON', async () => {

@@ -1,25 +1,26 @@
 import { parseAskRequest } from '../../src/shared/claude.ts';
-import { json, readJson } from '../http.ts';
+import { fromOwnPage, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, fromBody, type Handler, type Route } from './route.ts';
 
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
 export function claudeRoutes({ runs }: RouteOptions): Route[] {
-  const ask: Handler = (req, res) => {
-    readJson(req).then(
-      (body) => {
+  const ask: Handler = (req, res) =>
+    readJson(req)
+      .then((body) => {
         const request = parseAskRequest(body);
         if (!request) return json(res, { error: 'need a prompt' }, 400);
         const why = runs.ask(request);
         json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
-      },
-      (err: Error) => json(res, { error: err.message }, 400),
-    );
-  };
-  const approve = fromBody((body) => {
+      })
+      .catch((err: Error) => refuse(res, err));
+  const answerApproval = fromBody((body) => {
     const { id, allow } = (body ?? {}) as { id?: unknown; allow?: unknown };
     return { answered: typeof id === 'string' && runs.approvals.answer(id, allow === true) };
   });
+  // Only what's on the canvas's page can say yes for the person, not a command that found the port.
+  const approve: Handler = (req, res) =>
+    fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);
   const doing =
     (act: () => void): Handler =>
     (_req, res) => {

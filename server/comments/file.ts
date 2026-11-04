@@ -1,7 +1,6 @@
 import { unwatchFile, watchFile } from 'node:fs';
-import path from 'node:path';
 import type { Thread } from '../../src/shared/comment.ts';
-import { readOwnFile, removeOwnFile, writeOwnFile } from '../ownFile.ts';
+import { canvasFile, readOwnFile, removeOwnFile, writeOwnFile } from '../ownFile.ts';
 import { warnIfFailed } from '../warn.ts';
 import { formatComments, parseComments, storedThreads } from './format.ts';
 
@@ -65,6 +64,6 @@ export class CommentsFile {
   }
 
   private path(): string {
-    return path.join(this.root ?? '', '.canvas', 'comments.json');
+    return canvasFile(this.root ?? '', 'comments.json');
   }
 }

@@ -2,7 +2,15 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { appendOwnFile, listOwnFolder, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import {
+  appendOwnFile,
+  keepLocalFilesOutOfGit,
+  listOwnFolder,
+  readOwnFile,
+  removeOwnFile,
+  setAsideOwnFile,
+  writeOwnFile,
+} from './ownFile.ts';
 
 let root: string;
 const inCanvas = (name: string) => path.join(root, '.canvas', name);
@@ -66,5 +74,24 @@ describe('own files', () => {
     await removeOwnFile(root, inCanvas('a.json'));
     expect(await listOwnFolder(root, path.join(root, '.canvas'))).toEqual([]);
     expect(await fs.readFile(path.join(root, '.env'), 'utf8')).toBe('SECRET=1');
+  });
+});
+
+describe('setting aside and keeping out of git', () => {
+  it('keeps what a file held beside it, out of the way', async () => {
+    await writeOwnFile(root, inCanvas('board.json'), '<<<<<<< HEAD');
+    expect(await setAsideOwnFile(root, inCanvas('board.json'))).toBe('.canvas/board.json.unreadable');
+    expect(await readOwnFile(root, inCanvas('board.json'))).toBeNull();
+    expect(await readOwnFile(root, inCanvas('board.json.unreadable'))).toBe('<<<<<<< HEAD');
+  });
+
+  it("adds to a .gitignore that's there, and only what's missing", async () => {
+    await writeOwnFile(root, inCanvas('.gitignore'), 'mine.txt\nedits.json');
+    await keepLocalFilesOutOfGit(root);
+    await keepLocalFilesOutOfGit(root);
+    const lines = ((await readOwnFile(root, inCanvas('.gitignore'))) ?? '').split('\n');
+    expect(lines).toContain('mine.txt');
+    expect(lines).toContain('claude.json*');
+    expect(lines.filter((l) => l === 'edits.json')).toHaveLength(1);
   });
 });

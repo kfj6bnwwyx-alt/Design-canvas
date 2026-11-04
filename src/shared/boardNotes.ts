@@ -1,3 +1,5 @@
+import { isObject } from './guards.ts';
+
 // The notes and lines on the board as Claude reads them (get_board_notes): the
 // shell describes them and posts them, the server keeps the latest.
 
@@ -28,7 +30,6 @@ export interface BoardNotes {
   lines: BoardLine[];
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const short = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 const MAX_NAME = 500;
 

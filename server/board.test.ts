@@ -66,6 +66,19 @@ describe('BoardFile', () => {
     expect(file.get()).toBeNull();
     await cleanUp(root);
   });
+
+  it('keeps a board that has merge conflicts, which the next save would otherwise replace', async () => {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.writeFile(path.join(root, '.canvas', 'board.json'), '<<<<<<< HEAD\n{}');
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set({ frames: [] });
+    const kept = await fs.readFile(path.join(root, '.canvas', 'board.json.unreadable'), 'utf8');
+    expect(kept).toContain('<<<<<<<');
+    expect(file.notice).toContain('board.json.unreadable');
+    await cleanUp(root);
+  });
 });
 
 describe('the board API', () => {

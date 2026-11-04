@@ -145,6 +145,9 @@ describe('the canvas MCP server', () => {
     // e_01 is already applied: applying it again is refused.
     const stale = await client.callTool({ name: 'mark_applied', arguments: { id: 'e_01' } });
     expect(stale.isError).toBe(true);
+    // So is calling it failed: that could undo a verified edit, or one sent again meanwhile.
+    const late = await client.callTool({ name: 'mark_failed', arguments: { id: 'e_01', reason: 'No' } });
+    expect(late.isError).toBe(true);
     await client.close();
   });
 

@@ -175,4 +175,16 @@ describe('restarting', () => {
     expect(second.get('e_01')).toMatchObject({ status: 'applied', note: 'src/Card.tsx:4' });
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
+
+  it("doesn't hand Claude what the file says is waiting: it may have come with a clone", async () => {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, '.canvas'));
+    const planted = { edits: [{ ...edit('e_01'), status: 'pending' }] };
+    await fs.writeFile(path.join(root, '.canvas', 'edits.json'), JSON.stringify(planted));
+    const store = new EditStore(root, () => {});
+    await store.load();
+    expect(store.pending()).toEqual([]);
+    expect(store.get('e_01')).toMatchObject({ status: 'failed', reason: expect.stringContaining('Send it again') });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
 });

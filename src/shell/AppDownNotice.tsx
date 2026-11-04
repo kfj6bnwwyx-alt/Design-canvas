@@ -32,6 +32,12 @@ export function AppDownNotice({ target }: { target: string | null }) {
           ) : (
             <span>Start it, and screens load by themselves.</span>
           )}
+          {status.command && status.runs && (
+            <span className="app-down-output">
+              It runs <code>{status.runs}</code>, the project's own code, outside any sandbox and without the tokens in
+              your shell.
+            </span>
+          )}
         </>
       )}
     </div>

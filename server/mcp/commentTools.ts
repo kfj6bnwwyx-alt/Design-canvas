@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude, describeAnchor, type Thread } from '../../src/shared/comment.ts';
+import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { CLAUDE } from '../activity.ts';
@@ -126,7 +127,7 @@ export function registerCommentTools(
               prop: z.enum(STYLE_PROPS).describe('The CSS property.'),
               value: z.string().min(1).max(100).describe('The new CSS value, e.g. "16px" or "600".'),
               breakpoint: z
-                .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
+                .enum(DEVICE_NAMES)
                 .optional()
                 .describe("Only at this device's width range, when the comment is about one screen size."),
             }),

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { Thread } from '../../src/shared/comment.ts';
-import { handOverEdits, handOverThread } from './handover.ts';
+import type { CommentStore } from '../comments.ts';
+import { handOverEdits, handOverThread, releaseThread } from './handover.ts';
 
 const person: Actor = { kind: 'person', name: 'Sam' };
 const claudeActor: Actor = { kind: 'claude', name: 'Claude' };
@@ -34,5 +35,32 @@ describe('handing work to Claude', () => {
     expect(claude.ask).not.toHaveBeenCalled();
     handOverEdits(claude, person);
     expect(claude.ask).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a run on a thread being over', () => {
+  const store = (t: Partial<Thread> | undefined) =>
+    ({ get: vi.fn(() => t), ask: vi.fn(() => Promise.resolve(t)) }) as unknown as CommentStore;
+  const asked = { at: '2026-01-01', by: 'Sam' };
+  const message = (kind: Actor['kind'], createdAt: string) => ({ author: { kind, name: kind }, createdAt });
+
+  it('lets go of a thread still waiting, so asking again starts a run', () => {
+    const said = [message('person', '2026-01-01')] as unknown as Thread['messages'];
+    const comments = store({ id: 't1', resolved: false, askedClaude: asked, messages: said });
+    releaseThread('thread:t1', comments);
+    expect(comments.ask).toHaveBeenCalledWith('t1', false, expect.objectContaining({ kind: 'canvas' }));
+  });
+
+  it('leaves one Claude answered', () => {
+    const answered = [message('claude', '2026-01-02')] as unknown as Thread['messages'];
+    const comments = store({ id: 't1', resolved: false, askedClaude: asked, messages: answered });
+    releaseThread('thread:t1', comments);
+    expect(comments.ask).not.toHaveBeenCalled();
+  });
+
+  it("ignores requests that aren't about a thread", () => {
+    const comments = store(undefined);
+    releaseThread('edits', comments);
+    expect(comments.get).not.toHaveBeenCalled();
   });
 });

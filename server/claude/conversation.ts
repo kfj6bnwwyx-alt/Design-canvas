@@ -1,14 +1,10 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { parseTurns, type Turn } from '../../src/shared/claude.ts';
-import { readOwnFile, writeOwnFile } from '../ownFile.ts';
+import { isOpenTurn, parseTurns, type Turn } from '../../src/shared/claude.ts';
+import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, setAsideOwnFile, writeOwnFile } from '../ownFile.ts';
 
 export interface Conversation {
   sessionId?: string;
   turns: Turn[];
 }
-
-const isUnfinished = (t: Turn) => t.status === 'running' || t.status === 'queued';
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,7 +18,7 @@ export class ConversationFile {
   constructor(private readonly root: string) {}
 
   private get file() {
-    return path.join(this.root, '.canvas', 'claude.json');
+    return canvasFile(this.root, 'claude.json');
   }
 
   /** What's saved, and a note if there was something that couldn't be read, which is kept beside it rather than lost. */
@@ -35,7 +31,7 @@ export class ConversationFile {
         conversation: {
           ...(isSessionId(saved.sessionId) && { sessionId: saved.sessionId }),
           // A run can't outlive the canvas: anything unfinished stopped with it.
-          turns: parseTurns(saved.turns).map((t) => (isUnfinished(t) ? { ...t, status: 'stopped' as const } : t)),
+          turns: parseTurns(saved.turns).map((t) => (isOpenTurn(t) ? { ...t, status: 'stopped' as const } : t)),
         },
         notice: null,
       };
@@ -44,23 +40,16 @@ export class ConversationFile {
     }
   }
 
-  /** The rest of `.canvas/` is shared through git; what someone said to Claude isn't. */
-  private async keepOutOfGit(): Promise<void> {
-    const file = path.join(path.dirname(this.file), '.gitignore');
-    if ((await readOwnFile(this.root, file)) === null) await writeOwnFile(this.root, file, 'claude.json*\n');
-  }
-
   private async setAside(): Promise<string> {
-    const kept = `${this.file}.unreadable`;
-    await fs.rename(this.file, kept);
-    return `The saved conversation couldn't be read, so this is a new one. The old file is ${path.relative(this.root, kept)}.`;
+    const kept = await setAsideOwnFile(this.root, this.file);
+    return `The saved conversation couldn't be read, so this is a new one. The old file is ${kept}.`;
   }
 
   save({ sessionId, turns }: Conversation): Promise<void> {
     const text = `${JSON.stringify({ sessionId, turns }, null, 2)}\n`;
     const done = this.writing.then(async () => {
       await writeOwnFile(this.root, this.file, text);
-      await this.keepOutOfGit();
+      await keepLocalFilesOutOfGit(this.root);
     });
     this.writing = done.catch(() => {});
     return done;

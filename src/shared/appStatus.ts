@@ -3,6 +3,8 @@ export interface AppStatus {
   up: boolean;
   /** The project's dev command, when the canvas can run it for a target on this machine. */
   command: string | null;
+  /** What that command runs, as the project's package.json has it: it's the project's code, so people should see it. */
+  runs: string | null;
   /** The folder it runs in: without --project that's wherever the canvas was started, so people need to see it. */
   folder: string;
   /** The canvas started the command, and it's still going. */

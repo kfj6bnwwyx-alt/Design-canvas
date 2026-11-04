@@ -10,6 +10,7 @@ let upstream: http.Server;
 let proxyServer: http.Server;
 let proxyUrl: string;
 let upstreamOrigin: string;
+let streamClosed: Promise<void>;
 
 /** A stand-in dev server covering the cases the proxy must handle. */
 function startUpstream() {
@@ -31,6 +32,11 @@ function startUpstream() {
       case '/headers':
         res.writeHead(200, { 'content-type': 'application/json' });
         return res.end(JSON.stringify({ host: req.headers.host, origin: req.headers.origin }));
+      case '/stream':
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(': open\n\n');
+        streamClosed = new Promise((resolve) => req.once('close', () => resolve()));
+        return;
       case '/binary':
         res.writeHead(200, { 'content-type': 'application/octet-stream' });
         return res.end(Buffer.from([0, 1, 2, 255]));
@@ -69,6 +75,14 @@ afterAll(() => {
 const document = { 'sec-fetch-dest': 'document', accept: 'text/html' };
 
 describe('TargetProxy', () => {
+  it('closes its side of a stream when the client leaves', async () => {
+    const leaving = new AbortController();
+    const res = await fetch(`${proxyUrl}/stream`, { signal: leaving.signal });
+    expect(res.status).toBe(200);
+    leaving.abort();
+    await streamClosed;
+  });
+
   it('injects the inspector into page loads and strips frame-blocking headers', async () => {
     const res = await fetch(`${proxyUrl}/page`, { headers: document });
     const body = await res.text();

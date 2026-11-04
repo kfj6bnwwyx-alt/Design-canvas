@@ -1,4 +1,4 @@
-import { fail, json } from '../http.ts';
+import { fail, refuse } from '../http.ts';
 import { MCP_PATH } from '../mcp.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, type Route } from './route.ts';
@@ -12,11 +12,11 @@ export function storeRoutes(o: RouteOptions): Route[] {
     },
     {
       matches: (path) => path.startsWith(api('comments')),
-      handle: (req, res) => o.comments(req, res).catch((err: Error) => json(res, { error: err.message }, 400)),
+      handle: (req, res) => o.comments(req, res).catch((err: Error) => refuse(res, err)),
     },
     {
       matches: (_path, url) => url.startsWith(api('edits')),
-      handle: (req, res) => o.edits(req, res).catch((err: Error) => json(res, { error: err.message }, 400)),
+      handle: (req, res) => o.edits(req, res).catch((err: Error) => refuse(res, err)),
     },
   ];
 }

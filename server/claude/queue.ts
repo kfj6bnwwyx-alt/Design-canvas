@@ -2,6 +2,8 @@
 export class RunQueue {
   /** Requests that shouldn't be queued twice, by key, while they wait. */
   private readonly queuedOnce = new Map<string, string>();
+  /** The key of every request not over yet, to say which it was when it ends. */
+  private readonly keys = new Map<string, string>();
   /** What each waiting request tells Claude, which is more than the panel shows. */
   private readonly prompts = new Map<string, string>();
 
@@ -10,7 +12,10 @@ export class RunQueue {
   }
 
   add(id: string, prompt: string, once?: string) {
-    if (once) this.queuedOnce.set(once, id);
+    if (once) {
+      this.queuedOnce.set(once, id);
+      this.keys.set(id, once);
+    }
     this.prompts.set(id, prompt);
   }
 
@@ -23,12 +28,20 @@ export class RunQueue {
     for (const [key, queued] of this.queuedOnce) if (queued === id) this.queuedOnce.delete(key);
   }
 
-  finished(id: string) {
+  /** It's over. Returns its key, if it has one. */
+  finished(id: string): string | undefined {
     this.prompts.delete(id);
+    const key = this.keys.get(id);
+    this.keys.delete(id);
+    return key;
   }
 
-  clear() {
+  /** Everything's dropped. Returns their keys. */
+  clear(): string[] {
+    const keys = [...this.keys.values()];
     this.queuedOnce.clear();
     this.prompts.clear();
+    this.keys.clear();
+    return keys;
   }
 }

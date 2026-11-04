@@ -9,11 +9,11 @@ import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { DevServer } from './devServer.ts';
 import type { DraftFiles } from './drafts.ts';
 import type { EventStream } from './events.ts';
-import { BASE, json, localHost, sameOrigin } from './http.ts';
+import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
-import { api, at, type Handler } from './routes/route.ts';
+import { api, at } from './routes/route.ts';
 import { storeRoutes } from './routes/stores.ts';
 
 export interface RouteOptions {
@@ -34,7 +34,7 @@ export interface RouteOptions {
 }
 
 /** The canvas's port: its API, events and MCP, and the shell UI for anything else under BASE. */
-export function canvasRoutes(o: RouteOptions): Handler {
+export function canvasRoutes(o: RouteOptions): http.RequestListener {
   const routes = [
     at(api('config'), (_req, res) => json(res, o.config())),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
@@ -44,7 +44,7 @@ export function canvasRoutes(o: RouteOptions): Handler {
     ...projectRoutes(o),
     ...storeRoutes(o),
   ];
-  return (req, res) => {
+  return safely((req, res) => {
     // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
     if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
     // Every route, including one added later: nothing here is for another site, the app included.
@@ -57,7 +57,7 @@ export function canvasRoutes(o: RouteOptions): Handler {
     }
     const path = url.split('?')[0];
     const route = routes.find((r) => r.matches(path, url, req.method));
-    if (route) route.handle(req, res);
-    else o.shell(req, res, () => res.writeHead(404).end());
-  };
+    if (route) return route.handle(req, res);
+    return o.shell(req, res, () => res.writeHead(404).end());
+  });
 }

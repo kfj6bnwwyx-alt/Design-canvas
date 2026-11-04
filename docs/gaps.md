@@ -34,13 +34,15 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Allow is per action | There's no "always allow" for a run, so a big change means many clicks |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
-| A draft can still navigate | `draftCsp` stops a draft fetching from or loading from other sites, but no browser setting stops a script sending its own frame elsewhere, with data in the address. A draft has its own origin, so it has nothing of the app's to send: only what a run wrote into it can leak this way, which is why secrets are kept from runs |
+| Drafts have no behaviour | None of a draft's scripts run, so it shows a look, not how something works. A script could send its frame elsewhere with data in the address, and no policy stops that |
+| A link in a draft | Someone clicking a link in a draft goes where it says, with whatever's in the address. It takes a click, and the page says where in the status bar |
 | Your own Claude settings aren't used | A run reads no settings files, so your own `permissions.deny`, MCP servers and hooks don't apply, and CLAUDE.md is read as a file rather than loaded. A cloned project's settings could otherwise run a command outside the sandbox or send Claude's traffic elsewhere |
 | Secrets in the environment by name only | Variables are dropped by name (`server/claude/command.ts`), so one called `MY_CONFIG` holding a key reaches a run |
 | Secrets by name only | `SECRET_FILES` knows the usual names. A key in `config/prod.json` or a source file is readable like any other file. `.env.example` is refused too |
-| No sandbox everywhere | On Windows, and Linux without bubblewrap, the sandbox does nothing, so `grep -r` can read a `.env` without asking. Only the Read rules are left |
+| No sandbox everywhere | On Windows, and Linux without bubblewrap and socat, a run has no sandbox, so `grep -r` can read a `.env` without asking. The panel says so (`whyNoSandbox`), and only the Read rules are left |
 | Pages can forge the inspector's messages | A page shares its realm with the inspector, so a hostile page can send what it sends: a false `navigated`, or `draft-text` that rewrites a draft. It takes a page already written to attack the canvas |
-| Local processes count as trusted | A request with no `Origin` passes, so anything running on the machine can answer an approval. Whether the sandbox lets a run's own command reach loopback is unchecked |
+| Local processes count as trusted | The canvas has no sign-in. Only a request sending the canvas's own `Origin` can answer an approval, but a local process can send that header too. `npm run test:claude` checks that a run's own command can't reach this machine's servers without someone saying yes to the network |
+| Starting the app | *Run* runs the project's own script outside any sandbox, without the tokens in your shell. The notice shows what it runs, but a package manager's own config in the project can change how |
 | Earlier runs' leftovers | A dev server left by a finished run outlives the canvas. It's kept deliberately, since a process group id can't safely be signalled long after its leader has gone |
 | Secrets in `.git/config` | A token in a remote's URL stays readable, since git can't run without that file |
 | An element that's gone doesn't shimmer | If a run's element isn't in a screen, say the page navigated, that screen shows nothing until it's back. The status line and marker still show the work |
@@ -55,7 +57,6 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Only this tab, this session | History is gone after a reload |
 | Claude's changes count | A screen Claude adds is a step like yours. A draft Claude redrew since your text change keeps Claude's version when you undo |
 | Text only | Double-clicking changes text in a draft. Images, layout and new elements go through Claude, and app screens can't be changed this way because their text comes from source |
-| Text a script wrote | Isn't in the draft's file, so a change to it snaps back when you confirm it |
 
 ## Single-page apps
 
@@ -82,7 +83,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Two tabs | The last save wins, with no merge and no warning |
 | Outside changes | A `git pull` or an edit to `board.json` shows only after a reload. Comments reload live; the board doesn't |
 | Two canvases on one project | They share `board.json`, so each can overwrite the other |
-| Damaged or newer files | A board that can't be read opens as the default, and the next change overwrites the file |
+| Newer files | A board from a newer canvas that this one can't read opens as the default, and the next change overwrites the file. One that isn't JSON at all is kept as `board.json.unreadable` |
 | Merge conflicts | `board.json` is plain JSON with no merge help when shared through git |
 | Older boards | One saved in a browser moves over only if that browser opens the canvas while the project has no board. Otherwise the project's wins, and the old one is dropped at that browser's next save |
 | Stamp in the file | The server's `savedAt` changes on every save, so `board.json` always shows a change in git |
@@ -147,7 +148,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 ## Small bugs
 
 - A click within milliseconds of pressing `C` is treated as a selection, because the mode message hasn't reached the screen yet. A script hit this; a person is unlikely to.
-- Lint has two older warnings: an unused suppression in `CommentPins.tsx` and a selector order in `Panel.css`.
 
 ## Not tried yet
 

@@ -8,12 +8,11 @@ export function appRoutes(o: RouteOptions): Route[] {
     at(api('app'), (_req, res) => answer(res, o.devServer.status())),
     at(
       api('app/start'),
-      (_req, res) => {
+      (_req, res) =>
         o.devServer.start().then(
           (started) => json(res, { started }, started ? 200 : 409),
           (err: Error) => fail(res, err),
-        );
-      },
+        ),
       'POST',
     ),
   ];

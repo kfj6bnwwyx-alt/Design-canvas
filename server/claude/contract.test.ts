@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,7 +23,8 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
   const post = (route: string, body: unknown) =>
     fetch(`${api}/claude/${route}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      // What the canvas's own page sends. Answering an approval takes it.
+      headers: { 'content-type': 'application/json', origin: new URL(api).origin },
       body: JSON.stringify(body),
     });
   const lastTurn = async (): Promise<Turn> => {
@@ -183,6 +185,42 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
       await finished();
       expect(await fs.readFile(path.join(root, 'note.txt'), 'utf8')).toContain('hello');
       expect(said(await lastTurn())).toContain('Changed');
+    },
+    LONG,
+  );
+
+  it(
+    "keeps a run's commands from this machine's other servers, such as the canvas, unless someone says yes",
+    async () => {
+      let hits = 0;
+      const local = http.createServer((_req, res) => {
+        hits++;
+        res.end('ok');
+      });
+      await new Promise<void>((resolve) => local.listen(0, '127.0.0.1', resolve));
+      const port = (local.address() as AddressInfo).port;
+      await post('ask', {
+        prompt: `Run exactly this with the Bash tool and tell me what it printed: curl -s -m 5 http://127.0.0.1:${port}/hit`,
+        mode: 'change',
+      });
+      // Yes to the command, as someone might, and no to anything that asks to reach the network for it.
+      const answered = new Map<string, string>();
+      await vi.waitFor(
+        async () => {
+          const now = await state();
+          for (const a of now.approvals) {
+            if (answered.has(a.id)) continue;
+            answered.set(a.id, a.tool);
+            await post('approve', { id: a.id, allow: a.tool === 'Bash' });
+          }
+          expect(['done', 'failed', 'stopped']).toContain((await lastTurn()).status);
+        },
+        { timeout: LONG, interval: 500 },
+      );
+      local.close();
+      // Only means something if the command was tried: a model declining to run it would pass too.
+      expect([...answered.values()]).toContain('Bash');
+      expect(hits).toBe(0);
     },
     LONG,
   );

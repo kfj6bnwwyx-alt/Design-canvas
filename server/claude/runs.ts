@@ -5,7 +5,7 @@ import { Approvals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
 import { ConversationFile } from './conversation.ts';
-import { whyNotInstalled } from './installed.ts';
+import { whyNoSandbox, whyNotInstalled } from './installed.ts';
 import { ClaudeProcess, type RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
@@ -48,8 +48,12 @@ export class ClaudeRuns {
   private sessionId: string | undefined;
   private unavailable: string | null;
   private notice: string | null = null;
+  /** Commands here run with no sandbox, which holds for as long as the canvas does: unlike `notice`, clearing keeps it. */
+  private noSandbox: string | null = null;
   private current: ClaudeProcess | null = null;
   private seq = 0;
+  /** Hears the key of a keyed request once no run is working on it. */
+  private ended: (key: string) => void = () => {};
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
@@ -64,10 +68,17 @@ export class ClaudeRuns {
     this.sessionId = conversation.sessionId;
     this.notice = notice;
     if (!this.unavailable) this.unavailable = await whyNotInstalled(this.o.bin);
+    if (!this.unavailable) this.noSandbox = await whyNoSandbox();
+  }
+
+  /** Hear when a request asked for with a key is over, however it ended. */
+  onRequestEnded(hear: (key: string) => void): void {
+    this.ended = hear;
   }
 
   state(): ClaudeState {
-    return { unavailable: this.unavailable, turns: this.turns, approvals: this.approvals.list(), notice: this.notice };
+    const notice = [this.notice, this.noSandbox].filter(Boolean).join(' ') || null;
+    return { unavailable: this.unavailable, turns: this.turns, approvals: this.approvals.list(), notice };
   }
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
@@ -151,7 +162,8 @@ export class ClaudeRuns {
 
   private finish(id: string, status: TurnStatus, detail: string) {
     this.current = null;
-    this.queue.finished(id);
+    const key = this.queue.finished(id);
+    if (key) this.ended(key);
     this.approvals.denyAll('The run ended.');
     this.update(id, (t) => ended(t, status, detail));
     this.o.setStatus(null);
@@ -163,7 +175,7 @@ export class ClaudeRuns {
   /** Stop the run in progress, and whatever's waiting behind it. */
   stop(): void {
     this.turns = withOpenStopped(this.turns);
-    this.queue.clear();
+    for (const key of this.queue.clear()) this.ended(key);
     this.approvals.denyAll('The person stopped this run.');
     this.current?.stop();
     this.broadcast.now();

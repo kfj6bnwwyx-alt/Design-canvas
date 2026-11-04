@@ -88,6 +88,8 @@ export function registerEditTools(
     async ({ id, reason }) => {
       const e = store.get(id);
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
+      if (e.status !== 'pending')
+        return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
       const result = store.setStatus(id, 'failed', reason, CLAUDE);
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
     },

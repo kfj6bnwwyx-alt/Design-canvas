@@ -110,6 +110,10 @@ export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string
 /** Named like a secret, or holding one in a connection address, so a run's commands shouldn't be able to print it. */
 const SECRET_VAR =
   /TOKEN|SECRET|PASS(?!THROUGH)|CREDENTIAL|AUTH|(^|_)(API_?|PRIVATE_?)?KEY($|_)|(^|_)SK($|_)|DSN|DATABASE|_URI$|(^|_)(DB|PG|MYSQL|POSTGRES|REDIS|MONGO|AMQP|RABBIT)\w*_URL$/i;
+/** The environment with anything named like a secret taken out, for running what came with a project. */
+export const withoutSecrets = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_VAR.test(name)));
+
 /** What Claude Code itself may be signing in with. */
 const OWN_VARS = /^(ANTHROPIC_|CLAUDE_)/;
 const CLOUD_VARS = /^(AWS_|GOOGLE_|GCLOUD_|CLOUD_ML_)/;

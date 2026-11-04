@@ -1,14 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import { draftPage, draftSlug, optionSlug, slugify } from '../../src/shared/drafts.ts';
+import { DEVICE_NAMES } from '../../src/shared/devices.ts';
+import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { pagePath } from './pagePath.ts';
 import { error, text } from './replies.ts';
-
-/** The most HTML one draft may hold: a page, not a place to keep images. */
-const MAX_DRAFT = 900_000;
 
 export interface DraftOptions {
   drafts: DraftFiles;
@@ -26,7 +24,7 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
       title: 'Draft a screen that is not in the app yet',
       description:
         'Draw a new screen on the canvas from HTML, without touching source or needing the app to run: for ideas, ' +
-        'and for trying a page before building it. The HTML goes in .canvas/drafts and shows as a screen people can ' +
+        'and for trying a page before building it. It shows a look, not behaviour: no script in it runs. The HTML goes in .canvas/drafts and shows as a screen people can ' +
         'comment on and edit. Calling it again with the same name replaces that draft and reloads it; call it with ' +
         'another device to show it at another size. Write one self-contained page: it can only load from the app and ' +
         'Google Fonts, so put images inline. To look like the app, link its stylesheets by path, which only load while ' +
@@ -34,10 +32,7 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
       inputSchema: {
         name: z.string().min(1).max(60).describe('What to call the screen, e.g. "Checkout". It names the file, too.'),
         html: z.string().min(1).max(MAX_DRAFT).describe('The whole page, from <!doctype html> on.'),
-        device: z
-          .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
-          .optional()
-          .describe('The screen size. Laptop if left out.'),
+        device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         replaces: z
           .string()
           .max(2048)

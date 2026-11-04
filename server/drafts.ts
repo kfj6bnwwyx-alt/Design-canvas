@@ -1,6 +1,7 @@
 import type http from 'node:http';
 import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
+import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
 import { listOwnFolder, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
 
@@ -23,8 +24,6 @@ ${body}
 </body>
 </html>
 `;
-
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** What a draft says before Claude has written it. */
 const blankDraft = (name: string) =>
@@ -120,22 +119,33 @@ export async function pageServed(target: URL, page: string): Promise<boolean> {
 }
 
 /**
- * Claude writes these pages without asking, and they can run scripts, so they get an origin of their own (see
- * `draftServer`): nothing in one can read the running app, or anything else served to it. They may use what the app
- * serves for its look, and Google Fonts, which only sees which fonts are asked for. Anything else, fetching included,
- * stays on the draft's own origin.
+ * Claude writes these pages without asking, from whatever it was given to read, so nothing in one may send anything
+ * anywhere. No script of a draft's runs: a script can send its own frame to another site with data in the address,
+ * and no policy stops that. Only the inspector runs, from this origin, and `nosniff` stops one draft being loaded as a
+ * script by another. `sandbox` stops a new window or moving the page around the frame, though with `allow-scripts`,
+ * which the inspector needs, not a `<meta>` refresh: `withoutMetaCommands` sees to that. What's left is a link someone
+ * clicks.
+ * Drafts may use what the app serves for its look, and Google Fonts, which only sees which fonts are asked for.
  */
 export const draftCsp = (appOrigin: string) =>
   [
     "default-src 'self' data: blob:",
-    `script-src 'self' 'unsafe-inline' ${appOrigin}`,
+    "script-src 'self'",
     `style-src 'self' 'unsafe-inline' ${appOrigin} https://fonts.googleapis.com`,
     `font-src 'self' data: ${appOrigin} https://fonts.gstatic.com`,
     `img-src 'self' data: blob: ${appOrigin}`,
+    "frame-src 'none'",
     "object-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
+    'sandbox allow-scripts allow-same-origin',
   ].join('; ');
+
+/**
+ * Turn off `<meta http-equiv>`, the one way left for a page with no script to send itself elsewhere. An attribute's name
+ * can't be written with entities, and scanning for the tag can be fooled by a stray quote, so this goes by the name.
+ */
+export const withoutMetaCommands = (html: string) => html.replace(/http-equiv/gi, 'data-off');
 
 const html = (res: http.ServerResponse, status: number, body: string, appOrigin: string, shellPort?: number) =>
   res
@@ -143,8 +153,10 @@ const html = (res: http.ServerResponse, status: number, body: string, appOrigin:
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'content-security-policy': draftCsp(appOrigin),
+      'x-content-type-options': 'nosniff',
+      'x-dns-prefetch-control': 'off',
     })
-    .end(injectInspector(body, shellPort));
+    .end(injectInspector(withoutMetaCommands(body), shellPort));
 
 /** Answer a request on the drafts' origin for a draft page, with the inspector in it. */
 export async function serveDraft(

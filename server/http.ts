@@ -3,16 +3,18 @@ import type http from 'node:http';
 export const BASE = '/__canvas/';
 
 /**
- * Whether a request may change canvas state. The canvas listens on this machine only,
- * so any web page the user has open could otherwise POST to it: browsers send
- * an Origin header on cross-site requests, and it must be our own. Requests
- * without one (curl, MCP clients) come from the user's own machine.
+ * Whether a request may reach the canvas at all. It listens on this machine only, so any web page the user has open
+ * could otherwise call it: browsers send an Origin header on cross-site requests, and it must be our own. Requests
+ * without one (curl, MCP clients, and a page's plain `<img>` or link) pass here, so nothing a GET does may matter.
  */
 export function sameOrigin(req: http.IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (origin === undefined) return true;
   return origin === `http://${req.headers.host}`;
 }
+
+/** Whether this came from the canvas's own page, which alone may answer for the person. */
+export const fromOwnPage = (req: http.IncomingMessage): boolean => req.headers.origin !== undefined && sameOrigin(req);
 
 /**
  * Whether the Host header names this machine. Guards against DNS rebinding,
@@ -25,23 +27,34 @@ export function localHost(req: http.IncomingMessage): boolean {
 
 const MAX_BODY = 1_000_000;
 
-/** The request body as JSON; rejects bodies over 1 MB or that don't parse. */
-export function readJson(req: http.IncomingMessage): Promise<unknown> {
+/** A request the canvas won't take, with the status that says why. */
+export class BadRequest extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+/** The request body as JSON; rejects bodies that are too long or don't parse. */
+export function readJson(req: http.IncomingMessage, max = MAX_BODY): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) {
-        reject(new Error('body too large'));
-        req.destroy();
+      if (size > max) {
+        // The rest is read and dropped, so the person hears why rather than losing the connection.
+        reject(new BadRequest('That is too large for the canvas to take.', 413));
+        chunks.length = 0;
       } else chunks.push(c);
     });
     req.on('end', () => {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null'));
       } catch {
-        reject(new Error('invalid JSON'));
+        reject(new BadRequest('invalid JSON'));
       }
     });
     req.on('error', reject);
@@ -57,3 +70,25 @@ export function fail(res: http.ServerResponse, err: Error): void {
   if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
   res.end(err.message);
 }
+
+/** Answer that a request couldn't be used, as JSON, with the status its error carries. */
+export function refuse(res: http.ServerResponse, err: Error): void {
+  json(res, { error: err.message }, err instanceof BadRequest ? err.status : 400);
+}
+
+export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A handler, sync or async. */
+export type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => unknown;
+
+/** Whatever a handler does, the canvas stays up and the request gets an answer: one bad URL mustn't end a run. */
+export const safely =
+  (handle: Handler): http.RequestListener =>
+  (req, res) => {
+    const failed = (err: unknown) => fail(res, err instanceof Error ? err : new Error(String(err)));
+    try {
+      Promise.resolve(handle(req, res)).catch(failed);
+    } catch (err) {
+      failed(err);
+    }
+  };
