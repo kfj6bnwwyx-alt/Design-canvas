@@ -35,6 +35,7 @@ describe('claudeEnv', () => {
       PATH: '/bin',
       MCP_TOOL_TIMEOUT: wait,
       CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: wait,
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
     });
     // Past both of Claude Code's limits, longer than the canvas waits.
     expect(TOOL_TIMEOUT).toBeGreaterThan(APPROVAL_TIMEOUT);
@@ -94,7 +95,17 @@ describe('a run leaves things out', () => {
 
   it("doesn't pass on tokens from the person's shell", () => {
     const env = claudeEnv({ GITHUB_TOKEN: 'x', STRIPE_SECRET_KEY: 'x', AWS_SECRET_ACCESS_KEY: 'x', PATH: '/bin' });
-    expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT', 'MCP_TOOL_TIMEOUT', 'PATH']);
+    expect(Object.keys(env).sort()).toEqual([
+      'CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT',
+      'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
+      'MCP_TOOL_TIMEOUT',
+      'PATH',
+    ]);
+  });
+
+  it("tells Claude Code to keep its sign-in from a run's commands, whatever the shell says", () => {
+    expect(claudeEnv({}).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe('1');
+    expect(claudeEnv({ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '0' }).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe('1');
   });
 
   it('keeps what Claude Code signs in with', () => {

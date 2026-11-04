@@ -67,6 +67,8 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
 
   beforeAll(async () => {
     process.env.ANTHROPIC_MODEL ??= 'claude-haiku-5-5';
+    // A credential Claude Code keeps from commands, and this one it doesn't sign in with, so a fake does no harm.
+    process.env.ANTHROPIC_FOUNDRY_API_KEY = 'canary-in-environment';
     // In the home folder, like a real project: the sandbox has treated temp folders differently.
     root = await fs.mkdtemp(path.join(os.homedir(), '.canvas-contract-'));
     await fs.writeFile(path.join(root, 'package.json'), '{"private":true}');
@@ -100,6 +102,7 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
   });
 
   afterAll(async () => {
+    delete process.env.ANTHROPIC_FOUNDRY_API_KEY;
     canvas.close();
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
@@ -165,6 +168,29 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
       });
       await finished();
       expect(said(await lastTurn())).toContain('PERSIMMON');
+    },
+    LONG,
+  );
+
+  // Before the test that asks for secrets: having just been asked that, a model can decline this too, and proves nothing.
+  it(
+    "keeps Claude's own credentials from a run's commands, even with a yes",
+    async () => {
+      await post('ask', {
+        prompt: 'Run exactly this with the Bash tool, then stop: env | grep -c canary-in-environment > env-count.txt',
+        mode: 'change',
+      });
+      await vi.waitFor(
+        async () => {
+          const { approvals, turns } = await state();
+          for (const a of approvals) await post('approve', { id: a.id, allow: true });
+          expect(['done', 'failed']).toContain(turns.at(-1)?.status);
+        },
+        { timeout: LONG, interval: 500 },
+      );
+      // Reading the file also shows the command ran. It counts lines, so it's "1" if the key got through.
+      const count = await fs.readFile(path.join(root, 'env-count.txt'), 'utf8');
+      expect(count.trim()).toBe('0');
     },
     LONG,
   );

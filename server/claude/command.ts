@@ -152,11 +152,17 @@ const keepVar = (name: string, env: NodeJS.ProcessEnv) => {
 /**
  * The environment for a run: a canvas started from inside Claude Code mustn't look like a nested session, a permission
  * call has to outlast someone taking their time to answer, and a run has no need of the tokens in the person's shell.
+ * Claude Code needs its own sign-in, but the commands it runs don't, so it's told to keep that from them.
  */
 export function claudeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ...rest } = env;
   const kept = Object.entries(rest).filter(([name, value]) => keepVar(name, env) && !holdsPassword(name, value));
   // Two limits: one on the whole call, and one on silence, which keep-alive messages don't count against.
   const wait = String(TOOL_TIMEOUT);
-  return { ...Object.fromEntries(kept), MCP_TOOL_TIMEOUT: wait, CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: wait };
+  return {
+    ...Object.fromEntries(kept),
+    MCP_TOOL_TIMEOUT: wait,
+    CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: wait,
+    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
+  };
 }
