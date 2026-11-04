@@ -1,0 +1,65 @@
+import { useEffect, useRef, useState } from 'react';
+import { type AskRequest, type ClaudeState, NO_CLAUDE, parseClaudeState, type Turn } from '../shared/claude.ts';
+import { useServerEvent } from './serverEvents.ts';
+import { useLatest } from './useLatest.ts';
+
+const API = '/__canvas/api/claude';
+
+async function post(path: string, body?: unknown): Promise<unknown> {
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+  const data = (await res.json().catch(() => null)) as { error?: string } | null;
+  if (!res.ok) throw new Error(data?.error ?? `${res.status}`);
+  return data;
+}
+
+interface Handlers {
+  /** Claude needs a yes or no. */
+  onApproval: () => void;
+  /** A run ended, however it ended. */
+  onFinished: (turn: Turn) => void;
+}
+
+const isOpen = (t: Turn) => t.status === 'queued' || t.status === 'running';
+
+/** Claude working from the board, as the server has it: current on load, then live. */
+export function useClaude(handlers: Handlers) {
+  const [state, setState] = useState<ClaudeState>(NO_CLAUDE);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useLatest(handlers);
+  const seen = useRef<{ approvals: number; open: Set<string> }>({ approvals: 0, open: new Set() });
+
+  const take = (next: ClaudeState) => {
+    if (next.approvals.length > seen.current.approvals) latest.current.onApproval();
+    for (const t of next.turns) if (!isOpen(t) && seen.current.open.has(t.id)) latest.current.onFinished(t);
+    seen.current = { approvals: next.approvals.length, open: new Set(next.turns.filter(isOpen).map((t) => t.id)) };
+    setState(next);
+  };
+  const takeLatest = useLatest(take);
+
+  useEffect(() => {
+    fetch(API)
+      .then((r) => r.json())
+      .then((data: unknown) => takeLatest.current(parseClaudeState(data)))
+      .catch(() => {});
+  }, [takeLatest]);
+  useServerEvent('claude', (data) => take(parseClaudeState(data)));
+
+  const ask = async (request: AskRequest) => {
+    setError(null);
+    await post('/ask', request).catch((err: Error) => setError(err.message));
+  };
+
+  return {
+    ...state,
+    error,
+    working: state.turns.some(isOpen),
+    ask,
+    approve: (id: string, allow: boolean) => post('/approve', { id, allow }).catch(() => {}),
+    stop: () => post('/stop').catch(() => {}),
+    clear: () => post('/clear').catch(() => {}),
+  };
+}

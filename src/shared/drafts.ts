@@ -26,4 +26,10 @@ export function draftSlug(page: string): string | null {
   return SLUG.test(slug) ? slug : null;
 }
 
+/** The file for an option on `page`: named after what it's an option for, so explorations don't overwrite each other. */
+export function optionSlug(page: string, name: string): string | null {
+  const of = draftSlug(page) ?? slugify(page) ?? 'home';
+  return slugify(`${of.slice(0, 30)} ${name}`);
+}
+
 export const draftFile = (slug: string) => `${DRAFT_FOLDER}/${slug}.html`;

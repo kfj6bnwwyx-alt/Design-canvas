@@ -1,10 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { deviceByName } from '../src/shared/devices.ts';
 import { DRAFT_BASE } from '../src/shared/drafts.ts';
+import { mentionsClaude } from '../src/shared/mentions.ts';
 import { ActivityLog, CANVAS, localPerson } from './activity.ts';
 import { BoardFile } from './board.ts';
+import { APPLY_EDITS, answerThread } from './claude/prompt.ts';
+import { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { CommentStore } from './comments.ts';
 import { contextCache } from './context.ts';
@@ -15,7 +19,7 @@ import { EditStore, threadVerified } from './edits.ts';
 import { EventStream } from './events.ts';
 import { BASE, fail } from './http.ts';
 import { INSPECTOR_PATH } from './inject.ts';
-import { mcpHandler } from './mcp.ts';
+import { MCP_PATH, mcpHandler } from './mcp.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
@@ -46,6 +50,8 @@ export interface CanvasOptions {
   noApp?: boolean;
   /** The target is a deployed site being reviewed, so safe mode is on and no source is expected to change here. */
   review?: ReviewOptions;
+  /** The `claude` command for working from the board; without it, Claude only comes in over MCP. */
+  claudeBin?: string;
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
@@ -69,8 +75,14 @@ export interface CanvasServer extends http.Server {
 /** Shell responses can't be framed: the app (or any page) can't embed the canvas to steer clicks. */
 const NO_FRAMING = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
 
+/** Work people hand to Claude from the board, for it to start on. */
+interface HandOver {
+  edits: () => void;
+  thread: (id: string) => void;
+}
+
 /** The project's edits, comments and activity, in its `.canvas/` folder, with changes going out over `events`. */
-async function openStores(root: string, events: EventStream) {
+async function openStores(root: string, events: EventStream, handOver: HandOver) {
   // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
   const activity = new ActivityLog(root, (e) => events.send('activity', e));
   await activity.load();
@@ -79,6 +91,7 @@ async function openStores(root: string, events: EventStream) {
     (list) => events.send('edits', list),
     (event, edit, who, detail) => {
       activity.record(event, edit, who, detail);
+      if (event === 'sent' && who.kind === 'person') handOver.edits();
       // A thread's request is done once every edit it became is verified: the canvas resolves it.
       if (event === 'verified' && edit.thread && threadVerified(edits.list(), edit.thread)) {
         const thread = comments.get(edit.thread);
@@ -91,7 +104,11 @@ async function openStores(root: string, events: EventStream) {
   const comments = new CommentStore(
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
-    (event, thread, who, body) => activity.recordThread(event, thread, who, body),
+    (event, thread, who, body) => {
+      activity.recordThread(event, thread, who, body);
+      // Being asked, not everything that happens to a thread that's waiting: deleting one isn't a request.
+      if (who.kind === 'person' && (event === 'asked' || (body && mentionsClaude(body)))) handOver.thread(thread.id);
+    },
   );
   await comments.load();
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
@@ -115,6 +132,7 @@ const listen = (s: http.Server, port: number) =>
  */
 export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const events = new EventStream();
+  let shellPort = opts.port;
   const safe = opts.safe && {
     allow: opts.safe.allow,
     onBlocked: (blocked: BlockedRequest) => {
@@ -134,9 +152,28 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     review: !!opts.review,
     person: person.name,
   };
-  const { activity, edits, comments, savedBoard, stopWatching } = await openStores(root, events);
+  const handOver: HandOver = {
+    edits: () => runs.ask(APPLY_EDITS, 'edits'),
+    thread: (id) => runs.ask(answerThread(id), `thread:${id}`),
+  };
+  const { activity, edits, comments, savedBoard, stopWatching } = await openStores(root, events, handOver);
   const context = contextCache(opts.project);
   const claude = new ClaudeOnCanvas(events);
+  const token = randomUUID();
+  const runs = new ClaudeRuns({
+    root,
+    bin: opts.claudeBin ?? 'claude',
+    mcpUrl: () => `http://localhost:${shellPort}${MCP_PATH}`,
+    token,
+    disabled: !opts.claudeBin
+      ? 'Claude is switched off on this canvas.'
+      : opts.review
+        ? "Claude doesn't run while reviewing a deployed site: its pages aren't yours, and there's no source here to change."
+        : undefined,
+    onState: (state) => events.send('claude', state),
+    setStatus: claude.setStatus,
+  });
+  await runs.load();
   const drafts = new DraftFiles(root);
   const promote = (slug: string, page: string) =>
     promoteDraft(
@@ -154,20 +191,25 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const devServer = new DevServer(root, proxy.target.href, !!opts.noApp);
   const stopDevServer = () => devServer.stop();
   process.once('exit', stopDevServer);
-  const mcp = mcpHandler(edits, context, {
-    names: claude.names,
-    setStatus: claude.setStatus,
-    // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
-    screenshot: (page, device, fullPage) =>
-      takeScreenshot(`http://localhost:${config.appPort}${page}`, deviceByName(device), fullPage),
-    addScreen: claude.addScreen,
-    boardNotes: claude.boardNotes,
-    propose: claude.propose,
-    suggest: claude.suggest,
-    activity,
-    comments,
-    drafts: { drafts, promote },
-  });
+  const mcp = mcpHandler(
+    edits,
+    context,
+    {
+      names: claude.names,
+      setStatus: claude.setStatus,
+      // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
+      screenshot: (page, device, fullPage) =>
+        takeScreenshot(`http://localhost:${config.appPort}${page}`, deviceByName(device), fullPage),
+      addScreen: claude.addScreen,
+      boardNotes: claude.boardNotes,
+      propose: claude.propose,
+      suggest: claude.suggest,
+      activity,
+      comments,
+      drafts: { drafts, promote },
+    },
+    { token, approvals: runs.approvals },
+  );
   const { shell, inspector } = await shellAssets(opts.dev);
 
   // The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here.
@@ -194,6 +236,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     config: () => config,
     events,
     claude,
+    runs,
     devServer,
     savedBoard,
     drafts,
@@ -212,7 +255,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   // Shell HMR runs on its own port in dev; nothing else upgrades on the canvas's port.
   server.on('upgrade', (_req, socket) => socket.destroy());
 
-  const shellPort = await listen(server, opts.port);
+  shellPort = await listen(server, opts.port);
   try {
     config.appPort = await listen(app, opts.appPort ?? (opts.port ? opts.port + 1 : 0));
   } catch (err) {
@@ -222,6 +265,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   proxy.shellPort = shellPort;
   server.on('close', () => {
     stopWatching();
+    runs.close();
     app.close();
     devServer.stop();
     process.off('exit', stopDevServer);

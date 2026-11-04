@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import type { FrameModel } from './board.ts';
+import { choiceRoles, planPick } from './options.ts';
+
+const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
+  id,
+  path,
+  device: 'Laptop',
+  x: 0,
+  y: 0,
+  ...more,
+});
+
+const draft = frame('d', '/__canvas-draft/plan');
+const a = frame('a', '/__canvas-draft/plan-a', { optionOf: 'd' });
+const b = frame('b', '/__canvas-draft/plan-b', { optionOf: 'd' });
+const ids = (fs: FrameModel[]) => fs.map((f) => f.id);
+
+describe('choiceRoles', () => {
+  it('marks the options and what they are options for', () => {
+    expect(choiceRoles([draft, a, b, frame('x', '/')])).toEqual({ d: 'source', a: 'option', b: 'option' });
+  });
+
+  it('counts variants as options', () => {
+    const v = frame('v', '/', { variant: { name: 'Roomy', of: 'p' } });
+    expect(choiceRoles([frame('p', '/'), v])).toEqual({ p: 'source', v: 'option' });
+  });
+
+  it('leaves out an option whose screen is gone', () => {
+    expect(choiceRoles([a])).toEqual({});
+  });
+});
+
+describe('planPick', () => {
+  it('has a draft take on the winner, and removes every option', () => {
+    const plan = planPick([draft, a, b], 'a');
+    expect(plan?.next).toBe('adopt');
+    expect(plan?.source).toBe(draft);
+    expect(ids(plan?.remove ?? [])).toEqual(['a', 'b']);
+  });
+
+  it('keeps a winning draft of an app page, to build from', () => {
+    const page = frame('p', '/');
+    const x = frame('x', '/__canvas-draft/home-x', { optionOf: 'p' });
+    const y = frame('y', '/__canvas-draft/home-y', { optionOf: 'p' });
+    const plan = planPick([page, x, y], 'x');
+    expect(plan?.next).toBe('build');
+    expect(ids(plan?.remove ?? [])).toEqual(['y']);
+  });
+
+  it('sends a winning variant and removes the other options', () => {
+    const page = frame('p', '/');
+    const v = frame('v', '/', { variant: { name: 'Roomy', of: 'p' } });
+    const w = frame('w', '/', { variant: { name: 'Tight', of: 'p' } });
+    const plan = planPick([page, v, w], 'w');
+    expect(plan?.next).toBe('send');
+    expect(ids(plan?.remove ?? [])).toEqual(['v']);
+  });
+
+  it('keeping the screen as it was removes all the options', () => {
+    const plan = planPick([draft, a, b], 'd');
+    expect(plan?.next).toBe('nothing');
+    expect(ids(plan?.remove ?? [])).toEqual(['a', 'b']);
+  });
+
+  it('has nothing to do for a screen with no options', () => {
+    expect(planPick([frame('x', '/')], 'x')).toBeNull();
+    expect(planPick([a], 'a')).toBeNull();
+  });
+});

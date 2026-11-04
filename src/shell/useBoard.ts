@@ -73,10 +73,14 @@ export function useBoard(target: string | null) {
   };
 
   /** A screen on any page, to the right of the others. */
-  const addScreen = (path: string, device: string, name?: string): FrameModel | null => {
+  const addScreen = (path: string, device: string, name?: string, optionOf?: string): FrameModel | null => {
     const base = current.current;
     if (!base) return null;
-    const frame: FrameModel = { ...placeFrame(base, path, device, sizes), ...(name && { name }) };
+    const frame: FrameModel = {
+      ...placeFrame(base, path, device, sizes),
+      ...(name && { name }),
+      ...(optionOf && { optionOf }),
+    };
     const next = { ...base, frames: [...base.frames, frame] };
     current.current = next;
     setBoard(next);
@@ -125,6 +129,22 @@ export function useBoard(target: string | null) {
     return true;
   };
 
+  /** Take several screens off the board at once, and the lines attached to them. */
+  const removeFrames = (ids: string[]) => {
+    const base = current.current;
+    if (!base) return;
+    const gone = new Set(ids);
+    for (const id of ids) frameSizes.forget(id);
+    const attached = (end: ConnectorEnd) => 'item' in end && gone.has(end.item);
+    const next = {
+      ...base,
+      frames: base.frames.filter((f) => !gone.has(f.id)),
+      connectors: base.connectors.filter((c) => !attached(c.from) && !attached(c.to)),
+    };
+    current.current = next;
+    setBoard(next);
+  };
+
   /** Line screens up in a row; the `tidying` flag lets CSS glide them into place. */
   const tidy = () => {
     if (!board) return;
@@ -152,6 +172,7 @@ export function useBoard(target: string | null) {
     addNote,
     addConnector,
     removeItem,
+    removeFrames,
     tidy,
   };
 }

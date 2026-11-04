@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AskRequest } from '../shared/claude.ts';
 import type { ProjectContext } from '../shared/context.ts';
+import { draftSlug } from '../shared/drafts.ts';
 import type { Action } from '../shared/input.ts';
 import { mentionable } from '../shared/mentions.ts';
 import { projectLabel } from '../shared/project.ts';
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { AgentMarker, AgentStatusLine, useAgentStatus } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
+import { AskBar } from './AskBar.tsx';
+import { askTarget } from './askTarget.ts';
 import { boundsOf, deviceOf, type FrameModel, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { CommentPins } from './CommentPins.tsx';
@@ -19,7 +23,7 @@ import { SafeMode } from './SafeMode.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { Stage, type Tool } from './Stage.tsx';
 import { scaleFor } from './scale.ts';
-import { stillDrawn } from './selection.ts';
+import { selectionBox, stillDrawn } from './selection.ts';
 import { Toolbar } from './Toolbar.tsx';
 import { useActivity } from './useActivity.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
@@ -28,6 +32,7 @@ import { useBoardActions } from './useBoardActions.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import { useCamera } from './useCamera.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
+import { useClaude } from './useClaude.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useDraftText } from './useDraftText.ts';
@@ -36,6 +41,7 @@ import { useEdits } from './useEdits.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
+import { useOptions } from './useOptions.ts';
 import { useProposals } from './useProposals.ts';
 import { useSelection } from './useSelection.ts';
 import { useSentEdits } from './useSentEdits.ts';
@@ -62,6 +68,7 @@ export function App() {
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [copySignal, setCopySignal] = useState(0);
   const [panelView, setPanelView] = useState<PanelView>('design');
+  const [askFocus, setAskFocus] = useState(0);
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
@@ -147,7 +154,19 @@ export function App() {
     setTool,
     setEditingNote,
     pageLeaving: status.pageLeaving,
+    onDraftAdded: () => setAskFocus((n) => n + 1),
   });
+  const claudeRuns = useClaude({
+    onApproval: () => setPanelView('claude'),
+    // A draft Claude changed by hand rather than with draft_screen hasn't reloaded yet.
+    onFinished: (turn) => {
+      if (turn.page && draftSlug(turn.page)) actions.reloadPage(turn.page);
+    },
+  });
+  const askClaude = async (request: AskRequest) => {
+    setPanelView('claude');
+    await claudeRuns.ask(request);
+  };
 
   // Text changed in place on a draft, and undo over that, the board and the edits.
   const draftText = useDraftText(actions.reloadPage);
@@ -180,11 +199,25 @@ export function App() {
     swapPage: actions.swapPage,
     reload: (frame) => actions.navigate(frame.id, frame.path),
     rename: (frame, name) => boards.updateFrame(frame.id, { name }),
+    tagOption: (frame, optionOf) => boards.updateFrame(frame.id, { optionOf }),
     fork: edits.fork,
     propose: edits.propose,
     suggest: (frameId, el, prop, value, scope, thread) =>
       edits.change({ kind: 'element', frameId, el }, prop, value, scope, thread),
     reveal: actions.reveal,
+  });
+
+  const pickOption = useOptions({
+    frames,
+    checkpoint: history.checkpoint,
+    removeFrames: boards.removeFrames,
+    updateFrame: boards.updateFrame,
+    discardVariant: sending.discardVariant,
+    sendVersion: sending.sendVersion,
+    readDraft: draftText.read,
+    replaceDraft: draftText.replace,
+    select: (id) => selection.selectItem({ kind: 'frame', id }),
+    ask: askClaude,
   });
 
   // Something hidden lets go of the selection and any open comment.
@@ -229,7 +262,8 @@ export function App() {
         history.checkpoint();
         draftText.commit(frameId, page, change).catch(() => {});
       },
-      setPanelView,
+      // Selecting an element shows its properties, but mustn't take Claude's conversation away mid-run.
+      setPanelView: (view) => setPanelView((now) => (now === 'claude' ? now : view)),
       setSpaceHeld,
       run,
       onMeasured,
@@ -265,6 +299,7 @@ export function App() {
   if (!board || !drawn || !active || !appOrigin) return <div className="app" />;
 
   const mentionNames = mentionable(comments.threads, me);
+  const asking = askTarget(selection.selection, board);
 
   return (
     <div className={`app${uiHidden ? ' ui-hidden' : ''}${boards.tidying ? ' is-tidying' : ''}`}>
@@ -295,6 +330,7 @@ export function App() {
           onRenameFrame={actions.renameFrame}
           onFrameHeight={boards.setFrameHeight}
           onFitFrame={actions.fitFrame}
+          onPick={(id) => pickOption(id).catch(() => {})}
           marker={<AgentMarker status={agentStatus} board={board} sizes={sizes} />}
           onEditNote={setEditingNote}
           onNoteChange={boards.updateNote}
@@ -325,6 +361,15 @@ export function App() {
             onDelete={comments.remove}
             onPost={commentFlow.postComment}
             onCancel={commentFlow.cancelDraft}
+          />
+          <AskBar
+            target={tool === 'inspect' && !uiHidden ? asking : null}
+            box={selectionBox(selection.selection, board, sizes)}
+            view={camera.view}
+            stage={viewport.current}
+            unavailable={claudeRuns.unavailable}
+            focusSignal={askFocus}
+            onAsk={askClaude}
           />
         </Stage>
         <div className="board-title" title={[target ?? '', ...project.notes, themeNote(context)].join('\n').trim()}>
@@ -377,6 +422,18 @@ export function App() {
             names: mentionNames,
             linkedEdits: (id) =>
               edits.edits.filter((t) => t.edit.thread === id).map((t) => sendState(t, sentEdits.sent[t.edit.id])),
+          }}
+          claude={{
+            unavailable: claudeRuns.unavailable,
+            turns: claudeRuns.turns,
+            approvals: claudeRuns.approvals,
+            error: claudeRuns.error,
+            working: claudeRuns.working,
+            target: asking,
+            onAsk: askClaude,
+            onApprove: claudeRuns.approve,
+            onStop: claudeRuns.stop,
+            onClear: claudeRuns.clear,
           }}
           board={board}
           selection={selection.selection}

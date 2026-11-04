@@ -1,0 +1,144 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Approval, AskRequest, AskTarget, ClaudeState, Turn } from '../shared/claude.ts';
+import { boldRuns } from './boldRuns.ts';
+import './Claude.css';
+
+interface Props extends ClaudeState {
+  error: string | null;
+  working: boolean;
+  /** What's selected, which a message here is about. */
+  target: AskTarget | null;
+  onAsk: (request: AskRequest) => void;
+  onApprove: (id: string, allow: boolean) => void;
+  onStop: () => void;
+  onClear: () => void;
+}
+
+const STATUS_NOTE: Partial<Record<Turn['status'], string>> = {
+  queued: 'Waiting for the last request to finish',
+  running: 'Working…',
+  stopped: 'Stopped',
+};
+
+/** Claude's **bold**, the one bit of Markdown it reliably uses. The rest stays as written. */
+function Marked({ text }: { text: string }) {
+  return boldRuns(text).map((run, i) =>
+    // Runs of one fixed text: a position is a stable key.
+    // biome-ignore lint/suspicious/noArrayIndexKey: see above
+    run.bold ? <strong key={i}>{run.text}</strong> : <span key={i}>{run.text}</span>,
+  );
+}
+
+function TurnView({ turn }: { turn: Turn }) {
+  const note = STATUS_NOTE[turn.status];
+  return (
+    <li className="claude-turn">
+      <div className="claude-asked">
+        {turn.about && <span className="claude-about">{turn.about}</span>}
+        {turn.prompt}
+      </div>
+      {turn.parts.map((part, i) => (
+        // Parts only ever grow at the end, so a position is a stable key.
+        // biome-ignore lint/suspicious/noArrayIndexKey: see above
+        <p key={i} className={part.kind === 'tool' ? 'claude-tool' : 'claude-text'}>
+          {part.kind === 'text' ? <Marked text={part.text} /> : part.text}
+        </p>
+      ))}
+      {note && <p className="claude-note">{note}</p>}
+      {turn.error && <p className="claude-error">{turn.error}</p>}
+    </li>
+  );
+}
+
+function ApprovalCard({ approval, onApprove }: { approval: Approval; onApprove: Props['onApprove'] }) {
+  return (
+    <div className="claude-approval" role="alert">
+      <p>
+        Claude wants to use <strong>{approval.tool}</strong>
+      </p>
+      <code>{approval.detail}</code>
+      <div className="claude-approval-actions">
+        <button type="button" onClick={() => onApprove(approval.id, false)}>
+          Don't allow
+        </button>
+        <button type="button" className="claude-allow" onClick={() => onApprove(approval.id, true)}>
+          Allow
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The conversation with Claude: what it's been asked, what it did, and anything it needs a yes for. */
+export function ClaudePanel(props: Props) {
+  const { turns, approvals, unavailable, working, target } = props;
+  const [text, setText] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  const lastPart = turns.at(-1)?.parts.at(-1)?.text.length;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the conversation as it grows
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [turns.length, lastPart, approvals.length]);
+
+  const send = () => {
+    const prompt = text.trim();
+    if (!prompt) return;
+    props.onAsk({ prompt, mode: 'change', ...(target && { target }) });
+    setText('');
+  };
+
+  return (
+    <div className="claude-panel">
+      <div className="claude-log">
+        {!turns.length && (
+          <p className="claude-empty">
+            {unavailable ?? 'Select a screen or an element and ask Claude to change it, or write here.'}
+          </p>
+        )}
+        <ul>
+          {turns.map((t) => (
+            <TurnView key={t.id} turn={t} />
+          ))}
+        </ul>
+        {approvals.map((a) => (
+          <ApprovalCard key={a.id} approval={a} onApprove={props.onApprove} />
+        ))}
+        {props.error && <p className="claude-error">{props.error}</p>}
+        <div ref={end} />
+      </div>
+      {!unavailable && (
+        <div className="claude-compose">
+          {target && <span className="claude-about">{target.element?.selector ?? target.name}</span>}
+          <textarea
+            rows={2}
+            aria-label="Message Claude"
+            placeholder="Message Claude…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <div className="claude-compose-actions">
+            <button type="button" className="link-btn" disabled={!turns.length || working} onClick={props.onClear}>
+              New conversation
+            </button>
+            {working ? (
+              <button type="button" className="claude-stop" onClick={props.onStop}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" className="claude-allow" disabled={!text.trim()} onClick={send}>
+                Send
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

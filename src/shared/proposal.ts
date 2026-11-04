@@ -48,6 +48,8 @@ export interface ScreenRequest {
   name?: string;
   /** `Mobile`, `Tablet`, `Laptop` or `Desktop`. */
   device?: string;
+  /** It's an option for choosing between: for the screen showing this page. */
+  optionOf?: string;
 }
 
 /** A screen request from untrusted JSON (the event payload), or null. */
@@ -60,5 +62,6 @@ export function parseScreenRequest(data: unknown): ScreenRequest | null {
     page: r.page,
     ...(name && { name }),
     ...(typeof r.device === 'string' && { device: r.device }),
+    ...(typeof r.optionOf === 'string' && r.optionOf.startsWith('/') && { optionOf: r.optionOf }),
   };
 }

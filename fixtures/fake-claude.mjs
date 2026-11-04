@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// Stands in for the `claude` command in the browser flows: same arguments and output format, no model. It reads what
+// the canvas asks for and calls the canvas's real MCP tools, so everything but Claude's judgement is exercised.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+const args = process.argv.slice(2);
+if (args.includes('--version')) {
+  console.log('fake');
+  process.exit(0);
+}
+
+const emit = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
+const say = (text) => emit({ type: 'stream_event', event: { delta: { type: 'text_delta', text } } });
+const page = (heading) => `<!doctype html><html><body><h1 class="made">${heading}</h1></body></html>`;
+
+let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
+const quoted = (key) => prompt.match(new RegExp(`${key}: "([^"]+)"`))?.[1];
+
+const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
+const client = new Client({ name: 'fake-claude', version: '1.0.0' });
+await client.connect(
+  new StreamableHTTPClientTransport(new URL(canvas.url), { requestInit: { headers: canvas.headers } }),
+);
+const call = async (name, input) => {
+  emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: `mcp__canvas__${name}`, input }] } });
+  return client.callTool({ name, arguments: input });
+};
+
+emit({ type: 'system', subtype: 'init', session_id: 'fake-session' });
+
+const optionOf = quoted('option_of');
+const replaces = quoted('replaces');
+if (optionOf) {
+  await call('draft_screen', { name: 'Compact', html: page('Compact'), option_of: optionOf });
+  await call('draft_screen', { name: 'Roomy', html: page('Roomy'), option_of: optionOf });
+  say('Compact is tighter, Roomy has more space.');
+} else if (replaces) {
+  await call('draft_screen', { name: 'Built', html: page('Built by Claude'), replaces });
+  say('I built your draft.');
+} else if (prompt.includes('change the source')) {
+  emit({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'a.txt' } }] },
+  });
+  const answer = await client.callTool({
+    name: 'approve_tool',
+    arguments: { tool_name: 'Edit', input: { file_path: 'src/app.css' } },
+  });
+  const { behavior } = JSON.parse(answer.content[0].text);
+  say(behavior === 'allow' ? 'Allowed, so I changed it.' : 'Not allowed, so I left it.');
+} else if (prompt.includes('wait forever')) {
+  say('Waiting.');
+  await new Promise(() => {});
+} else {
+  say(`You said: ${prompt.split('Their request: ')[1] ?? prompt}`);
+}
+
+emit({ type: 'result', is_error: false, session_id: 'fake-session', result: 'ok' });
+await client.close();

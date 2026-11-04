@@ -21,6 +21,7 @@ const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--s
                  comments and edits collect in .canvas/ for someone with the repo. Put a
                  Vercel preview's protection bypass in CANVAS_BYPASS_TOKEN if it needs one
       --no-app   No app to show: start with an empty canvas and draft screens on it
+      --no-claude  Don't run Claude from the board; it can still connect over MCP
       --dev      Develop the canvas itself: shell via Vite with HMR
 `;
 
@@ -34,6 +35,7 @@ const { values, positionals } = parseArgs({
     safe: { type: 'boolean', default: false },
     review: { type: 'boolean', default: false },
     'no-app': { type: 'boolean', default: false },
+    'no-claude': { type: 'boolean', default: false },
     allow: { type: 'string', multiple: true, default: [] },
     dev: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
@@ -92,6 +94,7 @@ try {
     safe: safeMode ? { allow: values.allow } : undefined,
     noApp,
     review: values.review ? reviewOptions() : undefined,
+    claudeBin: values['no-claude'] ? undefined : (process.env.CANVAS_CLAUDE_BIN ?? 'claude'),
     onBlocked: (b) =>
       process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
   });

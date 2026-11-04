@@ -22,6 +22,8 @@ interface Options {
   setTool: (tool: Tool) => void;
   setEditingNote: (id: string | null) => void;
   pageLeaving: (frameId: string) => void;
+  /** A new draft is on the board: say what it should be. */
+  onDraftAdded: () => void;
 }
 
 /** Adding to and changing the board, with what has to follow: selecting what's new, and bringing it into view. */
@@ -54,6 +56,7 @@ export function useBoardActions(opts: Options) {
     if (!frame) return;
     selectItem({ kind: 'frame', id: frame.id });
     reveal(frame);
+    opts.onDraftAdded();
   };
 
   /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */

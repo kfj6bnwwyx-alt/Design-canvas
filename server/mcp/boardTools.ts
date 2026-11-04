@@ -222,5 +222,7 @@ export function registerBoardTools(
   );
 }
 
-type BoardOptions = Required<Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts'>> &
+type BoardOptions = Required<
+  Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'approvals'>
+> &
   Pick<McpOptions, 'screenshot'>;

@@ -6,8 +6,10 @@ import type { NamedThing } from '../../src/shared/names.ts';
 import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
 import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
+import type { Approvals } from '../claude/approvals.ts';
 import type { CommentStore } from '../comments.ts';
 import type { EditStore } from '../edits.ts';
+import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
@@ -34,6 +36,8 @@ export interface McpOptions {
   comments?: CommentStore;
   /** Screens that aren't in the app yet. */
   drafts?: Pick<DraftOptions, 'drafts' | 'promote'>;
+  /** Set only for a run the canvas started: its permission tool. */
+  approvals?: Approvals;
 }
 
 /** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
@@ -53,12 +57,14 @@ export function createMcpServer(
     activity,
     comments,
     drafts,
+    approvals,
   } = opts;
   const server = new McpServer({ name: 'canvas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
   registerEditTools(server, store, comments, setStatus);
   registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus);
+  if (approvals) registerApprovalTool(server, approvals);
   registerResources(server, store, context, activity);
   return server;
 }

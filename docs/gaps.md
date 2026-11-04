@@ -25,6 +25,17 @@ The biggest limit of the approach, and the cost of showing the real thing rather
 | Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
 | Links in scripts | `--review` keeps a deployed site's `<a href>` links in the canvas; a script navigating to its full URL still leaves it |
 
+## Claude from the board
+
+| Gap | What happens |
+|---|---|
+| One conversation, one request at a time | Later requests wait in line, so two screens can't be worked on at once |
+| Runs alongside a connected session | *Send to Claude* and `@Claude` start a run here even if another Claude Code session is connected over MCP, and both may pick up the same edits |
+| Allow is per action | There's no "always allow" for a run, so a big change means many clicks |
+| Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
+| Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
+| Tokens | Runs use your Claude plan like any other Claude Code session, and exploring draws several whole pages |
+
 ## Undo
 
 | Gap | What happens |

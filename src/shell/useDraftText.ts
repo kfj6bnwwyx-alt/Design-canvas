@@ -48,6 +48,15 @@ export function useDraftText(reload: (page: string, except?: string) => void) {
     reload(page, frameId);
   };
 
+  /** A draft takes on a whole new page: the winning option. Undo brings back what it said. */
+  const replace = async (slug: string, html: string) => {
+    const source = await readDraft(slug);
+    if (source === null || !(await writeDraft(slug, html))) return;
+    if (!originals.current.has(slug)) originals.current.set(slug, source);
+    setDrafts((all) => ({ ...all, [slug]: html }));
+    reload(`/__canvas-draft/${slug}`);
+  };
+
   /** Put drafts back as they were in a snapshot. One changed since by something else, like Claude, keeps that change. */
   const restore = async (to: Record<string, string>, from: Record<string, string>) => {
     setDrafts(to);
@@ -60,5 +69,5 @@ export function useDraftText(reload: (page: string, except?: string) => void) {
     }
   };
 
-  return { drafts, commit, restore };
+  return { drafts, commit, replace, restore, read: readDraft };
 }

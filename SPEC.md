@@ -152,6 +152,14 @@ Compare versions side by side before anything goes to Claude.
 - **Ready for dev.** A flag on a screen (`FrameModel.ready`), read through `list_screens`. Claude is asked to treat the design as settled; nothing enforces it.
 - **Screenshots.** `screenshot_page` loads a page through the app's own proxy in a separate headless Chrome, so safe mode still applies. It has no cookies and doesn't show previews waiting in the canvas.
 
+### Claude from the board
+
+The canvas starts Claude itself, so nobody needs a terminal: the server runs `claude -p` in the project with the person's own login (`server/claude/`), one request at a time, each carrying on the last conversation. It's kept in `.canvas/claude.json`.
+
+- **Asking.** A box under the selected screen or element (`AskBar.tsx`) and the panel's Claude tab (`ClaudePanel.tsx`) send a request with what's selected. On a draft, *Build* with nothing typed uses the draft's own text as the brief. *Ask Claude*, an `@Claude` mention and *Send to Claude* start a run straight away.
+- **Permissions.** Runs use Claude Code's default mode with the canvas as their only MCP server. Its own tools and changes under `.canvas/drafts/` go ahead; anything else, such as changing source or running a command, waits for Allow in the panel, through `--permission-prompt-tool`. Only runs the canvas started get that tool (`x-canvas-run`). User-level plugins and hooks are left out, since a run can't stop to ask questions. Claude doesn't run under `--review`, whose pages aren't the person's own, or with `--no-claude`.
+- **Options.** *Explore* asks for several options: whole pages (`draft_screen` with `option_of`, marked `FrameModel.optionOf`) or style variants (`propose_variant`). Each gets *Pick this*, and the screen they're for gets *Keep this*. Picking removes the losers (`options.ts`). A draft takes on the winner's page in its own place; a winning draft for an app page stays, and Claude builds it; a winning variant's edits are sent. Undo brings the losers back, so their files stay until a later draft of that name.
+
 ## Phases
 
 What's still missing, including gaps found in use, is listed in [docs/gaps.md](docs/gaps.md).

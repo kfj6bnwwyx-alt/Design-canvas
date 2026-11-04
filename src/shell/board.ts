@@ -21,6 +21,8 @@ export interface FrameModel {
    * its own, so versions can be compared side by side before one goes to Claude.
    */
   variant?: { name: string; of: string };
+  /** One of several options Claude drew for frame `optionOf`, to pick between (see options.ts). */
+  optionOf?: string;
 }
 
 export const MAX_VARIANT_NAME = 60;
@@ -228,6 +230,7 @@ export function parseBoard(data: unknown): Board | null {
       const name = typeof v.name === 'string' ? v.name.trim().slice(0, MAX_VARIANT_NAME) : '';
       frame.variant = { name: name || 'Variant', of: v.of };
     }
+    if (typeof f.optionOf === 'string' && ID.test(f.optionOf)) frame.optionOf = f.optionOf;
     frames.push(frame);
   }
   if (!frames.length) return null;

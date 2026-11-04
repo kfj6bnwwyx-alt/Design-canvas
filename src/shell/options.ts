@@ -1,0 +1,52 @@
+// Options to choose between: screens Claude drew for another screen (`optionOf`) and variants of it (`variant.of`).
+// Picking one keeps it and removes the rest.
+
+import { draftSlug } from '../shared/drafts.ts';
+import type { FrameModel } from './board.ts';
+
+const sourceId = (f: FrameModel) => f.optionOf ?? f.variant?.of;
+
+/** How a screen takes part in a choice: it's an option, or it's the screen they're options for. */
+export type ChoiceRole = 'option' | 'source';
+
+/** Every screen in a choice. A screen whose source is gone isn't in one any more. */
+export function choiceRoles(frames: FrameModel[]): Record<string, ChoiceRole> {
+  const ids = new Set(frames.map((f) => f.id));
+  const roles: Record<string, ChoiceRole> = {};
+  for (const f of frames) {
+    const of = sourceId(f);
+    if (!of || !ids.has(of)) continue;
+    roles[f.id] = 'option';
+    roles[of] = 'source';
+  }
+  return roles;
+}
+
+export interface PickPlan {
+  source: FrameModel;
+  winner: FrameModel;
+  /** Screens that come off the board. */
+  remove: FrameModel[];
+  /**
+   * What follows: nothing (the screen as it was won); the draft takes on the winner's page (`adopt`); the app gets
+   * built like the winning draft (`build`); or the winning variant's edits go to Claude (`send`).
+   */
+  next: 'nothing' | 'adopt' | 'build' | 'send';
+}
+
+/** What picking this screen means, or null if it isn't in a choice. */
+export function planPick(frames: FrameModel[], winnerId: string): PickPlan | null {
+  const winner = frames.find((f) => f.id === winnerId);
+  if (!winner) return null;
+  const source = frames.find((f) => f.id === (sourceId(winner) ?? winner.id));
+  if (!source) return null;
+  const options = frames.filter((f) => sourceId(f) === source.id);
+  if (!options.length) return null;
+  if (winner === source) return { source, winner, remove: options, next: 'nothing' };
+  const others = options.filter((f) => f !== winner);
+  if (winner.variant) return { source, winner, remove: others, next: 'send' };
+  // A draft becomes its winner, in its own place. An app's page has to be built, so the winner stays to work from.
+  return draftSlug(source.path)
+    ? { source, winner, remove: options, next: 'adopt' }
+    : { source, winner, remove: others, next: 'build' };
+}

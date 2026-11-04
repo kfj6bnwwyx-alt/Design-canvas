@@ -1,10 +1,12 @@
 import type http from 'node:http';
 import type { Connect } from 'vite';
+import { parseAskRequest } from '../src/shared/claude.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import { DRAFT_BASE, draftSlug } from '../src/shared/drafts.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
+import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { DevServer } from './devServer.ts';
 import type { DraftFiles } from './drafts.ts';
@@ -23,6 +25,7 @@ export interface RouteOptions {
   config: () => unknown;
   events: EventStream;
   claude: ClaudeOnCanvas;
+  runs: ClaudeRuns;
   devServer: DevServer;
   savedBoard: BoardFile;
   drafts: DraftFiles;
@@ -111,6 +114,45 @@ function draftRoute(drafts: DraftFiles): Handler {
   };
 }
 
+/** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
+function claudeRoutes({ runs }: RouteOptions): Route[] {
+  const ask: Handler = (req, res) => {
+    readJson(req).then(
+      (body) => {
+        const request = parseAskRequest(body);
+        if (!request) return json(res, { error: 'need a prompt' }, 400);
+        const why = runs.ask(request);
+        json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
+      },
+      (err: Error) => json(res, { error: err.message }, 400),
+    );
+  };
+  const approve = fromBody((body) => {
+    const { id, allow } = (body ?? {}) as { id?: unknown; allow?: unknown };
+    return { answered: typeof id === 'string' && runs.approvals.answer(id, allow === true) };
+  });
+  const doing = (act: () => void): Handler =>
+    guarded((_req, res) => {
+      act();
+      json(res, runs.state());
+    });
+  return [
+    at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
+    at(api('claude/ask'), guarded(ask), 'POST'),
+    at(api('claude/approve'), guarded(approve), 'POST'),
+    at(
+      api('claude/stop'),
+      doing(() => runs.stop()),
+      'POST',
+    ),
+    at(
+      api('claude/clear'),
+      doing(() => runs.clear()),
+      'POST',
+    ),
+  ];
+}
+
 function appRoutes(o: RouteOptions): Route[] {
   return [
     at(
@@ -192,6 +234,7 @@ export function canvasRoutes(o: RouteOptions): Handler {
     at(api('config'), (_req, res) => json(res, o.config())),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
     ...appRoutes(o),
+    ...claudeRoutes(o),
     ...boardRoutes(o),
     ...projectRoutes(o),
     ...storeRoutes(o),

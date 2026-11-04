@@ -32,7 +32,9 @@ interface Options {
   ) => void;
   /** Bring the new variant into view. */
   reveal: (frame: FrameModel) => void;
-  addScreen: (path: string, device: string, name?: string) => FrameModel | null;
+  addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
+  /** Mark a screen shown again as an option for this one. */
+  tagOption: (frame: FrameModel, optionOf: string) => void;
   swapPage: (from: string, to: string) => void;
   /** Show the page again, for a page that's just been built. */
   reload: (frame: FrameModel) => void;
@@ -125,14 +127,20 @@ export function useProposals(opts: Options): (msg: Described) => void {
   const addScreen = (r: ScreenRequest) => {
     const o = latest.current;
     if (!isPath(r.page)) return;
-    const shown = existingScreen(r, o.frames);
+    // An option goes at its screen's size, unless Claude says otherwise.
+    const source = r.optionOf
+      ? o.frames.find((f) => !f.variant && !f.optionOf && samePage(f.path, r.optionOf as string))
+      : undefined;
+    const device = r.device ?? source?.device ?? DEFAULT_DEVICE.name;
+    const shown = existingScreen({ ...r, device }, o.frames);
     if (shown) {
+      if (source && shown.id !== source.id) o.tagOption(shown, source.id);
       if (r.name) o.rename(shown, r.name);
       o.reload(shown);
       o.reveal(shown);
       return;
     }
-    const frame = o.addScreen(r.page, r.device ?? DEFAULT_DEVICE.name, r.name);
+    const frame = o.addScreen(r.page, device, r.name, source?.id);
     if (frame) o.reveal(frame);
   };
 

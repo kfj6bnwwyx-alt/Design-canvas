@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import { draftPage, draftSlug, slugify } from '../../src/shared/drafts.ts';
+import { draftPage, draftSlug, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { error, text } from './replies.ts';
@@ -36,14 +36,29 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
           .enum(['Mobile', 'Tablet', 'Laptop', 'Desktop'])
           .optional()
           .describe('The screen size. Laptop if left out.'),
+        replaces: z
+          .string()
+          .max(2048)
+          .optional()
+          .describe('Rewrite this draft, whatever name you give it: its page, like "/__canvas-draft/checkout".'),
+        option_of: z
+          .string()
+          .max(2048)
+          .regex(/^\/(?!\/)/, 'A path on the app, starting with a single /')
+          .optional()
+          .describe(
+            'This is one of several options for that page, to choose between. The canvas shows it beside the screen with a way to pick it.',
+          ),
       },
     },
-    async ({ name, html, device }) => {
-      const slug = slugify(name);
+    async ({ name, html, device, replaces, option_of }) => {
+      if (replaces && !draftSlug(replaces))
+        return error(`${replaces} isn't a draft. Drafts are under /__canvas-draft/.`);
+      const slug = (replaces && draftSlug(replaces)) || (option_of ? optionSlug(option_of, name) : slugify(name));
       if (!slug) return error(`Can't make a file name from "${name}". Use one with some letters or digits.`);
       const file = await drafts.write(slug, html);
       const page = draftPage(slug);
-      const why = addScreen({ page, name, ...(device && { device }) });
+      const why = addScreen({ page, name, ...(device && { device }), ...(option_of && { optionOf: option_of }) });
       // It's saved either way, and goes on the board by calling this again once the canvas is open.
       if (why) return text({ ok: true, file, page, shown: false, why });
       setStatus({ text: `Drew ${name}`, page });

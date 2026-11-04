@@ -1,4 +1,8 @@
+import path from 'node:path';
 import { defineConfig } from '@playwright/test';
+
+// Every canvas here gets a stand-in for the `claude` command, so a flow never starts a real run.
+process.env.CANVAS_CLAUDE_BIN = path.resolve('fixtures/fake-claude.mjs');
 
 // End-to-end flows: the built canvas in front of the React fixture, driven in
 // the installed Google Chrome (no browser download). Ports differ from the dev

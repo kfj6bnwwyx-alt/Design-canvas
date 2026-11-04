@@ -1,0 +1,245 @@
+/* The box under what's selected */
+.ask-bar {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 380px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  font-size: 12px;
+}
+
+.ask-bar textarea {
+  width: 100%;
+  min-height: 28px;
+  max-height: 120px;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.ask-bar textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.ask-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ask-actions button,
+.ask-actions select,
+.claude-approval-actions button,
+.claude-compose-actions > button:not(.link-btn) {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ask-actions select {
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+.ask-actions .ask-send {
+  margin-left: auto;
+}
+
+.ask-actions .ask-send,
+.claude-approval-actions .claude-allow,
+.claude-compose-actions .claude-allow {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ask-actions button:hover:not(:disabled),
+.claude-approval-actions button:hover,
+.claude-compose-actions > button:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.ask-actions button:disabled,
+.claude-compose-actions > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Choosing between options, on a screen's label */
+.device-option {
+  padding: 0 calc(4px / var(--z));
+  border-radius: calc(3px / var(--z));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.device-pick {
+  flex: none;
+  margin-left: auto;
+  padding: 0 calc(6px / var(--z));
+  border: 0;
+  border-radius: calc(3px / var(--z));
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.device-pick.is-keep {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.device-pick:hover {
+  filter: brightness(1.15);
+}
+
+/* The conversation */
+.claude-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 12px;
+}
+
+.claude-log {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.claude-log ul {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claude-empty {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.claude-asked {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.claude-about {
+  display: block;
+  margin-bottom: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claude-text {
+  margin: 8px 0 0;
+  color: var(--text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.claude-tool,
+.claude-note {
+  margin: 6px 0 0;
+  color: var(--faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.claude-error {
+  margin: 8px 0 0;
+  color: var(--warn);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.claude-approval {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+
+.claude-approval p {
+  margin: 0 0 6px;
+  color: var(--text);
+}
+
+.claude-approval code {
+  display: block;
+  max-height: 120px;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.claude-approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.claude-compose {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-compose textarea {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+}
+
+.claude-compose textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.claude-compose-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}

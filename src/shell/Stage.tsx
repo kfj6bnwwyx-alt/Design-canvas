@@ -14,6 +14,7 @@ import type { Size } from './camera.ts';
 import type { Heights } from './connectors.ts';
 import { FrameView } from './FrameView.tsx';
 import { NoteCard } from './NoteCard.tsx';
+import { choiceRoles } from './options.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
 import { useStagePan } from './useStagePan.ts';
@@ -50,6 +51,8 @@ interface Props {
   onFrameHeight: (id: string, height: number) => void;
   /** Double-clicking the bottom edge: make the screen as tall as its page. */
   onFitFrame: (id: string) => void;
+  /** Pick this screen out of the options it's among. */
+  onPick: (id: string) => void;
   /** Drawn on the board, over everything on it. */
   marker?: ReactNode;
   onEditNote: (id: string | null) => void;
@@ -122,6 +125,7 @@ export function Stage(props: Props) {
     startDrag(e, { kind: 'frame', id: frame.id }, (_dx, dy) => props.onFrameHeight(frame.id, height + dy));
   };
 
+  const roles = choiceRoles(board.frames);
   const grid = 24 * view.z;
   // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines.
   const shield = canPan || panning || moving || !!link || tool === 'connect';
@@ -158,6 +162,8 @@ export function Stage(props: Props) {
               tool === 'connect' || tool === 'comment' ? undefined : heightDrag(f, sizeOf(f, sizes).height)
             }
             onFit={() => props.onFitFrame(f.id)}
+            choice={roles[f.id]}
+            onPick={() => props.onPick(f.id)}
           />
         ))}
         <Connectors

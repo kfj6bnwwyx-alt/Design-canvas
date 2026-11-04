@@ -57,6 +57,14 @@ With no app at all, start with drafts only:
 npm start -- --no-app --project /path/to/folder
 ```
 
+### Ask Claude from the board
+
+Claude runs inside the canvas with your Claude Code login, so there's nothing else to open. Select a screen or an element and type in the box under it. Press *Add a draft* and the cursor is already there: say what it should be and press *Build*, or write the brief in the draft and press *Build* with the box empty. `@Claude` in a comment and *Send to Claude* start it the same way, and the panel's Claude tab holds the conversation.
+
+*Explore* draws several options beside the screen. *Pick this* keeps one and removes the rest, and *Keep this* on the original drops them all; undo brings them back.
+
+Claude changes drafts freely, but asks in the panel before changing your source or running a command. Pass `--project` so that it works in the right folder, since that's where it makes changes. `--no-claude` turns this off, and it's off under `--review`.
+
 ### Review a deployed site
 
 Point the canvas at a preview or staging URL. Nothing of the app has to run on your machine, and the site's writes are refused:

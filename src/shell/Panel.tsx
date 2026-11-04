@@ -3,6 +3,7 @@ import type { Edit } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { ActivityList } from './ActivityList.tsx';
 import type { Board, Connector, FrameModel, Note } from './board.ts';
+import { ClaudePanel } from './ClaudePanel.tsx';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { clipboardSink } from './delivery.ts';
 import { EditsList } from './EditsList.tsx';
@@ -14,7 +15,9 @@ import type { CssScale } from './scale.ts';
 import type { Selection } from './selection.ts';
 import './Panel.css';
 
-export type PanelView = 'design' | 'comments';
+export type PanelView = 'design' | 'comments' | 'claude';
+
+const TAB_NAMES: Record<PanelView, string> = { design: 'Design', comments: 'Comments', claude: 'Claude' };
 
 const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } as const;
 
@@ -23,6 +26,8 @@ interface Props {
   onView: (view: PanelView) => void;
   /** Everything the Comments view shows and does. */
   comments: Parameters<typeof CommentsPanel>[0];
+  /** Everything the Claude view shows and does. */
+  claude: Parameters<typeof ClaudePanel>[0];
   board: Board;
   selection: Selection | null;
   /** The selection's readable name (an element or a screen), and the ⇧C copy signal. */
@@ -80,7 +85,7 @@ interface Props {
   onHelp: () => void;
 }
 
-/** The right panel: Design (the selection's properties, the edits, activity) or Comments. */
+/** The right panel: Design (the selection's properties, the edits, activity), Comments or Claude. */
 export function Panel(props: Props) {
   const { board, selection, view } = props;
   const frame = selection?.kind === 'frame' ? board.frames.find((f) => f.id === selection.id) : undefined;
@@ -89,7 +94,7 @@ export function Panel(props: Props) {
   const openCount = props.comments.threads.filter((t) => !t.resolved).length;
   const tabs = (
     <div className="panel-tabs" role="tablist" aria-label="Panel">
-      {(['design', 'comments'] as const).map((v) => (
+      {(['design', 'comments', 'claude'] as const).map((v) => (
         <button
           key={v}
           type="button"
@@ -98,12 +103,24 @@ export function Panel(props: Props) {
           className={view === v ? 'on' : ''}
           onClick={() => props.onView(v)}
         >
-          {v === 'design' ? 'Design' : 'Comments'}
+          {TAB_NAMES[v]}
           {v === 'comments' && openCount > 0 && <span className="count">{openCount}</span>}
+          {v === 'claude' && props.claude.approvals.length > 0 && (
+            <span className="count">{props.claude.approvals.length}</span>
+          )}
         </button>
       ))}
     </div>
   );
+
+  if (view === 'claude') {
+    return (
+      <aside className="panel">
+        {tabs}
+        <ClaudePanel {...props.claude} />
+      </aside>
+    );
+  }
 
   if (view === 'comments') {
     return (

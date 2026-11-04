@@ -2,6 +2,7 @@ import { type PointerEvent, useCallback, useState } from 'react';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import type { Size } from './camera.ts';
+import type { ChoiceRole } from './options.ts';
 
 interface FrameViewProps {
   frame: FrameModel;
@@ -19,6 +20,9 @@ interface FrameViewProps {
   /** Absent when the tool in hand has its own use for the edge. */
   onHeightPointerDown?: (e: PointerEvent<HTMLElement>) => void;
   onFit: () => void;
+  /** Its part in a choice between options, if any. */
+  choice?: ChoiceRole;
+  onPick: () => void;
 }
 
 /** One screen on the board: its label, its page, and the edge that sets its height. */
@@ -45,8 +49,9 @@ export function FrameView(props: FrameViewProps) {
         title={`Double-click to rename, drag to move · ${frame.path}`}
       >
         <span className={`dot${connected ? ' on' : ''}`} />
-        {draftSlug(frame.path) && <span className="device-draft">Draft</span>}
+        {draftSlug(frame.path) && !frame.optionOf && <span className="device-draft">Draft</span>}
         {frame.ready && <span className="device-ready">Ready</span>}
+        {frame.optionOf && props.choice === 'option' && <span className="device-option">Option</span>}
         {renaming !== null ? (
           <input
             className="device-name-input"
@@ -73,9 +78,27 @@ export function FrameView(props: FrameViewProps) {
         ) : (
           <span className="device-name">{label}</span>
         )}
-        <span className="device-meta">
-          {Math.round(size.width)}×{Math.round(size.height)}
-        </span>
+        {/* In a choice, the room goes to the name and the button. */}
+        {!props.choice && (
+          <span className="device-meta">
+            {Math.round(size.width)}×{Math.round(size.height)}
+          </span>
+        )}
+        {props.choice && (
+          <button
+            type="button"
+            className={`device-pick${props.choice === 'source' ? ' is-keep' : ''}`}
+            title={
+              props.choice === 'source'
+                ? 'Keep this as it is and remove the options'
+                : 'Keep this one and remove the others'
+            }
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={props.onPick}
+          >
+            {props.choice === 'source' ? 'Keep this' : 'Pick this'}
+          </button>
+        )}
       </div>
       <iframe ref={ref} src={src} title={`${label} ${frame.path}`} onLoad={() => props.onLoad(frame.id)} />
       {shield && <div className="shield" />}
