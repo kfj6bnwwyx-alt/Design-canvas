@@ -1,6 +1,3 @@
-import { unwatchFile, watchFile } from 'node:fs';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import type { Actor, CommentActivity } from '../src/shared/activity.ts';
 import {
   awaitingClaude,
@@ -9,21 +6,11 @@ import {
   cleanBody,
   MAX_MESSAGES,
   MAX_THREADS,
-  parseThread,
   sortThreads,
   type Thread,
 } from '../src/shared/comment.ts';
 import { mentionsClaude } from '../src/shared/mentions.ts';
-
-export const COMMENTS_VERSION = 1;
-
-/** The note at the top of `.canvas/comments.json`, for an LLM (or person) reading it without MCP. */
-const FILE_NOTE =
-  'Comment threads from the canvas, pinned to elements (anchor.selector, text, html on anchor.page), spots on a ' +
-  'screen or spots on the canvas. Each thread is one entry keyed by id. Written by the canvas; edit through it.';
-
-/** How often to look for changes made outside the canvas (a git pull, a teammate's merge). */
-const WATCH_INTERVAL = 1000;
+import { CommentsFile } from './comments/file.ts';
 
 let seq = 0;
 /** Ids sort in creation order, even within one millisecond: time, then a counter, then a little randomness. */
@@ -47,8 +34,7 @@ export class CommentStore {
   private threads = new Map<string, Thread>();
   /** Every read and write, one after another. */
   private queue: Promise<unknown> = Promise.resolve();
-  /** The file's text as last read or written, to tell our own writes from someone else's. */
-  private lastText: string | null = null;
+  private readonly file: CommentsFile;
   /** Set while the file can't be read: changes are refused rather than written over it. */
   private problem: string | null = null;
   /** Starts at the clock, so a restarted canvas's revisions still beat the ones an open shell saw. */
@@ -56,11 +42,13 @@ export class CommentStore {
 
   constructor(
     /** The project folder to write `.canvas/comments.json` in; null to keep threads in memory only. */
-    private readonly root: string | null,
+    root: string | null,
     /** Every change, with a revision number that only goes up (so a client can drop older lists). */
     private readonly onChange: (threads: Thread[], rev: number) => void,
     private readonly onEvent: (event: CommentActivity, thread: Thread, who: Actor, body?: string) => void = () => {},
-  ) {}
+  ) {
+    this.file = new CommentsFile(root);
+  }
 
   /** Pick up the threads in `.canvas/comments.json`. */
   load(): Promise<void> {
@@ -71,15 +59,11 @@ export class CommentStore {
 
   /** Reload whenever the file changes outside the canvas; returns a function that stops watching. */
   watch(): () => void {
-    if (!this.root) return () => {};
-    const file = this.file();
-    const onChange = () => {
+    return this.file.watch(() => {
       this.serial(async () => {
         if (await this.sync()) this.emit();
       }).catch(() => {});
-    };
-    watchFile(file, { interval: WATCH_INTERVAL, persistent: false }, onChange);
-    return () => unwatchFile(file, onChange);
+    });
   }
 
   list(): Thread[] {
@@ -218,7 +202,7 @@ export class CommentStore {
       if (this.problem) return this.problem;
       const out = apply();
       if (typeof out === 'string' || !out.event) return typeof out === 'string' ? out : out.thread;
-      await this.write();
+      await this.file.write(this.list());
       this.emit();
       this.onEvent(out.event, out.thread, who, out.body);
       return out.thread;
@@ -233,17 +217,15 @@ export class CommentStore {
 
   /** Take in the file if it changed since we last saw it. True when the threads changed. */
   private async sync(): Promise<boolean> {
-    const text = await this.read();
-    if (text === this.lastText) return false;
-    this.lastText = text;
-    const parsed = text === null ? [] : parseComments(text);
-    if (!parsed) {
+    const found = await this.file.changes();
+    if (found === 'unchanged') return false;
+    if (found === 'unreadable') {
       // Keep what we have, and touch nothing until the file reads again.
       this.problem = UNREADABLE;
       return false;
     }
     this.problem = null;
-    this.threads = new Map(parsed.map((t) => [t.id, t]));
+    this.threads = new Map(found.map((t) => [t.id, t]));
     return true;
   }
 
@@ -254,73 +236,6 @@ export class CommentStore {
   private message(body: string, author: Actor): CommentMessage {
     return { id: newId('m'), author, body, createdAt: new Date().toISOString() };
   }
-
-  private async write(): Promise<void> {
-    if (!this.root) return;
-    const file = this.file();
-    const list = this.list();
-    if (!list.length) {
-      await fs.rm(file, { force: true });
-      this.lastText = null;
-      return;
-    }
-    const text = formatComments(list);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, text);
-    await fs.rename(tmp, file);
-    this.lastText = text;
-  }
-
-  private async read(): Promise<string | null> {
-    if (!this.root) return null;
-    return fs.readFile(this.file(), 'utf8').catch(() => null);
-  }
-
-  private file(): string {
-    return path.join(this.root ?? '', '.canvas', 'comments.json');
-  }
-}
-
-/** Threads from the file's text; null when it isn't ours to read (not JSON, another version), a damaged thread is skipped. */
-export function parseComments(text: string): Thread[] | null {
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof data !== 'object' || data === null) return null;
-  const { version, threads } = data as { version?: unknown; threads?: unknown };
-  if (version !== COMMENTS_VERSION || typeof threads !== 'object' || !threads) return null;
-  const out: Thread[] = [];
-  for (const [id, v] of Object.entries(threads)) {
-    const t = parseThread(v);
-    // The key is the id: a hand-edited entry whose id disagrees is skipped rather than guessed at.
-    if (t && t.id === id) out.push(t);
-    if (out.length === MAX_THREADS) break;
-  }
-  return out;
-}
-
-/**
- * The file's text: threads keyed by id in creation order, every field in a
- * fixed order, so two people's additions merge as separate hunks.
- */
-export function formatComments(threads: Thread[]): string {
-  const entries = sortThreads(threads).map((t) => [
-    t.id,
-    {
-      id: t.id,
-      anchor: t.anchor,
-      ...(t.breakpoint && { breakpoint: t.breakpoint }),
-      resolved: t.resolved,
-      ...(t.askedClaude && { askedClaude: { at: t.askedClaude.at, by: t.askedClaude.by } }),
-      createdAt: t.createdAt,
-      messages: t.messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt })),
-    },
-  ]);
-  return `${JSON.stringify({ note: FILE_NOTE, version: COMMENTS_VERSION, threads: Object.fromEntries(entries) }, null, 2)}\n`;
 }
 
 /** A person's message that mentions @Claude hands the thread to Claude, as Ask Claude does. */

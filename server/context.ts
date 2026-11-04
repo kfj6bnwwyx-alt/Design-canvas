@@ -2,7 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectContext, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
-import { detectProject, projectCss, SKIP_DIRS, stripComments } from './detect.ts';
+import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
+import { stripComments } from './detect/themeCss.ts';
+import { detectProject } from './detect.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };

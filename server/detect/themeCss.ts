@@ -1,0 +1,55 @@
+import type { TailwindTheme } from '../../src/shared/project.ts';
+
+/**
+ * The spacing, font sizes and breakpoints set in `@theme { … }` blocks.
+ * Only plain lengths (px, rem) are read; `calc()` and `var()` values are skipped.
+ */
+export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
+  const out: Omit<TailwindTheme, 'version'> = {};
+  for (const body of themeBodies(stripComments(css))) {
+    for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
+      const px = toPx(value.trim());
+      if (px === null) continue;
+      if (name === 'spacing') out.spacing = px;
+      else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };
+      else if (name.startsWith('breakpoint-')) out.breakpoints = { ...out.breakpoints, [name.slice(11)]: px };
+    }
+  }
+  return out;
+}
+
+/** The top-level declarations of each `@theme { … }`, with nested blocks (`@keyframes`) cut out. */
+function* themeBodies(css: string): Generator<string> {
+  for (const m of css.matchAll(/@theme\b[^{;]*\{/g)) {
+    let depth = 1;
+    let body = '';
+    for (let i = (m.index ?? 0) + m[0].length; i < css.length && depth > 0; i++) {
+      const c = css[i];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (depth === 1) body += c;
+    }
+    yield body;
+  }
+}
+
+/** CSS with its comments removed, in one pass (a regex backtracks badly on an unterminated comment). */
+export function stripComments(css: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const start = css.indexOf('/*', at);
+    if (start < 0) return out + css.slice(at);
+    out += css.slice(at, start);
+    const end = css.indexOf('*/', start + 2);
+    if (end < 0) return out;
+    at = end + 2;
+  }
+}
+
+function toPx(value: string): number | null {
+  const m = /^(-?\d*\.?\d+)(px|rem)$/.exec(value);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return m[2] === 'rem' ? n * 16 : n;
+}

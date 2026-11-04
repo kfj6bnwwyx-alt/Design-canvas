@@ -1,7 +1,8 @@
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { BASE, startCanvas } from './canvas.ts';
+import { startCanvas } from './canvas.ts';
+import { BASE } from './http.ts';
 import { MCP_PATH } from './mcp.ts';
 
 const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]

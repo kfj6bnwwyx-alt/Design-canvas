@@ -1,35 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type http from 'node:http';
 import path from 'node:path';
-import type { Thread } from '../src/shared/comment.ts';
-import { deviceByName } from '../src/shared/devices.ts';
-import { DRAFT_BASE } from '../src/shared/drafts.ts';
-import { mentionsClaude } from '../src/shared/mentions.ts';
-import { ActivityLog, CANVAS, localPerson } from './activity.ts';
-import { BoardFile } from './board.ts';
-import { APPLY_EDITS, answerThread } from './claude/prompt.ts';
-import { ClaudeRuns } from './claude/runs.ts';
+import { localPerson } from './activity.ts';
+import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
+import { startRuns } from './canvas/runs.ts';
+import { appServer, listen, shellServer } from './canvas/servers.ts';
+import { openStores } from './canvas/stores.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
-import { CommentStore } from './comments.ts';
 import { contextCache } from './context.ts';
 import { detectProject } from './detect.ts';
 import { DevServer } from './devServer.ts';
-import { DraftFiles, pageServed, promoteDraft, serveDraft, serveNoApp } from './drafts.ts';
-import { EditStore, threadVerified } from './edits.ts';
+import { DraftFiles } from './drafts.ts';
 import { EventStream } from './events.ts';
-import { BASE, fail, json, localHost } from './http.ts';
-import { INSPECTOR_PATH } from './inject.ts';
-import { MCP_PATH, mcpHandler } from './mcp.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
-import { takeScreenshot } from './screenshot.ts';
 import { commentsApi, editsApi } from './shellApi.ts';
 import { shellAssets } from './shellFiles.ts';
-
-export { BASE };
 
 export interface CanvasOptions {
   target: string;
@@ -74,98 +62,34 @@ export interface CanvasServer extends http.Server {
   app: http.Server;
 }
 
-/** Shell responses can't be framed: the app (or any page) can't embed the canvas to steer clicks. */
-const NO_FRAMING = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
-
-/** Work people hand to Claude from the board, for it to start on. */
-interface HandOver {
-  edits: () => void;
-  thread: (thread: Thread) => void;
+/** Where the project's `.canvas/` goes. */
+async function projectRoot(project: string): Promise<string> {
+  // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
+  // Its real path: the sandbox a run works in matches real paths only, so through a symlink it would protect nothing.
+  return fs.realpath((await detectProject(project)).root ?? path.resolve(project));
 }
 
-/** The project's edits, comments and activity, in its `.canvas/` folder, with changes going out over `events`. */
-async function openStores(root: string, events: EventStream, handOver: HandOver) {
-  // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
-  const activity = new ActivityLog(root, (e) => events.send('activity', e));
-  await activity.load();
-  const edits = new EditStore(
-    root,
-    (list) => events.send('edits', list),
-    (event, edit, who, detail) => {
-      activity.record(event, edit, who, detail);
-      if (event === 'sent' && who.kind === 'person') handOver.edits();
-      // A thread's request is done once every edit it became is verified: the canvas resolves it.
-      if (event === 'verified' && edit.thread && threadVerified(edits.list(), edit.thread)) {
-        const thread = comments.get(edit.thread);
-        if (thread && !thread.resolved) comments.setResolved(thread.id, true, CANVAS).catch(() => {});
-      }
-    },
-  );
-  await edits.load();
-  // Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running.
-  const comments = new CommentStore(
-    root,
-    (threads, rev) => events.send('comments', { threads, rev }),
-    (event, thread, who, body) => {
-      activity.recordThread(event, thread, who, body);
-      // Being asked, not everything that happens to a thread that's waiting: deleting one isn't a request.
-      if (who.kind === 'person' && (event === 'asked' || (body && mentionsClaude(body)))) handOver.thread(thread);
-    },
-  );
-  await comments.load();
-  // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
-  const savedBoard = new BoardFile(root);
-  await savedBoard.load();
-  return { activity, edits, comments, savedBoard, stopWatching: comments.watch() };
-}
-
-/** On this machine only: the canvas has no sign-in, and it can run things. */
-const LOOPBACK = '127.0.0.1';
-
-const listen = (s: http.Server, port: number) =>
-  new Promise<number>((resolve, reject) => {
-    s.once('error', reject);
-    s.listen(port, LOOPBACK, () => resolve((s.address() as AddressInfo).port));
-  });
-
-interface AppServerOptions {
-  proxy: TargetProxy;
-  drafts: DraftFiles;
-  inspector: (res: http.ServerResponse) => Promise<void>;
-  noApp?: boolean;
-}
-
-/** The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here. */
-function appServer({ proxy, drafts, inspector, noApp }: AppServerOptions): http.Server {
-  const app = http.createServer((req, res) => {
-    if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
-    const url = req.url ?? '/';
-    if (url.split('?')[0] === INSPECTOR_PATH) {
-      inspector(res).catch((err: Error) => fail(res, err));
-    } else if (url.startsWith(DRAFT_BASE)) {
-      serveDraft(drafts, url, res, proxy.shellPort).catch((err: Error) => fail(res, err));
-    } else if (noApp) {
-      serveNoApp(res, proxy.shellPort);
-    } else if (url === '/__canvas' || url.startsWith(BASE)) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('The canvas is on its own port.');
-    } else {
-      proxy.web(req, res);
+/** Safe mode's settings, with what it refuses going to the caller and the shell. */
+function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream) {
+  return (
+    safe && {
+      allow: safe.allow,
+      onBlocked: (blocked: BlockedRequest) => {
+        onBlocked?.(blocked);
+        events.send('blocked', blocked);
+      },
     }
-  });
-  app.on('upgrade', (req, socket, head) => {
-    if (!localHost(req) || (req.url ?? '').startsWith(BASE)) socket.destroy();
-    else proxy.upgrade(req, socket, head);
-  });
-  return app;
+  );
 }
 
-/** Why Claude can't be run from this canvas, if so. */
-function whyNoRuns({ claudeBin, review }: CanvasOptions): string | undefined {
-  if (!claudeBin) return 'Claude is switched off on this canvas.';
-  if (review) {
-    return "Claude doesn't run while reviewing a deployed site: its pages aren't yours, and there's no source here to change.";
+/** Listen on the app's port. If it's taken the canvas's port is let go too, and the error says which it was. */
+async function listenForApp(app: http.Server, server: http.Server, port: number): Promise<number> {
+  try {
+    return await listen(app, port);
+  } catch (err) {
+    server.close();
+    throw Object.assign(err as Error, { appPort: true });
   }
-  return undefined;
 }
 
 /**
@@ -178,17 +102,9 @@ function whyNoRuns({ claudeBin, review }: CanvasOptions): string | undefined {
 export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const events = new EventStream();
   let shellPort = opts.port;
-  const safe = opts.safe && {
-    allow: opts.safe.allow,
-    onBlocked: (blocked: BlockedRequest) => {
-      opts.onBlocked?.(blocked);
-      events.send('blocked', blocked);
-    },
-  };
+  const safe = safeMode(opts, events);
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
-  // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
-  // Its real path: the sandbox a run works in matches real paths only, so through a symlink it would protect nothing.
-  const root = await fs.realpath((await detectProject(opts.project)).root ?? path.resolve(opts.project));
+  const root = await projectRoot(opts.project);
   const person = await localPerson(root);
   const config: CanvasConfig = {
     target: proxy.target.href,
@@ -198,37 +114,20 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     review: !!opts.review,
     person: person.name,
   };
-  const handOver: HandOver = {
-    edits: () => runs.ask(APPLY_EDITS, 'edits'),
-    thread: (thread) => runs.ask(answerThread(thread), `thread:${thread.id}`),
-  };
-  const { activity, edits, comments, savedBoard, stopWatching } = await openStores(root, events, handOver);
-  const context = contextCache(opts.project);
   const claude = new ClaudeOnCanvas(events);
   const token = randomUUID();
-  const runs = new ClaudeRuns({
+  const runs = await startRuns({
     root,
-    bin: opts.claudeBin ?? 'claude',
-    mcpUrl: () => `http://${LOOPBACK}:${shellPort}${MCP_PATH}`,
     token,
-    disabled: whyNoRuns(opts),
-    onState: (state) => events.send('claude', state),
-    setStatus: claude.setStatus,
+    claudeBin: opts.claudeBin,
+    review: opts.review,
+    events,
+    claude,
+    shellPort: () => shellPort,
   });
-  await runs.load();
+  const stores = await openStores(root, events, runs);
+  const context = contextCache(opts.project);
   const drafts = new DraftFiles(root);
-  const promote = (slug: string, page: string) =>
-    promoteDraft(
-      {
-        drafts,
-        canvasOpen: claude.canvasOpen,
-        pageServed: async (p) => !opts.noApp && (await pageServed(proxy.target, p)),
-        moveThreads: (from, to) => comments.movePage(from, to, person),
-        swapPage: claude.swapPage,
-      },
-      slug,
-      page,
-    );
   // The project's dev server, if someone asks the canvas to start it.
   const devServer = new DevServer(root, proxy.target.href, !!opts.noApp);
   // Whatever way the canvas goes, what it started goes with it.
@@ -237,62 +136,44 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     devServer.stop();
   };
   process.once('exit', stopStarted);
-  const mcp = mcpHandler(
-    edits,
+  const mcp = mcpEndpoint({
+    stores,
     context,
-    {
-      names: claude.names,
-      setStatus: claude.setStatus,
-      // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
-      screenshot: (page, device, fullPage) =>
-        takeScreenshot(`http://localhost:${config.appPort}${page}`, deviceByName(device), fullPage),
-      addScreen: claude.addScreen,
-      boardNotes: claude.boardNotes,
-      propose: claude.propose,
-      suggest: claude.suggest,
-      activity,
-      comments,
-      drafts: { drafts, promote },
-    },
-    { token, approvals: runs.approvals },
-  );
-  const { shell, inspector } = await shellAssets(opts.dev);
-
-  const app = appServer({ proxy, drafts, inspector, noApp: opts.noApp });
-
-  const routes = canvasRoutes({
-    config: () => config,
-    events,
-    claude,
     runs,
-    devServer,
-    savedBoard,
+    token,
+    appPort: () => config.appPort,
     drafts,
-    activity,
-    context,
-    project: () => detectProject(opts.project),
-    mcp,
-    comments: commentsApi(comments, person),
-    edits: editsApi(edits, person),
-    shell,
+    claude,
+    person,
+    target: proxy.target,
+    noApp: opts.noApp,
   });
-  const server = http.createServer((req, res) => {
-    for (const [name, value] of Object.entries(NO_FRAMING)) res.setHeader(name, value);
-    routes(req, res);
-  });
-  // Shell HMR runs on its own port in dev; nothing else upgrades on the canvas's port.
-  server.on('upgrade', (_req, socket) => socket.destroy());
+  const { shell, inspector } = await shellAssets(opts.dev);
+  const app = appServer({ proxy, drafts, inspector, noApp: opts.noApp });
+  const server = shellServer(
+    canvasRoutes({
+      config: () => config,
+      events,
+      claude,
+      runs,
+      devServer,
+      savedBoard: stores.savedBoard,
+      drafts,
+      activity: stores.activity,
+      context,
+      project: () => detectProject(opts.project),
+      mcp,
+      comments: commentsApi(stores.comments, person),
+      edits: editsApi(stores.edits, person),
+      shell,
+    }),
+  );
 
   shellPort = await listen(server, opts.port);
-  try {
-    config.appPort = await listen(app, opts.appPort ?? (opts.port ? opts.port + 1 : 0));
-  } catch (err) {
-    server.close();
-    throw Object.assign(err as Error, { appPort: true });
-  }
+  config.appPort = await listenForApp(app, server, opts.appPort ?? (opts.port ? opts.port + 1 : 0));
   proxy.shellPort = shellPort;
   server.on('close', () => {
-    stopWatching();
+    stores.stopWatching();
     app.close();
     stopStarted();
     process.off('exit', stopStarted);

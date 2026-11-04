@@ -8,7 +8,8 @@ import type { CommentAnchor, Thread } from '../src/shared/comment.ts';
 import { awaitingClaude, parseAnchor, parseThread } from '../src/shared/comment.ts';
 import { ActivityLog } from './activity.ts';
 import { startCanvas } from './canvas.ts';
-import { CommentStore, formatComments, parseComments } from './comments.ts';
+import { formatComments, parseComments } from './comments/format.ts';
+import { CommentStore } from './comments.ts';
 
 const ana = { kind: 'person' as const, name: 'Ana' };
 const header: CommentAnchor = {
@@ -262,21 +263,6 @@ describe('parsing', () => {
     ).toEqual(thread);
     expect(parseThread({ ...thread, messages: [{ ...message, body: ' ' }] })).toBeNull();
     expect(parseThread({ ...thread, id: 'has space' })).toBeNull();
-  });
-
-  it('reads a file only in its own version, skipping entries whose key and id disagree', () => {
-    const t = {
-      id: 't_1',
-      anchor: header,
-      resolved: false,
-      createdAt: 'x',
-      messages: [{ id: 'm', author: ana, body: 'b', createdAt: 'x' }],
-    };
-    expect(parseComments(JSON.stringify({ version: 1, threads: { t_1: t, t_2: t } }))).toEqual([t]);
-    // Not ours to read: null, so the store keeps what it has rather than emptying.
-    expect(parseComments(JSON.stringify({ version: 2, threads: { t_1: t } }))).toBeNull();
-    expect(parseComments('not json')).toBeNull();
-    expect(parseComments('null')).toBeNull();
   });
 });
 

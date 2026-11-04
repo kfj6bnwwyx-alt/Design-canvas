@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { parseThemeCss, stripComments } from './themeCss.ts';
+
+describe('stripComments', () => {
+  it('removes comments in one pass, including an unterminated one', () => {
+    expect(stripComments('a/* x */b/*/c*/d')).toBe('abd');
+    expect(stripComments('a /* never closed')).toBe('a ');
+    const t = Date.now();
+    stripComments('/*'.repeat(100_000));
+    expect(Date.now() - t).toBeLessThan(200);
+  });
+});
+
+describe('parseThemeCss', () => {
+  it('reads past nested blocks such as @keyframes', () => {
+    expect(
+      parseThemeCss(`@theme {
+        --text-sm: 13px;
+        @keyframes spin { to { transform: rotate(360deg); } }
+        --spacing: 5px;
+      }`),
+    ).toEqual({ text: { sm: 13 }, spacing: 5 });
+  });
+
+  it('reads plain lengths and skips calc(), var() and comments', () => {
+    expect(
+      parseThemeCss(`
+        /* @theme { --spacing: 99px; } */
+        @theme inline {
+          --spacing: calc(1rem / 4);
+          --text-lg: var(--size);
+          --text-xl: 22px;
+        }`),
+    ).toEqual({ text: { xl: 22 } });
+  });
+});

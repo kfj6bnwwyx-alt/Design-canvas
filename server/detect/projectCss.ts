@@ -1,0 +1,43 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const CSS_DIRS = ['src', 'app', 'styles', 'assets', 'resources', 'css', '.'];
+const MAX_CSS_FILES = 300;
+const MAX_CSS_BYTES = 512 * 1024;
+export const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  'out',
+  'coverage',
+]);
+
+/** The project's own stylesheets (not node_modules or build output), at most a few hundred. */
+export async function projectCss(root: string): Promise<string[]> {
+  const files: string[] = [];
+  const seen = new Set<string>();
+  for (const d of CSS_DIRS) await collectCss(path.join(root, d), d === '.' ? 1 : 5, files, seen);
+  return files;
+}
+
+async function collectCss(dir: string, depth: number, out: string[], seen: Set<string>): Promise<void> {
+  if (depth < 0 || out.length >= MAX_CSS_FILES) return;
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) await collectCss(full, depth - 1, out, seen);
+    } else if (e.isFile() && /\.(css|pcss|postcss)$/.test(e.name) && !seen.has(full)) {
+      const stat = await fs.stat(full).catch(() => null);
+      if (stat && stat.size <= MAX_CSS_BYTES) {
+        seen.add(full);
+        out.push(full);
+      }
+    }
+    if (out.length >= MAX_CSS_FILES) return;
+  }
+}

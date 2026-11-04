@@ -1,0 +1,67 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { TailwindTheme } from '../../src/shared/project.ts';
+import { firstExisting, readJson } from './files.ts';
+import { projectCss } from './projectCss.ts';
+import { parseThemeCss } from './themeCss.ts';
+
+const TAILWIND_PACKAGES = ['tailwindcss', '@tailwindcss/vite', '@tailwindcss/postcss', '@tailwindcss/cli'];
+const TAILWIND_CONFIGS = ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'];
+
+/** Tailwind's version and theme, with a note of where they came from; null when the project doesn't use it. */
+export async function detectTailwind(
+  root: string,
+  deps: Record<string, unknown>,
+): Promise<{ tailwind: TailwindTheme; note: string } | null> {
+  const config = await firstExisting(root, TAILWIND_CONFIGS);
+  if (!TAILWIND_PACKAGES.some((name) => name in deps) && !config) return null;
+  const version = await tailwindVersion(root, deps, config);
+  if (version !== 4) {
+    const note = `Tailwind 3 with the default theme${config ? `: custom values in ${config} aren't read yet` : ''}.`;
+    return { tailwind: { version }, note };
+  }
+  const { theme, files } = await readV4Theme(root);
+  return {
+    tailwind: { version, ...theme },
+    note: files.length
+      ? `Tailwind 4; theme from ${files.map((f) => path.relative(root, f)).join(', ')}.`
+      : 'Tailwind 4 with the default theme (no @theme block found).',
+  };
+}
+
+/** The installed version if node_modules has it, else the major in the declared range, else v3 for a JS config. */
+async function tailwindVersion(root: string, deps: Record<string, unknown>, config: string | null): Promise<3 | 4> {
+  const installed = await readJson(path.join(root, 'node_modules/tailwindcss/package.json'));
+  const fromInstalled = majorOf(installed?.version);
+  if (fromInstalled) return fromInstalled >= 4 ? 4 : 3;
+  for (const name of TAILWIND_PACKAGES) {
+    const major = majorOf(deps[name]);
+    if (major) return major >= 4 ? 4 : 3;
+  }
+  // `@tailwindcss/*` packages only exist from v4; a JS config is the v3 way.
+  if (TAILWIND_PACKAGES.slice(1).some((n) => n in deps)) return 4;
+  return config ? 3 : 4;
+}
+
+function majorOf(range: unknown): number | null {
+  const m = typeof range === 'string' ? /(\d+)/.exec(range) : null;
+  return m ? Number(m[1]) : null;
+}
+
+/** v4 themes live in CSS: find `@theme` blocks and read the values the canvas snaps to. */
+async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, 'version'>; files: string[] }> {
+  const files = await projectCss(root);
+  const theme: Omit<TailwindTheme, 'version'> = {};
+  const used: string[] = [];
+  for (const file of files) {
+    const text = await fs.readFile(file, 'utf8').catch(() => '');
+    if (!text.includes('@theme')) continue;
+    const parsed = parseThemeCss(text);
+    if (!Object.keys(parsed).length) continue;
+    used.push(file);
+    if (parsed.spacing !== undefined) theme.spacing = parsed.spacing;
+    if (parsed.text) theme.text = { ...theme.text, ...parsed.text };
+    if (parsed.breakpoints) theme.breakpoints = { ...theme.breakpoints, ...parsed.breakpoints };
+  }
+  return { theme, files: used };
+}

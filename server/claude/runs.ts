@@ -1,17 +1,15 @@
-import { spawn } from 'node:child_process';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import type { AskRequest, ClaudeState, Turn, TurnPart, TurnStatus } from '../../src/shared/claude.ts';
+import type { AskRequest, ClaudeState, Turn, TurnStatus } from '../../src/shared/claude.ts';
 import { Approvals } from './approvals.ts';
+import { Broadcast } from './broadcast.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
 import { ConversationFile } from './conversation.ts';
+import { whyNotInstalled } from './installed.ts';
 import { ClaudeProcess, type RunEnd } from './process.ts';
-import { aboutTarget, buildPrompt } from './prompt.ts';
-import { describeTool, type StreamEvent } from './stream.ts';
-
-/** How much of the conversation the panel keeps. */
-const MAX_TURNS = 40;
-/** Text arrives in small pieces; the shell hears about them at most this often. */
-const BROADCAST_EVERY = 80;
+import { buildPrompt } from './prompt.ts';
+import { RunQueue } from './queue.ts';
+import type { StreamEvent } from './stream.ts';
+import { ended, fromReply, isRunning, newTurn, nextQueued, withChange, withOpenStopped, withTurn } from './turns.ts';
 
 export interface RunsOptions {
   root: string;
@@ -26,27 +24,6 @@ export interface RunsOptions {
   setStatus: (status: AgentStatus | null) => void;
 }
 
-const NOT_INSTALLED = "Claude Code isn't installed here. Install it and sign in, then restart the canvas.";
-
-/** Whether the command runs at all. */
-function commandWorks(bin: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const child = spawn(bin, ['--version'], { stdio: 'ignore' });
-    child.on('error', () => resolve(false));
-    child.on('exit', (code) => resolve(code === 0));
-  });
-}
-
-const isOpen = (t: Turn) => t.status === 'queued' || t.status === 'running';
-
-/** A reply's text arrives in pieces, which join up until something else comes between them. */
-function withText(parts: TurnPart[], text: string): TurnPart[] {
-  const last = parts.at(-1);
-  return last?.kind === 'text'
-    ? [...parts.slice(0, -1), { kind: 'text', text: last.text + text }]
-    : [...parts, { kind: 'text', text }];
-}
-
 /**
  * Claude working for the person at the board: one conversation, one request at a time, each a run of `claude -p`
  * carrying on the last.
@@ -54,21 +31,19 @@ function withText(parts: TurnPart[], text: string): TurnPart[] {
 export class ClaudeRuns {
   readonly approvals: Approvals;
   private readonly saved: ConversationFile;
+  private readonly broadcast: Broadcast;
+  private readonly queue = new RunQueue();
   private turns: Turn[] = [];
   private sessionId: string | undefined;
   private unavailable: string | null;
   private notice: string | null = null;
   private current: ClaudeProcess | null = null;
   private seq = 0;
-  private broadcastTimer: NodeJS.Timeout | undefined;
-  /** Requests that shouldn't be queued twice, by key, while they wait. */
-  private readonly queuedOnce = new Map<string, string>();
-  /** What each waiting request tells Claude, which is more than the panel shows. */
-  private readonly prompts = new Map<string, string>();
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
-    this.approvals = new Approvals(o.root, () => this.broadcast());
+    this.broadcast = new Broadcast(() => o.onState(this.state()));
+    this.approvals = new Approvals(o.root, () => this.broadcast.now());
     this.saved = new ConversationFile(o.root);
   }
 
@@ -77,21 +52,11 @@ export class ClaudeRuns {
     this.turns = conversation.turns;
     this.sessionId = conversation.sessionId;
     this.notice = notice;
-    if (!this.unavailable && !(await commandWorks(this.o.bin))) this.unavailable = NOT_INSTALLED;
+    if (!this.unavailable) this.unavailable = await whyNotInstalled(this.o.bin);
   }
 
   state(): ClaudeState {
     return { unavailable: this.unavailable, turns: this.turns, approvals: this.approvals.list(), notice: this.notice };
-  }
-
-  private broadcast() {
-    clearTimeout(this.broadcastTimer);
-    this.broadcastTimer = undefined;
-    this.o.onState(this.state());
-  }
-
-  private broadcastSoon() {
-    this.broadcastTimer ??= setTimeout(() => this.broadcast(), BROADCAST_EVERY).unref();
   }
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
@@ -102,42 +67,27 @@ export class ClaudeRuns {
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
   ask(request: AskRequest, once?: string): string | null {
     if (this.unavailable) return this.unavailable;
-    if (once && this.queuedOnce.has(once)) return null;
+    if (once && this.queue.isQueued(once)) return null;
     const id = `r${Date.now().toString(36)}${++this.seq}`;
-    if (once) this.queuedOnce.set(once, id);
-    const about = aboutTarget(request.target);
-    const turn: Turn = {
-      id,
-      prompt: request.prompt,
-      ...(about && { about }),
-      ...(request.target && { page: request.target.page }),
-      ...(request.target?.element && { selector: request.target.element.selector }),
-      status: 'queued',
-      parts: [],
-    };
-    this.turns = [...this.turns, turn].slice(-MAX_TURNS);
-    this.prompts.set(id, buildPrompt(request));
+    this.queue.add(id, buildPrompt(request), once);
+    this.turns = withTurn(this.turns, newTurn(id, request));
     this.startNext();
-    this.broadcast();
+    this.broadcast.now();
     return null;
   }
 
   private update(id: string, change: (t: Turn) => Turn) {
-    this.turns = this.turns.map((t) => (t.id === id ? change(t) : t));
-  }
-
-  private isRunning(id: string) {
-    return this.turns.some((t) => t.id === id && t.status === 'running');
+    this.turns = withChange(this.turns, id, change);
   }
 
   private startNext() {
     if (this.current) return;
-    const next = this.turns.find((t) => t.status === 'queued');
+    const next = nextQueued(this.turns);
     if (next) this.run(next);
   }
 
   private run(turn: Turn, resume = this.sessionId) {
-    for (const [key, id] of this.queuedOnce) if (id === turn.id) this.queuedOnce.delete(key);
+    this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
     let said = false;
@@ -147,7 +97,7 @@ export class ClaudeRuns {
         args: claudeArgs({ root: this.o.root, mcpUrl: this.o.mcpUrl(), token: this.o.token, sessionId: resume }),
         cwd: this.o.root,
         env: claudeEnv(process.env),
-        prompt: this.prompts.get(turn.id) ?? turn.prompt,
+        prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
       },
       (event) => {
         said = this.take(turn, event) || said;
@@ -161,7 +111,7 @@ export class ClaudeRuns {
 
   /** The conversation it was asked to carry on no longer exists. */
   private conversationGone(id: string, { detail, stderr }: RunEnd) {
-    return this.isRunning(id) && /no conversation found/i.test(`${stderr} ${detail}`);
+    return isRunning(this.turns, id) && /no conversation found/i.test(`${stderr} ${detail}`);
   }
 
   /** Better a new conversation than failing every request from here on. */
@@ -173,48 +123,38 @@ export class ClaudeRuns {
   /** One event from a run. Returns whether it produced anything the person sees. */
   private take(turn: Turn, event: Exclude<StreamEvent, { type: 'result' }>): boolean {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
-    if (!this.isRunning(turn.id)) return false;
+    if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {
       this.sessionId = event.id;
       this.save();
       return false;
     }
-    if (event.type === 'text') {
-      this.update(turn.id, (t) => ({ ...t, parts: withText(t.parts, event.text) }));
-      this.broadcastSoon();
-      return true;
-    }
-    const text = describeTool(event.name, event.input);
-    if (text) {
-      this.update(turn.id, (t) => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] }));
-      this.o.setStatus({ text, ...(turn.page && { page: turn.page }) });
-      this.broadcastSoon();
-    }
-    return !!text;
+    const reply = fromReply(event);
+    if (!reply) return false;
+    this.update(turn.id, reply.change);
+    if (reply.status) this.o.setStatus({ text: reply.status, ...(turn.page && { page: turn.page }) });
+    this.broadcast.soon();
+    return true;
   }
 
   private finish(id: string, status: TurnStatus, detail: string) {
     this.current = null;
-    this.prompts.delete(id);
+    this.queue.finished(id);
     this.approvals.denyAll('The run ended.');
-    this.update(id, (t) => {
-      if (t.status !== 'running') return t;
-      return { ...t, status, ...(status === 'failed' && { error: detail.slice(0, 2000) || 'Claude stopped.' }) };
-    });
+    this.update(id, (t) => ended(t, status, detail));
     this.o.setStatus(null);
     this.save();
     this.startNext();
-    this.broadcast();
+    this.broadcast.now();
   }
 
   /** Stop the run in progress, and whatever's waiting behind it. */
   stop(): void {
-    this.turns = this.turns.map((t) => (isOpen(t) ? { ...t, status: 'stopped' } : t));
-    this.queuedOnce.clear();
-    this.prompts.clear();
+    this.turns = withOpenStopped(this.turns);
+    this.queue.clear();
     this.approvals.denyAll('The person stopped this run.');
     this.current?.stop();
-    this.broadcast();
+    this.broadcast.now();
   }
 
   /** Start a new conversation. */
@@ -224,12 +164,12 @@ export class ClaudeRuns {
     this.sessionId = undefined;
     this.notice = null;
     this.save();
-    this.broadcast();
+    this.broadcast.now();
   }
 
   /** The canvas is closing. */
   close(): void {
-    clearTimeout(this.broadcastTimer);
+    this.broadcast.cancel();
     this.current?.kill();
   }
 }

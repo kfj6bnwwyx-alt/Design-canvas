@@ -1,0 +1,69 @@
+import type { Actor } from '../../src/shared/activity.ts';
+import type { ProjectContext } from '../../src/shared/context.ts';
+import { deviceByName } from '../../src/shared/devices.ts';
+import type { ClaudeRuns } from '../claude/runs.ts';
+import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
+import type { CommentStore } from '../comments.ts';
+import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
+import { mcpHandler } from '../mcp.ts';
+import { takeScreenshot } from '../screenshot.ts';
+import type { Stores } from './stores.ts';
+
+interface PromoteWiring {
+  drafts: DraftFiles;
+  claude: ClaudeOnCanvas;
+  comments: CommentStore;
+  person: Actor;
+  target: URL;
+  noApp?: boolean;
+}
+
+/** Swapping a draft for the page built from it. */
+const promoter =
+  ({ drafts, claude, comments, person, target, noApp }: PromoteWiring) =>
+  (slug: string, page: string) =>
+    promoteDraft(
+      {
+        drafts,
+        canvasOpen: claude.canvasOpen,
+        pageServed: async (p) => !noApp && (await pageServed(target, p)),
+        moveThreads: (from, to) => comments.movePage(from, to, person),
+        swapPage: claude.swapPage,
+      },
+      slug,
+      page,
+    );
+
+interface McpWiring extends Omit<PromoteWiring, 'comments'> {
+  stores: Stores;
+  context: () => Promise<ProjectContext>;
+  runs: ClaudeRuns;
+  token: string;
+  /** The app's port, known once it's listening. */
+  appPort: () => number;
+}
+
+/** What Claude reaches over MCP. */
+export function mcpEndpoint({ stores, context, runs, token, appPort, ...promote }: McpWiring) {
+  const { edits, activity, comments } = stores;
+  const { claude, drafts } = promote;
+  return mcpHandler(
+    edits,
+    context,
+    {
+      names: claude.names,
+      setStatus: claude.setStatus,
+      // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
+      screenshot: (page, device, fullPage) =>
+        takeScreenshot(`http://localhost:${appPort()}${page}`, deviceByName(device), fullPage),
+      addScreen: claude.addScreen,
+      boardNotes: claude.boardNotes,
+      propose: claude.propose,
+      suggest: claude.suggest,
+      activity,
+      comments,
+      drafts: { drafts, promote: promoter({ ...promote, comments }) },
+    },
+    { token, approvals: runs.approvals },
+  );
+}

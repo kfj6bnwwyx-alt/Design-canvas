@@ -1,0 +1,49 @@
+import { MAX_THREADS, parseThread, sortThreads, type Thread } from '../../src/shared/comment.ts';
+
+const COMMENTS_VERSION = 1;
+
+/** The note at the top of `.canvas/comments.json`, for an LLM (or person) reading it without MCP. */
+const FILE_NOTE =
+  'Comment threads from the canvas, pinned to elements (anchor.selector, text, html on anchor.page), spots on a ' +
+  'screen or spots on the canvas. Each thread is one entry keyed by id. Written by the canvas; edit through it.';
+
+/** Threads from the file's text; null when it isn't ours to read (not JSON, another version), a damaged thread is skipped. */
+export function parseComments(text: string): Thread[] | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof data !== 'object' || data === null) return null;
+  const { version, threads } = data as { version?: unknown; threads?: unknown };
+  if (version !== COMMENTS_VERSION || typeof threads !== 'object' || !threads) return null;
+  const out: Thread[] = [];
+  for (const [id, v] of Object.entries(threads)) {
+    const t = parseThread(v);
+    // The key is the id: a hand-edited entry whose id disagrees is skipped rather than guessed at.
+    if (t && t.id === id) out.push(t);
+    if (out.length === MAX_THREADS) break;
+  }
+  return out;
+}
+
+/**
+ * The file's text: threads keyed by id in creation order, every field in a
+ * fixed order, so two people's additions merge as separate hunks.
+ */
+export function formatComments(threads: Thread[]): string {
+  const entries = sortThreads(threads).map((t) => [
+    t.id,
+    {
+      id: t.id,
+      anchor: t.anchor,
+      ...(t.breakpoint && { breakpoint: t.breakpoint }),
+      resolved: t.resolved,
+      ...(t.askedClaude && { askedClaude: { at: t.askedClaude.at, by: t.askedClaude.by } }),
+      createdAt: t.createdAt,
+      messages: t.messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt })),
+    },
+  ]);
+  return `${JSON.stringify({ note: FILE_NOTE, version: COMMENTS_VERSION, threads: Object.fromEntries(entries) }, null, 2)}\n`;
+}
