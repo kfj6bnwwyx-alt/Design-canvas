@@ -1,14 +1,14 @@
 import type { ComponentProps } from 'react';
+import { useAgentName } from './agentName.ts';
 import { ClaudePanel } from './ClaudePanel.tsx';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { DesignPanel } from './DesignPanel.tsx';
 import type { ClaudeDomain, CommentsDomain, EditsDomain, ShellDomains, ViewDomain } from './domains.ts';
 import { sendState } from './editSending.ts';
 import type { Ready } from './ready.ts';
-import type { PanelView } from './useUiState.ts';
 import './Panel.css';
 
-const TAB_NAMES: Record<PanelView, string> = { design: 'Design', comments: 'Comments', claude: 'Claude' };
+const TAB_NAMES = { design: 'Design', comments: 'Comments' };
 
 export interface PanelProps extends Omit<ShellDomains, 'config'> {
   ready: Ready;
@@ -46,12 +46,15 @@ function claudeProps({ runs, target, ask }: ClaudeDomain): ComponentProps<typeof
     approvals: runs.approvals,
     error: runs.error,
     notice: runs.notice,
+    agent: runs.agent,
+    agents: runs.agents,
     working: runs.working,
     target,
     onAsk: ask,
     onApprove: runs.approve,
     onStop: runs.stop,
     onClear: runs.clear,
+    onChoose: runs.choose,
   };
 }
 
@@ -63,6 +66,7 @@ interface TabsProps {
 
 function Tabs({ view, openCount, waiting }: TabsProps) {
   const { panelView, setPanelView } = view;
+  const agent = useAgentName();
   return (
     <div className="panel-tabs" role="tablist" aria-label="Panel">
       {(['design', 'comments', 'claude'] as const).map((v) => (
@@ -74,7 +78,7 @@ function Tabs({ view, openCount, waiting }: TabsProps) {
           className={panelView === v ? 'on' : ''}
           onClick={() => setPanelView(v)}
         >
-          {TAB_NAMES[v]}
+          {v === 'claude' ? agent : TAB_NAMES[v]}
           {v === 'comments' && openCount > 0 && <span className="count">{openCount}</span>}
           {v === 'claude' && waiting > 0 && <span className="count">{waiting}</span>}
         </button>

@@ -294,3 +294,24 @@
   justify-content: space-between;
   margin-top: 6px;
 }
+
+/* Which agent, when there's more than one here */
+.claude-agent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.claude-agent select {
+  flex: 1;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+}

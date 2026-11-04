@@ -7,6 +7,7 @@ import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
 import type { Box, View } from './viewport.ts';
 import './Claude.css';
+import { useAgentName } from './agentName.ts';
 
 interface Props {
   /** What a request would be about; there's only a way to ask with something to ask about. */
@@ -27,9 +28,9 @@ interface Props {
 
 const COUNTS = Array.from({ length: MAX_OPTIONS - MIN_OPTIONS + 1 }, (_, i) => MIN_OPTIONS + i);
 
-const placeholderFor = (target: AskTarget, isDraft: boolean) => {
-  if (target.element) return 'Ask Claude to change this element…';
-  return isDraft ? 'What should this screen be?' : 'Ask Claude to change this screen…';
+const placeholderFor = (target: AskTarget, isDraft: boolean, agent: string) => {
+  if (target.element) return `Ask ${agent} to change this element…`;
+  return isDraft ? 'What should this screen be?' : `Ask ${agent} to change this screen…`;
 };
 
 /** What the box is open for: going to something else closes it. */
@@ -64,6 +65,7 @@ interface BoxProps {
 
 /** The box itself. It updates what's selected; drawing several options to choose from is something to opt into. */
 function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: BoxProps) {
+  const agent = useAgentName();
   const [exploring, setExploring] = useState(false);
   const [count, setCount] = useState(DEFAULT_OPTIONS);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -105,8 +107,8 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
       <textarea
         ref={input}
         rows={1}
-        aria-label="Ask Claude"
-        placeholder={placeholderFor(target, isDraft)}
+        aria-label={`Ask ${agent}`}
+        placeholder={placeholderFor(target, isDraft, agent)}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
@@ -136,7 +138,7 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
           </select>
         )}
         <button type="button" className="ask-send" disabled={!canSend} onClick={send}>
-          {exploring ? `Draw ${count} options` : isDraft ? 'Build' : 'Ask Claude'}
+          {exploring ? `Draw ${count} options` : isDraft ? 'Build' : `Ask ${agent}`}
         </button>
       </div>
     </div>
@@ -148,6 +150,7 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
  * Otherwise nothing here gets in the way of the page.
  */
 export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk }: Props) {
+  const agent = useAgentName();
   const [text, setText] = useState('');
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [measure, height] = useMeasuredHeight(ASK_HEIGHT);
@@ -172,9 +175,9 @@ export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailab
         type="button"
         className={`ask-icon${pointerOn ? ' is-near' : ''}${open ? ' is-open' : ''}`}
         style={icon}
-        aria-label="Ask Claude about this"
+        aria-label={`Ask ${agent} about this`}
         aria-expanded={open}
-        title="Ask Claude"
+        title={`Ask ${agent}`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => setOpenFor(open ? null : key)}
       >

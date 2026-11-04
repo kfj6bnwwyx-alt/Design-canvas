@@ -54,7 +54,7 @@ export function parseActivity(v: unknown): ActivityEvent | null {
 
 /** One line for an event, e.g. `Claude applied: padding-top py-3 → pt-3.5`. */
 export function describeEvent(e: ActivityEvent): string {
-  const who = e.who.kind === 'claude' ? 'Claude' : e.who.kind === 'canvas' ? 'The canvas' : e.who.name;
+  const who = e.who.kind === 'canvas' ? 'The canvas' : e.who.name;
   if (e.thread) return `${who} ${COMMENT_VERBS[e.event as CommentActivity] ?? e.event}`;
   return `${who} ${e.event}: ${e.changes}`;
 }

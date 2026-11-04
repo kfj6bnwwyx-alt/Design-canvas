@@ -165,6 +165,23 @@ The canvas starts Claude itself, so nobody needs a terminal: the server runs `cl
 - **Stopping.** A run has its own process group, so stopping takes what it started, with `SIGKILL` for anything still there after 5 seconds. The run in progress stops with the canvas whichever way the canvas goes, short of `SIGKILL`, though only by `SIGTERM`. What an earlier run left going, like a dev server, stays.
 - **Options.** *Explore options* asks for several: whole pages (`draft_screen` with `option_of`, marked `FrameModel.optionOf`) or style variants (`propose_variant`). Each gets *Pick this*, and the screen they're for gets *Keep this*. Picking removes the losers (`options.ts`). A draft takes on the winner's page in its own place; a winning draft for an app page stays, and Claude builds it; a winning variant's edits are sent. Undo brings the losers back, so their files stay until a later draft of that name.
 
+### Other agents
+
+Claude is what the canvas is built around and stays the default. Codex and Devin can stand in for it from the board when they're installed: the panel offers them, `--agent` picks one, and the choice is saved with the conversation. `server/agents/types.ts` is the seam. Claude's run, `server/agents/claude.ts`, is the same command as before, and a Claude conversation file is unchanged.
+
+Each is reached the way that lets it ask first: Codex through `codex app-server`, Devin through `devin acp`. Both are JSON-RPC over stdio (`server/agents/rpcRun.ts`), read into the same events and the same approvals as a Claude run. They aren't equals, and the panel says how:
+
+| | Claude | Codex | Devin |
+|---|---|---|---|
+| Asks before commands and source edits | yes | yes, except what Codex counts as read-only | yes |
+| Secret files (`.env` and the rest) | denied | denied by its sandbox | not denied: only its own config files can, so the panel says so |
+| Commands' network | through its sandbox | none, even after a yes | whatever Devin allows |
+| The person's other MCP servers, hooks and plugins | off | off | can't be turned off from here |
+| Project's own instructions | read as material | read as material | may also be loaded by Devin |
+| Checked against the real thing | `npm run test:claude` | `npm run test:codex` | not yet: a stand-in built from the protocol's schema |
+
+`@Claude` in a comment hands the thread to whichever agent is chosen. `@Devin` and `@Codex` aren't mentions, since a Devin could be a colleague.
+
 ## Phases
 
 What's still missing, including gaps found in use, is listed in [docs/gaps.md](docs/gaps.md).

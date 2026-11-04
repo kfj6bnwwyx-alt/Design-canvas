@@ -19,7 +19,8 @@
     "format": "biome check --write .",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test && npm run test:e2e",
-    "test:claude": "CANVAS_REAL_CLAUDE=1 vitest run server/claude/contract.test.ts"
+    "test:claude": "CANVAS_REAL_CLAUDE=1 vitest run server/claude/contract.test.ts",
+    "test:codex": "CANVAS_REAL_CODEX=1 vitest run server/agents/codex/contract.test.ts"
   },
   "engines": {
     "node": ">=20"

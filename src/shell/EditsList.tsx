@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Edit } from '../shared/edit.ts';
+import { useAgentName } from './agentName.ts';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
@@ -136,13 +137,14 @@ function EditsHead({
 }
 
 function EditsFoot({ edits, sent, held, onSend }: Pick<Props, 'edits' | 'sent' | 'held' | 'onSend'>) {
+  const agent = useAgentName();
   const toSend = needsSending(edits, sent, held).length;
   if (!edits.length) return null;
   return (
     <footer className="edits-foot">
       <button type="button" className="primary" onClick={onSend} disabled={!toSend}>
         {toSend
-          ? `Send ${toSend === 1 ? '1 edit' : `${toSend} edits`} to Claude`
+          ? `Send ${toSend === 1 ? '1 edit' : `${toSend} edits`} to ${agent}`
           : edits.some((t) => held.has(t.edit.id))
             ? 'Pick a version to send'
             : 'All edits sent'}

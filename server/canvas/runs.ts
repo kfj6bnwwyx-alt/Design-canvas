@@ -1,3 +1,5 @@
+import type { AgentId } from '../../src/shared/claude.ts';
+import type { Agent } from '../agents/types.ts';
 import { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { EventStream } from '../events.ts';
@@ -11,6 +13,10 @@ interface RunsWiring {
   token: string;
   /** The `claude` command; without it, Claude only comes in over MCP. */
   claudeBin?: string;
+  /** The other agents on this machine. */
+  otherAgents?: Agent[];
+  /** The one to use, if it was asked for by name. */
+  agent?: AgentId;
   review?: ReviewOptions;
   /** What the canvas shows. */
   target: URL;
@@ -49,6 +55,8 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     mcpUrl: () => `http://${LOOPBACK}:${w.shellPort()}${MCP_PATH}`,
     token: w.token,
     disabled: whyNoRuns(w),
+    others: w.otherAgents,
+    agent: w.agent,
     onState: (state) => w.events.send('claude', state),
     setStatus: w.claude.setStatus,
   });

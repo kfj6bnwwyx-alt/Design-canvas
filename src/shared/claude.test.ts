@@ -4,7 +4,14 @@ import { parseClaudeState } from './claude.ts';
 describe('parseClaudeState', () => {
   it('has nothing to show for what is not a state', () => {
     for (const bad of [null, 'x', 3]) {
-      expect(parseClaudeState(bad)).toEqual({ unavailable: null, turns: [], approvals: [], notice: null });
+      expect(parseClaudeState(bad)).toEqual({
+        unavailable: null,
+        turns: [],
+        approvals: [],
+        notice: null,
+        agent: 'claude',
+        agents: [{ id: 'claude', name: 'Claude' }],
+      });
     }
   });
 

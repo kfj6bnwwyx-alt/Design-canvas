@@ -67,19 +67,46 @@ export interface Approval {
   detail: string;
 }
 
+/** The agents the canvas knows how to start. Claude's the one it's built around, and the default. */
+export const AGENT_IDS = ['claude', 'codex', 'devin'] as const;
+export type AgentId = (typeof AGENT_IDS)[number];
+export const isAgentId = (v: unknown): v is AgentId => AGENT_IDS.some((id) => id === v);
+
+export interface AgentChoice {
+  id: AgentId;
+  name: string;
+}
+
+const CLAUDE_CHOICE: AgentChoice = { id: 'claude', name: 'Claude' };
+
 export interface ClaudeState {
-  /** Why Claude can't run here, or null when it can. */
+  /** Why the chosen agent can't run here, or null when it can. */
   unavailable: string | null;
   turns: Turn[];
   approvals: Approval[];
   /** Something the person should know about the conversation, such as an earlier one that couldn't be read. */
   notice: string | null;
+  /** Who's chosen. */
+  agent: AgentId;
+  /** Who can be, on this machine. */
+  agents: AgentChoice[];
 }
+
+/** The chosen agent's name, for what the shell says. */
+export const agentName = ({ agent, agents }: Pick<ClaudeState, 'agent' | 'agents'>): string =>
+  agents.find((a) => a.id === agent)?.name ?? CLAUDE_CHOICE.name;
 
 /** Asked for, and not over yet. */
 export const isOpenTurn = (t: Turn) => t.status === 'queued' || t.status === 'running';
 
-export const NO_CLAUDE: ClaudeState = { unavailable: 'Connecting…', turns: [], approvals: [], notice: null };
+export const NO_CLAUDE: ClaudeState = {
+  unavailable: 'Connecting…',
+  turns: [],
+  approvals: [],
+  notice: null,
+  agent: 'claude',
+  agents: [CLAUDE_CHOICE],
+};
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
@@ -156,6 +183,15 @@ function parseApproval(v: unknown): Approval | null {
   return { id: v.id, tool: v.tool, detail: v.detail };
 }
 
+function parseChoice(v: unknown): AgentChoice | null {
+  return isObject(v) && isAgentId(v.id) && isText(v.name) ? { id: v.id, name: v.name } : null;
+}
+
+function parseChoices(v: unknown): AgentChoice[] {
+  const choices = Array.isArray(v) ? v.map(parseChoice).filter((c) => c !== null) : [];
+  return choices.length ? choices : [CLAUDE_CHOICE];
+}
+
 /** A state from untrusted JSON (a server event), or the empty one. */
 export function parseClaudeState(data: unknown): ClaudeState {
   const s = isObject(data) ? data : {};
@@ -164,5 +200,7 @@ export function parseClaudeState(data: unknown): ClaudeState {
     turns: parseTurns(s.turns),
     approvals: Array.isArray(s.approvals) ? s.approvals.map(parseApproval).filter((a) => a !== null) : [],
     notice: isText(s.notice) ? s.notice : null,
+    agent: isAgentId(s.agent) ? s.agent : 'claude',
+    agents: parseChoices(s.agents),
   };
 }

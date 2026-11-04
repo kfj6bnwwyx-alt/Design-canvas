@@ -3,6 +3,9 @@ import { defineConfig } from '@playwright/test';
 
 // Every canvas here gets a stand-in for the `claude` command, so a flow never starts a real run.
 process.env.CANVAS_CLAUDE_BIN = path.resolve('fixtures/fake-claude.mjs');
+// And for the others, whichever of them is installed on this machine.
+process.env.CANVAS_CODEX_BIN = path.resolve('fixtures/fake-codex.mjs');
+process.env.CANVAS_DEVIN_BIN = path.resolve('fixtures/fake-devin.mjs');
 
 // End-to-end flows: the built canvas in front of the React fixture, driven in
 // the installed Google Chrome (no browser download). Ports differ from the dev

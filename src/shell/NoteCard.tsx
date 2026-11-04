@@ -1,4 +1,5 @@
 import { memo, type PointerEvent, useEffect, useLayoutEffect, useRef } from 'react';
+import { useAgentName } from './agentName.ts';
 import { NOTE_ANGLE, NOTE_SIZE, type Note } from './board.ts';
 import { type NoteRun, runsFromDom } from './notes.ts';
 
@@ -34,6 +35,7 @@ interface Props {
 
 /** A note on the canvas: tilted and in its own colour, so it reads as a note and not as part of the design. */
 export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, editing, events }: Props) {
+  const agent = useAgentName();
   const ref = useReportHeight(note.id, events.onHeight);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
@@ -68,7 +70,7 @@ export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, edi
       )}
       <label
         className="note-hide"
-        title="Keep this note, and the lines attached to it, from Claude"
+        title={`Keep this note, and the lines attached to it, from ${agent}`}
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >

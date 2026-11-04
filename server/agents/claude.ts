@@ -1,0 +1,25 @@
+import { claudeArgs, claudeEnv } from '../claude/command.ts';
+import { whyNoSandbox, whyNotInstalled } from '../claude/installed.ts';
+import { ClaudeProcess } from '../claude/process.ts';
+import type { Agent } from './types.ts';
+
+/** Claude Code, the canvas's main agent: a run of `claude -p`, with the canvas as its only MCP server. */
+export const claudeAgent = (bin: string): Agent => ({
+  id: 'claude',
+  name: 'Claude',
+  whyUnavailable: () => whyNotInstalled(bin),
+  caveat: () => whyNoSandbox(),
+  isSessionGone: ({ detail, stderr }) => /no conversation found/i.test(`${stderr} ${detail}`),
+  start: ({ root, mcpUrl, token, sessionId, prompt }, { onEvent, onEnd }) =>
+    new ClaudeProcess(
+      {
+        bin,
+        args: claudeArgs({ root, mcpUrl, token, sessionId }),
+        cwd: root,
+        env: claudeEnv(process.env),
+        prompt,
+      },
+      onEvent,
+      onEnd,
+    ),
+});

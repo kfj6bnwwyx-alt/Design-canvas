@@ -1,0 +1,181 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClaudeRuns } from '../claude/runs.ts';
+import { codexAgent } from './codex/agent.ts';
+import { devinAgent } from './devin/agent.ts';
+
+// Other agents through the runner, as the canvas uses them, with stand-ins speaking their protocols.
+const fixture = (name: string) => path.resolve('fixtures', name);
+const CLAUDE = fixture('fake-claude.mjs');
+
+let root: string;
+const live: ClaudeRuns[] = [];
+
+beforeEach(async () => {
+  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-agents-')));
+});
+
+afterEach(async () => {
+  for (const r of live.splice(0)) r.close();
+  await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+async function runs(agent?: 'codex' | 'devin', bin = CLAUDE) {
+  const r = new ClaudeRuns({
+    root,
+    bin,
+    mcpUrl: () => 'http://localhost:1/mcp',
+    token: 't',
+    onState: () => {},
+    setStatus: () => {},
+    others: [codexAgent(fixture('fake-codex.mjs')), devinAgent(fixture('fake-devin.mjs'))],
+    agent,
+  });
+  live.push(r);
+  await r.load();
+  return r;
+}
+
+const settled = (r: ClaudeRuns) =>
+  vi.waitFor(() => expect(r.state().turns.every((t) => !['queued', 'running'].includes(t.status))).toBe(true), {
+    timeout: 5000,
+  });
+
+const textOf = (r: ClaudeRuns) =>
+  r
+    .state()
+    .turns.at(-1)
+    ?.parts.map((p) => p.text)
+    .join(' ');
+
+const ask = (r: ClaudeRuns, prompt: string) => r.ask({ prompt, mode: 'change' });
+
+async function answer(r: ClaudeRuns, allow: boolean) {
+  await vi.waitFor(() => expect(r.approvals.list()).toHaveLength(1), { timeout: 5000 });
+  const [approval] = r.approvals.list();
+  r.approvals.answer(approval.id, allow);
+  return approval;
+}
+
+describe.each([
+  ['codex', 'thread-1', 'The command was completed.', 'The command was declined.'],
+  ['devin', 'session-1', 'The command got once.', 'The command got no.'],
+] as const)('%s through the runner', (agent, session, yes, no) => {
+  it('answers, and says who it is', async () => {
+    const r = await runs(agent);
+    expect(r.state()).toMatchObject({ agent, unavailable: null });
+    ask(r, 'hello');
+    await settled(r);
+    expect(r.state().turns[0].status).toBe('done');
+    expect(textOf(r)).toContain(`Heard on ${session}`);
+  });
+
+  it('asks in the panel before it runs a command, and does as it is told', async () => {
+    const r = await runs(agent);
+    ask(r, 'run the tests');
+    const approval = await answer(r, true);
+    expect(approval).toMatchObject({ tool: 'Bash', detail: 'npm test' });
+    await settled(r);
+    expect(textOf(r)).toContain(yes);
+
+    ask(r, 'run them again');
+    await answer(r, false);
+    await settled(r);
+    expect(textOf(r)).toContain(no);
+  });
+
+  it('carries on its conversation, across a restart too', async () => {
+    const r = await runs(agent);
+    ask(r, 'first');
+    await settled(r);
+    r.close();
+    await vi.waitFor(async () => {
+      const saved = JSON.parse(await fs.readFile(path.join(root, '.canvas/claude.json'), 'utf8'));
+      expect(saved).toMatchObject({ agent, sessionId: session });
+    });
+
+    const again = await runs();
+    expect(again.state().agent).toBe(agent);
+    ask(again, 'second');
+    await settled(again);
+    expect(textOf(again)).toContain(`Heard on ${session}`);
+    expect(textOf(again)).not.toContain('REPLAYED');
+  });
+
+  it('stops', async () => {
+    const r = await runs(agent);
+    ask(r, 'run the tests');
+    await vi.waitFor(() => expect(r.approvals.list()).toHaveLength(1), { timeout: 5000 });
+    r.stop();
+    await settled(r);
+    expect(r.state().turns[0].status).toBe('stopped');
+  });
+
+  it('signs what it writes while it runs, and leaves that to Claude otherwise', async () => {
+    const r = await runs(agent);
+    expect(r.who().name).toBe('Claude');
+    ask(r, 'run the tests');
+    await vi.waitFor(() => expect(r.approvals.list()).toHaveLength(1), { timeout: 5000 });
+    expect(r.who()).toEqual({ kind: 'claude', name: agent === 'codex' ? 'Codex' : 'Devin' });
+    await answer(r, true);
+    await settled(r);
+  });
+});
+
+describe('choosing an agent', () => {
+  it('stays with Claude until told, with the others on offer', async () => {
+    const r = await runs();
+    expect(r.state().agent).toBe('claude');
+    expect(r.state().agents.map((a) => a.name)).toEqual(['Claude', 'Codex', 'Devin']);
+  });
+
+  it('starts a new conversation on the new agent, keeping what was said', async () => {
+    const r = await runs('codex');
+    ask(r, 'hello');
+    await settled(r);
+    expect(await r.choose('devin')).toBeNull();
+    expect(r.state().turns).toHaveLength(1);
+    ask(r, 'hello again');
+    await settled(r);
+    expect(textOf(r)).toContain('Heard on session-1');
+  });
+
+  it('refuses one it does not have, and any while a run is underway', async () => {
+    const r = await runs('codex');
+    expect(await r.choose('hal')).toMatch(/isn't available/);
+    ask(r, 'run the tests');
+    expect(await r.choose('claude')).toMatch(/Wait/);
+    expect(r.state().agent).toBe('codex');
+    await answer(r, true);
+    await settled(r);
+  });
+
+  it('falls to one that is installed when Claude is not, unless one was asked for by name', async () => {
+    const r = await runs(undefined, path.join(root, 'no-such-claude'));
+    expect(r.state()).toMatchObject({ agent: 'codex', unavailable: null });
+  });
+
+  it('starts over if the conversation it was carrying on is gone', async () => {
+    await fs.mkdir(path.join(root, '.canvas'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, '.canvas/claude.json'),
+      JSON.stringify({ agent: 'codex', sessionId: 'thread-gone', turns: [] }),
+    );
+    const r = await runs();
+    ask(r, 'hello');
+    await settled(r);
+    expect(r.state().turns[0].status).toBe('done');
+    expect(textOf(r)).toContain('Heard on thread-1');
+  });
+
+  it("leaves Claude's file as it was", async () => {
+    const r = await runs();
+    await r.choose('claude');
+    await vi.waitFor(async () => {
+      const saved = JSON.parse(await fs.readFile(path.join(root, '.canvas/claude.json'), 'utf8'));
+      expect(saved.agent).toBeUndefined();
+    });
+  });
+});

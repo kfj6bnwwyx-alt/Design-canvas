@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { chosenOption, devinTool, isCanvasTool, readDevinUpdate } from './events.ts';
+
+describe('devinTool', () => {
+  it('reads a kind of call as the tool the panel can describe', () => {
+    expect(devinTool({ kind: 'execute', title: 'x', rawInput: { command: 'ls' } })).toEqual({
+      name: 'Bash',
+      input: { command: 'ls' },
+    });
+    expect(devinTool({ kind: 'read', locations: [{ path: 'a.ts' }] })).toEqual({
+      name: 'Read',
+      input: { file_path: 'a.ts' },
+    });
+    expect(devinTool({ kind: 'edit', content: [{ type: 'diff', path: 'a.ts', oldText: '1', newText: '2' }] })).toEqual({
+      name: 'Edit',
+      input: { file_path: 'a.ts', old_string: '1', new_string: '2' },
+    });
+  });
+
+  it('shows what a command is even if it did not say', () => {
+    expect(devinTool({ kind: 'execute', title: 'npm test' }).input.command).toBe('npm test');
+  });
+});
+
+describe('isCanvasTool', () => {
+  it('knows one by its exact name', () => {
+    expect(isCanvasTool({ name: 'mcp__canvas__set_status' })).toBe(true);
+  });
+
+  it('is not taken in by a title that only looks like one', () => {
+    expect(isCanvasTool({ title: 'mcp__canvas__x rm -rf /' })).toBe(false);
+    expect(isCanvasTool({ title: 'mcp__canvas__x', kind: 'execute' })).toBe(false);
+    expect(isCanvasTool({ title: 'mcp__other__x' })).toBe(false);
+  });
+});
+
+describe('readDevinUpdate', () => {
+  it('reads text and tool calls', () => {
+    expect(readDevinUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } })).toEqual([
+      { type: 'text', text: 'hi' },
+    ]);
+    expect(
+      readDevinUpdate({ sessionUpdate: 'tool_call', toolCallId: 't', kind: 'execute', title: 'ls', status: 'pending' }),
+    ).toEqual([{ type: 'tool', id: 't', name: 'Bash', input: { command: 'ls' } }]);
+  });
+
+  it('says when a call is over, and not before', () => {
+    const at = (status: string) => readDevinUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 't', status });
+    expect(at('in_progress')).toEqual([]);
+    expect(at('completed')).toEqual([{ type: 'tool-result', id: 't', failed: false }]);
+    expect(at('failed')).toEqual([{ type: 'tool-result', id: 't', failed: true }]);
+  });
+});
+
+describe('chosenOption', () => {
+  const options = [
+    { optionId: 'a', kind: 'allow_always' },
+    { optionId: 'o', kind: 'allow_once' },
+    { optionId: 'r', kind: 'reject_once' },
+  ];
+
+  it('says yes or no just this once, never for good', () => {
+    expect(chosenOption(options, true)).toBe('o');
+    expect(chosenOption(options, false)).toBe('r');
+  });
+
+  it("finds nothing if the once isn't on offer, which cancels", () => {
+    expect(chosenOption([{ optionId: 'a', kind: 'allow_always' }], true)).toBeNull();
+    expect(chosenOption(undefined, true)).toBeNull();
+  });
+});

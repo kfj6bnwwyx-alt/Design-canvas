@@ -153,12 +153,21 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - Design tokens are planned, not built (phase 6).
 - The hard cases in SPEC.md still stand: `text-*` line heights, runtime classes, one component in many places, and Shadow DOM.
 
+## Other agents
+
+- `@Claude` goes to whichever agent is chosen, and the activity log's verbs still say "asked Claude about a thread".
+- Comments written by an agent over MCP are signed with the name of the one running. With none running they say Claude, which is what connects from outside.
+- Devin can read `.env` and the like. The canvas can't tell it not to except by writing to its config files, which it shouldn't.
+- Codex's commands have no network, even after a yes, so `npm install` from a run fails.
+- A project under `/tmp` gets no secret-file protection from Codex's sandbox, which keeps `/tmp` readable.
+
 ## Small bugs
 
 - A click within milliseconds of pressing `C` is treated as a selection, because the mode message hasn't reached the screen yet. A script hit this; a person is unlikely to.
 
 ## Not tried yet
 
+- A real Devin. It isn't installed on the machine this was written on, so its run has only met `fixtures/fake-devin.mjs`, written from the Agent Client Protocol's schema. How it names canvas tools, and whether it trusts a folder under ACP without asking, are guesses until it does.
 - Claude Code itself connected over MCP, building a screen and posting its status. The tools have been called directly, in tests and scripts, in the same protocol.
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.

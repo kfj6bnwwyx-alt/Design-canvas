@@ -28,6 +28,8 @@ describe('the approval card', () => {
     renderToStaticMarkup(
       createElement(ClaudePanel, {
         turns: [],
+        agent: 'claude',
+        agents: [{ id: 'claude', name: 'Claude' }],
         approvals: [{ id: 'a', tool: 'Bash', detail }],
         error: null,
         working: false,

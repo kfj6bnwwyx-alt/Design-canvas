@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
+import type { AgentId } from '../src/shared/claude.ts';
 import { localPerson } from './activity.ts';
+import type { Agent } from './agents/types.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
 import { startRuns } from './canvas/runs.ts';
 import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
@@ -44,6 +46,10 @@ export interface CanvasOptions {
   review?: ReviewOptions;
   /** The `claude` command for working from the board; without it, Claude only comes in over MCP. */
   claudeBin?: string;
+  /** The other agents on this machine, which the person can choose. Only the command line looks for them. */
+  otherAgents?: Agent[];
+  /** The agent asked for by name. */
+  agent?: AgentId;
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
@@ -160,6 +166,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     root,
     token,
     claudeBin: opts.claudeBin,
+    otherAgents: opts.otherAgents,
+    agent: opts.agent,
     review: opts.review,
     target: proxy.target,
     noApp: opts.noApp,

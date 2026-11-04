@@ -40,6 +40,8 @@ export interface ClaudeRunsApi extends ClaudeState {
   approve: (id: string, allow: boolean) => Promise<unknown>;
   stop: () => Promise<unknown>;
   clear: () => Promise<unknown>;
+  /** Switch agents, for what's asked from here on. */
+  choose: (id: string) => Promise<unknown>;
 }
 
 /** Claude working from the board, as the server has it: current on load, then live. */
@@ -89,5 +91,9 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     approve: (id: string, allow: boolean) => post('/approve', { id, allow }).catch(report),
     stop: () => post('/stop').catch(report),
     clear: () => post('/clear').catch(report),
+    choose: (id: string) => {
+      setError(null);
+      return post('/agent', { id }).catch(report);
+    },
   };
 }

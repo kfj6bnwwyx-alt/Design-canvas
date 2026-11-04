@@ -1,15 +1,23 @@
+import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import type { AskRequest, ClaudeState, Turn, TurnStatus } from '../../src/shared/claude.ts';
+import {
+  type AgentId,
+  type AskRequest,
+  type ClaudeState,
+  isOpenTurn,
+  type Turn,
+  type TurnStatus,
+} from '../../src/shared/claude.ts';
+import { CLAUDE } from '../activity.ts';
+import { claudeAgent } from '../agents/claude.ts';
+import type { Agent, AgentRun, RunEvent } from '../agents/types.ts';
 import { warnIfFailed } from '../warn.ts';
 import { Approvals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
-import { claudeArgs, claudeEnv } from './command.ts';
 import { ConversationFile } from './conversation.ts';
-import { whyNoSandbox, whyNotInstalled } from './installed.ts';
-import { ClaudeProcess, type RunEnd } from './process.ts';
+import type { RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
-import type { StreamEvent } from './stream.ts';
 import {
   ended,
   fromReply,
@@ -29,15 +37,19 @@ export interface RunsOptions {
   /** Where its MCP config points, known once the canvas is listening. */
   mcpUrl: () => string;
   token: string;
-  /** Why Claude can't run on this canvas at all, if so. */
+  /** Why nothing can run on this canvas at all, if so. */
   disabled?: string;
+  /** The other agents on this machine, which the person can choose instead of Claude. */
+  others?: Agent[];
+  /** The one to use, whatever was used last. */
+  agent?: AgentId;
   onState: (state: ClaudeState) => void;
   setStatus: (status: AgentStatus | null) => void;
 }
 
 /**
- * Claude working for the person at the board: one conversation, one request at a time, each a run of `claude -p`
- * carrying on the last.
+ * An agent working for the person at the board, Claude unless they choose another: one conversation, one request at a
+ * time, each a run carrying on the last.
  */
 export class ClaudeRuns {
   readonly approvals: Approvals;
@@ -50,13 +62,17 @@ export class ClaudeRuns {
   private notice: string | null = null;
   /** Commands here run with no sandbox, which holds for as long as the canvas does: unlike `notice`, clearing keeps it. */
   private noSandbox: string | null = null;
-  private current: ClaudeProcess | null = null;
+  private current: AgentRun | null = null;
+  private readonly agents: Agent[];
+  private agent: Agent;
   private seq = 0;
   /** Hears the key of a keyed request once no run is working on it. */
   private ended: (key: string) => void = () => {};
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
+    this.agents = [claudeAgent(o.bin), ...(o.others ?? [])];
+    [this.agent] = this.agents;
     this.broadcast = new Broadcast(() => o.onState(this.state()));
     this.approvals = new Approvals(o.root, () => this.broadcast.now());
     this.saved = new ConversationFile(o.root);
@@ -65,10 +81,56 @@ export class ClaudeRuns {
   async load(): Promise<void> {
     const { conversation, notice } = await this.saved.load();
     this.turns = conversation.turns;
-    this.sessionId = conversation.sessionId;
     this.notice = notice;
-    if (!this.unavailable) this.unavailable = await whyNotInstalled(this.o.bin);
-    if (!this.unavailable) this.noSandbox = await whyNoSandbox();
+    const whose = conversation.agent ?? 'claude';
+    const chosen = this.byId(this.o.agent ?? whose);
+    if (chosen) this.agent = chosen;
+    // A conversation belongs to the agent that had it.
+    if (this.agent.id === whose) this.sessionId = conversation.sessionId;
+    if (this.o.disabled) return;
+    if (!this.o.agent) await this.fallBackIfNeeded();
+    await this.checkAgent();
+  }
+
+  private byId(id: string | undefined) {
+    return this.agents.find((a) => a.id === id);
+  }
+
+  /** With nothing asked for by name, one that's installed beats one that isn't. */
+  private async fallBackIfNeeded() {
+    if (!(await this.agent.whyUnavailable())) return;
+    for (const other of this.agents) {
+      if (!(await other.whyUnavailable())) {
+        this.agent = other;
+        this.sessionId = undefined;
+        return;
+      }
+    }
+  }
+
+  private async checkAgent() {
+    this.unavailable = await this.agent.whyUnavailable();
+    this.noSandbox = this.unavailable ? null : await this.agent.caveat();
+  }
+
+  /** Who's writing on the board over MCP: the one running, or else Claude, which is what connects from outside. */
+  readonly who = (): Actor => {
+    const name = this.turns.some(isOpenTurn) ? this.agent.name : CLAUDE.name;
+    return { ...CLAUDE, name };
+  };
+
+  /** Switch to another agent for what's asked from here on. Returns why not, or null. */
+  async choose(id: string): Promise<string | null> {
+    if (this.o.disabled) return this.o.disabled;
+    const agent = this.byId(id);
+    if (!agent) return "That agent isn't available here.";
+    if (this.turns.some(isOpenTurn)) return 'Wait for this request to finish, or stop it.';
+    if (agent !== this.agent) this.sessionId = undefined;
+    this.agent = agent;
+    await this.checkAgent();
+    this.save();
+    this.broadcast.now();
+    return null;
   }
 
   /** Hear when a request asked for with a key is over, however it ended. */
@@ -78,12 +140,21 @@ export class ClaudeRuns {
 
   state(): ClaudeState {
     const notice = [this.notice, this.noSandbox].filter(Boolean).join(' ') || null;
-    return { unavailable: this.unavailable, turns: this.turns, approvals: this.approvals.list(), notice };
+    return {
+      unavailable: this.unavailable,
+      turns: this.turns,
+      approvals: this.approvals.list(),
+      notice,
+      agent: this.agent.id,
+      agents: this.agents.map(({ id, name }) => ({ id, name })),
+    };
   }
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
   private save() {
-    this.saved.save({ sessionId: this.sessionId, turns: this.turns }).catch(warnIfFailed('saving the conversation'));
+    this.saved
+      .save({ agent: this.agent.id, sessionId: this.sessionId, turns: this.turns })
+      .catch(warnIfFailed('saving the conversation'));
   }
 
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
@@ -114,27 +185,30 @@ export class ClaudeRuns {
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
     let said = false;
     const underway: ToolsUnderway = new Map();
-    this.current = new ClaudeProcess(
+    this.current = this.agent.start(
       {
-        bin: this.o.bin,
-        args: claudeArgs({ root: this.o.root, mcpUrl: this.o.mcpUrl(), token: this.o.token, sessionId: resume }),
-        cwd: this.o.root,
-        env: claudeEnv(process.env),
+        root: this.o.root,
+        mcpUrl: this.o.mcpUrl(),
+        token: this.o.token,
+        sessionId: resume,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
+        approvals: this.approvals,
       },
-      (event) => {
-        said = this.take(turn, event, underway) || said;
-      },
-      (end) => {
-        if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn);
-        else this.finish(turn.id, end.ok ? 'done' : 'failed', end.detail);
+      {
+        onEvent: (event) => {
+          said = this.take(turn, event, underway) || said;
+        },
+        onEnd: (end) => {
+          if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn);
+          else this.finish(turn.id, end.ok ? 'done' : 'failed', end.detail);
+        },
       },
     );
   }
 
   /** The conversation it was asked to carry on no longer exists. */
-  private conversationGone(id: string, { detail, stderr }: RunEnd) {
-    return isRunning(this.turns, id) && /no conversation found/i.test(`${stderr} ${detail}`);
+  private conversationGone(id: string, end: RunEnd) {
+    return isRunning(this.turns, id) && this.agent.isSessionGone(end);
   }
 
   /** Better a new conversation than failing every request from here on. */
@@ -144,7 +218,7 @@ export class ClaudeRuns {
   }
 
   /** One event from a run. Returns whether it produced anything the person sees. */
-  private take(turn: Turn, event: Exclude<StreamEvent, { type: 'result' }>, underway: ToolsUnderway): boolean {
+  private take(turn: Turn, event: RunEvent, underway: ToolsUnderway): boolean {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
     if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {

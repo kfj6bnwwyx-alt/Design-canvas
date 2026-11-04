@@ -170,7 +170,8 @@
     <tr><td><code>--allow</code></td><td>With <code>--safe</code>, let writes under this path through. Repeatable</td></tr>
     <tr><td><code>--review</code></td><td>The target is a deployed site: safe mode is on, and Claude doesn't run</td></tr>
     <tr><td><code>--no-app</code></td><td>No app to show: start with an empty canvas and draft screens</td></tr>
-    <tr><td><code>--no-claude</code></td><td>Don't run Claude from the board. It can still connect over MCP</td></tr>
+    <tr><td><code>--no-claude</code></td><td>Don't run an agent from the board. Claude can still connect over MCP</td></tr>
+    <tr><td><code>--agent</code></td><td>Which agent runs from the board: <code>claude</code> (the default), <code>codex</code> or <code>devin</code></td></tr>
     <tr><td><code>--dev</code></td><td>Develop the canvas itself, with the shell served through Vite</td></tr>
     <tr><td><code>--help</code>, <code>-h</code></td><td>Print these</td></tr>
   </tbody>
@@ -179,6 +180,13 @@
 </section>
 
 <section class="sec" id="limits">
+<h2>Codex and Devin</h2>
+<p>Claude is the default and the one the canvas is built around. If Codex or Devin's CLI is installed and signed in, the Claude tab offers them under <em>Agent</em>, and <code>--agent codex</code> or <code>--agent devin</code> starts with one. Everything in the panel works the same. They differ in how far a run is kept in, and the panel says so.</p>
+<ul>
+  <li><strong>Codex</strong> can't read <code>.env</code> and the like or your home folder, and your other MCP servers, plugins and hooks stay off. Its commands have no network even after you allow them. It doesn't ask before commands it counts as read-only.</li>
+  <li><strong>Devin</strong> asks before commands and edits, but the canvas can't stop it reading <code>.env</code> or switch off what's in its own config. Its run has been tested against a stand-in, not a real Devin.</li>
+</ul>
+
 <h2>Limits</h2>
 <div class="body">
 <p>The <a href="https://github.com/kfj6bnwwyx-alt/Design-canvas/blob/main/docs/gaps.md">list of known gaps</a> has the rest.</p>

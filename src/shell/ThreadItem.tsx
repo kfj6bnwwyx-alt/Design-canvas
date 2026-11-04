@@ -1,10 +1,12 @@
 import { describeAnchor, type Thread } from '../shared/comment.ts';
 import { threadMentions } from '../shared/mentions.ts';
+import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
 import { MessageText } from './MentionField.tsx';
 import { claudeState } from './threads.ts';
 
-const CLAUDE_LABEL = { waiting: 'Waiting for Claude', answered: 'Claude replied' };
+const stateLabel = (state: 'waiting' | 'answered', agent: string) =>
+  state === 'waiting' ? `Waiting for ${agent}` : `${agent} replied`;
 
 interface Props {
   thread: Thread;
@@ -17,6 +19,7 @@ interface Props {
 
 /** A thread in the list: its first message and where it stands. */
 export function ThreadItem({ thread: t, detached, moved, onOpen, names, me }: Props) {
+  const agent = useAgentName();
   const first = t.messages[0];
   const replies = t.messages.length - 1;
   const claude = claudeState(t);
@@ -37,7 +40,7 @@ export function ThreadItem({ thread: t, detached, moved, onOpen, names, me }: Pr
         ) : (
           moved.has(t.id) && <span className="thread-flag">Its element may have changed</span>
         )}
-        {claude && <span className={`claude-state is-${claude}`}>{CLAUDE_LABEL[claude]}</span>}
+        {claude && <span className={`claude-state is-${claude}`}>{stateLabel(claude, agent)}</span>}
         {!t.resolved && me && threadMentions(t, me) && <span className="mentions-you">Mentions you</span>}
       </button>
     </li>

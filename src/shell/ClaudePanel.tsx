@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Approval, AskRequest, AskTarget, ClaudeState, Turn } from '../shared/claude.ts';
+import {
+  type Approval,
+  type AskRequest,
+  type AskTarget,
+  agentName,
+  type ClaudeState,
+  type Turn,
+} from '../shared/claude.ts';
 import { longDetailNote } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
@@ -14,6 +21,7 @@ interface Props extends ClaudeState {
   onApprove: (id: string, allow: boolean) => void;
   onStop: () => void;
   onClear: () => void;
+  onChoose: (id: string) => void;
 }
 
 const STATUS_NOTE: Partial<Record<Turn['status'], string>> = {
@@ -52,12 +60,37 @@ function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
-function ApprovalCard({ approval, onApprove }: { approval: Approval; onApprove: Props['onApprove'] }) {
+/** Who's working on this, if there's a choice: on most machines there isn't, and nothing shows. */
+function AgentPicker({ agent, agents, working, onChoose }: Pick<Props, 'agent' | 'agents' | 'working' | 'onChoose'>) {
+  if (agents.length < 2) return null;
+  return (
+    <label className="claude-agent">
+      Agent
+      <select value={agent} disabled={working} onChange={(e) => onChoose(e.target.value)}>
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function ApprovalCard({
+  approval,
+  name,
+  onApprove,
+}: {
+  approval: Approval;
+  name: string;
+  onApprove: Props['onApprove'];
+}) {
   const long = longDetailNote(approval.detail);
   return (
     <div className="claude-approval" role="alert">
       <p>
-        Claude wants to use <strong>{approval.tool}</strong>
+        {name} wants to use <strong>{approval.tool}</strong>
       </p>
       <code>{approval.detail}</code>
       {long && <p className="claude-approval-long">{long}</p>}
@@ -73,9 +106,10 @@ function ApprovalCard({ approval, onApprove }: { approval: Approval; onApprove: 
   );
 }
 
-/** The conversation with Claude: what it's been asked, what it did, and anything it needs a yes for. */
+/** The conversation with the agent: what it's been asked, what it did, and anything it needs a yes for. */
 export function ClaudePanel(props: Props) {
   const { turns, approvals, unavailable, working, target } = props;
+  const name = agentName(props);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const lastPart = turns.at(-1)?.parts.at(-1)?.text.length;
@@ -96,10 +130,11 @@ export function ClaudePanel(props: Props) {
 
   return (
     <div className="claude-panel">
+      <AgentPicker agent={props.agent} agents={props.agents} working={working} onChoose={props.onChoose} />
       <div className="claude-log">
         {!turns.length && (
           <p className="claude-empty">
-            {unavailable ?? 'Select a screen or an element and ask Claude to change it, or write here.'}
+            {unavailable ?? `Select a screen or an element and ask ${name} to change it, or write here.`}
           </p>
         )}
         <ul>
@@ -108,7 +143,7 @@ export function ClaudePanel(props: Props) {
           ))}
         </ul>
         {approvals.map((a) => (
-          <ApprovalCard key={a.id} approval={a} onApprove={props.onApprove} />
+          <ApprovalCard key={a.id} approval={a} name={name} onApprove={props.onApprove} />
         ))}
         {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && <p className="claude-error">{props.error}</p>}
@@ -119,8 +154,8 @@ export function ClaudePanel(props: Props) {
           {target && <span className="claude-about">{target.element?.selector ?? target.name}</span>}
           <textarea
             rows={2}
-            aria-label="Message Claude"
-            placeholder="Message Claude…"
+            aria-label={`Message ${name}`}
+            placeholder={`Message ${name}…`}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {

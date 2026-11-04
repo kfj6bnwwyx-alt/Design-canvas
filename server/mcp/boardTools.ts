@@ -212,7 +212,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
 }
 
 type BoardOptions = Required<
-  Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'approvals'>
+  Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'approvals' | 'who'>
 > &
   Pick<McpOptions, 'screenshot'> & {
     /** It's a run the canvas started. */

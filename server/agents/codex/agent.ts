@@ -1,0 +1,116 @@
+import { isObject } from '../../../src/shared/guards.ts';
+import type { Approvals } from '../../claude/approvals.ts';
+import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { commandSucceeds } from '../commandSucceeds.ts';
+import { agentEnv } from '../env.ts';
+import type { JsonRpcPeer } from '../jsonRpc.ts';
+import { startRpcRun } from '../rpcRun.ts';
+import type { Agent, RunHears, RunSetup } from '../types.ts';
+import { fileChangeInput, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+import { codexFlags, threadServers } from './flags.ts';
+
+type Json = Record<string, unknown>;
+
+const OWN_VARS = /^(OPENAI_|CODEX_)|PROXY$/i;
+
+const NOT_INSTALLED = "Codex isn't installed here. Install it, then restart the canvas.";
+const NOT_SIGNED_IN = "Codex isn't signed in. Run `codex login`, then choose it again.";
+
+/** Everything that isn't known safe asks first, and what's approved still runs in the sandbox. */
+const APPROVAL_POLICY = 'untrusted';
+
+const decision = (allowed: boolean) => ({ decision: allowed ? 'accept' : 'decline' });
+
+const NO_THREAD = /no (?:thread|rollout)|not found/i;
+
+/** Answers what Codex asks during a run. */
+function requestHandler(approvals: Approvals, items: Map<string, Json>) {
+  const ask = async (tool: string, input: Json) => (await approvals.request(tool, input)).behavior === 'allow';
+  return async (method: string, params: Json): Promise<unknown> => {
+    if (method === 'item/commandExecution/requestApproval') {
+      return decision(await ask('Bash', { command: unwrapCommand(params.command) }));
+    }
+    if (method === 'item/fileChange/requestApproval') {
+      const { tool, input } = fileChangeInput(items.get(String(params.itemId)));
+      return decision(await ask(tool, input));
+    }
+    // More access than the sandbox gives isn't something to grant from a panel.
+    if (method === 'item/permissions/requestApproval') return { permissions: {} };
+    if (method === 'mcpServer/elicitation/request') return { action: 'decline' };
+    // Nobody can answer during a run; the prompt says so too.
+    if (method === 'item/tool/requestUserInput') return { answers: {} };
+    throw new Error(`The canvas doesn't handle ${method}.`);
+  };
+}
+
+async function startThread(peer: JsonRpcPeer, { root, sessionId, mcpUrl }: RunSetup): Promise<string> {
+  const { config } = await peer.call('config/read', { cwd: root });
+  const settings = {
+    cwd: root,
+    approvalPolicy: APPROVAL_POLICY,
+    developerInstructions: CANVAS_SYSTEM_PROMPT,
+    config: { mcp_servers: threadServers(config, mcpUrl) },
+  };
+  const started = sessionId
+    ? await peer.call('thread/resume', { ...settings, threadId: sessionId })
+    : await peer.call('thread/start', settings);
+  const id = isObject(started.thread) ? started.thread.id : null;
+  if (typeof id !== 'string') throw new Error('Codex started no conversation.');
+  return id;
+}
+
+/** One request: start up, start or carry on the conversation, and wait for the turn to finish. */
+function driveTurn(setup: RunSetup, hears: RunHears, turnOver: Promise<void>) {
+  return async (peer: JsonRpcPeer) => {
+    await peer.call('initialize', { clientInfo: { name: 'canvas', title: 'Canvas', version: '1' } });
+    peer.notify('initialized');
+    const threadId = await startThread(peer, setup);
+    hears.onEvent({ type: 'session', id: threadId });
+    await peer.call('turn/start', { threadId, input: [{ type: 'text', text: setup.prompt }] });
+    await turnOver;
+  };
+}
+
+function start(bin: string, setup: RunSetup, hears: RunHears) {
+  const items = new Map<string, Json>();
+  // Text of two messages would run together with nothing between them.
+  let afterMessage = false;
+  let finishTurn: (failure: string | null) => void = () => {};
+  const turnOver = new Promise<void>((resolve, reject) => {
+    finishTurn = (failure) => (failure ? reject(new Error(failure)) : resolve());
+  });
+  const onNotification = (method: string, params: Json) => {
+    if (method === 'item/started' && isObject(params.item)) items.set(String(params.item.id), params.item);
+    if (method === 'item/agentMessage/delta' && afterMessage) hears.onEvent({ type: 'text', text: '\n\n' });
+    if (method === 'item/agentMessage/delta') afterMessage = false;
+    if (method === 'item/completed' && isObject(params.item) && params.item.type === 'agentMessage')
+      afterMessage = true;
+    for (const event of readCodexNotification(method, params)) hears.onEvent(event);
+    if (method === 'turn/completed') finishTurn(turnFailure(params));
+  };
+  return startRpcRun(
+    {
+      bin,
+      args: ['app-server', ...codexFlags()],
+      cwd: setup.root,
+      env: agentEnv(process.env, OWN_VARS),
+    },
+    { onRequest: requestHandler(setup.approvals, items), onNotification },
+    driveTurn(setup, hears, turnOver),
+    hears.onEnd,
+  );
+}
+
+/** Codex, through the app server its desktop app uses: of its ways in, the one that can ask before it acts. */
+export const codexAgent = (bin: string): Agent => ({
+  id: 'codex',
+  name: 'Codex',
+  async whyUnavailable() {
+    if (!(await commandSucceeds(bin, ['--version']))) return NOT_INSTALLED;
+    return (await commandSucceeds(bin, ['login', 'status'])) ? null : NOT_SIGNED_IN;
+  },
+  caveat: async () =>
+    "Codex's commands run in its own sandbox, with no network even after you allow them. A command that needs the network won't work from here.",
+  isSessionGone: ({ detail }) => NO_THREAD.test(detail),
+  start: (setup, hears) => start(bin, setup, hears),
+});

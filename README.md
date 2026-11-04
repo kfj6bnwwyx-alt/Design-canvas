@@ -46,7 +46,8 @@ To get a `canvas` command on your PATH, run `npm link` once, then `canvas --targ
 | `--allow` | With `--safe`, let writes under this path through. Repeatable |
 | `--review` | The target is a deployed site: safe mode is on, and Claude doesn't run |
 | `--no-app` | No app to show: start with an empty canvas and draft screens |
-| `--no-claude` | Don't run Claude from the board. It can still connect over MCP |
+| `--no-claude` | Don't run an agent from the board. Claude can still connect over MCP |
+| `--agent` | Which agent runs from the board: `claude` (the default), `codex` or `devin` |
 | `--dev` | Develop the canvas itself, with the shell served through Vite |
 | `--help`, `-h` | Print these |
 
@@ -87,6 +88,15 @@ Claude runs inside the canvas with your Claude Code login, so there's nothing el
 *Explore options* in the box draws several beside the screen instead. *Pick this* keeps one and removes the rest, and *Keep this* on the original drops them all; undo brings them back.
 
 Claude changes drafts freely, but asks in the panel before changing your source or running most commands. It can't read files that hold secrets (`.env` and the like), its shell commands run in Claude Code's sandbox where the system has one, and a draft's page can't load anything from other sites except Google Fonts, so a draft's images go inline. The canvas answers only on this machine. Pass `--project` so that it works in the right folder, since that's where it makes changes. `--no-claude` turns this off, and it's off under `--review`.
+
+### Using Codex or Devin instead
+
+Claude is the default and the one the canvas is built around. If Codex or Devin's CLI is installed and signed in, the Claude tab offers them under *Agent*, and `--agent codex` or `--agent devin` starts with one. The canvas looks on your `PATH` and where the Codex desktop app and the Devin installer put them; `CANVAS_CODEX_BIN` and `CANVAS_DEVIN_BIN` name one elsewhere. Everything in the panel works the same, and asks you the same way. They differ in how far a run is kept in, and the panel says so:
+
+- **Codex** can't read `.env` and the like, or your home folder, and your other MCP servers, plugins and hooks stay off. Its commands have no network even after you allow them, so `npm install` won't work from a run. It doesn't ask before commands it counts as read-only.
+- **Devin** asks before commands and edits, but the canvas can't stop it reading `.env` or switch off what's in its own config, because it only takes those rules from its config files. Its run has been tested against a stand-in, not a real Devin.
+
+Switching starts a new conversation with the new agent. `@Claude` in a comment goes to whichever is chosen.
 
 ### Review a deployed site
 

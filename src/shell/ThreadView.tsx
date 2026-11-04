@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { describeAnchor, type Thread } from '../shared/comment.ts';
+import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
 import type { SendState } from './editSending.ts';
 import { MessageText } from './MentionField.tsx';
@@ -31,8 +32,9 @@ export interface ThreadViewProps {
 
 /** One thread with its replies. */
 export function ThreadView({ thread: t, ...props }: { thread: Thread } & ThreadViewProps) {
+  const agent = useAgentName();
   const { busy, error, act } = useBusyAction();
-  const linked = linkedSummary(props.linkedEdits(t.id));
+  const linked = linkedSummary(props.linkedEdits(t.id), agent);
   const remove = async () => {
     if (await act(() => props.onDelete(t.id))) props.onOpen(null);
   };
@@ -119,13 +121,14 @@ function ThreadPlace({
 
 /** Ask Claude about this thread, see that it's waiting, or take it back. */
 function ClaudeRow({ thread: t, busy, onAsk }: { thread: Thread; busy: boolean; onAsk: (asking: boolean) => void }) {
+  const agent = useAgentName();
   const state = claudeState(t);
   if (t.resolved) return null;
   if (state === 'waiting') {
     return (
       <p className="claude-row">
-        <span className="claude-state is-waiting">Waiting for Claude</span>
-        <span className="hint">Claude picks it up with your edits.</span>
+        <span className="claude-state is-waiting">Waiting for {agent}</span>
+        <span className="hint">{agent} picks it up with your edits.</span>
         <button type="button" className="link-btn inline" disabled={busy} onClick={() => onAsk(false)}>
           Stop asking
         </button>
@@ -135,10 +138,10 @@ function ClaudeRow({ thread: t, busy, onAsk }: { thread: Thread; busy: boolean; 
   return (
     <p className="claude-row">
       <button type="button" className="text-btn ask-claude" disabled={busy} onClick={() => onAsk(true)}>
-        {state === 'answered' ? 'Ask Claude again' : 'Ask Claude'}
+        {state === 'answered' ? `Ask ${agent} again` : `Ask ${agent}`}
       </button>
       <span className="hint">
-        {state === 'answered' ? 'Or reply to follow up.' : 'Claude reads the thread and answers here.'}
+        {state === 'answered' ? 'Or reply to follow up.' : `${agent} reads the thread and answers here.`}
       </span>
     </p>
   );

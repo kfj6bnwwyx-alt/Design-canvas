@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../../src/shared/boardNotes.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
@@ -6,6 +7,7 @@ import type { NamedThing } from '../../src/shared/names.ts';
 import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
 import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
+import { CLAUDE } from '../activity.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
@@ -19,6 +21,8 @@ import { INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
 
 export interface McpOptions {
+  /** Who writes on the board through these tools; Claude unless a run of another agent is underway. */
+  who?: () => Actor;
   /** The shell's current names for screens and elements, for resolve_name. */
   names?: () => NamedThing[];
   /** The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them. */
@@ -59,17 +63,18 @@ export function createMcpServer(
     comments,
     drafts,
     approvals,
+    who = () => CLAUDE,
   } = opts;
   const server = new McpServer(
     { name: 'canvas', version: '0.1.0' },
     // Logging is the permission tool's keep-alive.
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
-  registerEditTools(server, store, comments, setStatus);
+  registerEditTools(server, store, comments, setStatus, who);
   const run = !!approvals;
   registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot, run });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus, run });
-  if (comments) registerCommentTools(server, comments, suggest, setStatus);
+  if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);
   registerResources(server, store, context, activity);
   return server;

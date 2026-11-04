@@ -15,7 +15,7 @@ export function claudeState(t: Thread): 'waiting' | 'answered' | null {
 const LINKED_LABEL: Record<SendState, string> = {
   unsent: 'not sent',
   changed: 'changed since sent',
-  pending: 'waiting for Claude',
+  pending: 'waiting for',
   applied: 'checking',
   verified: 'verified',
   failed: 'failed',
@@ -25,11 +25,11 @@ const LINKED_LABEL: Record<SendState, string> = {
  * The edits a thread became, as one line: "2 edits from this thread: 1 verified,
  * 1 not sent". Empty when it has none.
  */
-export function linkedSummary(states: SendState[]): string {
+export function linkedSummary(states: SendState[], agent = 'Claude'): string {
   if (!states.length) return '';
   const counts = new Map<SendState, number>();
   for (const s of states) counts.set(s, (counts.get(s) ?? 0) + 1);
-  const parts = [...counts].map(([s, n]) => `${n} ${LINKED_LABEL[s]}`);
+  const parts = [...counts].map(([s, n]) => `${n} ${LINKED_LABEL[s]}${s === 'pending' ? ` ${agent}` : ''}`);
   const what = states.length === 1 ? '1 edit' : `${states.length} edits`;
   return `${what} from this thread: ${parts.join(', ')}`;
 }

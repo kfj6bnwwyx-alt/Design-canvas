@@ -1,12 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude, type CommentMessage, describeAnchor, type Thread } from '../../src/shared/comment.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { samePage } from '../../src/shared/paths.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
-import { CLAUDE } from '../activity.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
@@ -45,6 +45,7 @@ export function registerCommentTools(
   comments: CommentStore,
   suggest: (s: Suggestion) => Promise<Refusable>,
   setStatus: (status: AgentStatus | null) => void,
+  who: () => Actor,
 ) {
   const outcome = (result: Thread | string) =>
     typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
@@ -88,7 +89,7 @@ export function registerCommentTools(
     async ({ id, body }) => {
       const page = comments.get(id)?.anchor;
       setStatus({ text: 'Replied to a comment', ...(page && 'page' in page && { page: page.page }) });
-      return outcome(await comments.reply(id, body, CLAUDE));
+      return outcome(await comments.reply(id, body, who()));
     },
   );
 
@@ -106,10 +107,10 @@ export function registerCommentTools(
     },
     async ({ id, note }) => {
       if (note) {
-        const replied = await comments.reply(id, note, CLAUDE);
+        const replied = await comments.reply(id, note, who());
         if (typeof replied === 'string') return error(replied);
       }
-      return outcome(await comments.setResolved(id, true, CLAUDE));
+      return outcome(await comments.setResolved(id, true, who()));
     },
   );
 
@@ -154,7 +155,7 @@ export function registerCommentTools(
       if (typeof result === 'string') return error(result);
       if (result?.error) return error(result.error);
       setStatus({ text: 'Suggested edits', page });
-      return outcome(await comments.reply(id, note, CLAUDE));
+      return outcome(await comments.reply(id, note, who()));
     },
   );
 }

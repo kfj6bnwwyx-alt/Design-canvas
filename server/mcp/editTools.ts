@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
-import { CLAUDE } from '../activity.ts';
 import type { CommentStore } from '../comments.ts';
 import type { EditStore } from '../edits.ts';
 import { threadForClaude } from './commentTools.ts';
@@ -22,6 +22,7 @@ export function registerEditTools(
   store: EditStore,
   comments: CommentStore | undefined,
   setStatus: (status: AgentStatus | null) => void,
+  who: () => Actor,
 ) {
   server.registerTool(
     'get_pending_edits',
@@ -71,7 +72,7 @@ export function registerEditTools(
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
       if (e.status !== 'pending')
         return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
-      const result = store.setStatus(id, 'applied', note, CLAUDE);
+      const result = store.setStatus(id, 'applied', note, who());
       if (typeof result === 'string') return error(result);
       setStatus({ text: 'Applied an edit', page: e.element.page });
       return text({ id, status: result.status });
@@ -95,7 +96,7 @@ export function registerEditTools(
       if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
       if (e.status !== 'pending')
         return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
-      const result = store.setStatus(id, 'failed', reason, CLAUDE);
+      const result = store.setStatus(id, 'failed', reason, who());
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
     },
   );

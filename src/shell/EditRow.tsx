@@ -1,4 +1,5 @@
 import type { Change, Edit } from '../shared/edit.ts';
+import { useAgentName } from './agentName.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
@@ -6,7 +7,7 @@ import { CloseIcon } from './icons.tsx';
 const STATE_LABEL: Record<SendState, string> = {
   unsent: 'Not sent',
   changed: 'Changed since sent',
-  pending: 'Waiting for Claude',
+  pending: 'Waiting',
   applied: 'Applied, checking…',
   verified: 'Verified',
   failed: 'Failed',
@@ -45,14 +46,18 @@ interface EditRowProps {
   onOpenThread: (id: string) => void;
 }
 
+function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, agent: string): string {
+  if (t.notChosen) return 'Not chosen';
+  if (held && (state === 'unsent' || state === 'changed'))
+    return 'Pick a version: select a screen, then Send this version';
+  return state === 'pending' ? `Waiting for ${agent}` : STATE_LABEL[state];
+}
+
 /** An edit in the list: its element, its changes and where it stands. */
 export function EditRow({ tracked: t, selected, sent, held, variant, detached, scaleName, ...on }: EditRowProps) {
+  const agent = useAgentName();
   const state = sendState(t, sent);
-  const label = t.notChosen
-    ? 'Not chosen'
-    : held && (state === 'unsent' || state === 'changed')
-      ? 'Pick a version: select a screen, then Send this version'
-      : STATE_LABEL[state];
+  const label = labelOf(t, state, held, agent);
   // Failed: why. Applied or verified: what Claude says it changed (file:line).
   const reason =
     state === 'failed' ? sent?.reason : state === 'applied' || state === 'verified' ? sent?.note : undefined;
@@ -83,7 +88,7 @@ export function EditRow({ tracked: t, selected, sent, held, variant, detached, s
           type="button"
           className="link-btn edit-thread"
           onClick={() => t.edit.thread && on.onOpenThread(t.edit.thread)}
-          title="Claude suggested this for a comment. The thread resolves once it's verified."
+          title={`${agent} suggested this for a comment. The thread resolves once it's verified.`}
         >
           From a comment
         </button>

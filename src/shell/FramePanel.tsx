@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { draftFile, draftSlug } from '../shared/drafts.ts';
+import { useAgentName } from './agentName.ts';
 import { deviceOf, type FrameModel, MAX_FRAME_NAME, MAX_VARIANT_NAME } from './board.ts';
 import { CopyName } from './CopyName.tsx';
 import type { HeightSource } from './fit.ts';
@@ -39,6 +40,7 @@ interface FrameProps {
 /** Properties of the selected frame (screen): its size and the page it shows. */
 export function FramePanel(props: FrameProps) {
   const { frame, name, copySignal, height, onReady } = props;
+  const agent = useAgentName();
   const device = deviceOf(frame);
 
   return (
@@ -53,7 +55,7 @@ export function FramePanel(props: FrameProps) {
       <NameGroup {...props} />
       <SizeGroup {...props} />
       <div className="group">
-        <label className="check-row" title="Tells Claude this screen is signed off for building">
+        <label className="check-row" title={`Tells ${agent} this screen is signed off for building`}>
           <input type="checkbox" checked={!!frame.ready} onChange={(e) => onReady(e.target.checked)} />
           Ready for dev
         </label>

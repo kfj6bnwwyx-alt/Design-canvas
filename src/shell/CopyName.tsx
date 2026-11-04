@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAgentName } from './agentName.ts';
 
 interface Props {
   name: string;
@@ -21,6 +22,7 @@ async function copyText(text: string): Promise<boolean> {
  * the clipboard accepted it; if it can't, the name becomes selectable text.
  */
 export function CopyName({ name, signal }: Props) {
+  const agent = useAgentName();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef(0);
 
@@ -54,7 +56,7 @@ export function CopyName({ name, signal }: Props) {
     );
   }
   return (
-    <button type="button" className="copy-name" onClick={copy} title="Copy this name, then paste it to Claude  ⇧C">
+    <button type="button" className="copy-name" onClick={copy} title={`Copy this name, then paste it to ${agent}  ⇧C`}>
       <span className="copy-name-text">{name}</span>
       <span className="copy-name-hint" aria-live="polite">
         {state === 'copied' ? 'Copied' : 'Copy'}

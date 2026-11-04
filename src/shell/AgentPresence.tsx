@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type AgentStatus, parseAgentStatus } from '../shared/agentStatus.ts';
 import { markerAt } from './agent.ts';
+import { useAgentName } from './agentName.ts';
 import type { Board } from './board.ts';
 import type { Size } from './camera.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -20,6 +21,7 @@ export function useAgentStatus(): AgentStatus | null {
 
 /** A line over the canvas, seen wherever the camera is. */
 export function AgentStatusLine({ status }: { status: AgentStatus | null }) {
+  const agent = useAgentName();
   return (
     <div className="agent-line" role="status">
       {status && (
@@ -27,7 +29,9 @@ export function AgentStatusLine({ status }: { status: AgentStatus | null }) {
           <span className="agent-avatar" aria-hidden="true">
             C
           </span>
-          <span className="agent-line-text">Claude · {status.text}</span>
+          <span className="agent-line-text">
+            {agent} · {status.text}
+          </span>
         </>
       )}
     </div>

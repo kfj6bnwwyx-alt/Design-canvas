@@ -22,6 +22,17 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
       })
       .catch((err: Error) => refuse(res, err));
   const answerApproval = fromBody((body) => answerFrom(runs.approvals, body));
+  // Like a yes, this is the person's to say: it decides what runs on their machine next.
+  const choose: Handler = (req, res) => {
+    if (!fromOwnPage(req)) return json(res, { error: 'forbidden' }, 403);
+    return readJson(req)
+      .then(async (body) => {
+        const { id } = (body ?? {}) as { id?: unknown };
+        const why = await runs.choose(typeof id === 'string' ? id : '');
+        json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
+      })
+      .catch((err: Error) => refuse(res, err));
+  };
   // Only what's on the canvas's page can say yes for the person, not a command that found the port.
   const approve: Handler = (req, res) =>
     fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);
@@ -35,6 +46,7 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
     at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
     at(api('claude/ask'), ask, 'POST'),
     at(api('claude/approve'), approve, 'POST'),
+    at(api('claude/agent'), choose, 'POST'),
     at(
       api('claude/stop'),
       doing(() => runs.stop()),

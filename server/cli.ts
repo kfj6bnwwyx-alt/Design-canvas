@@ -1,6 +1,8 @@
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { isAgentId } from '../src/shared/claude.ts';
+import { findOtherAgents } from './agents/find.ts';
 import { startCanvas } from './canvas.ts';
 import { BASE } from './http.ts';
 import { MCP_PATH } from './mcp.ts';
@@ -23,7 +25,9 @@ const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--s
                  comments and edits collect in .canvas/ for someone with the repo. Put a
                  Vercel preview's protection bypass in CANVAS_BYPASS_TOKEN if it needs one
       --no-app   No app to show: start with an empty canvas and draft screens on it
-      --no-claude  Don't run Claude from the board; it can still connect over MCP
+      --no-claude  Don't run an agent from the board; Claude can still connect over MCP
+      --agent    Which agent runs from the board: claude (the default), codex or devin.
+                 Codex and Devin are offered in the panel when they're installed
       --dev      Develop the canvas itself: shell via Vite with HMR
 `;
 
@@ -39,6 +43,7 @@ const { values, positionals } = parseArgs({
     review: { type: 'boolean', default: false },
     'no-app': { type: 'boolean', default: false },
     'no-claude': { type: 'boolean', default: false },
+    agent: { type: 'string' },
     allow: { type: 'string', multiple: true, default: [] },
     dev: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
@@ -56,6 +61,17 @@ if (noApp && (values.target || positionals.length || values.review || values.saf
 if (values.help || !target) {
   process.stdout.write(USAGE);
   process.exit(values.help ? 0 : 1);
+}
+
+const chosenAgent = values.agent && isAgentId(values.agent) ? values.agent : undefined;
+if (values.agent && !chosenAgent) {
+  process.stderr.write(`--agent is claude, codex or devin, not ${values.agent}\n`);
+  process.exit(1);
+}
+const otherAgents = values['no-claude'] ? [] : await findOtherAgents();
+if (chosenAgent && chosenAgent !== 'claude' && !otherAgents.some((a) => a.id === chosenAgent)) {
+  process.stderr.write(`--agent ${chosenAgent}: it isn't installed here, or it's too old\n`);
+  process.exit(1);
 }
 
 let targetUrl: URL;
@@ -101,6 +117,8 @@ try {
     noApp,
     review: values.review ? reviewOptions() : undefined,
     claudeBin: values['no-claude'] ? undefined : (process.env.CANVAS_CLAUDE_BIN ?? 'claude'),
+    otherAgents,
+    agent: chosenAgent,
     onBlocked: (b) =>
       process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
   });

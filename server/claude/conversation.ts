@@ -1,4 +1,4 @@
-import { isOpenTurn, parseTurns, type Turn } from '../../src/shared/claude.ts';
+import { type AgentId, isAgentId, isOpenTurn, parseTurns, type Turn } from '../../src/shared/claude.ts';
 import {
   canvasFile,
   isFileError,
@@ -9,6 +9,8 @@ import {
 } from '../ownFile.ts';
 
 export interface Conversation {
+  /** Whose it is. A file from before there was a choice was Claude's. */
+  agent?: AgentId;
   sessionId?: string;
   turns: Turn[];
 }
@@ -17,6 +19,10 @@ const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 /** A saved id goes on Claude's command line, and the file can come with a clone: only something shaped like an id will do. */
 const isSessionId = (v: unknown): v is string => typeof v === 'string' && SESSION_ID.test(v);
+/** Others go to the agent as data, never on a command line, and not every agent's ids are UUIDs. */
+const OTHER_SESSION_ID = /^[\w.-]{1,200}$/;
+const validSession = (agent: AgentId, v: unknown): v is string =>
+  agent === 'claude' ? isSessionId(v) : typeof v === 'string' && OTHER_SESSION_ID.test(v);
 
 /** The conversation in `.canvas/claude.json`. Writes run in order, each replacing the file whole. */
 export class ConversationFile {
@@ -33,10 +39,12 @@ export class ConversationFile {
     try {
       const text = await readOwnFile(this.root, this.file);
       if (text === null) return { conversation: { turns: [] }, notice: null };
-      const saved = JSON.parse(text) as { sessionId?: unknown; turns?: unknown };
+      const saved = JSON.parse(text) as { agent?: unknown; sessionId?: unknown; turns?: unknown };
+      const agent = isAgentId(saved.agent) ? saved.agent : 'claude';
       return {
         conversation: {
-          ...(isSessionId(saved.sessionId) && { sessionId: saved.sessionId }),
+          ...(agent !== 'claude' && { agent }),
+          ...(validSession(agent, saved.sessionId) && { sessionId: saved.sessionId }),
           // A run can't outlive the canvas: anything unfinished stopped with it.
           turns: parseTurns(saved.turns).map((t) => (isOpenTurn(t) ? { ...t, status: 'stopped' as const } : t)),
         },
@@ -53,8 +61,9 @@ export class ConversationFile {
     return `The saved conversation couldn't be read, so this is a new one. The old file is ${kept}.`;
   }
 
-  save({ sessionId, turns }: Conversation): Promise<void> {
-    const text = `${JSON.stringify({ sessionId, turns }, null, 2)}\n`;
+  save({ agent, sessionId, turns }: Conversation): Promise<void> {
+    const whose = agent && agent !== 'claude' ? { agent } : {};
+    const text = `${JSON.stringify({ ...whose, sessionId, turns }, null, 2)}\n`;
     const done = this.writing.then(async () => {
       await writeOwnFile(this.root, this.file, text);
       await keepLocalFilesOutOfGit(this.root);

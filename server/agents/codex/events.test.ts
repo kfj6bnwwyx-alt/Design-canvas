@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { fileChangeInput, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+
+describe('unwrapCommand', () => {
+  it('takes off the shell a command runs under', () => {
+    expect(unwrapCommand(`/bin/zsh -lc 'npm test'`)).toBe('npm test');
+    expect(unwrapCommand(`bash -c 'echo '\\''hi'\\'''`)).toBe(`echo 'hi'`);
+  });
+
+  it('leaves anything else as it is', () => {
+    expect(unwrapCommand('npm test')).toBe('npm test');
+    expect(unwrapCommand(undefined)).toBe('');
+  });
+});
+
+describe('readCodexNotification', () => {
+  it('reads text, commands, file changes and canvas tools', () => {
+    expect(readCodexNotification('item/agentMessage/delta', { delta: 'hi' })).toEqual([{ type: 'text', text: 'hi' }]);
+    const started = (item: Record<string, unknown>) =>
+      readCodexNotification('item/started', { item: { id: 'i', ...item } });
+    expect(started({ type: 'commandExecution', command: 'ls' })).toEqual([
+      { type: 'tool', id: 'i', name: 'Bash', input: { command: 'ls' } },
+    ]);
+    expect(started({ type: 'fileChange', changes: [{ path: 'a.ts' }] })).toEqual([
+      { type: 'tool', id: 'i', name: 'Edit', input: { file_path: 'a.ts' } },
+    ]);
+    expect(started({ type: 'mcpToolCall', server: 'canvas', tool: 'set_status', arguments: { text: 'x' } })).toEqual([
+      { type: 'tool', id: 'i', name: 'mcp__canvas__set_status', input: { text: 'x' } },
+    ]);
+    expect(started({ type: 'reasoning' })).toEqual([]);
+  });
+
+  it('says how a tool went, and counts a no as not having happened', () => {
+    const done = (status: string) =>
+      readCodexNotification('item/completed', { item: { id: 'i', type: 'commandExecution', status } });
+    expect(done('completed')).toEqual([{ type: 'tool-result', id: 'i', failed: false }]);
+    expect(done('declined')).toEqual([{ type: 'tool-result', id: 'i', failed: true }]);
+    expect(done('failed')).toEqual([{ type: 'tool-result', id: 'i', failed: true }]);
+  });
+
+  it('ignores what it does not know', () => {
+    expect(readCodexNotification('thread/started', { thread: {} })).toEqual([]);
+    expect(readCodexNotification('item/started', { item: 'odd' })).toEqual([]);
+  });
+});
+
+describe('fileChangeInput', () => {
+  it('names the one file, so that a draft stays exempt and the person sees the change', () => {
+    const item = { changes: [{ path: 'a.ts', diff: '+x' }] };
+    expect(fileChangeInput(item)).toEqual({ tool: 'Edit', input: { file_path: 'a.ts', content: '+x' } });
+  });
+
+  it('lists several, which no exemption covers', () => {
+    const { input } = fileChangeInput({
+      changes: [
+        { path: '.canvas/drafts/a.html', diff: '1' },
+        { path: 'b.ts', diff: '2' },
+      ],
+    });
+    expect(input.file_path).toBeUndefined();
+    expect(input.command).toContain('b.ts');
+  });
+
+  it('still asks when it cannot see the change', () => {
+    expect(fileChangeInput(undefined).input.file_path).toBeUndefined();
+  });
+});
+
+describe('turnFailure', () => {
+  it('reads how a turn ended', () => {
+    expect(turnFailure({ turn: { status: 'completed' } })).toBeNull();
+    expect(turnFailure({ turn: { status: 'interrupted' } })).toBe('It was interrupted.');
+    expect(turnFailure({ turn: { status: 'failed', error: { message: 'out of credits' } } })).toBe('out of credits');
+    expect(turnFailure({})).toBe('Codex stopped with an error.');
+  });
+});
