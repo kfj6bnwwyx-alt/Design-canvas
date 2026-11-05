@@ -6,6 +6,7 @@ import { CopyName } from './CopyName.tsx';
 import type { HeightSource } from './fit.ts';
 import { HeightField } from './HeightField.tsx';
 import { ReloadIcon } from './icons.tsx';
+import { useSeenPages } from './seenPages.ts';
 import { DEVICES } from './viewport.ts';
 
 interface FrameProps {
@@ -156,6 +157,7 @@ function PageGroup({
 }: Pick<FrameProps, 'frame' | 'host' | 'connected' | 'onNavigate'>) {
   // The parent keys the panel by frame and path, so the draft starts fresh when either changes.
   const [draft, setDraft] = useState(frame.path);
+  const seenPages = useSeenPages();
   return (
     <div className="group">
       <h3>Page</h3>
@@ -175,6 +177,7 @@ function PageGroup({
           onChange={(e) => setDraft(e.target.value)}
           spellCheck={false}
           aria-label="Page path"
+          list="seen-pages"
           title={host}
         />
         <button
@@ -186,6 +189,11 @@ function PageGroup({
         >
           <ReloadIcon />
         </button>
+        <datalist id="seen-pages">
+          {seenPages.map((page) => (
+            <option key={page} value={page} />
+          ))}
+        </datalist>
       </form>
     </div>
   );

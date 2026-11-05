@@ -5,6 +5,7 @@ import type { BoardNotes } from '../../src/shared/boardNotes.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
 import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
+import type { ArrangeRequest, RemoveScreensRequest } from '../../src/shared/screenCommands.ts';
 import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
 import { CLAUDE } from '../activity.ts';
@@ -30,7 +31,13 @@ export interface McpOptions {
   /** Show a variant in the canvas; returns why it couldn't, or null. */
   propose?: (p: Proposal) => Promise<Refusable>;
   /** Put a screen on the open canvas's board; returns why it couldn't, or null. */
-  addScreen?: (r: ScreenRequest) => string | null;
+  addScreen?: (r: ScreenRequest) => Promise<string | null>;
+  /** Take screens off the open canvas's board; returns why it couldn't, or null. */
+  removeScreens?: (r: RemoveScreensRequest) => Promise<string | null>;
+  /** Lay out the open canvas's board; returns why it couldn't, or null. */
+  arrangeScreens?: (r: ArrangeRequest) => string | null;
+  /** Whether the app answers for a page. */
+  pageExists?: (page: string) => Promise<boolean>;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
   suggest?: (s: Suggestion) => Promise<Refusable>;
   /** Show what Claude is doing; null clears it. */
@@ -55,7 +62,10 @@ export function createMcpServer(
     names = () => [],
     boardNotes = () => null,
     propose = async () => 'Proposals are not available.',
-    addScreen = () => 'Adding screens is not available.',
+    addScreen = async () => 'Adding screens is not available.',
+    removeScreens = async () => 'Removing screens is not available.',
+    arrangeScreens = () => 'Arranging screens is not available.',
+    pageExists = async () => true,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
     screenshot,
@@ -72,7 +82,18 @@ export function createMcpServer(
   );
   registerEditTools(server, store, comments, setStatus, who);
   const run = !!approvals;
-  registerBoardTools(server, store, { names, boardNotes, propose, addScreen, setStatus, screenshot, run });
+  registerBoardTools(server, store, {
+    names,
+    boardNotes,
+    propose,
+    addScreen,
+    removeScreens,
+    arrangeScreens,
+    pageExists,
+    setStatus,
+    screenshot,
+    run,
+  });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus, run });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);

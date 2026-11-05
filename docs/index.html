@@ -130,7 +130,9 @@
     <tr><td><code>get_pending_edits</code></td><td>Get the edits and threads waiting for you</td></tr>
     <tr><td><span class="stack"><code>mark_applied</code><code>mark_failed</code></span></td><td>Report on an edit</td></tr>
     <tr><td><code>list_screens</code></td><td>See what's on the board, and which screens are signed off (<code>ready: true</code>: ask before changing their design)</td></tr>
-    <tr><td><code>add_screen</code></td><td>Put a page you built on the board</td></tr>
+    <tr><td><span class="stack"><code>add_screen</code><code>add_screens</code></span></td><td>Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one</td></tr>
+    <tr><td><code>remove_screen</code></td><td>Take a screen off the board. Undo brings it back</td></tr>
+    <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view, optionally with the controls hidden to present</td></tr>
     <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, with no source or app involved</td></tr>
     <tr><td><code>promote_draft</code></td><td>Swap a draft for the real page once it's built</td></tr>
     <tr><td><code>propose_variant</code></td><td>Offer an option to compare, instead of changing source</td></tr>

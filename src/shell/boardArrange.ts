@@ -1,0 +1,103 @@
+// Laying screens out in a grid, to be looked at or shown to people.
+
+import { samePage, withoutHash } from '../shared/paths.ts';
+import type { ArrangeRequest } from '../shared/screenCommands.ts';
+import { deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
+import type { Size } from './camera.ts';
+import { LABEL_SPACE } from './viewport.ts';
+
+/** Rows sit further apart than columns, so that each reads as one thing. */
+const ROW_GAP = FRAME_GAP * 2;
+
+/** The pages in the order asked for, then any others in the order they first come. */
+function pageOrder(frames: FrameModel[], asked: string[] = []): string[] {
+  const order: string[] = [];
+  const add = (page: string) => {
+    if (!order.some((p) => samePage(p, page))) order.push(withoutHash(page));
+  };
+  for (const page of asked) if (frames.some((f) => samePage(f.path, page))) add(page);
+  for (const f of frames) add(f.path);
+  return order;
+}
+
+const deviceOrder = (frames: FrameModel[]) =>
+  [...new Set(frames.map((f) => f.device))].sort((a, b) => {
+    const width = (d: string) => deviceOf(frames.find((f) => f.device === d) as FrameModel).width;
+    return width(b) - width(a);
+  });
+
+interface Cell {
+  frame: FrameModel;
+  row: number;
+  column: number;
+}
+
+/**
+ * Which row and column each frame goes in. A second screen of a page at one size, such as a variant, gets a column
+ * of its own beside the first.
+ */
+function cellsOf(frames: FrameModel[], { by, pages }: ArrangeRequest): Cell[] {
+  const pageList = pageOrder(frames, pages);
+  const devices = deviceOrder(frames);
+  const indexOfPage = (f: FrameModel) => pageList.findIndex((p) => samePage(p, f.path));
+  const rowOf = (f: FrameModel) => (by === 'page' ? indexOfPage(f) : devices.indexOf(f.device));
+  const columnOf = (f: FrameModel) => (by === 'page' ? devices.indexOf(f.device) : indexOfPage(f));
+  const taken = new Map<string, number>();
+  const keyed = frames.map((frame) => {
+    const place = `${rowOf(frame)}:${columnOf(frame)}`;
+    const nth = taken.get(place) ?? 0;
+    taken.set(place, nth + 1);
+    return { frame, row: rowOf(frame), base: columnOf(frame), nth };
+  });
+  const columns = [...new Set(keyed.map((k) => `${k.base}:${k.nth}`))].sort((a, b) => {
+    const [ab, an] = a.split(':').map(Number);
+    const [bb, bn] = b.split(':').map(Number);
+    return ab - bb || an - bn;
+  });
+  return keyed.map(({ frame, row, base, nth }) => ({ frame, row, column: columns.indexOf(`${base}:${nth}`) }));
+}
+
+/** Where each of a run of sizes starts, given the biggest thing in each. */
+function offsets(biggest: Map<number, number>, gap: number): Map<number, number> {
+  const at = new Map<number, number>();
+  let next = 0;
+  for (const i of [...biggest.keys()].sort((a, b) => a - b)) {
+    at.set(i, next);
+    next += (biggest.get(i) ?? 0) + gap;
+  }
+  return at;
+}
+
+const growTo = (map: Map<number, number>, key: number, size: number) => {
+  map.set(key, Math.max(map.get(key) ?? 0, size));
+};
+
+/** Frames in a grid, keeping the board's top left corner where it was. */
+export function arrangeScreens(
+  frames: FrameModel[],
+  sizes: Record<string, Size>,
+  request: ArrangeRequest,
+): FrameModel[] {
+  if (!frames.length) return frames;
+  const cells = cellsOf(frames, request);
+  const widths = new Map<number, number>();
+  const heights = new Map<number, number>();
+  for (const { frame, row, column } of cells) {
+    const size = sizeOf(frame, sizes);
+    growTo(widths, column, size.width);
+    growTo(heights, row, size.height + LABEL_SPACE);
+  }
+  const xs = offsets(widths, FRAME_GAP);
+  const ys = offsets(heights, ROW_GAP);
+  const left = Math.min(...frames.map((f) => f.x));
+  const top = Math.min(...frames.map((f) => f.y));
+  const placed = new Map(
+    cells.map(({ frame, row, column }) => [frame.id, { x: left + (xs.get(column) ?? 0), y: top + (ys.get(row) ?? 0) }]),
+  );
+  return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
+}
+
+/** The ordinary screens a removal means. A variant holds edits of its own, so it stays. */
+export function screensToRemove(frames: FrameModel[], page: string, device?: string): FrameModel[] {
+  return frames.filter((f) => !f.variant && samePage(f.path, page) && (!device || f.device === device));
+}

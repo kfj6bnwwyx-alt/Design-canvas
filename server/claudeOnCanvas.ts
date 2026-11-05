@@ -2,8 +2,9 @@ import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { ShellOutcome } from '../src/shared/outcome.ts';
-import { withoutHash } from '../src/shared/paths.ts';
+import { samePage, withoutHash } from '../src/shared/paths.ts';
 import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
+import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
 import type { EventStream } from './events.ts';
 import { ShellOutcomes } from './shellOutcomes.ts';
@@ -18,6 +19,11 @@ const STATUS_FADE = 60_000;
  * What Claude and the open canvas know about each other. The shell reports the names and notes on its board, and
  * what Claude asks for goes to the shell over `events`. Each request returns why it couldn't be done, or null.
  */
+const NOT_OPEN = 'The canvas is not open in a browser, so there is no board to change. Ask the user to open it.';
+/** How long to wait for the open canvas to report a change. */
+const BOARD_SETTLE = 1500;
+const BOARD_POLL = 50;
+
 export class ClaudeOnCanvas {
   // The shell's current names for screens and elements, for resolve_name.
   private currentNames: NamedThing[] = [];
@@ -85,14 +91,43 @@ export class ClaudeOnCanvas {
   };
 
   /** A screen Claude asks for goes on the open canvas's board. */
-  readonly addScreen = (r: ScreenRequest): string | null => {
-    if (!this.events.listeners) return 'The canvas is not open in a browser, so there is no board to add a screen to.';
+  readonly addScreen = async (r: ScreenRequest): Promise<string | null> => {
+    if (!this.events.listeners) return NOT_OPEN;
     if (this.screens.length >= MAX_SCREENS) {
-      return `The board already has ${MAX_SCREENS} screens; ask the user to remove some first.`;
+      return `The board already has ${MAX_SCREENS} screens; remove some first with remove_screen.`;
     }
     this.events.send('add-screen', r);
+    // So that a list_screens straight after has it.
+    const device = r.device ?? 'Laptop';
+    await this.until(() => this.screens.some((n) => samePage(n.page, r.page) && n.device === device));
     return null;
   };
+
+  /** Screens Claude asks to take off the board, unless someone has signed them off. */
+  readonly removeScreens = async (r: RemoveScreensRequest): Promise<string | null> => {
+    if (!this.events.listeners) return NOT_OPEN;
+    const matches = (n: NamedThing) => samePage(n.page, r.page) && (!r.device || n.device === r.device);
+    const found = this.screens.filter(matches);
+    if (!found.length) return `No screen shows ${r.page}${r.device ? ` at ${r.device}` : ''}. See list_screens.`;
+    if (found.some((n) => n.ready)) return 'Someone marked that screen ready for dev. Ask the user before removing it.';
+    if (found.length >= this.screens.length) return "That's every screen on the board, and it has to keep one.";
+    this.events.send('remove-screens', r);
+    await this.until(() => !this.screens.some(matches));
+    return null;
+  };
+
+  /** Lay the board's screens out to be looked at. */
+  readonly arrangeScreens = (r: ArrangeRequest): string | null => {
+    if (!this.events.listeners) return NOT_OPEN;
+    this.events.send('arrange-screens', r);
+    return null;
+  };
+
+  /** Wait for the open canvas to report a change, but not for long: it may be slow, and the change will still come. */
+  private async until(done: () => boolean) {
+    const giveUp = Date.now() + BOARD_SETTLE;
+    while (!done() && Date.now() < giveUp) await new Promise((r) => setTimeout(r, BOARD_POLL));
+  }
 
   /** Screens showing a draft show `page` instead, on the open canvas. */
   readonly swapPage = (from: string, to: string) => this.events.send('swap-page', { from, to });

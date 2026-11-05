@@ -62,7 +62,7 @@ test('the page still runs as itself: storage, and the shell sending it elsewhere
 
   // The shell moving the frame is the shell's doing, and the sandbox doesn't stand in its way.
   await page.locator('.device-label').click();
-  const path = page.getByRole('textbox', { name: 'Page path' });
+  const path = page.getByRole('combobox', { name: 'Page path' });
   await path.fill('/?moved=1');
   await path.press('Enter');
   await expect.poll(() => body(page).evaluate(() => location.search)).toBe('?moved=1');
@@ -90,7 +90,7 @@ test("a forged message is dropped, and doesn't take the board down", async ({ pa
 test("a forged address doesn't move the screen, or lose it on reload", async ({ page }) => {
   await open(page);
   await page.locator('.device-label').click();
-  const path = page.getByRole('textbox', { name: 'Page path' });
+  const path = page.getByRole('combobox', { name: 'Page path' });
   await expect(path).toHaveValue('/');
 
   await forge(page, { type: 'navigated', url: 'foo:@evil.example/', title: 'Gone' });

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import type { FrameModel } from './board.ts';
+import { arrangeScreens, screensToRemove } from './boardArrange.ts';
+
+let n = 0;
+const screen = (path: string, device: string, more: Partial<FrameModel> = {}): FrameModel => ({
+  id: `f${++n}`,
+  path,
+  device,
+  x: n * 500,
+  y: 40,
+  ...more,
+});
+
+const at = (frames: FrameModel[], path: string, device: string) => {
+  const f = frames.find((x) => x.path === path && x.device === device);
+  return f && { x: f.x, y: f.y };
+};
+
+const mixed = () => [
+  screen('/orders', 'Mobile'),
+  screen('/settings', 'Laptop'),
+  screen('/orders', 'Laptop'),
+  screen('/settings', 'Mobile'),
+];
+
+describe('arrangeScreens', () => {
+  it('gives each page a row, with sizes in the same columns, widest first', () => {
+    const out = arrangeScreens(mixed(), {}, { by: 'page' });
+    const orders = at(out, '/orders', 'Laptop');
+    expect(at(out, '/orders', 'Mobile')?.y).toBe(orders?.y);
+    expect(at(out, '/orders', 'Mobile')?.x).toBeGreaterThan(orders?.x ?? 0);
+    expect(at(out, '/settings', 'Laptop')?.x).toBe(orders?.x);
+    expect(at(out, '/settings', 'Mobile')?.x).toBe(at(out, '/orders', 'Mobile')?.x);
+    expect(at(out, '/settings', 'Laptop')?.y).toBeGreaterThan(orders?.y ?? 0);
+  });
+
+  it('gives each size a row when asked', () => {
+    const out = arrangeScreens(mixed(), {}, { by: 'device' });
+    expect(at(out, '/settings', 'Laptop')?.y).toBe(at(out, '/orders', 'Laptop')?.y);
+    expect(at(out, '/orders', 'Mobile')?.y).toBeGreaterThan(at(out, '/orders', 'Laptop')?.y ?? 0);
+  });
+
+  it('follows the order asked for, with the rest after', () => {
+    const frames = [screen('/a', 'Laptop'), screen('/b', 'Laptop'), screen('/c', 'Laptop')];
+    const out = arrangeScreens(frames, {}, { by: 'page', pages: ['/c', '/nothing'] });
+    const y = (p: string) => at(out, p, 'Laptop')?.y ?? 0;
+    expect(y('/c')).toBeLessThan(y('/a'));
+    expect(y('/a')).toBeLessThan(y('/b'));
+  });
+
+  it('never overlaps, with tall pages and a second screen at one size', () => {
+    const frames = [
+      screen('/a', 'Laptop'),
+      screen('/a', 'Laptop', { variant: { name: 'B', of: 'x' } }),
+      screen('/b', 'Mobile'),
+    ];
+    const out = arrangeScreens(frames, { [frames[0].id]: { width: 1280, height: 3000 } }, { by: 'page' });
+    expect(out[1].x).toBeGreaterThanOrEqual(out[0].x + 1280);
+    expect(out[2].y).toBeGreaterThanOrEqual(out[0].y + 3000);
+  });
+
+  it('keeps the board where it was, and copes with nothing', () => {
+    const frames = [screen('/a', 'Laptop', { x: 100, y: 200 })];
+    expect(arrangeScreens(frames, {}, { by: 'page' })[0]).toMatchObject({ x: 100, y: 200 });
+    expect(arrangeScreens([], {}, { by: 'page' })).toEqual([]);
+  });
+});
+
+describe('screensToRemove', () => {
+  it('finds a page at a size, or at every size', () => {
+    const frames = mixed();
+    expect(
+      screensToRemove(frames, '/orders')
+        .map((f) => f.device)
+        .sort(),
+    ).toEqual(['Laptop', 'Mobile']);
+    expect(screensToRemove(frames, '/orders', 'Mobile')).toHaveLength(1);
+    expect(screensToRemove(frames, '/nothing')).toEqual([]);
+  });
+
+  it('leaves variants, which hold edits of their own', () => {
+    expect(screensToRemove([screen('/a', 'Laptop', { variant: { name: 'B', of: 'x' } })], '/a')).toEqual([]);
+  });
+});

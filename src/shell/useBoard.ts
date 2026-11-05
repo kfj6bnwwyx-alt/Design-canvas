@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
+import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { Board, CanvasItem, Connector, ConnectorEnd, FrameModel, Note } from './board.ts';
+import { arrangeScreens } from './boardArrange.ts';
 import {
   copyOfFrame,
   newConnector,
@@ -46,6 +48,8 @@ export interface BoardApi extends FrameSizesApi {
   removeFrames: (ids: string[]) => void;
   /** Line screens up in a row; `tidying` lets CSS glide them into place. */
   tidy: () => void;
+  /** Lay screens out in a grid, gliding into place like a tidy. */
+  arrange: (request: ArrangeRequest) => void;
 }
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
@@ -108,6 +112,11 @@ export function useBoard(target: string | null): BoardApi {
     tidy: () => {
       setTidying(true);
       changeBoard((b) => ({ ...b, frames: tidyUp(b.frames) }));
+      setTimeout(() => setTidying(false), TIDY_DURATION);
+    },
+    arrange: (request) => {
+      setTidying(true);
+      changeBoard((b) => ({ ...b, frames: arrangeScreens(b.frames, frameSizes.sizes, request) }));
       setTimeout(() => setTidying(false), TIDY_DURATION);
     },
   };

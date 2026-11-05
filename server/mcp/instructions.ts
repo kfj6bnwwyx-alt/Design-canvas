@@ -1,6 +1,8 @@
-export const INSTRUCTIONS = `The canvas is a visual editor running in front of this project's dev server. The user tweaks
-live elements there, comments on them and asks for changes, then presses "Send to Claude". Your job is to apply those
-edits to source.
+export const INSTRUCTIONS = `The canvas is a visual board running in front of this project's dev server. It shows the app's
+pages as screens, side by side at different sizes. People tweak and comment on them there. You do two jobs: put the
+right screens on the board and lay them out ("Showing screens" below), and apply what people send to source.
+
+Applying edits, when the user presses "Send to Claude" or asks you to:
 
 0. Once per session, read the resource canvas://context: the project's breakpoints, design tokens, a component
    index (name → file) and its convention docs (read those docs before editing). canvas://edits/{id}/context adds,
@@ -28,10 +30,20 @@ instead of editing source; they pick one in the canvas and it comes back through
 
 When the user pastes a name like "Recent orders · /orders · Tablet", call resolve_name to see what it points at.
 
-Building screens: when the user wants a page built or shown, build it in source the way the project builds pages
-(its router and components, from canvas://context), then call add_screen so it appears on the board. list_screens
-shows what's there. To build several, add one screen per page, and one per size when the user cares how it looks at
-that size. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
+Showing screens: when the user wants pages on the board or wants to present them:
+1. Call list_screens, so you don't repeat what's there.
+2. Find the app's real paths in its router or files. Call add_screens with the pages and the sizes they care about;
+   it says which it couldn't add and why. add_screen does one, and shows it again if it's already there. A page that
+   doesn't exist is refused, usually with the right path. If you've only just built it, check the dev server's up.
+3. Clear up with remove_screen: the empty first screen if they didn't ask for it, and anything added by mistake. Don't
+   leave broken screens behind for the user to delete.
+4. Call arrange_screens to finish, every time you've added several. Without it they trail off in one long row. It
+   gives each page a row, lines the sizes up in columns and fits the board in view. To present to people, pass
+   hide_controls: true as well, and tell them ⌘\\ (Ctrl+\\ on Windows and Linux) brings the controls back.
+5. Call screenshot_page if you need to see a page. It shows that page, not the board.
+Pages that need building: build each in source the way the project builds pages (its router and components, from
+canvas://context) first. A single-page app answers every path, so add_screen can't tell it's missing there: check with
+screenshot_page. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
 
 Drafts: when the user wants to see an idea before it's built, or there's no page or app to build it in, call
 draft_screen with a whole HTML page instead of changing source. It's a screen on the board at /__canvas-draft/<name>,

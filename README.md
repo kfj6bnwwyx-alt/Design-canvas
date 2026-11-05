@@ -77,7 +77,7 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 From there screens get built either way round:
 
 - **You:** press `F` for a new screen, then set its name, size and page in the panel. Tweak what's on it, and send the edits to Claude.
-- **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screen` to put it on the board at the sizes you want. `list_screens` shows it what's there.
+- **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screens` to put it on the board at the sizes you want, `remove_screen` to clear up, and `arrange_screens` to lay it out. Ask it to "lay these out so I can present them" and it hides the controls too (`⌘\` brings them back). The Page field in the panel also suggests the pages your screens link to.
 - **Both:** add a screen on a page that doesn't exist yet and comment `@Claude` on it saying what should be there.
 
 The canvas shows what the dev server serves: it doesn't generate pages itself.
@@ -228,7 +228,9 @@ The server sends its full instructions when you connect, and those are what to f
 | `get_pending_edits` | Get the edits and threads waiting for you |
 | `mark_applied` / `mark_failed` | Report on an edit |
 | `list_screens` | See the screens on the board, and which are signed off (`ready: true`: ask before changing their design) |
-| `add_screen` | Put a page you built on the board |
+| `add_screen` / `add_screens` | Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one |
+| `remove_screen` | Take a screen off the board. Undo brings it back |
+| `arrange_screens` | Lay the board out in a grid and fit it in view, optionally with the controls hidden to present |
 | `draft_screen` | Draw a screen as a whole HTML page, with no source or app involved |
 | `promote_draft` | Swap a draft for the real page once it's built |
 | `propose_variant` | Offer an option to compare, instead of changing source |

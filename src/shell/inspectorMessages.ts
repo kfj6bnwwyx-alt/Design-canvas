@@ -33,6 +33,8 @@ export interface MessageContext {
   /** Someone changed text in place on a draft. */
   draftText: (frameId: string, page: string, change: TextChange) => void;
   setPanelView: (view: PanelView) => void;
+  /** Paths a page links to, to suggest as pages. */
+  seePages: (links: string[]) => void;
   setPointerOver: (frameId: string, page: boolean, selection: boolean) => void;
   working: { pageLoaded: (frameId: string) => void };
   setSpaceHeld: (down: boolean) => void;
@@ -83,6 +85,9 @@ export function handleInspectorMessage(
     case 'draft-text':
       // A draft's own scripts don't run on the drafts' origin, so only the inspector can say this from there.
       if (frame && from === ctx.origins?.draft) ctx.draftText(frameId, frame.path, msg);
+      break;
+    case 'page-links':
+      ctx.seePages(msg.links);
       break;
     case 'navigated': {
       const path = pagePath(msg.url, from);

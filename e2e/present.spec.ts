@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+import { clearBoardBeforeEach, connectClaude, open } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+const boxes = (page: import('@playwright/test').Page) =>
+  page.locator('.device').evaluateAll((els) =>
+    els.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+
+test('Claude puts several pages on the board, clears up and lays them out to present', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+
+  const { added, refused } = await call('add_screens', {
+    pages: [
+      { page: '/a', name: 'A' },
+      { page: '/b', name: 'B' },
+    ],
+    devices: ['Laptop', 'Mobile'],
+  });
+  expect(added).toHaveLength(4);
+  expect(refused).toEqual([]);
+  await expect(page.locator('.device')).toHaveCount(5);
+  // It's there as soon as the call comes back, for whoever asks next.
+  expect(await call('list_screens', {})).toHaveLength(5);
+
+  expect(await call('remove_screen', { page: '/' })).toEqual({ ok: true });
+  await expect(page.locator('.device')).toHaveCount(4);
+  expect(await call('list_screens', {})).toHaveLength(4);
+
+  expect(await call('arrange_screens', { pages: ['/b', '/a'], hide_controls: true })).toEqual({ ok: true });
+  await expect(page.locator('.app')).toHaveClass(/ui-hidden/);
+
+  // In view, a row to a page, with the sizes in columns and the page asked for first.
+  await expect(async () => {
+    const [a1, a2, b1, b2] = await boxes(page);
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    expect(Math.abs(a1.y - a2.y)).toBeLessThan(1);
+    expect(Math.abs(b1.y - b2.y)).toBeLessThan(1);
+    expect(b1.y + b1.height).toBeLessThan(a1.y);
+    expect(Math.abs(a1.x - b1.x)).toBeLessThan(1);
+    expect(a2.x).toBeGreaterThan(a1.x + a1.width);
+    for (const box of [a1, a2, b1, b2]) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+  }).toPass({ timeout: 5000 });
+
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(page.locator('.app')).not.toHaveClass(/ui-hidden/);
+  await claude.close();
+});
+
+test('undo brings back a screen Claude took off, and the board always keeps one', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/a' } });
+  await expect(page.locator('.device')).toHaveCount(2);
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/a' } });
+  await expect(page.locator('.device')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect
+    .poll(async () => {
+      const r = await claude.callTool({ name: 'list_screens', arguments: {} });
+      return JSON.parse((r.content as { text: string }[])[0].text).length;
+    })
+    .toBe(2);
+
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/a' } });
+  await expect(page.locator('.device')).toHaveCount(1);
+  const last = await claude.callTool({ name: 'remove_screen', arguments: { page: '/' } });
+  expect(last.isError).toBe(true);
+  await expect(page.locator('.device')).toHaveCount(1);
+  await claude.close();
+});
+
+test('the page field suggests the pages a screen links to', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await expect(page.locator('#seen-pages option[value="/orders"]')).toHaveCount(1);
+});

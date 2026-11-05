@@ -18,7 +18,7 @@ test('Claude adds screens to the board, and a repeat brings the same one back', 
   await expect(page.locator('.device')).toHaveCount(2);
   const added = page.locator('.device-label').nth(1);
   await expect(added.locator('.device-name')).toHaveText('Orders');
-  await expect(added.locator('.device-meta')).toHaveText('390×844');
+  await expect(added.locator('.device-meta')).toHaveText(/^390×/);
   await expect(screen(page, 1).locator('.card-header')).toBeVisible();
 
   // Asked for again: the same screen, renamed, rather than a second one.

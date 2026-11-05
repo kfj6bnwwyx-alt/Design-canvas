@@ -173,5 +173,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 - A real Devin. It isn't installed on the machine this was written on, so its run has only met `fixtures/fake-devin.mjs`, written from the Agent Client Protocol's schema. How it names canvas tools, and whether it trusts a folder under ACP without asking, are guesses until it does.
 - Claude Code itself connected over MCP, building a screen and posting its status. The tools have been called directly, in tests and scripts, in the same protocol.
+- `add_screen` on a single-page app. Such an app answers every path, so the check for a missing page passes and only `screenshot_page` shows the page isn't there.
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.

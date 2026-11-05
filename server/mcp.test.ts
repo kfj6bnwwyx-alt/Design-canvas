@@ -5,9 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
+import { EditStore } from './edits.ts';
+import { createMcpServer } from './mcp/server.ts';
 
 const edit = (id: string): Edit => ({
   id,
@@ -65,6 +69,8 @@ describe('the canvas MCP server', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'add_screen',
+      'add_screens',
+      'arrange_screens',
       'draft_screen',
       'get_board_notes',
       'get_pending_edits',
@@ -74,6 +80,7 @@ describe('the canvas MCP server', () => {
       'mark_failed',
       'promote_draft',
       'propose_variant',
+      'remove_screen',
       'reply_to_comment',
       'resolve_comment',
       'resolve_name',
@@ -82,6 +89,33 @@ describe('the canvas MCP server', () => {
       'suggest_edits',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
+    await client.close();
+  });
+
+  it('refuses a page the app does not serve, unless told to wait for it', async () => {
+    const added: string[] = [];
+    const server = createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
+      pageExists: async (page) => page === '/orders/',
+      addScreen: async (r) => {
+        added.push(r.page);
+        return null;
+      },
+    });
+    const [ours, theirs] = InMemoryTransport.createLinkedPair();
+    await server.connect(ours);
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(theirs);
+    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const wrong = await call('add_screen', { page: '/orders' });
+    expect(wrong.isError).toBe(true);
+    expect(JSON.stringify(wrong.content)).toContain('it does serve /orders/');
+    expect(added).toEqual([]);
+    await call('add_screen', { page: '/later', allow_missing: true });
+    expect(added).toEqual(['/later']);
+    const some = await call('add_screens', { pages: [{ page: '/orders/' }, { page: '/nope' }] });
+    const { added: fine, refused } = JSON.parse((some.content as { text: string }[])[0].text);
+    expect(fine).toEqual([{ page: '/orders/', device: 'Laptop' }]);
+    expect(refused[0]).toMatchObject({ page: '/nope', device: 'Laptop' });
     await client.close();
   });
 

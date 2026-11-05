@@ -7,6 +7,7 @@ import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/prot
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
+import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
@@ -46,7 +47,8 @@ function start(shellOrigin: string): void {
   const { parts, overlay, picker, pins, working, previews } = createParts(send);
   listenToShell(shellOrigin, (msg) => handleShellMessage(msg, parts));
   followFrameResizes(previews, picker);
-  reportNavigation(send);
+  const tellLinks = reportLinks(send);
+  reportNavigation(send, tellLinks);
 
   // Redraw every frame: cheap, and keeps boxes right through scrolling,
   // animations, HMR and our own tweaks.
@@ -60,6 +62,7 @@ function start(shellOrigin: string): void {
     overlay.mount();
     requestAnimationFrame(frame);
     send({ type: 'ready', url: location.href, title: document.title });
+    tellLinks();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
   else ready();
@@ -120,11 +123,12 @@ function followFrameResizes(previews: Previews, picker: Picker): void {
   });
 }
 
-function reportNavigation(send: (msg: InspectorMessage) => void): void {
+function reportNavigation(send: (msg: InspectorMessage) => void, onNavigated: () => void): void {
   let lastUrl = location.href;
   setInterval(() => {
     if (location.href === lastUrl) return;
     lastUrl = location.href;
     send({ type: 'navigated', url: location.href, title: document.title });
+    onNavigated();
   }, NAV_POLL);
 }

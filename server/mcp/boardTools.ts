@@ -4,15 +4,22 @@ import { MAX_STATUS } from '../../src/shared/agentStatus.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftFile, draftSlug } from '../../src/shared/drafts.ts';
 import { resolveName } from '../../src/shared/names.ts';
+import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
+import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
 import type { EditStore } from '../edits.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
+import { whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
 
-/** Which screens there are, and adding one. */
-function registerScreenTools(server: McpServer, { names, addScreen, setStatus, run }: BoardOptions) {
+/** At one go: more would be a board nobody can read. */
+const MAX_AT_ONCE = 20;
+
+/** Which screens there are, and changing them. */
+function registerScreenTools(server: McpServer, options: BoardOptions) {
+  const { names } = options;
   server.registerTool(
     'list_screens',
     {
@@ -35,6 +42,19 @@ function registerScreenTools(server: McpServer, { names, addScreen, setStatus, r
       ),
   );
 
+  registerAddTools(server, options);
+  registerArrangeTools(server, options);
+}
+
+const OK_MISSING = 'Add it anyway, for a page the user wants built: the screen stays empty until it exists.';
+
+/** Adding screens: one, or several pages at several sizes. */
+function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus, run }: BoardOptions) {
+  const add = async (r: ScreenRequest, allowMissing = false) => {
+    const missing = allowMissing || draftSlug(r.page) ? null : await whyPageMissing(r.page, pageExists);
+    return missing ?? (await addScreen(r));
+  };
+
   server.registerTool(
     'add_screen',
     {
@@ -42,19 +62,99 @@ function registerScreenTools(server: McpServer, { names, addScreen, setStatus, r
       description:
         'Show a page of the app on the canvas, for example one you just built, at a device size and with a name. ' +
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
-        'comes into view instead of being added twice. The page must exist on the dev server to show anything.',
+        'comes into view instead of being added twice. A page the app answers with an error is refused. For several, ' +
+        'use add_screens, then arrange_screens.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
+        allow_missing: z.boolean().optional().describe(OK_MISSING),
       },
     },
-    async (args) => {
-      const why = addScreen(args);
+    async ({ allow_missing, ...r }) => {
+      const why = await add(r, allow_missing);
       if (why) return error(why);
-      setStatus({ text: `Added ${args.name ?? args.page} to the board`, page: args.page });
-      return text({ ok: true, page: args.page, device: args.device ?? 'Laptop' });
+      setStatus({ text: `Added ${r.name ?? r.page} to the board`, page: r.page });
+      return text({ ok: true, page: r.page, device: r.device ?? 'Laptop' });
     },
+  );
+
+  server.registerTool(
+    'add_screens',
+    {
+      title: 'Add several screens to the board',
+      description:
+        'Show several pages at once, each at each of the sizes given. Like add_screen for each, and it says which it ' +
+        "couldn't add and why. Finish with arrange_screens.",
+      inputSchema: {
+        pages: z
+          .array(
+            z.object({
+              page: pageToLoad(run).describe('A path on the app: "/checkout".'),
+              name: z.string().min(1).max(60).optional().describe('What to call it, e.g. "Checkout".'),
+            }),
+          )
+          .min(1)
+          .max(MAX_AT_ONCE),
+        devices: z.array(z.enum(DEVICE_NAMES)).min(1).optional().describe('The sizes. Laptop if left out.'),
+        allow_missing: z.boolean().optional().describe(OK_MISSING),
+      },
+    },
+    async ({ pages, devices = ['Laptop'], allow_missing }) => {
+      const added: { page: string; device: string }[] = [];
+      const refused: { page: string; device: string; why: string }[] = [];
+      for (const { page, name } of pages) {
+        for (const device of devices) {
+          const why = await add({ page, device, ...(name && { name }) }, allow_missing);
+          if (why) refused.push({ page, device, why });
+          else added.push({ page, device });
+        }
+      }
+      if (added.length) setStatus({ text: `Added ${added.length} screens to the board` });
+      return text({ added, refused });
+    },
+  );
+}
+
+const doneOrWhy = (why: string | null) => (why ? error(why) : text({ ok: true }));
+
+/** Tidying the board: taking screens off it and laying them out. */
+function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens }: BoardOptions) {
+  server.registerTool(
+    'remove_screen',
+    {
+      title: 'Take a screen off the board',
+      description:
+        "Take a page's screen off the canvas, at one size or at all of them: one added by mistake, say, or the empty " +
+        'first screen. It only changes the board, and undo in the canvas brings it back. Variants, and screens someone ' +
+        'marked ready, stay.',
+      inputSchema: {
+        page: pagePath().describe('The page the screen shows, as in list_screens.'),
+        device: z.enum(DEVICE_NAMES).optional().describe('Only the screen at this size. Every size if left out.'),
+      },
+    },
+    async (r) => doneOrWhy(await removeScreens(r)),
+  );
+
+  server.registerTool(
+    'arrange_screens',
+    {
+      title: 'Lay the screens out',
+      description:
+        'Lay out every screen in a grid and fit the board in view, so that people can read it. Call it after adding ' +
+        'several, or when asked to present. By page gives each page a row with its sizes lined up in columns; by device ' +
+        'gives each size a row. It moves only screens on the board, and undo in the canvas puts them back.',
+      inputSchema: {
+        by: z.enum(ARRANGE_BY).optional().describe('What each row is. Page if left out.'),
+        pages: z.array(pagePath()).optional().describe('The pages in the order to show them. The rest follow.'),
+        hide_controls: z
+          .boolean()
+          .optional()
+          .describe("Hide the canvas's toolbar and panel, to show the board to people. Only if they want to present."),
+      },
+    },
+    async ({ by = 'page', pages, hide_controls }) =>
+      doneOrWhy(arrangeScreens({ by, ...(pages && { pages }), ...(hide_controls && { hideControls: true }) })),
   );
 }
 

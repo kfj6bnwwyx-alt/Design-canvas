@@ -13,6 +13,7 @@ export interface UiApi {
   setSpaceHeld: (held: boolean) => void;
   uiHidden: boolean;
   toggleUi: () => void;
+  hideUi: () => void;
   help: boolean;
   setHelp: Dispatch<SetStateAction<boolean>>;
   /** Edits are limited to the device of the screen being edited. */
@@ -62,6 +63,7 @@ export function useUiState(): UiApi {
     setSpaceHeld,
     uiHidden,
     toggleUi: () => setUiHidden((h) => !h),
+    hideUi: () => setUiHidden(true),
     help,
     setHelp,
     scoped,

@@ -10,7 +10,7 @@ import { error, text } from './replies.ts';
 
 export interface DraftOptions {
   drafts: DraftFiles;
-  addScreen: (r: ScreenRequest) => string | null;
+  addScreen: (r: ScreenRequest) => Promise<string | null>;
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
   setStatus: (status: AgentStatus | null) => void;
@@ -54,7 +54,7 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
       if (!slug) return error(`Can't make a file name from "${name}". Use one with some letters or digits.`);
       const file = await drafts.write(slug, html);
       const page = draftPage(slug);
-      const why = addScreen({ page, name, ...(device && { device }), ...(option_of && { optionOf: option_of }) });
+      const why = await addScreen({ page, name, ...(device && { device }), ...(option_of && { optionOf: option_of }) });
       // It's saved either way, and goes on the board by calling this again once the canvas is open.
       if (why) return text({ ok: true, file, page, shown: false, why });
       setStatus({ text: `Drew ${name}`, page });

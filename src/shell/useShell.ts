@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentStatus } from './AgentPresence.tsx';
@@ -18,6 +18,7 @@ import {
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { type Ready, readyOf } from './ready.ts';
+import { mergePages } from './seenPages.ts';
 import { stillDrawn } from './selection.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
@@ -38,6 +39,7 @@ import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
 import { useOptions } from './useOptions.ts';
 import { useBoardProposals } from './useProposals.ts';
+import { useScreenCommands } from './useScreenCommands.ts';
 import { useSelection } from './useSelection.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useUiState } from './useUiState.ts';
@@ -51,6 +53,8 @@ export interface ShellView {
   ready: Ready | null;
   uiHidden: boolean;
   tidying: boolean;
+  /** Pages the screens link to, to suggest. */
+  seenPages: string[];
   help: boolean;
   closeHelp: () => void;
   domains: ShellDomains;
@@ -61,6 +65,7 @@ export function useShell(): ShellView {
   const config = useCanvasConfig();
   const { target, origins, safe, me, project, context } = config;
   const ui = useUiState();
+  const [seenPages, setSeenPages] = useState<string[]>([]);
   const { tool, setTool, uiHidden, setPanelView } = ui;
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
@@ -141,6 +146,13 @@ export function useShell(): ShellView {
   });
   const { draftText, history } = useBoardHistory({ boards, edits, actions, selection, layers, report: claude.report });
   const onDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
+  useScreenCommands({
+    boards,
+    selection,
+    checkpoint: history.checkpoint,
+    run: (action) => events.current?.run(action),
+    hideUi: ui.hideUi,
+  });
   const pickOption = useOptions({
     frames,
     checkpoint: history.checkpoint,
@@ -184,6 +196,7 @@ export function useShell(): ShellView {
       setPanelView: (view) => {
         if (!claude.runs.working) setPanelView(view);
       },
+      seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
       working,
       setSpaceHeld: ui.setSpaceHeld,
@@ -224,6 +237,7 @@ export function useShell(): ShellView {
     // Hiding the interface doesn't hide that Claude is waiting for a yes.
     uiHidden: ui.uiHidden && !claude.runs.approvals.length,
     tidying: boards.tidying,
+    seenPages,
     help: ui.help,
     closeHelp: () => ui.setHelp(false),
     domains: {

@@ -85,6 +85,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   hello: {},
   ready: { url, title: str },
   navigated: { url, title: str },
+  'page-links': { links: listOf(str) },
   'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
   selected: { element: snapshot },
   'pointer-over': { page: bool, selection: bool },
