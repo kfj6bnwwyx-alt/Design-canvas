@@ -20,6 +20,11 @@ describe('the guides', () => {
     expect(OPTIONS).toContain('--no-claude');
   });
 
+  it.each(GUIDES)('%s tells people how to set up', (_file, text) => {
+    for (const step of ['canvas setup', '--check', 'canvas@design-canvas', '--scope user'])
+      expect(text).toContain(step);
+  });
+
   it.each(GUIDES)('%s names every MCP tool and option', (_file, text) => {
     expect(TOOLS.filter((t) => !text.includes(t))).toEqual([]);
     expect(OPTIONS.filter((o) => !text.includes(o))).toEqual([]);

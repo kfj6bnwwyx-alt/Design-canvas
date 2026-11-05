@@ -62,19 +62,23 @@
 <h2>Get started</h2>
 <div class="body">
 <p>You need Node 20 or newer. For Claude to work from the board you also need <a href="https://claude.com/claude-code">Claude Code</a>, signed in, and Google Chrome lets it screenshot its work. Everything else works without them.</p>
-<pre><code>git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git canvas</code></pre>
-<pre><code>cd canvas &amp;&amp; npm install &amp;&amp; npm run build</code></pre>
-<p>Start your app's dev server as usual, then point the canvas at it, passing the app's folder:</p>
-<pre><code>npm start -- --target http://localhost:5173 --project /path/to/your/app</code></pre>
+<pre><code>git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas &amp;&amp; cd ~/canvas &amp;&amp; npm install &amp;&amp; npm link</code></pre>
+<pre><code>canvas setup</code></pre>
+<p>The repo is private, so the install needs git signed in to an account that can read it (<code>gh auth login</code>, then <code>gh auth setup-git</code>). <code>canvas setup</code> says how to fix anything missing, and connects Claude for every folder. <code>canvas setup --check</code> only looks.</p>
+<p>Or let Claude Code do it. With the plugin, you can just ask it to open the canvas on your app:</p>
+<pre><code>claude plugin marketplace add kfj6bnwwyx-alt/Design-canvas</code></pre>
+<pre><code>claude plugin install canvas@design-canvas</code></pre>
+<p>Start your app's dev server as usual, then from its folder point the canvas at it:</p>
+<pre><code>canvas --target http://localhost:5173</code></pre>
 <p>Open <a href="http://localhost:4400/__canvas/"><code>http://localhost:4400/__canvas/</code></a>. If the app isn't running, the canvas offers to run its <code>dev</code> script.</p>
 
 <h3>No app yet?</h3>
 <p>Start with drafts only. A draft is plain HTML in <code>.canvas/drafts/</code>.</p>
-<pre><code>npm start -- --no-app --project /path/to/folder</code></pre>
+<pre><code>canvas --no-app --project /path/to/folder</code></pre>
 
 <h3>Reviewing a deployed site?</h3>
 <p>Nothing of the app has to run on your machine, and the site's writes are refused. Comments and edits collect in <code>.canvas/</code>, to share through git with someone who has the repo.</p>
-<pre><code>npm start -- --target https://my-preview.example.com --review --project /path/to/folder</code></pre>
+<pre><code>canvas --target https://my-preview.example.com --review --project /path/to/folder</code></pre>
 </div>
 </section>
 
@@ -109,7 +113,8 @@
 <h2>For AI agents</h2>
 <div class="body">
 <p><a href="ai-tooling.html">How it works with AI tools</a> has diagrams of all this. Run from the board, Claude Code is started with all of this connected. From your own session, connect once while the canvas is running. Any MCP client on the same machine that speaks HTTP can do the same.</p>
-<pre><code>claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp</code></pre>
+<pre><code>claude mcp add --scope user --transport http canvas http://localhost:4400/__canvas/mcp</code></pre>
+<p><code>canvas setup</code> runs that for you. Without <code>--scope user</code>, it only works in the folder you ran it in.</p>
 <p>The server sends its full instructions when you connect, and those are what to follow. In short:</p>
 <ol>
   <li><span class="step">Read <code>canvas://context</code> once per session: the project's breakpoints, design tokens, components and convention docs.</span></li>

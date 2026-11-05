@@ -7,9 +7,14 @@
   "bin": {
     "canvas": "bin/canvas.js"
   },
+  "files": [
+    "bin",
+    "dist"
+  ],
   "scripts": {
     "dev": "tsx watch --exclude 'src/**' --exclude 'fixtures/**' server/cli.ts --dev",
     "build": "vite build && node scripts/build.mjs",
+    "prepare": "npm run build",
     "start": "node bin/canvas.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

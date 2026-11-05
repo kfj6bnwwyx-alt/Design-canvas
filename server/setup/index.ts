@@ -1,0 +1,90 @@
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import { parseArgs } from 'node:util';
+import { findOtherAgents } from '../agents/find.ts';
+import { whyNoSandbox } from '../claude/installed.ts';
+import { BROWSER } from '../screenshot.ts';
+import { type CommandResult, type Probes, report, runChecks } from './checks.ts';
+
+const USAGE = `Usage: canvas setup [--check] [--port 4400]
+
+Checks this machine has what the canvas needs, says how to fix what's missing, and connects
+Claude Code to the canvas for every folder.
+
+      --check    Only look: change nothing
+      --port     The port you'll run the canvas on. Default: 4400
+`;
+
+/** Long enough for `claude mcp list`, which checks on each server. */
+const COMMAND_TIMEOUT = 60_000;
+
+function run(bin: string, args: string[]): Promise<CommandResult> {
+  return new Promise((resolve) => {
+    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: COMMAND_TIMEOUT });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c: Buffer) => {
+      stdout += c;
+    });
+    child.stderr.on('data', (c: Buffer) => {
+      stderr += c;
+    });
+    child.on('error', (err) => resolve({ code: null, stdout, stderr: err.message }));
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+async function screenshotsWork(): Promise<boolean> {
+  try {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch(BROWSER);
+    await browser.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const portInUse = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const probe = net.createServer();
+    probe.once('error', () => resolve(true));
+    probe.listen(port, () => probe.close(() => resolve(false)));
+  });
+
+const probes: Probes = {
+  nodeVersion: process.version,
+  claudeBin: process.env.CANVAS_CLAUDE_BIN ?? 'claude',
+  run,
+  screenshotsWork,
+  whyNoSandbox: () => whyNoSandbox(),
+  portsInUse: async (ports) => {
+    const used = await Promise.all(ports.map(portInUse));
+    return ports.filter((_, i) => used[i]);
+  },
+  otherAgents: async () => (await findOtherAgents()).map((a) => a.name),
+};
+
+/** `canvas setup`. Returns the exit code. */
+export async function runSetup(argv: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      check: { type: 'boolean', default: false },
+      port: { type: 'string', default: '4400' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+  if (values.help) {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+  const port = Number(values.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65_533) {
+    process.stderr.write(`--port is a port number, not ${values.port}\n`);
+    return 1;
+  }
+  const { text, ok } = report(await runChecks(probes, port, !values.check), port);
+  process.stdout.write(text);
+  return ok ? 0 : 1;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "design-canvas",
+  "owner": {
+    "name": "Design Canvas"
+  },
+  "metadata": {
+    "description": "The canvas, a visual board in front of your running web app."
+  },
+  "plugins": [
+    {
+      "name": "canvas",
+      "source": "./plugin",
+      "description": "Start the canvas from Claude Code and connect to it."
+    }
+  ]
+}

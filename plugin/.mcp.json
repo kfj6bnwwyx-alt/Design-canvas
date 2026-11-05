@@ -1,0 +1,6 @@
+{
+  "canvas": {
+    "type": "http",
+    "url": "http://localhost:4400/__canvas/mcp"
+  }
+}

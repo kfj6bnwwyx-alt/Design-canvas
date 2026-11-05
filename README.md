@@ -18,22 +18,39 @@ Where to start:
 
 ## Run it
 
+Install it, then let it check your machine and connect Claude Code:
+
 ```bash
-npm install
-npm run build
+git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas && cd ~/canvas && npm install && npm link
+canvas setup
 ```
 
-Start your app's dev server as usual, then point the canvas at it:
+The repo is private, so the install needs git signed in to an account that can read it (`gh auth login`, then `gh auth setup-git`). If `npm link` is refused permission, your global npm folder isn't yours: run `node ~/canvas/bin/canvas.js` wherever these say `canvas`, or install Node through a version manager. To update, run `git pull && npm install` in `~/canvas`. (Not `npm install -g github:…`: npm 11 leaves that with no `canvas` command.)
+
+`canvas setup` says how to fix anything missing, and connects Claude for every folder. `canvas setup --check` only looks, and `--port` is for a canvas on another port.
+
+Start your app's dev server as usual, then from its folder point the canvas at it:
 
 ```bash
-npm start -- --target http://localhost:5173
+canvas --target http://localhost:5173
 ```
 
 Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
 
 The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 
-To get a `canvas` command on your PATH, run `npm link` once, then `canvas --target http://localhost:5173`. (Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm.)
+Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm. To work on the canvas itself, see [Developing the canvas](#developing-the-canvas).
+
+### Or let Claude Code do it
+
+The Claude Code plugin connects Claude and teaches it to install, check and start the canvas, so you can just ask it to open the canvas on your app:
+
+```bash
+claude plugin marketplace add kfj6bnwwyx-alt/Design-canvas
+claude plugin install canvas@design-canvas
+```
+
+It connects on port 4400. For another port, use `canvas setup --port` instead.
 
 | Option | Does |
 |---|---|
@@ -55,7 +72,7 @@ To get a `canvas` command on your PATH, run `npm link` once, then `canvas --targ
 
 1. Get the repo running as you normally would, and leave its dev server up (`npm install`, `npm run dev`).
 2. Point the canvas at it, passing the repo's folder: `canvas --target http://localhost:5173 --project /path/to/repo`. A path on the target (`http://localhost:4321/en/`) is the page the first screen opens on. The board, comments, sent edits and the activity log go in `.canvas/` at the nearest `package.json`, or in that folder if there isn't one (a static site, say).
-3. To work from your own Claude Code session as well, connect it once, in the repo's folder: `claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp`. Claude on the board needs none of this.
+3. To work from your own Claude Code session as well, `canvas setup` has already connected it, in every folder. Claude on the board needs none of this.
 
 From there screens get built either way round:
 
@@ -78,7 +95,7 @@ Ask Claude to draft a screen, or press *Add a draft* (`D`) in the toolbar. A dra
 With no app at all, start with drafts only:
 
 ```bash
-npm start -- --no-app --project /path/to/folder
+canvas --no-app --project /path/to/folder
 ```
 
 ### Ask Claude from the board
@@ -103,7 +120,7 @@ Switching starts a new conversation with the new agent. `@Claude` in a comment g
 Point the canvas at a preview or staging URL. Nothing of the app has to run on your machine, and the site's writes are refused:
 
 ```bash
-npm start -- --target https://my-preview.example.com --review --project /path/to/folder
+canvas --target https://my-preview.example.com --review --project /path/to/folder
 ```
 
 Comments and edits collect in `.canvas/`; share that through git, and someone with the repo applies them. For a protected Vercel preview, put its protection bypass in `CANVAS_BYPASS_TOKEN`.
@@ -179,7 +196,7 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 - **Send to Claude.** Press *Send to Claude* and Claude starts on the edits by itself, in the panel's Claude tab. It edits the source and reports back; the canvas then re-measures each element in the running app and marks it *Verified* (with what Claude changed) or *Failed* (with the difference, so you can resend). To use your own Claude Code session instead, as you must with `--no-claude`, connect it once (the CLI prints the command) and ask it to "apply the pending canvas edits":
 
   ```bash
-  claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp
+  claude mcp add --scope user --transport http canvas http://localhost:4400/__canvas/mcp
   ```
 
   `.canvas/edits.json` in your project has the same edits, for anything without MCP.
@@ -194,8 +211,10 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 There are two ways in. Run from the board, Claude Code is started for you with everything below already connected. From your own session, connect once while the canvas is running; any MCP client on this machine that speaks HTTP can do the same:
 
 ```bash
-claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp
+claude mcp add --scope user --transport http canvas http://localhost:4400/__canvas/mcp
 ```
+
+`canvas setup` runs that for you. Without `--scope user`, it only works in the folder you ran it in.
 
 The server sends its full instructions when you connect, and those are what to follow. In short:
 

@@ -6,8 +6,12 @@ import { findOtherAgents } from './agents/find.ts';
 import { startCanvas } from './canvas.ts';
 import { BASE } from './http.ts';
 import { MCP_PATH } from './mcp.ts';
+import { runSetup } from './setup/index.ts';
 
-const USAGE = `Usage: canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
+if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(3)));
+
+const USAGE = `Usage: canvas setup
+       canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
        canvas --target <deployed url> --review [--project <dir>]
        canvas --no-app [--project <dir>]
 
