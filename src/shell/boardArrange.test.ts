@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { arrangeScreens, screensToRemove } from './boardArrange.ts';
+import { arrangeScreens, newScreens, screensToRemove } from './boardArrange.ts';
 
 let n = 0;
 const screen = (path: string, device: string, more: Partial<FrameModel> = {}): FrameModel => ({
@@ -64,6 +64,25 @@ describe('arrangeScreens', () => {
     const frames = [screen('/a', 'Laptop', { x: 100, y: 200 })];
     expect(arrangeScreens(frames, {}, { by: 'page' })[0]).toMatchObject({ x: 100, y: 200 });
     expect(arrangeScreens([], {}, { by: 'page' })).toEqual([]);
+  });
+});
+
+describe('newScreens', () => {
+  it('makes a block to the right of the board, leaving the board alone', () => {
+    const board = { frames: [screen('/old', 'Laptop', { x: 0, y: 40 })], notes: [], connectors: [] };
+    const made = newScreens(board, {}, [
+      { path: '/a', device: 'Laptop' },
+      { path: '/a', device: 'Mobile' },
+      { path: '/b', device: 'Laptop', name: 'B' },
+    ]);
+    expect(made[0].x).toBeGreaterThanOrEqual(1280);
+    expect(made[0].y).toBe(40);
+    expect(made[1].y).toBe(made[0].y);
+    expect(made[1].x).toBeGreaterThan(made[0].x);
+    expect(made[2].x).toBe(made[0].x);
+    expect(made[2].y).toBeGreaterThan(made[0].y);
+    expect(made[2].name).toBe('B');
+    expect(new Set(made.map((f) => f.id)).size).toBe(3);
   });
 });
 

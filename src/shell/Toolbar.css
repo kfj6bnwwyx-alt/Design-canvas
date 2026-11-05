@@ -94,3 +94,79 @@
 .tool.is-hiding {
   color: var(--changed);
 }
+
+.add-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  padding: 10px;
+}
+
+.add-pages h3 {
+  margin: 0;
+}
+
+.add-pages .hint {
+  margin: 0;
+}
+
+.add-pages-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.add-pages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.add-pages-path {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-pages-note {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.add-pages-sizes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.add-pages button[type="submit"] {
+  flex: none;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.add-pages button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+.add-pages button[type="submit"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

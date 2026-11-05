@@ -71,7 +71,14 @@ export interface BoardDomain
     >,
     Pick<
       BoardActionsApi,
-      'renameFrame' | 'fitFrame' | 'addConnector' | 'resizeFrame' | 'navigate' | 'deleteSelected' | 'duplicateAsVariant'
+      | 'renameFrame'
+      | 'fitFrame'
+      | 'addConnector'
+      | 'resizeFrame'
+      | 'navigate'
+      | 'deleteSelected'
+      | 'duplicateAsVariant'
+      | 'addScreens'
     >,
     Pick<Inspectors, 'register' | 'welcome'>,
     Pick<UiApi, 'editingNote' | 'setEditingNote' | 'labelFocus' | 'focusLabel'> {
@@ -215,6 +222,7 @@ export function boardDomain({ boards, actions, inspectors, ui, ...rest }: BoardP
     navigate: actions.navigate,
     deleteSelected: actions.deleteSelected,
     duplicateAsVariant: actions.duplicateAsVariant,
+    addScreens: actions.addScreens,
     register: inspectors.register,
     welcome: inspectors.welcome,
     editingNote: ui.editingNote,

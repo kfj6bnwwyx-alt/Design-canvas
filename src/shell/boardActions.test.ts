@@ -97,6 +97,7 @@ const adding = (board: Board | null) => {
       addFrame: vi.fn(() => made),
       addNote: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
       addScreen: vi.fn(() => made),
+      addScreens: vi.fn(() => []),
       addVariant: vi.fn(() => made),
     },
     camera: {

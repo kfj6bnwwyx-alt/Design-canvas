@@ -101,7 +101,8 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 
 | Gap | What happens | Size |
 |---|---|---|
-| No grid | `add_screen` and *Tidy up* make a single row, so many screens get very wide | 1–2 days |
+| Tidy up is one row | *Tidy up* makes a single row, so many screens get very wide. `arrange_screens` makes a grid, but only Claude can call it | Small |
+| Adding pages only finds links | *Add pages* offers what the loaded screens link to, in this browser session. A page nothing links to still needs `F` and its path, or Claude. It can't tell a link that 404s until the screen shows it | Small |
 | Zoom floor | The minimum zoom is 10%, which can't fit a long row; labels keep their size, so long ones overlap | Small |
 | Pages that can't fit | A page that sizes itself to the window from script, or has its own scroll area, stays at the device height and scrolls. Window units in another origin's stylesheet, and `height` media queries, still see the real frame. A page that changes height only through an element taller than its `body` isn't noticed until the next load | By design for now |
 | Fitted heights per browser | Measured heights are kept in browser storage, so a new browser measures again and Claude doesn't see them | Small |

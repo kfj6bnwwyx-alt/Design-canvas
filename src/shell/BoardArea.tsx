@@ -45,7 +45,7 @@ export function BoardArea({ ready, config, view, board, selection, comments, cla
       </BoardStage>
       <BoardTitle config={config} />
       {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
-      <BoardToolbar ready={ready} view={view} selection={selection} />
+      <BoardToolbar ready={ready} view={view} selection={selection} onAddScreens={board.addScreens} />
     </div>
   );
 }

@@ -1,4 +1,6 @@
+import { DEVICE_NAMES } from '../shared/devices.ts';
 import type { StyleProp } from '../shared/protocol.ts';
+import { otherSizes } from './addPages.ts';
 import { type FrameModel, sizeOf } from './board.ts';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
@@ -42,6 +44,8 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
 
 interface ScreenProps {
   frame: FrameModel;
+  /** Every screen on the board. */
+  frames: FrameModel[];
   name: string;
   canDelete: boolean;
   copySignal: number;
@@ -54,6 +58,7 @@ interface ScreenProps {
     | 'navigate'
     | 'deleteSelected'
     | 'duplicateAsVariant'
+    | 'addScreens'
     | 'renameVariant'
     | 'renameFrame'
     | 'updateFrame'
@@ -65,7 +70,9 @@ interface ScreenProps {
   edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion'>;
 }
 
-function ScreenProperties({ frame, name, canDelete, copySignal, board, edits }: ScreenProps) {
+function ScreenProperties({ frame, frames, name, canDelete, copySignal, board, edits }: ScreenProps) {
+  // A variant's other sizes would have none of its edits.
+  const sizes = frame.variant ? [] : otherSizes(frame, frames, [...DEVICE_NAMES]);
   return (
     <FramePanel
       // Remount per screen and page so the path draft starts fresh.
@@ -80,6 +87,8 @@ function ScreenProperties({ frame, name, canDelete, copySignal, board, edits }: 
       onNavigate={(path) => board.navigate(frame.id, path)}
       onDelete={board.deleteSelected}
       onDuplicateVariant={() => board.duplicateAsVariant(frame.id)}
+      missingSizes={sizes.map((s) => s.device)}
+      onAddSizes={() => board.addScreens(sizes)}
       versions={edits.versionsOf(frame)}
       onSendVersion={() => edits.sendVersion(frame.id)}
       onRenameVariant={(variant) => board.renameVariant(frame.id, variant)}
@@ -116,6 +125,7 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
     return (
       <ScreenProperties
         frame={frame}
+        frames={items.frames}
         name={name}
         canDelete={items.frames.length > 1}
         copySignal={copySignal}

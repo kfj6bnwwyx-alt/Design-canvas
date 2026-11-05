@@ -1,6 +1,9 @@
 import type { Ref } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
+import { AddPagesMenu } from './AddPagesMenu.tsx';
+import type { NewScreen } from './addPages.ts';
+import type { FrameModel } from './board.ts';
 import {
   CommentIcon,
   ConnectorIcon,
@@ -33,6 +36,10 @@ interface Props {
   ref?: Ref<HTMLDivElement>;
   tool: Tool;
   zoom: number;
+  frames: FrameModel[];
+  /** The size of the screen in use. */
+  device: string;
+  onAddScreens: (screens: NewScreen[]) => void;
   canTidy: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -56,6 +63,7 @@ export function Toolbar(props: Props) {
       <ToolPicker tool={tool} onTool={onTool} />
       <span className="tool-sep" />
       <ActionButton action="add-frame" run={run} Icon={FrameIcon} label="Add a screen" title="Add a screen  F" />
+      <AddPagesMenu frames={props.frames} device={props.device} onAdd={props.onAddScreens} />
       <ActionButton
         action="add-draft"
         run={run}

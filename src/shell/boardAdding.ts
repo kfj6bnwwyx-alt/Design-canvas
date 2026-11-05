@@ -1,4 +1,5 @@
 import { draftPage } from '../shared/drafts.ts';
+import type { NewScreen } from './addPages.ts';
 import { type ConnectorEnd, type FrameModel, NOTE_SIZE } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
 import type { Layers } from './layers.ts';
@@ -11,7 +12,10 @@ import type { SelectionApi } from './useSelection.ts';
 import { DEFAULT_DEVICE } from './viewport.ts';
 
 export interface AddingOptions {
-  boards: Pick<BoardApi, 'addConnector' | 'addFrame' | 'addNote' | 'addScreen' | 'addVariant' | 'board' | 'sizes'>;
+  boards: Pick<
+    BoardApi,
+    'addConnector' | 'addFrame' | 'addNote' | 'addScreen' | 'addScreens' | 'addVariant' | 'board' | 'sizes'
+  >;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'worldCenter'>;
   selection: Pick<SelectionApi, 'active' | 'selectItem'>;
   edits: Pick<EditsApi, 'fork'>;
@@ -27,6 +31,8 @@ export interface AddingActions {
   /** Fit the board with a screen just added, which it may not have drawn yet. */
   reveal: (frame: FrameModel) => void;
   addFrame: () => void;
+  /** Several screens at once, all brought into view with the rest of the board. */
+  addScreens: (screens: NewScreen[]) => void;
   /** A new empty draft, a screen that isn't in the app yet, at the device of the screen in use. */
   addDraft: () => Promise<void>;
   /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
@@ -58,6 +64,12 @@ export function boardAdding(opts: AddingOptions): AddingActions {
     addFrame: () => {
       const frame = active && boards.addFrame(active);
       if (frame) selectAndReveal(frame);
+    },
+    addScreens: (screens) => {
+      const frames = boards.addScreens(screens);
+      if (!board || !frames.length) return;
+      const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), 1);
+      if (v) camera.animateTo(v);
     },
     addDraft: async () => {
       const res = await fetch('/__canvas/api/drafts', { method: 'POST' });

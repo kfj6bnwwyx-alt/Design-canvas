@@ -86,6 +86,12 @@ export const FrameIcon = () => (
   </Icon>
 );
 
+export const PagesIcon = () => (
+  <Icon>
+    <path d="M5.5 5.5h8v8h-8zM2.5 10.5v-8h8" />
+  </Icon>
+);
+
 export const DraftIcon = () => (
   <Icon>
     <path d="M9 3H3v10h10V7" />

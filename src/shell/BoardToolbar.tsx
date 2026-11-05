@@ -1,3 +1,4 @@
+import type { NewScreen } from './addPages.ts';
 import type { SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
 import { Toolbar } from './Toolbar.tsx';
@@ -23,16 +24,20 @@ export interface BoardToolbarProps {
     | 'run'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
+  onAddScreens: (screens: NewScreen[]) => void;
 }
 
 /** The floating toolbar, which follows the zoom. */
-export function BoardToolbar({ ready, view, selection }: BoardToolbarProps) {
+export function BoardToolbar({ ready, view, selection, onAddScreens }: BoardToolbarProps) {
   const zoom = useView(view.store).z;
   return (
     <Toolbar
       ref={view.toolbar}
       tool={view.tool}
       zoom={zoom}
+      frames={ready.board.frames}
+      device={ready.active.device}
+      onAddScreens={onAddScreens}
       canTidy={ready.board.frames.length > 1}
       canUndo={view.canUndo}
       canRedo={view.canRedo}

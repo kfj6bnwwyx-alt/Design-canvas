@@ -29,6 +29,8 @@ The repo is private, so the install needs git signed in to an account that can r
 
 `canvas setup` says how to fix anything missing, and connects Claude for every folder. `canvas setup --check` only looks, and `--port` is for a canvas on another port.
 
+To update later, run `git pull && npm install` in `~/canvas` and restart the canvas. If you use the plugin, also run `claude plugin marketplace update design-canvas` and `claude plugin update canvas@design-canvas`, then start a new Claude session.
+
 Start your app's dev server as usual, then from its folder point the canvas at it:
 
 ```bash
@@ -76,7 +78,7 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 
 From there screens get built either way round:
 
-- **You:** press `F` for a new screen, then set its name, size and page in the panel. Tweak what's on it, and send the edits to Claude.
+- **You:** press `F` for a new screen, then set its name, size and page in the panel. For several at once, the *Add pages* button in the toolbar lists the pages your screens link to, at the sizes you tick, and *Add other sizes* in the panel adds a screen's page at the sizes it's missing. Tweak what's on it, and send the edits to Claude.
 - **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screens` to put it on the board at the sizes you want, `remove_screen` to clear up, and `arrange_screens` to lay it out. Ask it to "lay these out so I can present them" and it hides the controls too (`⌘\` brings them back). The Page field in the panel also suggests the pages your screens link to.
 - **Both:** add a screen on a page that doesn't exist yet and comment `@Claude` on it saying what should be there.
 
@@ -174,8 +176,8 @@ Canvas navigation follows Figma. Press `?` in the canvas for the full list.
 
 These shortcuts work whether focus is in the canvas UI or in the page.
 
-- **Layout of the controls.** The canvas runs the full height of the window. Canvas-wide controls float over it in a toolbar at the bottom centre: tools (Inspect, Hand, Interact) · insert (screen, note) · arrange (Tidy up) · zoom (its menu opens upward). The app's name floats top-left. `⌘\` slides the toolbar away and hides the panel, and *Zoom to fit* keeps frames clear of the toolbar. Everything about one thing lives in the right panel and follows the selection: an element's styles, a screen's size and page, a line's label and arrows. Nothing floats over the canvas except frame names.
-- **Screens.** The canvas holds as many frames as you like, each showing a page of the app at a device size. `F` (or the frame button) adds one to the right of the others, copying the active frame's page and size. Click a frame's name to select it: the panel then sets its size, loads another page in it, or deletes it. Drag a frame by its name to move it, and *Tidy up* lines frames up in a row in their left-to-right order. Each name has a dot showing whether its page is connected. Switching one frame's size leaves the camera alone once there's more than one frame.
+- **Layout of the controls.** The canvas runs the full height of the window. Canvas-wide controls float over it in a toolbar at the bottom centre: tools (Inspect, Hand, Interact) · insert (screen, pages, draft, note) · arrange (Tidy up) · zoom (its menu opens upward). The app's name floats top-left. `⌘\` slides the toolbar away and hides the panel, and *Zoom to fit* keeps frames clear of the toolbar. Everything about one thing lives in the right panel and follows the selection: an element's styles, a screen's size and page, a line's label and arrows. Nothing floats over the canvas except frame names.
+- **Screens.** The canvas holds as many frames as you like, each showing a page of the app at a device size. `F` (or the frame button) adds one to the right of the others, copying the active frame's page and size. *Add pages* adds several of the pages your screens link to, and *Add other sizes* in the panel adds the selected screen's page at its missing sizes; both place the new screens together and leave the others where they are. Click a frame's name to select it: the panel then sets its size, loads another page in it, or deletes it. Drag a frame by its name to move it, and *Tidy up* lines frames up in a row in their left-to-right order. Each name has a dot showing whether its page is connected. Switching one frame's size leaves the camera alone once there's more than one frame.
 - **Previews follow the page.** A change previews in every frame showing the same page (found by selector), and comes back when a frame reloads or navigates to that page.
 - **Frame names.** Above each frame is its name, then its size. Double-click the label (or use the panel) to rename it; a frame with no name shows its device. Claude sees the name in the frame's copyable name and in `get_board_notes`.
 - **Show and hide.** The eye in the toolbar shows or hides comments, notes and connectors, and turns amber while anything is hidden. A line on a hidden note goes with it. It's remembered per browser, changes nothing for Claude, and picking the Comment or Connector tool or adding a note brings that kind back.

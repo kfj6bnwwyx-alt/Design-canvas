@@ -68,6 +68,7 @@
 <p>Or let Claude Code do it. With the plugin, you can just ask it to open the canvas on your app:</p>
 <pre><code>claude plugin marketplace add https://github.com/kfj6bnwwyx-alt/Design-canvas.git</code></pre>
 <pre><code>claude plugin install canvas@design-canvas</code></pre>
+<p>To update later, run <code>git pull &amp;&amp; npm install</code> in <code>~/canvas</code> and restart the canvas. With the plugin, also run <code>claude plugin marketplace update design-canvas</code> and <code>claude plugin update canvas@design-canvas</code>, then start a new Claude session.</p>
 <p>Start your app's dev server as usual, then from its folder point the canvas at it:</p>
 <pre><code>canvas --target http://localhost:5173</code></pre>
 <p>Open <a href="http://localhost:4400/__canvas/"><code>http://localhost:4400/__canvas/</code></a>. If the app isn't running, the canvas offers to run its <code>dev</code> script.</p>
@@ -86,7 +87,7 @@
 <h2>Using it</h2>
 <div class="body">
 <ol>
-  <li><span class="step"><strong>Add screens.</strong> Press <kbd>F</kbd>, then set the screen's page and device in the panel.</span></li>
+  <li><span class="step"><strong>Add screens.</strong> Press <kbd>F</kbd>, then set the screen's page and device in the panel. For several at once, use <em>Add pages</em> in the toolbar, <em>Add other sizes</em> in the panel, or ask Claude to add and lay them out.</span></li>
   <li><span class="step"><strong>Change things.</strong> Click an element, and adjust it in the panel. Changes are previews until they're sent, and never touch your source or your app's state.</span></li>
   <li><span class="step"><strong>Send to Claude.</strong> Press <em>Send to Claude</em>. Claude starts by itself in the panel's Claude tab, and asks there before changing source or running most commands.</span></li>
   <li><span class="step"><strong>See it checked.</strong> Each edit ends up <em>Verified</em>, with what Claude changed, or <em>Failed</em>, with the difference, so you can send it again.</span></li>

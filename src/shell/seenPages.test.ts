@@ -10,6 +10,13 @@ describe('mergePages', () => {
     expect(mergePages([], ['https://x.test/', '//x.test/', '/__canvas/', 4])).toEqual([]);
   });
 
+  it('leaves out files, and links that would sign you out', () => {
+    expect(mergePages([], ['/report.pdf', '/logout', '/account/sign-out', '/a.html', '/logbook'])).toEqual([
+      '/a.html',
+      '/logbook',
+    ]);
+  });
+
   it('keeps the same list when nothing is new, so nothing redraws', () => {
     const seen = ['/a'];
     expect(mergePages(seen, ['/a'])).toBe(seen);

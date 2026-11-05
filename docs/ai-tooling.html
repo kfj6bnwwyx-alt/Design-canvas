@@ -64,7 +64,7 @@
   <li><span class="step"><strong>Report.</strong> Claude calls <code>mark_applied</code> with the file and line, or <code>mark_failed</code> with why.</span></li>
   <li><span class="step"><strong>Check.</strong> That report is only a claim. The canvas re-measures the element in the running app and marks the edit <em>Verified</em>, or <em>Failed</em> with the difference, so you can send it again.</span></li>
 </ol>
-<p>Comments work the same way: write <code>@Claude</code> and it picks up the thread, then answers with <code>reply_to_comment</code>. For drafts, it writes a page with <code>draft_screen</code> instead of touching source, and <code>promote_draft</code> swaps in the real page once it's built. The full tool list is on the <a href="./#agents">main page</a>.</p>
+<p>Comments work the same way: write <code>@Claude</code> and it picks up the thread, then answers with <code>reply_to_comment</code>. For drafts, it writes a page with <code>draft_screen</code> instead of touching source, and <code>promote_draft</code> swaps in the real page once it's built. To show pages, it calls <code>add_screens</code>, clears up with <code>remove_screen</code>, and lays the board out with <code>arrange_screens</code>, hiding the controls if you're presenting. The full tool list is on the <a href="./#agents">main page</a>.</p>
 </div>
 </section>
 

@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
+import type { NewScreen } from './addPages.ts';
 import type { Board, CanvasItem, Connector, ConnectorEnd, FrameModel, Note } from './board.ts';
-import { arrangeScreens } from './boardArrange.ts';
+import { arrangeScreens, newScreens } from './boardArrange.ts';
 import {
   copyOfFrame,
   newConnector,
@@ -48,6 +49,8 @@ export interface BoardApi extends FrameSizesApi {
   removeFrames: (ids: string[]) => void;
   /** Line screens up in a row; `tidying` lets CSS glide them into place. */
   tidy: () => void;
+  /** Several new screens, placed together. */
+  addScreens: (screens: NewScreen[]) => FrameModel[];
   /** Lay screens out in a grid, gliding into place like a tidy. */
   arrange: (request: ArrangeRequest) => void;
 }
@@ -92,6 +95,11 @@ export function useBoard(target: string | null): BoardApi {
       else if (item.kind === 'note') updateNote(item.id, { x, y });
     },
     addFrame: (like) => added((b) => copyOfFrame(b, like, sizes), withFrame),
+    addScreens: (screens) =>
+      added(
+        (b) => newScreens(b, sizes, screens),
+        (b, frames) => frames.reduce(withFrame, b),
+      ) ?? [],
     addVariant: (source, name) => added((b) => variantOfFrame(b, source, sizes, name), withFrame),
     addScreen: (path, device, name, optionOf) =>
       added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }), withFrame),

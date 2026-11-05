@@ -2,7 +2,9 @@
 
 import { samePage, withoutHash } from '../shared/paths.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
-import { deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
+import type { NewScreen } from './addPages.ts';
+import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
+import { screenOnPage, withFrame } from './boardChanges.ts';
 import type { Size } from './camera.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
@@ -95,6 +97,20 @@ export function arrangeScreens(
     cells.map(({ frame, row, column }) => [frame.id, { x: left + (xs.get(column) ?? 0), y: top + (ys.get(row) ?? 0) }]),
   );
   return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
+}
+
+/**
+ * New screens as a block of their own: to the right of what's there, a row to a page. What's on the board stays where
+ * someone put it.
+ */
+export function newScreens(board: Board, sizes: Record<string, Size>, screens: NewScreen[]): FrameModel[] {
+  let grown = board;
+  const made = screens.map((screen) => {
+    const frame = screenOnPage(grown, sizes, screen);
+    grown = withFrame(grown, frame);
+    return frame;
+  });
+  return arrangeScreens(made, sizes, { by: 'page' });
 }
 
 /** The ordinary screens a removal means. A variant holds edits of its own, so it stays. */

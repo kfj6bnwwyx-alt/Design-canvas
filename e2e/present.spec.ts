@@ -90,3 +90,33 @@ test('the page field suggests the pages a screen links to', async ({ page }) => 
   await page.locator('.device-label').first().click();
   await expect(page.locator('#seen-pages option[value="/orders"]')).toHaveCount(1);
 });
+
+test('adds several linked pages at several sizes in one go, leaving the board where it was', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add pages' }).click();
+  const menu = page.getByRole('dialog', { name: 'Add pages' });
+  await menu.getByRole('checkbox', { name: '/orders' }).check();
+  await menu.getByRole('checkbox', { name: 'Mobile' }).check();
+  await menu.getByRole('button', { name: 'Add 2 screens' }).click();
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect(menu).toBeHidden();
+  await expect(page.locator('.device-name').filter({ hasText: 'Orders' })).toHaveCount(2);
+
+  // They share a row, to the right of what was there, and the one press takes both away again.
+  await expect(async () => {
+    const [first, laptop, mobile] = await boxes(page);
+    expect(Math.abs(laptop.y - mobile.y)).toBeLessThan(1);
+    expect(laptop.x).toBeGreaterThan(first.x + first.width);
+    expect(mobile.x).toBeGreaterThan(laptop.x + laptop.width);
+  }).toPass({ timeout: 5000 });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(1);
+});
+
+test("adds a screen's page at its other sizes, then has none left to add", async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Add other sizes' }).click();
+  await expect(page.locator('.device')).toHaveCount(4);
+  await expect(page.getByRole('button', { name: 'Add other sizes' })).toBeHidden();
+});

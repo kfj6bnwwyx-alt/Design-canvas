@@ -31,6 +31,9 @@ interface FrameProps {
   onFit: () => void;
   onDelete: () => void;
   onDuplicateVariant: () => void;
+  /** The sizes this screen's page isn't shown at; empty when there are none to add. */
+  missingSizes: string[];
+  onAddSizes: () => void;
   onRenameVariant: (name: string) => void;
   onRename: (name: string) => void;
   /** Versions of this page with edits; with more than one, this frame's can be sent on its own. */
@@ -113,7 +116,12 @@ function SizeGroup({
   onDevice,
   onHeight,
   onFit,
-}: Pick<FrameProps, 'frame' | 'height' | 'heightSource' | 'fullHeight' | 'onDevice' | 'onHeight' | 'onFit'>) {
+  missingSizes,
+  onAddSizes,
+}: Pick<
+  FrameProps,
+  'frame' | 'height' | 'heightSource' | 'fullHeight' | 'onDevice' | 'onHeight' | 'onFit' | 'missingSizes' | 'onAddSizes'
+>) {
   return (
     <div className="group">
       <h3>Size</h3>
@@ -134,6 +142,16 @@ function SizeGroup({
         onHeight={onHeight}
         onFit={onFit}
       />
+      {missingSizes.length > 0 && (
+        <button
+          type="button"
+          className="text-btn"
+          onClick={onAddSizes}
+          title={`Add this page at ${missingSizes.join(', ')}`}
+        >
+          Add other sizes
+        </button>
+      )}
     </div>
   );
 }
