@@ -307,6 +307,8 @@ npm run test:e2e
 - `npm test` runs unit and integration tests with Vitest: pure logic, the proxy against a fake upstream, and the inspector's DOM logic under happy-dom.
 - `npm run test:e2e` builds the canvas and drives it in your installed Google Chrome against the React fixture, on ports 4410 and 5174 so it doesn't clash with servers you have running.
 
+The public site is what is committed in `docs/`, without `gaps.md` and the `plan-*.md` files. `npm run docs:publish` copies it to [Design-canvas-docs](https://github.com/kfj6bnwwyx-alt/Design-canvas-docs), which GitHub Pages serves, so commit first and run it after changing the site.
+
 Conventions:
 - Logic that can be a plain function lives outside components and gets a unit test; components and hooks compose it.
 - Long-lived listeners read the current handler through `useLatest` instead of freezing it in `useCallback([])`.

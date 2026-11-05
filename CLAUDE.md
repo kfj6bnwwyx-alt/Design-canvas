@@ -18,7 +18,7 @@ Phases 1–3 done: the infinite canvas and board, breakpoint-scoped edits, frame
 ## Working in this repo
 
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. See README.md "Developing the canvas" for what each covers and the code conventions.
-- `README.md` and `docs/index.html` explain how to use the canvas, to people and to AI agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` may be served as GitHub Pages, so write what's in it for anyone to read.
+- `README.md` and `docs/index.html` explain how to use the canvas, to people and to AI agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies what is committed there to the public `Design-canvas-docs` repo, which GitHub Pages serves, leaving out `gaps.md` and the `plan-*.md` files. Publish after changing it, and write the rest for anyone to read.
 - The canvas's files in a project go through `server/ownFile.ts`, and new routes on the canvas's port get its Origin check without asking: leave both that way.
 - Keep `useShell.ts` a wiring of hooks and `App.tsx`, `BoardArea.tsx` and `Panel.tsx` a composition of components taking the domains in `domains.ts`; put new logic in a plain module with a unit test, or in the hook that owns that state. `npm run lint` refuses a function over cognitive complexity 15.
 - Add a Playwright flow in `e2e/` for any new user-facing flow that crosses the shell/inspector boundary.
