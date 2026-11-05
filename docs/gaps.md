@@ -161,6 +161,10 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - Codex's commands have no network, even after a yes, so `npm install` from a run fails.
 - A project under `/tmp` gets no secret-file protection from Codex's sandbox, which keeps `/tmp` readable.
 
+## Flaky tests
+
+- `e2e/undo.spec.ts:95` (an undo of draft text that can't be written) fails about 1 run in 20, and did before the Codex and Devin work. `e2e/edits.spec.ts:72` failed once in a full run and passed 5 of 5 alone.
+
 ## Small bugs
 
 - A click within milliseconds of pressing `C` is treated as a selection, because the mode message hasn't reached the screen yet. A script hit this; a person is unlikely to.

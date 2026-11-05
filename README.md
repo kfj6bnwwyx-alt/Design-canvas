@@ -46,11 +46,11 @@ Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm. 
 The Claude Code plugin connects Claude and teaches it to install, check and start the canvas, so you can just ask it to open the canvas on your app:
 
 ```bash
-claude plugin marketplace add kfj6bnwwyx-alt/Design-canvas
+claude plugin marketplace add https://github.com/kfj6bnwwyx-alt/Design-canvas.git
 claude plugin install canvas@design-canvas
 ```
 
-It connects on port 4400. For another port, use `canvas setup --port` instead.
+Use the full address: the short `owner/name` form goes over SSH, and fails without SSH keys for GitHub. It connects on port 4400. For another port, use `canvas setup --port` instead.
 
 | Option | Does |
 |---|---|

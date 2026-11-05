@@ -66,7 +66,7 @@
 <pre><code>canvas setup</code></pre>
 <p>The repo is private, so the install needs git signed in to an account that can read it (<code>gh auth login</code>, then <code>gh auth setup-git</code>). <code>canvas setup</code> says how to fix anything missing, and connects Claude for every folder. <code>canvas setup --check</code> only looks.</p>
 <p>Or let Claude Code do it. With the plugin, you can just ask it to open the canvas on your app:</p>
-<pre><code>claude plugin marketplace add kfj6bnwwyx-alt/Design-canvas</code></pre>
+<pre><code>claude plugin marketplace add https://github.com/kfj6bnwwyx-alt/Design-canvas.git</code></pre>
 <pre><code>claude plugin install canvas@design-canvas</code></pre>
 <p>Start your app's dev server as usual, then from its folder point the canvas at it:</p>
 <pre><code>canvas --target http://localhost:5173</code></pre>
