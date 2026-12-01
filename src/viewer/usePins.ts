@@ -28,17 +28,19 @@ export function usePins({ published, numbers, pages, pinRects, thread, camera, v
     [published, numbers, pages, pinRects, found],
   );
 
-  const latest = useRef({ published, numbers, pages });
-  latest.current = { published, numbers, pages };
+  // The camera is a new object on every render, so it's read when the thread changes rather than followed: followed,
+  // the pin would be pulled back into view every time the board drew, wherever the person had moved to.
+  const latest = useRef({ published, numbers, pages, camera });
+  latest.current = { published, numbers, pages, camera };
   useEffect(() => {
-    const { published: p, numbers: n, pages: on } = latest.current;
+    const { published: p, numbers: n, pages: on, camera } = latest.current;
     const spot = thread ? spotFor(followedPins(p, n, on, pinRects.get()).spots, thread) : undefined;
     const area = viewport.current?.getBoundingClientRect();
     if (!spot || !area) return;
     const now = camera.getView();
     const to = showPoint(now, spot, { width: area.width, height: area.height });
     if (to !== now) camera.animateTo(to);
-  }, [thread, camera, pinRects, viewport]);
+  }, [thread, pinRects, viewport]);
 
   return placed;
 }

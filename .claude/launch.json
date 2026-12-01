@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["start", "--", "--target", "http://localhost:5173"],
       "port": 4400
+    },
+    {
+      "name": "published-board",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4450", "--directory", "docs/board"],
+      "port": 4450
     }
   ]
 }
