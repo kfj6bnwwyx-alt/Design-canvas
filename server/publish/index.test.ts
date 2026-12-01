@@ -1,0 +1,212 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parsePublished } from '../../src/shared/published.ts';
+import type { ScreenBrowser } from '../screenshot.ts';
+import { MARKER } from './folder.ts';
+import { type PublishDeps, publish } from './index.ts';
+import type { PublishOptions } from './options.ts';
+import { readProject } from './read.ts';
+
+let dir: string;
+let project: string;
+let out: string;
+let said: string;
+
+const board = {
+  version: 2,
+  savedAt: 1,
+  frames: [
+    { id: 'f_home', path: '/', device: 'Laptop', x: 0, y: 0 },
+    { id: 'f_draft', path: '/__canvas-draft/pricing', device: 'Mobile', x: 1400, y: 0 },
+    { id: 'f_lost', path: '/__canvas-draft/lost', device: 'Mobile', x: 1900, y: 0 },
+  ],
+  notes: [],
+  connectors: [],
+};
+const comments = {
+  version: 1,
+  threads: {
+    t_one: {
+      id: 't_one',
+      anchor: {
+        kind: 'element',
+        page: '/',
+        selector: 'h1',
+        text: 'Hi',
+        html: '<h1>Hi</h1>',
+        offset: { x: 0.5, y: 0.5 },
+      },
+      resolved: false,
+      askedClaude: { at: '2026-12-01T10:00:00Z', by: 'Ana' },
+      createdAt: '2026-12-01T09:00:00Z',
+      messages: [
+        { id: 'm_one', author: { kind: 'person', name: 'Ana' }, body: 'Bigger', createdAt: '2026-12-01T09:00:00Z' },
+      ],
+    },
+  },
+};
+
+const browser: ScreenBrowser = {
+  capture: async (_url, _size, options) => ({
+    png: Buffer.from('png'),
+    found: (options?.find ?? []).map(() => ({ x: 100, y: 100, width: 50, height: 20 })),
+  }),
+  close: vi.fn(async () => {}),
+};
+
+const deps = (over: Partial<PublishDeps> = {}): PublishDeps => ({
+  built: {
+    viewer: path.join(dir, 'viewer'),
+    inspector: path.join(dir, 'inspector-view.js'),
+    capture: path.join(dir, 'inspector-capture.js'),
+  },
+  launch: async () => browser,
+  confirm: async () => true,
+  say: (text) => {
+    said += text;
+  },
+  now: () => new Date('2026-12-01T12:00:00Z'),
+  ...over,
+});
+
+const options = (over: Partial<PublishOptions> = {}): PublishOptions => ({
+  out,
+  project,
+  target: 'http://localhost:5173',
+  issues: 'https://github.com/me/site',
+  title: 'Site',
+  yes: true,
+  ...over,
+});
+
+beforeEach(async () => {
+  said = '';
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'publish-cmd-'));
+  project = path.join(dir, 'project');
+  out = path.join(dir, 'out');
+  await fs.mkdir(path.join(project, '.canvas/drafts'), { recursive: true });
+  await fs.writeFile(path.join(project, '.canvas/board.json'), JSON.stringify(board));
+  await fs.writeFile(path.join(project, '.canvas/comments.json'), JSON.stringify(comments));
+  await fs.writeFile(
+    path.join(project, '.canvas/drafts/pricing.html'),
+    '<html><head></head><body>Pricing</body></html>',
+  );
+  await fs.mkdir(path.join(dir, 'viewer/assets'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'viewer/index.html'), '<!doctype html><title>Board</title>');
+  await fs.writeFile(path.join(dir, 'viewer/assets/viewer.js'), '');
+  await fs.writeFile(path.join(dir, 'inspector-view.js'), '/* inspector */');
+});
+afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+describe('publish', () => {
+  it('writes the viewer, the board, the inspector, drafts and pictures', async () => {
+    expect(await publish(options(), deps())).toBe(0);
+    const files = (await fs.readdir(out, { recursive: true })).sort();
+    expect(files).toEqual(
+      [
+        '.canvas-published',
+        '.nojekyll',
+        'assets',
+        'assets/viewer.js',
+        'board.json',
+        'drafts',
+        'drafts/pricing.html',
+        'index.html',
+        'inspector.js',
+        'shots',
+        'shots/f_home.png',
+      ].sort(),
+    );
+    const published = parsePublished(JSON.parse(await fs.readFile(path.join(out, 'board.json'), 'utf8')));
+    expect(published?.sources.f_home).toMatchObject({ kind: 'image', file: 'shots/f_home.png' });
+    expect(published?.sources.f_lost).toEqual({ kind: 'none', why: 'Its draft, .canvas/drafts/lost.html, is gone.' });
+    expect(published?.pins).toEqual([{ thread: 't_one', screen: 'f_home', x: 125, y: 110 }]);
+    expect(published?.threads[0]).not.toHaveProperty('askedClaude');
+    expect(said).toContain('a picture of http://localhost:5173/');
+    expect(said).toContain('npx serve');
+    expect(browser.close).toHaveBeenCalled();
+  });
+
+  it('publishes again over its own files', async () => {
+    await publish(options(), deps());
+    expect(await publish(options({ target: undefined }), deps())).toBe(0);
+    expect(await fs.readdir(path.join(out))).not.toContain('shots');
+    expect(await fs.readdir(out)).toContain(MARKER);
+  });
+
+  it('still publishes without a browser, saying why there are no pictures', async () => {
+    const launch = async () => {
+      throw new Error('Screenshots need Google Chrome.');
+    };
+    expect(await publish(options(), deps({ launch }))).toBe(0);
+    const published = parsePublished(JSON.parse(await fs.readFile(path.join(out, 'board.json'), 'utf8')));
+    expect(published?.sources.f_home).toEqual({
+      kind: 'none',
+      why: 'No picture could be taken of / from the dev server: Screenshots need Google Chrome.',
+    });
+  });
+
+  it('writes no dev server’s address into board.json, and prints no password', async () => {
+    const target = 'http://ana:s3cret@localhost:5173/';
+    const failing: ScreenBrowser = {
+      capture: async (url) => {
+        throw new Error(`page.goto: net::ERR_CONNECTION_REFUSED at ${url}\nCall log: navigating to "${url}"`);
+      },
+      close: async () => {},
+    };
+    expect(await publish(options({ target }), deps({ launch: async () => failing }))).toBe(0);
+    const text = await fs.readFile(path.join(out, 'board.json'), 'utf8');
+    expect(text).not.toContain('s3cret');
+    expect(text).not.toContain('localhost');
+    expect(text).not.toContain('askedClaude');
+    expect(said).not.toContain('s3cret');
+    expect(said).toContain('a picture of http://localhost:5173/');
+  });
+
+  it('refuses, in one line and changing nothing, a publish that would write over a file of the person’s own', async () => {
+    await publish(options(), deps());
+    await fs.writeFile(path.join(out, 'robots.txt'), 'mine');
+    await fs.writeFile(path.join(dir, 'viewer/robots.txt'), 'ours');
+    let err = '';
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((c) => {
+      err += String(c);
+      return true;
+    });
+    expect(await publish(options(), deps())).toBe(1);
+    stderr.mockRestore();
+    expect(err.trim().split('\n')).toHaveLength(1);
+    expect(err).toContain('robots.txt is there already');
+    expect(await fs.readFile(path.join(out, 'robots.txt'), 'utf8')).toBe('mine');
+    expect(await fs.readFile(path.join(out, MARKER), 'utf8')).not.toContain('robots.txt');
+    expect(await fs.readdir(out)).toContain('board.json');
+  });
+
+  it('skips the inspector when it isn’t built', async () => {
+    await fs.rm(path.join(dir, 'inspector-view.js'));
+    expect(await publish(options(), deps())).toBe(0);
+    expect(await fs.readdir(out)).not.toContain('inspector.js');
+  });
+
+  it('writes nothing when it isn’t confirmed, there’s no board, or no viewer', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect(await publish(options(), deps({ confirm: async () => false }))).toBe(1);
+    await expect(fs.stat(out)).rejects.toThrow();
+    expect(
+      await publish(options(), deps({ built: { viewer: path.join(dir, 'nope'), inspector: '', capture: '' } })),
+    ).toBe(1);
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('npm run build'));
+    await fs.rm(path.join(project, '.canvas/board.json'));
+    expect(await publish(options(), deps())).toBe(1);
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('no saved board'));
+    await expect(fs.stat(out)).rejects.toThrow();
+    stderr.mockRestore();
+  });
+});
+
+it('reads only the drafts the board shows', async () => {
+  await fs.writeFile(path.join(project, '.canvas/drafts/other.html'), '<p>Other</p>');
+  const read = await readProject(project);
+  expect(typeof read !== 'string' && [...read.drafts.keys()].sort()).toEqual(['lost', 'pricing']);
+});

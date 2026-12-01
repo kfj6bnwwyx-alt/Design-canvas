@@ -21,8 +21,13 @@ export function isShellOrigin(origin: string, hostname: string, shellPort: strin
  * the answer is checked.
  */
 export function waitForShell(shellPort: string, onWelcome: (shellOrigin: string) => void): void {
+  waitForWelcome((origin) => isShellOrigin(origin, location.hostname, shellPort), onWelcome);
+}
+
+/** The same hello, for any rule about which origins may answer it: the canvas's port, or the boards a tag names. */
+export function waitForWelcome(accept: (origin: string) => boolean, onWelcome: (origin: string) => void): void {
   const listen = (e: MessageEvent) => {
-    if (e.source !== window.parent || !isShellOrigin(e.origin, location.hostname, shellPort)) return;
+    if (e.source !== window.parent || !accept(e.origin)) return;
     if (!isEnvelope<ShellMessage>(e.data) || e.data.type !== 'welcome') return;
     window.removeEventListener('message', listen);
     onWelcome(e.origin);

@@ -15,6 +15,10 @@ const nullOr =
   (check: Check): Check =>
   (v) =>
     v === null || check(v);
+const optional =
+  (check: Check): Check =>
+  (v) =>
+    v === undefined || check(v);
 const listOf =
   (check: Check): Check =>
   (v) =>
@@ -87,7 +91,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   navigated: { url, title: str },
   'page-links': { links: listOf(str) },
   'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
-  selected: { element: snapshot },
+  selected: { element: snapshot, again: optional(bool) },
   'pointer-over': { page: bool, selection: bool },
   deselected: {},
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },

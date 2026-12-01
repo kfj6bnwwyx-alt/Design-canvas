@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Self page</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+      main { padding: 40px 24px; }
+      .cta { padding: 14px 28px; font-size: 18px; border: 0; border-radius: 8px; background: #276749; color: #fff; }
+    </style>
+    <!-- The board's inspector, as a site of the person's own adds it: it names the board as this page's own origin. -->
+    <script src="http://pages.example:4440/board/inspector.js" data-canvas-board="self" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <h1 class="title">A page whose inspector names itself</h1>
+      <p class="lede">The board may inspect it.</p>
+      <button type="button" id="cta" class="cta">Start now</button>
+    </main>
+  </body>
+</html>

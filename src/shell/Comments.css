@@ -319,6 +319,14 @@
   color: var(--faint);
 }
 
+.thread-issue {
+  margin: 0 12px 6px;
+}
+
+.thread-issue a {
+  color: var(--faint);
+}
+
 .thread-repin {
   margin: 0 12px 6px;
 }

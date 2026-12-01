@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { clearBoardBeforeEach, clearComments, open, screen } from './helpers.ts';
 
@@ -254,5 +255,37 @@ test('@mentions: suggestions while typing, and @Claude asks Claude', async ({ pa
 
   await expect(thread.locator('.message-body .mention.is-claude')).toHaveText('@Claude');
   await expect(thread.locator('.claude-state')).toHaveText('Waiting for Claude');
+  await clearComments(page);
+});
+
+test('a thread that came from a GitHub issue links to it', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  // As `canvas issues` writes one into the project's comments.
+  const thread = {
+    id: 't_from_issue',
+    anchor: { kind: 'canvas', x: 40, y: 40 },
+    resolved: false,
+    createdAt: '2026-12-01T09:00:00Z',
+    messages: [
+      { id: 'm_1', author: { kind: 'person', name: 'ana' }, body: 'From the board', createdAt: '2026-12-01T09:00:00Z' },
+    ],
+    issue: { number: 12, url: 'https://github.com/someone/project/issues/12' },
+  };
+  await fs.writeFile(
+    'fixtures/vite-react/.canvas/comments.json',
+    JSON.stringify({ version: 1, threads: { [thread.id]: thread } }),
+  );
+  await expect
+    .poll(async () => (await page.request.get('/__canvas/api/comments').then((r) => r.json())).threads.length)
+    .toBe(1);
+
+  await page.getByRole('tab', { name: /Comments/ }).click();
+  await page
+    .getByRole('region', { name: 'Comments' })
+    .getByRole('button', { name: /From the board/ })
+    .click();
+  const link = page.getByRole('region', { name: 'Thread' }).getByRole('link', { name: 'GitHub issue #12' });
+  await expect(link).toHaveAttribute('href', 'https://github.com/someone/project/issues/12');
   await clearComments(page);
 });

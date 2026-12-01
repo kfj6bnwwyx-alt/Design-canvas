@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { InspectorMessage } from '../shared/protocol.ts';
+import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
 
 const origins = { app: 'http://localhost:4420', draft: 'http://localhost:4430' };
@@ -8,9 +8,14 @@ const frame = { id: 'f1', path: '/__canvas-draft/plan', device: 'Laptop', x: 0, 
 function fakeContext() {
   return {
     boards: { board: { frames: [frame] }, pageLoaded: vi.fn(), updateFrame: vi.fn() },
-    commentFlow: { pageLoaded: vi.fn() },
+    commentFlow: { pageLoaded: vi.fn(), closeFloating: vi.fn() },
     edits: { replay: vi.fn() },
-    selection: { elementGone: vi.fn() },
+    selection: {
+      elementGone: vi.fn(),
+      elementSel: null as { frameId: string } | null,
+      setSelection: vi.fn(),
+      setActiveId: vi.fn(),
+    },
     status: { pageLoaded: vi.fn(), setTitle: vi.fn() },
     inspectors: { send: vi.fn() },
     origins,
@@ -20,6 +25,7 @@ function fakeContext() {
     setPointerOver: vi.fn(),
     working: { pageLoaded: vi.fn() },
     run: vi.fn(),
+    setPanelView: vi.fn(),
   };
 }
 
@@ -104,5 +110,31 @@ describe('ready', () => {
     expect(ctx.status.pageLoaded).toHaveBeenCalledExactlyOnceWith('f1', 'T');
     expect(ctx.boards.updateFrame).not.toHaveBeenCalled();
     expect(ctx.edits.replay).not.toHaveBeenCalled();
+  });
+});
+
+describe('selected', () => {
+  const el = { id: 'e1', selector: 'div.card-header' } as ElementSnapshot;
+
+  it('shows a picked element’s properties', () => {
+    handle({ type: 'selected', element: el }, origins.app);
+    expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({ kind: 'element', frameId: 'f1', el });
+    expect(ctx.setPanelView).toHaveBeenCalledExactlyOnceWith('design');
+  });
+
+  // A page that resizes after Claude has answered a question about the element mustn't take the answer away.
+  it('updates the selection measured again, and leaves the panel where it was', () => {
+    ctx.selection.elementSel = { frameId: 'f1' };
+    handle({ type: 'selected', element: el, again: true }, origins.app);
+    expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({ kind: 'element', frameId: 'f1', el });
+    expect(ctx.setPanelView).not.toHaveBeenCalled();
+    expect(ctx.commentFlow.closeFloating).not.toHaveBeenCalled();
+  });
+
+  it('ignores a selection measured again in a screen the canvas has since moved on from', () => {
+    ctx.selection.elementSel = { frameId: 'f2' };
+    handle({ type: 'selected', element: el, again: true }, origins.app);
+    expect(ctx.selection.setSelection).not.toHaveBeenCalled();
+    expect(ctx.inspectors.send).not.toHaveBeenCalled();
   });
 });

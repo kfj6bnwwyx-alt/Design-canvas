@@ -21,6 +21,7 @@
     <nav class="links" aria-label="On this page">
       <a href="#start">Get started</a>
       <a href="#use">Using it</a>
+      <a href="#publish">Publishing</a>
       <a href="#agents">For AI agents</a>
       <a href="#options">Options</a>
       <a href="#limits">Limits</a>
@@ -107,6 +108,79 @@
     <tr><td><kbd>⇧C</kbd></td><td>Copy the selection's name, to paste to Claude</td></tr>
   </tbody>
 </table></div>
+</div>
+</section>
+
+<section class="sec" id="publish">
+<h2>Publishing a board</h2>
+<div class="body">
+<p>A board can be written out as plain files, so someone with only an address can look at it in a browser: no canvas, no clone, no dev server. They can pan and zoom, use a screen, inspect an element, and leave a comment, which goes to GitHub as an issue. Nothing on it can be edited.</p>
+<p>Open the canvas on the project first, so <code>.canvas/board.json</code> is saved. Then publish into a folder your static host serves. For GitHub Pages serving <code>docs/</code>:</p>
+<pre><code>canvas publish --out docs/board --site https://you.github.io/app</code></pre>
+<pre><code>git add docs/board &amp;&amp; git commit -m "Publish the board" &amp;&amp; git push</code></pre>
+<p>The first command lists each screen and how it will be shown, says what's public, and asks <code>Publish? [y/N]</code>. Pass <code>--yes</code> to skip the question, which is needed when there's no terminal. It writes files and nothing else: pushing is yours to do. Check it first with <code>npx serve docs/board</code>. The board is then at <code>https://you.github.io/app/board/</code>.</p>
+<div class="table"><table>
+  <thead><tr><th scope="col">Option</th><th scope="col">Does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--out</code></td><td>The folder to write. Required. It must be new, empty, or one an earlier publish wrote to. Not your home folder, the project's folder, or <code>.canvas/</code></td></tr>
+    <tr><td><code>--project</code></td><td>The project whose <code>.canvas/</code> board to publish. Default: the current folder</td></tr>
+    <tr><td><code>--site</code></td><td>Where the app is deployed. Its screens are shown live from there, or as a picture when the site refuses to be framed. Refused if it has a user name or password in it, or is on your own machine or network (<code>localhost</code>, <code>*.local</code>, <code>127.0.0.1</code>, <code>192.168.…</code>), since each viewer's browser would ask its own. For a dev server, use <code>--target</code></td></tr>
+    <tr><td><code>--target</code></td><td>A dev server running now. Its screens become pictures taken from it. Ignored for app pages when <code>--site</code> is given. Its address is never written into the published files: a picture says only its path and that it came from the dev server</td></tr>
+    <tr><td><code>--issues</code></td><td>The GitHub repository comments go to, as <code>owner/name</code>. Default: the project's <code>origin</code> remote, when it's on github.com</td></tr>
+    <tr><td><code>--title</code></td><td>The board's title. Default: the project folder's name</td></tr>
+    <tr><td><code>--yes</code></td><td>Publish without asking</td></tr>
+  </tbody>
+</table></div>
+<p>Publishing again replaces what the last publish wrote, which <code>.canvas-published</code> in the folder lists, and nothing else. A folder with other files in it and no such marker is refused. Every name it will write is checked first: if one is already there and isn't from a publish, or a link or a file is in the way of a folder, it stops with nothing changed. The marker lists only the files that were actually written, so a publish that stops halfway can be cleared by the next. It also writes <code>.nojekyll</code>, so GitHub Pages serves everything.</p>
+
+<h3>How each screen ends up</h3>
+<div class="table"><table>
+  <thead><tr><th scope="col">Screen</th><th scope="col">Shown as</th></tr></thead>
+  <tbody>
+    <tr><td>A draft</td><td>Copied from <code>.canvas/drafts/</code> as the canvas shows it, with every script, <code>on…</code> attribute and <code>javascript:</code> address taken out. A security policy and the read-only inspector's tag are added to the parsed page. If the result doesn't check out, the draft is replaced by a page saying it couldn't be shown</td></tr>
+    <tr><td>An app page, with <code>--site</code>, which answers and lets another site frame it</td><td>Live: the viewer frames the real page</td></tr>
+    <tr><td>An app page, with <code>--site</code>, which refuses to be framed</td><td>A picture, taken with Google Chrome through the optional <code>playwright-core</code>, in the device's window and cut to the screen's size from the top of the page, so the part below the window is there too, with the time it was taken</td></tr>
+    <tr><td>An app page, with <code>--target</code> and no <code>--site</code></td><td>A picture, from the dev server, in the same way</td></tr>
+    <tr><td>Anything else: no address given, the site didn't answer, no Chrome, a draft that's gone</td><td>Not shown, with the reason on the screen and in the output</td></tr>
+  </tbody>
+</table></div>
+<p>Pictures are taken logged out, and aren't updated until you publish again. The pins on a picture, and the elements you can inspect on it, are measured from the top of the page, so they sit where the picture shows them.</p>
+<p>A variant of a screen stays on the board under its name, but its edits are previews and are never published. It shows the page as it was before them, and its label shows a small tag, <em>Unedited</em>, with a note saying so.</p>
+
+<h3>It's public</h3>
+<p>Anyone with the address can read all of it: every screen, note and line, and every comment thread with the names on it. A note marked <em>Hide from AI</em> is published too. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.</p>
+
+<h3>What viewers can do</h3>
+<div class="table"><table>
+  <thead><tr><th scope="col">Key</th><th scope="col">Tool</th><th scope="col">Does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>V</kbd></td><td>Inspect</td><td>Click an element in a screen to see its size, spacing, type, colours, classes and name in a side panel, with nothing to change. <kbd>⇧↵</kbd> and <kbd>↵</kbd> select its parent and first child, <kbd>⇧C</kbd> copies its name</td></tr>
+    <tr><td><kbd>I</kbd></td><td>Look</td><td>Pan and zoom over the board. Click a live or draft screen to use it; <kbd>Esc</kbd> or a click outside puts it back</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Comment</td><td>Click an element, a screen or empty canvas. A card opens with <em>Comment on GitHub</em>, which opens a new issue, filled in, in the repository</td></tr>
+  </tbody>
+</table></div>
+<p><kbd>0</kbd> zooms to 100%, <kbd>1</kbd> fits the board, <kbd>+</kbd> and <kbd>−</kbd> zoom, and scrolling pans. Inspect and Comment work in drafts, in pictures that came with their list of elements, and in live screens that carry the script tag below. On a picture, the element panel says its values were saved when the picture was taken, and are not live. A live screen without it can be looked at and used but not inspected, and a comment on it pins to a spot on the screen rather than an element. A key pressed inside a page never changes the tool, and the board takes the keyboard back after a pick, so <kbd>V</kbd>, <kbd>I</kbd> and <kbd>C</kbd> work again. Comment is off when the board has no GitHub repository: pass <code>--issues</code>, or publish from a project whose <code>origin</code> is on github.com.</p>
+
+<h3>Inspecting your own site</h3>
+<p>To make a live screen inspectable, add this to its pages, with the address the board is served from and its origin:</p>
+<pre><code>&lt;script src="https://you.github.io/app/board/inspector.js" data-canvas-board="https://you.github.io" defer&gt;&lt;/script&gt;</code></pre>
+<p>It does nothing unless the page is framed by a board at an origin named in <code>data-canvas-board</code>. Several can be listed, separated by spaces, and a value with anything else in it switches the script off. It only reads: it points, selects, follows comment pins and reports the page's height, and changes nothing on the page. <code>canvas publish</code> prints this tag when you pass <code>--site</code>.</p>
+<p>The board hears a screen only from its own frame and from the origin its page was published at. A live site that redirects to another origin, such as <code>example.com</code> to <code>www.example.com</code>, can't be inspected: publish with the address it ends up at.</p>
+<p>A live page on the board's own origin, such as a project site served beside its board on GitHub Pages, is framed without access to that origin, so it can't reach the board. Inside the board it has no cookies, <code>localStorage</code>, <code>sessionStorage</code> or IndexedDB, and touching them throws, so a page that doesn't catch that breaks there. Its inspector still starts, whether the tag names the board's origin or says <code>self</code>.</p>
+
+<h3>Comments come back as GitHub issues</h3>
+<p>Each comment is an issue in the repository with the screen, the element's name and where it was left in a hidden block. The new-issue link asks for a <code>canvas</code> label, but nothing depends on it: GitHub drops it for people who can't label issues there, and you don't need to create it or add it by hand. Then pull them in:</p>
+<pre><code>canvas issues</code></pre>
+<p>That reads the repository's issues, open and closed, the most recently updated first, up to 1,000, and keeps those whose body carries the hidden block. It adds them to <code>.canvas/comments.json</code> as threads pinned where they were left: the issue's replies become replies. A thread is matched to its issue by the issue's address, and its id is <code>gh-&lt;number&gt;</code> (or <code>gh-&lt;number&gt;-&lt;hash&gt;</code> when that's taken). A closed issue resolves its thread the first time a pull sees it closed, so a thread you reopen in the canvas stays open. <code>.canvas/issues.json</code> remembers every issue pulled, and you share it through git like the comments: a thread you delete in the canvas isn't added back. The summary says when comments were left out (a thread holds 500 messages at most) and when the limit of 1,000 was reached, which means older issues weren't read. Claude can work on them like any thread. Publish again to show them to everyone. It's safe to run again, and it writes nothing back to GitHub. An over-long page address is cut short in the issue link, so it fits.</p>
+<div class="table"><table>
+  <thead><tr><th scope="col">Option</th><th scope="col">Does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--project</code></td><td>The project folder. Default: the current folder</td></tr>
+    <tr><td><code>--repo</code></td><td>The repository, as <code>owner/name</code>. Default: the project's github.com <code>origin</code></td></tr>
+    <tr><td><code>--check</code></td><td>Only say what would change</td></tr>
+  </tbody>
+</table></div>
+<p><code>canvas issues</code> uses the <code>gh</code> command, so the canvas never holds a token. Install it from <a href="https://cli.github.com">cli.github.com</a> and run <code>gh auth login</code>.</p>
 </div>
 </section>
 
@@ -198,7 +272,8 @@
 <div class="body">
 <p>The <a href="https://github.com/kfj6bnwwyx-alt/Design-canvas/blob/main/docs/gaps.md">list of known gaps</a>, in the private repo, has the rest.</p>
 <ul>
-  <li>It's pre-1.0, and for your own machine: it answers only on <code>localhost</code>, and there's no hosted version.</li>
+  <li>It's pre-1.0, and for your own machine: it answers only on <code>localhost</code>, and there's no hosted version. A <a href="#publish">published board</a> is a read-only copy as static files.</li>
+  <li>A published board has no editing, no asking Claude, and no comments that show at once: they arrive as GitHub issues, and show after <code>canvas issues</code> and a new publish.</li>
   <li>Screens show what the dev server serves, so most of it needs the app running. Drafts and <code>--review</code> don't.</li>
   <li>A draft's own scripts don't run, and it can load only the app's styles and images and Google Fonts.</li>
   <li>The canvas runs your real app against its real backend. Use <code>--safe</code> if a click could change data that matters.</li>

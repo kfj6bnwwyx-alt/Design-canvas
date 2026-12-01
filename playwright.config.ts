@@ -54,5 +54,12 @@ export default defineConfig({
       command: 'node bin/canvas.js --no-app --port 4413 --app-port 4423 --draft-port 4433 --project fixtures/no-app',
       url: 'http://localhost:4413/__canvas/',
     },
+    // Boards published by `canvas publish` from fixtures/published into a temporary folder, and the site they show,
+    // under names the publish specs' browser maps to this machine (e2e/publish.spec.ts).
+    {
+      command: 'node fixtures/published/serve.mjs',
+      url: 'http://localhost:4440/__ready',
+      timeout: 120_000,
+    },
   ],
 });

@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { boxNumber, colorText, elementPanel, panelFor, pictureNote, swatchOf, tidyLength } from './elementPanel.ts';
+import { snapshot } from './testSnapshot.ts';
+
+describe('elementPanel', () => {
+  const panel = elementPanel(snapshot(), '/__canvas-draft/checkout', 'Mobile');
+
+  it('names the element as the canvas does, with its tag, size and path', () => {
+    expect(panel.name).toBe('Place order · /__canvas-draft/checkout · Mobile');
+    expect(panel.label).toBe('button.primary');
+    expect(panel.size).toBe('160×48');
+    expect(panel.crumbs).toEqual(['body', 'main.page', 'button.primary']);
+  });
+
+  it('draws the box with its padding and margin in numbers', () => {
+    expect(panel.box.padding).toEqual({ top: '12', right: '24', bottom: '12', left: '24' });
+    expect(panel.box.margin).toEqual({ top: '0', right: '0', bottom: '0', left: '0' });
+    expect(panel.box).toMatchObject({ width: '160', height: '48' });
+  });
+
+  it('shows type, fill and layout as text, colours as the shell shows them', () => {
+    const value = (rows: typeof panel.type, label: string) => rows.find((r) => r.label === label);
+    expect(value(panel.type, 'Size')?.value).toBe('16px');
+    expect(value(panel.type, 'Line height')?.value).toBe('normal');
+    expect(value(panel.type, 'Colour')).toMatchObject({ value: '#ffffff', swatch: 'rgba(255, 255, 255, 1)' });
+    expect(value(panel.fill, 'Fill')).toMatchObject({ value: '#2563eb' });
+    expect(value(panel.fill, 'Radius')?.value).toBe('8px');
+    expect(value(panel.fill, 'Opacity')?.value).toBe('100%');
+    expect(panel.layout.map((r) => r.label)).toEqual(['Display', 'Direction', 'Align', 'Justify', 'Gap']);
+    expect(value(panel.layout, 'Gap')?.value).toBe('8px');
+  });
+
+  it('lists the element’s own classes and its selector', () => {
+    expect(panel.classes).toEqual(['primary', 'big']);
+    expect(panel.selector).toBe('main > button.primary');
+  });
+
+  it('shows layout rows only where they apply', () => {
+    const block = elementPanel(snapshot({ display: 'block' }), '/', 'Laptop');
+    expect(block.layout.map((r) => r.label)).toEqual(['Display']);
+  });
+});
+
+describe('values', () => {
+  it('tidies lengths and keeps keywords', () => {
+    expect(tidyLength('16.66667px')).toBe('16.67px');
+    expect(tidyLength('auto')).toBe('auto');
+    expect(boxNumber('-4px')).toBe('-4');
+  });
+
+  it('writes colours compactly, transparent as None', () => {
+    expect(colorText('rgba(0, 0, 0, 0)')).toBe('None');
+    expect(colorText('rgba(0, 0, 0, 0.5)')).toBe('rgba(0,0,0,0.5)');
+    expect(colorText('oklch(0.5 0.1 200)')).toBe('oklch(0.5 0.1 200)');
+  });
+
+  it('paints a swatch only from a colour it could read', () => {
+    expect(swatchOf('rgb(1, 2, 3)')).toBe('rgba(1, 2, 3, 1)');
+    expect(swatchOf('url(javascript:x)')).toBeUndefined();
+  });
+});
+
+describe('panelFor', () => {
+  const frames = [{ id: 'f_a', path: '/__canvas-draft/checkout', device: 'Mobile', x: 0, y: 0 }];
+  const sources = { f_a: { kind: 'draft', file: 'drafts/checkout.html' } } as const;
+
+  it('reads what’s picked on a screen with the canvas’s page and the screen’s device', () => {
+    const panel = panelFor({ screen: 'f_a', element: snapshot() }, frames, sources);
+    expect(panel?.name).toBe('Place order · /__canvas-draft/checkout · Mobile');
+  });
+
+  it('has nothing to show for nothing picked, or a screen that isn’t there', () => {
+    expect(panelFor(null, frames, sources)).toBeNull();
+    expect(panelFor({ screen: 'f_gone', element: snapshot() }, frames, sources)).toBeNull();
+  });
+});
+
+describe('pictureNote', () => {
+  const sources = {
+    pic: { kind: 'image', file: 'shots/pic.png', capturedAt: '2026-12-01T12:00:00Z', width: 1, height: 1 },
+    page: { kind: 'draft', file: 'drafts/page.html' },
+  } as const;
+
+  it('says an element picked on a picture has the values saved with it', () => {
+    expect(pictureNote({ screen: 'pic', from: 'picture' }, { ...sources })).toMatch(/saved when the picture was taken/);
+  });
+
+  it('says nothing for an element in a running page, or nothing picked', () => {
+    expect(pictureNote({ screen: 'page', from: 'inspector' }, { ...sources })).toBeNull();
+    expect(pictureNote({ screen: 'page', from: 'picture' }, { ...sources })).toBeNull();
+    expect(pictureNote(null, { ...sources })).toBeNull();
+  });
+});

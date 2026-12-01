@@ -99,6 +99,13 @@ function ThreadPlace({
         {describeAnchor(t.anchor)}
         {t.breakpoint ? ` · left on ${t.breakpoint}` : ''}
       </p>
+      {t.issue && (
+        <p className="thread-issue">
+          <a href={t.issue.url} target="_blank" rel="noreferrer noopener">
+            GitHub issue #{t.issue.number}
+          </a>
+        </p>
+      )}
       {detached.has(t.id) && !repinning && <p className="thread-flag is-block">Can’t find its element on this page.</p>}
       {moved.has(t.id) && !repinning && (
         <p className="thread-flag is-block">Its element changed; check the pin is on the right one.</p>

@@ -66,6 +66,27 @@ const runFromScreen = (action: Action, ctx: MessageContext) => {
   if (screenGate.mayRun(action)) ctx.run(action);
 };
 
+/** An element picked in a screen: the one selection on the canvas, its properties shown. */
+function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageContext): void {
+  const { selection, inspectors, commentFlow } = ctx;
+  // One selection on the canvas: picking in another screen clears the old one.
+  const { elementSel } = selection;
+  if (elementSel && elementSel.frameId !== frameId) inspectors.send(elementSel.frameId, { type: 'deselect' });
+  selection.setSelection({ kind: 'element', frameId, el: msg.element });
+  commentFlow.closeFloating();
+  selection.setActiveId(frameId);
+  ctx.setPanelView('design');
+}
+
+/**
+ * The selected element measured again, as its page resized or a preview changed it. Nobody picked anything, so only
+ * its snapshot changes: the panel stays where the person left it, Claude's answer included.
+ */
+function selectionMeasured(frameId: string, msg: Message<'selected'>, ctx: MessageContext): void {
+  const { elementSel } = ctx.selection;
+  if (elementSel?.frameId === frameId) ctx.selection.setSelection({ kind: 'element', frameId, el: msg.element });
+}
+
 /**
  * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
  * scripts can post anything the inspector can, so what changes saved things is checked against it.
@@ -96,16 +117,10 @@ export function handleInspectorMessage(
       status.setTitle(frameId, msg.title);
       break;
     }
-    case 'selected': {
-      // One selection on the canvas: picking in another screen clears the old one.
-      const { elementSel } = selection;
-      if (elementSel && elementSel.frameId !== frameId) inspectors.send(elementSel.frameId, { type: 'deselect' });
-      selection.setSelection({ kind: 'element', frameId, el: msg.element });
-      commentFlow.closeFloating();
-      selection.setActiveId(frameId);
-      ctx.setPanelView('design');
+    case 'selected':
+      if (msg.again) selectionMeasured(frameId, msg, ctx);
+      else elementPicked(frameId, msg, ctx);
       break;
-    }
     case 'page-height':
       // Nothing rendered yet (an app still mounting) is no height to fit.
       if (msg.height > 0) boards.pageMeasured(frameId, { height: msg.height, viewport: msg.viewport });

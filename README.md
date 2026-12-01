@@ -14,7 +14,8 @@ Where to start:
 
 - Node 20 or newer.
 - [Claude Code](https://claude.com/claude-code), signed in, for Claude to work from the board. Everything else works without it.
-- Google Chrome, for `screenshot_page` and the browser tests.
+- Google Chrome, for `screenshot_page`, the pictures `canvas publish` takes, and the browser tests.
+- The [`gh` command](https://cli.github.com), signed in, for `canvas issues` only.
 
 ## Run it
 
@@ -128,6 +129,88 @@ canvas --target https://my-preview.example.com --review --project /path/to/folde
 Comments and edits collect in `.canvas/`; share that through git, and someone with the repo applies them. For a protected Vercel preview, put its protection bypass in `CANVAS_BYPASS_TOKEN`.
 
 For any target off this machine, with `--review` or without, the canvas's server keeps the site's cookies, so a page's script can't read them, and what your browser holds for `localhost` isn't sent to it.
+
+### Publish a board for others to read
+
+A board can be written out as plain files, so someone with only an address can look at it in a browser: no canvas, no clone, no dev server. They can pan and zoom, use a screen, inspect an element, and leave a comment, which goes to GitHub as an issue. Nothing on it can be edited.
+
+Open the canvas on the project first, so `.canvas/board.json` is saved. Then publish into a folder your static host serves. For GitHub Pages serving `docs/`:
+
+```bash
+canvas publish --out docs/board --site https://you.github.io/app
+```
+
+```bash
+git add docs/board && git commit -m "Publish the board" && git push
+```
+
+The first command lists each screen and how it will be shown, says what's public, and asks `Publish? [y/N]`. Pass `--yes` to skip the question (it's needed when there's no terminal). It writes files and nothing else: pushing is yours to do. Check it first with `npx serve docs/board`. The board is then at `https://you.github.io/app/board/`.
+
+| Option | Does |
+|---|---|
+| `--out` | The folder to write. Required. It must be new, empty, or one an earlier publish wrote to. Not your home folder, the project's folder, or `.canvas/` |
+| `--project` | The project whose `.canvas/` board to publish. Default: the current folder |
+| `--site` | Where the app is deployed. Its screens are shown live from there, or as a picture when the site refuses to be framed. Refused if it has a user name or password in it, or is on your own machine or network (`localhost`, `*.local`, `127.0.0.1`, `192.168.…`), since each viewer's browser would ask its own. For a dev server, use `--target` |
+| `--target` | A dev server running now. Its screens become pictures taken from it. Ignored for app pages when `--site` is given. Its address is never written into the published files: a picture says only its path and that it came from the dev server |
+| `--issues` | The GitHub repository comments go to, as `owner/name`. Default: the project's `origin` remote, when it's on github.com |
+| `--title` | The board's title. Default: the project folder's name |
+| `--yes` | Publish without asking |
+
+Publishing again replaces what the last publish wrote, which `.canvas-published` in the folder lists, and nothing else. A folder with other files in it and no such marker is refused. Every name it will write is checked first: if one is already there and isn't from a publish, or a link or a file is in the way of a folder, it stops with nothing changed. The marker lists only the files that were actually written, so a publish that stops halfway can be cleared by the next. It also writes `.nojekyll`, so GitHub Pages serves everything.
+
+**How each screen ends up.** Each line of the summary says which:
+
+| Screen | Shown as |
+|---|---|
+| A draft | Copied from `.canvas/drafts/`, as the canvas shows it, with every script, `on…` attribute and `javascript:` address taken out. A security policy and the read-only inspector's tag are added to the parsed page. If the result doesn't check out, the draft is replaced by a page saying it couldn't be shown. |
+| An app page, with `--site`, which answers and lets another site frame it | Live: the viewer frames the real page. |
+| An app page, with `--site`, which refuses to be framed | A picture, taken with Google Chrome through the optional `playwright-core`, in the device's window and cut to the screen's size from the top of the page, so the part below the window is there too. It says when it was taken. |
+| An app page, with `--target` and no `--site` | A picture, from the dev server, in the same way. |
+| Anything else: no address given, the site didn't answer, no Chrome, a draft that's gone | Not shown, with the reason on the screen and in the output. |
+
+Pictures are taken logged out, and are not updated until you publish again. The pins on a picture, and the elements you can inspect on it, are measured from the top of the page, so they sit where the picture shows them.
+
+**Variants.** A variant of a screen stays on the board under its name, but its edits are previews and are never published. It shows the page as it was before them, and its label shows a small tag, *Unedited*, with a note saying so.
+
+**It's public.** Anyone with the address can read all of it: every screen, note and line, and every comment thread with the names on it. A note marked *Hide from AI* is published too. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.
+
+**What viewers can do.** The bar over the board has three tools and a Comments list.
+
+| Key | Tool | Does |
+|---|---|---|
+| `V` | Inspect | Click an element in a screen to see its size, spacing, type, colours, classes and name in a side panel, with nothing to change. `⇧↵` and `↵` select its parent and first child, `⇧C` copies its name |
+| `I` | Look | Pan and zoom over the board. Click a live or draft screen to use it; `Esc` or a click outside puts it back |
+| `C` | Comment | Click an element, a screen or empty canvas. A card opens with *Comment on GitHub*, which opens a new issue, filled in, in the repository |
+
+`0` zooms to 100%, `1` fits the board, `+` and `−` zoom, and scrolling pans. Inspect and Comment work in drafts, in pictures that came with their list of elements, and in live screens that carry the script tag below. On a picture, the element panel says its values were saved when the picture was taken, and are not live. A live screen without it can be looked at and used but not inspected, and a comment on it pins to a spot on the screen rather than an element. A key pressed inside a page never changes the tool, and the board takes the keyboard back after a pick, so `V`, `I` and `C` work again. Comment is off when the board has no GitHub repository: pass `--issues`, or publish from a project whose `origin` is on github.com.
+
+**Inspecting your own site.** To make a live screen inspectable, add this to its pages, with the address the board is served from and its origin:
+
+```html
+<script src="https://you.github.io/app/board/inspector.js" data-canvas-board="https://you.github.io" defer></script>
+```
+
+It does nothing unless the page is framed by a board at an origin named in `data-canvas-board` (several can be listed, separated by spaces; a value with anything else in it switches the script off). It only reads: it points, selects, follows comment pins and reports the page's height, and changes nothing on the page. `canvas publish` prints this tag when you pass `--site`.
+
+The board hears a screen only from its own frame and from the origin its page was published at. A live site that redirects to another origin, such as `example.com` to `www.example.com`, can't be inspected: publish with the address it ends up at.
+
+**A live page on the board's own origin**, such as a project site served beside its board on GitHub Pages, is framed without access to that origin, so it can't reach the board. Inside the board it has no cookies, `localStorage`, `sessionStorage` or IndexedDB, and touching them throws, so a page that doesn't catch that breaks there. Its inspector still starts, whether the tag names the board's origin or says `self`.
+
+**Comments come back as GitHub issues.** Each comment is an issue in the repository with the screen, the element's name and where it was left in a hidden block. The new-issue link asks for a `canvas` label, but nothing depends on it: GitHub drops it for people who can't label issues there, and you don't need to create it or add it by hand. Then pull them in:
+
+```bash
+canvas issues
+```
+
+That reads the repository's issues, open and closed, the most recently updated first, up to 1,000, and keeps those whose body carries the hidden block. It adds them to `.canvas/comments.json` as threads pinned where they were left: the issue's replies become replies. A thread is matched to its issue by the issue's address, and its id is `gh-<number>` (or `gh-<number>-<hash>` when that's taken). A closed issue resolves its thread the first time a pull sees it closed, so a thread you reopen in the canvas stays open. `.canvas/issues.json` remembers every issue pulled, and share it through git like the comments: a thread you delete in the canvas isn't added back. The summary says when comments were left out (a thread holds 500 messages at most) and when the limit of 1,000 was reached, which means older issues weren't read. Claude can work on them like any thread. Publish again to show them to everyone. It's safe to run again, and it writes nothing back to GitHub. An over-long page address is cut short in the issue link, so it fits.
+
+| Option | Does |
+|---|---|
+| `--project` | The project folder. Default: the current folder |
+| `--repo` | The repository, as `owner/name`. Default: the project's github.com `origin` |
+| `--check` | Only say what would change |
+
+`canvas issues` uses the `gh` command, so the canvas never holds a token. Install it from <https://cli.github.com> and run `gh auth login`.
 
 ### Try it on the fixtures
 
@@ -273,7 +356,10 @@ The canvas, the proxied app and the drafts are separate origins (three ports), s
 | `src/shell/` | The React UI. `App.tsx` draws `BoardArea` and `Panel` from `useShell`, which wires the hooks together (`useBoard`, `useCamera`, `useEditing`, `useShortcuts`). Pure logic lives in plain modules (`board`, `edits`, `viewport`, `camera`) with unit tests. |
 | `src/shell/styles/` | Global tokens and shared controls, loaded first. Each component imports its own CSS next to it. |
 | `server/claude/contract.test.ts` | The real `claude` command, which the rest stands in for. `npm run test:claude` runs it: it needs a signed-in Claude Code and costs a little. Run it after updating Claude Code or changing how runs start. |
-| `e2e/` | Playwright flows against the fixture through a built canvas. |
+| `server/publish/` | `canvas publish`: how each screen is shown (`sources.ts`), the folder it writes (`folder.ts`), and the pictures (`capture.ts`). |
+| `server/issues/` | `canvas issues`: reads a repository's issues through `gh`, keeps those written from a board, and merges them into the project's comment threads. |
+| `src/viewer/` | The page a published board is read in: a read-only board with the Inspect, Look and Comment tools. |
+| `e2e/` | Playwright flows against the fixture through a built canvas, and `publish.spec.ts` and `publish-security.spec.ts` against published boards. |
 | `fixtures/` | Sample targets: a Vite React app and a plain HTML site. |
 
 One seam for later: `EditElement.source`, for a `file:line` mapping (phase 4). Until then Claude finds an element from what the edit says about it.

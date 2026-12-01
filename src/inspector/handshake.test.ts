@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listenToShell, waitForShell } from './handshake.ts';
+import { listenToShell, waitForShell, waitForWelcome } from './handshake.ts';
 
 const happyDOM = (globalThis as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
 
@@ -68,5 +68,28 @@ describe('listenToShell', () => {
     deliver(SHELL, stranger(), message);
     deliver(SHELL, window.parent, { type: 'deselect' });
     expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe('waitForWelcome', () => {
+  it('starts on the first answer the rule accepts, and only once', () => {
+    const started = vi.fn();
+    waitForWelcome((origin) => origin === 'https://board.example', started);
+    deliver('https://other.example');
+    deliver('https://board.example', stranger());
+    expect(started).not.toHaveBeenCalled();
+    deliver('https://board.example');
+    deliver('https://board.example');
+    expect(started).toHaveBeenCalledExactlyOnceWith('https://board.example');
+  });
+
+  it('says hello to the parent, carrying nothing', () => {
+    const post = vi.mocked(window.parent.postMessage);
+    waitForWelcome(
+      () => true,
+      () => {},
+    );
+    expect(post).toHaveBeenCalledWith({ channel: 'canvas', type: 'hello' }, '*');
+    deliver('https://any.example');
   });
 });

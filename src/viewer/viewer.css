@@ -1,0 +1,868 @@
+/* The published board's viewer: the shell's tokens and its stage and comment styles, with a bar over the board, a panel
+   beside it, and a light theme the shell doesn't have. */
+
+:root {
+  --stage: #141517;
+  --stage-dot: #2a2d33;
+  --stage-line: #2e3137;
+  --line-ink: #aeb3bc;
+  --label-ink: #e6e7ea;
+  --label-halo: #141517;
+  color-scheme: dark light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f6f8;
+    --bg-input: #ebecef;
+    --bg-hover: #e2e4e8;
+    --line: #d6d9de;
+    --text: #1b1d21;
+    --muted: #565b64;
+    --faint: #80858e;
+    --accent: #2563d9;
+    --accent-soft: rgba(37, 99, 217, 0.12);
+    --warn: #b4512d;
+    --warn-soft: rgba(180, 81, 45, 0.12);
+    --float: rgba(255, 255, 255, 0.8);
+    --float-solid: rgba(255, 255, 255, 0.92);
+    --stage: #e9ebef;
+    --stage-dot: #cdd1d8;
+    --stage-line: #c4c8d0;
+    --line-ink: #5d626b;
+    --label-ink: #1b1d21;
+    --label-halo: #e9ebef;
+  }
+}
+
+html,
+body {
+  overflow: hidden;
+}
+
+body {
+  font-size: 12px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.viewer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+/* The bar */
+
+.viewer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.viewer-title {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.viewer-title h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-published,
+.viewer-readonly {
+  margin: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.viewer-controls,
+.viewer-zoom,
+.viewer-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewer-controls {
+  gap: 12px;
+}
+
+.viewer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.viewer-btn.is-icon {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.viewer-btn:hover {
+  background: var(--bg-hover);
+}
+
+.viewer-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.viewer-count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.viewer-zoom-value {
+  min-width: 44px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Board and panel */
+
+.viewer-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.viewer-side {
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.viewer .stage {
+  background-color: var(--stage);
+  background-image: radial-gradient(circle, var(--stage-dot) 1px, transparent 1.2px);
+  cursor: grab;
+  user-select: none;
+}
+
+.viewer .stage.is-panning {
+  cursor: grabbing;
+}
+
+/* Screens */
+
+.viewer .device {
+  box-shadow:
+    0 0 0 calc(1px / var(--z)) var(--stage-line),
+    0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.viewer .device.is-open {
+  box-shadow:
+    0 0 0 calc(2px / var(--z)) var(--accent),
+    0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.device-draft,
+.device-ready {
+  flex: none;
+}
+
+/* How the screen differs from the canvas's: quiet, with the sentence in its tooltip. */
+.device-note {
+  flex: none;
+  padding: 0 calc(4px / var(--z));
+  border: calc(1px / var(--z)) solid var(--stage-line);
+  border-radius: calc(3px / var(--z));
+  color: var(--faint);
+  cursor: help;
+}
+
+/* The page gives way before the name does. */
+.device-path {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+}
+
+.viewer .shield {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: inherit;
+}
+
+.viewer .shield:focus-visible {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(2px / var(--z));
+}
+
+/* A screen too small for its label shows what fits, and no more. */
+.viewer .device-label {
+  overflow: hidden;
+}
+
+/* Under the screen, like its label above: what to do, or what this is. */
+.device-aside {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  max-width: 100%;
+  margin: calc(6px / var(--z)) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: calc(11px / var(--z));
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.device-aside.is-hint {
+  color: var(--accent);
+}
+
+.device-picture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+}
+
+.device-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.device-none {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 24px;
+  background: var(--bg-input);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* Notes and lines */
+
+.note.is-read-only {
+  padding-bottom: 14px;
+}
+
+.viewer .connector-line {
+  stroke: var(--line-ink);
+}
+
+.viewer .connector-arrow {
+  fill: var(--line-ink);
+}
+
+.viewer .connector-label {
+  fill: var(--label-ink);
+  stroke: var(--label-halo);
+}
+
+/* Comments */
+
+.viewer-comments {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.viewer-comments .thread-item {
+  padding: 10px 16px;
+  border-bottom: 0;
+}
+
+.viewer-thread {
+  border-bottom: 1px solid var(--line);
+}
+
+.viewer-thread.is-selected {
+  background: var(--accent-soft);
+}
+
+.viewer-thread.is-resolved .thread-item,
+.viewer-thread.is-resolved .messages {
+  opacity: 0.6;
+}
+
+.thread-head-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.thread-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px 10px 10px 2px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.viewer-thread.is-resolved .thread-number {
+  background: var(--faint);
+}
+
+.thread-state {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.message-text {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.viewer-thread .messages li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 16px 8px 40px;
+}
+
+/* A pin's bubble stays readable on either stage. */
+.viewer .comment-pin {
+  border-color: #fff;
+}
+
+/* Tools */
+
+.viewer-tool-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-input);
+}
+
+.viewer-tool {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.viewer-tool:hover {
+  color: var(--text);
+}
+
+.viewer-tool.is-on {
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.viewer-tool[aria-disabled="true"] {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* With Inspect or Comment, what can be pointed at shows it; a shield that only explains itself doesn't pretend. */
+.viewer .stage.is-comment {
+  cursor: crosshair;
+}
+
+.viewer .shield.is-why {
+  cursor: help;
+}
+
+.viewer .shield.is-comment {
+  cursor: crosshair;
+}
+
+/* Over a saved picture: what an inspector draws in a page, in the inspector's own colours and sizes. The layer is as big
+   as the screen looks at this zoom and scaled back by it, so a line is 1px and the tag 11px whatever the zoom, and the
+   browser doesn't round a line drawn at a fraction of a px down to nothing. */
+.picture-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% * var(--z));
+  height: calc(100% * var(--z));
+  transform: scale(calc(1 / var(--z)));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.pl-box,
+.pl-band {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.pl-box.is-hover {
+  outline: 1px dashed #4f8cff;
+  background: rgba(79, 140, 255, 0.08);
+}
+
+.pl-box.is-selected {
+  outline: 2px solid #4f8cff;
+}
+
+.pl-band {
+  border-style: solid;
+}
+
+.pl-band.is-margin {
+  border-color: rgba(246, 165, 80, 0.35);
+}
+
+.pl-band.is-padding {
+  border-color: rgba(120, 200, 120, 0.4);
+}
+
+.pl-tag {
+  position: absolute;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #4f8cff;
+  color: #fff;
+  font:
+    11px / 1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: nowrap;
+}
+
+.viewer .shield.is-pick {
+  cursor: default;
+}
+
+.viewer .shield.is-pick-comment {
+  cursor: crosshair;
+}
+
+/* Space held in a page: drags pan over pages too. */
+.viewer .stage.is-space iframe {
+  pointer-events: none;
+}
+
+/* A short message over a screen, at the size of the board's own text whatever the zoom. */
+.device-notice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(280px / var(--z)), 92%);
+  margin: 0;
+  padding: calc(10px / var(--z)) calc(12px / var(--z));
+  border: calc(1px / var(--z)) solid var(--line);
+  border-radius: calc(8px / var(--z));
+  background: var(--float-solid);
+  box-shadow: 0 calc(6px / var(--z)) calc(24px / var(--z)) rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font-size: calc(12px / var(--z));
+  line-height: 1.45;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* A comment being started: where it goes, and the way to GitHub. */
+.comment-pin.is-draft-spot {
+  background: var(--bg-hover);
+  pointer-events: none;
+}
+
+.viewer-popover {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  cursor: auto;
+}
+
+.viewer-popover-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.viewer-popover-what {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.viewer-popover-screen,
+.viewer-popover-text {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.viewer-popover-link {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.viewer-popover-link:hover {
+  filter: brightness(1.1);
+}
+
+/* The inspected element */
+
+.viewer-element {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 70%;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--line);
+}
+
+.viewer-element:only-child {
+  flex: 1;
+  max-height: none;
+  border-bottom: 0;
+}
+
+.ep-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ep-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ep-size {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.viewer-copy:hover {
+  background: var(--bg-hover);
+}
+
+.viewer-copy-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.viewer-copy.is-code .viewer-copy-text {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.viewer-copy-hint {
+  flex: none;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.viewer-copy.is-failed {
+  flex-direction: column;
+  align-items: stretch;
+  cursor: auto;
+}
+
+.viewer-copy.is-failed span {
+  color: var(--warn);
+}
+
+.ep-crumbs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ep-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.ep-crumbs li + li::before {
+  margin: 0 4px;
+  color: var(--faint);
+  content: "›";
+}
+
+.ep-crumbs code {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.ep-crumbs [aria-current] {
+  color: var(--text);
+}
+
+.ep-walk {
+  display: flex;
+  gap: 6px;
+}
+
+.ep-walk .viewer-btn:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+/* Margin outside, padding inside, the size in the middle, as a browser's own tools draw it. */
+.ep-box {
+  margin: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ep-margin,
+.ep-padding {
+  position: relative;
+  padding: 20px 30px;
+  border-radius: 4px;
+}
+
+.ep-margin {
+  border: 1px dashed var(--margin);
+  background: color-mix(in srgb, var(--margin) 14%, transparent);
+}
+
+.ep-padding {
+  border: 1px solid var(--padding);
+  background: color-mix(in srgb, var(--padding) 16%, transparent);
+}
+
+.ep-content {
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+}
+
+.ep-ring-name {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.ep-side {
+  position: absolute;
+}
+
+.ep-side.is-top {
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ep-side.is-bottom {
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ep-side.is-left {
+  top: 50%;
+  left: 4px;
+  transform: translateY(-50%);
+}
+
+.ep-side.is-right {
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+}
+
+.ep-group h3 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ep-rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.ep-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ep-row dt {
+  color: var(--muted);
+}
+
+.ep-row dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ep-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+/* Quiet, but above the values it's about. */
+.ep-saved {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.ep-none,
+.ep-note {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.ep-note {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+/* When nothing can be shown */
+
+.viewer-notice {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* A narrow window: the list goes over the board's lower half instead of beside it. */
+@media (max-width: 700px) {
+  .viewer-readonly {
+    display: none;
+  }
+
+  .viewer-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .viewer-side {
+    width: auto;
+    max-height: 45vh;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}

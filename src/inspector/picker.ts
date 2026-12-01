@@ -36,15 +36,21 @@ export class Picker {
     this.listen();
   }
 
-  /** Send the selection's current snapshot to the shell. */
+  /** Send the selection's current snapshot to the shell, measured again: it's the same selection as before. */
   report(): void {
+    this.sendSelected(true);
+  }
+
+  private sendSelected(again: boolean): void {
     const el = this.selected;
-    if (el) this.send({ type: 'selected', element: snapshot(el, this.registry.idOf(el), this.previewedProps(el)) });
+    if (!el) return;
+    const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el));
+    this.send(again ? { type: 'selected', element, again } : { type: 'selected', element });
   }
 
   select(el: Element | null): void {
     this.selected = el;
-    if (el) this.report();
+    if (el) this.sendSelected(false);
     else this.send({ type: 'deselected' });
     // The pointer usually is on what was just clicked, and needn't move for that to count.
     const hovered = this.hovered;

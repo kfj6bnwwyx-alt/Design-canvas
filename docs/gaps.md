@@ -38,6 +38,35 @@ Every screen is a live page, so a board costs what its pages cost. Measured with
 | Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
 | Links in scripts | `--review` keeps a deployed site's `<a href>` links in the canvas; a script navigating to its full URL still leaves it |
 
+## Published board
+
+`canvas publish` and the viewer it copies (SPEC.md phase 8). What it does and how to use it is in the README.
+
+| Gap | What happens | Way out |
+|---|---|---|
+| Unsent edits are never published | Only the saved board, its comments and drafts are read, so the people looking see the page without what you're trying. There's no option to include them | A flag that publishes the unsent edits as a variant, after saying so |
+| No class or token behind a value | The viewer's panel shows each value as the page computed it and lists the element's classes. A published board carries no project scale, so `p-3` or `var(--space-4)` isn't named | Publish the scale with the board, or the class that set each value |
+| Comments show late | A comment is a GitHub issue. It shows on the board only after someone runs `canvas issues` and publishes again | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
+| Nothing goes back to GitHub | Replying to a pulled thread, or marking it complete, on the canvas stays on the canvas: the issue isn't commented on or closed, and a closed issue resolves a thread but never the other way | Post replies with `gh`, which the pull already uses |
+| Only 1,000 issues, only github.com | `canvas issues` reads the 1,000 most recently updated issues at most (GitHub's limit for one search) and says so when it hits it; older ones aren't read. Only github.com repositories are understood, by the Comment tool and by `canvas issues`; with any other `origin` the board has no repository and Comment is off | Page through them; other hosts are undecided |
+| Element pins on a live screen with no script | Only a screen whose page carries the script tag can follow an element, so a pin on an element there isn't placed and the thread says *Not placed on the board*. A comment made on such a screen is pinned to a spot on it instead | Add the tag to the site |
+| Pins on a picture that don't land | A pin is placed from where the element was when the picture was taken. An element hidden then, or below the part of the page taken, has nowhere to show one | |
+| SVG internals are one element | In a picture an `svg` or `math` element is recorded as one, so the paths in an icon can't be pointed at, which keeps a big icon set from using the map's limits up | Record them when the map has room |
+| A page's elements are capped | A picture's file of elements keeps the first 2,000 in document order, or about 2 MB. Past it, the rest of the page can be looked at but not inspected | Keep what's on screen first |
+| Pictures are logged out and one-off | They're taken in a separate Chrome with no cookies, so a page behind a login is a picture of the login, and a picture is as old as the last publish, with the time on it. Without Chrome or `playwright-core` they aren't taken, and the screen is not shown | Let the person pass a session; as `screenshot_page` ([above](#claude-on-the-canvas)) |
+| A draft has no app to borrow from | A published draft can't load the app's stylesheets or images: they'd be at the board's own address, where they aren't. A draft that links them shows unstyled. Its own scripts are removed, as in the canvas | Copy the files a draft links |
+| Pinch on a touch screen | The viewer reads a trackpad's pinch (`⌘`/`Ctrl` and the wheel) and a mouse drag, but there's no touch handling, so two fingers don't zoom and a drag may scroll the page instead of panning the board | Handle touch pointers |
+| *Hide from AI* is not hiding | A note marked so is kept from Claude, but it's on the published board like any other. The summary says everything is public, but doesn't single these out | Leave them out of the publish, or ask |
+| Needs the built files | `dist/viewer` has to exist (`npm run build`, which a clone's `npm install` runs). Without `dist/inspector-view.js` nothing on a published board can be inspected, and the output says so. Without `dist/inspector-capture.js` pictures are taken with no list of elements, so they can't be inspected, and the output doesn't say so | |
+| `.canvas/issues.json` only grows | It lists every issue ever pulled, so a thread deleted on the canvas stays deleted. Nothing takes an issue off it, so a thread deleted by mistake isn't brought back by pulling again | A way to forget one |
+| A new issue may not be listed at once | `canvas issues` lists through GitHub's search (`--search`), which can be a few seconds behind. A comment just left may be missing from a pull and arrive in the next | Run it again |
+| A draft with `<plaintext>` | Its markup keeps changing as it's written out, so it can be published as a page saying it couldn't be shown. Seen when markup follows the tag | Leave it out of a draft, or find why the markup changes |
+| Your own page's cookies on the board | A live page of the site owner's, framed on the board's own origin, is framed without access to that origin, so it has no cookies, `localStorage`, `sessionStorage` or IndexedDB inside the board, and touching them throws. A page that doesn't catch that breaks there | Undecided |
+| A page that redirects can't be inspected | The board hears a screen only from the origin its page was published at, so a live site that redirects to another origin (apex to `www`) can be looked at but not inspected | Publish with the address it ends up at |
+| A page in a frame can still pose as an inspector | A page on a screen's own published origin, or anything loaded in a sandboxed frame, can act like an inspector for the one person viewing: pan and zoom their board, show a made-up selection while Inspect is on, and pre-fill the issue link with an anchor it chose. It can't reach the board's script or storage. The person still reads the issue on GitHub before filing it, and `canvas issues` checks everything it reads back | Undecided |
+| Picking in two screens back to back | When elements are picked in two screens faster than the viewer redraws, it goes by the pick it last drew to decide which screen to tell to let go, so the first screen can keep its box drawn (`picked` in `src/viewer/useInspecting.ts`). Not seen in use | Move the decision into the reducer, as `element-gone` was |
+| A page that answers with an error isn't pictured | A screen whose page answers 400 or above is published as not shown, saying what it answered, where a picture of the error page would pass for the screen. A page that shows an error with a 200 is still pictured | Nothing planned |
+
 ## Claude from the board
 
 | Gap | What happens |

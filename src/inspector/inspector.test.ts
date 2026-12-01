@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveAnchor } from './anchors.ts';
 import { isShellOrigin } from './handshake.ts';
+import type { Overlay } from './overlay.ts';
 import { Overrides } from './overrides.ts';
+import { Picker } from './picker.ts';
 import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
@@ -305,5 +307,28 @@ describe('text editing', () => {
     expect(textElementAt(at('i'))).toBe(at('p'));
     expect(textElementAt(at('m'))).toBeNull();
     expect(pathTo(at('d') as Element)).toEqual([0, 1]);
+  });
+});
+
+describe('Picker', () => {
+  it('tells a pick from the same selection measured again, so the board can tell a person from a resize', () => {
+    document.body.innerHTML = '<main><button id="b">Buy</button></main>';
+    const send = vi.fn();
+    const picker = new Picker(
+      send,
+      () => 'inspect',
+      new ElementRegistry(),
+      {} as Overlay,
+      () => [],
+    );
+    picker.select(document.getElementById('b'));
+    picker.report();
+    picker.selectParent();
+    const selected = send.mock.calls.map(([m]) => m).filter((m) => m.type === 'selected');
+    expect(selected.map((m) => [m.element.tag, m.again])).toEqual([
+      ['button', undefined],
+      ['button', true],
+      ['main', undefined],
+    ]);
   });
 });

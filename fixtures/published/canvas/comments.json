@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "threads": {
+    "t_button": {
+      "id": "t_button",
+      "anchor": {
+        "kind": "element",
+        "page": "/__canvas-draft/home",
+        "selector": "#buy",
+        "text": "Buy now",
+        "html": "<button type=\"button\" id=\"buy\" class=\"buy\">Buy now</button>",
+        "offset": { "x": 0.5, "y": 0.5 }
+      },
+      "breakpoint": "Mobile",
+      "resolved": false,
+      "createdAt": "2026-12-01T09:00:00Z",
+      "messages": [
+        { "id": "m_one", "author": { "kind": "person", "name": "Ana" }, "body": "Bigger button", "createdAt": "2026-12-01T09:00:00Z" }
+      ]
+    },
+    "t_spot": {
+      "id": "t_spot",
+      "anchor": { "kind": "screen", "page": "/tagged.html", "offset": { "x": 0.5, "y": 0.6 } },
+      "resolved": false,
+      "createdAt": "2026-12-01T09:05:00Z",
+      "messages": [
+        { "id": "m_two", "author": { "kind": "person", "name": "Ben" }, "body": "Too much space here", "createdAt": "2026-12-01T09:05:00Z" }
+      ]
+    },
+    "t_canvas": {
+      "id": "t_canvas",
+      "anchor": { "kind": "canvas", "x": -160, "y": 200 },
+      "resolved": false,
+      "createdAt": "2026-12-01T09:10:00Z",
+      "messages": [
+        { "id": "m_three", "author": { "kind": "person", "name": "Cy" }, "body": "Ideas for later", "createdAt": "2026-12-01T09:10:00Z" }
+      ]
+    }
+  }
+}

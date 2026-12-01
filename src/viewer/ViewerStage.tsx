@@ -1,0 +1,118 @@
+import { type MouseEvent, type ReactNode, type RefObject, useCallback, useState } from 'react';
+import type { PublishedBoard } from '../shared/published.ts';
+import { screenSize } from '../shared/published.ts';
+import type { PinRectStore } from '../shell/pins.ts';
+import type { Heights } from '../shell/shapes.ts';
+import type { View } from '../shell/viewport.ts';
+import { FollowedPinLayer } from './FollowedPinLayer.tsx';
+import type { ScreenRegistry } from './registry.ts';
+import { ScreenView } from './ScreenView.tsx';
+import type { ShieldKind } from './tools.ts';
+import type { PictureView } from './usePictureTool.ts';
+import { useViewerPan } from './useViewerPan.ts';
+import { ViewerConnectors } from './ViewerConnectors.tsx';
+import { ViewerNote } from './ViewerNote.tsx';
+import type { ViewerTool } from './viewerState.ts';
+import '../shell/Stage.css';
+
+interface Props {
+  published: PublishedBoard;
+  viewport: RefObject<HTMLElement | null>;
+  view: View;
+  setView: (update: (v: View) => View) => void;
+  registry: ScreenRegistry;
+  tool: ViewerTool;
+  openScreen: string | null;
+  shieldOf: (screenId: string) => ShieldKind | null;
+  notice: { screen: string; text: string } | null;
+  onShield: (screenId: string, kind: ShieldKind, at: { x: number; y: number }) => void;
+  onFrameLoad: (screenId: string) => void;
+  /** A click on the board itself, not on a screen or a pin, at a world point. */
+  onBackgroundClick: (at: { x: number; y: number }) => void;
+  /** Space is held in a screen: drags pan over pages too. */
+  spaceHeld: boolean;
+  /** What's drawn on saved pictures and what asks them to read their elements. */
+  pictures: PictureView;
+  numbers: Map<string, number>;
+  pages: Record<string, string>;
+  pinRects: PinRectStore;
+  selectedThread: string | null;
+  onSelectThread: (threadId: string) => void;
+  /** Drawn over the board in screen px, after the pins: the comment being started. */
+  overlay?: ReactNode;
+}
+
+/** Anything on the board that isn't the board itself, for a click. */
+const ON_SOMETHING = '[data-screen-id], .comment-pin, .viewer-popover';
+
+/** The infinite canvas, read-only: screens, lines, notes and pins to pan and zoom over. */
+export function ViewerStage(props: Props) {
+  const { published, viewport, view, setView, registry } = props;
+  const { board, sources } = published;
+  const [heights, setHeights] = useState<Heights>({});
+  const onHeight = useCallback(
+    (id: string, height: number) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
+    [],
+  );
+  const { panning, handlers } = useViewerPan(viewport, setView);
+  const grid = 24 * view.z;
+  const onClick = (e: MouseEvent<HTMLElement>) => {
+    if (e.target instanceof Element && e.target.closest(ON_SOMETHING)) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    props.onBackgroundClick({ x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z });
+  };
+  const classes = ['stage', 'is-viewer', `is-${props.tool}`, panning && 'is-panning', props.spaceHeld && 'is-space'];
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a click on the board's background is a spot to comment on; every screen and pin has its own control
+    <main
+      ref={viewport}
+      className={classes.filter(Boolean).join(' ')}
+      aria-label="Board"
+      style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+      {...handlers}
+      onClick={onClick}
+    >
+      <div
+        className="world"
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ['--z' as string]: view.z }}
+      >
+        {board.frames.map((f) => {
+          const { width, height } = screenSize(f);
+          return (
+            <ScreenView
+              key={f.id}
+              frame={f}
+              source={sources[f.id]}
+              width={width}
+              height={height}
+              open={props.openScreen === f.id}
+              shield={props.shieldOf(f.id)}
+              notice={props.notice?.screen === f.id ? props.notice.text : null}
+              register={registry.register}
+              onShield={props.onShield}
+              onFrameLoad={props.onFrameLoad}
+              elements={props.pictures.elementsOf(f.id)}
+              picked={props.pictures.selectedOn(f.id)}
+              zoom={props.tool === 'look' ? 1 : view.z}
+              onWake={props.pictures.wake}
+            />
+          );
+        })}
+        <ViewerConnectors board={board} heights={heights} z={view.z} />
+        {board.notes.map((n) => (
+          <ViewerNote key={n.id} note={n} onHeight={onHeight} />
+        ))}
+      </div>
+      <FollowedPinLayer
+        published={published}
+        numbers={props.numbers}
+        pages={props.pages}
+        pinRects={props.pinRects}
+        view={view}
+        selectedId={props.selectedThread}
+        onSelect={props.onSelectThread}
+      />
+      {props.overlay}
+    </main>
+  );
+}

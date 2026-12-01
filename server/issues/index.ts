@@ -1,0 +1,163 @@
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { MAX_MESSAGES, type Thread } from '../../src/shared/comment.ts';
+import { formatComments, parseComments, storedThreads } from '../comments/format.ts';
+import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
+import { ghBin, ghProblem, ISSUE_LIMIT, listArgs, run } from './gh.ts';
+import { type Merged, mergeThreads } from './merge.ts';
+import { PULLED_FILE, pulledChanged, readPulled, writePulled } from './pulledList.ts';
+import { parseGithubRemote, parseSlug } from './remote.ts';
+import { type GhIssue, issueToThread, parseGhIssues } from './toThreads.ts';
+
+const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--check]
+
+Pulls the comments left on a published board, which arrive as GitHub issues, into this project's
+comment threads, pinned where they were left. It reads the repository's most recently updated
+issues and keeps those written from a board. Uses the gh command, so the canvas never holds a
+token: install it from https://cli.github.com and run \`gh auth login\`.
+
+      --project  The project folder. Default: the current folder
+      --repo     The repository, owner/name. Default: this project's github.com "origin"
+      --check    Only look: say what would change and write nothing
+`;
+
+/** What a pull found, to print. */
+export type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'notAgain' | 'leftOut'> & {
+  read: number;
+  /** Issues whose body had no comment of ours to read. */
+  skipped: number;
+};
+
+/** The pulled threads, how many issues weren't canvas comments, and how many messages there was no room for. */
+export function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; leftOut: number } {
+  const threads: Thread[] = [];
+  let skipped = 0;
+  let leftOut = 0;
+  for (const issue of issues) {
+    const pulled = issueToThread(issue);
+    if (!pulled) skipped++;
+    else {
+      threads.push(pulled.thread);
+      leftOut += pulled.leftOut;
+    }
+  }
+  return { threads, skipped, leftOut };
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The lines on what was left as it was, or out. */
+function caveats(o: Outcome, check: boolean): string[] {
+  const lines: string[] = [];
+  if (o.notAgain)
+    lines.push(`Not ${check ? 'to be ' : ''}added again, since their threads were deleted here: ${o.notAgain}.`);
+  if (o.leftOut)
+    lines.push(`Left out ${plural(o.leftOut, 'comment')}: a thread holds ${MAX_MESSAGES} messages at most.`);
+  if (o.skipped)
+    lines.push(
+      `${plural(o.skipped, 'issue')} had no canvas comment in ${o.skipped === 1 ? 'it, and was' : 'them, and were'} left alone.`,
+    );
+  if (o.read >= ISSUE_LIMIT)
+    lines.push(
+      `That is as many as it reads at once (${ISSUE_LIMIT}), the most recently updated; older issues weren't read.`,
+    );
+  return lines;
+}
+
+export function summary(o: Outcome, check: boolean): string {
+  const lines = [
+    `${check ? 'Would read' : 'Read'} ${plural(o.read, 'issue')}.`,
+    `Threads ${check ? 'to add' : 'added'}: ${o.threadsAdded}. Messages ${check ? 'to add' : 'added'}: ${o.messagesAdded}.`,
+  ];
+  if (o.resolved) lines.push(`Threads ${check ? 'to resolve' : 'resolved'} (their issue is closed): ${o.resolved}.`);
+  return `${[...lines, ...caveats(o, check)].join('\n')}\n`;
+}
+
+const fail = (message: string): number => {
+  process.stderr.write(`${message}\n`);
+  return 1;
+};
+
+/** The repository to pull from, or what to tell the person. */
+async function findRepo(project: string, given: string | undefined): Promise<{ repo: string } | { problem: string }> {
+  if (given !== undefined) {
+    const repo = parseSlug(given);
+    return repo ? { repo } : { problem: `--repo is owner/name, like acme/site, not ${given}` };
+  }
+  const r = await run('git', ['-C', project, 'remote', 'get-url', 'origin']);
+  const repo = r.code === 0 ? parseGithubRemote(r.stdout) : null;
+  return repo
+    ? { repo }
+    : { problem: "This project's origin isn't a github.com repository. Say which with --repo owner/name." };
+}
+
+/** The threads now in the project's file; null when there's a file the canvas can't read, which nothing may write over. */
+async function readThreads(project: string): Promise<Thread[] | null> {
+  let text: string | null;
+  try {
+    text = await readOwnFile(project, canvasFile(project, 'comments.json'));
+  } catch {
+    return null;
+  }
+  if (text === null) return [];
+  const threads = parseComments(text);
+  return threads && storedThreads(text) <= threads.length ? threads : null;
+}
+
+const unreadable = (name: string) =>
+  `.canvas/${name} is there but the canvas can't read it all (a merge conflict, perhaps), so nothing was changed. Fix it, or move it aside, and run again.`;
+
+/** The comments and the issues pulled before; what to say instead when either can't be read. */
+async function readState(project: string): Promise<{ have: Thread[]; before: string[] } | { problem: string }> {
+  const have = await readThreads(project);
+  if (!have) return { problem: unreadable('comments.json') };
+  const before = await readPulled(project);
+  if (!before) return { problem: unreadable(PULLED_FILE) };
+  return { have, before };
+}
+
+/** The threads first: an issue listed as pulled whose thread was never written would never be added. */
+async function save(project: string, before: string[], merged: Merged): Promise<void> {
+  if (merged.changed) await writeOwnFile(project, canvasFile(project, 'comments.json'), formatComments(merged.threads));
+  if (pulledChanged(before, merged.pulled)) await writePulled(project, merged.pulled);
+}
+
+async function pull(project: string, repo: string, check: boolean): Promise<number> {
+  const listed = await run(ghBin(), listArgs(repo));
+  const problem = ghProblem(listed, repo);
+  if (problem) return fail(problem);
+  const issues = parseGhIssues(listed.stdout);
+  if (!issues) return fail("gh gave back something that isn't a list of issues.");
+  const state = await readState(project);
+  if ('problem' in state) return fail(state.problem);
+  const { threads, skipped, leftOut } = threadsFrom(issues);
+  const merged = mergeThreads(state.have, threads, state.before);
+  if (!check) await save(project, state.before, merged);
+  process.stdout.write(summary({ ...merged, read: issues.length, skipped, leftOut: leftOut + merged.leftOut }, check));
+  return 0;
+}
+
+/** `canvas issues`. Returns the exit code. */
+export async function runIssues(argv: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      project: { type: 'string' },
+      repo: { type: 'string' },
+      check: { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+  if (values.help) {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+  const project = path.resolve(values.project ?? process.cwd());
+  const found = await findRepo(project, values.repo);
+  if ('problem' in found) return fail(found.problem);
+  try {
+    return await pull(project, found.repo, values.check);
+  } catch (err) {
+    return fail(`Couldn't update the comments: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}

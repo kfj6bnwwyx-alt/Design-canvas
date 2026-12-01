@@ -104,7 +104,11 @@ export type InspectorMessage =
   | { type: 'page-links'; links: string[] }
   /** Someone changed text in place on a draft: the element's position under body, what it held and now holds. */
   | { type: 'draft-text'; path: number[]; text: string; html: string }
-  | { type: 'selected'; element: ElementSnapshot }
+  /**
+   * What's selected in the page. `again` when it's the same selection measured again (the page resized, a preview or
+   * theme changed it), not a new pick: the board updates what it shows and leaves the rest as it was.
+   */
+  | { type: 'selected'; element: ElementSnapshot; again?: boolean }
   /** Where the pointer is: over this page at all, and over what's selected in it. Sent when either changes. */
   | { type: 'pointer-over'; page: boolean; selection: boolean }
   | { type: 'deselected' }

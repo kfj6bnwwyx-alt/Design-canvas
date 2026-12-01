@@ -1,0 +1,75 @@
+// What `canvas publish` tells the person: what will be copied out, before anything is, and how to look at it after.
+
+import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
+import { type Board, frameLabel } from '../../src/shell/board.ts';
+import { describePlan, type Plan } from './sources.ts';
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export interface SummaryInput {
+  out: string;
+  title: string;
+  board: Board;
+  plans: Map<string, Plan>;
+  threads: number;
+  issues?: string;
+  notices: string[];
+}
+
+function screenLines(board: Board, plans: Map<string, Plan>): string[] {
+  return board.frames.map((f) => {
+    const plan = plans.get(f.id);
+    const how = plan ? describePlan(plan, screenSize(f)) : 'not shown';
+    return `  ${frameLabel(f)} ${f.path}\n      ${how}`;
+  });
+}
+
+/** What will be published, said before anything is written. */
+export function describePublish(s: SummaryInput): string {
+  const { board } = s;
+  const counts = [
+    plural(board.frames.length, 'screen'),
+    plural(board.notes.length, 'note'),
+    plural(board.connectors.length, 'line'),
+    plural(s.threads, 'comment thread'),
+  ].join(', ');
+  const issues = s.issues ? `\nComments from people looking at it go to ${s.issues}/issues.` : '';
+  const notices = s.notices.map((n) => `\nNote: ${n}`).join('');
+  return (
+    `\nPublishing “${s.title}” to ${s.out}\n\n${screenLines(board, s.plans).join('\n')}\n\n${counts}.${issues}${notices}\n\n` +
+    'It’s public: anyone with the folder’s address can read all of it, every note, line and comment thread with the ' +
+    'names on them included. Edits not yet sent to Claude aren’t published.\n'
+  );
+}
+
+export interface DoneInput {
+  out: string;
+  site?: string;
+  /** Whether the inspector was built, so drafts and tagged sites can be inspected. */
+  inspector: boolean;
+  /** Screens that couldn't be shown, by label, with why. */
+  notShown: string[];
+}
+
+const SITE_TAG = `<script src="<board address>/${PUBLISHED_INSPECTOR}" ${BOARD_ATTRIBUTE}="<board origin>" defer></script>`;
+
+function siteHint(site: string | undefined, inspector: boolean): string {
+  if (!site || !inspector) return '';
+  return (
+    `\nTo let people inspect ${site} on the board, add this to its pages, with the address you put this folder at ` +
+    `(e.g. https://you.github.io/board) and its origin (https://you.github.io):\n\n  ${SITE_TAG}\n\n` +
+    'It does nothing unless the page is framed by a board at that origin.\n'
+  );
+}
+
+/** What was published, and how to look at it. */
+export function describeDone(d: DoneInput): string {
+  const missing = d.notShown.length ? `\nNot shown:\n${d.notShown.map((n) => `  ${n}`).join('\n')}\n` : '';
+  const noInspector = d.inspector ? '' : '\nThe inspector isn’t built, so nothing on this board can be inspected.\n';
+  return (
+    `\nPublished to ${d.out}\n${missing}${noInspector}\n` +
+    `Look at it here first: npx serve ${d.out}, then open the address it prints. Put the folder on any static ` +
+    'host, GitHub Pages included, to share it.\n' +
+    siteHint(d.site, d.inspector)
+  );
+}

@@ -1,0 +1,177 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import type { Thread } from '../../src/shared/comment.ts';
+import { PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
+import { deviceOf, type FrameModel, frameLabel } from '../../src/shell/board.ts';
+import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
+import { assemble, type Published } from './assemble.ts';
+import { type Built, builtFiles, filesIn } from './built.ts';
+import { type CaptureJob, type CaptureResult, captureAll } from './capture.ts';
+import { checkOutFolder, NO_JEKYLL, prepareOutFolder, writeOutFolder } from './folder.ts';
+import { checkAll } from './framing.ts';
+import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
+import { elementsToFind } from './pins.ts';
+import { type ProjectBoard, readProject } from './read.ts';
+import { Refused } from './refused.ts';
+import { githubRepository, gitOrigin } from './remote.ts';
+import { type Facts, needsCapture, type Plan, planScreen, siteAddresses } from './sources.ts';
+import { describeDone, describePublish } from './summary.ts';
+
+export interface PublishDeps {
+  built: Built;
+  launch: () => Promise<ScreenBrowser>;
+  /** Whether to go ahead, having shown what will be published. */
+  confirm: (yes: boolean) => Promise<boolean>;
+  say: (text: string) => void;
+  now: () => Date;
+}
+
+async function askToPublish(yes: boolean): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY) throw new Refused('Nothing was published: pass --yes to publish without being asked.');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question('Publish? [y/N] ')).trim());
+  } finally {
+    rl.close();
+  }
+}
+
+const isFolder = (dir: string) =>
+  fs.stat(dir).then(
+    (s) => s.isDirectory(),
+    () => false,
+  );
+
+async function repositoryFor(o: PublishOptions): Promise<string | undefined> {
+  if (o.issues) return o.issues;
+  const origin = await gitOrigin(o.project);
+  return (origin && githubRepository(origin)) || undefined;
+}
+
+/** What's known before deciding how screens show: the drafts, and whether the site's pages may be framed. */
+async function gatherFacts(o: PublishOptions, project: ProjectBoard): Promise<Omit<Facts, 'noCapture'>> {
+  const framing = await checkAll(siteAddresses(project.board.frames, o.site));
+  return { drafts: project.drafts, site: o.site, target: o.target, framing };
+}
+
+/** A browser for the pictures, if any are needed; otherwise why there's none. */
+async function openBrowser(
+  frames: FrameModel[],
+  facts: Omit<Facts, 'noCapture'>,
+  launch: PublishDeps['launch'],
+): Promise<{ browser?: ScreenBrowser; facts: Facts }> {
+  if (!needsCapture(frames, facts)) return { facts };
+  try {
+    return { browser: await launch(), facts };
+  } catch (err) {
+    return { facts: { ...facts, noCapture: (err as Error).message } };
+  }
+}
+
+function captureJobs(frames: FrameModel[], plans: Map<string, Plan>, threads: Thread[]): CaptureJob[] {
+  return frames.flatMap((f) => {
+    const plan = plans.get(f.id);
+    return plan?.kind === 'capture'
+      ? [{ screen: f.id, url: plan.url, device: windowOf(f), size: screenSize(f), find: elementsToFind(threads, f) }]
+      : [];
+  });
+}
+
+/** The device's window: a screen taller than its device still lays out in it, as it does in the canvas. */
+function windowOf(frame: FrameModel): { width: number; height: number } {
+  const { width, height } = deviceOf(frame);
+  return { width, height };
+}
+
+/** Pictures are still taken without it, only with nothing to inspect them by. */
+const captureBundle = (built: Built) => fs.readFile(built.capture, 'utf8').catch(() => undefined);
+
+/** The viewer's files and the inspector, which the board's own files go beside. */
+async function builtCopies(built: Built): Promise<{ files: Map<string, string | Uint8Array>; inspector: boolean }> {
+  const files = new Map<string, string | Uint8Array>();
+  for (const rel of await filesIn(built.viewer)) files.set(rel, await fs.readFile(path.join(built.viewer, rel)));
+  const inspector = await fs.readFile(built.inspector).catch(() => null);
+  if (inspector) files.set(PUBLISHED_INSPECTOR, inspector);
+  return { files, inspector: !!inspector };
+}
+
+function addBoardFiles(into: Map<string, string | Uint8Array>, published: Published): void {
+  for (const [rel, body] of published.files) {
+    if (into.has(rel)) throw new Refused(`The viewer has a file of its own at ${rel}, where the board's goes.`);
+    into.set(rel, body);
+  }
+}
+
+const notShown = (published: Published): string[] =>
+  published.board.board.frames.flatMap((f) => {
+    const source = published.board.sources[f.id];
+    return source.kind === 'none' ? [`${frameLabel(f)} ${f.path}: ${source.why}`] : [];
+  });
+
+/** Everything up to writing: read, check, say what will be published, ask, and take the pictures. */
+async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published> {
+  const project = await readProject(o.project);
+  if (typeof project === 'string') throw new Refused(project);
+  if (!(await isFolder(deps.built.viewer)))
+    throw new Refused(
+      `The board's viewer isn't built (looked in ${deps.built.viewer}). Run npm run build in the canvas's folder.`,
+    );
+  const outProblem = await checkOutFolder(o.out);
+  if (outProblem) throw new Refused(outProblem);
+  const issues = await repositoryFor(o);
+  const { browser, facts } = await openBrowser(project.board.frames, await gatherFacts(o, project), deps.launch);
+  try {
+    const { board, threads } = project;
+    const plans = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
+    const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, issues };
+    deps.say(describePublish({ ...summary, notices: project.notices }));
+    if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
+    const jobs = captureJobs(board.frames, plans, threads);
+    const shots = browser
+      ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
+      : new Map<string, CaptureResult>();
+    return assemble({ title: o.title, publishedAt: deps.now().toISOString(), board, threads, plans, shots, issues });
+  } finally {
+    await browser?.close();
+  }
+}
+
+/** Publish the board as `o` says. Returns the exit code. */
+export async function publish(o: PublishOptions, deps: PublishDeps): Promise<number> {
+  try {
+    const published = await prepare(o, deps);
+    const { files, inspector } = await builtCopies(deps.built);
+    addBoardFiles(files, published);
+    const problem = await prepareOutFolder(o.out, [...files.keys(), NO_JEKYLL]);
+    if (problem) throw new Refused(problem);
+    await writeOutFolder(o.out, files);
+    deps.say(describeDone({ out: o.out, site: o.site, inspector, notShown: notShown(published) }));
+    return 0;
+  } catch (err) {
+    if (!(err instanceof Refused)) throw err;
+    process.stderr.write(`${err.message}\n`);
+    return 1;
+  }
+}
+
+/** `canvas publish`. Returns the exit code. */
+export async function runPublish(argv: string[]): Promise<number> {
+  const parsed = parsePublishArgs(argv);
+  if ('help' in parsed) {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+  if ('error' in parsed) {
+    process.stderr.write(`${parsed.error}\nSee canvas publish --help.\n`);
+    return 1;
+  }
+  return publish(parsed.options, {
+    built: await builtFiles(),
+    launch: launchScreenBrowser,
+    confirm: askToPublish,
+    say: (text) => process.stdout.write(text),
+    now: () => new Date(),
+  });
+}

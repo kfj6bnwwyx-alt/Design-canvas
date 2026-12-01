@@ -1,0 +1,123 @@
+// The published board and the files that are the board's own, from the plan for each screen and the pictures taken.
+
+import type { Thread } from '../../src/shared/comment.ts';
+import { ELEMENT_MAP_VERSION, type ElementMap } from '../../src/shared/elementMap.ts';
+import type { ElementSnapshot } from '../../src/shared/protocol.ts';
+import {
+  PUBLISHED_FILE,
+  PUBLISHED_VERSION,
+  type PublishedBoard,
+  type ScreenSource,
+  screenSize,
+} from '../../src/shared/published.ts';
+import type { Board, FrameModel } from '../../src/shell/board.ts';
+import { BOARD_VERSION } from '../../src/shell/boardParse.ts';
+import type { CaptureResult } from './capture.ts';
+import { publishedDraft } from './draftPage.ts';
+import { type FoundElements, publishedPins } from './pins.ts';
+import { noPicture, type Plan } from './sources.ts';
+
+/** As long as the board lets a reason be. */
+const MAX_WHY = 500;
+const MAX_TITLE = 200;
+/** As many pins as the board reads back. */
+const MAX_PINS = 5000;
+
+const none = (why: string): ScreenSource => ({
+  kind: 'none',
+  why: why.length > MAX_WHY ? `${why.slice(0, MAX_WHY - 1)}…` : why,
+});
+
+export const draftPath = (slug: string) => `drafts/${slug}.html`;
+export const shotPath = (screen: string) => `shots/${screen}.png`;
+/** What was on the picture, beside it. */
+export const elementsPath = (screen: string) => `shots/${screen}.json`;
+
+export const elementMapText = (elements: ElementSnapshot[]): string =>
+  JSON.stringify({ version: ELEMENT_MAP_VERSION, elements } satisfies ElementMap);
+
+/**
+ * On a variant's screen. Its edits are previews in the canvas, never published, so it shows the page it was made from;
+ * the board keeps it, under its name, and says so rather than pass the page off as the variant.
+ */
+export const VARIANT_NOTE =
+  'Shows the page without this variant’s edits: they’re previews in the canvas, not published.';
+
+function shownFor(frame: FrameModel, plan: Plan, shot: CaptureResult | undefined): ScreenSource {
+  if (plan.kind === 'draft') return { kind: 'draft', file: draftPath(plan.slug) };
+  if (plan.kind === 'live') return { kind: 'live', url: plan.url };
+  if (plan.kind === 'none') return none(plan.why);
+  if (!shot?.ok) return none(noPicture(plan, shot?.why ?? 'it wasn’t tried'));
+  const elements = shot.elements?.length ? { elements: elementsPath(frame.id) } : {};
+  return { kind: 'image', file: shotPath(frame.id), capturedAt: shot.capturedAt, ...screenSize(frame), ...elements };
+}
+
+/** What a screen shows on the published board, now its picture, if it needed one, has been taken. */
+export function sourceFor(frame: FrameModel, plan: Plan, shot: CaptureResult | undefined): ScreenSource {
+  const source = shownFor(frame, plan, shot);
+  return frame.variant ? { ...source, note: VARIANT_NOTE } : source;
+}
+
+/** A title the board can carry. */
+export function boardTitle(title: string): string {
+  const trimmed = title.trim().slice(0, MAX_TITLE).trim();
+  return trimmed || 'Board';
+}
+
+export interface Published {
+  board: PublishedBoard;
+  /** The board's own files, by path in the folder: its data, drafts and pictures. */
+  files: Map<string, string | Uint8Array>;
+}
+
+export interface AssembleInput {
+  title: string;
+  publishedAt: string;
+  board: Board;
+  threads: Thread[];
+  plans: Map<string, Plan>;
+  shots: Map<string, CaptureResult>;
+  issues?: string;
+}
+
+const foundIn = (shots: Map<string, CaptureResult>): FoundElements =>
+  Object.fromEntries([...shots].flatMap(([screen, shot]) => (shot.ok ? [[screen, shot.found]] : [])));
+
+function boardFiles(input: AssembleInput, sources: Record<string, ScreenSource>): Map<string, string | Uint8Array> {
+  const files = new Map<string, string | Uint8Array>();
+  for (const [screen, plan] of input.plans) {
+    if (plan.kind === 'draft') files.set(draftPath(plan.slug), publishedDraft(plan.html));
+    const shot = input.shots.get(screen);
+    const source = sources[screen];
+    if (source?.kind !== 'image' || !shot?.ok) continue;
+    files.set(shotPath(screen), shot.png);
+    if (source.elements && shot.elements) files.set(source.elements, elementMapText(shot.elements));
+  }
+  return files;
+}
+
+/** The board's file. Its board carries the version `parseBoard` needs to read it back, which `Board` leaves out. */
+export const publishedText = (published: PublishedBoard): string =>
+  `${JSON.stringify({ ...published, board: { version: BOARD_VERSION, ...published.board } }, null, 2)}\n`;
+
+/** The published board, and its files beside the viewer. */
+export function assemble(input: AssembleInput): Published {
+  const { board, threads, plans, shots } = input;
+  const sources = Object.fromEntries(
+    board.frames.map((f) => [f.id, sourceFor(f, plans.get(f.id) ?? { kind: 'none', why: '' }, shots.get(f.id))]),
+  );
+  const published: PublishedBoard = {
+    version: PUBLISHED_VERSION,
+    title: boardTitle(input.title),
+    publishedAt: input.publishedAt,
+    board,
+    sources,
+    // Asking Claude is something a running canvas does, and the file is public.
+    threads: threads.map(({ askedClaude: _, ...thread }) => thread),
+    pins: publishedPins(threads, board.frames, sources, foundIn(shots)).slice(0, MAX_PINS),
+    ...(input.issues && { issues: input.issues }),
+  };
+  const files = boardFiles(input, sources);
+  files.set(PUBLISHED_FILE, publishedText(published));
+  return { board: published, files };
+}

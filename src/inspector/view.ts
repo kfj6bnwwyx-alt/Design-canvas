@@ -1,0 +1,109 @@
+// The inspector that only reads (SPEC.md phase 8, "Inspecting"), for a published board. There is no proxy: a
+// published draft carries its tag, and a site of the person's own can add it. It stays inert unless the page is
+// framed by a board its tag names (boardOrigin.ts), and then it points, selects, comments and follows pins,
+// reusing the full inspector's parts, but changes nothing on the page.
+
+import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
+import { BOARD_ATTRIBUTE } from '../shared/published.ts';
+import { boardOrigins, isBoardOrigin } from './boardOrigin.ts';
+import { watchContentHeight } from './contentHeight.ts';
+import { forwardCanvasGestures } from './gestures.ts';
+import { listenToShell, waitForWelcome } from './handshake.ts';
+import { Overlay } from './overlay.ts';
+import { Picker } from './picker.ts';
+import { PinTracker } from './pins.ts';
+import { ElementRegistry } from './registry.ts';
+import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
+import { isReadingMessage } from './viewMessages.ts';
+import {
+  followFrameResizes,
+  holdMotionWhenIdle,
+  redrawWhileBusy,
+  reportNavigation,
+  wakeOnPointer,
+  whenParsed,
+} from './wiring.ts';
+
+// Read while this script runs: later there's no telling which tag it came from.
+const boards = boardOrigins(
+  (document.currentScript as HTMLScriptElement | null)?.getAttribute(BOARD_ATTRIBUTE),
+  location.href,
+);
+
+if (window.parent !== window && boards && !window.__canvasInspector) {
+  waitForWelcome(
+    (origin) => isBoardOrigin(origin, boards),
+    (boardOrigin) => {
+      // The full inspector, injected by a local canvas, got there first.
+      if (window.__canvasInspector) return;
+      window.__canvasInspector = true;
+      start(boardOrigin);
+    },
+  );
+}
+
+function start(boardOrigin: string): void {
+  const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, boardOrigin);
+  // Before the parts: the picker stops a click from reaching listeners added after its own.
+  const loop = wakeOnPointer();
+  const motion = holdMotionWhenIdle();
+  const { parts, overlay, picker, pins } = createParts(send, motion.allow);
+  redrawWhileBusy(loop, motion, {
+    draw: () => {
+      picker.draw();
+      pins.update();
+    },
+    busy: () => picker.active || pins.active,
+    inUse: () => picker.inUse,
+  });
+  listenToShell(boardOrigin, (msg) => {
+    if (!isReadingMessage(msg)) return;
+    handleShellMessage(msg, parts);
+    loop.wake();
+  });
+  followFrameResizes(
+    () => {},
+    () => picker.report(),
+  );
+  reportNavigation(send);
+  whenParsed(() => {
+    overlay.mount();
+    loop.start();
+    send({ type: 'ready', url: location.href, title: document.title });
+  });
+}
+
+const ignore = () => {};
+
+/**
+ * The parts a board may use. The rest are stand-ins that do nothing, behind the allow-list: there are no previews,
+ * so nothing is ever overridden.
+ */
+function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: boolean) => void) {
+  // Not `inspect`: a person's own site carrying the tag behaves as it always does until the board asks to inspect.
+  let mode: InspectMode = 'interact';
+  const currentMode = () => mode;
+
+  const overlay = new Overlay();
+  const registry = new ElementRegistry();
+  // Before the picker, which swallows what it listens for.
+  forwardCanvasGestures(send, currentMode);
+  const picker = new Picker(send, currentMode, registry, overlay, () => []);
+  const pins = new PinTracker(send);
+  const parts: InspectorParts = {
+    send,
+    setMode: (next) => {
+      mode = next;
+    },
+    registry,
+    previews: { set: ignore, reset: ignore, props: () => [] },
+    picker,
+    theme: { set: ignore },
+    pins,
+    working: { set: ignore },
+    holdMotion,
+    windowUnits: { pin: ignore },
+    measureHeight: watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport })),
+  };
+  return { parts, overlay, picker, pins };
+}

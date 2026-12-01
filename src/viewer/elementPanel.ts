@@ -1,0 +1,167 @@
+// What the panel shows for an inspected element, as text: nothing on a published board can be changed. Colours read
+// as the shell's panel reads them. A published board carries no project scale, so a value is shown as the page computed
+// it and the element's own classes are listed, rather than naming the class or token behind each value.
+
+import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import type { ScreenSource } from '../shared/published.ts';
+import { deviceOf, type FrameModel } from '../shell/board.ts';
+import { compactRgb, isTransparent, parseColor } from '../shell/colors.ts';
+import { elementName } from '../shell/names.ts';
+import { optionsOf } from '../shell/styleProps.ts';
+import { recordedText } from './dateText.ts';
+import { canvasPage } from './screenPage.ts';
+
+export interface PanelRow {
+  label: string;
+  /** The CSS property, for a tooltip. */
+  prop: StyleProp;
+  value: string;
+  /** A colour to show beside it, readable by CSS; absent when it isn't a colour or can't be read. */
+  swatch?: string;
+}
+
+export interface Sides {
+  top: string;
+  right: string;
+  bottom: string;
+  left: string;
+}
+
+export interface ElementPanel {
+  /** Its copyable name (SPEC.md section 1b). */
+  name: string;
+  /** `button.primary`: its tag and first class. */
+  label: string;
+  size: string;
+  /** From the root down to the element itself. */
+  crumbs: string[];
+  box: { margin: Sides; padding: Sides; width: string; height: string };
+  type: PanelRow[];
+  fill: PanelRow[];
+  layout: PanelRow[];
+  classes: string[];
+  selector: string;
+}
+
+/** A length as people read it: `16px` stays, `16.6667px` rounds, and a keyword (`normal`, `auto`) stays as it is. */
+export function tidyLength(value: string): string {
+  const m = /^(-?\d*\.?\d+)px$/.exec(value.trim());
+  return m ? `${Math.round(Number(m[1]) * 100) / 100}px` : value;
+}
+
+/** A length's number for the box figure: `16px` as `16`; `auto` and the like as they are. */
+export const boxNumber = (value: string): string => tidyLength(value).replace(/px$/, '');
+
+/** A colour as the shell's panel writes it: `None` for transparent, `#1f6feb` or `rgba()` when it can, else as given. */
+export const colorText = (value: string): string => (isTransparent(value) ? 'None' : (compactRgb(value) ?? value));
+
+/** A colour CSS can paint a swatch with, built from its channels so nothing a page wrote is passed on as it is. */
+export function swatchOf(value: string): string | undefined {
+  const c = parseColor(value);
+  if (!c) return undefined;
+  const ch = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Math.max(0, Math.min(1, c.a))})`;
+}
+
+/** A keyword with the panel's name for it, when it has one: `flex-start` reads as the shell's label does. */
+const keyword = (prop: StyleProp, value: string): string => optionsOf(prop)[value] ?? value;
+
+const row = (label: string, prop: StyleProp, value: string): PanelRow => ({ label, prop, value });
+const colorRow = (label: string, prop: StyleProp, value: string): PanelRow => {
+  const swatch = isTransparent(value) ? undefined : swatchOf(value);
+  return { label, prop, value: colorText(value), ...(swatch && { swatch }) };
+};
+
+const sides = (el: ElementSnapshot, name: 'margin' | 'padding'): Sides => ({
+  top: boxNumber(el.styles[`${name}-top`]),
+  right: boxNumber(el.styles[`${name}-right`]),
+  bottom: boxNumber(el.styles[`${name}-bottom`]),
+  left: boxNumber(el.styles[`${name}-left`]),
+});
+
+function typeRows(el: ElementSnapshot): PanelRow[] {
+  const s = el.styles;
+  const weight = s['font-weight'];
+  const named = optionsOf('font-weight')[weight];
+  return [
+    row('Size', 'font-size', tidyLength(s['font-size'])),
+    row('Line height', 'line-height', tidyLength(s['line-height'])),
+    row('Weight', 'font-weight', named && named !== weight ? `${weight} · ${named}` : weight),
+    row('Align', 'text-align', keyword('text-align', s['text-align'])),
+    colorRow('Colour', 'color', s.color),
+  ];
+}
+
+function fillRows(el: ElementSnapshot): PanelRow[] {
+  const s = el.styles;
+  const opacity = Number.parseFloat(s.opacity);
+  return [
+    colorRow('Fill', 'background-color', s['background-color']),
+    row('Radius', 'border-radius', tidyLength(s['border-radius'])),
+    row('Opacity', 'opacity', `${Math.round((Number.isFinite(opacity) ? opacity : 1) * 100)}%`),
+  ];
+}
+
+function layoutRows(el: ElementSnapshot): PanelRow[] {
+  const s = el.styles;
+  const rows = [row('Display', 'display', keyword('display', el.display))];
+  if (/flex/.test(el.display))
+    rows.push(row('Direction', 'flex-direction', keyword('flex-direction', s['flex-direction'])));
+  if (/flex|grid/.test(el.display)) {
+    rows.push(
+      row('Align', 'align-items', keyword('align-items', s['align-items'])),
+      row('Justify', 'justify-content', keyword('justify-content', s['justify-content'])),
+      row('Gap', 'gap', s.gap.split(' ').map(tidyLength).join(' ')),
+    );
+  }
+  return rows;
+}
+
+const firstClass = (classes: string) => classes.split(/\s+/).find(Boolean);
+
+/** Everything the panel shows for an element on a screen of this device. */
+export function elementPanel(el: ElementSnapshot, page: string, device: string): ElementPanel {
+  const first = firstClass(el.classes);
+  const label = el.tag + (first ? `.${first}` : '');
+  return {
+    name: elementName(el.text, el.tag, el.classes, page, device),
+    label,
+    size: `${Math.round(el.rect.width)}×${Math.round(el.rect.height)}`,
+    crumbs: [...el.ancestors, label],
+    box: {
+      margin: sides(el, 'margin'),
+      padding: sides(el, 'padding'),
+      width: String(Math.round(el.rect.width)),
+      height: String(Math.round(el.rect.height)),
+    },
+    type: typeRows(el),
+    fill: fillRows(el),
+    layout: layoutRows(el),
+    classes: el.classes.split(/\s+/).filter(Boolean),
+    selector: el.selector,
+  };
+}
+
+/** The panel for what's picked on the board, read the same whether it came from an inspector or a picture's file. */
+export function panelFor(
+  picked: { screen: string; element: ElementSnapshot } | null,
+  frames: FrameModel[],
+  sources: Record<string, ScreenSource>,
+): ElementPanel | null {
+  const frame = picked && frames.find((f) => f.id === picked.screen);
+  if (!picked || !frame) return null;
+  const page = canvasPage(frame, sources[frame.id], picked.element.page);
+  return elementPanel(picked.element, page, deviceOf(frame).name);
+}
+
+/**
+ * What to say about where an element's values come from, when that isn't a page running now: a picture's are the ones
+ * recorded when it was taken.
+ */
+export function pictureNote(
+  picked: { screen: string; from: 'inspector' | 'picture' } | null,
+  sources: Record<string, ScreenSource>,
+): string | null {
+  const source = picked?.from === 'picture' ? sources[picked.screen] : undefined;
+  return source?.kind === 'image' ? recordedText(source.capturedAt) : null;
+}

@@ -38,6 +38,15 @@ export interface AskedClaude {
   by: string;
 }
 
+/** The GitHub issue a thread was pulled in from (`canvas issues`). */
+export interface IssueRef {
+  number: number;
+  /** An https github.com address. */
+  url: string;
+  /** The issue was closed when the last pull looked, so a pull resolves a thread only when this first turns on. */
+  closed?: true;
+}
+
 export interface Thread {
   id: string;
   anchor: CommentAnchor;
@@ -49,6 +58,8 @@ export interface Thread {
   /** ISO time of the first message. */
   createdAt: string;
   messages: CommentMessage[];
+  /** Where it came from, when it was left as an issue on a published board. */
+  issue?: IssueRef;
 }
 
 export const MAX_BODY = 10_000;
@@ -92,6 +103,14 @@ function parseAsked(v: unknown): AskedClaude | null {
   return isObject(v) && str(v.at, 64) && str(v.by, 200) ? { at: v.at, by: v.by } : null;
 }
 
+const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\/\d{1,9}$/;
+
+function parseIssue(v: unknown): IssueRef | null {
+  if (!isObject(v) || typeof v.number !== 'number' || !Number.isSafeInteger(v.number) || v.number < 1) return null;
+  if (typeof v.url !== 'string' || !ISSUE_URL.test(v.url)) return null;
+  return { number: v.number, url: v.url, ...(v.closed === true && { closed: true as const }) };
+}
+
 function parseMessage(v: unknown): CommentMessage | null {
   if (!isObject(v) || !isId(v.id) || !str(v.createdAt, 64)) return null;
   const author = parseActor(v.author);
@@ -109,6 +128,7 @@ export function parseThread(v: unknown): Thread | null {
     .filter((m): m is CommentMessage => !!m);
   if (!anchor || !messages.length) return null;
   const asked = parseAsked(v.askedClaude);
+  const issue = parseIssue(v.issue);
   return {
     id: v.id,
     anchor,
@@ -117,6 +137,7 @@ export function parseThread(v: unknown): Thread | null {
     ...(asked && { askedClaude: asked }),
     createdAt: str(v.createdAt, 64) ? v.createdAt : messages[0].createdAt,
     messages,
+    ...(issue && { issue }),
   };
 }
 

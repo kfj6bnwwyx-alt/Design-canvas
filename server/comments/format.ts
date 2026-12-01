@@ -61,6 +61,7 @@ export function formatComments(threads: Thread[]): string {
       resolved: t.resolved,
       createdAt: t.createdAt,
       messages: t.messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt })),
+      ...(t.issue && { issue: { number: t.issue.number, url: t.issue.url, ...(t.issue.closed && { closed: true }) } }),
     },
   ]);
   return `${JSON.stringify({ note: FILE_NOTE, version: COMMENTS_VERSION, threads: Object.fromEntries(entries) }, null, 2)}\n`;

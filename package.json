@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "dev": "tsx watch --exclude 'src/**' --exclude 'fixtures/**' server/cli.ts --dev",
-    "build": "vite build && node scripts/build.mjs",
+    "build": "vite build && vite build -c vite.viewer.config.ts && node scripts/build.mjs",
     "prepare": "npm run build",
     "start": "node bin/canvas.js",
     "typecheck": "tsc --noEmit",

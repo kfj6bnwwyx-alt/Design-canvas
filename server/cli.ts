@@ -5,12 +5,18 @@ import { isAgentId } from '../src/shared/claude.ts';
 import { findOtherAgents } from './agents/find.ts';
 import { startCanvas } from './canvas.ts';
 import { BASE } from './http.ts';
+import { runIssues } from './issues/index.ts';
 import { MCP_PATH } from './mcp.ts';
+import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
 
 if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(3)));
+if (process.argv[2] === 'publish') process.exit(await runPublish(process.argv.slice(3)));
+if (process.argv[2] === 'issues') process.exit(await runIssues(process.argv.slice(3)));
 
 const USAGE = `Usage: canvas setup
+       canvas publish --out <dir> [--project <dir>] [--site <url>] [--target <url>] (see canvas publish --help)
+       canvas issues [--project <dir>] [--repo <owner/name>] [--check] (see canvas issues --help)
        canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
        canvas --target <deployed url> --review [--project <dir>]
        canvas --no-app [--project <dir>]

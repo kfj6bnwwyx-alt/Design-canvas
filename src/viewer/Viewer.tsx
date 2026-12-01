@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PublishedBoard } from '../shared/published.ts';
+import { useCamera, useView } from '../shell/useCamera.ts';
+import { CommentsList } from './CommentsList.tsx';
+import { ElementPanel } from './ElementPanel.tsx';
+import { panelFor, pictureNote } from './elementPanel.ts';
+import type { ViewerKey } from './keys.ts';
+import { numberThreads } from './pinSpots.ts';
+import { screenRegistry } from './registry.ts';
+import { ToolSwitch } from './ToolSwitch.tsx';
+import { TopBar } from './TopBar.tsx';
+import { openCount, orderThreads } from './threadOrder.ts';
+import { commentOff, shieldFor, toolOffered } from './tools.ts';
+import { useBoardClicks } from './useBoardClicks.ts';
+import { useBoardKeys } from './useBoardKeys.ts';
+import { useInspecting } from './useInspecting.ts';
+import { useNotice } from './useNotice.ts';
+import { useOpenScreen } from './useOpenScreen.ts';
+import { usePictureTool } from './usePictureTool.ts';
+import { usePins } from './usePins.ts';
+import { useViewerState } from './useViewerState.ts';
+import { useViewerZoom } from './useViewerZoom.ts';
+import { ViewerPopover } from './ViewerPopover.tsx';
+import { ViewerStage } from './ViewerStage.tsx';
+import { escapeStep, type ViewerTool } from './viewerState.ts';
+
+/** Wide enough that the list beside the board leaves room for the board. */
+const ROOMY = 900;
+
+/** The board, the bar over it and the panel beside it. */
+export function Viewer({ published }: { published: PublishedBoard }) {
+  const viewport = useRef<HTMLElement>(null);
+  const camera = useCamera(viewport, () => 0);
+  const view = useView(camera.store);
+  const state = useViewerState();
+  const { openScreen, setOpenScreen, askToOpen } = useOpenScreen(published.sources);
+  const [commentsOpen, setCommentsOpen] = useState(
+    () => innerWidth >= ROOMY && published.threads.some((t) => !t.resolved),
+  );
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [copySignal, setCopySignal] = useState(0);
+  const notice = useNotice();
+  const frames = published.board.frames;
+  const { zoom, fitAll } = useViewerZoom(camera, published.board);
+
+  const numbers = useMemo(() => numberThreads(published.threads), [published.threads]);
+  const ordered = useMemo(() => orderThreads(published.threads, numbers), [published.threads, numbers]);
+
+  useEffect(() => {
+    document.title = `${published.title} · Canvas`;
+  }, [published.title]);
+
+  const chooseTool = useCallback(
+    (tool: ViewerTool) => {
+      const offered = toolOffered(tool, published.issues);
+      state.setTool(offered);
+      notice.clear();
+      if (offered !== 'look') setOpenScreen(null);
+    },
+    [state, notice, published.issues, setOpenScreen],
+  );
+
+  // Keys come from the board and, forwarded, from screens; the hook below answers both through this.
+  const runKey = useRef<(key: ViewerKey) => void>(() => {});
+  const inspecting = useInspecting({
+    published,
+    state,
+    registry: screenRegistry,
+    viewport,
+    setView: camera.setView,
+    runKey: (key) => runKey.current(key),
+    setSpaceHeld,
+    onInspected: () => notice.clear(),
+  });
+  const { bridge, pages, pinRects, clearElement } = inspecting;
+  const { send } = bridge;
+  const pictures = usePictureTool({
+    published,
+    state,
+    notice,
+    clearElement,
+    deselectScreen: useCallback((screen: string) => send(screen, { type: 'deselect' }), [send]),
+  });
+  // A picked element is walked by whoever drew it: its screen's inspector, or the board for a picture.
+  const walk = (to: 'select-parent' | 'select-child') =>
+    state.element?.from === 'picture' ? pictures.walk(to) : inspecting.walk(to);
+
+  const leave = () => {
+    const step = escapeStep(state, openScreen);
+    if (step === 'draft') state.setDraft(null);
+    else if (step === 'element') clearElement();
+    else if (step === 'screen') setOpenScreen(null);
+    else if (step === 'thread') state.selectThread(null);
+  };
+  const keyActions: Record<ViewerKey, () => void> = {
+    'zoom-in': () => zoom('zoom-in'),
+    'zoom-out': () => zoom('zoom-out'),
+    'zoom-100': () => zoom('zoom-100'),
+    'zoom-fit': fitAll,
+    leave,
+    look: () => chooseTool('look'),
+    inspect: () => chooseTool('inspect'),
+    comment: () => chooseTool('comment'),
+    'select-parent': () => walk('select-parent'),
+    'select-child': () => walk('select-child'),
+    'copy-name': () => state.element && setCopySignal((n) => n + 1),
+  };
+  runKey.current = (key) => keyActions[key]();
+  useBoardKeys(runKey);
+
+  const placed = usePins({ published, numbers, pages, pinRects, thread: state.thread, camera, viewport });
+  const clicks = useBoardClicks({
+    published,
+    state,
+    notice,
+    pictures,
+    askToOpen,
+    clearElement,
+    showComments: useCallback(() => setCommentsOpen(true), []),
+  });
+  const { setDraft } = state;
+  const closeDraft = useCallback(() => setDraft(null), [setDraft]);
+
+  const shieldOf = (id: string) =>
+    shieldFor(state.tool, published.sources[id], id in bridge.links, openScreen === id, pictures.recorded(id));
+
+  const panel = panelFor(state.element, frames, published.sources);
+  const saved = pictureNote(state.element, published.sources);
+
+  return (
+    <div className="viewer">
+      <p className="visually-hidden" role="status">
+        {panel ? `Inspecting ${panel.label}, ${panel.size}` : ''}
+      </p>
+      <TopBar
+        title={published.title}
+        publishedAt={published.publishedAt}
+        tools={<ToolSwitch tool={state.tool} commentOff={commentOff(published.issues)} onTool={chooseTool} />}
+        zoom={view.z}
+        openThreads={openCount(published.threads)}
+        commentsOpen={commentsOpen}
+        onZoomOut={() => zoom('zoom-out')}
+        onZoomIn={() => zoom('zoom-in')}
+        onFit={fitAll}
+        onToggleComments={() => setCommentsOpen((o) => !o)}
+      />
+      <div className="viewer-main">
+        <div className="stage-wrap">
+          <ViewerStage
+            published={published}
+            viewport={viewport}
+            view={view}
+            setView={camera.setView}
+            registry={screenRegistry}
+            pictures={pictures.view}
+            tool={state.tool}
+            openScreen={openScreen}
+            shieldOf={shieldOf}
+            notice={notice.current}
+            onShield={clicks.onShield}
+            onFrameLoad={bridge.frameLoaded}
+            onBackgroundClick={clicks.onBackgroundClick}
+            spaceHeld={spaceHeld}
+            numbers={numbers}
+            pages={pages}
+            pinRects={pinRects}
+            selectedThread={state.thread}
+            onSelectThread={clicks.onPin}
+            overlay={
+              <ViewerPopover
+                published={published}
+                draft={state.draft}
+                view={view}
+                viewport={viewport}
+                onClose={closeDraft}
+              />
+            }
+          />
+        </div>
+        {(panel || commentsOpen) && (
+          <aside className="viewer-side">
+            {panel && (
+              <ElementPanel
+                panel={panel}
+                saved={saved}
+                copySignal={copySignal}
+                onParent={() => walk('select-parent')}
+                onChild={() => walk('select-child')}
+                onClose={clearElement}
+              />
+            )}
+            {commentsOpen && (
+              <CommentsList
+                threads={ordered}
+                numbers={numbers}
+                placed={placed}
+                selectedId={state.thread}
+                onSelect={state.selectThread}
+              />
+            )}
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

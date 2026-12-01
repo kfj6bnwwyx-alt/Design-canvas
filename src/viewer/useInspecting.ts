@@ -1,0 +1,150 @@
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react';
+import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
+import type { PublishedBoard } from '../shared/published.ts';
+import { PinRectStore } from '../shell/pins.ts';
+import { useLatest } from '../shell/useLatest.ts';
+import { applyWheel, type View } from '../shell/viewport.ts';
+import { takeKeysBack } from './boardKeys.ts';
+import { draftOnScreen } from './commentDraft.ts';
+import { pinsToFollow } from './followedPins.ts';
+import { HoverWatch } from './hoverLeave.ts';
+import type { ViewerKey } from './keys.ts';
+import type { ScreenRegistry } from './registry.ts';
+import { handleScreenMessage, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
+import { linkedPages } from './screenPage.ts';
+import { modeFor } from './tools.ts';
+import { useHoverLeave } from './useHoverLeave.ts';
+import { useScreenBridge } from './useScreenBridge.ts';
+import { useToolInScreens } from './useToolInScreens.ts';
+import type { ViewerStateApi } from './useViewerState.ts';
+
+interface Options {
+  published: PublishedBoard;
+  state: ViewerStateApi;
+  registry: ScreenRegistry;
+  viewport: RefObject<HTMLElement | null>;
+  setView: (update: (v: View) => View) => void;
+  runKey: (key: ViewerKey) => void;
+  setSpaceHeld: (down: boolean) => void;
+  /** An element was picked: show its panel. */
+  onInspected: () => void;
+}
+
+/**
+ * Talking to the screens' inspectors: which are linked, the mode each is in, the element picked in one of them, the
+ * comments started in them, and the boxes of the elements pins sit on.
+ */
+export function useInspecting(o: Options) {
+  const { published, state, registry } = o;
+  const pinRects = useMemo(() => new PinRectStore(), []);
+  const handlers = useRef<ScreenHandlers | null>(null);
+  const onMessage = useCallback((screen: string, msg: InspectorMessage) => {
+    if (handlers.current) handleScreenMessage(screen, msg, handlers.current);
+  }, []);
+  const bridge = useScreenBridge(registry, published.sources, onMessage);
+  const { send } = bridge;
+  const frames = published.board.frames;
+  const pages = useMemo(
+    () => linkedPages(frames, published.sources, bridge.links),
+    [frames, published.sources, bridge.links],
+  );
+  const pageNow = (screen: string) => linkedPages(frames, published.sources, bridge.current())[screen];
+
+  const hover = useMemo(() => new HoverWatch(), []);
+  const latest = useLatest({ o, state });
+  handlers.current = screenHandlers(latest, send, pageNow, pinRects, hover);
+
+  useToolInScreens(state.tool, send, bridge.current);
+
+  // A page may not hear the pointer leave: its mode again clears the hover box it would keep drawn.
+  useHoverLeave(hover, (screen) => send(screen, { type: 'set-mode', mode: modeFor(latest.current.state.tool) }));
+
+  // A screen that's no longer linked has no boxes to follow, and can't be asked to walk what was picked in it.
+  const { elementGone } = state;
+  const pickedIn = state.element?.from === 'inspector' ? state.element.screen : null;
+  useEffect(() => {
+    for (const screen of Object.keys(pinRects.get())) if (!(screen in bridge.links)) pinRects.set(screen, null);
+    if (pickedIn !== null && !(pickedIn in bridge.links)) elementGone(pickedIn);
+  }, [bridge.links, pinRects, pickedIn, elementGone]);
+
+  const element = state.element;
+  const clearElement = useCallback(() => {
+    if (element?.from === 'inspector') send(element.screen, { type: 'deselect' });
+    state.setElement(null);
+  }, [element, send, state]);
+  const walk = useCallback(
+    (to: 'select-parent' | 'select-child') => {
+      if (element?.from === 'inspector') send(element.screen, { type: to });
+    },
+    [element, send],
+  );
+
+  return { bridge, pages, pinRects, clearElement, walk };
+}
+
+type Latest = RefObject<{ o: Options; state: ViewerStateApi }>;
+
+/** What each message from a screen does here. Reads the latest options and state, as messages arrive between renders. */
+function screenHandlers(
+  latest: Latest,
+  send: ReturnType<typeof useScreenBridge>['send'],
+  pageNow: (screen: string) => string | undefined,
+  pinRects: PinRectStore,
+  hover: HoverWatch,
+): ScreenHandlers {
+  const now = () => latest.current;
+  return {
+    ready: (screen) => {
+      const { o, state } = now();
+      const page = pageNow(screen);
+      send(screen, { type: 'set-mode', mode: modeFor(state.tool) });
+      send(screen, { type: 'track-pins', pins: page === undefined ? [] : pinsToFollow(o.published.threads, page) });
+      // A page that's loaded again has lost what was picked in it.
+      state.elementGone(screen);
+    },
+    selected: (screen, element) => picked(now(), send, screen, element),
+    measured: (screen, element) => now().state.elementMeasured(screen, element),
+    deselected: (screen) => {
+      const { state } = now();
+      if (state.tool === 'inspect') takeKeysBack();
+      state.elementGone(screen);
+    },
+    commentAt: (screen, at, element) => {
+      const { o, state } = now();
+      const frame = o.published.board.frames.find((f) => f.id === screen);
+      const page = pageNow(screen);
+      if (state.tool !== 'comment' || !frame || page === undefined) return;
+      state.setDraft(draftOnScreen(frame, o.published.sources[screen], page, at, element));
+    },
+    pointerOver: (screen, onPage) => hover.heard(screen, onPage),
+    pinRects: (screen, rects) => pinRects.set(screen, rects),
+    wheel: (screen, wheel, x, y) => {
+      const { o } = now();
+      const frame = o.registry.get(screen)?.getBoundingClientRect();
+      const stage = o.viewport.current?.getBoundingClientRect();
+      if (!frame || !stage) return;
+      o.setView((v) => {
+        const p = pagePointOnStage(frame, stage, { x, y }, v.z);
+        return applyWheel(v, wheel, p.x, p.y);
+      });
+    },
+    panBy: (dx, dy) => now().o.setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })),
+    panKey: (down) => now().o.setSpaceHeld(down),
+    key: (key) => now().o.runKey(key),
+  };
+}
+
+/** An element picked in a screen: the only one picked on the board, so the screen that had the last lets go of it. */
+function picked(
+  { o, state }: { o: Options; state: ViewerStateApi },
+  send: ReturnType<typeof useScreenBridge>['send'],
+  screen: string,
+  element: ElementSnapshot,
+): void {
+  if (state.tool !== 'inspect') return;
+  const before = state.element;
+  if (before && before.screen !== screen && before.from === 'inspector') send(before.screen, { type: 'deselect' });
+  state.setElement({ screen, element, from: 'inspector' });
+  o.onInspected();
+  takeKeysBack();
+}

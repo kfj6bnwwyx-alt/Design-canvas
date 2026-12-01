@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommentAnchor } from '../../src/shared/comment.ts';
-import { parseComments, storedThreads } from './format.ts';
+import { formatComments, parseComments, storedThreads } from './format.ts';
 
 const ana = { kind: 'person' as const, name: 'Ana' };
 const header: CommentAnchor = {
@@ -33,5 +33,34 @@ describe('storedThreads', () => {
   it('counts what the file holds, whether or not each can be read', () => {
     expect(storedThreads('{"version":1,"threads":{"a":{},"b":{}}}')).toBe(2);
     expect(storedThreads('not json')).toBe(0);
+  });
+});
+
+describe('a thread pulled from an issue', () => {
+  const thread = {
+    id: 'gh-12',
+    anchor: header,
+    resolved: false,
+    createdAt: '2026-12-01T00:00:00Z',
+    messages: [{ id: 'gh-12', author: ana, body: 'b', createdAt: '2026-12-01T00:00:00Z' }],
+    issue: { number: 12, url: 'https://github.com/acme/site/issues/12' },
+  };
+
+  it('keeps where it came from through the file', () => {
+    expect(parseComments(formatComments([thread]))).toEqual([thread]);
+  });
+
+  it('keeps that the issue was closed', () => {
+    const closed = { ...thread, issue: { ...thread.issue, closed: true as const } };
+    expect(parseComments(formatComments([closed]))).toEqual([closed]);
+  });
+
+  it('drops an issue reference that is not a GitHub issue address', () => {
+    for (const url of ['https://evil.example/a/b/issues/1', 'javascript:alert(1)', 'https://github.com/a/b/pull/1']) {
+      const text = formatComments([{ ...thread, issue: { number: 12, url } }]);
+      expect(parseComments(text)?.[0].issue).toBeUndefined();
+    }
+    const text = formatComments([{ ...thread, issue: { number: -1, url: thread.issue.url } }]);
+    expect(parseComments(text)?.[0].issue).toBeUndefined();
   });
 });

@@ -1,5 +1,8 @@
+import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import { describe, expect, it } from 'vitest';
-import { disarmedDraft } from './draftHtml.ts';
+import { disarmedDraft, runsScript } from './draftHtml.ts';
+
+type Node = DefaultTreeAdapterMap['node'];
 
 const relsOf = (html: string) => [...html.matchAll(/<link[^>]*?\srel="([^"]*)"/g)].map((m) => m[1]);
 
@@ -66,4 +69,86 @@ describe('disarmedDraft', () => {
     expect(relsOf(out)).toEqual([]);
     expect(disarmedDraft(out)).toBe(out);
   });
+});
+
+/** What would run, as a browser parses the page: script elements, handlers and `javascript:` addresses. */
+const runningAttributes = (attrs: { name: string; value: string }[]) =>
+  attrs.flatMap((a) => {
+    if (a.name.toLowerCase().startsWith('on')) return [a.name];
+    // An animation's `values` is a list, and any item of it can be the address it sets.
+    const items = a.name === 'values' ? a.value.split(';') : [a.value];
+    return items.some(runsScript) && a.name !== 'title' ? [`${a.name}=${a.value}`] : [];
+  });
+
+function whatRuns(html: string): string[] {
+  const found: string[] = [];
+  const visit = (node: Node) => {
+    if (node.nodeName === 'script') found.push('script');
+    if ('attrs' in node) found.push(...runningAttributes(node.attrs));
+    if ('childNodes' in node) node.childNodes.forEach(visit);
+    if ('content' in node) visit(node.content);
+  };
+  visit(parse(html));
+  return found;
+}
+
+const scriptless = (html: string) => disarmedDraft(html, { scripts: true });
+
+describe('disarmedDraft with scripts taken out', () => {
+  it.each([
+    ['in the head', '<html><head><script src="/other-site/x.js"></script></head><body>Hi</body></html>'],
+    ['in the body', '<p>Hi</p><script>fetch("https://evil/")</script>'],
+    ['inside a template', '<template><script>1</script><img src=x onerror=alert(1)></template>'],
+    ['inside an SVG', '<svg><script href="/x.js"></script><SCRIPT>1</SCRIPT><a xlink:href="javascript:1">a</a></svg>'],
+    [
+      'in an SVG that sets an href',
+      '<svg><a><set attributeName="href" to="javascript:alert(1)"/><text>x</text></a></svg>',
+    ],
+    [
+      'in an SVG animation, past the first of its values',
+      '<svg><a><animate attributeName="href" values="#a; javascript:alert(1)" dur="1s"/><text>x</text></a></svg>',
+    ],
+    ['as a handler', '<img src="x" onerror="alert(1)"><body onload="1"><div ONCLICK="1">x</div>'],
+    ['as a link', '<a href="jAvAsCrIpT:alert(1)">a</a><a href=" \tjava&#x09;script:alert(1)">b</a>'],
+    ['as a form', '<form action="javascript:1"><button formaction="javascript:2">Go</button></form>'],
+    ['in an iframe', '<iframe src="javascript:1"></iframe>'],
+    [
+      'only after one round of writing out and reading back',
+      '<form><math><mtext></form><form><mglyph><style></math><script>alert(1)</script>',
+    ],
+    [
+      'only after one round, in a textarea in an SVG',
+      '<math><mi><table><mglyph><svg><mtext><textarea><path id="</textarea><script>alert(1)</script>">',
+    ],
+    [
+      'only after one round, as a handler',
+      '<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=x onerror=alert(1)&gt;">',
+    ],
+  ])('runs nothing of a draft with a script %s', (_, html) => {
+    const out = scriptless(html);
+    expect(whatRuns(out)).toEqual([]);
+    expect(scriptless(out)).toBe(out);
+  });
+
+  it('keeps the rest of the page as it was', () => {
+    const out = scriptless('<p class="on">One <a href="/next" title="javascript: the good parts">next</a></p>');
+    expect(out).toContain('<p class="on">One <a href="/next" title="javascript: the good parts">next</a></p>');
+  });
+
+  it('is not what the canvas serves, which leaves scripts to its policy', () => {
+    const html = '<p onclick="1">Hi</p><script>1</script>';
+    expect(disarmedDraft(html)).toContain('<script>1</script>');
+    expect(disarmedDraft(html)).toContain('onclick="1"');
+  });
+});
+
+it.each([
+  ['javascript:1', true],
+  ['JAVASCRIPT:1', true],
+  [' \u0001javascript:1', true],
+  ['java\tscr\nipt:1', true],
+  ['/javascript:1', false],
+  ['https://x/javascript:1', false],
+])('reads %s as running script: %s', (url, runs) => {
+  expect(runsScript(url)).toBe(runs);
 });

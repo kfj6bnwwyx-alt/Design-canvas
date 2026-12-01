@@ -1,15 +1,26 @@
-// Builds the injected inspector (an IIFE served to the target page) and the
-// proxy server. The shell UI is built separately by `vite build`.
+// Builds the injected inspector (an IIFE served to the target page), the one
+// that only reads (copied beside a published board as `inspector.js`), what
+// records a picture's elements when publishing, and the proxy server. The shell UI is built separately by `vite build`.
 import { build } from 'esbuild';
 
-await build({
-  entryPoints: ['src/inspector/index.ts'],
-  outfile: 'dist/inspector.js',
-  bundle: true,
-  format: 'iife',
-  target: 'es2020',
-  minify: true,
-});
+const inspectors = [
+  ['src/inspector/index.ts', 'dist/inspector.js'],
+  ['src/inspector/view.ts', 'dist/inspector-view.js'],
+  // What a page holds, read in the browser that takes a published board's pictures. It's run with `eval`, and
+  // server/screenshot.ts calls its exports by this name.
+  ['src/inspector/capture.ts', 'dist/inspector-capture.js', '__canvasCapture'],
+];
+for (const [entry, outfile, globalName] of inspectors) {
+  await build({
+    entryPoints: [entry],
+    outfile,
+    bundle: true,
+    format: 'iife',
+    target: 'es2020',
+    minify: true,
+    ...(globalName && { globalName }),
+  });
+}
 
 await build({
   entryPoints: ['server/cli.ts'],

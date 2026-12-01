@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { InspectorMessage } from '../shared/protocol.ts';
+import { handleScreenMessage, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
+import { snapshot } from './testSnapshot.ts';
+
+const handlers = (): ScreenHandlers => ({
+  ready: vi.fn(),
+  selected: vi.fn(),
+  measured: vi.fn(),
+  deselected: vi.fn(),
+  pointerOver: vi.fn(),
+  commentAt: vi.fn(),
+  pinRects: vi.fn(),
+  wheel: vi.fn(),
+  panBy: vi.fn(),
+  panKey: vi.fn(),
+  key: vi.fn(),
+});
+
+describe('handleScreenMessage', () => {
+  it('hands each message to what deals with it', () => {
+    const on = handlers();
+    const el = snapshot();
+    const send = (msg: InspectorMessage) => handleScreenMessage('f_a', msg, on);
+    send({ type: 'ready', url: 'https://x.test/', title: 'X' });
+    send({ type: 'navigated', url: 'https://x.test/b', title: 'X' });
+    send({ type: 'selected', element: el });
+    send({ type: 'comment-at', x: 5, y: 6, element: null });
+    send({ type: 'wheel', wheel: { dx: 0, dy: 10, zoom: false }, x: 1, y: 2 });
+    send({ type: 'pan-key', down: true });
+    send({ type: 'pointer-over', page: true, selection: false });
+    expect(on.ready).toHaveBeenCalledTimes(2);
+    expect(on.selected).toHaveBeenCalledWith('f_a', el);
+    expect(on.commentAt).toHaveBeenCalledWith('f_a', { x: 5, y: 6 }, null);
+    expect(on.wheel).toHaveBeenCalledWith('f_a', { dx: 0, dy: 10, zoom: false }, 1, 2);
+    expect(on.panKey).toHaveBeenCalledWith(true);
+    expect(on.pointerOver).toHaveBeenCalledWith('f_a', true);
+  });
+
+  it('runs a forwarded key as the board’s, and ignores one the board has no use for or a page may not send', () => {
+    const on = handlers();
+    handleScreenMessage('f_a', { type: 'shortcut', action: 'deselect' }, on);
+    handleScreenMessage('f_a', { type: 'shortcut', action: 'tool-interact' }, on);
+    handleScreenMessage('f_a', { type: 'shortcut', action: 'tool-comment' }, on);
+    handleScreenMessage('f_a', { type: 'shortcut', action: 'undo' }, on);
+    handleScreenMessage('f_a', { type: 'shortcut', action: 'zoom-in' }, on);
+    expect(on.key).toHaveBeenNthCalledWith(1, 'leave');
+    expect(on.key).toHaveBeenNthCalledWith(2, 'zoom-in');
+    expect(on.key).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a selection measured again', () => {
+  it('is no new pick: a page that resized only updates what the panel shows', () => {
+    const on = handlers();
+    const el = snapshot();
+    handleScreenMessage('f_a', { type: 'selected', element: el, again: true }, on);
+    expect(on.measured).toHaveBeenCalledExactlyOnceWith('f_a', el);
+    expect(on.selected).not.toHaveBeenCalled();
+  });
+});
+
+describe('pagePointOnStage', () => {
+  it('puts a page point at the frame’s corner plus the point at the zoom', () => {
+    expect(pagePointOnStage({ left: 300, top: 200 }, { left: 0, top: 44 }, { x: 100, y: 50 }, 0.5)).toEqual({
+      x: 350,
+      y: 181,
+    });
+  });
+});
