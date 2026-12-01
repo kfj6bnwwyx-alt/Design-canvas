@@ -109,7 +109,7 @@ export function useShell(): ShellView {
   );
   useBoardReports(board, names, sizes);
 
-  const sendSettings = useInspectorSettings(inspectors, board?.frames, mode, theme, ui.themeChoice);
+  const sendSettings = useInspectorSettings(inspectors, board?.frames, mode, theme, ui.themeChoice, !ui.allMotion);
   const commentFlow = useCommentFlow({
     frames: board?.frames,
     sizes,

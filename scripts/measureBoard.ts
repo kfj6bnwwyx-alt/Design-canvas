@@ -1,0 +1,168 @@
+// What a board of many screens costs while nobody touches it: the CPU time
+// Chrome spends on it, per second, and how many frames the pages draw.
+//
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--hover]
+//
+// It serves a page of its own, starts the built canvas on it with a board of
+// that many screens in a folder it throws away, and opens the board in a
+// Chrome nobody sees. `--motion` gives each page a CSS animation that never ends, `--redraw` a
+// script that changes the page every frame. `--hover` rests the pointer on a screen, which draws
+// the hover box there.
+// Run `npm run build` first: it measures what's in dist/.
+
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import type { Browser, Page } from 'playwright-core';
+
+const PAGE_PORT = 5290;
+const CANVAS_PORT = 4490;
+const COLUMNS = 6;
+/** A Laptop screen's width and height on the board, with room between. */
+const CELL = { width: 1360, height: 1000 };
+/** Time for every screen to load and say hello before measuring. */
+const SETTLE_MS = 4000;
+
+interface Options {
+  screens: number;
+  seconds: number;
+  motion: boolean;
+  redraw: boolean;
+  hover: boolean;
+}
+
+function options(): Options {
+  const { values } = parseArgs({
+    options: {
+      screens: { type: 'string', default: '24' },
+      seconds: { type: 'string', default: '10' },
+      motion: { type: 'boolean', default: false },
+      redraw: { type: 'boolean', default: false },
+      hover: { type: 'boolean', default: false },
+    },
+  });
+  return {
+    screens: Number(values.screens),
+    seconds: Number(values.seconds),
+    motion: values.motion,
+    redraw: values.redraw,
+    hover: values.hover,
+  };
+}
+
+const MOTION = `<style>@keyframes spin { to { transform: rotate(360deg); } }
+  .spin { width: 80px; height: 80px; background: #4f8cff; animation: spin 2s linear infinite; }</style>
+  <div class="spin"></div>`;
+const REDRAW = `<p id="n"></p>
+  <script>let n = 0; const tick = () => { document.getElementById('n').textContent = String(n++); requestAnimationFrame(tick); }; tick();</script>`;
+
+function pageHtml(opts: Options): string {
+  const cards = Array.from(
+    { length: 40 },
+    (_, i) => `<section><h2>Card ${i}</h2><p>Some text in card ${i}.</p></section>`,
+  );
+  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}`;
+  return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}</body>`;
+}
+
+function servePage(opts: Options): Promise<http.Server> {
+  const html = pageHtml(opts);
+  const server = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
+  return new Promise((resolve) => server.listen(PAGE_PORT, '127.0.0.1', () => resolve(server)));
+}
+
+function board(screens: number): object {
+  const frames = Array.from({ length: screens }, (_, i) => ({
+    id: `f_measure${i}`,
+    path: '/',
+    device: 'Laptop',
+    x: (i % COLUMNS) * CELL.width,
+    y: Math.floor(i / COLUMNS) * CELL.height,
+  }));
+  return { version: 2, frames, notes: [], connectors: [] };
+}
+
+async function projectWith(screens: number): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-measure-'));
+  await fs.mkdir(path.join(dir, '.canvas'));
+  await fs.writeFile(path.join(dir, '.canvas', 'board.json'), JSON.stringify(board(screens)));
+  return dir;
+}
+
+async function startCanvas(project: string): Promise<ChildProcess> {
+  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${PAGE_PORT}`, '--port', String(CANVAS_PORT)];
+  const child = spawn('node', [...args, '--project', project, '--no-claude'], { stdio: 'ignore' });
+  const url = `http://localhost:${CANVAS_PORT}/__canvas/`;
+  for (let tries = 0; tries < 100; tries++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return child;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  child.kill();
+  throw new Error(`The canvas didn't start on ${url}. Is it built (npm run build)?`);
+}
+
+/** CPU seconds every Chrome process has used so far. */
+async function cpuSeconds(browser: Browser): Promise<number> {
+  const session = await browser.newBrowserCDPSession();
+  const { processInfo } = await session.send('SystemInfo.getProcessInfo');
+  await session.detach();
+  return processInfo.reduce((sum, p) => sum + p.cpuTime, 0);
+}
+
+/** How many of the board's screens are at least partly inside the window. */
+function screensInView(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      [...document.querySelectorAll('.device iframe')].filter((f) => {
+        const r = f.getBoundingClientRect();
+        return r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+      }).length,
+  );
+}
+
+async function measure(browser: Browser, opts: Options) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  await page.goto(`http://localhost:${CANVAS_PORT}/__canvas/`);
+  await page.waitForSelector('.device iframe');
+  if (opts.hover) await page.mouse.move(700, 450);
+  await page.waitForTimeout(SETTLE_MS);
+  const before = await cpuSeconds(browser);
+  await page.waitForTimeout(opts.seconds * 1000);
+  const used = (await cpuSeconds(browser)) - before;
+  return {
+    screens: await page.locator('.device iframe').count(),
+    inView: await screensInView(page),
+    motion: opts.motion,
+    redraw: opts.redraw,
+    hover: opts.hover,
+    cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
+  };
+}
+
+async function main(): Promise<void> {
+  const opts = options();
+  const { chromium } = await import('playwright-core');
+  const server = await servePage(opts);
+  const project = await projectWith(opts.screens);
+  const canvas = await startCanvas(project);
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    console.log(JSON.stringify(await measure(browser, opts)));
+  } finally {
+    await browser.close();
+    canvas.kill();
+    server.close();
+    await fs.rm(project, { recursive: true, force: true });
+  }
+}
+
+await main();

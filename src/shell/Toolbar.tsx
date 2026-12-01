@@ -52,6 +52,8 @@ interface Props {
   onTool: (tool: Tool) => void;
   layers: Layers;
   onToggleLayer: (layer: keyof Layers) => void;
+  allMotion: boolean;
+  onToggleAllMotion: () => void;
   run: (action: Action) => void;
 }
 
@@ -84,7 +86,12 @@ export function Toolbar(props: Props) {
         title="Tidy up screens into a row  ⌃⌥T"
         disabled={!props.canTidy}
       />
-      <ViewMenu layers={layers} onToggle={props.onToggleLayer} />
+      <ViewMenu
+        layers={layers}
+        onToggle={props.onToggleLayer}
+        allMotion={props.allMotion}
+        onToggleAllMotion={props.onToggleAllMotion}
+      />
       {theme && theme.kind !== 'media' && (
         <>
           <span className="tool-sep" />

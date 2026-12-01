@@ -200,6 +200,11 @@ export type ShellMessage =
   | { type: 'describe'; requestId: string; selector: string }
   /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */
   | { type: 'track-pins'; pins: PinRef[] }
+  /**
+   * Whether to hold still what never stops moving (looping animations, silent looping video) while the
+   * screen has nothing selected and the pointer is elsewhere. On until told otherwise. Throwaway, like previews.
+   */
+  | { type: 'set-motion'; hold: boolean }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**

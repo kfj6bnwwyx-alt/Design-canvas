@@ -19,6 +19,9 @@ export interface UiApi {
   /** Edits are limited to the device of the screen being edited. */
   scoped: boolean;
   setScoped: (scoped: boolean) => void;
+  /** Screens nobody is using keep moving too, rather than having their endless motion held still. */
+  allMotion: boolean;
+  toggleAllMotion: () => void;
   themeChoice: string | null;
   setThemeChoice: (choice: string | null) => void;
   panelView: PanelView;
@@ -44,6 +47,7 @@ export function useUiState(): UiApi {
   const [uiHidden, setUiHidden] = useState(false);
   const [help, setHelp] = useState(false);
   const [scoped, setScoped] = useState(false);
+  const [allMotion, setAllMotion] = useState(false);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [panelView, setPanelView] = useState<PanelView>('design');
   const [labelFocus, setLabelFocus] = useState(0);
@@ -68,6 +72,8 @@ export function useUiState(): UiApi {
     setHelp,
     scoped,
     setScoped,
+    allMotion,
+    toggleAllMotion: () => setAllMotion((on) => !on),
     themeChoice,
     setThemeChoice,
     panelView,

@@ -20,6 +20,7 @@ export interface InspectorParts {
   theme: Pick<ThemeOverride, 'set'>;
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
+  holdMotion: (hold: boolean) => void;
   windowUnits: Pick<WindowUnits, 'pin'>;
   measureHeight: () => void;
 }
@@ -71,6 +72,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'track-pins':
       parts.pins.track(msg.pins);
+      break;
+    case 'set-motion':
+      parts.holdMotion(msg.hold);
       break;
     case 'working':
       parts.working.set(msg.selector);

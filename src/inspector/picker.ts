@@ -71,6 +71,16 @@ export class Picker {
     this.hovered = null;
   }
 
+  /** Whether someone is using this screen: something in it is selected, or the pointer is over it. */
+  get inUse(): boolean {
+    return !!this.selected || this.pointer.page;
+  }
+
+  /** Whether a box is showing, and so needs redrawing as the page moves under it. */
+  get active(): boolean {
+    return !!this.hovered || !!this.selected;
+  }
+
   /** Per animation frame: drop elements the app removed, then redraw the boxes. */
   draw(): void {
     if (this.selected && !this.selected.isConnected) this.select(null);

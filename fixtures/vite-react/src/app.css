@@ -81,3 +81,19 @@ body {
 .link {
   color: #1f6feb;
 }
+.live {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2da44e;
+  pointer-events: none;
+  animation: live 1.2s ease-in-out infinite alternate;
+}
+@keyframes live {
+  to {
+    opacity: 0.3;
+  }
+}

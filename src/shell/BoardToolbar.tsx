@@ -21,6 +21,8 @@ export interface BoardToolbarProps {
     | 'layers'
     | 'show'
     | 'toggleLayer'
+    | 'allMotion'
+    | 'toggleAllMotion'
     | 'run'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
@@ -53,6 +55,8 @@ export function BoardToolbar({ ready, view, selection, onAddScreens }: BoardTool
       }}
       layers={view.layers}
       onToggleLayer={view.toggleLayer}
+      allMotion={view.allMotion}
+      onToggleAllMotion={view.toggleAllMotion}
       run={view.run}
     />
   );

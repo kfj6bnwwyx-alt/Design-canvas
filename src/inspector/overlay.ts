@@ -86,7 +86,9 @@ export class Overlay {
       return;
     }
     const r = el.getBoundingClientRect();
-    this.tag.textContent = `${label(el)}  ${Math.round(r.width)}×${Math.round(r.height)}`;
+    const text = `${label(el)}  ${Math.round(r.width)}×${Math.round(r.height)}`;
+    // Only when it changes: writing the same text again still makes the page lay out and paint, every frame.
+    if (this.tag.textContent !== text) this.tag.textContent = text;
     this.tag.style.display = 'block';
     const top = r.y >= 20 ? r.y - 20 : r.bottom + 2;
     this.tag.style.left = `${Math.max(r.x, 0)}px`;

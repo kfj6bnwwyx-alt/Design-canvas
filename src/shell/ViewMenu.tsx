@@ -3,8 +3,16 @@ import { EyeIcon } from './icons.tsx';
 import { LAYER_LABELS, type Layers } from './layers.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
-/** Show or hide comments, notes and lines; it stays open to change several. */
-export function ViewMenu({ layers, onToggle }: { layers: Layers; onToggle: (layer: keyof Layers) => void }) {
+interface ViewMenuProps {
+  layers: Layers;
+  onToggle: (layer: keyof Layers) => void;
+  /** Screens nobody is using keep moving too. */
+  allMotion: boolean;
+  onToggleAllMotion: () => void;
+}
+
+/** Show or hide comments, notes and lines, and whether idle screens keep moving; it stays open to change several. */
+export function ViewMenu({ layers, onToggle, allMotion, onToggleAllMotion }: ViewMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
   const hiding = LAYER_LABELS.some(({ layer }) => !layers[layer]);
@@ -35,6 +43,16 @@ export function ViewMenu({ layers, onToggle }: { layers: Layers; onToggle: (laye
               <span aria-hidden="true">{layers[layer] ? '✓' : ''}</span>
             </button>
           ))}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={allMotion}
+            title="Off: looping animations and silent looping video stop in a screen until you point at it or select something in it"
+            onClick={onToggleAllMotion}
+          >
+            <span>Motion in every screen</span>
+            <span aria-hidden="true">{allMotion ? '✓' : ''}</span>
+          </button>
         </div>
       )}
     </div>

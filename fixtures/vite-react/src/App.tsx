@@ -43,6 +43,8 @@ export function App() {
           About
         </a>
       </div>
+      {/* Motion that never ends, for the canvas to hold still in a screen nobody is using. */}
+      <span className="live" aria-hidden="true" />
     </main>
   );
 }

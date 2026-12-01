@@ -18,6 +18,14 @@ import { resolveSelector } from './snapshot.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { WindowUnits } from './windowUnits.ts';
+import {
+  followFrameResizes,
+  holdMotionWhenIdle,
+  redrawWhileBusy,
+  reportNavigation,
+  wakeOnPointer,
+  whenParsed,
+} from './wiring.ts';
 import { WorkingMark } from './working.ts';
 
 declare global {
@@ -25,11 +33,6 @@ declare global {
     __canvasInspector?: true;
   }
 }
-
-/** How often to check for SPA navigation (polled rather than patching the app's history API). */
-const NAV_POLL = 300;
-/** Wait for an animated frame resize to settle before re-reporting the selection. */
-const RESIZE_SETTLE = 80;
 
 // The canvas's port, from the tag the proxy injected (read while this script runs).
 const shellPort = (document.currentScript as HTMLScriptElement | null)?.dataset.shellPort;
@@ -44,32 +47,41 @@ if (window.parent !== window && shellPort && !window.__canvasInspector) {
 
 function start(shellOrigin: string): void {
   const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
-  const { parts, overlay, picker, pins, working, previews } = createParts(send);
-  listenToShell(shellOrigin, (msg) => handleShellMessage(msg, parts));
-  followFrameResizes(previews, picker);
+  // Before the parts: the picker stops a click from reaching listeners added after its own.
+  const loop = wakeOnPointer();
+  const motion = holdMotionWhenIdle();
+  const { parts, overlay, picker, pins, working, previews } = createParts(send, motion.allow);
+  redrawWhileBusy(loop, motion, {
+    draw: () => {
+      picker.draw();
+      pins.update();
+      working.update();
+    },
+    busy: () => picker.active || pins.active || working.active,
+    inUse: () => picker.inUse,
+  });
+  listenToShell(shellOrigin, (msg) => {
+    handleShellMessage(msg, parts);
+    loop.wake();
+  });
+  followFrameResizes(
+    () => previews.refresh(),
+    () => picker.report(),
+  );
   const tellLinks = reportLinks(send);
   reportNavigation(send, tellLinks);
 
-  // Redraw every frame: cheap, and keeps boxes right through scrolling,
-  // animations, HMR and our own tweaks.
-  const frame = () => {
-    picker.draw();
-    pins.update();
-    working.update();
-    requestAnimationFrame(frame);
-  };
   const ready = () => {
     overlay.mount();
-    requestAnimationFrame(frame);
+    loop.start();
     send({ type: 'ready', url: location.href, title: document.title });
     tellLinks();
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
-  else ready();
+  whenParsed(ready);
 }
 
 /** The inspector's parts. Installed in this order: the gestures and the text editor before the picker, which swallows what they listen for. */
-function createParts(send: (msg: InspectorMessage) => void) {
+function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: boolean) => void) {
   let mode: InspectMode = 'inspect';
   const currentMode = () => mode;
 
@@ -107,28 +119,9 @@ function createParts(send: (msg: InspectorMessage) => void) {
     theme: new ThemeOverride(),
     pins,
     working,
+    holdMotion,
     windowUnits: new WindowUnits(),
     measureHeight: watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport })),
   };
   return { parts, overlay, picker, pins, working, previews };
-}
-
-/** The frame resizes when the canvas switches device (animated): re-resolve breakpoint previews every step, re-report the selection once it settles. */
-function followFrameResizes(previews: Previews, picker: Picker): void {
-  let settle = 0;
-  window.addEventListener('resize', () => {
-    previews.refresh();
-    clearTimeout(settle);
-    settle = window.setTimeout(() => picker.report(), RESIZE_SETTLE);
-  });
-}
-
-function reportNavigation(send: (msg: InspectorMessage) => void, onNavigated: () => void): void {
-  let lastUrl = location.href;
-  setInterval(() => {
-    if (location.href === lastUrl) return;
-    lastUrl = location.href;
-    send({ type: 'navigated', url: location.href, title: document.title });
-    onNavigated();
-  }, NAV_POLL);
 }

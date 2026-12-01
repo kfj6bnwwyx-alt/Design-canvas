@@ -41,6 +41,8 @@ export interface ViewDomain
       | 'setTool'
       | 'spaceHeld'
       | 'uiHidden'
+      | 'allMotion'
+      | 'toggleAllMotion'
       | 'themeChoice'
       | 'setThemeChoice'
       | 'panelView'
@@ -181,6 +183,8 @@ export function viewDomain({ frame, ui, history, theme, layers, show, toggleLaye
     setTool: ui.setTool,
     spaceHeld: ui.spaceHeld,
     uiHidden: ui.uiHidden,
+    allMotion: ui.allMotion,
+    toggleAllMotion: ui.toggleAllMotion,
     themeChoice: ui.themeChoice,
     setThemeChoice: ui.setThemeChoice,
     panelView: ui.panelView,

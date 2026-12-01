@@ -35,6 +35,11 @@ export class PinTracker {
     this.update();
   }
 
+  /** Whether there are pins to follow. */
+  get active(): boolean {
+    return this.pins.length > 0;
+  }
+
   /** Per animation frame: measure each pin's element, and report when any box changed. */
   update(): void {
     if (!this.pins.length && this.last === '{}') return;

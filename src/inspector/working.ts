@@ -19,6 +19,11 @@ export class WorkingMark {
     if (!selector) this.draw(null);
   }
 
+  /** Whether there is an element to follow. */
+  get active(): boolean {
+    return this.selector !== null;
+  }
+
   /** Per animation frame. */
   update(now = performance.now()): void {
     if (!this.selector) return;
