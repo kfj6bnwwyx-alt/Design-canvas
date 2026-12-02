@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
+import { OutlinePanel } from '../shell/OutlinePanel.tsx';
+import { focusOutlineToggle } from '../shell/outlineKeys.ts';
 import { useCamera, useView } from '../shell/useCamera.ts';
 import { CommentsList } from './CommentsList.tsx';
+import { DocReader } from './DocReader.tsx';
 import { ElementPanel } from './ElementPanel.tsx';
 import { panelFor, pictureNote } from './elementPanel.ts';
 import type { ViewerKey } from './keys.ts';
@@ -15,9 +18,11 @@ import { useBoardClicks } from './useBoardClicks.ts';
 import { useBoardKeys } from './useBoardKeys.ts';
 import { useInspecting } from './useInspecting.ts';
 import { useNotice } from './useNotice.ts';
+import { useOpenDoc } from './useOpenDoc.ts';
 import { useOpenScreen } from './useOpenScreen.ts';
 import { usePictureTool } from './usePictureTool.ts';
 import { usePins } from './usePins.ts';
+import { useViewerOutline } from './useViewerOutline.ts';
 import { useViewerState } from './useViewerState.ts';
 import { useViewerZoom } from './useViewerZoom.ts';
 import { ViewerPopover } from './ViewerPopover.tsx';
@@ -40,7 +45,9 @@ export function Viewer({ published }: { published: PublishedBoard }) {
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [copySignal, setCopySignal] = useState(0);
   const notice = useNotice();
+  const docs = useOpenDoc();
   const frames = published.board.frames;
+  const outline = useViewerOutline(published, camera, docs.open);
   const { zoom, fitAll } = useViewerZoom(camera, published.board);
 
   const numbers = useMemo(() => numberThreads(published.threads), [published.threads]);
@@ -105,7 +112,11 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     'select-child': () => walk('select-child'),
     'copy-name': () => state.element && setCopySignal((n) => n + 1),
   };
-  runKey.current = (key) => keyActions[key]();
+  // While a document is open its dialog has the keys: the board's would zoom or change the tool behind it.
+  runKey.current = (key) => {
+    if (!docs.openDoc) keyActions[key]();
+    else if (key === 'leave') docs.close();
+  };
   useBoardKeys(runKey);
 
   const placed = usePins({ published, numbers, pages, pinRects, thread: state.thread, camera, viewport });
@@ -143,6 +154,8 @@ export function Viewer({ published }: { published: PublishedBoard }) {
         onZoomIn={() => zoom('zoom-in')}
         onFit={fitAll}
         onToggleComments={() => setCommentsOpen((o) => !o)}
+        outlineOpen={outline.open}
+        onToggleOutline={() => outline.setOpen(!outline.open)}
       />
       <div className="viewer-main">
         <div className="stage-wrap">
@@ -166,6 +179,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
             pinRects={pinRects}
             selectedThread={state.thread}
             onSelectThread={clicks.onPin}
+            onOpenDoc={docs.open}
             overlay={
               <ViewerPopover
                 published={published}
@@ -176,7 +190,21 @@ export function Viewer({ published }: { published: PublishedBoard }) {
               />
             }
           />
+          {outline.open && (
+            <OutlinePanel
+              entries={outline.entries}
+              selectedId={outline.pickedId}
+              onPick={outline.pick}
+              onClose={() => {
+                outline.setOpen(false);
+                focusOutlineToggle();
+              }}
+            />
+          )}
         </div>
+        {docs.openDoc && published.docs[docs.openDoc.slug] && (
+          <DocReader slug={docs.openDoc.slug} doc={published.docs[docs.openDoc.slug]} onClose={docs.close} />
+        )}
         {(panel || commentsOpen) && (
           <aside className="viewer-side">
             {panel && (

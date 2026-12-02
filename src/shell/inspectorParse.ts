@@ -76,6 +76,7 @@ const ACTIONS: Record<Action, true> = {
   'add-frame': true,
   'add-draft': true,
   'add-note': true,
+  'add-doc': true,
   undo: true,
   redo: true,
   delete: true,

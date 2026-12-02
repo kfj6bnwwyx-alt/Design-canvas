@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { DocInfo } from '../shared/docs.ts';
+import type { Board } from './board.ts';
+import { docRenamer, followRename } from './docRenaming.ts';
+import type { Snapshot } from './useUndo.ts';
+
+const info = (slug: string) => ({ slug, title: 'Pricing brief', about: [], text: '', updatedAt: '1' }) as DocInfo;
+const board = (slug: string) =>
+  ({ frames: [], notes: [], connectors: [], docs: [{ id: 'd', slug, x: 0, y: 0, width: 400 }] }) as unknown as Board;
+
+function setup(answer: DocInfo | null) {
+  const calls: string[] = [];
+  const snapshots: Snapshot[] = [{ board: board('untitled'), edits: [], drafts: {} }];
+  const deps = {
+    rename: vi.fn(async () => answer),
+    recreate: vi.fn(async () => answer),
+    renamed: vi.fn(() => calls.push('renamed')),
+    rewriteHistory: vi.fn((change: (s: Snapshot) => Snapshot) => {
+      calls.push('history');
+      snapshots[0] = change(snapshots[0]);
+    }),
+    renameCards: vi.fn(() => calls.push('cards')),
+  };
+  return { deps, calls, snapshots, rename: docRenamer(deps) };
+}
+
+describe('docRenamer', () => {
+  it('renames the file, then the history, then the cards, so the change is no step of its own to undo', async () => {
+    const { deps, calls, snapshots, rename } = setup(info('pricing-brief'));
+    expect(await rename('untitled', 'Pricing brief')).toBe('pricing-brief');
+    expect(deps.rename).toHaveBeenCalledWith('untitled', 'Pricing brief');
+    expect(deps.renamed).toHaveBeenCalledWith('untitled', info('pricing-brief'));
+    expect(calls).toEqual(['renamed', 'history', 'cards']);
+    expect(snapshots[0].board.docs?.[0].slug).toBe('pricing-brief');
+    expect(deps.renameCards).toHaveBeenCalledWith('untitled', 'pricing-brief');
+  });
+
+  it('changes nothing when the name stays, or the server refuses', async () => {
+    const same = setup(info('untitled'));
+    expect(await same.rename('untitled', 'Untitled')).toBe('untitled');
+    expect(same.calls).toEqual([]);
+    const refused = setup(null);
+    expect(await refused.rename('untitled', 'X')).toBeNull();
+    expect(refused.calls).toEqual([]);
+  });
+
+  it('saves typing whose file went elsewhere as a new document, and the cards follow it', async () => {
+    const { deps, calls, rename } = setup(info('pricing-brief-2'));
+    expect(await rename('untitled', 'Pricing brief', 'Kept text')).toBe('pricing-brief-2');
+    expect(deps.rename).not.toHaveBeenCalled();
+    expect(deps.recreate).toHaveBeenCalledWith('Pricing brief', 'Kept text', 'untitled');
+    expect(calls).toEqual(['renamed', 'history', 'cards']);
+  });
+
+  it('follows a rename made in another tab the same way', () => {
+    const { deps, calls, snapshots } = setup(null);
+    followRename(deps, 'untitled', 'plan');
+    expect(calls).toEqual(['history', 'cards']);
+    expect(snapshots[0].board.docs?.[0].slug).toBe('plan');
+  });
+});

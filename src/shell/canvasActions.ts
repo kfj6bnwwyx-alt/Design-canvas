@@ -15,7 +15,7 @@ import { stepZoom } from './viewport.ts';
 
 export interface ActionContext {
   boards: Pick<BoardApi, 'board' | 'tidy'>;
-  actions: Pick<BoardActionsApi, 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected'>;
+  actions: Pick<BoardActionsApi, 'addDoc' | 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'zoomTo'>;
   commentFlow: Pick<CommentFlowApi, 'dismiss'>;
   selection: Pick<SelectionApi, 'clearSelection' | 'elementSel' | 'selection'>;
@@ -30,6 +30,15 @@ export interface ActionContext {
   copyName: () => void;
   undo: () => void;
   redo: () => void;
+  /** Open a document's card over the board, to read. */
+  openDoc: (id: string) => void;
+}
+
+/** Enter: into an element's first child, or open a document's card. */
+function selectChild({ selection, inspectors, openDoc }: ActionContext) {
+  const { selection: selected, elementSel } = selection;
+  if (selected?.kind === 'doc') return openDoc(selected.id);
+  if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-child' });
 }
 
 /** What each toolbar button and keyboard shortcut does. */
@@ -74,8 +83,7 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-parent' });
       return;
     case 'select-child':
-      if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-child' });
-      return;
+      return selectChild(ctx);
     case 'toggle-ui':
       return ctx.toggleUi();
     case 'undo':
@@ -88,6 +96,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return actions.addDraft();
     case 'add-note':
       return actions.addNote();
+    case 'add-doc':
+      return actions.addDoc();
     case 'delete':
       return actions.deleteSelected();
     case 'tidy-up':

@@ -3,6 +3,7 @@ import type { StyleProp } from '../shared/protocol.ts';
 import { otherSizes } from './addPages.ts';
 import { type FrameModel, sizeOf } from './board.ts';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
+import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { FramePanel } from './FramePanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
@@ -107,7 +108,18 @@ export interface SelectedItemProps {
   ready: Ready;
   view: Pick<ViewDomain, 'run' | 'setHelp'>;
   board: ScreenProps['board'] &
-    Pick<BoardDomain, 'names' | 'editingNote' | 'setEditingNote' | 'labelFocus' | 'updateNote' | 'updateConnector'>;
+    Pick<
+      BoardDomain,
+      | 'names'
+      | 'editingNote'
+      | 'setEditingNote'
+      | 'labelFocus'
+      | 'updateNote'
+      | 'updateConnector'
+      | 'updateDoc'
+      | 'docs'
+      | 'setOpenDoc'
+    >;
   selection: ElementProps['selection'] & Pick<SelectionDomain, 'selected'>;
   edits: ElementProps['edits'] & ScreenProps['edits'];
 }
@@ -142,6 +154,18 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
         editing={board.editingNote === note.id}
         onRuns={(runs) => board.updateNote(note.id, { runs })}
         onEdit={() => board.setEditingNote(note.id)}
+        onDelete={board.deleteSelected}
+      />
+    );
+  }
+  const doc = selected?.kind === 'doc' ? items.docs?.find((d) => d.id === selected.id) : undefined;
+  if (doc) {
+    return (
+      <DocPanel
+        doc={doc}
+        info={board.docs.bySlug[doc.slug]}
+        onOpen={(edit) => board.setOpenDoc({ id: doc.id, edit })}
+        onWidth={(width) => board.updateDoc(doc.id, { width })}
         onDelete={board.deleteSelected}
       />
     );

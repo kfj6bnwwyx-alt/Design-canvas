@@ -9,6 +9,7 @@ import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { CommentStore } from './comments.ts';
 import type { DevServer } from './devServer.ts';
+import type { DocFiles } from './documents.ts';
 import type { DraftFiles } from './drafts.ts';
 import type { EditStore } from './edits.ts';
 import type { EventStream } from './events.ts';
@@ -16,6 +17,7 @@ import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { commentRoutes } from './routes/comments.ts';
+import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { api, at } from './routes/route.ts';
@@ -29,6 +31,7 @@ export interface RouteOptions {
   devServer: DevServer;
   savedBoard: BoardFile;
   drafts: DraftFiles;
+  docs: DocFiles;
   activity: ActivityLog;
   context: () => Promise<ProjectContext>;
   project: () => Promise<ProjectInfo>;
@@ -48,6 +51,7 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...appRoutes(o),
     ...claudeRoutes(o),
     ...boardRoutes(o),
+    ...documentRoutes(o),
     ...projectRoutes(o),
     ...commentRoutes(o),
     ...editRoutes(o),

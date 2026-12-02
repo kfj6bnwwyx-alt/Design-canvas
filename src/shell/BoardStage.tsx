@@ -23,6 +23,9 @@ export interface BoardStageProps {
     | 'setFrameHeight'
     | 'fitFrame'
     | 'updateNote'
+    | 'updateDoc'
+    | 'docs'
+    | 'setOpenDoc'
     | 'addConnector'
     | 'updateConnector'
   >;
@@ -67,6 +70,9 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       marker={<AgentMarker status={claude.status} board={ready.board} sizes={board.sizes} />}
       onEditNote={board.setEditingNote}
       onNoteChange={board.updateNote}
+      docs={board.docs}
+      onOpenDoc={(id) => board.setOpenDoc({ id, edit: false })}
+      onDocChange={board.updateDoc}
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {

@@ -1,17 +1,21 @@
 import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
-import type { Board, CanvasItem, Connector, ConnectorEnd, FrameModel, Note } from './board.ts';
+import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Note } from './board.ts';
 import { arrangeScreens, newScreens } from './boardArrange.ts';
 import {
   copyOfFrame,
   newConnector,
+  newDoc,
   newNote,
   renamedVariant,
   screenOnPage,
   variantOfFrame,
   withConnector,
   withConnectorPatched,
+  withDoc,
+  withDocPatched,
+  withDocRenamed,
   withFrame,
   withFrameChanged,
   withNote,
@@ -22,13 +26,15 @@ import {
 import { tidyUp } from './boardLayout.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
-import { useSavedBoard } from './useSavedBoard.ts';
+import { type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
 const TIDY_DURATION = 450;
 
 /** The board for one target app, and the changes that can be made to it. */
 export interface BoardApi extends FrameSizesApi {
   board: Board | null;
+  /** The last change the server made to a save (`useSavedBoard`): undo's history takes it too. */
+  serverFixed: ServerFixed | null;
   /** Put the whole board back as it was (undo). */
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
@@ -36,12 +42,17 @@ export interface BoardApi extends FrameSizesApi {
   updateFrame: (id: string, patch: Partial<FrameModel>) => void;
   updateNote: (id: string, patch: Partial<Note>) => void;
   updateConnector: (id: string, patch: Partial<Connector>) => void;
+  updateDoc: (id: string, patch: Partial<Doc>) => void;
+  /** Every card for the document `from` showing it under its new name `to`. */
+  renameDocCards: (from: string, to: string) => void;
   moveItem: (item: CanvasItem, x: number, y: number) => void;
   addFrame: (like: FrameModel) => FrameModel | null;
   addVariant: (source: FrameModel, name?: string) => FrameModel | null;
   addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
   renameVariant: (id: string, name: string) => void;
   addNote: (x: number, y: number) => Note | null;
+  /** A card for the document in `slug`, its top left at x, y. */
+  addDoc: (x: number, y: number, slug: string) => Doc | null;
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => Connector | null;
   /** Remove anything on the board, and the lines attached to it. The last screen stays; returns whether anything went. */
   removeItem: (item: CanvasItem) => boolean;
@@ -57,7 +68,7 @@ export interface BoardApi extends FrameSizesApi {
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
 export function useBoard(target: string | null): BoardApi {
-  const [board, setBoard] = useSavedBoard(target);
+  const [board, setBoard, serverFixed] = useSavedBoard(target);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -71,6 +82,7 @@ export function useBoard(target: string | null): BoardApi {
 
   const updateFrame = (id: string, patch: Partial<FrameModel>) => changeFrame(id, (f) => ({ ...f, ...patch }));
   const updateNote = (id: string, patch: Partial<Note>) => changeBoard((b) => withNotePatched(b, id, patch));
+  const updateDoc = (id: string, patch: Partial<Doc>) => changeBoard((b) => withDocPatched(b, id, patch));
 
   /** Put something new on the board, made from the board as it stands. */
   const added = <T>(make: (b: Board) => T, add: (b: Board, thing: T) => Board): T | null => {
@@ -83,16 +95,20 @@ export function useBoard(target: string | null): BoardApi {
 
   return {
     board,
+    serverFixed,
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,
     updateFrame,
     updateNote,
+    updateDoc,
+    renameDocCards: (from, to) => changeBoard((b) => withDocRenamed(b, from, to)),
     updateConnector: (id, patch) => changeBoard((b) => withConnectorPatched(b, id, patch)),
     // A connector has no position of its own: its ends move, by their handles or with what they're attached to.
     moveItem: (item, x, y) => {
       if (item.kind === 'frame') updateFrame(item.id, { x, y });
       else if (item.kind === 'note') updateNote(item.id, { x, y });
+      else if (item.kind === 'doc') updateDoc(item.id, { x, y });
     },
     addFrame: (like) => added((b) => copyOfFrame(b, like, sizes), withFrame),
     addScreens: (screens) =>
@@ -105,6 +121,7 @@ export function useBoard(target: string | null): BoardApi {
       added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }), withFrame),
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),
+    addDoc: (x, y, slug) => added(() => newDoc(x, y, slug), withDoc),
     addConnector: (from, to) => added(() => newConnector(from, to), withConnector),
     removeItem: (item) => {
       const base = latest.current;

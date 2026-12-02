@@ -61,3 +61,17 @@ describe('stillDrawn', () => {
     expect(stillDrawn(null, hidden, {})).toBe(true);
   });
 });
+
+describe('a selected document card', () => {
+  const withDoc = { ...board, docs: [{ id: 'd', x: 10, y: 20, slug: 'brief', width: 300 }] };
+
+  it('has a box to zoom to', () => {
+    expect(selectionBox({ kind: 'doc', id: 'd' }, withDoc, {})).toMatchObject({ x: 10, y: 20, width: 300 });
+    expect(selectionBox({ kind: 'doc', id: 'gone' }, withDoc, {})).toBeNull();
+  });
+
+  it('is let go when its layer is hidden', () => {
+    expect(stillDrawn({ kind: 'doc', id: 'd' }, withDoc, {})).toBe(true);
+    expect(stillDrawn({ kind: 'doc', id: 'd' }, { ...withDoc, docs: [] }, {})).toBe(false);
+  });
+});

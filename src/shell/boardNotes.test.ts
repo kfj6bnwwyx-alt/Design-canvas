@@ -77,4 +77,57 @@ describe('boardNotes', () => {
     const fitted = { f: { width: 1280, height: 4000 } };
     expect(boardNotes(low, names, fitted).notes[0].over).toEqual({ screen: 'Home · / · Laptop', page: '/' });
   });
+  it('names documents by title, says which screen one sits over, and joins lines to them by slug', () => {
+    const out = boardNotes(
+      {
+        ...board,
+        docs: [
+          { id: 'd', x: 1100, y: 100, slug: 'brief', width: 360 },
+          { id: 'e', x: 0, y: 2000, slug: 'untitled', width: 360 },
+        ],
+        connectors: [{ id: 'c', from: { item: 'd', side: 'left' }, to: { item: 'f' }, arrow: 'end', dash: false }],
+      },
+      names,
+      {},
+      { brief: 'Checkout brief' },
+    );
+    expect(out.docs).toEqual([
+      { id: 'd', slug: 'brief', title: 'Checkout brief', over: { screen: 'Home · / · Laptop', page: '/' } },
+      { id: 'e', slug: 'untitled', title: 'untitled' },
+    ]);
+    expect(out.lines[0].from).toEqual({ doc: 'brief', side: 'left' });
+  });
+
+  it('leaves out a document hidden from AI and the lines attached to it', () => {
+    const out = boardNotes(
+      {
+        ...board,
+        docs: [{ id: 'd', x: 0, y: 0, slug: 'private-plan', width: 360, hiddenFromAI: true }],
+        connectors: [{ id: 'c', from: { item: 'd' }, to: { item: 'f' }, arrow: 'end', dash: false, label: 'secret' }],
+      },
+      names,
+      {},
+      { 'private-plan': 'Private plan' },
+    );
+    expect(out.docs).toEqual([]);
+    expect(out.lines).toEqual([]);
+    expect(JSON.stringify(out)).not.toMatch(/private|secret/i);
+  });
+
+  it('leaves out a document if any of its cards is hidden, with the lines on every card for it', () => {
+    const out = boardNotes(
+      {
+        ...board,
+        docs: [
+          { id: 'd1', x: 0, y: 0, slug: 'private-plan', width: 360 },
+          { id: 'd2', x: 0, y: 0, slug: 'private-plan', width: 360, hiddenFromAI: true },
+        ],
+        connectors: [{ id: 'c', from: { item: 'd1' }, to: { item: 'f' }, arrow: 'end', dash: false }],
+      },
+      names,
+      {},
+    );
+    expect(out.docs).toEqual([]);
+    expect(out.lines).toEqual([]);
+  });
 });

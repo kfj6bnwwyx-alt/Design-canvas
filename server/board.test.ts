@@ -72,6 +72,21 @@ describe('BoardFile', () => {
     await cleanUp(root);
   });
 
+  it('amends the board in place, keeping its stamp', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.amend(() => ({ n: 1 }));
+    expect(file.get()).toBeNull();
+    const savedAt = await file.set({ n: 1 });
+    await file.amend((b) => ({ ...(b as object), n: 2 }));
+    expect(file.get()).toEqual({ n: 2, savedAt });
+    const again = new BoardFile(root);
+    await again.load();
+    expect(again.get()).toEqual({ n: 2, savedAt });
+    await cleanUp(root);
+  });
+
   it('starts empty when the file is damaged', async () => {
     const root = await tempDir();
     await fs.mkdir(path.join(root, '.canvas'));

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, createRef } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { docInfo } from '../shared/docs.ts';
 import type { Board, FrameModel, Note } from './board.ts';
 import { Stage } from './Stage.tsx';
 import { render } from './testRender.ts';
@@ -48,6 +49,9 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   onPick: () => {},
   onEditNote: () => {},
   onNoteChange: () => {},
+  docs: { bySlug: {}, loaded: false },
+  onOpenDoc: () => {},
+  onDocChange: () => {},
   onConnect: () => {},
   onReconnect: () => {},
   onEditLabel: () => {},
@@ -137,5 +141,59 @@ describe('Stage redrawing screens', () => {
     expect(sandbox).toContain('allow-same-origin');
     expect(sandbox).not.toContain('allow-top-navigation');
     unmount();
+  });
+});
+
+describe('Stage drawing documents', () => {
+  beforeAll(() => {
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  });
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
+
+  const withDocs: Board = {
+    ...board,
+    docs: [
+      { id: 'd1', x: 0, y: 0, slug: 'brief', width: 400 },
+      { id: 'd2', x: 0, y: 500, slug: 'gone', width: 300 },
+    ],
+  };
+  const brief = docInfo('brief', '---\ntitle: Pricing brief\n---\n\n# Goals\n\n- One\n- Two', '');
+
+  it('shows a card’s title and its text rendered, and a card whose file is gone says so', () => {
+    const view = render(createElement(Stage, props({ board: withDocs, docs: { bySlug: { brief }, loaded: true } })));
+    const [card, gone] = Array.from(view.host.querySelectorAll<HTMLElement>('.doc-card'));
+    expect(card.querySelector('.doc-card-title')?.textContent).toBe('Pricing brief');
+    expect(card.querySelector('h1')?.textContent).toBe('Goals');
+    expect(card.querySelectorAll('li')).toHaveLength(2);
+    expect(card.style.width).toBe('400px');
+    expect(gone.textContent).toContain('This document’s file is missing');
+    expect(gone.textContent).toContain('.canvas/docs/gone.md');
+    view.unmount();
+  });
+
+  it('does not call a card missing before the list has come', () => {
+    const view = render(createElement(Stage, props({ board: withDocs, docs: { bySlug: {}, loaded: false } })));
+    expect(view.host.textContent).not.toContain('missing');
+    view.unmount();
+  });
+
+  it('opens a card on double-click and hides it from AI with its box', () => {
+    const onOpenDoc = vi.fn();
+    const onDocChange = vi.fn();
+    const view = render(
+      createElement(
+        Stage,
+        props({ board: withDocs, docs: { bySlug: { brief }, loaded: true }, onOpenDoc, onDocChange }),
+      ),
+    );
+    const card = view.host.querySelector('.doc-card');
+    act(() => card?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(onOpenDoc).toHaveBeenCalledWith('d1');
+    const box = card?.querySelector<HTMLInputElement>('input[type=checkbox]');
+    act(() => box?.click());
+    expect(onDocChange).toHaveBeenCalledWith('d1', { hiddenFromAI: true });
+    view.unmount();
   });
 });

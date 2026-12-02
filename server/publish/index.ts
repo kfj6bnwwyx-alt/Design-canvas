@@ -123,16 +123,17 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
   const issues = await repositoryFor(o);
   const { browser, facts } = await openBrowser(project.board.frames, await gatherFacts(o, project), deps.launch);
   try {
-    const { board, threads } = project;
+    const { board, threads, docs } = project;
     const plans = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
-    const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, issues };
+    const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, docs: docs.size, issues };
     deps.say(describePublish({ ...summary, notices: project.notices }));
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
     const jobs = captureJobs(board.frames, plans, threads);
     const shots = browser
       ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
       : new Map<string, CaptureResult>();
-    return assemble({ title: o.title, publishedAt: deps.now().toISOString(), board, threads, plans, shots, issues });
+    const publishedAt = deps.now().toISOString();
+    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, issues });
   } finally {
     await browser?.close();
   }

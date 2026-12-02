@@ -75,11 +75,13 @@ describe('the canvas MCP server', () => {
       'get_board_notes',
       'get_pending_edits',
       'list_comments',
+      'list_docs',
       'list_screens',
       'mark_applied',
       'mark_failed',
       'promote_draft',
       'propose_variant',
+      'read_doc',
       'remove_screen',
       'reply_to_comment',
       'resolve_comment',
@@ -87,6 +89,7 @@ describe('the canvas MCP server', () => {
       'screenshot_page',
       'set_status',
       'suggest_edits',
+      'write_doc',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
     await client.close();

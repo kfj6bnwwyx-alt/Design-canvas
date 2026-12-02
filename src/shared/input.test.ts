@@ -26,6 +26,7 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('?', 'Slash', { shiftKey: true }))).toBe('help');
     expect(matchShortcut(key('f', 'KeyF'))).toBe('add-frame');
     expect(matchShortcut(key('n', 'KeyN'))).toBe('add-note');
+    expect(matchShortcut(key('N', 'KeyN', { shiftKey: true }))).toBe('add-doc');
     expect(matchShortcut(key('l', 'KeyL'))).toBe('tool-connect');
     expect(matchShortcut(key('Backspace', 'Backspace'))).toBe('delete');
     expect(matchShortcut(key('†', 'KeyT', { ctrlKey: true, altKey: true }))).toBe('tidy-up');

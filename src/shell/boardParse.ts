@@ -1,5 +1,6 @@
 // The board as it's saved, and reading it back: it may be corrupt, edited by hand or from an older version.
 
+import { isDocSlug } from '../shared/docs.ts';
 import { isObject } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
 import { isPath } from '../shared/paths.ts';
@@ -9,7 +10,10 @@ import {
   CONNECTOR_ARROWS,
   type Connector,
   type ConnectorEnd,
+  clampDocWidth,
   clampFrameHeight,
+  DOC_WIDTH,
+  type Doc,
   type FrameModel,
   MAX_FRAME_NAME,
   MAX_LINE_LABEL,
@@ -31,6 +35,8 @@ export const MAX_SAVED = 1_000_000;
 const MAX_COORD = 1_000_000;
 const MAX_NOTES = 500;
 const MAX_CONNECTORS = 1000;
+/** The most document cards a board keeps: a saved board with more drops the rest as it's read. */
+export const MAX_BOARD_DOCS = 200;
 
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -68,6 +74,31 @@ function parseFrame(f: unknown, ids: Ids): FrameModel | null {
 function parseNote(n: unknown, ids: Ids): Note | null {
   if (!isObject(n) || !coord(n.x) || !coord(n.y) || !ids.take(n.id)) return null;
   return { id: n.id, x: n.x, y: n.y, runs: parseRuns(n.runs), ...(n.hiddenFromAI === true && { hiddenFromAI: true }) };
+}
+
+/**
+ * A document's card. The same file can't be on the board twice: a second card for it is dropped, but if it hid the
+ * document from AI the one kept does, since the server hides a document when any card for it says so.
+ */
+function parseDocCard(d: unknown, ids: Ids, slugs: Map<string, Doc>): Doc | null {
+  if (!isObject(d) || !coord(d.x) || !coord(d.y) || !isDocSlug(d.slug)) return null;
+  const kept = slugs.get(d.slug);
+  if (kept) {
+    if (d.hiddenFromAI === true) kept.hiddenFromAI = true;
+    return null;
+  }
+  if (!ids.take(d.id)) return null;
+  const width = typeof d.width === 'number' && Number.isFinite(d.width) ? clampDocWidth(d.width) : DOC_WIDTH.default;
+  const card: Doc = {
+    id: d.id,
+    x: d.x,
+    y: d.y,
+    slug: d.slug,
+    width,
+    ...(d.hiddenFromAI === true && { hiddenFromAI: true }),
+  };
+  slugs.set(d.slug, card);
+  return card;
 }
 
 /** Sticky notes were replaced by notes; a saved one keeps its place and text. */
@@ -121,10 +152,12 @@ export function parseBoard(data: unknown): Board | null {
   const notes = readUpTo(listOf(data.notes), MAX_NOTES, (n) => parseNote(n, ids));
   const room = MAX_NOTES - notes.length;
   notes.push(...readUpTo(listOf(data.stickies), room, (s) => parseSticky(s, ids)));
+  const slugs = new Map<string, Doc>();
+  const docs = readUpTo(listOf(data.docs), MAX_BOARD_DOCS, (d) => parseDocCard(d, ids, slugs));
   // Ids so far are the things a line can attach to.
   const things = new Set(ids.seen);
   const connectors = readUpTo(listOf(data.connectors), MAX_CONNECTORS, (c) => parseConnector(c, things, ids));
-  return { frames, notes, connectors };
+  return { frames, notes, ...(docs.length && { docs }), connectors };
 }
 
 /** The board as saved: what's compared to tell whether it changed, and what's sent to the server. */

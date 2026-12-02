@@ -248,6 +248,47 @@ describe('parseBoard notes and connectors', () => {
   });
 });
 
+describe('parseBoard documents', () => {
+  const frame = { id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 0 };
+  const read = (docs: unknown[], connectors: unknown[] = []) =>
+    parseBoard({ version: BOARD_VERSION, frames: [frame], notes: [], docs, connectors });
+
+  it('reads a document’s card, with a width it can be drawn at', () => {
+    const board = read([
+      { id: 'd_one', x: 10, y: 20, slug: 'brief', width: 5000, hiddenFromAI: true },
+      { id: 'd_two', x: 0, y: 0, slug: 'notes' },
+    ]);
+    expect(board?.docs).toEqual([
+      { id: 'd_one', x: 10, y: 20, slug: 'brief', width: 720, hiddenFromAI: true },
+      { id: 'd_two', x: 0, y: 0, slug: 'notes', width: 360 },
+    ]);
+  });
+
+  it('drops a card for a file name it can’t be, a file already on the board, or an id already used', () => {
+    const board = read([
+      { id: 'd_one', x: 0, y: 0, slug: '../secrets' },
+      { id: 'd_two', x: 0, y: 0, slug: 'brief' },
+      { id: 'd_three', x: 0, y: 0, slug: 'brief' },
+      { id: 'f_one', x: 0, y: 0, slug: 'other' },
+    ]);
+    expect(board?.docs?.map((d) => d.id)).toEqual(['d_two']);
+  });
+
+  it('keeps a document hidden from AI when any of its cards says so, as the server judges it', () => {
+    const board = read([
+      { id: 'd_two', x: 0, y: 0, slug: 'brief' },
+      { id: 'd_three', x: 0, y: 0, slug: 'brief', hiddenFromAI: true },
+    ]);
+    expect(board?.docs).toEqual([{ id: 'd_two', x: 0, y: 0, slug: 'brief', width: 360, hiddenFromAI: true }]);
+  });
+
+  it('lets a line attach to a document, and saves a board without any as it always was', () => {
+    const line = { id: 'c_one', from: { item: 'd_one' }, to: { item: 'f_one' }, arrow: 'end' };
+    expect(read([{ id: 'd_one', x: 0, y: 0, slug: 'brief' }], [line])?.connectors).toHaveLength(1);
+    expect(read([])).not.toHaveProperty('docs');
+  });
+});
+
 describe('frame names', () => {
   it('reads a name, trimmed and capped, and forgets a blank or non-text one', () => {
     const board = parseBoard({

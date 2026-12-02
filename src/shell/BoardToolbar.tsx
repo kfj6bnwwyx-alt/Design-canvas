@@ -1,5 +1,5 @@
 import type { NewScreen } from './addPages.ts';
-import type { SelectionDomain, ViewDomain } from './domains.ts';
+import type { OutlineDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
 import { Toolbar } from './Toolbar.tsx';
 import { useView } from './useCamera.ts';
@@ -26,11 +26,12 @@ export interface BoardToolbarProps {
     | 'run'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
+  outline: Pick<OutlineDomain, 'open' | 'toggle'>;
   onAddScreens: (screens: NewScreen[]) => void;
 }
 
 /** The floating toolbar, which follows the zoom. */
-export function BoardToolbar({ ready, view, selection, onAddScreens }: BoardToolbarProps) {
+export function BoardToolbar({ ready, view, selection, outline, onAddScreens }: BoardToolbarProps) {
   const zoom = useView(view.store).z;
   return (
     <Toolbar
@@ -57,6 +58,8 @@ export function BoardToolbar({ ready, view, selection, onAddScreens }: BoardTool
       onToggleLayer={view.toggleLayer}
       allMotion={view.allMotion}
       onToggleAllMotion={view.toggleAllMotion}
+      outlineOpen={outline.open}
+      onToggleOutline={outline.toggle}
       run={view.run}
     />
   );

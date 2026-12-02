@@ -19,6 +19,7 @@ export type Action =
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
+  | 'add-doc'
   | 'undo'
   | 'redo'
   | 'delete'
@@ -45,6 +46,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'L', label: 'Connector: drag from one thing to another' },
   { keys: 'F', label: 'Add a screen (frame)' },
   { keys: 'N', label: 'Add a note' },
+  { keys: '⇧N', label: 'Add a doc, a page of Markdown' },
   { keys: '⌘B', label: 'Bold, while writing a note' },
   { keys: 'Drag a frame’s name', label: 'Move the frame' },
   { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
@@ -85,6 +87,8 @@ const SHIFT_KEYS: Record<string, Action> = {
   Enter: 'select-parent',
   Slash: 'help',
   KeyC: 'copy-name',
+  // A note's bigger sibling.
+  KeyN: 'add-doc',
 };
 
 /** On their own, by what the key says. */

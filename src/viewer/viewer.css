@@ -301,6 +301,132 @@ body {
   stroke: var(--label-halo);
 }
 
+/* Documents: the card is the canvas's own (shell/DocCard.css); here it opens with a click or Enter. */
+
+.viewer .doc-card {
+  cursor: pointer;
+}
+
+.viewer .stage.is-comment .doc-card {
+  cursor: crosshair;
+}
+
+.viewer .doc-card:focus-visible {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(3px / var(--z));
+}
+
+.viewer .doc-card.is-missing {
+  cursor: default;
+}
+
+/* The card's preview takes no clicks of its own: the card opens, whatever part of it is clicked. */
+.viewer .doc-card-preview {
+  pointer-events: none;
+}
+
+/* The whole document over the board, at a width that's comfortable to read. */
+.doc-reader {
+  box-sizing: border-box;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  max-width: none;
+  height: min(900px, calc(100vh - 48px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+/* Only once open: a dialog's own rule hides it until then, and a display here would undo that. */
+.doc-reader[open] {
+  display: flex;
+}
+
+.doc-reader::backdrop {
+  background: rgba(10, 11, 13, 0.55);
+}
+
+.doc-reader-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-reader-file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: 12px / 1.4 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-reader-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.doc-reader-close:hover {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.doc-reader-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.doc-reader-page {
+  flex: 1;
+  min-height: 0;
+  padding: 28px 40px 48px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.doc-reader-page:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.doc-reader-title {
+  margin: 0 0 16px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.doc-reader-page .md {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+@media (max-width: 600px) {
+  .doc-reader-page {
+    padding: 20px 18px 36px;
+  }
+}
+
 /* Comments */
 
 .viewer-comments {
@@ -846,6 +972,13 @@ body {
   color: var(--muted);
   font-size: 14px;
   text-align: center;
+}
+
+/* The outline floats over the board's left edge, close to the bar above and with no toolbar below. */
+
+.viewer {
+  --outline-top: 12px;
+  --outline-bottom: 12px;
 }
 
 /* A narrow window: the list goes over the board's lower half instead of beside it. */

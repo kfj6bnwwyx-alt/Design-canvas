@@ -2,7 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Action } from '../shared/input.ts';
 import { frameGate, userJustActed, watchOwnInput } from './frameShortcuts.ts';
 
-const SAVING: Action[] = ['add-frame', 'add-draft', 'add-note', 'undo', 'redo', 'delete', 'tidy-up', 'copy-name'];
+const SAVING: Action[] = [
+  'add-frame',
+  'add-draft',
+  'add-note',
+  'add-doc',
+  'undo',
+  'redo',
+  'delete',
+  'tidy-up',
+  'copy-name',
+];
 const VIEW: Action[] = [
   'tool-inspect',
   'tool-hand',

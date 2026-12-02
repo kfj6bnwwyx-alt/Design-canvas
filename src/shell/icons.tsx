@@ -127,6 +127,13 @@ export const NoteIcon = () => (
   </Icon>
 );
 
+export const DocIcon = () => (
+  <Icon>
+    <path d="M4 2.5h5.5L12 5v8.5H4z" />
+    <path d="M9.5 2.5V5H12M6 8h4M6 10.5h4" />
+  </Icon>
+);
+
 export const ConnectorIcon = () => (
   <Icon>
     <circle cx="3.5" cy="12.5" r="1.5" />
@@ -146,5 +153,11 @@ export const TidyIcon = () => (
 export const AskIcon = () => (
   <Icon>
     <path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12 6.6 8.4 3 7l3.6-1.4L8 2zM12.5 11l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4z" />
+  </Icon>
+);
+
+export const OutlineIcon = () => (
+  <Icon>
+    <path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5" />
   </Icon>
 );

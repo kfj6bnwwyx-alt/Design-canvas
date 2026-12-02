@@ -1,12 +1,14 @@
 // The published board and the files that are the board's own, from the plan for each screen and the pictures taken.
 
 import type { Thread } from '../../src/shared/comment.ts';
+import { docTitle, parseDoc } from '../../src/shared/docs.ts';
 import { ELEMENT_MAP_VERSION, type ElementMap } from '../../src/shared/elementMap.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import {
   PUBLISHED_FILE,
   PUBLISHED_VERSION,
   type PublishedBoard,
+  type PublishedDoc,
   type ScreenSource,
   screenSize,
 } from '../../src/shared/published.ts';
@@ -77,7 +79,19 @@ export interface AssembleInput {
   threads: Thread[];
   plans: Map<string, Plan>;
   shots: Map<string, CaptureResult>;
+  /** The text of the cards' documents, by slug, as `readProject` read them. */
+  docs?: Map<string, string>;
   issues?: string;
+}
+
+/** The documents the board's cards show: a document with no card isn't published, even if it was handed in. */
+export function publishedDocs(board: Board, texts: Map<string, string>): Record<string, PublishedDoc> {
+  const docs: Record<string, PublishedDoc> = {};
+  for (const { slug } of board.docs ?? []) {
+    const text = texts.get(slug);
+    if (text !== undefined) docs[slug] = { title: docTitle(slug, text), about: parseDoc(text).about, text };
+  }
+  return docs;
 }
 
 const foundIn = (shots: Map<string, CaptureResult>): FoundElements =>
@@ -115,6 +129,7 @@ export function assemble(input: AssembleInput): Published {
     // Asking Claude is something a running canvas does, and the file is public.
     threads: threads.map(({ askedClaude: _, ...thread }) => thread),
     pins: publishedPins(threads, board.frames, sources, foundIn(shots)).slice(0, MAX_PINS),
+    docs: publishedDocs(board, input.docs ?? new Map()),
     ...(input.issues && { issues: input.issues }),
   };
   const files = boardFiles(input, sources);

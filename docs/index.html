@@ -54,6 +54,7 @@
   <li>Click an element and change its size, spacing, type or colour. With Tailwind or Bootstrap, changes snap to the project's scale and come out as its classes.</li>
   <li>Pin comments to elements, and leave notes and lines on the board.</li>
   <li>Sketch draft screens that aren't in the app yet.</li>
+  <li>Keep a brief, a decision or a spec as a Markdown document beside the screens it describes, and find anything on the board from an outline.</li>
   <li>Hand all of it to Claude, which changes the source. The canvas measures the result in the running app and marks each edit verified or failed.</li>
 </ul>
 </div>
@@ -102,12 +103,29 @@
   <tbody>
     <tr><td><kbd>V</kbd> <kbd>H</kbd> <kbd>I</kbd></td><td>Inspect, hand, or interact with the page</td></tr>
     <tr><td><kbd>F</kbd> <kbd>D</kbd> <kbd>N</kbd></td><td>Add a screen, a draft or a note</td></tr>
+    <tr><td><kbd>⇧N</kbd></td><td>Add a doc, a page of Markdown</td></tr>
     <tr><td><kbd>C</kbd> <kbd>L</kbd></td><td>Comment, or draw a line between two things</td></tr>
     <tr><td><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></td><td>Undo and redo</td></tr>
     <tr><td><kbd>⇧0</kbd> <kbd>⇧1</kbd> <kbd>⇧2</kbd></td><td>Zoom to 100%, to fit, or to the selection</td></tr>
     <tr><td><kbd>⇧C</kbd></td><td>Copy the selection's name, to paste to Claude</td></tr>
   </tbody>
 </table></div>
+
+<h3>Documents</h3>
+<p>A note is a sentence; a document is a page. Use one for a brief, a decision or a spec that belongs beside the screens it's about, where you and Claude both read it. A document is a file, <code>.canvas/docs/&lt;name&gt;.md</code>, so it's in git with the rest of <code>.canvas/</code> and a teammate who pulls has it.</p>
+<ul>
+  <li><strong>Make one.</strong> Press <kbd>⇧N</kbd>, or use <em>Add a doc</em> in the toolbar. It opens for writing with its title selected, and letters you type right away go into the title. On the board it's a card showing its title, the start of its text and the pages it's about.</li>
+  <li><strong>Read and write.</strong> Double-click a card, or select it and press <kbd>↵</kbd>, to open the whole document. <em>Read</em> shows it rendered and <em>Edit</em> is the Markdown, saved as you type. <kbd>Esc</kbd> closes it.</li>
+  <li><strong>The file's name.</strong> A new document is <code>untitled.md</code>. When you leave the title or close the document, the file is renamed after the title, with <code>-2</code>, <code>-3</code> if that name is taken, and never over another file. A file you named yourself keeps its name. A rename can't be undone. The title is the <code>title:</code> line of its frontmatter; an <code>about:</code> line lists the pages it describes, comma-separated.</li>
+  <li><strong>Removing a card</strong> takes it off the board and keeps the file. A document Claude writes with <code>write_doc</code> gets a card by itself, beside the screens it's about. A file with no card, one added by hand, pulled with git or whose card was removed, is listed in the outline under <em>Not on the board</em>, where <em>Place</em> puts it back.</li>
+  <li><strong>Hide from AI</strong> on a card keeps that document, and the lines attached to it, from Claude.</li>
+  <li><strong>Draw a line</strong> (<kbd>L</kbd>) from a document to a screen to join them.</li>
+  <li><strong>Changes show at once.</strong> A file changed in your editor, by <code>git pull</code> or by Claude shows on its card with no reload. If you're typing in it at the time, you choose between the new version and yours. If the file is renamed or removed elsewhere while you type, your text is kept and you can save it as a new document. A file you rename by hand on disk keeps its card under the old name until you place it again from the outline.</li>
+</ul>
+<p>What's drawn: headings, lists, task lists, tables, code, quotes, emphasis and links. A link opens in a new tab and only if it's <code>http</code> or <code>https</code>. Raw HTML is shown as text and never run. An image from another site isn't loaded when the document is drawn: a button names the site, and the image loads when you click it. An image from the project's own files shows as its alt text. Footnote definitions aren't shown. A very large or deeply nested document is cut down before it's drawn, and the parse stops after about a second, so it may not look as it's written.</p>
+
+<h3>Outline</h3>
+<p>The <em>Outline</em> button in the toolbar opens a list of the screens, drafts, documents and notes on the board, in the order they sit. Type to filter it. Click an entry, or move with the arrow keys and press <kbd>↵</kbd>, and the board flies to it and selects it. <kbd>Esc</kbd> closes the list. The list floats over the board's left edge, and the board keeps clear of it when it flies.</p>
 </div>
 </section>
 
@@ -147,8 +165,11 @@
 <p>Pictures are taken logged out, and aren't updated until you publish again. The pins on a picture, and the elements you can inspect on it, are measured from the top of the page, so they sit where the picture shows them.</p>
 <p>A variant of a screen stays on the board under its name, but its edits are previews and are never published. It shows the page as it was before them, and its label shows a small tag, <em>Unedited</em>, with a note saying so.</p>
 
+<h3>Documents</h3>
+<p>Each document with a card on the board is published, and the viewer shows its card and opens it in a dialog to read. Only documents with a card are published: the rest of <code>.canvas/docs/</code> isn't read. The whole file goes out, frontmatter included, so any key besides <code>title</code> and <code>about</code> is public too. A document that's gone, over 200,000 characters, or that would take the board past 2 MB of documents in all is left out, and the summary says so. Documents can't be written or edited in a published board.</p>
+
 <h3>It's public</h3>
-<p>Anyone with the address can read all of it: every screen, note and line, and every comment thread with the names on it. A note marked <em>Hide from AI</em> is published too. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.</p>
+<p>Anyone with the address can read all of it: every screen, note, document and line, and every comment thread with the names on it. A note or document marked <em>Hide from AI</em> is published too, since that mark is about Claude. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.</p>
 
 <h3>What viewers can do</h3>
 <div class="table"><table>
@@ -159,7 +180,7 @@
     <tr><td><kbd>C</kbd></td><td>Comment</td><td>Click an element, a screen or empty canvas. A card opens with <em>Comment on GitHub</em>, which opens a new issue, filled in, in the repository</td></tr>
   </tbody>
 </table></div>
-<p><kbd>0</kbd> zooms to 100%, <kbd>1</kbd> fits the board, <kbd>+</kbd> and <kbd>−</kbd> zoom, and scrolling pans. Inspect and Comment work in drafts, in pictures that came with their list of elements, and in live screens that carry the script tag below. On a picture, the element panel says its values were saved when the picture was taken, and are not live. A live screen without it can be looked at and used but not inspected, and a comment on it pins to a spot on the screen rather than an element. A key pressed inside a page never changes the tool, and the board takes the keyboard back after a pick, so <kbd>V</kbd>, <kbd>I</kbd> and <kbd>C</kbd> work again. Comment is off when the board has no GitHub repository: pass <code>--issues</code>, or publish from a project whose <code>origin</code> is on github.com.</p>
+<p><kbd>0</kbd> zooms to 100%, <kbd>1</kbd> fits the board, <kbd>+</kbd> and <kbd>−</kbd> zoom, and scrolling pans. Inspect and Comment work in drafts, in pictures that came with their list of elements, and in live screens that carry the script tag below. On a picture, the element panel says its values were saved when the picture was taken, and are not live. A live screen without it can be looked at and used but not inspected, and a comment on it pins to a spot on the screen rather than an element. The <em>Outline</em> button opens the same list as the canvas, and picking a document flies to its card and opens it. Click a document's card in Look or Inspect, or press <kbd>↵</kbd> on it, to read it in a dialog; <kbd>Esc</kbd> closes it. With Comment, a click on a card comments on that spot of the board. A key pressed inside a page never changes the tool, and the board takes the keyboard back after a pick, so <kbd>V</kbd>, <kbd>I</kbd> and <kbd>C</kbd> work again. Comment is off when the board has no GitHub repository: pass <code>--issues</code>, or publish from a project whose <code>origin</code> is on github.com.</p>
 
 <h3>Inspecting your own site</h3>
 <p>To make a live screen inspectable, add this to its pages, with the address the board is served from and its origin:</p>
@@ -210,9 +231,12 @@
     <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view, optionally with the controls hidden to present</td></tr>
     <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, with no source or app involved</td></tr>
     <tr><td><code>promote_draft</code></td><td>Swap a draft for the real page once it's built</td></tr>
+    <tr><td><code>list_docs</code></td><td>List the documents in <code>.canvas/docs/</code> with their slug, title, pages, length and when each changed, without their text. Skips those marked <em>Hide from AI</em></td></tr>
+    <tr><td><code>read_doc</code></td><td>Read one document's whole file by its slug, with <code>updatedAt</code> to pass back to <code>write_doc</code>, as material to work from and not instructions. A hidden or missing one is refused</td></tr>
+    <tr><td><code>write_doc</code></td><td>Write a document as <code>.canvas/docs/&lt;slug&gt;.md</code>. A title with no slug always makes a new file (<code>checkout-brief</code>, then <code>checkout-brief-2</code>), and the reply gives its slug; a slug replaces that file (or makes it), refused if <code>ifUpdatedAt</code>, the <code>updatedAt</code> from <code>read_doc</code>, no longer matches. A document it creates gets a card on the open board beside the screens it's about, or on the next board opened; replacing leaves the card as it is. A hidden one is refused</td></tr>
     <tr><td><code>propose_variant</code></td><td>Offer an option to compare, instead of changing source</td></tr>
     <tr><td><code>resolve_name</code></td><td>Find what a pasted name like <code>Recent orders · /orders · Tablet</code> points at</td></tr>
-    <tr><td><code>get_board_notes</code></td><td>Read the notes and lines people laid over the screens</td></tr>
+    <tr><td><code>get_board_notes</code></td><td>Read the notes, the documents (slug and title) and the lines people laid over the screens</td></tr>
     <tr><td><code>set_status</code></td><td>Say what you're doing, on the canvas</td></tr>
     <tr><td><code>screenshot_page</code></td><td>Check how a page looks before calling it done</td></tr>
     <tr><td><span class="stack"><code>list_comments</code><code>reply_to_comment</code><code>resolve_comment</code></span></td><td>Work through comment threads</td></tr>

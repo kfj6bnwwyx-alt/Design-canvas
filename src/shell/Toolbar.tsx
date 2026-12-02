@@ -8,10 +8,12 @@ import {
   CommentIcon,
   ConnectorIcon,
   CursorIcon,
+  DocIcon,
   DraftIcon,
   FrameIcon,
   HandIcon,
   NoteIcon,
+  OutlineIcon,
   PlayIcon,
   RedoIcon,
   TidyIcon,
@@ -54,6 +56,9 @@ interface Props {
   onToggleLayer: (layer: keyof Layers) => void;
   allMotion: boolean;
   onToggleAllMotion: () => void;
+  /** The outline of the board, a list to find things in. */
+  outlineOpen: boolean;
+  onToggleOutline: () => void;
   run: (action: Action) => void;
 }
 
@@ -74,6 +79,13 @@ export function Toolbar(props: Props) {
         title="Add a draft, a screen that isn't in the app yet  D"
       />
       <ActionButton action="add-note" run={run} Icon={NoteIcon} label="Add a note" title="Add a note  N" />
+      <ActionButton
+        action="add-doc"
+        run={run}
+        Icon={DocIcon}
+        label="Add a doc"
+        title="Add a doc, a page of Markdown kept in .canvas/docs/  ⇧N"
+      />
       <span className="tool-sep" />
       <ActionButton action="undo" run={run} Icon={UndoIcon} label="Undo" title="Undo  ⌘Z" disabled={!props.canUndo} />
       <ActionButton action="redo" run={run} Icon={RedoIcon} label="Redo" title="Redo  ⇧⌘Z" disabled={!props.canRedo} />
@@ -92,6 +104,18 @@ export function Toolbar(props: Props) {
         allMotion={props.allMotion}
         onToggleAllMotion={props.onToggleAllMotion}
       />
+      <button
+        type="button"
+        className={`tool${props.outlineOpen ? ' on' : ''}`}
+        data-outline-toggle=""
+        aria-pressed={props.outlineOpen}
+        aria-controls="outline"
+        aria-label="Outline"
+        title="Outline: a list of the screens, drafts, documents and notes on the board"
+        onClick={props.onToggleOutline}
+      >
+        <OutlineIcon />
+      </button>
       {theme && theme.kind !== 'media' && (
         <>
           <span className="tool-sep" />

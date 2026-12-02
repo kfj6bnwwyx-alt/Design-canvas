@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { OUTLINE_TOGGLE } from '../shell/outlineKeys.ts';
 import { publishedText } from './dateText.ts';
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   onZoomIn: () => void;
   onFit: () => void;
   onToggleComments: () => void;
+  outlineOpen: boolean;
+  onToggleOutline: () => void;
 }
 
 /** The title, how to move around, and the comments toggle. */
@@ -53,6 +56,17 @@ export function TopBar(props: Props) {
             Fit
           </button>
         </div>
+        <button
+          type="button"
+          className="viewer-btn"
+          {...{ [OUTLINE_TOGGLE]: '' }}
+          aria-pressed={props.outlineOpen}
+          aria-controls="outline"
+          title="A list of the screens, drafts, documents and notes on the board"
+          onClick={props.onToggleOutline}
+        >
+          Outline
+        </button>
         <button
           type="button"
           className="viewer-btn"

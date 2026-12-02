@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
 import type { TrackedEdit } from './edits.ts';
-import { type History, record, startHistory, stepBack, stepForward } from './history.ts';
+import { type History, record, rewrite, startHistory, stepBack, stepForward } from './history.ts';
 import { useLatest } from './useLatest.ts';
 
 /** Everything undo can put back. */
@@ -26,6 +26,8 @@ export interface UndoApi {
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Change every step the same way, for something undo can't take back (a document's file renamed). */
+  rewrite: (change: (s: Snapshot) => Snapshot) => void;
 }
 
 /**
@@ -104,5 +106,8 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     redo: () => go(stepForward),
     canUndo: steps.back > 0 || (!!history.current && !!current && !same(history.current.present, current)),
     canRedo: steps.forward > 0,
+    rewrite: (change) => {
+      if (history.current) show(rewrite(history.current, change));
+    },
   };
 }

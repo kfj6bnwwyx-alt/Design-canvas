@@ -42,6 +42,18 @@ export class BoardFile {
     return savedAt;
   }
 
+  /**
+   * Change the saved board in place, at once, keeping its stamp: not a save of anyone's, but a fact every tab will also
+   * apply (a document's file renamed), so a change a tab holds on top of the last save still wins when it's sent.
+   */
+  amend(change: (board: unknown) => unknown): Promise<void> {
+    if (this.board === null) return Promise.resolve();
+    const next = change(this.board);
+    if (next === this.board || !next || typeof next !== 'object') return Promise.resolve();
+    this.board = next;
+    return this.queue(next);
+  }
+
   clear(): Promise<void> {
     this.board = null;
     return this.queue(null);

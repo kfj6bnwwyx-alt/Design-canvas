@@ -12,6 +12,8 @@ export interface SummaryInput {
   board: Board;
   plans: Map<string, Plan>;
   threads: number;
+  /** How many documents will be published: those with a card on the board that could be read. */
+  docs: number;
   issues?: string;
   notices: string[];
 }
@@ -30,6 +32,7 @@ export function describePublish(s: SummaryInput): string {
   const counts = [
     plural(board.frames.length, 'screen'),
     plural(board.notes.length, 'note'),
+    plural(s.docs, 'document'),
     plural(board.connectors.length, 'line'),
     plural(s.threads, 'comment thread'),
   ].join(', ');
@@ -37,8 +40,10 @@ export function describePublish(s: SummaryInput): string {
   const notices = s.notices.map((n) => `\nNote: ${n}`).join('');
   return (
     `\nPublishing “${s.title}” to ${s.out}\n\n${screenLines(board, s.plans).join('\n')}\n\n${counts}.${issues}${notices}\n\n` +
-    'It’s public: anyone with the folder’s address can read all of it, every note, line and comment thread with the ' +
-    'names on them included. Edits not yet sent to Claude aren’t published.\n'
+    'It’s public: anyone with the folder’s address can read all of it, every note, document, line and comment thread ' +
+    'with the names on them included, notes and documents hidden from Claude too, and a published document’s whole ' +
+    'file, any other frontmatter in it included. Only documents with a card on ' +
+    'the board are published; the rest of .canvas/docs/ isn’t. Edits not yet sent to Claude aren’t published.\n'
   );
 }
 

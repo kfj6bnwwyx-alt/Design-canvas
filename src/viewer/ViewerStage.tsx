@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, type RefObject, useCallback, useState } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
 import { screenSize } from '../shared/published.ts';
+import type { Doc } from '../shell/board.ts';
 import type { PinRectStore } from '../shell/pins.ts';
 import type { Heights } from '../shell/shapes.ts';
 import type { View } from '../shell/viewport.ts';
@@ -11,6 +12,7 @@ import type { ShieldKind } from './tools.ts';
 import type { PictureView } from './usePictureTool.ts';
 import { useViewerPan } from './useViewerPan.ts';
 import { ViewerConnectors } from './ViewerConnectors.tsx';
+import { ViewerDoc } from './ViewerDoc.tsx';
 import { ViewerNote } from './ViewerNote.tsx';
 import type { ViewerTool } from './viewerState.ts';
 import '../shell/Stage.css';
@@ -38,6 +40,8 @@ interface Props {
   pinRects: PinRectStore;
   selectedThread: string | null;
   onSelectThread: (threadId: string) => void;
+  /** A document's card was clicked, or Enter pressed on it, to read the whole document. */
+  onOpenDoc: (card: Doc) => void;
   /** Drawn over the board in screen px, after the pins: the comment being started. */
   overlay?: ReactNode;
 }
@@ -101,6 +105,16 @@ export function ViewerStage(props: Props) {
         <ViewerConnectors board={board} heights={heights} z={view.z} />
         {board.notes.map((n) => (
           <ViewerNote key={n.id} note={n} onHeight={onHeight} />
+        ))}
+        {(board.docs ?? []).map((d) => (
+          <ViewerDoc
+            key={d.id}
+            card={d}
+            doc={published.docs[d.slug]}
+            opens={props.tool !== 'comment'}
+            onOpen={props.onOpenDoc}
+            onHeight={onHeight}
+          />
         ))}
       </div>
       <FollowedPinLayer

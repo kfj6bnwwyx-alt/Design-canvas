@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Board, NOTE_ANGLE, NOTE_SIZE } from './board.ts';
-import { facingSide, itemAt, nearestSide, type Shape, shapeOf, sideAt, sidePoint } from './shapes.ts';
+import { DOC_HEIGHT, facingSide, itemAt, nearestSide, type Shape, shapeOf, sideAt, sidePoint } from './shapes.ts';
 import { DEFAULT_DEVICE } from './viewport.ts';
 
 const board: Board = {
@@ -65,5 +65,21 @@ describe('itemAt', () => {
     const below = { x: NOTE_SIZE.width / 2, y: 500 + NOTE_SIZE.height + 40 };
     expect(itemAt(board, below, {}, {})).toBeNull();
     expect(itemAt(board, below, {}, { n: NOTE_SIZE.height + 120 })).toBe('n');
+  });
+});
+
+describe('a document card', () => {
+  const withDoc: Board = { ...board, docs: [{ id: 'd', x: 1000, y: 0, slug: 'brief', width: 300 }] };
+
+  it('is upright, at its width, and measured or else a default height', () => {
+    expect(shapeOf(withDoc, 'd', {}, {})).toEqual({ x: 1000, y: 0, width: 300, height: DOC_HEIGHT, angle: 0 });
+    expect(shapeOf(withDoc, 'd', {}, { d: 500 })?.height).toBe(500);
+  });
+
+  it('sits over screens and under notes', () => {
+    expect(itemAt(withDoc, { x: 1010, y: 10 }, {}, {})).toBe('d');
+    expect(itemAt(withDoc, { x: 1010, y: DOC_HEIGHT + 10 }, {}, {})).toBe('f');
+    const covered = { ...withDoc, notes: [{ id: 'n', x: 1000, y: 0, runs: [] }] };
+    expect(itemAt(covered, { x: 1100, y: 60 }, {}, {})).toBe('n');
   });
 });

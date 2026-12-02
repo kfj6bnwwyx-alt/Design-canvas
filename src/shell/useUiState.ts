@@ -4,9 +4,19 @@ import type { Tool } from './Stage.tsx';
 
 export type PanelView = 'design' | 'comments' | 'claude';
 
+/** The document card open over the board, read or being written. */
+export interface OpenDoc {
+  id: string;
+  edit: boolean;
+  /** Just made: writing starts at its title, ready to be typed over. */
+  fresh?: boolean;
+}
+
 export interface UiApi {
   editingNote: string | null;
   setEditingNote: (id: string | null) => void;
+  openDoc: OpenDoc | null;
+  setOpenDoc: (open: OpenDoc | null) => void;
   tool: Tool;
   setTool: (tool: Tool) => void;
   spaceHeld: boolean;
@@ -26,6 +36,9 @@ export interface UiApi {
   setThemeChoice: (choice: string | null) => void;
   panelView: PanelView;
   setPanelView: (view: PanelView) => void;
+  /** The outline of the board is open. */
+  outline: boolean;
+  setOutline: (open: boolean) => void;
   /** Goes up when a line's label should take focus. */
   labelFocus: number;
   focusLabel: () => void;
@@ -42,6 +55,7 @@ export interface UiApi {
 /** What the shell itself is showing, as opposed to what's on the board. Signals go up to ask something to happen once. */
 export function useUiState(): UiApi {
   const [editingNote, setEditingNote] = useState<string | null>(null);
+  const [openDoc, setOpenDoc] = useState<OpenDoc | null>(null);
   const [tool, setTool] = useState<Tool>('inspect');
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
@@ -50,6 +64,7 @@ export function useUiState(): UiApi {
   const [allMotion, setAllMotion] = useState(false);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [panelView, setPanelView] = useState<PanelView>('design');
+  const [outline, setOutline] = useState(false);
   const [labelFocus, setLabelFocus] = useState(0);
   const [copySignal, setCopySignal] = useState(0);
   const [askFocus, setAskFocus] = useState(0);
@@ -61,6 +76,8 @@ export function useUiState(): UiApi {
   return {
     editingNote,
     setEditingNote,
+    openDoc,
+    setOpenDoc,
     tool,
     setTool,
     spaceHeld,
@@ -78,6 +95,8 @@ export function useUiState(): UiApi {
     setThemeChoice,
     panelView,
     setPanelView,
+    outline,
+    setOutline,
     labelFocus,
     focusLabel: () => setLabelFocus((n) => n + 1),
     copySignal,

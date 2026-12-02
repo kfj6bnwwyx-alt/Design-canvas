@@ -2,6 +2,7 @@ import { ActivityLog } from '../activity.ts';
 import { BoardFile } from '../board.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import { CommentStore } from '../comments.ts';
+import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
 import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
@@ -53,7 +54,25 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
   const savedBoard = new BoardFile(root);
   await savedBoard.load();
-  return { activity, edits, comments, savedBoard, stopWatching: comments.watch() };
+  // Documents, in .canvas/docs/: every change, by the board, by Claude or on disk, goes to every tab as names and times.
+  // A rename moves the saved board's cards with the file, so a card marked Hide from AI hides it under its new name
+  // from that moment, not once the tab's next save arrives. A save from a tab that hadn't heard of it can't move a card
+  // back (`keepSavedDocSlugs`, in the board's route).
+  const docs = new DocFiles(root, (stamps) => events.send('docs', { docs: stamps }), {
+    cards: () => docCardSlugs(savedBoard.get()),
+    renaming: (from, to) => savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
+  });
+  const watching = [comments.watch(), docs.watch()];
+  return {
+    activity,
+    edits,
+    comments,
+    savedBoard,
+    docs,
+    stopWatching: () => {
+      for (const stop of watching) stop();
+    },
+  };
 }
 
 export type Stores = Awaited<ReturnType<typeof openStores>>;

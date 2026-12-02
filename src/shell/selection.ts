@@ -3,9 +3,10 @@ import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { connectorRoute } from './connectorRoute.ts';
 import { connectorLine } from './connectors.ts';
+import { DOC_HEIGHT } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
-/** What's selected on the canvas: an element inside a screen, a screen, or a note. */
+/** What's selected on the canvas: an element inside a screen, a screen, a note, a document's card or a line. */
 export type Selection = { kind: 'element'; frameId: string; el: ElementSnapshot } | CanvasItem;
 
 export type ElementSelection = Extract<Selection, { kind: 'element' }>;
@@ -47,13 +48,15 @@ export function selectionBox(selection: Selection | null, board: Board, sizes: R
     const n = board.notes.find((x) => x.id === selection.id);
     return n ? { x: n.x, y: n.y, ...NOTE_SIZE } : null;
   }
-  return null;
+  const d = board.docs?.find((x) => x.id === selection.id);
+  return d ? { x: d.x, y: d.y, width: d.width, height: DOC_HEIGHT } : null;
 }
 
 /** Whether the selection is still on the board as drawn, after hiding something. */
 export function stillDrawn(selection: Selection | null, drawn: Board, sizes: Record<string, Size>): boolean {
   if (!selection || selection.kind === 'element') return true;
   if (selection.kind === 'note') return drawn.notes.some((n) => n.id === selection.id);
+  if (selection.kind === 'doc') return !!drawn.docs?.some((d) => d.id === selection.id);
   if (selection.kind !== 'connector') return true;
   const line = drawn.connectors.find((c) => c.id === selection.id);
   return !!line && !!connectorLine(drawn, line, sizes, {});

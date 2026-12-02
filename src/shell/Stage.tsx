@@ -1,7 +1,17 @@
 import { type ReactNode, type RefObject, useState } from 'react';
-import { type Board, type CanvasItem, type Connector, type ConnectorEnd, type Note, sizeOf } from './board.ts';
+import type { DocInfo } from '../shared/docs.ts';
+import {
+  type Board,
+  type CanvasItem,
+  type Connector,
+  type ConnectorEnd,
+  type Doc,
+  type Note,
+  sizeOf,
+} from './board.ts';
 import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
+import { DocCard, type DocEvents } from './DocCard.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
@@ -52,6 +62,10 @@ interface Props {
   marker?: ReactNode;
   onEditNote: (id: string | null) => void;
   onNoteChange: (id: string, patch: Partial<Note>) => void;
+  /** The project's documents by file name, which the cards show, and whether that list has come yet. */
+  docs: { bySlug: Record<string, DocInfo>; loaded: boolean };
+  onOpenDoc: (id: string) => void;
+  onDocChange: (id: string, patch: Partial<Doc>) => void;
   /** The Connector tool drew a line between these ends. */
   onConnect: (from: ConnectorEnd, to: ConnectorEnd) => void;
   /** A selected line's end was dragged somewhere new. */
@@ -86,12 +100,13 @@ export function Stage(props: Props) {
     onReconnect: props.onReconnect,
   });
   const linkTarget = over?.item ?? null;
-  const { moving, dragItem, dragHeight } = useItemDrag({
+  const { moving, dragItem, dragHeight, dragWidth } = useItemDrag({
     zoom: view.z,
     canPan,
     onSelect: props.onSelect,
     onMove: props.onMove,
     onFrameHeight: props.onFrameHeight,
+    onDocWidth: (id, width) => props.onDocChange(id, { width }),
   });
   const frameEvents = useStableEvents<FrameEvents>({
     register: props.register,
@@ -107,6 +122,14 @@ export function Stage(props: Props) {
     onEdit: props.onEditNote,
     onChange: (id, runs) => props.onNoteChange(id, { runs }),
     onHideFromAI: (id, hiddenFromAI) => props.onNoteChange(id, { hiddenFromAI }),
+    onHeight: (id, height) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
+  });
+
+  const docEvents = useStableEvents<DocEvents>({
+    onPointerDown: (e, d) => dragItem(e, { kind: 'doc', id: d.id }, d),
+    onWidthPointerDown: dragWidth,
+    onOpen: props.onOpenDoc,
+    onHideFromAI: (id, hiddenFromAI) => props.onDocChange(id, { hiddenFromAI }),
     onHeight: (id, height) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
   });
 
@@ -162,6 +185,17 @@ export function Stage(props: Props) {
           onLinePointerDown={onLinePointerDown}
           onHandlePointerDown={onHandlePointerDown}
         />
+        {board.docs?.map((d) => (
+          <DocCard
+            key={d.id}
+            doc={d}
+            info={props.docs.bySlug[d.slug]}
+            missing={props.docs.loaded && !props.docs.bySlug[d.slug]}
+            selected={props.selected?.kind === 'doc' && props.selected.id === d.id}
+            linkTarget={linkTarget === d.id}
+            events={docEvents}
+          />
+        ))}
         {board.notes.map((n) => (
           <NoteCard
             key={n.id}

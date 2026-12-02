@@ -6,6 +6,7 @@ import { samePage, withoutHash } from '../src/shared/paths.ts';
 import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
+import { DocPlacements } from './docPlacements.ts';
 import type { EventStream } from './events.ts';
 import { ShellOutcomes } from './shellOutcomes.ts';
 
@@ -33,12 +34,15 @@ export class ClaudeOnCanvas {
   private statusFade: NodeJS.Timeout | undefined;
 
   readonly outcomes: ShellOutcomes;
+  /** Cards for the documents Claude makes, on the open board or the next one. */
+  readonly docCards: DocPlacements;
 
   constructor(
     private readonly events: EventStream,
     patience?: number,
   ) {
     this.outcomes = new ShellOutcomes(patience);
+    this.docCards = new DocPlacements(events);
   }
 
   private get screens() {

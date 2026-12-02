@@ -8,7 +8,7 @@ const read = (file: string) => fs.readFileSync(path.join(import.meta.dirname, '.
 const GUIDES = ['README.md', 'docs/index.html'].map((file) => [file, read(file)] as const);
 
 /** The MCP tools: the approval tool isn't here, being only for runs the canvas started. */
-const TOOLS = ['boardTools', 'commentTools', 'draftTools', 'editTools'].flatMap((name) =>
+const TOOLS = ['boardTools', 'commentTools', 'docTools', 'draftTools', 'editTools'].flatMap((name) =>
   [...read(`server/mcp/${name}.ts`).matchAll(/registerTool\(\s*'(\w+)'/g)].map((m) => m[1]),
 );
 

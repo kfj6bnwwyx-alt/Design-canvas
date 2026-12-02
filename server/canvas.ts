@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
@@ -67,7 +67,15 @@ export interface CanvasConfig {
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
   notice: string | null;
+  /**
+   * Which project this is (`projectKey`): every project's canvas runs on the same port by default, so they share an
+   * origin and its browser storage, and what a tab keeps there is kept under this.
+   */
+  project: string;
 }
+
+/** A project's id from the real path of its folder: the same on every start, different for another folder. */
+export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, 16);
 
 /** The canvas's server; `app` and `draftsServer` are the other two origins, closed with it. */
 export interface CanvasServer extends http.Server {
@@ -110,8 +118,15 @@ async function listenOr(
   }
 }
 
-function firstConfig(target: URL, safe: ReturnType<typeof safeMode>, review: boolean, person: string): CanvasConfig {
+function firstConfig(
+  target: URL,
+  safe: ReturnType<typeof safeMode>,
+  review: boolean,
+  person: string,
+  root: string,
+): CanvasConfig {
   return {
+    project: projectKey(root),
     target: target.href,
     appPort: 0,
     draftPort: 0,
@@ -129,6 +144,8 @@ const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas) 
   edits: stores.edits.list(),
   comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
   agent: claude.status(),
+  // Cards for documents Claude wrote while no board was open.
+  ...claude.docCards.takeWaiting(),
 });
 
 /** Each origin on its port: asked for by name, or the one after the last, or any if the canvas's was. */
@@ -159,7 +176,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const root = await projectRoot(opts.project);
   const person = await localPerson(root);
-  const config = firstConfig(proxy.target, safe, !!opts.review, person.name);
+  const config = firstConfig(proxy.target, safe, !!opts.review, person.name, root);
   const claude = new ClaudeOnCanvas(events);
   const token = randomUUID();
   const runs = await startRuns({
@@ -214,6 +231,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       devServer,
       savedBoard: stores.savedBoard,
       drafts,
+      docs: stores.docs,
       activity: stores.activity,
       context,
       project: () => detectProject(opts.project),

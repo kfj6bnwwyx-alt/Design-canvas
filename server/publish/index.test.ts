@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_DOC } from '../../src/shared/docs.ts';
 import { parsePublished } from '../../src/shared/published.ts';
 import type { ScreenBrowser } from '../screenshot.ts';
 import { MARKER } from './folder.ts';
@@ -209,4 +210,47 @@ it('reads only the drafts the board shows', async () => {
   await fs.writeFile(path.join(project, '.canvas/drafts/other.html'), '<p>Other</p>');
   const read = await readProject(project);
   expect(typeof read !== 'string' && [...read.drafts.keys()].sort()).toEqual(['lost', 'pricing']);
+});
+
+describe('documents', () => {
+  const cards = [
+    { id: 'd_brief', x: 0, y: 900, slug: 'brief', width: 360 },
+    { id: 'd_link', x: 400, y: 900, slug: 'link', width: 360 },
+    { id: 'd_gone', x: 800, y: 900, slug: 'gone', width: 360 },
+    { id: 'd_long', x: 1200, y: 900, slug: 'long', width: 360 },
+  ];
+  beforeEach(async () => {
+    await fs.writeFile(path.join(project, '.canvas/board.json'), JSON.stringify({ ...board, docs: cards }));
+    const docs = path.join(project, '.canvas/docs');
+    await fs.mkdir(docs);
+    await fs.writeFile(path.join(docs, 'brief.md'), '# The brief\n\nWhat we build.');
+    await fs.writeFile(path.join(docs, 'private.md'), 'Uncarded secret words.');
+    await fs.writeFile(path.join(project, 'secret.txt'), 'A secret outside .canvas.');
+    await fs.symlink(path.join(project, 'secret.txt'), path.join(docs, 'link.md'));
+    await fs.writeFile(path.join(docs, 'long.md'), 'x'.repeat(MAX_DOC + 1));
+  });
+
+  it('reads only the documents the board has cards for, follows no link, and says what it skipped', async () => {
+    const read = await readProject(project);
+    if (typeof read === 'string') throw new Error(read);
+    expect([...read.docs.keys()]).toEqual(['brief']);
+    expect(read.notices).toEqual([
+      '.canvas/docs/link.md isn’t there (or is a link, which isn’t followed), so its card says so.',
+      '.canvas/docs/gone.md isn’t there (or is a link, which isn’t followed), so its card says so.',
+      '.canvas/docs/long.md is too long to publish.',
+    ]);
+  });
+
+  it('publishes them, counts them before asking, and leaves a document with no card out of every file', async () => {
+    expect(await publish(options(), deps())).toBe(0);
+    expect(said).toContain('3 screens, 0 notes, 1 document, 0 lines, 1 comment thread.');
+    const published = parsePublished(JSON.parse(await fs.readFile(path.join(out, 'board.json'), 'utf8')));
+    expect(published?.docs.brief).toEqual({ title: 'The brief', about: [], text: '# The brief\n\nWhat we build.' });
+    expect(published?.board.docs).toHaveLength(4);
+    for (const file of await fs.readdir(out, { recursive: true })) {
+      const body = await fs.readFile(path.join(out, file)).catch(() => Buffer.from(''));
+      expect(body.toString()).not.toContain('Uncarded secret');
+      expect(body.toString()).not.toContain('A secret outside');
+    }
+  });
 });

@@ -1,0 +1,189 @@
+/* A document's rendered Markdown. Everything is under .md, so it reads the same on a narrow card and in the reader. */
+
+.md {
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 1.4em 0 0.5em;
+  line-height: 1.25;
+  font-weight: 650;
+}
+
+.md h1 {
+  font-size: 1.6em;
+}
+
+.md h2 {
+  font-size: 1.3em;
+}
+
+.md h3 {
+  font-size: 1.12em;
+}
+
+.md h4,
+.md h5,
+.md h6 {
+  font-size: 1em;
+}
+
+.md h5,
+.md h6 {
+  color: var(--muted);
+}
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre,
+.md .md-table {
+  margin: 0 0 0.9em;
+}
+
+.md ul,
+.md ol {
+  padding-left: 1.5em;
+}
+
+.md li > ul,
+.md li > ol,
+.md li > p {
+  margin-bottom: 0.3em;
+}
+
+.md li.md-task {
+  list-style: none;
+  margin-left: -1.5em;
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+
+.md li.md-task > input {
+  flex: none;
+  margin: 0;
+}
+
+.md li.md-task > :not(input) {
+  min-width: 0;
+}
+
+.md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.md code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+.md pre {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-input);
+  overflow-x: auto;
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.md blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.md hr {
+  margin: 1.4em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.md img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+/* An image not loaded yet: a quiet button saying where it would come from. */
+.md .md-picture {
+  display: inline-flex;
+  gap: 0.4em;
+  align-items: baseline;
+  max-width: 100%;
+  padding: 0.25em 0.6em;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.md .md-picture-from {
+  opacity: 0.65;
+}
+
+/* A wide table scrolls inside the document, not the page around it. */
+.md .md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: 0.93em;
+}
+
+.md th,
+.md td {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.md th {
+  background: var(--bg-input);
+  font-weight: 600;
+}
+
+/* A document shown as written, when it couldn't be drawn as Markdown. */
+.md-plain {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+}

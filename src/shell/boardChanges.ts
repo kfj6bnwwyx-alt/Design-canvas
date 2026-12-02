@@ -1,9 +1,12 @@
 // What changing the board means, apart from any state: each function takes a board and gives the next.
 
+import { isDocSlug } from '../shared/docs.ts';
 import {
   type Board,
   type Connector,
   type ConnectorEnd,
+  DOC_WIDTH,
+  type Doc,
   type FrameModel,
   MAX_VARIANT_NAME,
   type Note,
@@ -11,6 +14,7 @@ import {
   nextVariantName,
 } from './board.ts';
 import { placeFrame } from './boardLayout.ts';
+import { BOARD_VERSION, parseBoard } from './boardParse.ts';
 import type { Size } from './camera.ts';
 
 type Sizes = Record<string, Size>;
@@ -24,6 +28,92 @@ export const withNotePatched = (b: Board, id: string, patch: Partial<Note>): Boa
   ...b,
   notes: b.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
 });
+
+/** The documents' cards: a board saved before there were any has none. */
+export const docsOf = (b: Board): Doc[] => b.docs ?? [];
+
+export const withDocPatched = (b: Board, id: string, patch: Partial<Doc>): Board => ({
+  ...b,
+  docs: docsOf(b).map((d) => (d.id === id ? { ...d, ...patch } : d)),
+});
+
+/**
+ * Every card for the document `from` showing it under its new name. The same board when no card shows it. A card
+ * already showing `to` is stale (the server never renames onto a file that's there, so its file is missing) and is
+ * taken off with its lines: two cards for one file would otherwise share it until a reload dropped one of them.
+ */
+export function withDocRenamed(b: Board, from: string, to: string): Board {
+  if (!docsOf(b).some((d) => d.slug === from)) return b;
+  const stale = docsOf(b).filter((d) => d.slug === to);
+  const cleared = stale.reduce((board, d) => withoutItem(board, d.id), b);
+  return { ...cleared, docs: docsOf(cleared).map((d) => (d.slug === from ? { ...d, slug: to } : d)) };
+}
+
+/**
+ * The cards the server kept under their saved names when this tab sent others (`keepSavedDocSlugs`): only the server
+ * renames a document, so a tab that missed a rename follows it here. The same board when nothing changes.
+ */
+/** What the server kept hidden when this tab, having missed a save, sent its board (`keepSavedHidden`). */
+export interface KeptHidden {
+  /** Cards and notes it sent unhidden that stay hidden. */
+  hidden: string[];
+  /** Hidden cards and notes it had taken off, put back: untrusted until read. */
+  docs: unknown[];
+  notes: unknown[];
+}
+
+/**
+ * The board with what the server kept hidden: those cards and notes hidden again, and any it put back read as a saved
+ * board's are, so a tab that missed a save adopts the flag rather than sending it away again. The same board when
+ * nothing changes or what came back can't be read.
+ */
+export function withKeptHidden(b: Board, kept: KeptHidden): Board {
+  if (!kept.hidden.length && !kept.docs.length && !kept.notes.length) return b;
+  const hide = new Set(kept.hidden);
+  const mark = <T extends { id: string; hiddenFromAI?: boolean }>(i: T): T =>
+    hide.has(i.id) ? { ...i, hiddenFromAI: true } : i;
+  const read = parseBoard({
+    version: BOARD_VERSION,
+    ...b,
+    docs: [...docsOf(b).map(mark), ...kept.docs],
+    notes: [...b.notes.map(mark), ...kept.notes],
+  });
+  return read ?? b;
+}
+
+/** A change the server made to what this tab sent, which the tab adopts. */
+export type BoardFix = (b: Board) => Board;
+
+/**
+ * What the server kept from a save, as one change: names only the server gives a card (`withDocSlugs`), and hides a
+ * tab that missed a save can't take back (`withKeptHidden`).
+ */
+export const serverFix =
+  ({ kept, slugs }: { kept?: KeptHidden | null; slugs?: Record<string, string> | null }): BoardFix =>
+  (b) => {
+    const named = slugs ? withDocSlugs(b, slugs) : b;
+    return kept ? withKeptHidden(named, kept) : named;
+  };
+
+/**
+ * The same change in a step of undo's history: undo and redo never bring back what the server refused, which a save
+ * from a step would then send as if meant. A hide or un-hide made in this tab, of anything the server didn't keep, is
+ * untouched and still undoes.
+ */
+export const fixSnapshot =
+  <S extends { board: Board }>(fix: BoardFix) =>
+  (s: S): S => {
+    const board = fix(s.board);
+    return board === s.board ? s : { ...s, board };
+  };
+
+export function withDocSlugs(b: Board, slugs: Record<string, string>): Board {
+  const name = (d: Doc) => (Object.hasOwn(slugs, d.id) && isDocSlug(slugs[d.id]) ? slugs[d.id] : d.slug);
+  if (!docsOf(b).some((d) => name(d) !== d.slug)) return b;
+  return { ...b, docs: docsOf(b).map((d) => ({ ...d, slug: name(d) })) };
+}
+
+export const withDoc = (b: Board, doc: Doc): Board => ({ ...b, docs: [...docsOf(b), doc] });
 
 export const withConnectorPatched = (b: Board, id: string, patch: Partial<Connector>): Board => ({
   ...b,
@@ -46,6 +136,7 @@ export function withoutItem(b: Board, id: string): Board {
     ...b,
     frames: b.frames.filter((f) => f.id !== id),
     notes: b.notes.filter((n) => n.id !== id),
+    ...(b.docs && { docs: b.docs.filter((d) => d.id !== id) }),
     connectors: b.connectors.filter((c) => c.id !== id && !attachedTo(c.from, gone) && !attachedTo(c.to, gone)),
   };
 }
@@ -88,6 +179,15 @@ export const renamedVariant = (f: FrameModel, name: string): FrameModel =>
   f.variant ? { ...f, variant: { ...f.variant, name: name.slice(0, MAX_VARIANT_NAME) } } : f;
 
 export const newNote = (x: number, y: number): Note => ({ id: newId('n'), x, y, runs: [] });
+
+/** A card for the document in `slug`, its top left at x, y. */
+export const newDoc = (x: number, y: number, slug: string): Doc => ({
+  id: newId('d'),
+  x,
+  y,
+  slug,
+  width: DOC_WIDTH.default,
+});
 
 export const newConnector = (from: ConnectorEnd, to: ConnectorEnd): Connector => ({
   id: newId('c'),
