@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script src="../inspector.js" data-canvas-board="self" defer=""></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete confirmation: type to confirm</title>
+<style>
+  * { box-sizing: border-box; }
+  body { position: relative; min-height: 100vh; margin: 0; font-family: system-ui, sans-serif; color: #1f2328; background: #f6f7f9; }
+
+  /* The page behind the dialog, with two orders picked. */
+  .page { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  .lede { margin: 0 0 24px; color: #57606a; }
+  .card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+  .card-header { padding: 12px 16px; font-size: 14px; font-weight: 600; border-bottom: 1px solid #d0d7de; }
+  .orders { list-style: none; margin: 0; padding: 0; }
+  .order { display: flex; align-items: center; gap: 12px; padding: 10px 16px; font-size: 14px; }
+  .order + .order { border-top: 1px solid #eaeef2; }
+  .order.picked { background: #ddf4ff; }
+  .order-id { color: #57606a; font-variant-numeric: tabular-nums; }
+  .order-total { margin-left: auto; font-weight: 500; }
+  .bar { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 14px; color: #57606a; }
+
+  /* The dialog: a warning header, then typing before the delete unlocks. */
+  .backdrop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(31 35 40 / 0.5); }
+  .dialog { width: 100%; max-width: 460px; overflow: hidden; background: #fff; border-radius: 12px; box-shadow: 0 12px 32px rgb(31 35 40 / 0.24); }
+  .warning { padding: 20px 24px; background: #ffebe9; border-bottom: 1px solid #ffcecb; }
+  .warning h2 { margin: 0 0 4px; font-size: 20px; line-height: 1.3; color: #a40e26; }
+  .warning p { margin: 0; font-size: 14px; line-height: 1.5; color: #82071e; }
+  .body { padding: 20px 24px 24px; }
+  .doomed { list-style: none; margin: 0 0 20px; padding: 0; border: 1px solid #d0d7de; border-radius: 8px; }
+  .doomed .order { padding: 8px 12px; }
+  .doomed .sum { justify-content: space-between; border-top: 1px solid #d0d7de; color: #57606a; }
+  .doomed .sum b { color: #1f2328; font-weight: 500; }
+  label { display: block; margin-bottom: 6px; font-size: 14px; color: #57606a; }
+  label kbd { padding: 1px 5px; border: 1px solid #d0d7de; border-radius: 4px; background: #f6f7f9; color: #1f2328; font: 500 13px ui-monospace, monospace; }
+  input[type="text"] { width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid #d0d7de; border-radius: 6px; font: inherit; font-size: 14px; }
+  input[type="text"]:focus-visible { outline: 2px solid #1f6feb; outline-offset: -1px; }
+  .choices { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .button { min-height: 36px; padding: 8px 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328; font: inherit; font-size: 14px; cursor: pointer; }
+  .button.danger { border-color: #cf222e; background: #cf222e; color: #fff; font-weight: 500; }
+  .button.danger:disabled { border-color: #eaeef2; background: #eaeef2; color: #6e7781; cursor: not-allowed; }
+  .button:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  @media (max-width: 480px) { .button { flex: 1 1 100%; } }
+</style>
+</head>
+<body>
+<main class="page" inert="" aria-hidden="true">
+  <h1>Dashboard</h1>
+  <p class="lede">A tiny React app to try the canvas against.</p>
+  <section class="card">
+    <div class="card-header">Recent orders</div>
+    <ul class="orders">
+      <li class="order picked"><input type="checkbox" checked=""><span class="order-id">#1042</span><span>Ada Lovelace</span><span class="order-total">$128.00</span></li>
+      <li class="order"><input type="checkbox"><span class="order-id">#1043</span><span>Grace Hopper</span><span class="order-total">$64.50</span></li>
+      <li class="order picked"><input type="checkbox" checked=""><span class="order-id">#1044</span><span>Alan Turing</span><span class="order-total">$312.20</span></li>
+    </ul>
+  </section>
+  <div class="bar"><span>2 selected</span></div>
+</main>
+
+<div class="backdrop">
+  <section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-why">
+    <div class="warning">
+      <h2 id="delete-title">Delete 2 orders?</h2>
+      <p id="delete-why">These orders will be permanently removed. You can't undo this.</p>
+    </div>
+    <div class="body">
+      <ul class="doomed">
+        <li class="order"><span class="order-id">#1042</span><span>Ada Lovelace</span><span class="order-total">$128.00</span></li>
+        <li class="order"><span class="order-id">#1044</span><span>Alan Turing</span><span class="order-total">$312.20</span></li>
+        <li class="order sum"><span>Total</span><b>$440.20</b></li>
+      </ul>
+      <label for="confirm">Type <kbd>delete</kbd> to confirm</label>
+      <input id="confirm" type="text" autocomplete="off" spellcheck="false">
+      <div class="choices">
+        <button type="button" class="button">Keep orders</button>
+        <button type="button" class="button danger" id="delete" disabled="">Delete 2 orders</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+</body></html>

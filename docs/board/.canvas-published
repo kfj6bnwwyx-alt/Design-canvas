@@ -1,0 +1,17 @@
+{
+  "note": "A board published by the canvas (canvas publish). The files it wrote, removed when it publishes here again.",
+  "version": 1,
+  "files": [
+    "assets/index-BtbH66kM.js",
+    "assets/index-oMV4R9aY.css",
+    "index.html",
+    "inspector.js",
+    "shots/f_nmpgwz.png",
+    "shots/f_nmpgwz.json",
+    "shots/f_0m0h3k.png",
+    "shots/f_0m0h3k.json",
+    "drafts/new-draft.html",
+    "board.json",
+    ".nojekyll"
+  ]
+}

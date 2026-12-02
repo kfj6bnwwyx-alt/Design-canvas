@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "title": "canvas",
+  "publishedAt": "2026-12-01T21:03:37.227Z",
+  "board": {
+    "version": 2,
+    "frames": [
+      {
+        "id": "f_nmpgwz",
+        "path": "/",
+        "device": "Laptop",
+        "x": 0,
+        "y": 0,
+        "height": 930
+      },
+      {
+        "id": "f_0m0h3k",
+        "path": "/",
+        "device": "Laptop",
+        "x": 1360,
+        "y": 0
+      },
+      {
+        "id": "f_t053jh",
+        "path": "/__canvas-draft/new-draft",
+        "device": "Laptop",
+        "x": 2720,
+        "y": 0,
+        "name": "New draft"
+      }
+    ],
+    "notes": [],
+    "connectors": []
+  },
+  "sources": {
+    "f_nmpgwz": {
+      "kind": "image",
+      "file": "shots/f_nmpgwz.png",
+      "capturedAt": "2026-12-01T21:03:36.653Z",
+      "width": 1280,
+      "height": 930,
+      "elements": "shots/f_nmpgwz.json"
+    },
+    "f_0m0h3k": {
+      "kind": "image",
+      "file": "shots/f_0m0h3k.png",
+      "capturedAt": "2026-12-01T21:03:37.227Z",
+      "width": 1280,
+      "height": 800,
+      "elements": "shots/f_0m0h3k.json"
+    },
+    "f_t053jh": {
+      "kind": "draft",
+      "file": "drafts/new-draft.html"
+    }
+  },
+  "threads": [
+    {
+      "id": "t_mvwapuiq01795",
+      "anchor": {
+        "kind": "element",
+        "page": "/",
+        "selector": "#root",
+        "text": "DashboardA tiny React app to try the canvas against.Recent orders#1042Ada Lovelace$128.00#1043Grace Hopper$64.50#1044Al…",
+        "html": "",
+        "offset": {
+          "x": 0.18,
+          "y": 0.64
+        }
+      },
+      "resolved": false,
+      "createdAt": "2026-10-31T11:06:22.277Z",
+      "messages": [
+        {
+          "id": "m_restored01",
+          "author": {
+            "kind": "person",
+            "name": "kfj6bnwwyx-alt"
+          },
+          "body": "this is a comment",
+          "createdAt": "2026-10-31T11:06:22.277Z"
+        },
+        {
+          "id": "m_restored02",
+          "author": {
+            "kind": "person",
+            "name": "kfj6bnwwyx-alt"
+          },
+          "body": "this is a reply",
+          "createdAt": "2026-10-31T11:06:31.274Z"
+        }
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "thread": "t_mvwapuiq01795",
+      "screen": "f_nmpgwz",
+      "x": 230,
+      "y": 301
+    },
+    {
+      "thread": "t_mvwapuiq01795",
+      "screen": "f_0m0h3k",
+      "x": 230,
+      "y": 301
+    }
+  ],
+  "issues": "https://github.com/kfj6bnwwyx-alt/Design-canvas"
+}
