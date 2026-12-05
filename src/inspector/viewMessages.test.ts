@@ -6,7 +6,7 @@ import { isReadingMessage } from './viewMessages.ts';
 const msg = (type: string) => ({ type }) as unknown as ShellMessage;
 
 describe('isReadingMessage', () => {
-  it('takes pointing, selecting, pins, sizing, motion and the board being wheeled', () => {
+  it('takes pointing, selecting, pins, sizing, motion, the board being wheeled and its choice of the screen', () => {
     for (const type of [
       'set-mode',
       'select',
@@ -17,23 +17,14 @@ describe('isReadingMessage', () => {
       'fit-height',
       'set-motion',
       'board-wheel',
+      'set-focus',
     ]) {
       expect(isReadingMessage(msg(type)), type).toBe(true);
     }
   });
 
   it('refuses everything that changes the page or reads it for anything else', () => {
-    for (const type of [
-      'set-style',
-      'reset',
-      'set-theme',
-      'measure',
-      'describe',
-      'working',
-      'pin-window',
-      'welcome',
-      'set-focus',
-    ]) {
+    for (const type of ['set-style', 'reset', 'set-theme', 'measure', 'describe', 'working', 'pin-window', 'welcome']) {
       expect(isReadingMessage(msg(type)), type).toBe(false);
     }
   });

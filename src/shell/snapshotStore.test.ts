@@ -57,7 +57,7 @@ describe('SnapshotStore', () => {
     expect(state.puts).toBe(0);
   });
 
-  it("saves again once the app is back and the screen's page is ready again", async () => {
+  it('tells its screens to keep them again once the app is back, without their page reloading', async () => {
     const { state, fetchFn } = fakeServer();
     let now = 100_000;
     const store = new SnapshotStore(fetchFn, () => now);
@@ -65,11 +65,8 @@ describe('SnapshotStore', () => {
     await ready(store, sent);
     store.setAppUp(false);
     store.setAppUp(true);
+    expect(sent).toEqual([{ type: 'keep-snapshots' }, { type: 'stop-snapshots' }, { type: 'keep-snapshots' }]);
     now += 60_000;
-    store.save('f1', page, origins.app, origins, 1280);
-    await settle();
-    expect(state.puts).toBe(0); // The page that was open while it was down isn't trusted.
-    await ready(store, sent);
     store.save('f1', page, origins.app, origins, 1280);
     await settle();
     expect(state.puts).toBe(1);

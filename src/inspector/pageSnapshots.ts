@@ -1,15 +1,17 @@
 // When a screen's last-seen snapshot is taken (SPEC.md, "Last-seen snapshots"): once its page has loaded and settled,
 // and again after it changes, but never while someone is using the screen and at most once a minute, so a board of many
 // screens doesn't spend its time writing pages out. A page that differs every time (a clock, a feed) is taken less and
-// less often, down to once in ten minutes. Only while the shell asks (`keep-snapshots`): it knows whether this board
+// less often, down to once in ten minutes. Each screen's moments are put off by up to 4 s of its own (`JITTER`) and
+// written out when the browser has time to spare (`requestIdleCallback`), so a board's screens don't all do it at once. Only while the shell asks (`keep-snapshots`): it knows whether this board
 // keeps them, and says stop (`stop-snapshots`) once the app is down, so a broken page doesn't replace a good one. Nor
 // while a dev server's error overlay is up (devOverlays.ts). The page is written out without the canvas's previews (`styleOf`), as the app served it.
 
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { MAX_SNAPSHOT, snapshotBytes } from '../shared/snapshots.ts';
 import { devOverlayShown } from './devOverlays.ts';
 import { inlineImages } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
+import { remoteSheets } from './pageSheets.ts';
 
 /** How long the page has to stay still before it's taken. */
 export const QUIET = 2000;
@@ -19,6 +21,20 @@ export const MOST_WAIT = 30_000;
 export const EVERY = 60_000;
 /** The most it grows to for a page that's different every time. */
 export const MOST_EVERY = 10 * 60_000;
+/**
+ * The most a screen's snapshots are put off by, picked once for each screen: a board's screens load together, and
+ * writing them all out in the same moment would hold up the board's one renderer thread for frames together.
+ */
+export const JITTER = 4000;
+/** How long a snapshot waits for the browser to have a moment to spare, before it's written out anyway. */
+const IDLE_WAIT = 10_000;
+
+/** Run `fn` when the browser has a moment to spare (not while the board is being panned), or soon where it can't say. */
+function whenIdle(fn: () => void): void {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: IDLE_WAIT });
+  else setTimeout(fn, 0);
+}
+
 /** How often to look. */
 const CHECK = 2000;
 
@@ -33,10 +49,10 @@ export interface SnapshotClock {
 }
 
 /** Whether to take a snapshot now. */
-export function snapshotDue(c: SnapshotClock, now: number, inUse: boolean, every = EVERY): boolean {
+export function snapshotDue(c: SnapshotClock, now: number, inUse: boolean, every = EVERY, jitter = 0): boolean {
   if (!c.dirty || inUse) return false;
-  if (c.takenAt !== null && now - c.takenAt < every) return false;
-  return now - c.changedAt >= QUIET || now - c.dirtySince >= MOST_WAIT;
+  if (c.takenAt !== null && now - c.takenAt < every + jitter) return false;
+  return now - c.changedAt >= QUIET + jitter || now - c.dirtySince >= MOST_WAIT;
 }
 
 /** The time to the next snapshot: twice as long after one that differed from the last, back to a minute after one that didn't. */
@@ -58,7 +74,7 @@ export function tooBigPage(elements: number): string {
 /** The markup to send, or null when there's nothing new. */
 export function snapshotHtml(result: Serialized): string {
   if ('tooMany' in result) return tooBigPage(result.tooMany);
-  return result.html.length > MAX_SNAPSHOT ? tooBigPage(result.elements) : result.html;
+  return snapshotBytes(result.html) > MAX_SNAPSHOT ? tooBigPage(result.elements) : result.html;
 }
 
 type Message = Extract<InspectorMessage, { type: 'page-snapshot' }>;
@@ -71,6 +87,7 @@ export class PageSnapshots {
   /** The last page sent, as `pageHash`; null before the first. */
   private last: string | null = null;
   private every = EVERY;
+  private readonly jitter = Math.random() * JITTER;
 
   constructor(
     private readonly send: (msg: Message) => void,
@@ -107,25 +124,28 @@ export class PageSnapshots {
 
   private check = (): void => {
     if (!this.keeping || this.taking || document.visibilityState === 'hidden') return;
-    if (!snapshotDue(this.clock, Date.now(), this.inUse(), this.every) || devOverlayShown(document)) return;
+    const due = snapshotDue(this.clock, Date.now(), this.inUse(), this.every, this.jitter);
+    if (!due || devOverlayShown(document)) return;
     this.taking = true;
-    this.take()
-      .catch(() => {})
-      .finally(() => {
-        this.taking = false;
-      });
+    whenIdle(() => {
+      this.take()
+        .catch(() => {})
+        .finally(() => {
+          this.taking = false;
+        });
+    });
   };
 
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
-    const images = await inlineImages(document);
+    const [images, sheets] = await Promise.all([inlineImages(document), remoteSheets(document)]);
     if (this.inUse() || !this.keeping || devOverlayShown(document)) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;
     }
     const scrollY = window.scrollY;
-    const html = snapshotHtml(serializePage(document, { ...this.options, images, scrollY }));
+    const html = snapshotHtml(serializePage(document, { ...this.options, images, sheets, scrollY }));
     const hash = pageHash(html);
     const differed = hash !== this.last;
     if (this.last !== null) this.every = nextEvery(this.every, differed);

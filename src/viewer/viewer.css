@@ -171,7 +171,6 @@ body {
 
 .viewer .stage {
   background-color: var(--stage);
-  background-image: radial-gradient(circle, var(--stage-dot) 1px, transparent 1.2px);
   cursor: grab;
   user-select: none;
 }
@@ -182,16 +181,14 @@ body {
 
 /* Screens */
 
+/* The ring is the board's outline, as wide on screen at any zoom (shell/zoomStyle.ts). */
 .viewer .device {
-  box-shadow:
-    0 0 0 calc(1px / var(--z)) var(--stage-line),
-    0 12px 40px rgba(0, 0, 0, 0.25);
+  outline-color: var(--stage-line);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
 }
 
 .viewer .device.is-open {
-  box-shadow:
-    0 0 0 calc(2px / var(--z)) var(--accent),
-    0 12px 40px rgba(0, 0, 0, 0.25);
+  outline-color: var(--accent);
 }
 
 .device-draft,
@@ -202,9 +199,9 @@ body {
 /* How the screen differs from the canvas's: quiet, with the sentence in its tooltip. */
 .device-note {
   flex: none;
-  padding: 0 calc(4px / var(--z));
-  border: calc(1px / var(--z)) solid var(--stage-line);
-  border-radius: calc(3px / var(--z));
+  padding: 0 4px;
+  border: 1px solid var(--stage-line);
+  border-radius: 3px;
   color: var(--faint);
   cursor: help;
 }
@@ -226,8 +223,8 @@ body {
 }
 
 .viewer .shield:focus-visible {
-  outline: calc(2px / var(--z)) solid var(--accent);
-  outline-offset: calc(2px / var(--z));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* A screen too small for its label shows what fits, and no more. */
@@ -235,17 +232,20 @@ body {
   overflow: hidden;
 }
 
-/* Under the screen, like its label above: what to do, or what this is. */
+/* Under the screen, like its label above: what to do, or what this is. Scaled back by the zoom from its corner, 6px
+   below the screen on screen (shell/zoomStyle.ts). */
 .device-aside {
   position: absolute;
   top: 100%;
   left: 0;
   max-width: 100%;
-  margin: calc(6px / var(--z)) 0 0;
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-size: calc(11px / var(--z));
+  font-size: 11px;
+  transform: translateY(6px);
+  transform-origin: 0 0;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -312,8 +312,8 @@ body {
 }
 
 .viewer .doc-card:focus-visible {
-  outline: calc(2px / var(--z)) solid var(--accent);
-  outline-offset: calc(3px / var(--z));
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .viewer .doc-card.is-missing {
@@ -565,14 +565,14 @@ body {
 
 /* Over a saved picture: what an inspector draws in a page, in the inspector's own colours and sizes. The layer is as big
    as the screen looks at this zoom and scaled back by it, so a line is 1px and the tag 11px whatever the zoom, and the
-   browser doesn't round a line drawn at a fraction of a px down to nothing. */
+   browser doesn't round a line drawn at a fraction of a px down to nothing. Its size and scale are the zoom's
+   (shell/zoomStyle.ts). */
 .picture-layer {
   position: absolute;
   top: 0;
   left: 0;
-  width: calc(100% * var(--z));
-  height: calc(100% * var(--z));
-  transform: scale(calc(1 / var(--z)));
+  width: 100%;
+  height: 100%;
   transform-origin: 0 0;
   pointer-events: none;
 }
@@ -631,21 +631,22 @@ body {
   pointer-events: none;
 }
 
-/* A short message over a screen, at the size of the board's own text whatever the zoom. */
+/* A short message over a screen, at the size of the board's own text whatever the zoom: scaled back by it about its
+   centre (shell/zoomStyle.ts). */
 .device-notice {
   position: absolute;
   top: 50%;
   left: 50%;
   width: max-content;
-  max-width: min(calc(280px / var(--z)), 92%);
+  max-width: min(280px, 92%);
   margin: 0;
-  padding: calc(10px / var(--z)) calc(12px / var(--z));
-  border: calc(1px / var(--z)) solid var(--line);
-  border-radius: calc(8px / var(--z));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--float-solid);
-  box-shadow: 0 calc(6px / var(--z)) calc(24px / var(--z)) rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
   color: var(--text);
-  font-size: calc(12px / var(--z));
+  font-size: 12px;
   line-height: 1.45;
   transform: translate(-50%, -50%);
   pointer-events: none;

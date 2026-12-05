@@ -8,7 +8,7 @@
 // releasing itself is all the controls do. What the wrap uses of the window is taken here, when the early script
 // loads, and what it uses of the realm in realm.ts, so nothing the page replaces later is ever called.
 
-import { FrameHold } from './frameHold.ts';
+import { type FrameEvent, FrameHold } from './frameHold.ts';
 import { bareHandler, callWith, NativeProxy } from './realm.ts';
 
 /** Where the controls wait for the inspector, which takes them away. */
@@ -21,6 +21,8 @@ export interface FrameControl {
   held(): boolean;
   /** Told when that changes. */
   onChange(fn: (held: boolean) => void): void;
+  /** Told of the page's frames: a chain started outside any frame, and each callback run (`FrameEvent`). */
+  onFrame(fn: (event: FrameEvent) => void): void;
   /** The browser's own `requestAnimationFrame`, never held. */
   frame(cb: FrameRequestCallback): number;
 }
@@ -107,6 +109,9 @@ export function wrapFrames(win: FrameWindow): FrameControl | null {
     held: () => hold.held,
     onChange: (fn) => {
       hold.onChange = fn;
+    },
+    onFrame: (fn) => {
+      hold.onFrame = fn;
     },
     frame,
   };

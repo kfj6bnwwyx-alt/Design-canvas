@@ -88,8 +88,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const overlay = new Overlay();
   const registry = new ElementRegistry();
   // Before the picker, which swallows what it listens for.
-  // Focused from the start: a screen gets the wheel only once it's open (src/viewer/openScreen.ts).
-  const wheel = forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action), true);
+  // Unchosen until the board says so (`set-focus`): Inspect and Comment hand every linked screen the pointer.
+  const wheel = forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action));
   const picker = new Picker(send, currentMode, registry, overlay, () => []);
   const pins = new PinTracker(send);
   const parts: InspectorParts = {

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a frame inside</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+      .feed { height: 160px; overflow: auto; margin: 8px; border: 1px solid #999; }
+      .feed li { height: 30px; }
+      iframe.inner { display: block; width: 320px; height: 160px; margin: 8px; border: 2px solid #c33; }
+      .tall { height: 2000px; }
+    </style>
+  </head>
+  <body>
+    <!-- A page with a frame of its own, which the inspector can't hear, and a scroll box (e2e/wheelFocus.spec.ts).
+         With ?pd the page keeps focus from moving on a press, as some apps do. -->
+    <h1 id="title">A frame inside</h1>
+    <ul class="feed" aria-label="Feed"></ul>
+    <iframe class="inner" title="Inner" srcdoc="<body style='margin:0'><div style='height:3000px;background:linear-gradient(#ff8,#f88)'>inner</div></body>"></iframe>
+    <input id="field" aria-label="Field" />
+    <div class="tall"></div>
+    <script>
+      const feed = document.querySelector('.feed');
+      for (let i = 0; i < 40; i++) {
+        const li = document.createElement('li');
+        li.textContent = `Item ${i}`;
+        feed.append(li);
+      }
+      if (location.search.includes('pd')) document.addEventListener('mousedown', (e) => e.preventDefault());
+    </script>
+  </body>
+</html>

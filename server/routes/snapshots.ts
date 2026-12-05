@@ -3,8 +3,8 @@ import { json, readJson, refuse } from '../http.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
 import { answer, api, at, type Handler, type Route } from './route.ts';
 
-/** A snapshot as JSON: its characters can take up to three bytes, and a quote two characters. */
-const MAX_SNAPSHOT_BODY = MAX_SNAPSHOT * 3 + 4096;
+/** A snapshot as JSON: its bytes, with room for quotes and line breaks written as two characters each. */
+const MAX_SNAPSHOT_BODY = MAX_SNAPSHOT * 2 + 4096;
 
 /** `PUT` a page's snapshot, sent by the shell from what a screen's inspector wrote out. */
 function putSnapshot(snapshots: SnapshotFiles): Handler {

@@ -16,12 +16,15 @@ import { DocCard, type DocEvents } from './DocCard.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
+import { StageGrid } from './StageGrid.tsx';
 import type { Heights } from './shapes.ts';
 import { useItemDrag } from './useItemDrag.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
 import { useStableEvents } from './useStableEvents.ts';
 import { useStagePan } from './useStagePan.ts';
+import { useZoomStyle } from './useZoomStyle.ts';
 import type { View } from './viewport.ts';
+import { boardSheets } from './zoomStyle.ts';
 import './Stage.css';
 import type { FrameOrigins } from './frameOrigins.ts';
 
@@ -91,6 +94,7 @@ export function Stage(props: Props) {
   const [heights, setHeights] = useState<Heights>({});
   const canPan = spaceHeld || tool === 'hand';
   const { panning, handlers } = useStagePan(viewport, view, setView, canPan, onBackgroundClick);
+  useZoomStyle(view.z, boardSheets);
   const { link, over, onConnectPress, onLinePointerDown, onHandlePointerDown } = useLinkDrag({
     viewport,
     board,
@@ -105,6 +109,7 @@ export function Stage(props: Props) {
   });
   const linkTarget = over?.item ?? null;
   const { moving, dragItem, dragHeight, dragWidth } = useItemDrag({
+    board,
     zoom: view.z,
     canPan,
     onSelect: props.onSelect,
@@ -139,14 +144,12 @@ export function Stage(props: Props) {
 
   const roles = choiceRoles(board.frames);
   const resizable = tool !== 'connect' && tool !== 'comment';
-  const grid = 24 * view.z;
   // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines.
   const shield = canPan || panning || moving || !!link || tool === 'connect';
   return (
     <main
       ref={viewport}
       className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}${tool === 'connect' ? ' is-connecting' : ''}`}
-      style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDownCapture={onConnectPress}
       {...handlers}
       // Middle-click autoscroll would fight middle-drag panning.
@@ -158,10 +161,8 @@ export function Stage(props: Props) {
         props.onContextMenu(item, { x: e.clientX, y: e.clientY });
       }}
     >
-      <div
-        className="world"
-        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ['--z' as string]: view.z }}
-      >
+      <StageGrid view={view} />
+      <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {board.frames.map((f) => {
           const { width, height } = sizeOf(f, sizes);
           return (

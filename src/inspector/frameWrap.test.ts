@@ -209,6 +209,15 @@ describe('wrapFrames', () => {
     expect(ranAfter).toBe(ranWhileHeld + 1);
   });
 
+  it('tells the inspector of the page’s frames', () => {
+    const { win, control, frame } = wrapped();
+    const heard: string[] = [];
+    control.onFrame((event) => heard.push(event));
+    win.requestAnimationFrame(() => {});
+    frame();
+    expect(heard).toEqual(['start', 'other']);
+  });
+
   it('leaves a window with no frames alone', () => {
     expect(wrapFrames({ setTimeout } as never)).toBeNull();
   });

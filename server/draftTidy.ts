@@ -2,26 +2,38 @@
 // purpose, since undo can bring the screen back. As the canvas starts, a draft whose file is unchanged for 14 days and
 // that is on no screen of the saved board, nor reachable by links from a draft that is (a landing page's checkout), is
 // moved to `.canvas/drafts/.removed/`, never deleted, and named in what the canvas prints, so it can be moved back.
-// With no saved board to go by, nothing moves.
+// Keeping a wanted draft matters more than tidiness, so nothing moves without a board the shell would read
+// (`parseBoard`: none, a newer version's, or one with no screens), nor for a month after a saved board couldn't be read
+// and was set aside; and a draft named anywhere in the board, the comments file or a set-aside board stays.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DRAFT_BASE, DRAFT_FOLDER, draftSlug } from '../src/shared/drafts.ts';
-import { listOwnFolder, makeOwnFolder, readOwnFile, renameOwnFile } from './ownFile.ts';
+import { parseBoard } from '../src/shell/boardParse.ts';
+import { canvasFile, listOwnFolder, makeOwnFolder, readOwnFile, renameOwnFile } from './ownFile.ts';
 
 /** How long a draft no screen shows stays where it is. */
 export const TIDY_AFTER = 14 * 24 * 60 * 60 * 1000;
 const REMOVED = '.removed';
+/** How long after a saved board was set aside as unreadable nothing moves: it may yet be mended and put back. */
+export const AFTER_LOST_BOARD = 30 * 24 * 60 * 60 * 1000;
+/** Where a board that couldn't be read is kept (`BoardFile.load`, `setAsideOwnFile`). */
+const SET_ASIDE_BOARD = 'board.json.unreadable';
+/** A draft's address anywhere in some text, whatever shape the text is in. */
+const DRAFT_MENTION = new RegExp(`${DRAFT_BASE.replace(/\//g, '\\/')}([a-z0-9-]+)`, 'g');
 /** How far links are followed: drafts read, and the most of one that's read. */
 const MOST_FOLLOWED = 500;
 const MOST_READ = 4 * 1024 * 1024;
 /** An address in a draft's markup, quoted or not. */
 const ADDRESS = /\b(?:href|src|action|formaction)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 
-/** The drafts a draft's markup links to, whether the address is whole, from the root or relative to it. */
+/**
+ * The drafts a draft's markup links to, whether the address is whole, from the root or relative to it; and any draft
+ * it names anywhere else (a `srcset`, a refresh, a script), escaped or not.
+ */
 export function linkedDrafts(html: string, slug: string): string[] {
   const base = `http://draft${DRAFT_BASE}${slug}`;
-  const found: string[] = [];
+  const found = mentionedDrafts(unescaped(html));
   for (const m of html.matchAll(ADDRESS)) {
     try {
       const linked = draftSlug(new URL(m[1] ?? m[2] ?? m[3] ?? '', base).pathname);
@@ -49,16 +61,45 @@ async function reachable(root: string, folder: string, shown: Set<string>): Prom
   return kept;
 }
 
-/** The drafts a saved board's screens show, or null when there's no board to go by. */
-function draftsOnBoard(board: unknown): Set<string> | null {
-  const frames = (board as { frames?: unknown } | null)?.frames;
-  if (!Array.isArray(frames)) return null;
-  const slugs = new Set<string>();
-  for (const f of frames as { path?: unknown }[]) {
-    const slug = typeof f?.path === 'string' ? draftSlug(f.path) : null;
-    if (slug) slugs.add(slug);
-  }
-  return slugs;
+/** `%2D` and the like read as what they stand for, so an escaped address is found too. */
+function unescaped(text: string): string {
+  return text.replace(/%[0-9a-f]{2}/gi, (c) => {
+    try {
+      return decodeURIComponent(c);
+    } catch {
+      return c;
+    }
+  });
+}
+
+/** Every draft an address in `text` names: a merge conflict or a half-written file still names them. */
+export function mentionedDrafts(text: string): string[] {
+  return [...text.matchAll(DRAFT_MENTION)].map((m) => draftSlug(`${DRAFT_BASE}${m[1]}`)).filter((s) => s !== null);
+}
+
+const readCanvasFile = (root: string, name: string) =>
+  readOwnFile(root, canvasFile(root, name), MOST_READ).catch(() => null);
+
+/** When a board that couldn't be read was set aside (its change time: a rename keeps the modified one), or null. */
+async function boardSetAsideAt(root: string): Promise<number | null> {
+  const stat = await fs.lstat(canvasFile(root, SET_ASIDE_BOARD)).catch(() => null);
+  return stat ? stat.ctimeMs : null;
+}
+
+/**
+ * The drafts that stay whatever their age: those the board's screens show, and those named anywhere in the board, the
+ * comments file or a board set aside. Null when nothing may move at all.
+ */
+async function keptDrafts(root: string, board: unknown, now: number): Promise<Set<string> | null> {
+  const parsed = parseBoard(board);
+  if (!parsed) return null;
+  const setAsideAt = await boardSetAsideAt(root);
+  if (setAsideAt !== null && now - setAsideAt < AFTER_LOST_BOARD) return null;
+  const kept = new Set(parsed.frames.map((f) => draftSlug(f.path)).filter((s) => s !== null));
+  const texts = [JSON.stringify(board), await readCanvasFile(root, 'comments.json')];
+  if (setAsideAt !== null) texts.push(await readCanvasFile(root, SET_ASIDE_BOARD));
+  for (const text of texts) for (const slug of mentionedDrafts(text ?? '')) kept.add(slug);
+  return kept;
 }
 
 /** A draft's own file, unchanged since before `before`: not a link, nor anything else in the folder. */
@@ -67,7 +108,7 @@ async function stale(file: string, before: number): Promise<boolean> {
   return !!stat?.isFile() && stat.mtimeMs <= before;
 }
 
-/** Move one draft aside under a name not yet taken there. */
+/** Move one draft aside under a name not yet taken there; throws when there's none. */
 async function setAside(root: string, from: string, slug: string): Promise<void> {
   const dir = path.join(path.dirname(from), REMOVED);
   await makeOwnFolder(root, dir);
@@ -78,11 +119,12 @@ async function setAside(root: string, from: string, slug: string): Promise<void>
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     }
   }
+  throw new Error(`Every name for ${slug} in ${REMOVED} is taken.`);
 }
 
 /** Set aside the drafts unchanged for two weeks that no screen on `board` shows or links to. Returns their names. */
 export async function tidyDrafts(root: string, board: unknown, now = Date.now()): Promise<string[]> {
-  const onBoard = draftsOnBoard(board);
+  const onBoard = await keptDrafts(root, board, now);
   if (!onBoard) return [];
   const folder = path.join(root, DRAFT_FOLDER);
   const shown = await reachable(root, folder, onBoard);

@@ -3,6 +3,7 @@ import net, { type AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TargetProxy } from './proxy.ts';
+import { MAX_PAGE } from './streamPage.ts';
 
 const PAGE = '<!doctype html><html><head><title>t</title></head><body>hi</body></html>';
 
@@ -130,7 +131,7 @@ describe('a target that answers badly', () => {
     expect(bytes.includes(Buffer.from('café', 'latin1'))).toBe(true);
   });
 
-  it("doesn't unpack without limit: a bomb goes through as it came", async () => {
+  it("doesn't unpack without limit: a bomb breaks off at the bound", async () => {
     const bomb = zlib.gzipSync(Buffer.alloc(65 * 1024 * 1024));
     const upstream = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' }).end(bomb);
@@ -145,14 +146,15 @@ describe('a target that answers badly', () => {
             res.on('data', (d) => {
               size += d.length;
             });
-            res.on('end', () => resolve(size));
+            res.on('close', () => resolve(res.complete ? -1 : size));
           })
           .on('error', reject);
       });
     });
     upstream.close();
     front.close();
-    expect(out).toBe(bomb.length);
+    expect(out).toBeGreaterThan(0);
+    expect(out).toBeLessThanOrEqual(MAX_PAGE + 64 * 1024);
   });
 });
 
@@ -179,7 +181,8 @@ describe('TargetProxy', () => {
     );
     expect(res.headers.get('x-frame-options')).toBeNull();
     expect(res.headers.get('content-security-policy')).toBeNull();
-    expect(Number(res.headers.get('content-length'))).toBe(Buffer.byteLength(body));
+    // Sent on as it comes, so with no length, rather than a wrong one.
+    expect(res.headers.get('content-length')).toBeNull();
   });
 
   it("leaves HTML fetched by the app's own code alone", async () => {

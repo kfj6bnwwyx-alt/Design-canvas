@@ -23,9 +23,19 @@ export class FrameLoop {
     this.request(this.step);
   }
 
+  /** A tick that throws (the page's code, reached while measuring) is reported as it would be, and the loop goes on. */
   private readonly step = (): void => {
-    this.tick();
-    if (this.busy()) this.request(this.step);
-    else this.running = false;
+    try {
+      this.tick();
+    } finally {
+      this.next();
+    }
   };
+
+  private next(): void {
+    this.running = false;
+    if (!this.busy()) return;
+    this.running = true;
+    this.request(this.step);
+  }
 }

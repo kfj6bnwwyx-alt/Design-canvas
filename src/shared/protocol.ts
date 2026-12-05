@@ -164,6 +164,11 @@ export type InspectorMessage =
   | { type: 'wheel-kept' }
   /** A real press in the page: with focus moving into the screen, it's how a click in Interact chooses it. */
   | { type: 'pressed' }
+  /**
+   * A real Escape in Interact that the page didn't use (escapeKey.ts): the board lets go of the screen, as Esc on the
+   * board does. Taken only from the screen whose iframe has focus.
+   */
+  | { type: 'escaped' }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
   /** The page as it shows now, written out with no scripts, for the screen's last-seen snapshot (pageSnapshots.ts). */

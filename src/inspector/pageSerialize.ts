@@ -5,7 +5,7 @@
 // the page to look at, not a page that works. The server takes scripts out again before serving it, whatever it's sent.
 
 import { MAX_SNAPSHOT_ELEMENTS, SCROLL_MARK } from '../shared/snapshots.ts';
-import { fieldState, secretMeta, secretName, typedText } from './pagePrivacy.ts';
+import { fieldState, metaContent, secretMeta, secretName, stateBlob, typedText } from './pagePrivacy.ts';
 import { adoptedStyles, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
 
 export interface SerializeOptions {
@@ -15,6 +15,8 @@ export interface SerializeOptions {
   skip?: (el: Element) => boolean;
   /** Pictures to show as data: an `<img>`'s or a `<canvas>`'s, by element. */
   images?: ReadonlyMap<Element, string>;
+  /** Another site's stylesheets the page can't read, as fetched (`remoteSheets`), by `<link>`. */
+  sheets?: ReadonlyMap<Element, string>;
   /** Where the page was scrolled to, marked so the snapshot can open there. */
   scrollY?: number;
   maxElements?: number;
@@ -138,7 +140,7 @@ function writeScrollMark(w: Writer): void {
 /** A stylesheet as a `<style>` with its rules as text; one that can't be read stays a link to it. */
 function writeSheet(w: Writer, el: Element): void {
   const sheet = (el as HTMLStyleElement | HTMLLinkElement).sheet;
-  const text = sheet ? sheetText(sheet, w.base) : null;
+  const text = (sheet ? sheetText(sheet, w.base) : null) ?? w.o.sheets?.get(el) ?? null;
   if (text === null && el.localName === 'link') {
     w.out.push(`<link${attributes(w, el)}>`);
     return;
@@ -196,7 +198,7 @@ function attributeList(w: Writer, el: Element): [string, string][] {
 function cleanAttribute(w: Writer, el: Element, name: string, value: string): string | null {
   const lower = name.toLowerCase();
   if (lower.startsWith('on') || lower === 'srcdoc' || lower === 'integrity') return null;
-  if (secretName(name)) return '';
+  if (secretName(name) || stateBlob(name, value)) return '';
   if (lower === 'style') return styleAttribute(w, el, value);
   if (lower === 'srcset') return wholeSrcset(value, w.base);
   if (!URL_ATTRIBUTES.has(lower)) return value;
@@ -223,9 +225,16 @@ function wholeSrcset(value: string, base: string): string {
 /** Fields emptied, secrets out of `<meta>`, frames emptied, pictures inlined. */
 function stateOf(w: Writer, el: Element, list: Map<string, string>): void {
   fieldState(el, list);
-  if (el.localName === 'meta' && secretMeta(el)) list.delete('content');
+  if (el.localName === 'meta') metaState(el, list);
   else if (el.localName === 'iframe' || el.localName === 'frame') emptyFrame(el, list);
   else if (el.localName === 'img' || el.localName === 'canvas') pictureState(w, el, list);
+}
+
+function metaState(el: Element, list: Map<string, string>): void {
+  const content = list.get('content');
+  if (content === undefined) return;
+  if (secretMeta(el)) list.delete('content');
+  else list.set('content', metaContent(content));
 }
 
 function emptyFrame(el: Element, list: Map<string, string>): void {

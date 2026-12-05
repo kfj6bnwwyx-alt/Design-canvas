@@ -14,10 +14,12 @@ import type {
 import type { Ready } from './ready.ts';
 import { selectionBox } from './selection.ts';
 import { useView } from './useCamera.ts';
+import { useShownBoard } from './useItemDragView.ts';
 import type { View } from './viewport.ts';
 
 interface PinsProps {
-  frames: Ready['board']['frames'];
+  /** The board, whose screens the pins are on. */
+  drawn: Ready['board'];
   board: Pick<BoardDomain, 'sizes' | 'connected'>;
   comments: Pick<
     CommentsDomain,
@@ -39,7 +41,9 @@ interface PinsProps {
   camera: View;
 }
 
-function Pins({ frames, board, comments, showing, camera }: PinsProps) {
+function Pins({ board, comments, showing, camera, ...props }: PinsProps) {
+  // Pins follow the screen they're on while it's dragged.
+  const { frames } = useShownBoard(props.drawn);
   return (
     <CommentPins
       threads={showing ? comments.threads : []}
@@ -72,7 +76,9 @@ interface AskProps {
   camera: View;
 }
 
-function Ask({ board, sizes, view, selection, claude, camera }: AskProps) {
+function Ask({ sizes, view, selection, claude, camera, ...props }: AskProps) {
+  // The box round what's selected follows it while it's dragged.
+  const board = useShownBoard(props.board);
   const box = selectionBox(selection.selected, board, sizes);
   return (
     <AskBar
@@ -111,13 +117,7 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
           <span>{config.notice}</span>
         </div>
       )}
-      <Pins
-        frames={ready.board.frames}
-        board={board}
-        comments={comments}
-        showing={view.layers.comments}
-        camera={camera}
-      />
+      <Pins drawn={ready.board} board={board} comments={comments} showing={view.layers.comments} camera={camera} />
       <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>
   );

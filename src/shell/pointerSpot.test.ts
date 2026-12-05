@@ -72,3 +72,37 @@ describe('a spot that no longer says where the pointer is', () => {
     stop();
   });
 });
+
+describe('a frame whose pointer events the board never hears', () => {
+  // A sandboxed draft runs in a process of its own: the board's last event is just outside it, where the pointer went in.
+  it('has the pointer when the last spot is within reach of its edge, and keeps it until the board hears it elsewhere', () => {
+    const spot = pointerSpot(onTop, 32);
+    const frame = boxAt(100, 0, 100, 100);
+    spot.seen({ isTrusted: true, clientX: 80, clientY: 50 });
+    expect(spot.over(frame)).toBe(true);
+    // The board pans it along under the pointer, which is still somewhere in it.
+    frame.getBoundingClientRect = () => ({ left: 300, top: 0, right: 400, bottom: 100 }) as DOMRect;
+    expect(spot.over(frame)).toBe(true);
+    spot.seen({ isTrusted: true, clientX: 600, clientY: 50 });
+    expect(spot.over(frame)).toBe(false);
+  });
+
+  it('not when the spot is out of reach, nor with something else on top at its edge', () => {
+    const spot = pointerSpot(onTop, 32);
+    const frame = boxAt(100, 0, 100, 100);
+    spot.seen({ isTrusted: true, clientX: 50, clientY: 50 });
+    expect(spot.over(frame)).toBe(false);
+    const covered = pointerSpot(() => null, 32);
+    covered.seen({ isTrusted: true, clientX: 80, clientY: 50 });
+    expect(covered.over(frame)).toBe(false);
+  });
+
+  it('is forgotten with the spot', () => {
+    const spot = pointerSpot(onTop, 32);
+    const frame = boxAt(100, 0, 100, 100);
+    spot.seen({ isTrusted: true, clientX: 80, clientY: 50 });
+    expect(spot.over(frame)).toBe(true);
+    spot.forget();
+    expect(spot.over(frame)).toBe(false);
+  });
+});

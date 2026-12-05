@@ -1,9 +1,13 @@
 import { type PointerEvent, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
-import { type CanvasItem, clampDocWidth, type Doc, type FrameModel } from './board.ts';
+import { type Board, type CanvasItem, clampDocWidth, type Doc, type FrameModel } from './board.ts';
+import { itemDrag, type Moving } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
+import { useLatest } from './useLatest.ts';
 
 interface Options {
+  /** The board as drawn, which a moved thing is drawn on until it's let go. */
+  board: Board;
   /** World px per screen px. */
   zoom: number;
   /** Space or the hand tool is on: drags pan, even over things. */
@@ -15,10 +19,16 @@ interface Options {
 }
 
 /** Pressing a thing on the board selects it, and dragging follows the pointer in world px. */
-export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
+export function useItemDrag({ board, zoom, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
   const [moving, setMoving] = useState(false);
+  const latestBoard = useLatest(board);
 
-  const startDrag = (e: PointerEvent<HTMLElement>, item: CanvasItem, follow: (dx: number, dy: number) => void) => {
+  const startDrag = (
+    e: PointerEvent<HTMLElement>,
+    item: CanvasItem,
+    follow: (dx: number, dy: number) => void,
+    done?: () => void,
+  ) => {
     e.stopPropagation();
     e.preventDefault();
     onSelect(item);
@@ -30,7 +40,10 @@ export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight, onD
         follow((ev.clientX - start.x) / zoom, (ev.clientY - start.y) / zoom);
       },
       // `moving` keeps the shield up, and the pages take no clicks until it goes.
-      () => setMoving(false),
+      () => {
+        setMoving(false);
+        done?.();
+      },
     );
   };
 
@@ -41,7 +54,21 @@ export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight, onD
     dragItem: (e: PointerEvent<HTMLElement>, item: CanvasItem, origin: { x: number; y: number }) => {
       if (e.button !== 0 || canPan || isTyping(e.target)) return;
       const alone = e.altKey;
-      startDrag(e, item, (dx, dy) => onMove(item, origin.x + dx, origin.y + dy, alone));
+      // Drawn where it's dragged, and put there on the board once, when it's let go.
+      let last: Moving | null = null;
+      startDrag(
+        e,
+        item,
+        (dx, dy) => {
+          last = { item, x: origin.x + dx, y: origin.y + dy, alone };
+          itemDrag.move(latestBoard.current, last);
+        },
+        () => {
+          if (last) onMove(item, last.x, last.y, alone);
+          // The board has it there by the next frame; drawn there in the meantime, so it doesn't jump back.
+          requestAnimationFrame(() => itemDrag.end());
+        },
+      );
     },
     /** Drag a screen's bottom edge: its height follows. */
     dragHeight: (e: PointerEvent<HTMLElement>, frame: FrameModel, height: number) => {

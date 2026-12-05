@@ -1,12 +1,12 @@
 import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
-import zlib from 'node:zlib';
 import { AppAddress } from './appAddress.ts';
 import { CookieJar } from './cookieJar.ts';
 import { escapeHtml, isThisMachine, sameOrigin } from './http.ts';
-import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
+import { wantsInjection } from './inject.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
+import { streamPage } from './streamPage.ts';
 
 type Headers = http.IncomingHttpHeaders;
 
@@ -109,42 +109,14 @@ export class TargetProxy {
       up.pipe(res);
       return;
     }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    up.on('data', (c: Buffer) => {
-      size += c.length;
-      if (size > MAX_PAGE) res.destroy();
-      else chunks.push(c);
+    // Sent on as it comes: a page the server streams shows before it's done.
+    const head = { status: statusOf(up), message: up.statusMessage, headers };
+    streamPage(up, res, head, {
+      shellPort: this.shellPort,
+      // Frames are held only in the person's own app on this machine: a site elsewhere, or under review, isn't theirs to change.
+      early: !this.keepsCookies,
+      localizeFrom: this.review ? this.target.origin : undefined,
     });
-    up.on('end', () => {
-      try {
-        this.sendPage(up, res, headers, Buffer.concat(chunks));
-      } catch {
-        res.destroy();
-      }
-    });
-  }
-
-  private sendPage(up: http.IncomingMessage, res: http.ServerResponse, headers: Headers, raw: Buffer): void {
-    let body: Buffer;
-    try {
-      body = decode(raw, up.headers['content-encoding']);
-    } catch {
-      // Undecodable: pass the original bytes through untouched.
-      res.writeHead(statusOf(up), up.statusMessage, headers);
-      res.end(raw);
-      return;
-    }
-    // One character per byte, so a page in any encoding that keeps ASCII as it is comes through unchanged.
-    const page = body.toString('latin1');
-    const local = this.review ? localizeLinks(page, this.target.origin) : page;
-    // Frames are held only in the person's own app on this machine: a site elsewhere, or under review, isn't theirs to change.
-    const out = Buffer.from(injectInspector(local, this.shellPort, { early: !this.keepsCookies }), 'latin1');
-    delete headers['content-encoding'];
-    delete headers['transfer-encoding'];
-    headers['content-length'] = String(out.length);
-    res.writeHead(statusOf(up), up.statusMessage, headers);
-    res.end(out);
   }
 
   web(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -236,29 +208,9 @@ export class TargetProxy {
   }
 }
 
-/** A page bigger than this isn't a page: a small response could otherwise fill the memory. */
-const MAX_PAGE = 64 * 1024 * 1024;
-const UNPACKING = { maxOutputLength: MAX_PAGE };
-
 /** Sending on a status outside this throws, and any server can answer with one. */
 const statusOf = ({ statusCode = 502 }: http.IncomingMessage) =>
   statusCode >= 200 && statusCode <= 999 ? statusCode : 502;
-
-function decode(body: Buffer, encoding: string | undefined): Buffer {
-  switch (encoding) {
-    case 'gzip':
-      return zlib.gunzipSync(body, UNPACKING);
-    case 'br':
-      return zlib.brotliDecompressSync(body, UNPACKING);
-    case 'deflate':
-      return zlib.inflateSync(body, UNPACKING);
-    case undefined:
-    case 'identity':
-      return body;
-    default:
-      throw new Error(`unsupported content-encoding ${encoding}`);
-  }
-}
 
 function statusLine(res: http.IncomingMessage): string {
   return `HTTP/1.1 ${res.statusCode} ${res.statusMessage}\r\n`;

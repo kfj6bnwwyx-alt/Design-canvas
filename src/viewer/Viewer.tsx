@@ -22,13 +22,14 @@ import { useOpenDoc } from './useOpenDoc.ts';
 import { useOpenScreen } from './useOpenScreen.ts';
 import { usePictureTool } from './usePictureTool.ts';
 import { usePins } from './usePins.ts';
+import { useViewerFocus } from './useViewerFocus.ts';
 import { useViewerOutline } from './useViewerOutline.ts';
 import { useViewerState } from './useViewerState.ts';
 import { useViewerZoom } from './useViewerZoom.ts';
 import { ViewerPopover } from './ViewerPopover.tsx';
 import { ViewerStage } from './ViewerStage.tsx';
+import { chosenScreen } from './viewerFocus.ts';
 import { escapeStep, type ViewerTool } from './viewerState.ts';
-import { viewerWheel } from './viewerWheel.ts';
 
 /** Wide enough that the list beside the board leaves room for the board. */
 const ROOMY = 900;
@@ -82,10 +83,8 @@ export function Viewer({ published }: { published: PublishedBoard }) {
   });
   const { bridge, pages, pinRects, clearElement } = inspecting;
   const { send } = bridge;
-  // The open screen hears when the board is being wheeled, so a pan carries on across it.
-  useEffect(() => {
-    viewerWheel.focus(openScreen, (id) => send(id, { type: 'board-wheel' }));
-  }, [openScreen, send]);
+  // The open screen, or the one an element was picked in, scrolls with the wheel; the rest pan.
+  useViewerFocus(chosenScreen(openScreen, state.element), send, bridge.links);
   const pictures = usePictureTool({
     published,
     state,

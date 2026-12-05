@@ -260,6 +260,144 @@ test('a screen whose page navigates itself to something with no inspector stops 
 // The canvas under test keeps its project's documents here (playwright.config.ts: --project fixtures/vite-react).
 const DOCS = process.env.CANVAS_E2E_DOCS ?? 'fixtures/vite-react/.canvas/docs';
 
+test('a pan never stalls on the edge of a screen, where the board and the page each think the other has the pointer', async ({
+  page,
+}) => {
+  await open(page);
+  // Zoomed out, screens' edges fall between pixels. On the last pixel before one, the board's hit test gives the
+  // wheel to the page, whose own puts it outside the page: nobody got it, and the pan stopped there for good.
+  await page.mouse.move(5, 5);
+  const between = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.device iframe')].flatMap((f) => {
+        const r = f.getBoundingClientRect();
+        const x = Math.floor(r.left);
+        const y = Math.round(r.top + Math.min(r.height, innerHeight - r.top) / 2);
+        return x < r.left - 0.01 && x > 0 && y > 0 && y < innerHeight ? [[x, y]] : [];
+      }),
+    );
+  let spots = await between();
+  for (let i = 0; i < 6 && !spots.length; i++) {
+    await page.keyboard.press('Minus');
+    await page.waitForTimeout(400);
+    spots = await between();
+  }
+  expect(spots.length, 'a screen whose edge falls between pixels').toBeGreaterThan(0);
+  // The board's: the page would get a wheel there that it can't place.
+  const hits = await page.evaluate((at) => at.map(([x, y]) => document.elementFromPoint(x, y)?.nodeName), spots);
+  expect(hits).not.toContain('IFRAME');
+  for (const [x, y] of spots) {
+    await page.mouse.move(5, 5);
+    await quiet(page);
+    await page.mouse.move(x, y);
+    const before = await view(page);
+    await page.mouse.wheel(0, 30);
+    await expect.poll(() => view(page), `a wheel at ${x}, ${y}`).not.toBe(before);
+    await page.mouse.wheel(0, -30);
+  }
+});
+
+test.describe('a page with a frame of its own', () => {
+  /** One screen showing fixtures/vite-react/nested.html. */
+  async function openNested(page: Page, query = '') {
+    const board = {
+      version: 2,
+      frames: [{ id: 'f_nest', path: `/nested.html${query}`, device: 'Laptop', x: 0, y: 0 }],
+    };
+    await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+    await page.goto('/__canvas/');
+    await expect(screen(page, 0).locator('#title')).toBeVisible();
+    await expect(page.locator('.device iframe').first()).not.toHaveClass(/is-unheard/);
+  }
+  const inner = (page: Page) => screen(page, 0).locator('iframe.inner');
+  const innerTop = (page: Page) =>
+    inner(page)
+      .contentFrame()
+      .locator('body')
+      .evaluate((b) => b.ownerDocument.scrollingElement?.scrollTop ?? 0);
+  async function overInner(page: Page) {
+    const box = await inner(page).boundingBox();
+    if (!box) throw new Error('no inner frame');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  }
+
+  test('its frame pans the board until the screen is chosen, then takes the wheel; Inspect picks the frame', async ({
+    page,
+  }) => {
+    await openNested(page);
+    expect(await inner(page).evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('none');
+    await overInner(page);
+    let before = await view(page);
+    await page.mouse.wheel(0, 40);
+    await expect.poll(() => view(page)).not.toBe(before);
+    expect(await innerTop(page)).toBe(0);
+
+    // A pan from the board carries on across it, too.
+    await quiet(page);
+    await page.mouse.move(...(await emptyBoard(page)));
+    await page.mouse.wheel(0, 5);
+    await overInner(page);
+    before = await view(page);
+    await page.mouse.wheel(0, 20);
+    await expect.poll(() => view(page)).not.toBe(before);
+
+    // Inspect picks the frame itself, though it takes no pointer.
+    await quiet(page);
+    await overInner(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator('.panel')).toContainText('iframe.inner');
+
+    // Chosen now: its frame takes the pointer again, so a wheel there is the frame's and the board stays put.
+    // (That the frame then scrolls is checked in a scripted browser: under this runner Chrome hands the wheel to
+    // a frame nested in a scaled, cross-origin one without scrolling it.)
+    await expect.poll(() => inner(page).evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('auto');
+    await quiet(page);
+    before = await view(page);
+    await page.mouse.wheel(0, 40);
+    await quiet(page);
+    expect(await view(page)).toBe(before);
+  });
+
+  test('in Interact a click chooses the screen though the page keeps focus from moving', async ({ page }) => {
+    await openNested(page, '?pd');
+    await page.keyboard.press('i');
+    await wheelPans(page);
+    await quiet(page);
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await wheelScrollsFeed(page);
+  });
+
+  test('in Interact a click in the page’s own frame chooses the screen', async ({ page }) => {
+    await openNested(page);
+    await page.keyboard.press('i');
+    await quiet(page);
+    await overInner(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await wheelScrollsFeed(page);
+  });
+
+  test('in Interact Esc in the page lets go, unless the page has a use for it', async ({ page }) => {
+    await openNested(page);
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await wheelScrollsFeed(page);
+
+    // Typed into a field, Esc is the field's.
+    await screen(page, 0).locator('#field').click();
+    await page.keyboard.type('abc');
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelScrollsFeed(page);
+
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelPans(page);
+  });
+});
+
 test.describe('a document card', () => {
   test.afterEach(() => fs.rm(DOCS, { recursive: true, force: true }));
 

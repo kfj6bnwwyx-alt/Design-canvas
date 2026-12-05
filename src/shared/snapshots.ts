@@ -12,8 +12,14 @@ import { isPath, withoutHash } from './paths.ts';
 export const SNAPSHOT_BASE = '/__canvas-snapshot/';
 export const SNAPSHOT_FOLDER = `${CANVAS_FOLDER}/snapshots`;
 
-/** The most one snapshot may hold, in characters: the page, its stylesheets and the images inlined in it. */
+/** The most one snapshot may hold, in bytes as UTF-8, as it is on disk: the page, its stylesheets and inlined images. */
 export const MAX_SNAPSHOT = 4_000_000;
+
+/** A snapshot's size as `MAX_SNAPSHOT` counts it. A character can take up to three bytes, so its length isn't it. */
+export function snapshotBytes(html: string): number {
+  // Only past a third of the cap can it be past the cap: most pages are counted without encoding them.
+  return html.length * 3 <= MAX_SNAPSHOT ? html.length : new TextEncoder().encode(html).length;
+}
 /** Of that, what images inlined as data may take. The rest stay links, which load again once the app is up. */
 export const MAX_SNAPSHOT_IMAGES = 1_500_000;
 /** One image bigger than this stays a link: it would take the room of many. */
@@ -74,7 +80,7 @@ const page = (v: unknown): v is string => isPath(v);
 export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
   if (!isObject(v)) return null;
   if (!page(v.page) || !width(v.width) || !scroll(v.scrollY)) return null;
-  if (typeof v.html !== 'string' || !v.html || v.html.length > MAX_SNAPSHOT) return null;
+  if (typeof v.html !== 'string' || !v.html || snapshotBytes(v.html) > MAX_SNAPSHOT) return null;
   return { page: withoutHash(v.page), width: v.width, html: v.html, scrollY: Math.round(v.scrollY) };
 }
 

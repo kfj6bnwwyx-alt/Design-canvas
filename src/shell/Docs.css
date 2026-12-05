@@ -18,20 +18,21 @@
   cursor: pointer;
 }
 
-/* The right edge: drag to change the width. */
+/* The right edge: drag to change the width. 10px across on screen, astride the edge, at any zoom (zoomStyle.ts). */
 .doc-card-width {
   position: absolute;
   top: 0;
-  right: calc(-5px / var(--z));
+  right: 0;
   bottom: 0;
-  width: calc(10px / var(--z));
+  width: 10px;
+  transform-origin: 100% 50%;
   cursor: ew-resize;
 }
 
 .doc-card.is-selected,
 .doc-card.is-link-target {
-  outline: calc(2px / var(--z)) solid var(--accent);
-  outline-offset: calc(2px / var(--z));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .doc-card.is-selected {

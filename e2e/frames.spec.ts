@@ -60,8 +60,8 @@ test('while a loop is held, the page’s other frames still run', async ({ page 
   // `await` on a frame in the app's logic goes on.
   await frame.locator('body').evaluate(() => (window as unknown as { loadLater: () => void }).loadLater());
   await expect(frame.locator('#status')).toHaveText('loaded');
-  // And the endless loop is still held.
-  expect(await drawing(page)).toBe(false);
+  // The page changed, so the loop ran for a moment too; then it's held again.
+  await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
 });
 
 test('a screen with focus in it keeps drawing after the pointer leaves', async ({ page }) => {
@@ -95,6 +95,80 @@ test('Motion in every screen lets it draw, and is remembered after a reload', as
     'aria-checked',
     'true',
   );
+});
+
+test('a page whose own media code throws is still let go when its screen is used, and held again after', async ({
+  page,
+}) => {
+  const board = { version: 2, frames: [{ id: 'f_odd', path: '/frames-odd.html', device: 'Laptop', x: 0, y: 0 }] };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#count')).not.toHaveText('0');
+  for (let round = 0; round < 2; round++) {
+    await leaveTheScreen(page);
+    await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+    await expect(held(page)).toBeVisible();
+    // Letting go calls the page's `play`, which returns nothing: the loop still runs and the mark still goes.
+    await screen(page, 0).locator('#count').hover();
+    await expect.poll(() => drawing(page)).toBe(true);
+    await expect(held(page)).toBeHidden();
+    expect(
+      await screen(page, 0)
+        .locator('#quiet')
+        .evaluate((v: HTMLVideoElement) => v.paused),
+    ).toBe(false);
+  }
+});
+
+/** A board of one screen showing fixtures/vite-react/frames-late.html, held. */
+async function openLatePage(page: Page) {
+  const board = { version: 2, frames: [{ id: 'f_late', path: '/frames-late.html', device: 'Laptop', x: 0, y: 0 }] };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#count')).not.toHaveText('0');
+  await leaveTheScreen(page);
+  await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+  await expect(held(page)).toBeVisible();
+}
+
+const call = (page: Page, name: string) =>
+  screen(page, 0)
+    .locator('body')
+    .evaluate((_, fn) => (window as unknown as Record<string, () => void>)[fn](), name);
+
+test('an animation started while a screen is held still finishes, and the loop is held again after', async ({
+  page,
+}) => {
+  await openLatePage(page);
+  await call(page, 'startProgress');
+  // Two seconds of progress, longer than a chain runs before it counts as a loop, all while nobody points at it.
+  await expect
+    .poll(
+      () =>
+        screen(page, 0)
+          .locator('body')
+          .evaluate(() => (window as unknown as { progress: number }).progress),
+      {
+        timeout: 6000,
+      },
+    )
+    .toBe(1);
+  await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+  await expect(held(page)).toBeVisible();
+});
+
+test('a page that changes itself every second, as a clock does, is still held nearly all the time', async ({
+  page,
+}) => {
+  test.slow();
+  await openLatePage(page);
+  await call(page, 'startClock');
+  // Its first changes are let run, until what's allowed for that is spent.
+  await page.waitForTimeout(7000);
+  const before = await frames(page);
+  await page.waitForTimeout(5000);
+  // Under a fifth of the five seconds' frames.
+  expect((await frames(page)) - before).toBeLessThan(60);
 });
 
 test('a pin follows its element when the page changes after standing still', async ({ page }) => {

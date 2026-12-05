@@ -30,6 +30,12 @@ export const LOOP_FRAMES = 30;
 /** At most this many frames kept; past it, the oldest is let run, so a page asking without end can't grow the set. */
 export const MAX_KEPT = 300;
 
+/**
+ * What the inspector hears of the page's frames, to tell a change from outside a loop from one the loop made
+ * (lateFrames.ts): a chain started outside any frame, and, just after each callback, whether it was a loop's.
+ */
+export type FrameEvent = 'start' | 'loop' | 'other';
+
 /** One frame asked for: its callback and the chain it belongs to. */
 interface Asked {
   cb: FrameRequestCallback;
@@ -69,6 +75,8 @@ export class FrameHold {
   private told = false;
   /** Told when something starts or stops being held. */
   onChange: (held: boolean) => void = nothing;
+  /** Told of each chain started and each callback run; what it throws is ignored. */
+  onFrame: (event: FrameEvent) => void = nothing;
 
   constructor(
     private readonly browserRequest: Request,
@@ -94,6 +102,7 @@ export class FrameHold {
     const asked: Asked = parent
       ? { cb, depth: parent.depth + 1, since: parent.since }
       : { cb, depth: 0, since: this.now() };
+    if (!parent) this.hear('start');
     if (this.on && this.isLoop(asked, this.now())) {
       // An id from the browser, for a frame it's then told it needn't draw.
       const id = this.browserRequest(nothing);
@@ -164,6 +173,15 @@ export class FrameHold {
       callWith(asked.cb, undefined, [time]);
     } finally {
       this.running = null;
+      this.hear(this.isLoop(asked, time) ? 'loop' : 'other');
+    }
+  }
+
+  private hear(event: FrameEvent): void {
+    try {
+      this.onFrame(event);
+    } catch {
+      // The inspector's own: not the page's error to report.
     }
   }
 

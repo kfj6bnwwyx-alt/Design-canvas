@@ -1,12 +1,12 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--hover]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--hover]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
 // Chrome nobody sees. `--motion` gives each page a CSS animation that never ends, `--redraw` a
-// script that changes the page every frame. `--hover` rests the pointer on a screen, which draws
+// script that changes the page every frame, `--clock` a timer that changes it every second. `--hover` rests the pointer on a screen, which draws
 // the hover box there.
 // Run `npm run build` first: it measures what's in dist/.
 
@@ -31,6 +31,7 @@ interface Options {
   seconds: number;
   motion: boolean;
   redraw: boolean;
+  clock: boolean;
   hover: boolean;
 }
 
@@ -41,6 +42,7 @@ function options(): Options {
       seconds: { type: 'string', default: '10' },
       motion: { type: 'boolean', default: false },
       redraw: { type: 'boolean', default: false },
+      clock: { type: 'boolean', default: false },
       hover: { type: 'boolean', default: false },
     },
   });
@@ -49,6 +51,7 @@ function options(): Options {
     seconds: Number(values.seconds),
     motion: values.motion,
     redraw: values.redraw,
+    clock: values.clock,
     hover: values.hover,
   };
 }
@@ -59,12 +62,15 @@ const MOTION = `<style>@keyframes spin { to { transform: rotate(360deg); } }
 const REDRAW = `<p id="n"></p>
   <script>let n = 0; const tick = () => { document.getElementById('n').textContent = String(n++); requestAnimationFrame(tick); }; tick();</script>`;
 
+const CLOCK = `<p id="clock"></p>
+  <script>setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);</script>`;
+
 function pageHtml(opts: Options): string {
   const cards = Array.from(
     { length: 40 },
     (_, i) => `<section><h2>Card ${i}</h2><p>Some text in card ${i}.</p></section>`,
   );
-  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}`;
+  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}${opts.clock ? CLOCK : ''}`;
   return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}</body>`;
 }
 
@@ -155,6 +161,7 @@ async function measure(browser: Browser, opts: Options) {
     inView: await screensInView(page),
     motion: opts.motion,
     redraw: opts.redraw,
+    clock: opts.clock,
     hover: opts.hover,
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
     // With --redraw: how many screens' pages drew frames while measured.

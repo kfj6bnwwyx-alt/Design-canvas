@@ -96,6 +96,7 @@ const listed = async (request: import('@playwright/test').APIRequestContext) =>
     id: string;
     page: string;
     width: number;
+    takenAt: number;
   }[];
 
 test('a board opened with the app down shows each screen as last seen, and goes live when the app is back', async ({
@@ -137,6 +138,42 @@ test('a board opened with the app down shows each screen as last seen, and goes 
   await startSite();
   await expect(shots).toHaveCount(0, { timeout: 15_000 });
   await expect(live.locator('h1')).toHaveText('Last seen fixture');
+});
+
+test('a page left open while the app was down keeps being kept once the app is back, without reloading', async ({
+  page,
+  request,
+}) => {
+  // The first snapshot of a page, then the next at least a minute later.
+  test.setTimeout(150_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  const takenAt = async () => Math.max(0, ...(await listed(request)).map((s) => s.takenAt));
+  await expect.poll(takenAt, { timeout: 20_000 }).toBeGreaterThan(0);
+  // Marks this page, so a reload would show.
+  await live.locator('body').evaluate((b) => b.setAttribute('data-same-page', ''));
+
+  // The snapshot over the screen says the board saw the app go down, and so told the screen to stop.
+  await stopSite();
+  await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
+  await expect(live.locator('body[data-same-page]')).toHaveCount(1);
+
+  await live.locator('h1').evaluate((h) => {
+    h.textContent = 'Changed after the app came back';
+  });
+  await page.mouse.move(5, 450);
+  // Other screens' snapshots come and go too: what counts is that this change was kept.
+  const kept = async () => {
+    const dir = path.join(project, '.canvas/snapshots');
+    const files = (await fs.readdir(dir)).filter((n) => n.endsWith('.html'));
+    const pages = await Promise.all(files.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')));
+    return pages.some((p) => p.includes('Changed after the app came back'));
+  };
+  await expect.poll(kept, { timeout: 110_000, intervals: [2000] }).toBe(true);
 });
 
 test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ origin', async ({ page, request }) => {

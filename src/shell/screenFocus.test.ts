@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { chosenByClick, focusedScreen, pressLetsGo, ScreenPresses, screenOfIframe } from './screenFocus.ts';
+import {
+  chosenByClick,
+  focusedScreen,
+  iframeOfScreen,
+  letGoOnEscape,
+  pressLetsGo,
+  ScreenPresses,
+  screenOfIframe,
+  screenToFocus,
+} from './screenFocus.ts';
 
 describe('focusedScreen', () => {
   it('is the selection’s screen, whatever was clicked into, outside Interact mode', () => {
@@ -67,5 +76,52 @@ describe('ScreenPresses', () => {
     presses.pressed('f1', Object.assign(document.createElement('div'), { id: 'on' }), 20);
     expect(presses.last).toEqual({ frameId: 'f1', at: 20 });
     expect(heard).toEqual(['f1']);
+  });
+});
+
+describe('screenToFocus', () => {
+  const press = { frameId: 'a', at: 0 };
+
+  it('is the pressed screen in Interact when focus didn’t go into it (the page kept it, or the press was in a frame of its own)', () => {
+    expect(screenToFocus(press, null, 'interact')).toBe('a');
+    expect(screenToFocus(press, 'b', 'interact')).toBe('a');
+  });
+
+  it('is none when focus went in, outside Interact (a press there selects), or with no press', () => {
+    expect(screenToFocus(press, 'a', 'interact')).toBe(null);
+    expect(screenToFocus(press, null, 'inspect')).toBe(null);
+    expect(screenToFocus(press, null, 'comment')).toBe(null);
+    expect(screenToFocus(null, null, 'interact')).toBe(null);
+  });
+});
+
+describe('iframeOfScreen', () => {
+  it('finds the screen’s iframe on the board, whatever its id holds', () => {
+    document.body.innerHTML = '<div data-canvas-item="frame:a&quot;b"><iframe></iframe></div>';
+    expect(iframeOfScreen('a"b')).toBe(document.querySelector('iframe'));
+    expect(iframeOfScreen('c')).toBe(null);
+  });
+});
+
+describe('letGoOnEscape', () => {
+  it('blurs the screen focus is in and lets go as Esc on the board does', () => {
+    document.body.innerHTML = '<button id="b"></button>';
+    const frame = document.createElement('button');
+    document.body.append(frame);
+    frame.focus();
+    const ran: string[] = [];
+    letGoOnEscape(frame, (a) => ran.push(a));
+    expect(document.activeElement).not.toBe(frame);
+    expect(ran).toEqual(['deselect']);
+  });
+
+  it('does nothing for a screen focus isn’t in: its page can’t have had a real Escape', () => {
+    document.body.innerHTML = '<button id="b"></button><button id="other"></button>';
+    const frame = document.getElementById('b') as HTMLElement;
+    (document.getElementById('other') as HTMLElement).focus();
+    const ran: string[] = [];
+    letGoOnEscape(frame, (a) => ran.push(a));
+    letGoOnEscape(undefined, (a) => ran.push(a));
+    expect(ran).toEqual([]);
   });
 });

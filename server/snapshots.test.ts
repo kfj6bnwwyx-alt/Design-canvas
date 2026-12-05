@@ -147,6 +147,21 @@ describe('SnapshotFiles beside another canvas, or someone deleting by hand', () 
   });
 });
 
+describe('snapshotCsp', () => {
+  const directive = (csp: string, name: string) => csp.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
+
+  it("lets a snapshot's look come from the app and Google Fonts, as a draft's may, and from nowhere else", () => {
+    const csp = snapshotCsp('http://localhost:4401');
+    expect(directive(csp, 'style-src')).toBe(
+      "style-src 'unsafe-inline' http://localhost:4401 https://fonts.googleapis.com",
+    );
+    expect(directive(csp, 'font-src')).toBe('font-src data: http://localhost:4401 https://fonts.gstatic.com');
+    expect(directive(csp, 'img-src')).toBe('img-src data: http://localhost:4401');
+    expect(directive(csp, 'default-src')).toBe("default-src 'none'");
+    expect(directive(csp, 'connect-src')).toBe('');
+  });
+});
+
 describe('snapshotsOn', () => {
   it('reads what a saved board would show, and nothing from no board', () => {
     const board = { frames: [{ path: '/a', device: 'Mobile' }, { path: 3 }, null] };

@@ -1,5 +1,7 @@
 import { type Action, keyBelongsToTarget, matchShortcut, runsOnRepeat } from '../shared/input.ts';
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
+import { shieldUntilChosen } from './embedShield.ts';
+import { hearEscape } from './escapeKey.ts';
 import { PageWheel, type WheelFocus } from './wheel.ts';
 
 type Send = (msg: InspectorMessage) => void;
@@ -11,7 +13,8 @@ const CAPTURE = true;
  * page: wheel (pan and pinch zoom), middle-drag, Space and the canvas
  * shortcuts are forwarded. In Interact mode the page keeps plain keys; only
  * ⌘ shortcuts are forwarded. A plain wheel scrolls in the page only once the
- * screen is focused (src/inspector/wheel.ts); the board says when.
+ * screen is focused (src/inspector/wheel.ts); the board says when, and till
+ * then the page's own frames take no pointer (embedShield.ts).
  *
  * Install before the picker: its Inspect-mode blocker would otherwise swallow
  * middle-button presses. Returns what the board tells the screen about the wheel.
@@ -21,13 +24,14 @@ export function forwardCanvasGestures(
   mode: () => InspectMode,
   /** The shortcuts this board has; the rest are left to the page. */
   forwards: (action: Action) => boolean = () => true,
-  /** Whether the screen starts focused: a published board's screen gets the wheel only once it's open. */
-  focused = false,
 ): WheelFocus {
   const endDrag = forwardMiddleDrag(send);
-  const wheel = new PageWheel(send, focused);
+  // Unchosen until the board says otherwise (`set-focus`).
+  const wheel = new PageWheel(send, false);
   wheel.install();
   const releaseSpace = forwardKeys(send, mode, forwards);
+  // Esc in a page clicked into in Interact: the board's keys are the page's then (escapeKey.ts).
+  hearEscape(send, mode);
   // Ends every gesture in flight: the window lost focus, or the tab was hidden. A key released after focus left the page never sends keyup here.
   const endGestures = () => {
     endDrag();
@@ -37,7 +41,7 @@ export function forwardCanvasGestures(
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) endGestures();
   });
-  return wheel;
+  return shieldUntilChosen(wheel);
 }
 
 /** Middle-button drags pan the canvas. Returns how to end one in flight. */

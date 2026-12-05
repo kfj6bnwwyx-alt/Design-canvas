@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import {
   EVERY,
+  JITTER,
   MOST_EVERY,
   MOST_WAIT,
   nextEvery,
@@ -44,6 +45,21 @@ describe('snapshotDue', () => {
   });
 });
 
+describe('jitter', () => {
+  it("puts each screen's snapshots at a moment of its own, so a board's screens don't all write theirs out at once", () => {
+    const c = clock({ changedAt: 1000 });
+    expect(snapshotDue(c, 1000 + QUIET, false, EVERY, 1500)).toBe(false);
+    expect(snapshotDue(c, 1000 + QUIET + 1500, false, EVERY, 1500)).toBe(true);
+    const later = clock({ takenAt: 0, changedAt: 1, dirtySince: 1 });
+    expect(snapshotDue(later, EVERY, false, EVERY, 1500)).toBe(false);
+    expect(snapshotDue(later, EVERY + 1500, false, EVERY, 1500)).toBe(true);
+  });
+
+  it('is short enough that a snapshot still comes soon after the page loads', () => {
+    expect(QUIET + JITTER).toBeLessThanOrEqual(6000);
+  });
+});
+
 describe('snapshot interval', () => {
   it('waits longer between snapshots while each differs from the last, up to ten minutes', () => {
     expect(nextEvery(EVERY, true)).toBe(EVERY * 2);
@@ -76,5 +92,6 @@ describe('snapshotHtml', () => {
     expect(snapshotHtml({ tooMany: 50_000 })).toContain('50000 elements');
     expect(snapshotHtml({ html: 'x'.repeat(MAX_SNAPSHOT + 1), elements: 10 })).toContain('too many to keep');
     expect(snapshotHtml({ html: '<p>ok</p>', elements: 1 })).toBe('<p>ok</p>');
+    expect(snapshotHtml({ html: 'é'.repeat(MAX_SNAPSHOT / 2 + 1), elements: 10 })).toContain('too many to keep');
   });
 });

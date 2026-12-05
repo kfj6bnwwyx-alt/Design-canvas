@@ -260,7 +260,7 @@ test('a screen takes its width from the device, and its height from its page unl
     .toBe(true);
   const edge = await page.locator('.device-height').first().boundingBox();
   if (!edge) throw new Error('no edge');
-  const z = await world.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--z')));
+  const z = await world.evaluate((el) => Number(/scale\(([^)]+)\)/.exec(el.style.transform)?.[1]));
   const x = edge.x + edge.width / 2;
   const y = edge.y + edge.height / 2;
   await page.mouse.move(x, y);

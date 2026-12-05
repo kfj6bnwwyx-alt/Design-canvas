@@ -422,4 +422,30 @@ describe('FrameHold', () => {
     browser.frame();
     expect(ran).toBe(1);
   });
+
+  it('says when a chain starts outside any frame, and after each frame whether it was a loop’s', () => {
+    const { browser, hold } = setUp();
+    const heard: string[] = [];
+    hold.onFrame = (kind) => heard.push(kind);
+    const times = startLoop(hold);
+    expect(heard).toEqual(['start']);
+    browser.frame();
+    expect(heard).toEqual(['start', 'other']);
+    run(browser, ESTABLISHED);
+    expect(heard.at(-1)).toBe('loop');
+    expect(heard.filter((k) => k === 'start')).toHaveLength(1);
+    expect(times.length).toBe(ESTABLISHED + 1);
+  });
+
+  it('runs frames on when what hears about them throws', () => {
+    const { browser, hold, report } = setUp();
+    hold.onFrame = () => {
+      throw new Error('ours');
+    };
+    const cb = vi.fn();
+    hold.request(cb);
+    browser.frame();
+    expect(cb).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
 });

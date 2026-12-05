@@ -1,8 +1,8 @@
 // The board's last-seen snapshots, as the shell knows them (SPEC.md, "Last-seen snapshots"): which pages have one, at
 // which width, whether the app is answering, and sending a screen's new one to the server. One for the page, like the
 // shortcut gate: the inspector's messages save through it, and each screen reads its own part. Once the app is down,
-// the screens it told to keep snapshots are told to stop, and what they send is no longer saved until their page is
-// ready again: a page left open after its dev server stopped shows a broken state, not the app.
+// the screens it told to keep snapshots are told to stop, and nothing they send is saved, since a page left open after
+// its dev server stopped shows a broken state, not the app; once it's back they're told to keep them again.
 
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
@@ -166,10 +166,11 @@ export class SnapshotStore {
   setAppUp(up: boolean): void {
     if (up === this.appUp) return;
     if (!up) {
-      this.stopKeeping();
+      this.tellKeeping('stop-snapshots');
       this.reread();
     }
     if (up && this.appUp === false) {
+      this.tellKeeping('keep-snapshots');
       this.upAt = this.now();
       // Once the grace is over, screens whose live page hasn't come yet go back to it.
       if (this.grace) clearTimeout(this.grace);
@@ -195,10 +196,9 @@ export class SnapshotStore {
       .catch(() => {});
   }
 
-  /** Every screen told to keep snapshots stops, until its page is ready again. */
-  private stopKeeping(): void {
-    for (const send of this.keeping.values()) send({ type: 'stop-snapshots' });
-    this.keeping.clear();
+  /** Pause or resume every screen told to keep snapshots: the app went down, or came back. */
+  private tellKeeping(type: 'stop-snapshots' | 'keep-snapshots'): void {
+    for (const send of this.keeping.values()) send({ type });
   }
 
   private changed(): void {

@@ -7,6 +7,7 @@ import { HeldMark } from './HeldMark.tsx';
 import { heldScreens } from './heldScreens.ts';
 import type { ChoiceRole } from './options.ts';
 import { SnapshotView } from './SnapshotView.tsx';
+import { dragStyle, useDragPlace } from './useItemDragView.ts';
 
 const PAGE_SANDBOX =
   'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock';
@@ -124,11 +125,12 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
   // the shell replacing the location, so src stays what it was at mount.
   const [src] = useState(frameUrl(props.origins, frame.path));
   const ref = useCallback((el: HTMLIFrameElement | null) => events.register(frame.id, el), [frame.id, events]);
+  const dragged = dragStyle(useDragPlace(frame.id), frame.x, frame.y);
   return (
     <div
       data-canvas-item={`frame:${frame.id}`}
       className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
-      style={{ left: frame.x, top: frame.y, width, height }}
+      style={{ left: frame.x, top: frame.y, width, height, ...dragged }}
     >
       <FrameLabel frame={frame} width={width} height={height} connected={connected} choice={choice} events={events} />
       <iframe

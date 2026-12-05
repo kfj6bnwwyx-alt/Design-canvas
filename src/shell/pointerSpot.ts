@@ -12,22 +12,44 @@ export interface PointerSpot {
 }
 
 type HitAt = (x: number, y: number) => Element | null;
+type Spot = { x: number; y: number };
 
-export function pointerSpot(hitAt: HitAt = (x, y) => document.elementFromPoint(x, y)): PointerSpot {
-  let at: { x: number; y: number } | null = null;
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
+/** The point of `el`'s box nearest the spot, if the spot is within `reach` of it, with `el` on top there. */
+function reaches(el: Element, at: Spot, reach: number, hitAt: HitAt): boolean {
+  const r = el.getBoundingClientRect();
+  const x = clamp(at.x, r.left, r.right - 1);
+  const y = clamp(at.y, r.top, r.bottom - 1);
+  // A menu, a panel, a card or another screen over it there takes the pointer instead.
+  return Math.hypot(at.x - x, at.y - y) <= reach && r.right > r.left && hitAt(x, y) === el;
+}
+
+/**
+ * `reach` is for frames whose pointer events the board never hears, such as a sandboxed draft, which runs in a process
+ * of its own: the board's last event is then a little outside the frame, where the pointer went in. Within that reach
+ * of its edge the pointer counts as on it, and stays on it, wherever the board moves it, until the board hears the
+ * pointer anywhere else. Without it, the spot must be inside the box as it is now.
+ */
+export function pointerSpot(hitAt: HitAt = (x, y) => document.elementFromPoint(x, y), reach = 0): PointerSpot {
+  let at: Spot | null = null;
+  let entered: Element | null = null;
   return {
     over: (el) => {
       if (!at || !el?.isConnected) return false;
-      const r = el.getBoundingClientRect();
-      const inside = at.x >= r.left && at.x < r.right && at.y >= r.top && at.y < r.bottom;
-      // A menu, a panel, a card or another screen over it there takes the pointer instead.
-      return inside && hitAt(at.x, at.y) === el;
+      if (reach > 0 && el === entered) return true;
+      const on = reaches(el, at, reach, hitAt);
+      if (on && reach > 0) entered = el;
+      return on;
     },
     seen: (e) => {
-      if (e.isTrusted) at = { x: e.clientX, y: e.clientY };
+      if (!e.isTrusted) return;
+      at = { x: e.clientX, y: e.clientY };
+      entered = null;
     },
     forget: () => {
       at = null;
+      entered = null;
     },
   };
 }

@@ -2,12 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import type { InspectMode } from '../shared/protocol.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
-import { chosenByClick, focusedScreen, pressLetsGo, screenOfIframe, screenPresses } from './screenFocus.ts';
+import {
+  chosenByClick,
+  focusedScreen,
+  iframeOfScreen,
+  pressLetsGo,
+  screenOfIframe,
+  screenPresses,
+  screenToFocus,
+} from './screenFocus.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
+import { useLatest } from './useLatest.ts';
 
-/** The screen clicked into: the shell's focus went into its iframe just after a real press there (screenFocus.ts). */
-function useClickedInto(): string | null {
+/**
+ * The screen clicked into: the shell's focus went into its iframe just after a real press there (screenFocus.ts). In
+ * Interact, a press that focus didn't follow puts it there itself.
+ */
+function useClickedInto(mode: InspectMode): string | null {
   const [clickedInto, setClickedInto] = useState<string | null>(null);
+  const modeNow = useLatest(mode);
   useEffect(() => {
     // Either may come first: focus moving into the iframe, or the inspector's word of the press.
     const read = () => {
@@ -24,7 +37,12 @@ function useClickedInto(): string | null {
       if (screenOfIframe(document.activeElement)) (document.activeElement as HTMLElement).blur();
       setClickedInto(null);
     };
-    const stopHearing = screenPresses.subscribe(read);
+    const pressed = () => {
+      const into = screenToFocus(screenPresses.last, screenOfIframe(document.activeElement), modeNow.current);
+      if (into) iframeOfScreen(into)?.focus();
+      read();
+    };
+    const stopHearing = screenPresses.subscribe(pressed);
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', read);
     document.addEventListener('pointerdown', onPress, true);
@@ -34,7 +52,7 @@ function useClickedInto(): string | null {
       window.removeEventListener('focus', read);
       document.removeEventListener('pointerdown', onPress, true);
     };
-  }, []);
+  }, [modeNow]);
   return clickedInto;
 }
 
@@ -44,7 +62,7 @@ function useClickedInto(): string | null {
  * screen that has just loaded.
  */
 export function useScreenFocus(inspectors: Inspectors, selection: Selection | null, mode: InspectMode) {
-  const clickedInto = useClickedInto();
+  const clickedInto = useClickedInto(mode);
   const focused = focusedScreen(frameOfSelection(selection), mode, clickedInto);
   const told = useRef<string | null>(null);
 

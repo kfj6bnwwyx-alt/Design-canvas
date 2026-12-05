@@ -117,6 +117,27 @@ describe('DevServer', () => {
     dev.stop();
   }, 15_000);
 
+  it("doesn't tell the project's script an AI agent started it", async () => {
+    const port = await freePort();
+    const names = ['CLAUDECODE', 'AI_AGENT', 'CLAUDE_CODE_ENTRYPOINT'];
+    await fs.writeFile(
+      path.join(dir, 'env.cjs'),
+      `require('fs').writeFileSync('seen.txt', ${JSON.stringify(names)}.map((n) => process.env[n] ?? '-').join())`,
+    );
+    await project({ dev: 'node env.cjs' });
+    const before = names.map((n) => process.env[n]);
+    for (const n of names) process.env[n] = '1';
+    const dev = new DevServer(dir, `http://localhost:${port}`);
+    await dev.start();
+    names.forEach((n, i) => {
+      if (before[i] === undefined) delete process.env[n];
+      else process.env[n] = before[i];
+    });
+    const seen = () => fs.readFile(path.join(dir, 'seen.txt'), 'utf8');
+    await vi.waitFor(() => expect(seen()).resolves.toBe('-,-,-'), { timeout: 10_000, interval: 100 });
+    dev.stop();
+  }, 15_000);
+
   it('reports a script that stops before the app is up, with what it printed', async () => {
     const port = await freePort();
     await project({ dev: `node -e "console.error('boom'); process.exit(1)"` });
@@ -301,6 +322,41 @@ describe('DevServer on another port', () => {
       notFollowed: { address: `https://localhost:${other}/`, why: 'protocol' },
     });
     dev.stop();
+  }, 20_000);
+
+  it('reads on past any amount of output before the script says where it is', async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await fs.writeFile(
+      path.join(dir, 'serve.cjs'),
+      `for (let i = 0; i < 3000; i++) console.log('@app/pkg-' + i + ':build: compiled ' + i + ' modules');\n` +
+        `require('http').createServer((q,s)=>{s.writeHead(200,{'content-type':'text/html'});s.end('ok')})` +
+        `.listen(${other},()=>console.log(${JSON.stringify(vite(other))}));setTimeout(()=>{},30000);`,
+    );
+    await project({ dev: 'node serve.cjs' });
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, { up: true, shownFrom: `http://localhost:${other}` });
+    dev.stop();
+  }, 20_000);
+
+  it('counts a script that puts the app in the background and ends as up, not failed', async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    const server =
+      `require('http').createServer((q,s)=>{s.writeHead(200,{'content-type':'text/html'});s.end('ok')})` +
+      `.listen(${other});setTimeout(()=>process.exit(0),15000);`;
+    await fs.writeFile(path.join(dir, 'bg.cjs'), server);
+    await fs.writeFile(
+      path.join(dir, 'serve.cjs'),
+      `const c=require('child_process').spawn(process.execPath,['bg.cjs'],{detached:true,stdio:'ignore'});c.unref();` +
+        `require('fs').writeFileSync('bg.pid',String(c.pid));` +
+        `setTimeout(()=>{console.log('Dev server running at http://localhost:${other} (pid '+c.pid+')');process.exit(0)},300);`,
+    );
+    await project({ dev: 'node serve.cjs' });
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, { up: true, failed: false, starting: false, shownFrom: `http://localhost:${other}` });
+    dev.stop();
+    process.kill(Number(await fs.readFile(path.join(dir, 'bg.pid'), 'utf8')));
   }, 20_000);
 
   it("finds a server on the target's port under another of this machine's names", async () => {

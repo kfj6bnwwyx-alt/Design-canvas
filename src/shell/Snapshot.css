@@ -15,19 +15,22 @@
   pointer-events: none;
 }
 
-/* Stays the same size on screen at any zoom, like the screen's name. */
+/* Stays the same size on screen at any zoom, like the screen's name: scaled back by the zoom from its corner, 8px in
+   (zoomStyle.ts). */
 .device-snapshot-tag {
   position: absolute;
-  top: calc(8px / var(--z));
-  left: calc(8px / var(--z));
-  max-width: calc(100% - 16px / var(--z));
+  top: 0;
+  left: 0;
+  max-width: calc(100% - 16px);
   overflow: hidden;
-  padding: calc(3px / var(--z)) calc(8px / var(--z));
-  border-radius: calc(4px / var(--z));
+  padding: 3px 8px;
+  border-radius: 4px;
   background: rgba(20, 21, 23, 0.82);
   color: #f2f2f3;
-  font-size: calc(11px / var(--z));
+  font-size: 11px;
   line-height: 1.4;
+  transform: translate(8px, 8px);
+  transform-origin: 0 0;
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;

@@ -14,9 +14,11 @@ export interface Announced {
 /** Where to look for an announced server, given the address the canvas was pointed at; or where it is, if not followed. */
 export type Candidates = { urls: URL[] } | { elsewhere: string };
 
-/** Past this a dev server has long since said where it is; what follows is its log. */
-export const ANNOUNCEMENT_SPAN = 16 * 1024;
 const MAX_LINE = 1000;
+/** Of a line still coming in, as printed, colours and all: past this it's not an announcement, and isn't kept. */
+const MAX_RAW_LINE = 8 * 1024;
+/** Servers a script announces past this many are its log, not its servers. */
+const MAX_FOUND = 64;
 
 // Colours and cursor moves (CSI), and links and titles (OSC), which dev servers' output is full of.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
@@ -73,38 +75,60 @@ function fromWords(line: string): Announced | null {
   return bare && announced('http', '0.0.0.0', Number(bare[1]));
 }
 
-/** The lines worth reading, without the escapes and control characters that would hide what's in them. */
-function cleanLines(output: string): string[] {
-  return output
-    .slice(0, ANNOUNCEMENT_SPAN)
-    .replace(ESCAPES, '')
-    .split(/\r?\n|\r/)
-    .map((line) => line.replace(CONTROLS, '').slice(0, MAX_LINE))
-    .filter((line) => line.trim() && !NOT_ANNOUNCING.test(line.replace(WHOLE_URLS, '')));
+/** A line worth reading, without the escapes and control characters that would hide what's in it; null if not. */
+function cleanLine(raw: string): string | null {
+  const line = raw.replace(ESCAPES, '').replace(CONTROLS, '').slice(0, MAX_LINE);
+  return line.trim() && !NOT_ANNOUNCING.test(line.replace(WHOLE_URLS, '')) ? line : null;
 }
 
 const key = (a: Announced) => `${a.protocol}//${a.hostname ?? '*'}:${a.port}`;
 
-/** Each address once, in the order first seen. */
-function distinct(all: Announced[]): Announced[] {
-  const seen = new Map(all.map((a) => [key(a), a] as const).reverse());
-  return [...seen.values()].reverse();
+/**
+ * Every address on this machine a script's output announces, read as it comes, however much there is: those on lines
+ * that say they're serving first (the first on each line, as `Loopback: http://localhost:8080/, http://[::1]:8080/`
+ * names one server twice), then any on a line of its own (`http-server` puts its label on the line above), each once.
+ * A script can start several servers (`concurrently`), so which is the app is for the caller to find out.
+ */
+export class AnnouncementReader {
+  /** The start of a line still coming in. */
+  private carry = '';
+  private readonly labelled = new Map<string, Announced>();
+  private readonly plain = new Map<string, Announced>();
+
+  push(text: string): void {
+    const lines = (this.carry + text).split(/\r?\n|\r/);
+    this.carry = (lines.pop() ?? '').slice(0, MAX_RAW_LINE);
+    for (const line of lines) this.read(line);
+  }
+
+  /** The output has ended: its last line, with no line break, is read too. */
+  end(): void {
+    this.read(this.carry);
+    this.carry = '';
+  }
+
+  get found(): Announced[] {
+    const all = new Map([...this.labelled, ...this.plain]);
+    return [...all.values()];
+  }
+
+  private read(raw: string): void {
+    const line = cleanLine(raw.slice(0, MAX_RAW_LINE));
+    if (!line || this.labelled.size + this.plain.size >= MAX_FOUND) return;
+    const labelled = ANNOUNCING.test(line);
+    const found = labelled ? (fromUrls(line)[0] ?? fromWords(line)) : fromUrls(line)[0];
+    if (!found) return;
+    const into = labelled ? this.labelled : this.plain;
+    if (!this.labelled.has(key(found)) && !this.plain.has(key(found))) into.set(key(found), found);
+  }
 }
 
-/**
- * Every address on this machine the output announces, in order: those on lines that say they're serving first (the
- * first on each line, as `Loopback: http://localhost:8080/, http://[::1]:8080/` names one server twice), then any on a
- * line of its own (`http-server` puts its label on the line above). A script can start several servers
- * (`concurrently`), so which is the app is for the caller to find out.
- */
+/** Every address `output` announces, as `AnnouncementReader` reads it. */
 export function announcedAddresses(output: string): Announced[] {
-  const lines = cleanLines(output);
-  const labelled = lines
-    .filter((line) => ANNOUNCING.test(line))
-    .map((line) => fromUrls(line)[0] ?? fromWords(line))
-    .filter((found) => found !== null);
-  const plain = lines.filter((line) => !ANNOUNCING.test(line)).flatMap((line) => fromUrls(line).slice(0, 1));
-  return distinct([...labelled, ...plain]);
+  const reader = new AnnouncementReader();
+  reader.push(output);
+  reader.end();
+  return reader.found;
 }
 
 /** The first address announced, or null. */

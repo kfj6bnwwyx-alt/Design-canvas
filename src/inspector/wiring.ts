@@ -4,7 +4,8 @@
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { FrameLoop } from './frameLoop.ts';
 import { pageFrames } from './frames.ts';
-import { IdleMotion, pageSettled } from './idleMotion.ts';
+import { IdleMotion, pageSettled, redrawThenSync } from './idleMotion.ts';
+import { withLeeway } from './lateFrames.ts';
 import { leftWindow } from './leftWindow.ts';
 import { MotionHold } from './motion.ts';
 import { type Drawing, Redraw } from './redraw.ts';
@@ -56,7 +57,7 @@ export function wakeOnPointer() {
  * screen isn't in use and the shell hasn't said to let it run (idleMotion.ts). `report` hears whether anything is held.
  */
 export function holdMotionWhenIdle(report: (held: boolean) => void = () => {}) {
-  const idle = new IdleMotion(new MotionHold(), pageFrames(), pageSettled, report);
+  const idle = new IdleMotion(new MotionHold(), withLeeway(pageFrames()), pageSettled, report);
   // The board clears the mark when the screen's frame loads, which may come just after this page said it holds.
   const retell = () => {
     idle.retell();
@@ -75,10 +76,7 @@ export function redrawWhileBusy(
 ): void {
   setInterval(motion.sweep, MOTION_SWEEP);
   const redraw = new Redraw(page, loop.wake);
-  loop.follow(() => {
-    redraw.tick();
-    motion.sync(page.inUse());
-  }, redraw.busy);
+  loop.follow(() => redrawThenSync(redraw.tick, motion.sync, page.inUse), redraw.busy);
 }
 
 /**

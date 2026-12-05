@@ -31,8 +31,8 @@ import {
   writeOwnFile,
 } from './ownFile.ts';
 
-/** A snapshot's file, in bytes: its characters can take up to three each. */
-const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT * 3;
+/** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
+const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
 /** What a snapshot's notes can take: a path and two numbers. */
 const MAX_INFO_FILE = 8 * 1024;
 /** Tags a snapshot may have when served: a page has more than a draft, and a flat one parses quickly. */
@@ -245,15 +245,16 @@ export function snapshotsOn(board: unknown): Set<string> | null {
 /**
  * Nothing in a snapshot may run or fetch on its own: no script at all, not even the inspector's (`script-src 'none'`),
  * and a sandbox with no flags, so it's an origin of its own that can't navigate anything. Its look may come from the
- * app's origin, as a draft's does, where pictures too big to inline still are. Its links are taken out when it's
+ * app's origin, as a draft's does, where pictures too big to inline still are, and from Google Fonts, which only sees
+ * which fonts are asked for. Another site's stylesheets are inlined as the snapshot is taken (`remoteSheets`). Its links are taken out when it's
  * served, so a click goes nowhere.
  */
 export const snapshotCsp = (appOrigin: string) =>
   [
     "default-src 'none'",
     "script-src 'none'",
-    `style-src 'unsafe-inline' ${appOrigin}`,
-    `font-src data: ${appOrigin}`,
+    `style-src 'unsafe-inline' ${appOrigin} https://fonts.googleapis.com`,
+    `font-src data: ${appOrigin} https://fonts.gstatic.com`,
     `img-src data: ${appOrigin}`,
     "frame-src 'none'",
     "object-src 'none'",

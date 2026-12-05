@@ -9,7 +9,7 @@ let taken: FrameControl | null | undefined;
 const looksLikeControls = (v: unknown): v is FrameControl =>
   typeof v === 'object' &&
   v !== null &&
-  ['hold', 'release', 'held', 'onChange', 'frame'].every(
+  ['hold', 'release', 'held', 'onChange', 'onFrame', 'frame'].every(
     (k) => typeof (v as Record<string, unknown>)[k] === 'function',
   );
 

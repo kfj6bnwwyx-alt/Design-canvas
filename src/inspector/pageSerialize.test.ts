@@ -100,6 +100,20 @@ describe('serializePage', () => {
     expect(out).toContain('<div data-csrf data-auth-token data-api-key data-apikey data-session-id data-kind="card">');
   });
 
+  it("keeps no page state, a button's hidden value, or the query of an address in a <meta>", () => {
+    document.head.innerHTML =
+      '<meta property="og:image" content="https://cdn.example.com/a.png?X-Amz-Signature=sig1&x=1"><meta name="robots" content="index">';
+    document.body.innerHTML = `
+      <div id="app" data-page='{"component":"Shop","props":{"user":{"email":"ann@example.com"}}}'><h1>Shop</h1></div>
+      <button name="intent" value="delete-42-tok">Delete</button>`;
+    const out = html();
+    expect(out).not.toMatch(/ann@example|sig1|delete-42/);
+    expect(out).toContain('<meta property="og:image" content="https://cdn.example.com/a.png">');
+    expect(out).toContain('<meta name="robots" content="index">');
+    expect(out).toContain('<div id="app" data-page><h1>Shop</h1></div>');
+    expect(out).toContain('<button name="intent">Delete</button>');
+  });
+
   it("keeps attributes that only look like a secret's name inside another word", () => {
     document.body.innerHTML =
       '<div data-author="ann" data-footprint="big" data-authority="x" data-sessions="3">x</div>';
@@ -131,6 +145,21 @@ describe('serializePage', () => {
     const out = html();
     expect(out).toContain(`url("${location.origin}/hero.png")`);
     expect(out).toContain('.added');
+  });
+
+  it("writes another site's stylesheet as the text it was fetched as, keeping its media", () => {
+    document.head.innerHTML = '<link rel="stylesheet" media="screen" href="https://cdn.example.com/b.css">';
+    const link = document.querySelector('link') as HTMLLinkElement;
+    Object.defineProperty(link, 'sheet', {
+      value: {
+        get cssRules(): never {
+          throw new DOMException('cross-origin', 'SecurityError');
+        },
+      },
+    });
+    const out = html({ sheets: new Map([[link, '.btn{color:red}']]) });
+    expect(out).toContain('<style media="screen">.btn{color:red}</style>');
+    expect(out).not.toContain('cdn.example.com');
   });
 
   it('keeps an open shadow root as a declarative one', () => {

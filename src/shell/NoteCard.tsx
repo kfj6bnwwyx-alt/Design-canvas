@@ -2,6 +2,7 @@ import { memo, type PointerEvent, useLayoutEffect, useRef } from 'react';
 import { useAgentName } from './agentName.ts';
 import { NOTE_ANGLE, NOTE_SIZE, type Note } from './board.ts';
 import { type NoteRun, runsFromDom } from './notes.ts';
+import { dragStyle, useDragPlace } from './useItemDragView.ts';
 import { useReportHeight } from './useReportHeight.ts';
 
 /** What a note tells the board. One object for the board's whole life, so a note redraws only for what it shows. */
@@ -25,6 +26,7 @@ interface Props {
 export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, editing, events }: Props) {
   const agent = useAgentName();
   const ref = useReportHeight(note.id, events.onHeight);
+  const dragged = dragStyle(useDragPlace(note.id), note.x, note.y, `rotate(${NOTE_ANGLE}deg)`);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
@@ -36,7 +38,7 @@ export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, edi
         top: note.y,
         width: NOTE_SIZE.width,
         minHeight: NOTE_SIZE.height,
-        transform: `rotate(${NOTE_ANGLE}deg)`,
+        ...dragged,
       }}
       onPointerDown={(e) => events.onPointerDown(e, note)}
       onDoubleClick={() => events.onEdit(note.id)}

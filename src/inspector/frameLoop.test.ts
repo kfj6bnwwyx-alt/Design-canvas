@@ -79,4 +79,38 @@ describe('FrameLoop', () => {
     f.run();
     expect(tick).toHaveBeenCalledTimes(2);
   });
+
+  it('carries on, and can still be woken, after a tick throws', () => {
+    const f = frames();
+    let n = 0;
+    const tick = vi.fn(() => {
+      n++;
+      if (n === 1) throw new Error('page bug');
+    });
+    const loop = new FrameLoop(tick, () => true, f.request);
+    loop.wake();
+    expect(() => f.run()).toThrow('page bug');
+    f.run();
+    expect(tick).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be woken again after asking whether it is busy throws', () => {
+    const f = frames();
+    const tick = vi.fn();
+    let odd = true;
+    const loop = new FrameLoop(
+      tick,
+      () => {
+        if (odd) throw new Error('page bug');
+        return false;
+      },
+      f.request,
+    );
+    loop.wake();
+    expect(() => f.run()).toThrow('page bug');
+    odd = false;
+    loop.wake();
+    f.run();
+    expect(tick).toHaveBeenCalledTimes(2);
+  });
 });

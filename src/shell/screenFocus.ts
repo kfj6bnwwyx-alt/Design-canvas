@@ -1,7 +1,8 @@
 // Which screen is focused: the one the person chose, so a plain wheel scrolls in it rather than panning the board.
 // Chosen means selected on the board (the screen, or an element in it), or, in Interact mode, clicked into: a click
 // in a page selects nothing there, but the browser moves focus into that screen's iframe just after the inspector
-// tells of a real press in it (a page focusing itself isn't a click), and a click on the board lets go of it.
+// tells of a real press in it (a page focusing itself isn't a click), or the board does when the page kept focus
+// from moving; a click on the board lets go of it, and so does Esc in the page when the page doesn't use it.
 // Hovering never counts.
 
 import type { InspectMode } from '../shared/protocol.ts';
@@ -63,6 +64,39 @@ export class ScreenPresses {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+}
+
+/**
+ * The screen to put focus into after a believed press (`press`), when focus didn't follow it: a page that prevents
+ * the default of a press keeps focus where it was, and the board is what chooses in Interact.
+ */
+export function screenToFocus(press: Press | null, active: string | null, mode: InspectMode): string | null {
+  if (mode !== 'interact' || !press || press.frameId === active) return null;
+  return press.frameId;
+}
+
+/** A screen's iframe on the board. */
+export function iframeOfScreen(frameId: string): HTMLIFrameElement | null {
+  const item = `frame:${frameId}`;
+  for (const el of document.querySelectorAll('[data-canvas-item]')) {
+    if (el.getAttribute('data-canvas-item') === item) return el.querySelector('iframe');
+  }
+  return null;
+}
+
+/**
+ * A page's word that Escape was pressed in it and not used (src/inspector/escapeKey.ts): the board blurs that screen,
+ * which lets go of it if it was clicked into, and does what Esc on the board does. Believed only from the screen
+ * focus is in, since no other page can have had a real key.
+ */
+export function letGoOnEscape(
+  iframe: Element | null | undefined,
+  run: (action: 'deselect') => void,
+  active: Element | null = document.activeElement,
+): void {
+  if (!iframe || iframe !== active) return;
+  (iframe as HTMLElement).blur();
+  run('deselect');
 }
 
 /** The one the shell keeps. */

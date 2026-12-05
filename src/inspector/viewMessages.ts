@@ -16,6 +16,8 @@ const READING: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type']>
   'set-motion',
   // Only says the board is being wheeled, so a pan carries on across an open screen.
   'board-wheel',
+  // Only says whether the board chose the screen, so a plain wheel scrolls in it rather than panning.
+  'set-focus',
 ]);
 
 /** Whether a message from a published board is one the inspector that only reads acts on. */

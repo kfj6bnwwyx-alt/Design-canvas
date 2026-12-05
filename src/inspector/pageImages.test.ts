@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest';
-import { inlineImages, viewOrder } from './pageImages.ts';
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { canvasData, inlineImages, rememberedImages, viewOrder } from './pageImages.ts';
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -53,4 +53,44 @@ it('passes over images that never loaded, or that are data already', async () =>
   const read = vi.fn(async () => 'data:image/png;base64,AA');
   expect((await inlineImages(document, read)).size).toBe(0);
   expect(read).not.toHaveBeenCalled();
+});
+
+describe('canvasData', () => {
+  const fakeCanvas = (width: number, height: number, data: string) =>
+    ({ width, height, toDataURL: vi.fn(() => data) }) as unknown as HTMLCanvasElement & { toDataURL: Mock };
+
+  it('leaves out a canvas that reads back blank, as WebGL does unless it keeps its drawing', () => {
+    const canvas = fakeCanvas(64, 64, 'data:image/png;base64,AAAA');
+    expect(canvasData(canvas, 1000, { blank: () => true, tooBig: new WeakMap() })).toBeNull();
+    expect(canvas.toDataURL).not.toHaveBeenCalled();
+  });
+
+  it('writes a canvas too big to keep out only once while its size stays the same', () => {
+    const canvas = fakeCanvas(2000, 2000, `data:image/png;base64,${'A'.repeat(5000)}`);
+    const o = { blank: () => false, tooBig: new WeakMap<HTMLCanvasElement, string>() };
+    expect(canvasData(canvas, 1000, o)).toBeNull();
+    expect(canvasData(canvas, 1000, o)).toBeNull();
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(1);
+    canvas.width = 100;
+    canvasData(canvas, 1000, o);
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('rememberedImages', () => {
+  it('fetches each address once, whether it came back or not', async () => {
+    const read = vi.fn(async (url: string) => (url.endsWith('ok.png') ? 'data:image/png;base64,AA' : null));
+    const remembered = rememberedImages(read);
+    for (let i = 0; i < 3; i++) {
+      expect(await remembered('http://app/ok.png', 100)).toBe('data:image/png;base64,AA');
+      expect(await remembered('http://app/cors.png', 100)).toBeNull();
+    }
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('honours a smaller limit than the one it was read with', async () => {
+    const remembered = rememberedImages(async () => `data:image/png;base64,${'A'.repeat(50)}`);
+    expect(await remembered('http://app/a.png', 100)).not.toBeNull();
+    expect(await remembered('http://app/a.png', 10)).toBeNull();
+  });
 });

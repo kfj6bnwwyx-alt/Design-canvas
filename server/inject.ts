@@ -25,19 +25,44 @@ export function injectInspector(html: string, shellPort?: number, { early = fals
  * after whatever came before.
  */
 export function atHead(html: string, markup: string): string {
-  const at = headSpot(html);
+  const at = headSpot(html) ?? 0;
   return html.slice(0, at) + markup + html.slice(at);
 }
 
 /** A byte-order mark, as text or as UTF-8 bytes read one per character (as the proxy reads a page). */
 const BOM = /^(?:\uFEFF|\xEF\xBB\xBF)/;
 
-function headSpot(html: string): number {
+/**
+ * Where markup goes first in the head of `html`, the start of a page still coming in, or null when what comes next
+ * could still change that. Whatever it returns, the whole page would give too (`atHead`).
+ */
+export function headSpotSoFar(html: string): number | null {
+  // Part of a byte-order mark, which more bytes would make one.
+  if (html.length < 3 && '\xEF\xBB\xBF'.startsWith(html)) return null;
+  return headSpot(html, false);
+}
+
+/** Past the end of what's come in, for telling a tag that's ended from one that's still coming. */
+const MORE = ' x';
+
+/** Whether the tag or comment at `lt` is cut off where the page so far ends, so more could make it another. */
+const cutOff = (html: string, lt: number) => lt >= html.length - 2 || markupAt(html + MORE, lt).end > html.length;
+
+/** What's at `at`, up to the next `<` (at `lt`), settles where the head is: `after`, or not yet (null). */
+function settledBefore(html: string, at: number, lt: number, after: number, complete: boolean) {
+  // Text first is the body's: the head is already behind.
+  if (html.slice(at, lt === -1 ? undefined : lt).trim()) return after;
+  if (lt === -1) return complete ? after : null;
+  if (!complete && cutOff(html, lt)) return null;
+  return undefined;
+}
+
+function headSpot(html: string, complete = true): number | null {
   const spot = { after: BOM.exec(html)?.[0].length ?? 0, inHtml: false };
   for (let at = spot.after; ; ) {
     const lt = html.indexOf('<', at);
-    // Text first is the body's: the head is already behind.
-    if (lt === -1 || html.slice(at, lt).trim()) return spot.after;
+    const settled = settledBefore(html, at, lt, spot.after, complete);
+    if (settled !== undefined) return settled;
     const markup = markupAt(html, lt);
     const found = passOver(html, lt, markup, spot);
     if (found !== null) return found;

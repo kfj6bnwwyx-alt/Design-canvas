@@ -2,11 +2,12 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AppStatus } from '../src/shared/appStatus.ts';
+import { withoutAgentMarks } from './agentEnv.ts';
 import { AppAddress } from './appAddress.ts';
 import { Follower } from './appFollower.ts';
 import { withoutSecrets } from './claude/command.ts';
 import { firstExisting } from './detect/files.ts';
-import { ANNOUNCEMENT_SPAN, announcedAddresses } from './devAddress.ts';
+import { type Announced, AnnouncementReader } from './devAddress.ts';
 import { answers, servesPage } from './devFollow.ts';
 import { isThisMachine } from './http.ts';
 import { readProjectFile } from './ownFile.ts';
@@ -98,7 +99,10 @@ export class DevServer {
   private child: ChildProcess | null = null;
   private output = '';
   /** The start of what it printed, where a dev server says where it is. */
-  private head = '';
+  /** Where it says it is, read from its output and its errors, each as it comes. */
+  private readers: AnnouncementReader[] = [];
+  /** It ended well after saying where it is: the app was left running in the background, out of reach of `stop`. */
+  private handedOff = false;
   private failed = false;
   private readonly address: AppAddress;
   /** Where the app is shown from when the script comes up elsewhere. */
@@ -148,17 +152,39 @@ export class DevServer {
 
   /** Whether the app answers, where it's shown from: see `Follower`. */
   private reach(): Promise<boolean> {
-    this.reaching ??= this.follower.reach(this.child ? announcedAddresses(this.head) : null).finally(() => {
+    this.reaching ??= this.check().finally(() => {
       this.reaching = null;
     });
     return this.reaching;
   }
 
-  /** Keep what it printed: the last line, to explain a wait, and the start, where it says where it is. */
-  private note(chunk: Buffer): void {
-    const text = chunk.toString();
-    if (this.head.length < ANNOUNCEMENT_SPAN) this.head += text.slice(0, ANNOUNCEMENT_SPAN - this.head.length);
-    if (announcedAddresses(this.head).length) this.follower.heard();
+  private async check(): Promise<boolean> {
+    // What it left running has gone too: it stopped, as far as anyone can tell.
+    if (this.handedOff && !(await this.stillServing())) {
+      this.handedOff = false;
+      this.failed = true;
+      this.follower.reset();
+    }
+    return this.follower.reach(this.child || this.handedOff ? this.announced() : null);
+  }
+
+  /** Whether anything still answers where it said it is. */
+  private async stillServing(): Promise<boolean> {
+    const named = this.address.named;
+    const urls = this.announced().map((a) => new URL(`${a.protocol}//${a.hostname ?? named.hostname}:${a.port}/`));
+    return (await Promise.all(urls.map((url) => answers(url)))).some(Boolean);
+  }
+
+  /** Every address it has said it's at, in its output and its errors. */
+  private announced(): Announced[] {
+    const all = new Map(this.readers.flatMap((r) => r.found).map((a) => [`${a.protocol}${a.hostname}:${a.port}`, a]));
+    return [...all.values()];
+  }
+
+  /** Keep what it printed: the last line, to explain a wait, and where it says it is. */
+  private note(reader: AnnouncementReader, text: string): void {
+    reader.push(text);
+    if (reader.found.length) this.follower.heard();
     const lines = text.replace(ANSI, '').split(/\r?\n/);
     const last = lines.map((l) => l.trim()).findLast(Boolean);
     if (last) this.output = last.slice(0, 200);
@@ -170,7 +196,7 @@ export class DevServer {
     const command = this.noApp ? null : await this.command();
     if (!command) return false;
     this.output = '';
-    this.head = '';
+    this.handedOff = false;
     this.failed = false;
     // A new run says afresh where it is.
     this.follower.reset();
@@ -178,17 +204,25 @@ export class DevServer {
     const child = spawn(command.runner, ['run', command.script], {
       cwd: this.root,
       // It's the project's code, and not in a sandbox: the person sees what it runs, and it doesn't get their tokens.
-      env: withoutSecrets(process.env),
+      // Nor is it told an AI agent started it, though the canvas may run in one: some dev servers then run otherwise.
+      env: withoutAgentMarks(withoutSecrets(process.env)),
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     this.child = child;
-    const note = (chunk: Buffer) => this.note(chunk);
-    child.stdout?.on('data', note);
-    child.stderr?.on('data', note);
-    const ended = () => {
+    this.readers = [child.stdout, child.stderr].map((stream) => {
+      const reader = new AnnouncementReader();
+      stream?.setEncoding('utf8');
+      stream?.on('data', (text: string) => this.note(reader, text));
+      stream?.on('end', () => reader.end());
+      return reader;
+    });
+    const ended = (code?: number | null) => {
       if (this.child !== child) return;
       this.child = null;
+      // Ending well once it has said where it is, it left the app running on its own (Astro does, under an agent).
+      this.handedOff = code === 0 && this.announced().length > 0;
+      if (this.handedOff) return;
       this.failed = true;
       // Where it came up has gone with it: look where the target says again.
       this.follower.reset();
@@ -197,13 +231,15 @@ export class DevServer {
       this.output = err.message;
       ended();
     });
-    child.once('exit', ended);
+    // Once its output is all read, so what it said last counts.
+    child.once('close', ended);
     return true;
   }
 
   stop(): void {
     const pid = this.child?.pid;
     this.child = null;
+    this.handedOff = false;
     this.follower.reset();
     if (!pid) return;
     try {

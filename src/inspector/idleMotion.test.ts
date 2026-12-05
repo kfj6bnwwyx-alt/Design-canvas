@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameControl } from './frameWrap.ts';
-import { IdleMotion } from './idleMotion.ts';
+import { IdleMotion, redrawThenSync } from './idleMotion.ts';
 
 function setUp(settled = true) {
   const css = { holding: false, hold: vi.fn(), release: vi.fn() };
@@ -19,6 +19,7 @@ function setUp(settled = true) {
     onChange: (fn: (held: boolean) => void) => {
       tell = fn;
     },
+    onFrame: vi.fn(),
     frame: vi.fn(),
   } satisfies FrameControl;
   const state = { settled };
@@ -106,5 +107,60 @@ describe('IdleMotion telling again', () => {
     idle.sync(false);
     idle.retell();
     expect(report.mock.calls).toEqual([[true], [true]]);
+  });
+
+  it('lets frames go and says so even when letting CSS motion go throws', () => {
+    const { css, frames, idle, report } = setUp();
+    idle.sync(false);
+    css.release.mockImplementation(() => {
+      css.holding = false;
+      throw new Error('page bug');
+    });
+    expect(() => idle.sync(true)).not.toThrow();
+    expect(frames.release).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenLastCalledWith(false);
+  });
+
+  it('holds frames even when holding CSS motion throws, or settling can’t be read', () => {
+    const { css, frames, idle } = setUp();
+    css.hold.mockImplementation(() => {
+      throw new Error('page bug');
+    });
+    expect(() => idle.sync(false)).not.toThrow();
+    expect(frames.hold).toHaveBeenCalledOnce();
+    const odd = new IdleMotion(
+      { holding: false, hold: vi.fn(), release: vi.fn() },
+      null,
+      () => {
+        throw new Error('page bug');
+      },
+      vi.fn(),
+    );
+    expect(() => odd.sync(false)).not.toThrow();
+  });
+});
+
+describe('redrawThenSync', () => {
+  it('still decides what to hold when the redraw throws, and counts a screen whose use can’t be read as in use', () => {
+    const sync = vi.fn();
+    const error = new Error('page bug');
+    expect(() =>
+      redrawThenSync(
+        () => {
+          throw error;
+        },
+        sync,
+        () => false,
+      ),
+    ).toThrow(error);
+    expect(sync).toHaveBeenLastCalledWith(false);
+    redrawThenSync(
+      () => {},
+      sync,
+      () => {
+        throw error;
+      },
+    );
+    expect(sync).toHaveBeenLastCalledWith(true);
   });
 });

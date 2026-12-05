@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { announcedAddress, announcedAddresses, candidatesFor } from './devAddress.ts';
+import { AnnouncementReader, announcedAddress, announcedAddresses, candidatesFor } from './devAddress.ts';
 
 const at = (output: string) => {
   const found = announcedAddress(output);
@@ -131,5 +131,50 @@ describe('candidatesFor', () => {
 
   it("isn't followed to another protocol, but says where it is", () => {
     expect(found('Local: https://localhost:5174/')).toEqual({ elsewhere: 'https://localhost:5174/' });
+  });
+});
+
+describe('AnnouncementReader', () => {
+  const read = (chunks: string[]) => {
+    const reader = new AnnouncementReader();
+    for (const chunk of chunks) reader.push(chunk);
+    return reader.found.map((a) => `${a.hostname ?? '*'}:${a.port}`);
+  };
+
+  it('finds an announcement after any amount of output, as a monorepo build prints', () => {
+    const noise = Array.from({ length: 2000 }, (_, i) => `@app/pkg-${i}:build: compiled ${i} modules`).join('\n');
+    expect(noise.length).toBeGreaterThan(64 * 1024);
+    expect(read([noise, '\n', '  ➜  Local:   http://localhost:5174/\n'])).toEqual(['localhost:5174']);
+  });
+
+  it('reads a line cut anywhere between chunks, colours and all', () => {
+    const line =
+      '  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://localhost:\u001b[1m5174\u001b[22m/\u001b[39m\n';
+    for (let at = 0; at <= line.length; at++)
+      expect(read([line.slice(0, at), line.slice(at)])).toEqual(['localhost:5174']);
+  });
+
+  it('keeps labelled announcements ahead of plain addresses, whichever came first', () => {
+    expect(read(['Available on:\n  http://127.0.0.1:8080\n', 'Server listening on port 3000\n'])).toEqual([
+      '*:3000',
+      '127.0.0.1:8080',
+    ]);
+  });
+
+  it('bounds a line that never ends, and what it remembers', () => {
+    const reader = new AnnouncementReader();
+    for (let i = 0; i < 100; i++) reader.push('x'.repeat(100_000));
+    reader.push('\nLocal: http://localhost:5174/\n');
+    for (let i = 0; i < 500; i++) reader.push(`Local: http://localhost:${10000 + i}/\n`);
+    expect(reader.found.length).toBeLessThanOrEqual(64);
+    expect(reader.found[0].port).toBe(5174);
+  });
+
+  it('reads a last line with no line break once the output ends', () => {
+    const reader = new AnnouncementReader();
+    reader.push('Local: http://localhost:5174/');
+    expect(reader.found).toEqual([]);
+    reader.end();
+    expect(reader.found.map((a) => a.port)).toEqual([5174]);
   });
 });

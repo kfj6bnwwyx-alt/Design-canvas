@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { MAX_SNAPSHOT, parseSnapshotUpload, snapshotId } from './snapshots.ts';
 
 it('takes a snapshot only as the shell would send it', () => {
@@ -23,4 +23,13 @@ it('reads the screen from a snapshot address, and nothing that could be a path',
   expect(snapshotId('/__canvas-snapshot/f_12?v=3#canvas-last-seen')).toBe('f_12');
   expect(snapshotId('/__canvas-snapshot/../board')).toBeNull();
   expect(snapshotId('/__canvas-draft/f_12')).toBeNull();
+});
+
+describe('the size cap', () => {
+  it('counts bytes, not characters, so a file on disk is never past it', () => {
+    const wide = 'é'.repeat(MAX_SNAPSHOT / 2 + 1);
+    expect(wide.length).toBeLessThan(MAX_SNAPSHOT);
+    expect(parseSnapshotUpload({ page: '/a', width: 1280, html: wide, scrollY: 0 })).toBeNull();
+    expect(parseSnapshotUpload({ page: '/a', width: 1280, html: 'é'.repeat(1000), scrollY: 0 })).not.toBeNull();
+  });
 });

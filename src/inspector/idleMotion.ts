@@ -2,6 +2,7 @@
 // page has loaded and settled, its animation frames (frameHold.ts). Held only while the shell allows it, let go the
 // moment the screen is in use, and whether anything is held now is reported, for the mark on the screen's name bar.
 
+import { attempt } from './attempt.ts';
 import type { FrameControl } from './frameWrap.ts';
 
 /** How long after the page's load event before its frames are held: a page drawing itself in gets to finish. */
@@ -63,18 +64,21 @@ export class IdleMotion {
     this.tell();
   };
 
+  // CSS motion and frames apart, frames' own first, so what the page throws holding or letting go of its CSS motion
+  // (motion.ts) never leaves frames held.
   private hold(): void {
-    this.css.hold();
-    if (this.framesHeld || !this.frames || !this.settled()) return;
+    attempt(() => this.css.hold(), undefined);
+    if (this.framesHeld || !this.frames || !attempt(this.settled, false)) return;
     this.framesHeld = true;
     this.frames.hold();
   }
 
   private release(): void {
-    this.css.release();
-    if (!this.framesHeld) return;
-    this.framesHeld = false;
-    this.frames?.release();
+    if (this.framesHeld) {
+      this.framesHeld = false;
+      this.frames?.release();
+    }
+    attempt(() => this.css.release(), undefined);
   }
 
   private tell(): void {
@@ -82,5 +86,17 @@ export class IdleMotion {
     if (held === this.told) return;
     this.told = held;
     this.report(held);
+  }
+}
+
+/**
+ * One tick of the redraw loop, then whether to hold motion: decided even when the redraw throws, and a screen whose use
+ * can't be read (the page's own code in the way) counts as in use, so it's never left held.
+ */
+export function redrawThenSync(redraw: () => void, sync: (inUse: boolean) => void, inUse: () => boolean): void {
+  try {
+    redraw();
+  } finally {
+    sync(attempt(inUse, true));
   }
 }

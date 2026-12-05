@@ -1,4 +1,5 @@
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import { embedUnder } from './embedShield.ts';
 import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
 import type { ElementRegistry } from './registry.ts';
@@ -148,11 +149,11 @@ export class Picker {
     this.send({ type: 'comment-at', x: e.clientX, y: e.clientY, element });
   }
 
-  /** The deepest element under the pointer, piercing open shadow roots. */
+  /** The deepest element under the pointer, piercing open shadow roots, or a frame of the page's there. */
   private pick(e: Event): Element | null {
     const el = e.composedPath().find((n): n is Element => n instanceof Element) ?? null;
     const ours = el === this.overlay.host || el?.tagName === 'CANVAS-INSPECTOR-OVERLAY';
     if (!el || ours || el === document.documentElement) return null;
-    return el;
+    return e instanceof MouseEvent ? embedUnder(el, e.clientX, e.clientY) : el;
   }
 }
