@@ -28,6 +28,7 @@ import { useViewerZoom } from './useViewerZoom.ts';
 import { ViewerPopover } from './ViewerPopover.tsx';
 import { ViewerStage } from './ViewerStage.tsx';
 import { escapeStep, type ViewerTool } from './viewerState.ts';
+import { viewerWheel } from './viewerWheel.ts';
 
 /** Wide enough that the list beside the board leaves room for the board. */
 const ROOMY = 900;
@@ -81,6 +82,10 @@ export function Viewer({ published }: { published: PublishedBoard }) {
   });
   const { bridge, pages, pinRects, clearElement } = inspecting;
   const { send } = bridge;
+  // The open screen hears when the board is being wheeled, so a pan carries on across it.
+  useEffect(() => {
+    viewerWheel.focus(openScreen, (id) => send(id, { type: 'board-wheel' }));
+  }, [openScreen, send]);
   const pictures = usePictureTool({
     published,
     state,

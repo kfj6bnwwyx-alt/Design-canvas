@@ -73,10 +73,11 @@
 <p>To update later, run <code>git pull &amp;&amp; npm install</code> in <code>~/canvas</code> and restart the canvas. With the plugin, also run <code>claude plugin marketplace update design-canvas</code> and <code>claude plugin update canvas@design-canvas</code>, then start a new Claude session.</p>
 <p>Start your app's dev server as usual, then from its folder point the canvas at it:</p>
 <pre><code>canvas --target http://localhost:5173</code></pre>
-<p>Open <a href="http://localhost:4400/__canvas/"><code>http://localhost:4400/__canvas/</code></a>. If the app isn't running, the canvas offers to run its <code>dev</code> script.</p>
+<p>Open <a href="http://localhost:4400/__canvas/"><code>http://localhost:4400/__canvas/</code></a>. If the app isn't running, the canvas offers to run its <code>dev</code> script. If that comes up on another port of this machine than <code>--target</code>'s, the canvas reads the address it prints and shows the app from there, and says so.</p>
+<p>While the app is down, each screen shows its last-seen snapshot, tagged <em>Last seen 3 hours ago, app not running</em>, and goes live by itself when the app is back. A snapshot is the page as it last showed while the app was running, written out as HTML with no scripts, to look at only: previews you haven't applied are left out, every field is empty (checkboxes, radios and selects show their state), and attributes named like a token or a secret keep no value. None is taken while a dev server's error overlay is up. A token the page itself shows in its text or an address is kept as seen. Snapshots are kept in <code>.canvas/snapshots/</code>, out of git, since they're large and hold whatever a logged-in page showed: 300 at most. None are kept of a deployed site (with <code>--review</code>, or a target on another machine) or with <code>--no-app</code>.</p>
 
 <h3>No app yet?</h3>
-<p>Start with drafts only. A draft is plain HTML in <code>.canvas/drafts/</code>.</p>
+<p>Start with drafts only. A draft is plain HTML in <code>.canvas/drafts/</code>. Drafts unchanged for 14 days and on no screen of the saved board, nor linked to from a draft that is, are moved to <code>.canvas/drafts/.removed/</code> as the canvas starts, never deleted.</p>
 <pre><code>canvas --no-app --project /path/to/folder</code></pre>
 
 <h3>Reviewing a deployed site?</h3>
@@ -109,6 +110,7 @@
     <tr><td><kbd>⌘D</kbd></td><td>Duplicate the selected screen or note beside it</td></tr>
     <tr><td>Right-click, <kbd>⇧F10</kbd></td><td>The menu for a screen, note, document, line or the empty board</td></tr>
     <tr><td><kbd>⌥</kbd> + drag</td><td>Move one screen of a set of sizes on its own</td></tr>
+    <tr><td>Scroll, pinch</td><td>Pan and zoom the board, across screens and cards alike. Scrolling goes into a screen only once you've chosen it: selected it, or clicked into it in Interact. <kbd>Esc</kbd> or a click on the board lets go</td></tr>
     <tr><td><kbd>⇧0</kbd> <kbd>⇧1</kbd> <kbd>⇧2</kbd></td><td>Zoom to 100%, to fit, or to the selection</td></tr>
     <tr><td><kbd>⇧C</kbd></td><td>Copy the selection's name, to paste to Claude</td></tr>
   </tbody>
@@ -305,7 +307,7 @@
 <ul>
   <li>It's pre-1.0, and for your own machine: it answers only on <code>localhost</code>, and there's no hosted version. A <a href="#publish">published board</a> is a read-only copy as static files.</li>
   <li>A published board has no editing, no asking Claude, and no comments that show at once: they arrive as GitHub issues, and show after <code>canvas issues</code> and a new publish.</li>
-  <li>Screens show what the dev server serves, so most of it needs the app running. Drafts and <code>--review</code> don't.</li>
+  <li>Screens show what the dev server serves, so most of it needs the app running. Drafts and <code>--review</code> don't, and with the app down a screen shows its last-seen snapshot, which is only to look at.</li>
   <li>A draft's own scripts don't run, and it can load only the app's styles and images and Google Fonts.</li>
   <li>The canvas runs your real app against its real backend. Use <code>--safe</code> if a click could change data that matters.</li>
   <li><em>Run</em> starts a project's own dev script with no sandbox, so read it first in a repo you don't trust.</li>

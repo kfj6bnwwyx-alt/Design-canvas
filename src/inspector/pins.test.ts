@@ -71,3 +71,14 @@ describe('PinTracker', () => {
     expect(sent).toEqual([expect.anything(), {}]);
   });
 });
+
+describe('PinTracker saying whether anything moved', () => {
+  it('says true only when it reported a change', () => {
+    const { t } = tracker();
+    t.track([pin]);
+    expect(t.update()).toBe(false);
+    document.body.innerHTML = '';
+    clock = 1000;
+    expect(t.update()).toBe(true);
+  });
+});

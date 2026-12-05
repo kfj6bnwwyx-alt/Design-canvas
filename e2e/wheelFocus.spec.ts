@@ -1,0 +1,313 @@
+import fs from 'node:fs/promises';
+import { expect, type Page, test } from '@playwright/test';
+import { clearBoardBeforeEach, open, screen, view } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+// The wheel pans the board over anything not chosen, and scrolls in what was (src/shared/wheelGesture.ts).
+
+/** Long enough that the wheel has let go of the last gesture (WHEEL_QUIET_MS). */
+const quiet = (page: Page) => page.waitForTimeout(300);
+
+/** The page's activity feed, a box that scrolls, with the pointer over it. */
+async function overFeed(page: Page) {
+  const feed = screen(page, 0).locator('.feed');
+  const box = await feed.boundingBox();
+  if (!box) throw new Error('feed not visible');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  return feed;
+}
+
+/** A spot on the empty board, clear of the screens and the controls over it. */
+async function emptyBoard(page: Page): Promise<[number, number]> {
+  const spot = await page.evaluate(() => {
+    const stage = document.querySelector('.stage')?.getBoundingClientRect();
+    if (!stage) return null;
+    for (let y = stage.top + 40; y < stage.bottom - 80; y += 20) {
+      for (let x = stage.left + 20; x < stage.right - 20; x += 20) {
+        const el = document.elementFromPoint(x, y);
+        if (el?.matches('.stage, .world')) return [x, y] as [number, number];
+      }
+    }
+    return null;
+  });
+  if (!spot) throw new Error('no empty board on screen');
+  return spot;
+}
+
+const scrollTop = (feed: Awaited<ReturnType<typeof overFeed>>) => feed.evaluate((el) => el.scrollTop);
+
+/** Whether a wheel pans the board (and leaves the feed alone). */
+async function wheelPans(page: Page, dx = 0, dy = 40) {
+  const feed = await overFeed(page);
+  const before = { view: await view(page), top: await scrollTop(feed) };
+  await page.mouse.wheel(dx, dy);
+  await expect.poll(() => view(page)).not.toBe(before.view);
+  expect(await scrollTop(feed)).toBe(before.top);
+}
+
+/** Whether a wheel scrolls the feed (and leaves the board alone). */
+async function wheelScrollsFeed(page: Page) {
+  const feed = await overFeed(page);
+  const before = { view: await view(page), top: await scrollTop(feed) };
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(before.top);
+  expect(await view(page)).toBe(before.view);
+}
+
+/** The page in screen 0 posts a flood of made-up wheels, as its inspector would. */
+const floodWheels = (page: Page) =>
+  screen(page, 0)
+    .locator('body')
+    .evaluate(() => {
+      for (let i = 0; i < 1000; i++) {
+        parent.postMessage(
+          { channel: 'canvas', type: 'wheel', wheel: { dx: 0, dy: 1e9, zoom: false }, x: 0, y: 0 },
+          '*',
+        );
+      }
+    });
+
+test('the wheel pans across a screen until it is chosen, then scrolls in it, until it is let go', async ({ page }) => {
+  await open(page);
+  await wheelPans(page);
+
+  // Clicking in the page selects there: the screen is chosen.
+  await quiet(page);
+  await screen(page, 0).locator('.feed li').first().click();
+  await expect(page.locator('.sel-name')).toBeVisible();
+  await wheelScrollsFeed(page);
+
+  // Zoom always goes to the board.
+  await quiet(page);
+  const before = await view(page);
+  await page.keyboard.down('ControlOrMeta');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('ControlOrMeta');
+  await expect.poll(() => view(page)).not.toBe(before);
+
+  // Esc lets go of it.
+  await quiet(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await quiet(page);
+  await wheelPans(page);
+});
+
+test('a pan that comes onto the chosen screen keeps panning', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-name').first().click();
+  await quiet(page);
+  await wheelScrollsFeed(page);
+  await quiet(page);
+
+  // Start on the empty board, then carry on over the feed, with no pause between.
+  const feed = screen(page, 0).locator('.feed');
+  const box = await feed.boundingBox();
+  if (!box) throw new Error('no feed');
+  const top = await scrollTop(feed);
+  const empty = await emptyBoard(page);
+  const start = await view(page);
+  await page.mouse.move(...empty);
+  await page.mouse.wheel(0, 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const before = await view(page);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 2);
+  await expect.poll(() => view(page)).not.toBe(before);
+  expect(await scrollTop(feed)).toBe(top);
+  expect(before).not.toBe(start);
+});
+
+test('in Interact mode a click into the page chooses it, and a click on the board lets go', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('i');
+  await wheelPans(page);
+  await quiet(page);
+  await screen(page, 0).locator('.feed li').first().click();
+  await wheelScrollsFeed(page);
+
+  await quiet(page);
+  await page.mouse.click(...(await emptyBoard(page)));
+  await quiet(page);
+  await wheelPans(page);
+
+  // And chosen again by the next click into it.
+  await quiet(page);
+  await screen(page, 0).locator('.feed li').first().click();
+  await wheelScrollsFeed(page);
+});
+
+test('a page cannot pan the board further than a real wheel would, nor at all with the pointer elsewhere', async ({
+  page,
+}) => {
+  await open(page);
+  const flood = () => floodWheels(page);
+  const y = (t: string) => Number(/translate\([^,]+,\s*(-?[\d.]+)px\)/.exec(t)?.[1] ?? Number.NaN);
+
+  await page.mouse.move(...(await emptyBoard(page)));
+  const before = await view(page);
+  await flood();
+  await page.waitForTimeout(300);
+  expect(await view(page)).toBe(before);
+
+  await overFeed(page);
+  await flood();
+  await expect.poll(() => view(page)).not.toBe(before);
+  // At most a fling's worth in the moment, not a billion pixels.
+  expect(y(before) - y(await view(page))).toBeLessThanOrEqual(8001);
+});
+
+test('a page that focuses itself in Interact mode is not chosen by it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('i');
+  await overFeed(page);
+  await screen(page, 0)
+    .locator('.feed')
+    .evaluate((el) => {
+      (el as HTMLElement).tabIndex = -1;
+      (el as HTMLElement).focus();
+    });
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+  await quiet(page);
+  await wheelPans(page);
+});
+
+test('the board keeps panning while screens pass under a still pointer', async ({ page }) => {
+  await open(page);
+  await overFeed(page);
+  const x = (t: string) => Number(/translate\((-?[\d.]+)px/.exec(t)?.[1] ?? Number.NaN);
+  const start = x(await view(page));
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(60, 0);
+  // Every wheel pans, over the screen it started on, the gaps and the screens that come under the pointer.
+  await expect.poll(async () => start - x(await view(page))).toBeGreaterThanOrEqual(40 * 60 - 1);
+});
+
+test('a scroll in the chosen screen holds the board still if the pointer drifts off mid-gesture', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-name').first().click();
+  await quiet(page);
+  const empty = await emptyBoard(page);
+  const feed = await overFeed(page);
+  const before = await view(page);
+  // One gesture with no pause as long as the quiet window: a pause that long would end it.
+  await page.mouse.wheel(0, 10);
+  await page.mouse.wheel(0, 10);
+  await page.mouse.move(...empty);
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 10);
+  await page.waitForTimeout(100);
+  expect(await view(page)).toBe(before);
+  expect(await scrollTop(feed)).toBeGreaterThan(0);
+  // A new gesture there pans.
+  await quiet(page);
+  await page.mouse.wheel(0, 10);
+  await expect.poll(() => view(page)).not.toBe(before);
+});
+
+test('a screen whose page has no inspector never catches the wheel', async ({ page }) => {
+  // The app answers with something that isn't a page: nothing in the screen can forward the wheel.
+  await page.route('http://localhost:4420/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/plain', body: 'not a page\n'.repeat(500) }),
+  );
+  await page.goto('/__canvas/');
+  const frame = page.locator('.device iframe').first();
+  await expect(frame).toBeVisible();
+  await page.waitForTimeout(1000);
+  const box = await frame.boundingBox();
+  if (!box) throw new Error('no screen');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const before = await view(page);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => view(page)).not.toBe(before);
+});
+
+test('a page cannot move the board while something of the board’s is over it under the pointer', async ({ page }) => {
+  await open(page);
+  // The screen's menu opens over the screen; the pointer rests on the menu, inside the screen's box.
+  await page.locator('.device-name').first().click({ button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  if (!box) throw new Error('no menu');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 8);
+  const before = await view(page);
+  await floodWheels(page);
+  await page.waitForTimeout(300);
+  expect(await view(page)).toBe(before);
+});
+
+test('a screen whose page navigates itself to something with no inspector stops catching the wheel', async ({
+  page,
+}) => {
+  await page.route('http://localhost:4420/plain.txt', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/plain', body: 'not a page\n'.repeat(500) }),
+  );
+  await open(page);
+  await screen(page, 0)
+    .locator('body')
+    .evaluate(() => {
+      location.href = '/plain.txt';
+    });
+  await expect(screen(page, 0).locator('body')).toContainText('not a page');
+  await page.waitForTimeout(2000);
+  const frame = await page.locator('.device iframe').first().boundingBox();
+  if (!frame) throw new Error('no screen');
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  const before = await view(page);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => view(page)).not.toBe(before);
+});
+
+// The canvas under test keeps its project's documents here (playwright.config.ts: --project fixtures/vite-react).
+const DOCS = process.env.CANVAS_E2E_DOCS ?? 'fixtures/vite-react/.canvas/docs';
+
+test.describe('a document card', () => {
+  test.afterEach(() => fs.rm(DOCS, { recursive: true, force: true }));
+
+  test('pans when not selected, and scrolls its wide code once selected', async ({ page }) => {
+    await open(page);
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    const client = new Client({ name: 'e2e', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+    const wide = `${'wide '.repeat(80)}end`;
+    await client.callTool({ name: 'write_doc', arguments: { title: 'Wide code', text: `\`\`\`\n${wide}\n\`\`\`` } });
+    await client.close();
+    const code = page.locator('.doc-card .md pre');
+    await expect(code).toBeVisible();
+    await page.keyboard.press('Shift+1');
+    await quiet(page);
+
+    const overCode = async () => {
+      const box = await code.boundingBox();
+      if (!box) throw new Error('code not visible');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    const left = () => code.evaluate((el) => el.scrollLeft);
+
+    await overCode();
+    let before = await view(page);
+    await page.mouse.wheel(40, 0);
+    await expect.poll(() => view(page)).not.toBe(before);
+    expect(await left()).toBe(0);
+
+    await quiet(page);
+    await page.locator('.doc-card').click();
+    await expect(page.locator('.doc-card')).toHaveClass(/is-selected/);
+    await overCode();
+    before = await view(page);
+    await page.mouse.wheel(40, 0);
+    await expect.poll(left).toBeGreaterThan(0);
+    expect(await view(page)).toBe(before);
+
+    await quiet(page);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.doc-card')).not.toHaveClass(/is-selected/);
+    await quiet(page);
+    await overCode();
+    before = await view(page);
+    const at = await left();
+    await page.mouse.wheel(40, 0);
+    await expect.poll(() => view(page)).not.toBe(before);
+    expect(await left()).toBe(at);
+  });
+});

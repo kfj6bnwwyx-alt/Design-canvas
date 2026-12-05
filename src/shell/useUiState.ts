@@ -1,4 +1,5 @@
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
+import { loadAllMotion, saveAllMotion } from './allMotion.ts';
 import type { PointerOver } from './askTarget.ts';
 import type { Tool } from './Stage.tsx';
 
@@ -61,7 +62,7 @@ export function useUiState(): UiApi {
   const [uiHidden, setUiHidden] = useState(false);
   const [help, setHelp] = useState(false);
   const [scoped, setScoped] = useState(false);
-  const [allMotion, setAllMotion] = useState(false);
+  const [allMotion, setAllMotion] = useState(loadAllMotion);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [panelView, setPanelView] = useState<PanelView>('design');
   const [outline, setOutline] = useState(false);
@@ -90,7 +91,10 @@ export function useUiState(): UiApi {
     scoped,
     setScoped,
     allMotion,
-    toggleAllMotion: () => setAllMotion((on) => !on),
+    toggleAllMotion: () => {
+      saveAllMotion(!allMotion);
+      setAllMotion(!allMotion);
+    },
     themeChoice,
     setThemeChoice,
     panelView,

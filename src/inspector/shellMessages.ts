@@ -1,12 +1,14 @@
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
 import { measureStyles } from './measure.ts';
+import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
 import type { Previews } from './previews.ts';
 import type { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { ThemeOverride } from './theme.ts';
+import type { WheelFocus } from './wheel.ts';
 import type { WindowUnits } from './windowUnits.ts';
 import type { WorkingMark } from './working.ts';
 
@@ -23,6 +25,10 @@ export interface InspectorParts {
   holdMotion: (hold: boolean) => void;
   windowUnits: Pick<WindowUnits, 'pin'>;
   measureHeight: () => void;
+  /** Last-seen snapshots; the inspector that only reads has none. */
+  snapshots?: Pick<PageSnapshots, 'start' | 'stop'>;
+  /** Whether a plain wheel scrolls in this screen or pans the board (wheel.ts). */
+  wheel?: WheelFocus;
 }
 
 /** What each message from the shell does. A flat list of cases on purpose: one place to read the protocol's other half. */
@@ -78,6 +84,18 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'working':
       parts.working.set(msg.selector);
+      break;
+    case 'set-focus':
+      parts.wheel?.setFocus(msg.focused);
+      break;
+    case 'board-wheel':
+      parts.wheel?.boardWheel();
+      break;
+    case 'keep-snapshots':
+      parts.snapshots?.start();
+      break;
+    case 'stop-snapshots':
+      parts.snapshots?.stop();
       break;
     case 'measure': {
       const el = resolveAnchor(msg)?.el ?? null;

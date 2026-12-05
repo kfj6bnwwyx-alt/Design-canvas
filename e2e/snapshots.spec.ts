@@ -1,0 +1,195 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+
+// Last-seen snapshots (SPEC.md): a canvas of its own, in front of a small site this file serves and stops, with its
+// .canvas/ in a folder of its own. The site's page has a stylesheet, a picture, a field and a script that adds to it.
+
+const SITE_PORT = 5262;
+const CANVAS = 4562;
+const DRAFTS = `http://localhost:${CANVAS + 2}`;
+const LEAK_PORT = 5263;
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const PAGE = `<!doctype html><html><head><title>Snap</title><link rel="stylesheet" href="/style.css"></head>
+<body><h1 class="title">Last seen fixture</h1><img id="logo" src="/logo.png" width="40" height="40">
+<input id="q" value="shoes" placeholder="Search"><input id="pw" type="password" value="hunter2">
+<input id="go" type="submit" value="Search now"><p id="by" data-author="ann">By Ann</p><script>document.body.insertAdjacentHTML('beforeend', '<p id="made">Made by a script</p>');</script>
+</body></html>`;
+
+const files: Record<string, [string, string | Buffer]> = {
+  '/': ['text/html; charset=utf-8', PAGE],
+  '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
+  '/logo.png': ['image/png', PNG],
+};
+
+let site: http.Server | null = null;
+let leaks: string[] = [];
+let leakServer: http.Server;
+let canvas: ChildProcess;
+let project: string;
+
+function startSite(): Promise<void> {
+  site = http.createServer((req, res) => {
+    const file = files[new URL(req.url ?? '/', 'http://x').pathname];
+    if (!file) return res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': file[0] }).end(file[1]);
+  });
+  return new Promise((resolve) => site?.listen(SITE_PORT, '127.0.0.1', resolve));
+}
+
+function stopSite(): Promise<void> {
+  const s = site;
+  site = null;
+  if (!s) return Promise.resolve();
+  s.closeAllConnections();
+  return new Promise((resolve) => s.close(() => resolve()));
+}
+
+async function waitFor(url: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${url} never came up`);
+}
+
+test.describe.configure({ mode: 'serial' });
+test.use({ baseURL: `http://localhost:${CANVAS}` });
+
+test.beforeAll(async () => {
+  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-snapshots-'));
+  await fs.writeFile(path.join(project, 'package.json'), '{}');
+  leakServer = http.createServer((req, res) => {
+    leaks.push(req.url ?? '');
+    res.end();
+  });
+  await new Promise<void>((resolve) => leakServer.listen(LEAK_PORT, '127.0.0.1', resolve));
+  await startSite();
+  const args = ['bin/canvas.js', '--target', `http://localhost:${SITE_PORT}`, '--port', String(CANVAS)];
+  args.push('--app-port', String(CANVAS + 1), '--draft-port', String(CANVAS + 2), '--project', project);
+  canvas = spawn('node', args, { stdio: 'ignore' });
+  await waitFor(`http://localhost:${CANVAS}/__canvas/`);
+});
+
+test.afterAll(async () => {
+  canvas?.kill();
+  await stopSite();
+  leakServer?.close();
+  await fs.rm(project, { recursive: true, force: true });
+});
+
+const listed = async (request: import('@playwright/test').APIRequestContext) =>
+  (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as {
+    id: string;
+    page: string;
+    width: number;
+  }[];
+
+test('a board opened with the app down shows each screen as last seen, and goes live when the app is back', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/__canvas/');
+  const screens = page.locator('.device');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await live.locator('#q').fill('red shoes');
+  // Off the screen, so it isn't in use.
+  await page.mouse.move(5, 450);
+  const count = await screens.count();
+  await expect.poll(async () => (await listed(request)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(await fs.readFile(path.join(project, '.canvas/.gitignore'), 'utf8')).toMatch(/^snapshots\/$/m);
+
+  await stopSite();
+  await page.reload();
+  const shots = page.locator('.device-snapshot');
+  await expect(shots).toHaveCount(count);
+  await expect(shots.first().locator('.device-snapshot-tag')).toHaveText(/^Last seen .*, app not running$/);
+  const shot = shots.first().locator('iframe').contentFrame();
+  await expect(shot.locator('h1')).toHaveText('Last seen fixture');
+  await expect(shot.locator('h1')).toHaveCSS('color', 'rgb(200, 0, 0)');
+  await expect(shot.locator('#made')).toHaveText('Made by a script');
+  // Fields are empty, whatever the markup or the person put in them; a button keeps its label.
+  await expect(shot.locator('#q')).toHaveValue('');
+  await expect(shot.locator('#q')).toHaveAttribute('placeholder', 'Search');
+  await expect(shot.locator('#pw')).toHaveValue('');
+  await expect(shot.locator('#go')).toHaveValue('Search now');
+  await expect(shot.locator('[data-author="ann"]')).toHaveText('By Ann');
+  await expect(shot.locator('#logo')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  // The script that made #made didn't run again: one paragraph, not two.
+  await expect(shot.locator('p#made')).toHaveCount(1);
+  await expect(page.locator('.app-down')).toBeVisible();
+
+  await startSite();
+  await expect(shots).toHaveCount(0, { timeout: 15_000 });
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+});
+
+test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ origin', async ({ page, request }) => {
+  const [first] = await listed(request);
+  const leak = `http://localhost:${LEAK_PORT}`;
+  const hostile = `<!doctype html><html><head>
+    <base href="${leak}/base/">
+    <meta http-equiv="refresh" content="0;url=${leak}/refresh">
+    <link rel="prefetch" href="${leak}/prefetch"><link rel="stylesheet" href="${leak}/style.css">
+    <script>document.title = 'ran'; fetch('${leak}/script')</script></head>
+    <body onload="document.title = 'ran'"><h1>Hostile</h1>
+    <img src="${leak}/img.png"><img src="missing.png" onerror="fetch('${leak}/onerror')">
+    <a id="js" href="javascript:fetch('${leak}/js')">js</a><a id="out" href="${leak}/out">out</a>
+    <iframe srcdoc="<script>parent.document.title='ran'</script>"></iframe>
+    <svg><image href="${leak}/svg.png"/></svg>
+    <div style="background:url(${leak}/bg.png)">bg</div>
+    <p>${'x'.repeat(200_000)}</p>
+    </body></html>`;
+  const put = await request.put('/__canvas/api/snapshots', {
+    headers: { origin: `http://localhost:${CANVAS}` },
+    data: { page: first.page, width: first.width, html: hostile, scrollY: 0 },
+  });
+  expect(put.ok()).toBe(true);
+  // Only while the app answers: once it's down, nothing more is kept.
+  await stopSite();
+  const late = await request.put('/__canvas/api/snapshots', {
+    headers: { origin: `http://localhost:${CANVAS}` },
+    data: { page: first.page, width: first.width, html: '<p>broken</p>', scrollY: 0 },
+  });
+  expect(late.ok()).toBe(false);
+
+  const elsewhere: string[] = [];
+  // The browser tries what the policy then blocks, so what counts is what was answered.
+  page.on('response', (r) => {
+    const { origin } = new URL(r.url());
+    if (
+      ![`http://localhost:${CANVAS}`, DRAFTS, `http://localhost:${CANVAS + 1}`].includes(origin) &&
+      !r.url().startsWith('data:')
+    )
+      elsewhere.push(r.url());
+  });
+  leaks = [];
+  await page.goto('/__canvas/');
+  const shot = page.locator('.device-snapshot iframe').first().contentFrame();
+  await expect(shot.locator('h1')).toHaveText('Hostile');
+  await shot
+    .locator('#out')
+    .click({ force: true })
+    .catch(() => {});
+  await page.waitForTimeout(1500);
+  expect(await shot.locator('html').evaluate(() => document.title)).not.toBe('ran');
+  expect(await page.title()).not.toBe('ran');
+  await expect(shot.locator('h1')).toHaveText('Hostile'); // still there: nothing navigated it away
+  expect(leaks).toEqual([]);
+  expect(elsewhere).toEqual([]);
+});

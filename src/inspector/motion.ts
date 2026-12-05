@@ -39,6 +39,11 @@ export class MotionHold {
     private readonly videos: () => Playing[] = () => [...document.querySelectorAll('video')],
   ) {}
 
+  /** Whether anything is being held now. */
+  get holding(): boolean {
+    return this.rates.size > 0 || this.stopped.size > 0;
+  }
+
   /** Hold what's moving now. Safe to call again, which catches motion that started since. */
   hold(): void {
     const now = this.animations();

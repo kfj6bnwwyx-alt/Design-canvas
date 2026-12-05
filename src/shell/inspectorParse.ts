@@ -4,6 +4,7 @@
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
+import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 
 type Check = (v: unknown) => boolean;
 
@@ -99,6 +100,8 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'context-menu': { x: num, y: num },
   deselected: {},
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
+  'wheel-kept': {},
+  pressed: {},
   shortcut: { action },
   'pan-by': { dx: num, dy: num },
   'pan-key': { down: bool },
@@ -109,6 +112,8 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
+  'motion-held': { held: bool },
+  'page-snapshot': { url, html: (v) => str(v) && (v as string).length <= MAX_SNAPSHOT, scrollY: num },
 };
 
 /** A message as the inspector would send it, or null for anything else. */

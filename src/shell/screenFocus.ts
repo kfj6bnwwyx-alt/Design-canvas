@@ -1,0 +1,69 @@
+// Which screen is focused: the one the person chose, so a plain wheel scrolls in it rather than panning the board.
+// Chosen means selected on the board (the screen, or an element in it), or, in Interact mode, clicked into: a click
+// in a page selects nothing there, but the browser moves focus into that screen's iframe just after the inspector
+// tells of a real press in it (a page focusing itself isn't a click), and a click on the board lets go of it.
+// Hovering never counts.
+
+import type { InspectMode } from '../shared/protocol.ts';
+import { pointerOnScreen } from './boardWheel.ts';
+
+/** The focused screen: in Interact mode the one last clicked into, else the selection's. */
+export function focusedScreen(selected: string | null, mode: InspectMode, clickedInto: string | null): string | null {
+  return mode === 'interact' && clickedInto ? clickedInto : selected;
+}
+
+const FRAME_ITEM = /^frame:(.+)$/;
+
+/** The screen an element (the shell's focused one, say) is the iframe of, if it is one. */
+export function screenOfIframe(el: Element | null): string | null {
+  if (el?.tagName !== 'IFRAME') return null;
+  const item = el.closest('[data-canvas-item]')?.getAttribute('data-canvas-item') ?? '';
+  return FRAME_ITEM.exec(item)?.[1] ?? null;
+}
+
+/** Whether a press in the board's own page lets go of the screen clicked into: a real click on the board, not a pan. */
+export function pressLetsGo(e: { isTrusted: boolean; button: number; target: EventTarget | null }): boolean {
+  if (!e.isTrusted || e.button !== 0 || !(e.target instanceof Element)) return false;
+  const stage = e.target.closest('.stage');
+  return !!stage && !stage.classList.contains('can-pan');
+}
+
+/** How soon after a press in a screen focus must go into it, for the click to choose it. */
+export const PRESS_CHOOSES_MS = 1000;
+
+export interface Press {
+  frameId: string;
+  at: number;
+}
+
+/**
+ * Whether the screen focus went into (`active`) was chosen by a click: pressed just before. A page that focuses
+ * itself (autofocus, a search box on mount, again on each reload) hasn't been clicked, so it isn't chosen.
+ */
+export const chosenByClick = (active: string | null, press: Press | null, now: number): boolean =>
+  !!active && press?.frameId === active && now - press.at <= PRESS_CHOOSES_MS;
+
+/**
+ * The last real press in a screen, as its inspector says, believed only while the board's own evidence has the
+ * pointer on that screen (`pointerOn`), so a page can't say it was pressed with the pointer elsewhere.
+ */
+export class ScreenPresses {
+  last: Press | null = null;
+  private listeners = new Set<() => void>();
+
+  constructor(private readonly pointerOn: (iframe: Element | undefined) => boolean) {}
+
+  pressed(frameId: string, iframe: Element | undefined, now: number): void {
+    if (!this.pointerOn(iframe)) return;
+    this.last = { frameId, at: now };
+    for (const l of this.listeners) l();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+}
+
+/** The one the shell keeps. */
+export const screenPresses = new ScreenPresses(pointerOnScreen);

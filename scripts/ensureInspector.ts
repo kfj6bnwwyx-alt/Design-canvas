@@ -1,9 +1,13 @@
 import fs from 'node:fs/promises';
 import { build } from 'esbuild';
 
-/** Some tests fetch the inspector the canvas serves, which a fresh clone hasn't built. It's quick, so they don't need all of it. */
+/** Some tests fetch the inspector (and the early script) the canvas serves, which a fresh clone hasn't built. It's quick, so they don't need all of it. */
 export default async function ensureInspector() {
-  const built = await fs.stat('dist/inspector.js').catch(() => null);
-  if (built) return;
-  await build({ entryPoints: ['src/inspector/index.ts'], outfile: 'dist/inspector.js', bundle: true, format: 'iife' });
+  for (const [entry, outfile] of [
+    ['src/inspector/index.ts', 'dist/inspector.js'],
+    ['src/inspector/early.ts', 'dist/inspector-early.js'],
+  ]) {
+    const built = await fs.stat(outfile).catch(() => null);
+    if (!built) await build({ entryPoints: [entry], outfile, bundle: true, format: 'iife' });
+  }
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { nestedScroller, roomToScroll } from './scroll.ts';
+import { nestedScroller, pageCanScroll, roomToScroll, scrollerWithin } from './scroll.ts';
 
 /** happy-dom has no layout: give a box the scroll metrics a browser would. */
 function metrics(
@@ -77,5 +77,77 @@ describe('nestedScroller', () => {
     inner.innerHTML = '<span id="deep">deep</span>';
     metrics(host, { scrollTop: 0, scrollHeight: 600, clientHeight: 200 });
     expect(nestedScroller(inner.getElementById('deep'), 0, 40)).toBe(host);
+  });
+});
+
+describe('scrollerWithin', () => {
+  it('finds a scroll box inside the container, the container included', () => {
+    metrics($('list'), { scrollTop: 0, scrollHeight: 600, clientHeight: 200 });
+    expect(scrollerWithin($('label'), $('row'), 0, 40)).toBeNull();
+    expect(scrollerWithin($('label'), $('list'), 0, 40)).toBe($('list'));
+  });
+
+  it('looks no further than the container', () => {
+    metrics($('list'), { scrollTop: 0, scrollHeight: 600, clientHeight: 200 });
+    expect(scrollerWithin($('label'), $('row'), 0, 40)).toBeNull();
+  });
+});
+
+describe('pageCanScroll', () => {
+  const page = (m: Parameters<typeof metrics>[1]) => metrics(document.documentElement, m);
+
+  it('is false for a page that fits its window', () => {
+    page({ scrollTop: 0, scrollHeight: 800, clientHeight: 800 });
+    expect(pageCanScroll(document, 0, 40)).toBe(false);
+  });
+
+  it('is true for a taller page that has room that way', () => {
+    page({ scrollTop: 0, scrollHeight: 3000, clientHeight: 800 });
+    expect(pageCanScroll(document, 0, 40)).toBe(true);
+    expect(pageCanScroll(document, 0, -40)).toBe(false);
+  });
+
+  it('is false while the page hides its overflow, as behind a modal', () => {
+    page({ scrollTop: 0, scrollHeight: 3000, clientHeight: 800 });
+    document.body.style.overflowY = 'hidden';
+    expect(pageCanScroll(document, 0, 40)).toBe(false);
+    document.body.style.overflowY = '';
+  });
+});
+
+describe('pageCanScroll, when the body is the scroller', () => {
+  const html = document.documentElement;
+  const reset = () => {
+    html.style.overflowY = '';
+    document.body.style.overflowY = '';
+    metrics(html, { scrollTop: 0, scrollHeight: 800, clientHeight: 800 });
+    metrics(document.body, { scrollTop: 0, scrollHeight: 800, clientHeight: 800 });
+  };
+
+  it('scrolls a body that scrolls itself inside a page that holds still, as app shells do', () => {
+    reset();
+    html.style.overflowY = 'hidden';
+    document.body.style.overflowY = 'auto';
+    metrics(document.body, { scrollTop: 0, scrollHeight: 3000, clientHeight: 800 });
+    expect(pageCanScroll(document, 0, 40)).toBe(true);
+    expect(pageCanScroll(document, 0, -40)).toBe(false);
+    reset();
+  });
+
+  it('does not count a body whose overflow is the page’s own', () => {
+    reset();
+    document.body.style.overflowY = 'auto';
+    metrics(document.body, { scrollTop: 0, scrollHeight: 3000, clientHeight: 800 });
+    expect(pageCanScroll(document, 0, 40)).toBe(false);
+    reset();
+  });
+
+  it('goes by the root’s overflow when the root sets one, whatever the body clips', () => {
+    reset();
+    html.style.overflowY = 'auto';
+    document.body.style.overflowY = 'hidden';
+    metrics(html, { scrollTop: 0, scrollHeight: 3000, clientHeight: 800 });
+    expect(pageCanScroll(document, 0, 40)).toBe(true);
+    reset();
   });
 });

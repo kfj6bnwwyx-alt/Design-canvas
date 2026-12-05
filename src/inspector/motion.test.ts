@@ -41,6 +41,19 @@ describe('MotionHold', () => {
     expect(spin.playbackRate).toBe(2);
   });
 
+  it('says whether it is holding anything', () => {
+    const spin = animation();
+    const motion = holding([spin]);
+    expect(motion.holding).toBe(false);
+    motion.hold();
+    expect(motion.holding).toBe(true);
+    motion.release();
+    expect(motion.holding).toBe(false);
+    const fadeIn = holding([animation({ endTime: 300 })]);
+    fadeIn.hold();
+    expect(fadeIn.holding).toBe(false);
+  });
+
   it('leaves an animation that will finish by itself, so a page still animates in', () => {
     const fadeIn = animation({ endTime: 300 });
     holding([fadeIn]).hold();

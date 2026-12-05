@@ -5,6 +5,8 @@ import { build } from 'esbuild';
 
 const inspectors = [
   ['src/inspector/index.ts', 'dist/inspector.js'],
+  // Run before the page's own scripts, to hold its animation frames (server/inject.ts).
+  ['src/inspector/early.ts', 'dist/inspector-early.js'],
   ['src/inspector/view.ts', 'dist/inspector-view.js'],
   // What a page holds, read in the browser that takes a published board's pictures. It's run with `eval`, and
   // server/screenshot.ts calls its exports by this name.

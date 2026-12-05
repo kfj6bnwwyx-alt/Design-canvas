@@ -1,4 +1,6 @@
 import type { AppStatus } from '../shared/appStatus.ts';
+import { AppMovedNotice } from './AppMovedNotice.tsx';
+import { notFollowedText } from './appMoved.ts';
 import { useAppStatus } from './useAppStatus.ts';
 
 function Starting({ status }: { status: AppStatus }) {
@@ -8,6 +10,9 @@ function Starting({ status }: { status: AppStatus }) {
         Starting <code>{status.command}</code>…
       </span>
       {status.output && <span className="app-down-output">{status.output}</span>}
+      {status.notFollowed && (
+        <span className="app-down-output app-not-followed">{notFollowedText(status.notFollowed)}</span>
+      )}
     </>
   );
 }
@@ -56,7 +61,11 @@ function NotRunning({ status, start, host }: { status: AppStatus; start: () => v
 /** Shown over the canvas while the app isn't running; screens load by themselves once it is. */
 export function AppDownNotice({ target }: { target: string | null }) {
   const { status, start } = useAppStatus();
-  if (!status || status.up) return null;
+  if (!status) return null;
+  if (status.up)
+    return status.shownFrom && status.moveId && target ? (
+      <AppMovedNotice key={status.moveId} target={target} shownFrom={status.shownFrom} moveId={status.moveId} />
+    ) : null;
   const host = target ? new URL(target).host : 'The app';
   return (
     <div className="app-down" role="status">

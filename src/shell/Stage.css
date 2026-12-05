@@ -189,6 +189,12 @@
   background: #fff;
 }
 
+/* A page whose inspector hasn't answered (still loading, the app down, not a page) would keep the wheel and the
+   pointer from the board, with nothing to forward them: the board takes them until it answers. */
+.device iframe.is-unheard {
+  pointer-events: none;
+}
+
 .shield {
   position: absolute;
   inset: 0;
@@ -520,6 +526,11 @@
   color: inherit;
   background: var(--accent);
   cursor: pointer;
+}
+
+.app-moved .app-down-output,
+.app-not-followed {
+  white-space: normal;
 }
 
 .ui-hidden .app-down {

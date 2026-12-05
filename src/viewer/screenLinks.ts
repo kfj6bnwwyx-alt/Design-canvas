@@ -17,6 +17,7 @@ const HEARD: ReadonlySet<InspectorMessage['type']> = new Set<InspectorMessage['t
   'comment-at',
   'pin-rects',
   'wheel',
+  'wheel-kept',
   'pan-by',
   'pan-key',
   'shortcut',

@@ -115,6 +115,7 @@ const project = path.resolve(values.project);
 let appPort = appPortArg ?? port + 1;
 const draftPortArg = values['draft-port'] === undefined ? undefined : Number(values['draft-port']);
 let draftPort = draftPortArg ?? appPort + 1;
+let tidiedDrafts: string[] = [];
 try {
   const server = await startCanvas({
     target: targetUrl.href,
@@ -134,6 +135,7 @@ try {
   });
   appPort = (server.app.address() as AddressInfo).port;
   draftPort = (server.draftsServer.address() as AddressInfo).port;
+  tidiedDrafts = server.tidiedDrafts;
 } catch (err) {
   const e = err as NodeJS.ErrnoException & { appPort?: boolean; draftPort?: boolean };
   const inUse = e.appPort
@@ -157,3 +159,7 @@ process.stdout.write(
     `  MCP     http://localhost:${port}${MCP_PATH}\n` +
     `          connect Claude Code once: claude mcp add --transport http canvas http://localhost:${port}${MCP_PATH}\n\n`,
 );
+if (tidiedDrafts.length)
+  process.stdout.write(
+    `  Set aside ${tidiedDrafts.length} draft${tidiedDrafts.length === 1 ? '' : 's'} unchanged for 14 days and on no screen, in .canvas/drafts/.removed/: ${tidiedDrafts.join(', ')}\n\n`,
+  );

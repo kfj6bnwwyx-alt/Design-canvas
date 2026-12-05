@@ -12,6 +12,7 @@ const handlers = (): ScreenHandlers => ({
   commentAt: vi.fn(),
   pinRects: vi.fn(),
   wheel: vi.fn(),
+  wheelKept: vi.fn(),
   panBy: vi.fn(),
   panKey: vi.fn(),
   key: vi.fn(),
@@ -29,6 +30,8 @@ describe('handleScreenMessage', () => {
     send({ type: 'wheel', wheel: { dx: 0, dy: 10, zoom: false }, x: 1, y: 2 });
     send({ type: 'pan-key', down: true });
     send({ type: 'pointer-over', page: true, selection: false });
+    send({ type: 'wheel-kept' });
+    expect(on.wheelKept).toHaveBeenCalledWith('f_a');
     expect(on.ready).toHaveBeenCalledTimes(2);
     expect(on.selected).toHaveBeenCalledWith('f_a', el);
     expect(on.commentAt).toHaveBeenCalledWith('f_a', { x: 5, y: 6 }, null);

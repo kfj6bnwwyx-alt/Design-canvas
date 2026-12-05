@@ -31,6 +31,7 @@ describe('parseInspectorMessage', () => {
     [{ type: 'measured', requestId: 'r', found: false, styles: {}, wanted: {} }],
     [{ type: 'measured', requestId: 'r', found: true, styles: { gap: '1px' }, wanted: { gap: { computed: '1px' } } }],
     [{ type: 'pin-rects', rects: { t1: null, t2: { rect: element.rect, moved: true } } }],
+    [{ type: 'motion-held', held: true }],
   ])('takes %j', (msg) => {
     expect(parse({ ...msg, channel: 'canvas' })).toEqual({ ...msg, channel: 'canvas' });
   });
@@ -57,6 +58,7 @@ describe('parseInspectorMessage', () => {
       { type: 'measured', requestId: 'r', found: true, styles: { zoom: '1' }, wanted: {} },
     ],
     ['pins that are not rects', { type: 'pin-rects', rects: { t1: { rect: 1, moved: true } } }],
+    ['held that is not a yes or no', { type: 'motion-held', held: 'yes' }],
   ])('drops %s', (_why, msg) => {
     expect(parse(msg)).toBeNull();
   });

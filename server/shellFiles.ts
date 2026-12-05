@@ -22,13 +22,18 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-/** What the canvas serves of itself: the shell UI, and the inspector script injected into the app. */
+/** What the canvas serves of itself: the shell UI, and the scripts injected into the app (the inspector, and the early one before the page's). */
 export async function shellAssets(dev: boolean) {
   return dev
-    ? { shell: await devShell(), inspector: devInspector }
+    ? {
+        shell: await devShell(),
+        inspector: devScript('src/inspector/index.ts'),
+        early: devScript('src/inspector/early.ts'),
+      }
     : {
         shell: staticShell(path.join(REPO, 'dist/shell')),
         inspector: staticInspector(path.join(REPO, 'dist/inspector.js')),
+        early: staticInspector(path.join(REPO, 'dist/inspector-early.js')),
       };
 }
 
@@ -71,18 +76,21 @@ function staticShell(dir: string): Connect.NextHandleFunction {
   };
 }
 
-async function devInspector(res: http.ServerResponse): Promise<void> {
-  const { build } = await import('esbuild');
-  const result = await build({
-    entryPoints: [path.join(REPO, 'src/inspector/index.ts')],
-    bundle: true,
-    format: 'iife',
-    target: 'es2020',
-    write: false,
-    sourcemap: 'inline',
-  });
-  sendScript(res, result.outputFiles[0].contents);
-}
+/** A script built afresh on every request, in dev. */
+const devScript =
+  (entry: string) =>
+  async (res: http.ServerResponse): Promise<void> => {
+    const { build } = await import('esbuild');
+    const result = await build({
+      entryPoints: [path.join(REPO, entry)],
+      bundle: true,
+      format: 'iife',
+      target: 'es2020',
+      write: false,
+      sourcemap: 'inline',
+    });
+    sendScript(res, result.outputFiles[0].contents);
+  };
 
 function staticInspector(file: string) {
   return async (res: http.ServerResponse) => sendScript(res, await fs.readFile(file));

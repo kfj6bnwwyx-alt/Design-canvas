@@ -1,5 +1,6 @@
 import type { ShellMessage, StyleProp } from '../shared/protocol.ts';
 import type { AnchorRef } from './anchors.ts';
+import { nextFrame } from './frames.ts';
 import { Overrides } from './overrides.ts';
 import type { ElementRegistry } from './registry.ts';
 
@@ -65,6 +66,11 @@ export class Previews {
     return this.overrides.props(el);
   }
 
+  /** The element's inline style without these previews (a snapshot is of the page, not of them). */
+  pageStyle(el: Element): string | null | undefined {
+    return this.overrides.pageStyle(el);
+  }
+
   private apply(msg: SetStyle): boolean {
     const el = this.registry.find(msg.id, msg);
     if (!el) return false;
@@ -83,7 +89,7 @@ export class Previews {
   private retry = (): void => {
     if (this.retrying) return;
     this.retrying = true;
-    requestAnimationFrame(() => {
+    nextFrame(() => {
       this.retrying = false;
       this.pending = this.pending.filter((p) => !this.apply(p.msg));
       this.parked = this.parked.filter((m) => !this.apply(m));

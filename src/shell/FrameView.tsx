@@ -1,8 +1,12 @@
 import { memo, type PointerEvent, useCallback, useState } from 'react';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
+import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
+import { HeldMark } from './HeldMark.tsx';
+import { heldScreens } from './heldScreens.ts';
 import type { ChoiceRole } from './options.ts';
+import { SnapshotView } from './SnapshotView.tsx';
 
 const PAGE_SANDBOX =
   'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock';
@@ -62,6 +66,7 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
       <span className={`dot${connected ? ' on' : ''}`} />
       {draftSlug(frame.path) && !frame.optionOf && <span className="device-draft">Draft</span>}
       {frame.ready && <span className="device-ready">Ready</span>}
+      <HeldMark frameId={frame.id} />
       {frame.optionOf && choice === 'option' && <span className="device-option">Option</span>}
       {renaming !== null ? (
         <input
@@ -132,8 +137,17 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
         title={`${frameLabel(frame)} ${frame.path}`}
         // The page runs as itself on its own origin, but can't take the canvas with it by navigating the top window.
         sandbox={PAGE_SANDBOX}
-        onLoad={() => events.onLoad(frame.id)}
+        // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer.
+        className={connected ? undefined : 'is-unheard'}
+        onLoad={() => {
+          // Whatever loaded, it holds nothing yet; a page with the inspector says so when it does.
+          heldScreens.set(frame.id, false);
+          // And it must answer, or the board takes the pointer from it (frameHearing.ts).
+          frameHearing.loaded(frame.id);
+          events.onLoad(frame.id);
+        }}
       />
+      <SnapshotView frame={frame} connected={connected} origins={props.origins} />
       {props.working && <div className="device-working" aria-hidden="true" />}
       {shield && <div className="shield" />}
       {props.resizable && (

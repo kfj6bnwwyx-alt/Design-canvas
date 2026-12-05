@@ -1,13 +1,18 @@
 import type { Action } from '../shared/input.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
+import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import type { TrackedEdit } from './edits.ts';
+import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
+import { type HeldScreens, heldScreens } from './heldScreens.ts';
+import { screenPresses } from './screenFocus.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { snapshotStore } from './snapshotStore.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -52,6 +57,8 @@ export interface MessageContext {
   focused?: () => Element | null;
   menuGate?: ScreenMenuGate;
   pointer?: Pick<FramePointer, 'isOver'>;
+  /** For tests: which screens have something held still. */
+  held?: Pick<HeldScreens, 'set'>;
 }
 
 /**
@@ -85,7 +92,10 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   const path = pagePath(msg.url, from);
   // A page that's reloaded under the pointer never said it left.
   ctx.setPointerOver(frameId, false, false);
+  // A new page holds nothing yet, and says so when it does.
+  (ctx.held ?? heldScreens).set(frameId, false);
   status.pageLoaded(frameId, msg.title);
+  frameHearing.heard(frameId);
   boards.pageLoaded(frameId);
   if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
   inspectors.send(frameId, { type: 'fit-height' });
@@ -95,6 +105,7 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   if (path) boards.updateFrame(frameId, { path });
   ctx.sendSettings(frameId);
   if (path) ctx.edits.replay(frameId, path, ctx.inSource);
+  snapshotStore.pageReady(frameId, from, ctx.origins, (m) => inspectors.send(frameId, m));
 }
 
 const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
@@ -165,13 +176,24 @@ export function handleInspectorMessage(
       selection.elementGone(frameId);
       break;
     case 'wheel': {
+      // No more than a real wheel could give: the page could have made it up.
+      const now = performance.now();
+      const iframe = inspectors.iframe(frameId);
+      const wheel = boardWheel.fromScreen(frameId, iframe, msg.wheel, now);
       // Page coords → viewport coords: the iframe's rect is already transformed.
-      const f = inspectors.iframe(frameId)?.getBoundingClientRect();
+      const f = iframe?.getBoundingClientRect();
       const vp = ctx.stage?.getBoundingClientRect();
-      if (!f || !vp) break;
-      camera.setView((v) => applyWheel(v, msg.wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
+      if (!wheel || !f || !vp) break;
+      camera.setView((v) => applyWheel(v, wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
+      boardWheel.moved(now, frameId);
       break;
     }
+    case 'wheel-kept':
+      boardWheel.kept(frameId, inspectors.iframe(frameId), performance.now());
+      break;
+    case 'pressed':
+      screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now());
+      break;
     case 'pan-by':
       camera.setView((v) => ({ ...v, x: v.x + msg.dx, y: v.y + msg.dy }));
       break;
@@ -196,6 +218,9 @@ export function handleInspectorMessage(
     case 'comment-at':
       commentFlow.startComment(frameId, msg.x, msg.y, msg.element);
       break;
+    case 'motion-held':
+      (ctx.held ?? heldScreens).set(frameId, msg.held);
+      break;
     case 'pin-rects':
       commentFlow.pinRects.set(frameId, msg.rects);
       break;
@@ -204,6 +229,9 @@ export function handleInspectorMessage(
       break;
     case 'attached':
       status.elementAttached(frameId, msg.id);
+      break;
+    case 'page-snapshot':
+      snapshotStore.save(frameId, msg, from, ctx.origins, frame ? deviceOf(frame).width : null);
       break;
   }
 }

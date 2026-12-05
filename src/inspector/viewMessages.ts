@@ -14,6 +14,8 @@ const READING: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type']>
   'track-pins',
   'fit-height',
   'set-motion',
+  // Only says the board is being wheeled, so a pan carries on across an open screen.
+  'board-wheel',
 ]);
 
 /** Whether a message from a published board is one the inspector that only reads acts on. */

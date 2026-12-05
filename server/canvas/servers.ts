@@ -1,10 +1,12 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DRAFT_BASE } from '../../src/shared/drafts.ts';
+import { SNAPSHOT_BASE } from '../../src/shared/snapshots.ts';
 import { type DraftFiles, serveDraft, serveNoApp } from '../drafts.ts';
 import { BASE, json, localHost, safely } from '../http.ts';
-import { INSPECTOR_PATH } from '../inject.ts';
+import { EARLY_PATH, INSPECTOR_PATH } from '../inject.ts';
 import type { TargetProxy } from '../proxy.ts';
+import { type SnapshotFiles, serveSnapshot } from '../snapshots.ts';
 
 /** On this machine only: the canvas has no sign-in, and it can run things. */
 export const LOOPBACK = '127.0.0.1';
@@ -60,6 +62,8 @@ const moved = (res: http.ServerResponse, location: string) => res.writeHead(302,
 interface AppServerOptions {
   proxy: TargetProxy;
   inspector: (res: http.ServerResponse) => Promise<void>;
+  /** The script that runs before the page's own (src/inspector/early.ts). */
+  early?: (res: http.ServerResponse) => Promise<void>;
   /** Where drafts are served, known once it's listening. */
   draftPort: () => number;
   appPort: () => number;
@@ -67,14 +71,18 @@ interface AppServerOptions {
 }
 
 /** The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here. */
-export function appServer({ proxy, inspector, draftPort, appPort, noApp }: AppServerOptions): http.Server {
+export function appServer({ proxy, inspector, early, draftPort, appPort, noApp }: AppServerOptions): http.Server {
+  // The canvas's own scripts that pages here load, by path.
+  const scripts = new Map([[INSPECTOR_PATH, inspector]]);
+  if (early) scripts.set(EARLY_PATH, early);
   const app = http.createServer(
     safely((req, res) => {
       if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
       // A worker would outlive this project on this origin, and read and rewrite the next project's pages.
       if (req.headers['service-worker']) return json(res, { error: 'no service workers in the canvas' }, 403);
       const url = req.url ?? '/';
-      if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
+      const script = scripts.get(url.split('?')[0]);
+      if (script) return script(res);
       if (url.startsWith(DRAFT_BASE)) return moved(res, originOn(req, draftPort()) + url);
       if (noApp) return serveNoApp(res, originOn(req, appPort()), proxy.shellPort);
       if (url === '/__canvas' || url.startsWith(BASE)) {
@@ -99,6 +107,8 @@ export function appServer({ proxy, inspector, draftPort, appPort, noApp }: AppSe
 
 interface DraftServerOptions {
   drafts: DraftFiles;
+  /** Last-seen snapshots of screens, served here with nothing in them able to run. */
+  snapshots?: SnapshotFiles;
   inspector: (res: http.ServerResponse) => Promise<void>;
   appPort: () => number;
   shellPort: () => number;
@@ -108,7 +118,7 @@ interface DraftServerOptions {
  * The drafts' origin: drafts and the inspector, each draft under `draftCsp`, and nothing else. A same-origin page with
  * no such policy would let a draft's script out through it, so anything else goes to the app, as a different origin.
  */
-export function draftServer({ drafts, inspector, appPort, shellPort }: DraftServerOptions): http.Server {
+export function draftServer({ drafts, snapshots, inspector, appPort, shellPort }: DraftServerOptions): http.Server {
   const server = http.createServer(
     safely((req, res) => {
       if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
@@ -116,6 +126,7 @@ export function draftServer({ drafts, inspector, appPort, shellPort }: DraftServ
       const appOrigin = originOn(req, appPort());
       if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
       if (url.startsWith(DRAFT_BASE)) return serveDraft(drafts, url, res, appOrigin, shellPort());
+      if (snapshots && url.startsWith(SNAPSHOT_BASE)) return serveSnapshot(snapshots, url, res, appOrigin);
       return moved(res, appOrigin + url);
     }),
   );

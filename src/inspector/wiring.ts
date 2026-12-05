@@ -3,12 +3,18 @@
 
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { FrameLoop } from './frameLoop.ts';
+import { pageFrames } from './frames.ts';
+import { IdleMotion, pageSettled } from './idleMotion.ts';
+import { leftWindow } from './leftWindow.ts';
 import { MotionHold } from './motion.ts';
+import { type Drawing, Redraw } from './redraw.ts';
 
 /** How often to check for SPA navigation (polled rather than patching the app's history API). */
 const NAV_POLL = 300;
 /** Wait for an animated frame resize to settle before re-reporting the selection. */
 const RESIZE_SETTLE = 80;
+/** Saying again what's held, a moment after the page's load, in case the board's load came after the first time. */
+const RETELL_AFTER = 500;
 /** How often a held screen looks for motion that started since. */
 const MOTION_SWEEP = 1000;
 
@@ -29,6 +35,9 @@ export function wakeOnPointer() {
   for (const type of ['pointermove', 'click']) window.addEventListener(type, wake, true);
   // Leaving the page changes whether the screen is in use.
   document.addEventListener('pointerleave', wake);
+  window.addEventListener('pointerout', (e) => leftWindow(e) && wake(), true);
+  // Focus coming into the page or leaving it changes that too.
+  for (const type of ['focus', 'blur']) window.addEventListener(type, wake);
   return {
     follow(tick: () => void, busy: () => boolean): void {
       loop = new FrameLoop(tick, busy);
@@ -42,41 +51,34 @@ export function wakeOnPointer() {
   };
 }
 
-/** The page's endless motion, held still while the screen isn't in use and the shell hasn't said to let it run. */
-export function holdMotionWhenIdle() {
-  const motion = new MotionHold();
-  let allowed = true;
-  let holding = false;
-  return {
-    allow(hold: boolean): void {
-      allowed = hold;
-    },
-    /** Per animation frame while the loop runs: act only when the answer changes. */
-    sync(inUse: boolean): void {
-      const hold = allowed && !inUse;
-      if (hold === holding) return;
-      holding = hold;
-      if (hold) motion.hold();
-      else motion.release();
-    },
-    /** Now and then: hold motion that started since. */
-    sweep(): void {
-      if (holding) motion.hold();
-    },
+/**
+ * The page's endless motion, and its animation frames where the early script left them to hold, held still while the
+ * screen isn't in use and the shell hasn't said to let it run (idleMotion.ts). `report` hears whether anything is held.
+ */
+export function holdMotionWhenIdle(report: (held: boolean) => void = () => {}) {
+  const idle = new IdleMotion(new MotionHold(), pageFrames(), pageSettled, report);
+  // The board clears the mark when the screen's frame loads, which may come just after this page said it holds.
+  const retell = () => {
+    idle.retell();
+    setTimeout(idle.retell, RETELL_AFTER);
   };
+  if (document.readyState === 'complete') retell();
+  else window.addEventListener('load', retell, { once: true });
+  return idle;
 }
 
 /** What the loop redraws each frame, then whether to hold motion; and now and then, motion that started since. */
 export function redrawWhileBusy(
   loop: ReturnType<typeof wakeOnPointer>,
   motion: ReturnType<typeof holdMotionWhenIdle>,
-  page: { draw: () => void; busy: () => boolean; inUse: () => boolean },
+  page: Drawing & { inUse: () => boolean },
 ): void {
   setInterval(motion.sweep, MOTION_SWEEP);
+  const redraw = new Redraw(page, loop.wake);
   loop.follow(() => {
-    page.draw();
+    redraw.tick();
     motion.sync(page.inUse());
-  }, page.busy);
+  }, redraw.busy);
 }
 
 /**

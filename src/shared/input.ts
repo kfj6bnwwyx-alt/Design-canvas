@@ -70,7 +70,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: '⌃⌥T', label: 'Tidy up frames' },
   { keys: 'Space + drag', label: 'Pan' },
   { keys: 'Middle-drag', label: 'Pan' },
-  { keys: 'Scroll', label: 'Pan (Shift: sideways)' },
+  { keys: 'Scroll', label: 'Pan (Shift: sideways); inside a screen once it’s selected' },
   { keys: '⌘ + scroll / pinch', label: 'Zoom' },
   { keys: '⌘ + / ⌘ −', label: 'Zoom in / out' },
   { keys: '⇧0', label: 'Zoom to 100%' },

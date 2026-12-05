@@ -62,13 +62,33 @@ function removeScriptAttributes(el: Element): void {
 export interface DisarmOptions {
   scripts?: boolean;
   head?: () => ChildNode[];
+  /** More tags than a draft may have: a snapshot of a page (server/snapshots.ts), which is flatter than it is long. */
+  maxTags?: number;
+  /**
+   * A snapshot (server/snapshots.ts), which is to look at: links that go nowhere when clicked, and no `<noscript>`,
+   * which parses as text here but as markup in a frame where scripts don't run.
+   */
+  snapshot?: boolean;
 }
 
+/** What has an address someone could click through to, and `<base>`, which would move every other. */
+const LINKS = new Set(['a', 'area', 'base']);
+
+/** A snapshot's links go nowhere, and a frame (already renamed so it loads nothing) keeps no page of its own. */
+function makeInert(el: Element): void {
+  if (LINKS.has(el.tagName)) turnOff(el, 'href');
+  if (el.tagName === 'x-frame-off') turnOff(el, 'srcdoc');
+}
+
+const leftOut = (node: Node, o: DisarmOptions) =>
+  node.nodeName === 'script' || (!!o.snapshot && node.nodeName === 'noscript');
+
 function walk(node: Node, o: DisarmOptions): void {
-  if (o.scripts && 'childNodes' in node) node.childNodes = node.childNodes.filter((c) => c.nodeName !== 'script');
+  if (o.scripts && 'childNodes' in node) node.childNodes = node.childNodes.filter((c) => !leftOut(c, o));
   if (isElement(node)) {
     disarm(node);
     if (o.scripts) removeScriptAttributes(node);
+    if (o.snapshot) makeInert(node);
   }
   if ('childNodes' in node) for (const child of node.childNodes) walk(child, o);
   if ('content' in node) walk(node.content, o);
@@ -120,12 +140,15 @@ function lastPass(html: string, o: DisarmOptions & { head: () => ChildNode[] }):
   return serialize(doc);
 }
 
-const NOT_SHOWN = (why: string) => `<!doctype html><title>Draft</title><p>This draft couldn’t be shown: ${why}</p>`;
+const NOT_SHOWN = (why: string, o: DisarmOptions = {}) => {
+  const [title, what] = o.snapshot ? ['Snapshot', 'snapshot'] : ['Draft', 'draft'];
+  return `<!doctype html><title>${title}</title><p>This ${what} couldn’t be shown: ${why}</p>`;
+};
 
-function tooManyTags(html: string): boolean {
+function tooManyTags(html: string, max = MAX_TAGS): boolean {
   let tags = 0;
   for (let at = html.indexOf('<'); at !== -1; at = html.indexOf('<', at + 1)) {
-    if (++tags > MAX_TAGS) return true;
+    if (++tags > max) return true;
   }
   return false;
 }
@@ -158,10 +181,10 @@ export function disarmedDraft(html: string, o: DisarmOptions = {}): string {
 }
 
 function disarmed(html: string, o: DisarmOptions): string {
-  if (tooManyTags(html)) return NOT_SHOWN('it has too many tags.');
+  if (tooManyTags(html, o.maxTags)) return NOT_SHOWN('it has too many tags.', o);
   try {
-    return untilStable(html, o) ?? NOT_SHOWN('its markup keeps changing.');
+    return untilStable(html, o) ?? NOT_SHOWN('its markup keeps changing.', o);
   } catch {
-    return NOT_SHOWN('its markup goes too deep.'); // The parser and writer recurse, so a deep enough page runs out of stack.
+    return NOT_SHOWN('its markup goes too deep.', o); // The parser and writer recurse, so a deep enough page runs out of stack.
   }
 }

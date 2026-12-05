@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentStatus } from './AgentPresence.tsx';
@@ -16,6 +16,7 @@ import {
   selectionDomain,
   viewDomain,
 } from './domains.ts';
+import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { type Ready, readyOf } from './ready.ts';
@@ -45,6 +46,7 @@ import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { useBoardProposals } from './useProposals.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
+import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useUiState } from './useUiState.ts';
@@ -89,6 +91,7 @@ export function useShell(): ShellView {
   const comments = useComments();
   const docs = useDocs(config.projectKey);
   const status = useFrameStatus();
+  useEffect(() => frameHearing.onSilent(status.pageLeaving), [status.pageLeaving]);
   const selection = useSelection(board, inspectors);
   const { active, elementSel } = selection;
   const menu = useContextMenu(selection.selectItem, selection.canvasSel);
@@ -116,7 +119,19 @@ export function useShell(): ShellView {
   );
   useBoardReports(board, names, sizes, docs.bySlug);
 
-  const sendSettings = useInspectorSettings(inspectors, board?.frames, mode, theme, ui.themeChoice, !ui.allMotion);
+  const sendInspectorSettings = useInspectorSettings(
+    inspectors,
+    board?.frames,
+    mode,
+    theme,
+    ui.themeChoice,
+    !ui.allMotion,
+  );
+  const sendFocus = useScreenFocus(inspectors, selection.selection, mode);
+  const sendSettings = (frameId: string) => {
+    sendInspectorSettings(frameId);
+    sendFocus(frameId);
+  };
   const commentFlow = useCommentFlow({
     frames: board?.frames,
     sizes,

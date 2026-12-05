@@ -173,7 +173,10 @@ describe('TargetProxy', () => {
   it('injects the inspector into page loads and strips frame-blocking headers', async () => {
     const res = await fetch(`${proxyUrl}/page`, { headers: document });
     const body = await res.text();
-    expect(body).toContain('<head><script src="/__canvas/inspector.js" data-canvas-inspector defer></script>');
+    expect(body).toContain(
+      '<head><script src="/__canvas/early.js" data-canvas-early></script>' +
+        '<script src="/__canvas/inspector.js" data-canvas-inspector defer></script>',
+    );
     expect(res.headers.get('x-frame-options')).toBeNull();
     expect(res.headers.get('content-security-policy')).toBeNull();
     expect(Number(res.headers.get('content-length'))).toBe(Buffer.byteLength(body));

@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import zlib from 'node:zlib';
+import { AppAddress } from './appAddress.ts';
 import { CookieJar } from './cookieJar.ts';
 import { escapeHtml, isThisMachine, sameOrigin } from './http.ts';
 import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
@@ -27,10 +28,15 @@ export interface ReviewOptions {
  */
 export class TargetProxy {
   readonly target: URL;
+  /** Where requests go: the target, or the port its dev server came up on instead (see appAddress.ts). */
+  readonly address: AppAddress;
   readonly safe: SafeMode | null;
   private readonly agent: typeof http | typeof https;
-  /** The site's cookies stay here rather than in the browser, which would share them with every app on `localhost`. */
-  private readonly keepsCookies: boolean;
+  /**
+   * The site's cookies stay here rather than in the browser, which would share them with every app on `localhost`. A
+   * deployed site, reviewed or not: no last-seen snapshots of it are kept either (server/snapshots.ts).
+   */
+  readonly keepsCookies: boolean;
 
   /** The canvas's port, written into the inspector tag so only the canvas can switch the inspector on. */
   shellPort: number | undefined;
@@ -42,7 +48,8 @@ export class TargetProxy {
     private readonly review?: ReviewOptions,
     private readonly jar = new CookieJar(),
   ) {
-    this.target = new URL(target);
+    this.address = new AppAddress(target);
+    this.target = this.address.named;
     this.safe = safe;
     this.shellPort = shellPort;
     this.agent = this.target.protocol === 'https:' ? https : http;
@@ -52,12 +59,13 @@ export class TargetProxy {
   /** Rewrite headers so the target sees requests as if made to it directly. */
   private upstreamHeaders(req: http.IncomingMessage, inject: boolean): Headers {
     const proxyOrigin = `http://${req.headers.host}`;
-    const headers: Headers = { ...req.headers, host: this.target.host };
+    const live = this.address.live;
+    const headers: Headers = { ...req.headers, host: live.host };
     if (this.keepsCookies) this.forAnotherMachine(headers);
     for (const name of ['origin', 'referer'] as const) {
       const value = headers[name];
       if (typeof value === 'string' && value.startsWith(proxyOrigin)) {
-        headers[name] = this.target.origin + value.slice(proxyOrigin.length);
+        headers[name] = live.origin + value.slice(proxyOrigin.length);
       }
     }
     // We need to read and rewrite HTML bodies, so ask for them uncompressed.
@@ -83,9 +91,8 @@ export class TargetProxy {
     const out: Headers = { ...headers };
     for (const name of BLOCKING_HEADERS) delete out[name];
     const location = out.location;
-    if (typeof location === 'string' && location.startsWith(this.target.origin)) {
-      out.location = location.slice(this.target.origin.length) || '/';
-    }
+    const path = typeof location === 'string' ? this.address.pathOf(location) : null;
+    if (path !== null) out.location = path;
     if (this.keepsCookies && out['set-cookie']) {
       this.jar.take(out['set-cookie']);
       delete out['set-cookie'];
@@ -131,7 +138,8 @@ export class TargetProxy {
     // One character per byte, so a page in any encoding that keeps ASCII as it is comes through unchanged.
     const page = body.toString('latin1');
     const local = this.review ? localizeLinks(page, this.target.origin) : page;
-    const out = Buffer.from(injectInspector(local, this.shellPort), 'latin1');
+    // Frames are held only in the person's own app on this machine: a site elsewhere, or under review, isn't theirs to change.
+    const out = Buffer.from(injectInspector(local, this.shellPort, { early: !this.keepsCookies }), 'latin1');
     delete headers['content-encoding'];
     delete headers['transfer-encoding'];
     headers['content-length'] = String(out.length);
@@ -157,9 +165,7 @@ export class TargetProxy {
     const inject = wantsInjection(req.headers);
     const upstream = this.agent.request(
       {
-        protocol: this.target.protocol,
-        hostname: this.target.hostname,
-        port: this.target.port,
+        ...this.address.connection(),
         method: req.method,
         path: req.url,
         headers: this.upstreamHeaders(req, inject),
@@ -181,7 +187,7 @@ export class TargetProxy {
     upstream.on('error', (err) => {
       if (res.headersSent) return res.destroy();
       res.writeHead(502, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(unreachablePage(this.target.href, err.message));
+      res.end(unreachablePage(this.address.live.href, err.message));
     });
     // A client that leaves takes its side with it: an event stream to the app would otherwise stay open for good.
     res.once('close', () => upstream.destroy());
@@ -207,9 +213,7 @@ export class TargetProxy {
       return;
     }
     const upstream = this.agent.request({
-      protocol: this.target.protocol,
-      hostname: this.target.hostname,
-      port: this.target.port,
+      ...this.address.connection(),
       method: req.method,
       path: req.url,
       headers: this.upstreamHeaders(req, false),

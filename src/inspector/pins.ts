@@ -40,9 +40,9 @@ export class PinTracker {
     return this.pins.length > 0;
   }
 
-  /** Per animation frame: measure each pin's element, and report when any box changed. */
-  update(): void {
-    if (!this.pins.length && this.last === '{}') return;
+  /** Measure each pin's element, and report when any box changed: then it says true, as something moved. */
+  update(): boolean {
+    if (!this.pins.length && this.last === '{}') return false;
     const now = performance.now();
     const rects: Record<string, PinRect | null> = {};
     for (const pin of this.pins) {
@@ -59,9 +59,10 @@ export class PinTracker {
       };
     }
     const json = JSON.stringify(rects);
-    if (json === this.last) return;
+    if (json === this.last) return false;
     this.last = json;
     this.send({ type: 'pin-rects', rects });
+    return true;
   }
 
   /**

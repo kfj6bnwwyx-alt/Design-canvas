@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { heldScreens } from './heldScreens.ts';
 
 export interface FrameStatusApi {
   connected: Record<string, boolean>;
@@ -31,7 +32,10 @@ export function useFrameStatus(): FrameStatusApi {
       setDetached((d) => ({ ...d, [frameId]: new Set() }));
       setTitle(frameId, title);
     },
-    pageLeaving: (frameId: string) => setConnected((c) => ({ ...c, [frameId]: false })),
+    pageLeaving: (frameId: string) => {
+      setConnected((c) => ({ ...c, [frameId]: false }));
+      heldScreens.set(frameId, false);
+    },
     elementsDetached: (frameId: string, ids: string[]) =>
       setDetached((d) => ({ ...d, [frameId]: new Set([...(d[frameId] ?? []), ...ids]) })),
     elementAttached: (frameId: string, id: string) =>

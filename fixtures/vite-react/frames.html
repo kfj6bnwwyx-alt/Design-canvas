@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: frames</title>
+  </head>
+  <body>
+    <!-- A page that draws itself through requestAnimationFrame, as some frameworks do, and then redraws every frame,
+         counting them (e2e/frames.spec.ts). -->
+    <h1 id="title">Not drawn yet</h1>
+    <p id="count">0</p>
+    <p id="toggled" class="before">Toggled</p>
+    <p id="status">idle</p>
+    <input id="field" aria-label="Field" />
+    <script>
+      window.frameCount = 0;
+      requestAnimationFrame(() => {
+        document.getElementById('title').textContent = 'Drawn by a frame';
+      });
+      const tick = () => {
+        window.frameCount++;
+        document.getElementById('count').textContent = String(window.frameCount);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+
+      // A two-frame enter step, started from a timer, as a transition library does it.
+      window.toggleLater = () =>
+        setTimeout(() => {
+          const el = document.getElementById('toggled');
+          el.className = 'enter-from';
+          requestAnimationFrame(() => requestAnimationFrame(() => (el.className = 'enter-to')));
+        }, 50);
+      // App logic that waits for a frame.
+      window.loadLater = () =>
+        setTimeout(async () => {
+          const status = document.getElementById('status');
+          status.textContent = 'loading';
+          await new Promise(requestAnimationFrame);
+          status.textContent = 'loaded';
+        }, 50);
+    </script>
+  </body>
+</html>

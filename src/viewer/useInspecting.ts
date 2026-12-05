@@ -17,6 +17,7 @@ import { useHoverLeave } from './useHoverLeave.ts';
 import { useScreenBridge } from './useScreenBridge.ts';
 import { useToolInScreens } from './useToolInScreens.ts';
 import type { ViewerStateApi } from './useViewerState.ts';
+import { viewerWheel } from './viewerWheel.ts';
 
 interface Options {
   published: PublishedBoard;
@@ -118,16 +119,22 @@ function screenHandlers(
     },
     pointerOver: (screen, onPage) => hover.heard(screen, onPage),
     pinRects: (screen, rects) => pinRects.set(screen, rects),
-    wheel: (screen, wheel, x, y) => {
+    wheel: (screen, forwarded, x, y) => {
       const { o } = now();
-      const frame = o.registry.get(screen)?.getBoundingClientRect();
+      // No more than a real wheel could give: the page could have made it up.
+      const at = performance.now();
+      const el = o.registry.get(screen);
+      const wheel = viewerWheel.fromScreen(screen, el, forwarded, at);
+      const frame = el?.getBoundingClientRect();
       const stage = o.viewport.current?.getBoundingClientRect();
-      if (!frame || !stage) return;
+      if (!wheel || !frame || !stage) return;
       o.setView((v) => {
         const p = pagePointOnStage(frame, stage, { x, y }, v.z);
         return applyWheel(v, wheel, p.x, p.y);
       });
+      viewerWheel.moved(at, screen);
     },
+    wheelKept: (screen) => viewerWheel.kept(screen, now().o.registry.get(screen), performance.now()),
     panBy: (dx, dy) => now().o.setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })),
     panKey: (down) => now().o.setSpaceHeld(down),
     key: (key) => now().o.runKey(key),

@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppStatus } from '../src/shared/appStatus.ts';
+import { AppAddress } from './appAddress.ts';
 import { DevServer, findDevCommand } from './devServer.ts';
 
 let dir: string;
@@ -125,4 +127,191 @@ describe('DevServer', () => {
     expect(status.starting).toBe(false);
     expect(status.output).not.toBe('');
   }, 15_000);
+});
+
+describe('DevServer on another port', () => {
+  /** A dev script made of `servers`: each says it's at `said` after `after` ms and serves `body` on `port`. */
+  interface Fake {
+    port: number;
+    said: string;
+    after?: number;
+    html?: boolean;
+    host?: string;
+    /** Its first page takes this long, as a first compile does; later ones are quick. */
+    compile?: number;
+  }
+  async function script(servers: Fake[], exitAfter = 30_000) {
+    const lines = servers.map(({ port, said, after = 0, html = true, host, compile = 0 }) => {
+      const type = html ? 'text/html' : 'application/json';
+      const listen = host ? `${port}, '${host}'` : `${port}`;
+      const answer = `s.writeHead(200,{'content-type':'${type}'});s.end('ok')`;
+      return (
+        `{let warm=Date.now()+${compile};setTimeout(()=>require('http').createServer((q,s)=>` +
+        `setTimeout(()=>{${answer}},Math.max(0,warm-Date.now())))` +
+        `.listen(${listen},()=>console.log(${JSON.stringify(said)})),${after});}`
+      );
+    });
+    lines.push(`setTimeout(()=>process.exit(0),${exitAfter});`);
+    await fs.writeFile(path.join(dir, 'serve.cjs'), lines.join('\n'));
+    await project({ dev: 'node serve.cjs' });
+  }
+  const statusSoon = (dev: DevServer, want: Partial<AppStatus>, timeout = 10_000) =>
+    vi.waitFor(async () => expect(await dev.status()).toMatchObject(want), { timeout, interval: 100 });
+  const vite = (port: number) => `\u001b[32m➜\u001b[39m  Local:   http://localhost:${port}/`;
+  /** A server of the person's own, started by hand. */
+  async function byHand(port: number) {
+    const server = http.createServer((_q, s) => s.writeHead(200, { 'content-type': 'text/html' }).end('mine'));
+    await new Promise<void>((r) => server.listen(port, r));
+    return server;
+  }
+
+  it('shows the app from the port it says it came up on, when the target port is empty', async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await script([{ port: other, said: vite(other) }]);
+    const app = new AppAddress(`http://localhost:${target}/en/`);
+    const dev = new DevServer(dir, app, false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, { up: true, shownFrom: `http://localhost:${other}`, notFollowed: null });
+    expect((await dev.status()).moveId).toEqual(expect.any(String));
+    expect(app.live.port).toBe(String(other));
+    expect(app.named.href).toBe(`http://localhost:${target}/en/`);
+    dev.stop();
+    expect(app.movedTo).toBeNull();
+  }, 20_000);
+
+  it('changes nothing when the port it says is the target port', async () => {
+    const port = await freePort();
+    await script([{ port, said: vite(port) }]);
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${port}/`), false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, { up: true, shownFrom: null, notFollowed: null });
+    dev.stop();
+  }, 20_000);
+
+  it("waits a moment for the target's port: an API announced first doesn't take the app's place", async () => {
+    const [target, api] = [await freePort(), await freePort()];
+    await script([
+      { port: api, said: `[api] API server listening on port ${api}`, html: false },
+      { port: target, said: `[web] ${vite(target)}`, after: 1500 },
+    ]);
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`));
+    await dev.start();
+    await statusSoon(dev, { up: true });
+    await new Promise((r) => setTimeout(r, 3500));
+    expect(await dev.status()).toMatchObject({ up: true, shownFrom: null });
+    dev.stop();
+  }, 20_000);
+
+  it('prefers, of the servers it announces, the one serving a page', async () => {
+    const [target, api, web] = [await freePort(), await freePort(), await freePort()];
+    await script([
+      { port: api, said: `[api] API server listening on port ${api}`, html: false },
+      { port: web, said: `[web] ${vite(web)}`, after: 300 },
+    ]);
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 800 });
+    await dev.start();
+    await statusSoon(dev, { up: true, shownFrom: `http://localhost:${web}` });
+    dev.stop();
+  }, 20_000);
+
+  it('waits for a slow first compile, and never settles on the API announced first', async () => {
+    const [target, api, web] = [await freePort(), await freePort(), await freePort()];
+    await script([
+      { port: api, said: `[api] API server listening on port ${api}`, html: false },
+      { port: web, said: `[web]   - Local:        http://localhost:${web}`, compile: 4000 },
+    ]);
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 300 });
+    await dev.start();
+    const seen = new Set<string | null>();
+    for (let i = 0; i < 16; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      seen.add((await dev.status()).shownFrom);
+    }
+    expect((await dev.status()).shownFrom).toBe(`http://localhost:${web}`);
+    expect(seen).not.toContain(`http://localhost:${api}`);
+    dev.stop();
+  }, 25_000);
+
+  it("doesn't flap: something that isn't the app coming and going on the target's port leaves it where it is", async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await script([{ port: other, said: vite(other) }]);
+    const app = new AppAddress(`http://localhost:${target}/`);
+    const dev = new DevServer(dir, app, false, { grace: 300 });
+    await dev.start();
+    await statusSoon(dev, { shownFrom: `http://localhost:${other}` });
+    const move = app.moveId;
+    for (let i = 0; i < 6; i++) {
+      const stranger = http.createServer((_q, s) => s.end('another project'));
+      await new Promise<void>((r) => stranger.listen(target, r));
+      expect(await dev.status()).toMatchObject({ shownFrom: `http://localhost:${other}`, moveId: move });
+      await new Promise((r) => stranger.close(r));
+      expect(await dev.status()).toMatchObject({ shownFrom: `http://localhost:${other}`, moveId: move });
+    }
+    dev.stop();
+  }, 25_000);
+
+  it("goes back to the target's port once that answers", async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await script([{ port: other, said: vite(other) }]);
+    const app = new AppAddress(`http://localhost:${target}/`);
+    const dev = new DevServer(dir, app, false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, { shownFrom: `http://localhost:${other}` });
+    const mine = await byHand(target);
+    await statusSoon(dev, { up: true, shownFrom: null, moveId: null });
+    expect(app.live.port).toBe(String(target));
+    mine.close();
+    dev.stop();
+  }, 20_000);
+
+  it('looks where the target says again once the script it followed ends', async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await script([{ port: other, said: vite(other) }], 1500);
+    const app = new AppAddress(`http://localhost:${target}/`);
+    const dev = new DevServer(dir, app, false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, { shownFrom: `http://localhost:${other}` });
+    await statusSoon(dev, { up: false, shownFrom: null, starting: false });
+    const mine = await byHand(target);
+    await statusSoon(dev, { up: true, shownFrom: null });
+    mine.close();
+  }, 20_000);
+
+  it("never follows it to one of the canvas's own ports, and says so", async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await script([{ port: other, said: vite(other) }]);
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, {
+      ownPorts: () => [other],
+      grace: 0,
+    });
+    await dev.start();
+    await statusSoon(dev, { up: false, notFollowed: { address: `http://localhost:${other}/`, why: 'canvas' } });
+    expect((await dev.status()).shownFrom).toBeNull();
+    dev.stop();
+  }, 20_000);
+
+  it("says where it is when it's another protocol, without following", async () => {
+    const [target, other] = [await freePort(), await freePort()];
+    await script([{ port: other, said: `Local: https://localhost:${other}/` }]);
+    const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, {
+      up: false,
+      shownFrom: null,
+      notFollowed: { address: `https://localhost:${other}/`, why: 'protocol' },
+    });
+    dev.stop();
+  }, 20_000);
+
+  it("finds a server on the target's port under another of this machine's names", async () => {
+    const port = await freePort();
+    await script([{ port, said: `Local: http://localhost:${port}/`, host: '::1' }]);
+    const dev = new DevServer(dir, new AppAddress(`http://127.0.0.1:${port}/`), false, { grace: 0 });
+    await dev.start();
+    await statusSoon(dev, {
+      up: true,
+      shownFrom: expect.stringMatching(new RegExp(`^http://(localhost|\\[::1\\]):${port}$`)),
+    });
+    dev.stop();
+  }, 20_000);
 });

@@ -1,4 +1,5 @@
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
 import type { ElementRegistry } from './registry.ts';
 import { parentOf, snapshot } from './snapshot.ts';
@@ -89,11 +90,11 @@ export class Picker {
     return !!this.hovered || !!this.selected;
   }
 
-  /** Per animation frame: drop elements the app removed, then redraw the boxes. */
-  draw(): void {
+  /** Per animation frame: drop elements the app removed, then redraw the boxes, saying whether any moved. */
+  draw(): boolean {
     if (this.selected && !this.selected.isConnected) this.select(null);
     if (this.hovered && !this.hovered.isConnected) this.hovered = null;
-    this.overlay.draw(this.hovered, this.selected);
+    return this.overlay.draw(this.hovered, this.selected);
   }
 
   private listen(): void {
@@ -125,10 +126,13 @@ export class Picker {
       },
       true,
     );
-    document.addEventListener('pointerleave', () => {
+    const left = () => {
       this.clearHover();
       this.reportPointer(false, false);
-    });
+    };
+    document.addEventListener('pointerleave', left);
+    // A framed page doesn't always hear that one (leftWindow.ts).
+    window.addEventListener('pointerout', (e) => leftWindow(e) && left(), true);
   }
 
   /** A right-click while the pointer is the inspector's: the board's menu for this screen opens there. */

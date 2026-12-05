@@ -1,3 +1,5 @@
+import { nextFrame } from './frames.ts';
+
 /**
  * The inspector's per-frame work, run only while there is something on the
  * page to follow. A board holds many screens and most of them show nothing of
@@ -10,7 +12,8 @@ export class FrameLoop {
     private readonly tick: () => void,
     /** Whether anything still needs following; asked after each tick. */
     private readonly busy: () => boolean,
-    private readonly request: (fn: () => void) => void = (fn) => requestAnimationFrame(fn),
+    /** The browser's own frames: the page's may be held, and this loop is what lets them go. */
+    private readonly request: (fn: () => void) => void = nextFrame,
   ) {}
 
   /** Something may have changed: tick on the next frame, and keep going while busy. */

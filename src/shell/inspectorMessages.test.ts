@@ -228,3 +228,14 @@ describe('context-menu', () => {
     expect(menu).not.toHaveBeenCalled();
   });
 });
+
+describe('motion-held', () => {
+  it('marks the screen whose page says something is held, and a new page clears it', () => {
+    const held = { set: vi.fn() };
+    const withHeld = { ...ctx, held } as unknown as MessageContext;
+    handleInspectorMessage('f1', { type: 'motion-held', held: true }, origins.app, withHeld);
+    expect(held.set).toHaveBeenLastCalledWith('f1', true);
+    handleInspectorMessage('f1', { type: 'ready', url: `${origins.app}/`, title: 't' }, origins.app, withHeld);
+    expect(held.set).toHaveBeenLastCalledWith('f1', false);
+  });
+});

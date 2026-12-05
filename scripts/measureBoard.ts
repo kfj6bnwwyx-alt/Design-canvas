@@ -129,6 +129,16 @@ function screensInView(page: Page): Promise<number> {
   );
 }
 
+/** With `--redraw`, each page's frame count so far, in board order. */
+function frameCounts(page: Page): Promise<number[]> {
+  return Promise.all(
+    page
+      .frames()
+      .slice(1)
+      .map((f) => f.evaluate(() => Number(document.getElementById('n')?.textContent ?? 0)).catch(() => 0)),
+  );
+}
+
 async function measure(browser: Browser, opts: Options) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(`http://localhost:${CANVAS_PORT}/__canvas/`);
@@ -136,8 +146,10 @@ async function measure(browser: Browser, opts: Options) {
   if (opts.hover) await page.mouse.move(700, 450);
   await page.waitForTimeout(SETTLE_MS);
   const before = await cpuSeconds(browser);
+  const countsBefore = await frameCounts(page);
   await page.waitForTimeout(opts.seconds * 1000);
   const used = (await cpuSeconds(browser)) - before;
+  const counts = await frameCounts(page);
   return {
     screens: await page.locator('.device iframe').count(),
     inView: await screensInView(page),
@@ -145,6 +157,8 @@ async function measure(browser: Browser, opts: Options) {
     redraw: opts.redraw,
     hover: opts.hover,
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
+    // With --redraw: how many screens' pages drew frames while measured.
+    ...(opts.redraw && { drawing: counts.filter((n, i) => n > (countsBefore[i] ?? 0)).length }),
   };
 }
 

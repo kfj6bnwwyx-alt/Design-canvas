@@ -7,8 +7,10 @@ import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/prot
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
+import { hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
+import { PageSnapshots } from './pageSnapshots.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
@@ -49,16 +51,19 @@ function start(shellOrigin: string): void {
   const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
-  const motion = holdMotionWhenIdle();
-  const { parts, overlay, picker, pins, working, previews } = createParts(send, motion.allow);
+  const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }));
+  const { parts, overlay, picker, pins, working, previews, chosen } = createParts(send, motion.allow);
   redrawWhileBusy(loop, motion, {
+    // Whether anything drawn moved: the loop runs every frame only while something does (redraw.ts).
     draw: () => {
-      picker.draw();
-      pins.update();
-      working.update();
+      const boxes = picker.draw();
+      const pinned = pins.update();
+      const marked = working.update();
+      return boxes || pinned || marked;
     },
     busy: () => picker.active || pins.active || working.active,
-    inUse: () => picker.inUse,
+    // Claude working on something in it, focus in it, or the board having chosen it count as using it (inUse.ts).
+    inUse: () => picker.inUse || working.active || chosen() || pageHasFocus(),
   });
   listenToShell(shellOrigin, (msg) => {
     handleShellMessage(msg, parts);
@@ -87,7 +92,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
 
   const overlay = new Overlay();
   const registry = new ElementRegistry();
-  forwardCanvasGestures(send, currentMode);
+  const { wheel, chosen } = hearChosen(forwardCanvasGestures(send, currentMode));
   const previews = new Previews(
     registry,
     (el) => {
@@ -122,7 +127,12 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     working,
     holdMotion,
     windowUnits: new WindowUnits(),
+    wheel,
     measureHeight: watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport })),
+    snapshots: new PageSnapshots(send, () => picker.inUse, {
+      styleOf: (el) => previews.pageStyle(el),
+      skip: (el) => el.localName.startsWith('canvas-inspector'),
+    }),
   };
-  return { parts, overlay, picker, pins, working, previews };
+  return { parts, overlay, picker, pins, working, previews, chosen };
 }
