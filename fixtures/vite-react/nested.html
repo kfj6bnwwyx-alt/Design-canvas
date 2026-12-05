@@ -12,12 +12,14 @@
     </style>
   </head>
   <body>
-    <!-- A page with a frame of its own, which the inspector can't hear, and a scroll box (e2e/wheelFocus.spec.ts).
+    <!-- A page with a frame of its own, which the inspector can't hear, one inside a component's shadow root, and a
+         scroll box (e2e/wheelFocus.spec.ts).
          With ?pd the page keeps focus from moving on a press, as some apps do. -->
     <h1 id="title">A frame inside</h1>
     <ul class="feed" aria-label="Feed"></ul>
     <iframe class="inner" title="Inner" srcdoc="<body style='margin:0'><div style='height:3000px;background:linear-gradient(#ff8,#f88)'>inner</div></body>"></iframe>
     <input id="field" aria-label="Field" />
+    <div id="component"></div>
     <div class="tall"></div>
     <script>
       const feed = document.querySelector('.feed');
@@ -26,6 +28,10 @@
         li.textContent = `Item ${i}`;
         feed.append(li);
       }
+      // A component with a frame in its own tree, as a video player's element has.
+      document
+        .getElementById('component')
+        .attachShadow({ mode: 'open' }).innerHTML = '<iframe title="Player" srcdoc="player"></iframe>';
       if (location.search.includes('pd')) document.addEventListener('mousedown', (e) => e.preventDefault());
     </script>
   </body>

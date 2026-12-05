@@ -14,7 +14,7 @@ import type {
 import type { Ready } from './ready.ts';
 import { selectionBox } from './selection.ts';
 import { useView } from './useCamera.ts';
-import { useShownBoard } from './useItemDragView.ts';
+import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 import type { View } from './viewport.ts';
 
 interface PinsProps {
@@ -44,12 +44,13 @@ interface PinsProps {
 function Pins({ board, comments, showing, camera, ...props }: PinsProps) {
   // Pins follow the screen they're on while it's dragged.
   const { frames } = useShownBoard(props.drawn);
+  const sizes = useShownSizes(board.sizes);
   return (
     <CommentPins
       threads={showing ? comments.threads : []}
       names={comments.names}
       frames={frames}
-      sizes={board.sizes}
+      sizes={sizes}
       connected={board.connected}
       rects={comments.pinRects}
       view={camera}
@@ -76,10 +77,10 @@ interface AskProps {
   camera: View;
 }
 
-function Ask({ sizes, view, selection, claude, camera, ...props }: AskProps) {
+function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: AskProps) {
   // The box round what's selected follows it while it's dragged.
   const board = useShownBoard(props.board);
-  const box = selectionBox(selection.selected, board, sizes);
+  const box = selectionBox(selection.selected, board, useShownSizes(savedSizes));
   return (
     <AskBar
       target={view.tool === 'inspect' && !view.uiHidden ? claude.target : null}

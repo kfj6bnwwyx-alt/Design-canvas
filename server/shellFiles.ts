@@ -88,6 +88,8 @@ const devScript =
       target: 'es2020',
       write: false,
       sourcemap: 'inline',
+      // The inspector's timers are the browser's own, which the frame hold doesn't hear as the page's.
+      inject: entry.endsWith('early.ts') ? [] : [path.join(REPO, 'src/inspector/ownTimers.ts')],
     });
     sendScript(res, result.outputFiles[0].contents);
   };

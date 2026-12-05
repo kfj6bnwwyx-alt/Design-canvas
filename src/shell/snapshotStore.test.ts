@@ -21,6 +21,10 @@ function fakeServer() {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
+/** Past the store's hold of 0 in these tests, its check of the app, and the save. */
+const flush = async () => {
+  for (let i = 0; i < 8; i++) await settle();
+};
 
 async function ready(store: SnapshotStore, sent: ShellMessage[], frameId = 'f1') {
   store.pageReady(frameId, origins.app, origins, (m) => sent.push(m));
@@ -33,19 +37,19 @@ describe('SnapshotStore', () => {
 
   it('tells a screen to keep snapshots once its page is ready, and saves what it sends', async () => {
     const { state, fetchFn } = fakeServer();
-    const store = new SnapshotStore(fetchFn, () => 100_000);
+    const store = new SnapshotStore(fetchFn, () => 100_000, 0);
     const sent: ShellMessage[] = [];
     await ready(store, sent);
     expect(sent).toEqual([{ type: 'keep-snapshots' }]);
     store.save('f1', page, origins.app, origins, 1280);
-    await settle();
+    await flush();
     expect(state.puts).toBe(1);
   });
 
   it('tells its screens to stop once the app is down, and saves nothing they send after', async () => {
     const { state, fetchFn } = fakeServer();
     let now = 100_000;
-    const store = new SnapshotStore(fetchFn, () => now);
+    const store = new SnapshotStore(fetchFn, () => now, 0);
     const sent: ShellMessage[] = [];
     await ready(store, sent);
     store.setAppUp(true);
@@ -53,14 +57,14 @@ describe('SnapshotStore', () => {
     expect(sent).toEqual([{ type: 'keep-snapshots' }, { type: 'stop-snapshots' }]);
     now += 60_000;
     store.save('f1', page, origins.app, origins, 1280);
-    await settle();
+    await flush();
     expect(state.puts).toBe(0);
   });
 
   it('tells its screens to keep them again once the app is back, without their page reloading', async () => {
     const { state, fetchFn } = fakeServer();
     let now = 100_000;
-    const store = new SnapshotStore(fetchFn, () => now);
+    const store = new SnapshotStore(fetchFn, () => now, 0);
     const sent: ShellMessage[] = [];
     await ready(store, sent);
     store.setAppUp(false);
@@ -68,16 +72,16 @@ describe('SnapshotStore', () => {
     expect(sent).toEqual([{ type: 'keep-snapshots' }, { type: 'stop-snapshots' }, { type: 'keep-snapshots' }]);
     now += 60_000;
     store.save('f1', page, origins.app, origins, 1280);
-    await settle();
+    await flush();
     expect(state.puts).toBe(1);
   });
 
   it('saves nothing from a screen it never told to keep them', async () => {
     const { state, fetchFn } = fakeServer();
-    const store = new SnapshotStore(fetchFn, () => 100_000);
+    const store = new SnapshotStore(fetchFn, () => 100_000, 0);
     await ready(store, [], 'f1');
     store.save('other', page, origins.app, origins, 1280);
-    await settle();
+    await flush();
     expect(state.puts).toBe(0);
   });
 
@@ -88,7 +92,7 @@ describe('SnapshotStore', () => {
       url.endsWith('/app')
         ? Response.json({ up: true })
         : Response.json({ on: true, snapshots: listed })) as unknown as typeof fetch;
-    const store = new SnapshotStore(fetchFn, () => 100_000);
+    const store = new SnapshotStore(fetchFn, () => 100_000, 0);
     await store.load();
     expect(store.frame('/a', 1280).snapshot).toEqual(info);
     listed = [];
@@ -98,10 +102,50 @@ describe('SnapshotStore', () => {
     expect(store.frame('/a', 1280).snapshot).toBeNull();
   });
 
+  it('holds a snapshot a few seconds, and drops it if the app went down meanwhile, even for a moment', async () => {
+    vi.useFakeTimers();
+    const { state, fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 5000);
+    store.pageReady('f1', origins.app, origins, () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    store.setAppUp(true);
+    store.save('f1', page, origins.app, origins, 1280);
+    await vi.advanceTimersByTimeAsync(1000);
+    store.setAppUp(false);
+    store.setAppUp(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(state.puts).toBe(0);
+  });
+
+  it('drops a held snapshot when the server says the app is down as the hold ends', async () => {
+    vi.useFakeTimers();
+    const { state, fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 5000);
+    store.pageReady('f1', origins.app, origins, () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    store.save('f1', page, origins.app, origins, 1280);
+    state.up = false;
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(state.puts).toBe(0);
+  });
+
+  it('sends a held snapshot on once the hold is over and the app is still up', async () => {
+    vi.useFakeTimers();
+    const { state, fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 5000);
+    store.pageReady('f1', origins.app, origins, () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    store.save('f1', page, origins.app, origins, 1280);
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(state.puts).toBe(0);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state.puts).toBe(1);
+  });
+
   it('asks whether the app is up while snapshots are kept, even before there are any', async () => {
     vi.useFakeTimers();
     const { state, fetchFn } = fakeServer();
-    const store = new SnapshotStore(fetchFn, () => 100_000);
+    const store = new SnapshotStore(fetchFn, () => 100_000, 0);
     const sent: ShellMessage[] = [];
     const stop = store.subscribe(() => {});
     store.pageReady('f1', origins.app, origins, (m) => sent.push(m));

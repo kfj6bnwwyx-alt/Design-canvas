@@ -4,6 +4,8 @@
 // again every frame. Names and tags are drawn at their own size and scaled back by the zoom, so a zoom moves them
 // without laying them out beyond the width they may take.
 
+import { letterSpacing, type TrackingTable } from './fontTracking.ts';
+
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */
 export interface ZoomSheets {
   /** Widths, outlines, scales: new on every zoom. */
@@ -23,6 +25,9 @@ const unzoom = (z: number) => `scale(${num(1 / z)})`;
 /** As wide on screen as the thing it's on, less `less` screen px. */
 const widthOnScreen = (z: number, less = 0) => `calc(${num(100 * z)}%${less ? ` - ${less}px` : ''})`;
 
+/** A screen's ring `px` wide on screen, and its shadow (Stage.css). */
+const ring = (px: number, z: number) => `0 0 0 ${at(px, z)} var(--device-line), var(--device-shadow)`;
+
 /** An outline `px` wide and `offset` out, on screen. */
 const outline = (px: number, offset: number, z: number) =>
   `outline-width: ${at(px, z)}; outline-offset: ${at(offset, z)};`;
@@ -40,17 +45,23 @@ export function opticalSize(px: number, z: number): number | null {
   return size > OPTICAL_RANGE.min ? size : null;
 }
 
-const optical = (selector: string, px: number, z: number) => {
+/** How text `px` across on screen is cut and spaced, as it was when it was set at `px / z` (fontTracking.ts). */
+const optical = (selector: string, px: number, z: number, tracking: TrackingTable | null) => {
   const size = opticalSize(px, z);
-  return size === null ? '' : `${selector} { font-variation-settings: "opsz" ${size}; }\n`;
+  const spacing = letterSpacing(tracking, px, z);
+  const rules = [
+    size === null ? '' : `font-variation-settings: "opsz" ${size};`,
+    spacing === null ? '' : `letter-spacing: ${spacing}em;`,
+  ].filter(Boolean);
+  return rules.length ? `${selector} { ${rules.join(' ')} }\n` : '';
 };
 
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
-export function boardSheets(z: number): ZoomSheets {
+export function boardSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
   return {
-    sizes: `.device { outline-width: ${at(1, z)}; }
-.device::before { --edge: ${at(2, z)}; --ring: ${at(4, z)}; }
-.device.is-selected, .device.is-link-target { outline-width: ${at(2, z)}; }
+    sizes: `.device { box-shadow: ${ring(1, z)}; }
+.device::before { --edge: ${at(2, z)}; --in: ${at(0.5, z)}; }
+.device.is-selected, .device.is-link-target { box-shadow: ${ring(2, z)}; }
 .device-label { transform: ${unzoom(z)}; max-width: ${widthOnScreen(z)}; }
 .device-height { transform: scaleY(${num(1 / z)}) translateY(50%); }
 .device-snapshot-tag { transform: ${unzoom(z)} translate(8px, 8px); max-width: ${widthOnScreen(z, 16)}; }
@@ -64,21 +75,21 @@ export function boardSheets(z: number): ZoomSheets {
 .connector-port, .connector-handle { stroke-width: ${at(2, z)}; }
 .agent-marker .agent-avatar { transform: ${unzoom(z)}; }
 `,
-    optical: optical('.device-label, .device-snapshot-tag', 11, z),
+    optical: optical('.device-label, .device-snapshot-tag', 11, z, tracking),
   };
 }
 
 /** The published board's viewer: the board's rules and its own (viewer.css). */
-export function viewerSheets(z: number): ZoomSheets {
-  const board = boardSheets(z);
+export function viewerSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
+  const board = boardSheets(z, tracking);
   return {
-    sizes: `${board.sizes}.viewer .device.is-open { outline-width: ${at(2, z)}; }
+    sizes: `${board.sizes}.viewer .device.is-open { box-shadow: ${ring(2, z)}; }
 .viewer .shield:focus-visible { ${outline(2, 2, z)} }
 .viewer .doc-card:focus-visible { ${outline(2, 3, z)} }
 .device-aside { transform: ${unzoom(z)} translateY(6px); max-width: ${widthOnScreen(z)}; }
 .picture-layer { width: ${widthOnScreen(z)}; height: ${widthOnScreen(z)}; transform: ${unzoom(z)}; }
 .device-notice { transform: translate(-50%, -50%) ${unzoom(z)}; max-width: min(280px, ${widthOnScreen(z * 0.92)}); }
 `,
-    optical: board.optical + optical('.device-aside', 11, z) + optical('.device-notice', 12, z),
+    optical: board.optical + optical('.device-aside', 11, z, tracking) + optical('.device-notice', 12, z, tracking),
   };
 }

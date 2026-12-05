@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BUDGET_MS, Leeway, MIN_OPEN_MS, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
+import { BUDGET_MS, Leeway, MAX_RUN_MS, MIN_OPEN_MS, QUIET_MS, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
 
 function setUp() {
   const clock = { now: 0 };
   const leeway = new Leeway(() => clock.now);
   return { clock, leeway };
+}
+
+/** The page changing every `every` ms until `until`. */
+function changing(clock: { now: number }, leeway: Leeway, every: number, until: number) {
+  for (; clock.now < until; clock.now += every) leeway.stir();
 }
 
 describe('Leeway', () => {
@@ -18,26 +23,48 @@ describe('Leeway', () => {
     expect(leeway.open).toBe(false);
   });
 
-  it('stays open while the page keeps changing, up to its budget', () => {
+  it('carries on while the page keeps changing, but not past a run of `MAX_RUN_MS`', () => {
     const { clock, leeway } = setUp();
     leeway.stir();
     clock.now = 1000;
     expect(leeway.stir()).toBe(1000 + WINDOW_MS);
-    // Changing every 100 ms for 20 s: open only as long as the budget lasts.
-    for (; clock.now <= 20_000; clock.now += 100) leeway.stir();
-    expect(leeway.openFor).toBeLessThanOrEqual(BUDGET_MS + (20 / 60) * REFILL_PER_MINUTE + MIN_OPEN_MS);
-    expect(leeway.openFor).toBeGreaterThanOrEqual(BUDGET_MS);
+    changing(clock, leeway, 100, 20_000);
+    expect(leeway.openFor).toBe(MAX_RUN_MS);
+    expect(leeway.open).toBe(false);
   });
 
-  it('fills up again over time, and opens only with enough to be worth it', () => {
+  it('opens again only once the page has been quiet, so a clock is held for good after its first run', () => {
     const { clock, leeway } = setUp();
-    for (; clock.now <= 20_000; clock.now += 100) leeway.stir();
-    clock.now += WINDOW_MS;
-    expect(leeway.open).toBe(false);
+    changing(clock, leeway, 1000, 600_000);
+    expect(leeway.openFor).toBe(MAX_RUN_MS);
+    clock.now += QUIET_MS;
+    expect(leeway.stir()).not.toBeNull();
+  });
+
+  it('lets each change of a page that changes now and then run, out of a budget that fills up again', () => {
+    const { clock, leeway } = setUp();
+    // A toast every five seconds, for a minute: each one gets a window.
+    let opened = 0;
+    for (; clock.now < 60_000; clock.now += 5000) if (leeway.stir() !== null) opened++;
+    expect(opened).toBe(12);
+    expect(leeway.openFor).toBeLessThanOrEqual(BUDGET_MS + REFILL_PER_MINUTE + 1);
+  });
+
+  it('keeps a page that changes every few seconds to a share of the time', () => {
+    const { clock, leeway } = setUp();
+    changing(clock, leeway, QUIET_MS, 600_000);
+    expect(leeway.openFor).toBeLessThanOrEqual(BUDGET_MS + 10 * REFILL_PER_MINUTE + 1);
+  });
+
+  it('opens only with enough in hand to be worth it', () => {
+    const { clock, leeway } = setUp();
+    // Spend it all on changes far apart.
+    for (; leeway.budgetLeft >= MIN_OPEN_MS; clock.now += QUIET_MS) leeway.stir();
+    const before = leeway.budgetLeft;
+    expect(before).toBeLessThan(MIN_OPEN_MS);
     expect(leeway.stir()).toBeNull();
     clock.now += (MIN_OPEN_MS / REFILL_PER_MINUTE) * 60_000;
     expect(leeway.stir()).not.toBeNull();
-    expect(leeway.open).toBe(true);
   });
 
   it('gives back what was left when closed early', () => {
@@ -46,17 +73,6 @@ describe('Leeway', () => {
     clock.now = 100;
     leeway.close();
     expect(leeway.open).toBe(false);
-    // Nearly all of it is left: a long run of changes stays open nearly the whole budget again.
-    leeway.stir();
-    for (; clock.now < 20_000; clock.now += 100) leeway.stir();
-    expect(leeway.openFor).toBeGreaterThan(BUDGET_MS - 200 + 100);
-  });
-
-  it('keeps a page that changes every second, as a clock does, from running for long', () => {
-    const { clock, leeway } = setUp();
-    for (; clock.now < 600_000; clock.now += 1000) leeway.stir();
-    // Ten minutes: the first budget, then a little each minute.
-    expect(leeway.openFor).toBeLessThanOrEqual(BUDGET_MS + 10 * REFILL_PER_MINUTE);
-    expect(leeway.openFor / 600_000).toBeLessThan(0.08);
+    expect(leeway.openFor).toBe(100);
   });
 });

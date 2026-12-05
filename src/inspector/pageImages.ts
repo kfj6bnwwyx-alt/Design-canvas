@@ -2,8 +2,8 @@
 // while it's down, which is when a snapshot is shown, so as many as fit go in as data: the ones in view first, then down
 // the page, each within its own limit and all within the snapshot's. The rest stay links and come back with the app.
 // Each address is fetched once a page (`rememberedImages`), and a canvas too big to keep is written out again only when
-// its size changes. A canvas that reads back blank (WebGL without `preserveDrawingBuffer`) is left out, not kept as a
-// blank picture.
+// its size changes. A canvas that reads back exactly as an empty one (WebGL without `preserveDrawingBuffer`) is left
+// out, not kept as a blank picture.
 
 import { MAX_SNAPSHOT_IMAGE, MAX_SNAPSHOT_IMAGES } from '../shared/snapshots.ts';
 
@@ -33,8 +33,8 @@ function addressOf(img: HTMLImageElement): string | null {
 }
 
 export interface CanvasOptions {
-  /** Whether it reads back with nothing on it. */
-  blank: (canvas: HTMLCanvasElement) => boolean;
+  /** What an empty canvas of this size encodes as. */
+  empty: (width: number, height: number) => string;
   /** Canvases found too big to keep, by the size they had then. */
   tooBig: WeakMap<HTMLCanvasElement, string>;
 }
@@ -42,32 +42,42 @@ export interface CanvasOptions {
 /** Where a canvas's size is checked against what it was when it was found too big. */
 const sizeOf = (canvas: HTMLCanvasElement) => `${canvas.width}x${canvas.height}`;
 
-/**
- * Whether a canvas reads back with nothing on it: drawn small, every pixel see-through. A WebGL canvas that doesn't keep
- * its drawing reads back so once the frame is shown. Throws for one tainted by another site's image.
- */
-export function blankCanvas(canvas: HTMLCanvasElement): boolean {
-  const probe = document.createElement('canvas');
-  probe.width = 8;
-  probe.height = 8;
-  const ctx = probe.getContext('2d');
-  if (!ctx) return false;
-  ctx.drawImage(canvas, 0, 0, 8, 8);
-  const pixels = ctx.getImageData(0, 0, 8, 8).data;
-  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) return false;
-  return true;
+const encodeEmpty = (width: number, height: number): string => {
+  const empty = document.createElement('canvas');
+  empty.width = width;
+  empty.height = height;
+  return empty.toDataURL('image/png');
+};
+
+/** `encode`, once for each size: a board's canvases are seldom of many sizes. */
+export function emptyCanvasData(encode = encodeEmpty): (width: number, height: number) => string {
+  const bySize = new Map<string, string>();
+  return (width, height) => {
+    const size = `${width}x${height}`;
+    let data = bySize.get(size);
+    if (data === undefined) {
+      if (bySize.size >= 20) bySize.clear();
+      data = encode(width, height);
+      bySize.set(size, data);
+    }
+    return data;
+  };
 }
 
-const CANVASES: CanvasOptions = { blank: blankCanvas, tooBig: new WeakMap() };
+const CANVASES: CanvasOptions = { empty: emptyCanvasData(), tooBig: new WeakMap() };
 
-/** A `<canvas>`'s picture, or null when it's tainted by another site's image, empty, blank, or too big. */
+/**
+ * A `<canvas>`'s picture, or null when it's tainted by another site's image, too big, or reads back exactly as an empty
+ * canvas of its size does: nothing drawn, or WebGL that doesn't keep its drawing, which reads back so once the frame is
+ * shown. Anything drawn at all, however sparse, differs, so nothing is guessed.
+ */
 export function canvasData(canvas: HTMLCanvasElement, max: number, o: CanvasOptions = CANVASES): string | null {
   if (!canvas.width || !canvas.height || o.tooBig.get(canvas) === sizeOf(canvas)) return null;
   try {
-    if (o.blank(canvas)) return null;
     const data = canvas.toDataURL('image/png');
     if (data.length > max) o.tooBig.set(canvas, sizeOf(canvas));
-    return data.startsWith('data:image/') && data.length <= max ? data : null;
+    if (!data.startsWith('data:image/') || data.length > max) return null;
+    return data === o.empty(canvas.width, canvas.height) ? null : data;
   } catch {
     return null;
   }

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TargetProxy } from './proxy.ts';
+import { wholePageIn } from './streamPage.ts';
 
 const document = { 'sec-fetch-dest': 'document', accept: 'text/html' };
 const servers: http.Server[] = [];
@@ -88,10 +89,40 @@ describe('a page streamed from the server', () => {
     expect(all.text).toBe('opaque');
   });
 
-  it('answers a request for the headers only', async () => {
-    const url = await through((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end());
+  it('answers a request for the headers only with them as they came', async () => {
+    const url = await through((_req, res) =>
+      res.writeHead(200, { 'content-type': 'text/html', 'content-length': '1234' }).end(),
+    );
     const res = await fetch(url, { method: 'HEAD', headers: document });
     expect(res.status).toBe(200);
+    expect(res.headers.get('content-length')).toBe('1234');
+  });
+
+  it('leaves a response with no body alone', async () => {
+    const url = await through((_req, res) =>
+      res.writeHead(304, { 'content-type': 'text/html', etag: '"x"', 'content-length': '1234' }).end(),
+    );
+    const res = await fetch(url, { headers: { ...document, 'if-none-match': '"x"' } });
+    expect(res.status).toBe(304);
+    expect(res.headers.get('etag')).toBe('"x"');
+    expect(res.headers.get('content-length')).toBe('1234');
+  });
+
+  it('sends part of a page, asked for by range, as it came', async () => {
+    const part = '<head></head><p>par';
+    const url = await through((_req, res) =>
+      res
+        .writeHead(206, {
+          'content-type': 'text/html',
+          'content-range': `bytes 0-${part.length - 1}/100`,
+          'content-length': String(part.length),
+        })
+        .end(part),
+    );
+    const res = await fetch(url, { headers: { ...document, range: 'bytes=0-18' } });
+    expect(res.status).toBe(206);
+    expect(res.headers.get('content-range')).toBe(`bytes 0-${part.length - 1}/100`);
+    expect(await res.text()).toBe(part);
   });
 
   it('keeps a page in an encoding other than UTF-8 byte for byte', async () => {
@@ -99,5 +130,15 @@ describe('a page streamed from the server', () => {
     const url = await through((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(page));
     const all = await readUntil(url, '\0never');
     expect(Buffer.from(all.text, 'latin1').subarray(-7)).toEqual(page.subarray(-7));
+  });
+});
+
+describe('wholePageIn', () => {
+  it('is a page with a body, whole', () => {
+    expect(wholePageIn('GET', 200, {})).toBe(true);
+    expect(wholePageIn('POST', 404, {})).toBe(true);
+    expect(wholePageIn('HEAD', 200, {})).toBe(false);
+    for (const status of [101, 204, 206, 304]) expect(wholePageIn('GET', status, {})).toBe(false);
+    expect(wholePageIn('GET', 200, { 'content-range': 'bytes 0-9/10' })).toBe(false);
   });
 });

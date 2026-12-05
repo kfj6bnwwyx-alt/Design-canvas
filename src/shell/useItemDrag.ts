@@ -1,7 +1,7 @@
-import { type PointerEvent, useState } from 'react';
+import { type PointerEvent, useRef, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
-import { type Board, type CanvasItem, clampDocWidth, type Doc, type FrameModel } from './board.ts';
-import { itemDrag, type Moving } from './itemDrag.ts';
+import { type Board, type CanvasItem, clampDocWidth, clampFrameHeight, type Doc, type FrameModel } from './board.ts';
+import { type Change, itemDrag } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -22,27 +22,45 @@ interface Options {
 export function useItemDrag({ board, zoom, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
   const [moving, setMoving] = useState(false);
   const latestBoard = useLatest(board);
+  const held = useRef(0);
 
+  /**
+   * Follow the pointer, drawing `changeAt` where it's dragged (itemDrag.ts), and `commit` what it was let go at: the
+   * one change to the board. Undo or Esc mid-drag cancels it, with nothing committed.
+   */
   const startDrag = (
     e: PointerEvent<HTMLElement>,
     item: CanvasItem,
-    follow: (dx: number, dy: number) => void,
-    done?: () => void,
+    changeAt: (dx: number, dy: number) => Change,
+    commit: (last: Change) => void,
   ) => {
     e.stopPropagation();
     e.preventDefault();
     onSelect(item);
     const start = { x: e.clientX, y: e.clientY };
-    trackPointer(
+    let last: Change | null = null;
+    // `moving` keeps the shield up, and the pages take no clicks until it goes.
+    const letGo = () => {
+      held.current--;
+      if (held.current === 0) setMoving(false);
+    };
+    held.current++;
+    const key = itemDrag.begin(() => {
+      stop();
+      letGo();
+    });
+    const stop = trackPointer(
       e,
       (ev) => {
         setMoving(true);
-        follow((ev.clientX - start.x) / zoom, (ev.clientY - start.y) / zoom);
+        last = changeAt((ev.clientX - start.x) / zoom, (ev.clientY - start.y) / zoom);
+        itemDrag.change(latestBoard.current, key, last);
       },
-      // `moving` keeps the shield up, and the pages take no clicks until it goes.
       () => {
-        setMoving(false);
-        done?.();
+        letGo();
+        if (last) commit(last);
+        // The board has it there by the next frame; drawn there in the meantime, so it doesn't jump back.
+        requestAnimationFrame(() => itemDrag.end(key));
       },
     );
   };
@@ -54,31 +72,40 @@ export function useItemDrag({ board, zoom, canPan, onSelect, onMove, onFrameHeig
     dragItem: (e: PointerEvent<HTMLElement>, item: CanvasItem, origin: { x: number; y: number }) => {
       if (e.button !== 0 || canPan || isTyping(e.target)) return;
       const alone = e.altKey;
-      // Drawn where it's dragged, and put there on the board once, when it's let go.
-      let last: Moving | null = null;
       startDrag(
         e,
         item,
-        (dx, dy) => {
-          last = { item, x: origin.x + dx, y: origin.y + dy, alone };
-          itemDrag.move(latestBoard.current, last);
-        },
-        () => {
-          if (last) onMove(item, last.x, last.y, alone);
-          // The board has it there by the next frame; drawn there in the meantime, so it doesn't jump back.
-          requestAnimationFrame(() => itemDrag.end());
+        (dx, dy) => ({ item, x: origin.x + dx, y: origin.y + dy, alone }),
+        (last) => {
+          if (!('size' in last)) onMove(item, last.x, last.y, alone);
         },
       );
     },
     /** Drag a screen's bottom edge: its height follows. */
     dragHeight: (e: PointerEvent<HTMLElement>, frame: FrameModel, height: number) => {
       if (e.button !== 0 || canPan) return;
-      startDrag(e, { kind: 'frame', id: frame.id }, (_dx, dy) => onFrameHeight(frame.id, height + dy));
+      const item = { kind: 'frame' as const, id: frame.id };
+      startDrag(
+        e,
+        item,
+        (_dx, dy) => ({ item, size: clampFrameHeight(height + dy) }),
+        (last) => {
+          if ('size' in last) onFrameHeight(frame.id, last.size);
+        },
+      );
     },
     /** Drag a document card's right edge: its width follows, within limits. */
     dragWidth: (e: PointerEvent<HTMLElement>, doc: Doc) => {
       if (e.button !== 0 || canPan) return;
-      startDrag(e, { kind: 'doc', id: doc.id }, (dx) => onDocWidth(doc.id, clampDocWidth(doc.width + dx)));
+      const item = { kind: 'doc' as const, id: doc.id };
+      startDrag(
+        e,
+        item,
+        (dx) => ({ item, size: clampDocWidth(doc.width + dx) }),
+        (last) => {
+          if ('size' in last) onDocWidth(doc.id, last.size);
+        },
+      );
     },
   };
 }

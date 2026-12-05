@@ -12,6 +12,15 @@ function boardSaves(page: Page) {
   return bodies;
 }
 
+/** Saves of the board's file from now on. */
+function fileSaves(page: Page) {
+  const bodies: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/__canvas/api/board/saved')) bodies.push(r.postData() ?? '');
+  });
+  return bodies;
+}
+
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).boundingBox();
   if (!b) throw new Error(`${selector} isn't on screen`);
@@ -122,4 +131,106 @@ test("a screen's name is the same size on screen at every zoom, just above its s
     ).toBe('11px');
   }
   for (const h of sizes) expect(Math.abs(h - sizes[0])).toBeLessThan(1);
+});
+
+/** The id of screen `i`, from its element. */
+const frameId = async (page: Page, i: number) =>
+  ((await page.locator('.device').nth(i).getAttribute('data-canvas-item')) ?? '').replace('frame:', '');
+
+test("a screen's bottom edge stays over a screen drawn after it, to drag", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Digit1');
+  await page.waitForTimeout(600);
+  const first = await box(page, '.device >> nth=0');
+  const label = await box(page, '.device-label >> nth=1');
+  // The second screen dragged by its name over the bottom of the first.
+  await page.mouse.move(label.x + 4, label.y + label.height / 2);
+  await page.mouse.down();
+  const to = { x: first.x + 40, y: first.y + first.height - 60 };
+  await page.mouse.move(to.x + 4, to.y - label.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const second = await box(page, '.device >> nth=1');
+  expect(second.y).toBeLessThan(first.y + first.height);
+  const id = await frameId(page, 0);
+  const x = second.x + 20;
+  const y = first.y + first.height;
+  const hit = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-canvas-edge]')?.getAttribute('data-canvas-edge'),
+    [x, y],
+  );
+  expect(hit).toBe(`frame:${id}`);
+});
+
+test("a screen's height follows its edge, and the board takes it once, on release, as one step to undo", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('Shift+Digit0');
+  await page.keyboard.press('Shift+Digit1');
+  await page.waitForTimeout(600);
+  const device = page.locator('.device').first();
+  const height = () => device.evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  const before = await height();
+  const edge = await middle(page, '.device-height >> nth=0');
+  await page.waitForTimeout(1200);
+  const saves = fileSaves(page);
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x, edge.y - 80, { steps: 6 });
+  // Mid-drag: the screen, its edge and the panel's field have the new height; nothing is saved.
+  await expect.poll(height).toBeLessThan(before - 40);
+  const live = await height();
+  const edgeNow = await middle(page, '.device-height >> nth=0');
+  expect(edgeNow.y).toBeCloseTo(edge.y - 80, 0);
+  await expect(page.getByRole('textbox', { name: 'Screen height' })).toHaveValue(String(Math.round(live)));
+  await page.waitForTimeout(500);
+  expect(saves).toHaveLength(0);
+  await page.mouse.up();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(await height()).toBe(live);
+  await page.waitForTimeout(800);
+  expect(saves).toHaveLength(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(height).toBe(before);
+});
+
+test('Esc or undo mid-drag puts the thing back where it started, and undoes nothing before it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Shift+Digit0');
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  const note = page.locator('.note').first();
+  // A finished move, which undo mid-drag must leave alone.
+  const centre = await middle(page, '.note');
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(centre.x - 200, centre.y, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  const start = await box(page, '.note');
+  const left = () => note.evaluate((el) => (el as HTMLElement).style.left);
+  const placed = await left();
+
+  for (const key of ['Escape', 'ControlOrMeta+z']) {
+    const at = await middle(page, '.note');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x, at.y + 150, { steps: 6 });
+    await expect.poll(async () => (await box(page, '.note')).y - start.y).toBeCloseTo(150, 0);
+    await page.keyboard.press(key);
+    // Back where it started, at once; letting go afterwards moves nothing.
+    await expect.poll(async () => (await box(page, '.note')).y).toBeCloseTo(start.y, 0);
+    await page.mouse.move(at.x, at.y + 220, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    expect((await box(page, '.note')).y).toBeCloseTo(start.y, 0);
+    expect(await left()).toBe(placed);
+    await expect(note).toHaveClass(/is-selected/);
+  }
+  // The move before is still there to undo.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(left).not.toBe(placed);
 });

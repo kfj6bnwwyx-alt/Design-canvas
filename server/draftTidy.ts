@@ -46,13 +46,33 @@ export function linkedDrafts(html: string, slug: string): string[] {
 }
 
 /** The drafts shown, and every draft they link to, and so on, as far as `MOST_FOLLOWED`. */
-async function reachable(root: string, folder: string, shown: Set<string>): Promise<Set<string>> {
+/**
+ * The drafts in `existing` a draft's markup names as a quoted string or a path segment anywhere, a script's included
+ * (`location.assign('checkout')`, `window.open("pricing")`): wider than its links, so a page reached only by script
+ * isn't moved. Plain prose doesn't count.
+ */
+export function namedDrafts(html: string, existing: ReadonlySet<string>): string[] {
+  const named = new Set<string>();
+  for (const m of unescaped(html).matchAll(NAMED)) if (existing.has(m[1])) named.add(m[1]);
+  return [...named];
+}
+
+/** A name between quotes, or a path segment: after a quote or `/`, before a quote, `/`, `?`, `#`, `.` or the end. */
+const NAMED = /["'`/]([a-z0-9][a-z0-9-]*)(?=["'`/?#.]|$)/g;
+
+async function reachable(
+  root: string,
+  folder: string,
+  shown: Set<string>,
+  existing: ReadonlySet<string>,
+): Promise<Set<string>> {
   const kept = new Set(shown);
   const queue = [...shown];
   for (let read = 0; queue.length && read < MOST_FOLLOWED; read++) {
     const slug = queue.shift() as string;
     const html = await readOwnFile(root, path.join(folder, `${slug}.html`), MOST_READ).catch(() => null);
-    for (const linked of html ? linkedDrafts(html, slug) : []) {
+    const found = html ? [...linkedDrafts(html, slug), ...namedDrafts(html, existing)] : [];
+    for (const linked of found) {
       if (kept.has(linked)) continue;
       kept.add(linked);
       queue.push(linked);
@@ -127,10 +147,13 @@ export async function tidyDrafts(root: string, board: unknown, now = Date.now())
   const onBoard = await keptDrafts(root, board, now);
   if (!onBoard) return [];
   const folder = path.join(root, DRAFT_FOLDER);
-  const shown = await reachable(root, folder, onBoard);
+  const names = (await listOwnFolder(root, folder)).sort();
+  const slugOf = (name: string) => (name.endsWith('.html') ? draftSlug(`${DRAFT_BASE}${name.slice(0, -5)}`) : null);
+  const existing = new Set(names.map(slugOf).filter((s) => s !== null));
+  const shown = await reachable(root, folder, onBoard, existing);
   const moved: string[] = [];
-  for (const name of (await listOwnFolder(root, folder)).sort()) {
-    const slug = name.endsWith('.html') ? draftSlug(`${DRAFT_BASE}${name.slice(0, -5)}`) : null;
+  for (const name of names) {
+    const slug = slugOf(name);
     const file = path.join(folder, name);
     if (!slug || shown.has(slug) || !(await stale(file, now - TIDY_AFTER))) continue;
     try {

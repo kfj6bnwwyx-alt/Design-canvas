@@ -281,8 +281,8 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
   await expect(page.getByRole('dialog', { name: 'The fixture brief' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-
-  await page.getByRole('listbox').focus();
+  // Focus goes back to the outline's list, where the document was opened, and not to its card on the board.
+  await expect(page.getByRole('listbox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('.outline')).toHaveCount(0);
   await expect(toggle).toBeFocused();

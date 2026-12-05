@@ -74,6 +74,17 @@ describe('tidyDrafts', () => {
     expect(await tidyDrafts(root, board('/__canvas-draft/home'), NOW)).toEqual([]);
   });
 
+  it("keeps a draft named anywhere in a kept draft's markup as a string or path, as script navigation names it", async () => {
+    await draft('home', 30);
+    for (const d of ['checkout', 'pricing', 'faq', 'team', 'alone', 'homepage']) await draft(d, 30);
+    await fs.writeFile(
+      path.join(drafts(), 'home.html'),
+      `<button onclick="location.assign('checkout')">Buy</button><script>window.open("pricing");
+       const next = \`faq\`; fetch('/x/team/');</script><p>Our home team is alone here</p>`,
+    );
+    expect(await tidyDrafts(root, board('/__canvas-draft/home'), NOW)).toEqual(['alone', 'homepage']);
+  });
+
   it('does nothing without a saved board to go by', async () => {
     await draft('old', 30);
     expect(await tidyDrafts(root, null, NOW)).toEqual([]);

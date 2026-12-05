@@ -448,4 +448,22 @@ describe('FrameHold', () => {
     expect(cb).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
   });
+
+  it('says whether a loop’s frame is running now, and passes on that a page timer ran', () => {
+    const { browser, hold } = setUp();
+    const inside: boolean[] = [];
+    const tick = () => {
+      inside.push(hold.inLoop);
+      hold.request(tick);
+    };
+    hold.request(tick);
+    run(browser, ESTABLISHED);
+    expect(inside[0]).toBe(false);
+    expect(inside.at(-1)).toBe(true);
+    expect(hold.inLoop).toBe(false);
+    const heard: string[] = [];
+    hold.onFrame = (kind) => heard.push(kind);
+    hold.timerRan();
+    expect(heard).toEqual(['timer']);
+  });
 });

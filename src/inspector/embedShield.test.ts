@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { EmbedShield, embedUnder, isOwnSheet, shieldUntilChosen } from './embedShield.ts';
 import { adoptedStyles } from './pageSheets.ts';
 
+/** Frames that come at once. */
+const now = (fn: FrameRequestCallback) => fn(0);
+
 const rule = () =>
   document.adoptedStyleSheets
     .filter(isOwnSheet)
@@ -15,7 +18,7 @@ describe('EmbedShield', () => {
   });
 
   it('takes the pointer from the page’s own frames while on, and gives it back when off', () => {
-    const shield = new EmbedShield(document);
+    const shield = new EmbedShield(document, now);
     shield.set(true);
     expect(rule()).toMatch(/iframe/);
     expect(rule()).toMatch(/embed/);
@@ -29,7 +32,7 @@ describe('EmbedShield', () => {
     const page = new CSSStyleSheet();
     page.replaceSync('p { color: red; }');
     document.adoptedStyleSheets = [page];
-    const shield = new EmbedShield(document);
+    const shield = new EmbedShield(document, now);
     shield.set(true);
     shield.set(true);
     expect(document.adoptedStyleSheets.length).toBe(2);
@@ -37,9 +40,86 @@ describe('EmbedShield', () => {
     expect(document.adoptedStyleSheets).toEqual([page]);
   });
 
+  it('when off, gives the frames a layer for two frames, so Chrome hands their wheel to them again, then nothing', () => {
+    const frames: FrameRequestCallback[] = [];
+    const tick = () => frames.shift()?.(0);
+    const shield = new EmbedShield(document, (fn) => frames.push(fn));
+    shield.set(true);
+    shield.set(false);
+    expect(rule()).toMatch(/will-change: transform/);
+    expect(rule()).not.toMatch(/pointer-events/);
+    tick();
+    expect(rule()).toMatch(/will-change/);
+    tick();
+    expect(rule()).toBe('');
+    expect(frames).toHaveLength(0);
+  });
+
+  it('on again before the two frames are up, drops the layer and shields', () => {
+    const frames: FrameRequestCallback[] = [];
+    const shield = new EmbedShield(document, (fn) => frames.push(fn));
+    shield.set(true);
+    shield.set(false);
+    shield.set(true);
+    while (frames.length) frames.shift()?.(0);
+    expect(rule()).toMatch(/pointer-events: none/);
+    expect(rule()).not.toMatch(/will-change/);
+  });
+
+  it('off while never on changes nothing', () => {
+    new EmbedShield(document, () => {
+      throw new Error('no frame wanted');
+    }).set(false);
+    expect(rule()).toBe('');
+  });
+
   it('is left out of a snapshot of the page', () => {
     new EmbedShield(document).set(true);
     expect(adoptedStyles(document, location.href)).not.toMatch(/pointer-events/);
+  });
+});
+
+describe('a frame inside a component’s own tree (an open shadow root)', () => {
+  const shielded = (root: DocumentOrShadowRoot) =>
+    root.adoptedStyleSheets
+      .filter(isOwnSheet)
+      .some((sheet) => [...sheet.cssRules].some((r) => r.cssText.includes('pointer-events')));
+  const host = (html = '<embed>') => {
+    const el = document.createElement('div');
+    el.attachShadow({ mode: 'open' }).innerHTML = html;
+    return el;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.adoptedStyleSheets = [];
+  });
+
+  it('is shielded with the page’s frames and let go with them', () => {
+    const el = host();
+    document.body.append(el);
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    expect(shielded(el.shadowRoot as ShadowRoot)).toBe(true);
+    shield.set(false);
+    expect(shielded(el.shadowRoot as ShadowRoot)).toBe(false);
+    shield.stop();
+  });
+
+  it('is shielded when the component comes into the page later, and so is one inside it', async () => {
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    const outer = host('<section></section>');
+    const inner = host();
+    outer.shadowRoot?.querySelector('section')?.append(inner);
+    const wrap = document.createElement('main');
+    wrap.append(outer);
+    document.body.append(wrap);
+    await settle();
+    expect(shielded(outer.shadowRoot as ShadowRoot)).toBe(true);
+    expect(shielded(inner.shadowRoot as ShadowRoot)).toBe(true);
+    shield.stop();
   });
 });
 
@@ -74,7 +154,7 @@ describe('shieldUntilChosen', () => {
     const heard: boolean[] = [];
     const wheel = shieldUntilChosen(
       { setFocus: (f) => heard.push(f), boardWheel: () => {} },
-      new EmbedShield(document),
+      new EmbedShield(document, now),
     );
     expect(rule()).toMatch(/iframe/);
     wheel.setFocus(true);

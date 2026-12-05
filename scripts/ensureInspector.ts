@@ -8,6 +8,8 @@ export default async function ensureInspector() {
     ['src/inspector/early.ts', 'dist/inspector-early.js'],
   ]) {
     const built = await fs.stat(outfile).catch(() => null);
-    if (!built) await build({ entryPoints: [entry], outfile, bundle: true, format: 'iife' });
+    // The inspector's timers are the browser's own, which the frame hold doesn't hear as the page's.
+    const inject = entry.endsWith('index.ts') ? ['src/inspector/ownTimers.ts'] : [];
+    if (!built) await build({ entryPoints: [entry], outfile, bundle: true, format: 'iife', inject });
   }
 }

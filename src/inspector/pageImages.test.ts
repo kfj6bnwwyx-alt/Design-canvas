@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { canvasData, inlineImages, rememberedImages, viewOrder } from './pageImages.ts';
+import { canvasData, emptyCanvasData, inlineImages, rememberedImages, viewOrder } from './pageImages.ts';
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -58,22 +58,42 @@ it('passes over images that never loaded, or that are data already', async () =>
 describe('canvasData', () => {
   const fakeCanvas = (width: number, height: number, data: string) =>
     ({ width, height, toDataURL: vi.fn(() => data) }) as unknown as HTMLCanvasElement & { toDataURL: Mock };
+  const EMPTY = 'data:image/png;base64,EMPTY';
 
-  it('leaves out a canvas that reads back blank, as WebGL does unless it keeps its drawing', () => {
-    const canvas = fakeCanvas(64, 64, 'data:image/png;base64,AAAA');
-    expect(canvasData(canvas, 1000, { blank: () => true, tooBig: new WeakMap() })).toBeNull();
-    expect(canvas.toDataURL).not.toHaveBeenCalled();
+  it('leaves out a canvas that reads back exactly as an empty one of its size, as WebGL does unless it keeps its drawing', () => {
+    const canvas = fakeCanvas(64, 64, EMPTY);
+    const empty = vi.fn(() => EMPTY);
+    expect(canvasData(canvas, 1000, { empty, tooBig: new WeakMap() })).toBeNull();
+    expect(empty).toHaveBeenCalledWith(64, 64);
+  });
+
+  it('keeps anything drawn at all, however little of it there is', () => {
+    const canvas = fakeCanvas(800, 400, 'data:image/png;base64,ONELINE');
+    expect(canvasData(canvas, 1000, { empty: () => EMPTY, tooBig: new WeakMap() })).toBe(
+      'data:image/png;base64,ONELINE',
+    );
   });
 
   it('writes a canvas too big to keep out only once while its size stays the same', () => {
     const canvas = fakeCanvas(2000, 2000, `data:image/png;base64,${'A'.repeat(5000)}`);
-    const o = { blank: () => false, tooBig: new WeakMap<HTMLCanvasElement, string>() };
+    const o = { empty: () => EMPTY, tooBig: new WeakMap<HTMLCanvasElement, string>() };
     expect(canvasData(canvas, 1000, o)).toBeNull();
     expect(canvasData(canvas, 1000, o)).toBeNull();
     expect(canvas.toDataURL).toHaveBeenCalledTimes(1);
     canvas.width = 100;
     canvasData(canvas, 1000, o);
     expect(canvas.toDataURL).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('emptyCanvasData', () => {
+  it('encodes an empty canvas once for each size', () => {
+    const encode = vi.fn((w: number, h: number) => `empty ${w}x${h}`);
+    const empty = emptyCanvasData(encode);
+    expect(empty(10, 20)).toBe('empty 10x20');
+    expect(empty(10, 20)).toBe('empty 10x20');
+    expect(empty(30, 20)).toBe('empty 30x20');
+    expect(encode).toHaveBeenCalledTimes(2);
   });
 });
 

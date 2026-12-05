@@ -25,7 +25,7 @@ export function injectInspector(html: string, shellPort?: number, { early = fals
  * after whatever came before.
  */
 export function atHead(html: string, markup: string): string {
-  const at = headSpot(html) ?? 0;
+  const at = headSpot(html);
   return html.slice(0, at) + markup + html.slice(at);
 }
 
@@ -37,38 +37,81 @@ const BOM = /^(?:\uFEFF|\xEF\xBB\xBF)/;
  * could still change that. Whatever it returns, the whole page would give too (`atHead`).
  */
 export function headSpotSoFar(html: string): number | null {
-  // Part of a byte-order mark, which more bytes would make one.
-  if (html.length < 3 && '\xEF\xBB\xBF'.startsWith(html)) return null;
-  return headSpot(html, false);
+  return new HeadScanner().scan(html, false);
+}
+
+function headSpot(html: string): number {
+  return new HeadScanner().scan(html, true) ?? 0;
 }
 
 /** Past the end of what's come in, for telling a tag that's ended from one that's still coming. */
 const MORE = ' x';
 
-/** Whether the tag or comment at `lt` is cut off where the page so far ends, so more could make it another. */
-const cutOff = (html: string, lt: number) => lt >= html.length - 2 || markupAt(html + MORE, lt).end > html.length;
+/**
+ * Finding the place for markup first in the head of a page that comes in a piece at a time. Each `scan` is given the
+ * page so far, the last one's and more, and goes on from where the last one settled, so the work grows with the page,
+ * however it's split.
+ */
+export class HeadScanner {
+  /** What's been read: where markup would go so far, and whether that's inside `<html>`. */
+  private readonly spot = { after: 0, inHtml: false };
+  /** Read up to here: everything before is markup passed over, or space. */
+  private at = -1;
+  /** A tag or comment at this `<`, cut off where the page ended, and how far that was. */
+  private cut = { lt: -1, to: 0 };
 
-/** What's at `at`, up to the next `<` (at `lt`), settles where the head is: `after`, or not yet (null). */
-function settledBefore(html: string, at: number, lt: number, after: number, complete: boolean) {
-  // Text first is the body's: the head is already behind.
-  if (html.slice(at, lt === -1 ? undefined : lt).trim()) return after;
-  if (lt === -1) return complete ? after : null;
-  if (!complete && cutOff(html, lt)) return null;
-  return undefined;
-}
+  /** Where markup goes in `html`, or null if what comes next could change that (unless `complete`). */
+  scan(html: string, complete: boolean): number | null {
+    if (this.at === -1) {
+      // Part of a byte-order mark, which more bytes would make one.
+      if (!complete && html.length < 3 && '\xEF\xBB\xBF'.startsWith(html)) return null;
+      this.spot.after = this.at = BOM.exec(html)?.[0].length ?? 0;
+    }
+    for (;;) {
+      const step = this.step(html, complete);
+      if (step !== undefined) return step;
+    }
+  }
 
-function headSpot(html: string, complete = true): number | null {
-  const spot = { after: BOM.exec(html)?.[0].length ?? 0, inHtml: false };
-  for (let at = spot.after; ; ) {
-    const lt = html.indexOf('<', at);
-    const settled = settledBefore(html, at, lt, spot.after, complete);
-    if (settled !== undefined) return settled;
+  /** Read one more piece of markup: where markup goes, null for not yet, or undefined to read on. */
+  private step(html: string, complete: boolean): number | null | undefined {
+    const lt = html.indexOf('<', this.at);
+    const textEnd = lt === -1 ? html.length : lt;
+    // Text first is the body's: the head is already behind.
+    if (html.slice(this.at, textEnd).trim()) return this.spot.after;
+    this.at = textEnd;
+    if (lt === -1) return complete ? this.spot.after : null;
+    if (!complete && this.stillCut(html, lt)) return null;
     const markup = markupAt(html, lt);
-    const found = passOver(html, lt, markup, spot);
+    const found = passOver(html, lt, markup, this.spot);
     if (found !== null) return found;
-    at = markup.end;
+    this.at = markup.end;
+    return undefined;
+  }
+
+  /** Whether the tag or comment at `lt` is cut off where the page so far ends, so more could make it another. */
+  private stillCut(html: string, lt: number): boolean {
+    // Every one ends at a `>`, and a comment at `-->` or `--!>`: none has come since it was last found cut off.
+    if (this.cut.lt === lt && !endSince(html, lt, this.cut.to)) {
+      this.cut.to = html.length;
+      return true;
+    }
+    const cut = lt >= html.length - 2 || (markupAt(html, lt).end >= html.length && endsPast(html, lt));
+    this.cut = cut ? { lt, to: html.length } : { lt: -1, to: 0 };
+    return cut;
   }
 }
+
+/** Whether what came in from `from` on could end the tag or comment at `lt`. */
+function endSince(html: string, lt: number, from: number): boolean {
+  if (!html.startsWith('<!--', lt) || from < lt + 6) return html.indexOf('>', from) !== -1;
+  const close = /--!?>/g;
+  close.lastIndex = from - 3;
+  return close.test(html);
+}
+
+/** Whether the markup at `lt`, read as if more came after the page so far, would go on past its end. */
+const endsPast = (html: string, lt: number) => markupAt(html.slice(lt) + MORE, 0).end > html.length - lt;
 
 /** Where the markup goes, once `markup` (at `lt`) settles it; null to read on. */
 function passOver(

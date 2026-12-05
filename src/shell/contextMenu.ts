@@ -302,7 +302,10 @@ export function menuTarget(target: EventTarget | null, stage: Element): CanvasIt
   if (!(target instanceof Element) || isTyping(target)) return undefined;
   const line = target.closest('[data-connector]')?.getAttribute('data-connector');
   if (line) return { kind: 'connector', id: line };
-  const [kind, id] = target.closest('[data-canvas-item]')?.getAttribute('data-canvas-item')?.split(':') ?? [];
+  // A screen's bottom edge is drawn beside it (FrameEdge.tsx), and is the screen's too.
+  const item = target.closest('[data-canvas-item], [data-canvas-edge]');
+  const [kind, id] =
+    (item?.getAttribute('data-canvas-item') ?? item?.getAttribute('data-canvas-edge'))?.split(':') ?? [];
   if ((kind === 'frame' || kind === 'note' || kind === 'doc') && id) return { kind, id };
   const world = stage.querySelector(':scope > .world');
   return target === stage || target === world ? null : undefined;

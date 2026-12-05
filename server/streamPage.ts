@@ -25,6 +25,16 @@ function unpacker(encoding: string | undefined): zlib.Gunzip | zlib.BrotliDecomp
   }
 }
 
+/**
+ * Whether the response holds a whole page to rewrite. One with no body (a `HEAD`, 204, 304, 1xx) keeps its headers as
+ * they came, its length included, and part of a page asked for by range (206, `content-range`) would no longer match
+ * the range it says it is.
+ */
+export function wholePageIn(method: string | undefined, status: number, headers: Headers): boolean {
+  if (method === 'HEAD' || status < 200 || status === 204 || status === 304) return false;
+  return status !== 206 && headers['content-range'] === undefined;
+}
+
 interface Head {
   status: number;
   message: string | undefined;
@@ -39,7 +49,7 @@ interface Head {
  */
 export function streamPage(up: http.IncomingMessage, res: http.ServerResponse, head: Head, rewrite: Rewrite): void {
   const unpack = unpacker(up.headers['content-encoding']);
-  if (unpack === undefined) {
+  if (unpack === undefined || !wholePageIn(res.req.method, head.status, up.headers)) {
     res.writeHead(head.status, head.message, head.headers);
     up.pipe(res);
     return;

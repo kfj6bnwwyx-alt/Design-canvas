@@ -10,6 +10,7 @@
 
 import { type FrameEvent, FrameHold } from './frameHold.ts';
 import { bareHandler, callWith, NativeProxy } from './realm.ts';
+import { type OwnTimers, wrapTimers } from './timerWrap.ts';
 
 /** Where the controls wait for the inspector, which takes them away. */
 export const FRAMES_KEY = '__canvasFrames';
@@ -25,12 +26,15 @@ export interface FrameControl {
   onFrame(fn: (event: FrameEvent) => void): void;
   /** The browser's own `requestAnimationFrame`, never held. */
   frame(cb: FrameRequestCallback): number;
+  /** The browser's own timers, which the frame hold doesn't hear (timerWrap.ts); none where the page's aren't heard. */
+  timers?: OwnTimers;
 }
 
-type FrameWindow = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> & {
-  reportError?: (e: unknown) => void;
-  setTimeout: Window['setTimeout'];
-};
+type FrameWindow = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> &
+  Partial<Pick<Window, 'setInterval' | 'clearTimeout' | 'clearInterval'>> & {
+    reportError?: (e: unknown) => void;
+    setTimeout: Window['setTimeout'];
+  };
 
 /** Report an error from a page's callback as the browser would have, without stopping what runs after it. */
 function reporter(win: FrameWindow): (e: unknown) => void {
@@ -51,7 +55,7 @@ function reporter(win: FrameWindow): (e: unknown) => void {
  * its own error (a bad receiver, a callback that isn't a function). A proxy keeps its name, length, flags and
  * `toString` (Chrome gives `function () { [native code] }` for it), with nothing of its own a page could find.
  */
-function stand<F extends (...args: never[]) => unknown>(
+export function stand<F extends (...args: never[]) => unknown>(
   win: object,
   native: F,
   wanted: (args: unknown[]) => boolean,
@@ -70,7 +74,7 @@ function stand<F extends (...args: never[]) => unknown>(
 }
 
 /** Put `fn` on `win` in place of `name`, with the flags it had. */
-function replace(win: object, name: string, fn: unknown): void {
+export function replace(win: object, name: string, fn: unknown): void {
   const was = Object.getOwnPropertyDescriptor(win, name) ?? { writable: true, enumerable: true, configurable: true };
   Object.defineProperty(win, name, { ...was, value: fn });
 }
@@ -103,7 +107,9 @@ export function wrapFrames(win: FrameWindow): FrameControl | null {
   );
   replace(win, 'requestAnimationFrame', pageRequest);
   replace(win, 'cancelAnimationFrame', pageCancel);
+  const timers = wrapTimers(win as Parameters<typeof wrapTimers>[0], hold) ?? undefined;
   return {
+    timers,
     hold: () => hold.hold(),
     release: () => hold.release(),
     held: () => hold.held,

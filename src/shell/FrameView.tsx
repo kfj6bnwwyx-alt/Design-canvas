@@ -7,7 +7,7 @@ import { HeldMark } from './HeldMark.tsx';
 import { heldScreens } from './heldScreens.ts';
 import type { ChoiceRole } from './options.ts';
 import { SnapshotView } from './SnapshotView.tsx';
-import { dragStyle, useDragPlace } from './useItemDragView.ts';
+import { dragStyle, useDragPlace, useDragSize } from './useItemDragView.ts';
 
 const PAGE_SANDBOX =
   'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock';
@@ -35,8 +35,6 @@ interface FrameViewProps {
   /** Claude is working on the screen as a whole. */
   working: boolean;
   origins: FrameOrigins;
-  /** The bottom edge sets the height; off when the tool in hand has its own use for the edge. */
-  resizable: boolean;
   /** Its part in a choice between options, if any. */
   choice?: ChoiceRole;
   events: FrameEvents;
@@ -118,9 +116,11 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
   );
 }
 
-/** One screen on the board: its label, its page, and the edge that sets its height. */
+/** One screen on the board: its label and its page. The edge that sets its height is FrameEdge.tsx. */
 export const FrameView = memo(function FrameView(props: FrameViewProps) {
-  const { frame, width, height, active, connected, selected, linkTarget, shield, choice, events } = props;
+  const { frame, width, active, connected, selected, linkTarget, shield, choice, events } = props;
+  // Its height as its edge (FrameEdge.tsx) is dragged: on the board once it's let go.
+  const height = useDragSize(frame.id) ?? props.height;
   // The page navigates itself (links, history); later path changes come from
   // the shell replacing the location, so src stays what it was at mount.
   const [src] = useState(frameUrl(props.origins, frame.path));
@@ -152,15 +152,6 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
       <SnapshotView frame={frame} connected={connected} origins={props.origins} />
       {props.working && <div className="device-working" aria-hidden="true" />}
       {shield && <div className="shield" />}
-      {props.resizable && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: a drag handle; the panel has the same control as a field
-        <div
-          className="device-height"
-          title="Drag to change the height, double-click to fit the page"
-          onPointerDown={(e) => events.onHeightPointerDown(e, frame, height)}
-          onDoubleClick={() => events.onFit(frame.id)}
-        />
-      )}
     </div>
   );
 });

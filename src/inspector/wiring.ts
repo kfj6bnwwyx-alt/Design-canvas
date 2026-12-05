@@ -84,11 +84,11 @@ export function redrawWhileBusy(
  * stops, to re-report the selection.
  */
 export function followFrameResizes(step: () => void, settled: () => void): void {
-  let settle = 0;
+  let settle: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener('resize', () => {
     step();
     clearTimeout(settle);
-    settle = window.setTimeout(settled, RESIZE_SETTLE);
+    settle = setTimeout(settled, RESIZE_SETTLE);
   });
 }
 

@@ -11,6 +11,11 @@ import { LIVE_GRACE, maySave, parseSnapshotList } from './snapshots.ts';
 
 const LIST = '/__canvas/api/snapshots';
 const APP = '/__canvas/api/app';
+/**
+ * How long a snapshot is held before it's sent on. A page can turn to its error state in the seconds before the board
+ * sees the app is down (it asks every `POLL`); a snapshot taken then is dropped if the app went down while it was held.
+ */
+const HOLD = 5000;
 /** How often to ask whether the app is up, while snapshots are kept or there's one that could be shown. */
 const POLL = 2000;
 
@@ -42,9 +47,13 @@ export class SnapshotStore {
   private poll: ReturnType<typeof setInterval> | null = null;
   private grace: ReturnType<typeof setTimeout> | null = null;
 
+  /** How many times the app has been seen going down: a held snapshot is dropped if it changed while it was held. */
+  private downs = 0;
+
   constructor(
     private readonly fetchFn: Fetch = (...args) => fetch(...args),
     private readonly now: () => number = Date.now,
+    private readonly hold = HOLD,
   ) {}
 
   /** Read the list from the server, once. */
@@ -128,10 +137,29 @@ export class SnapshotStore {
     if (!this.on || !page || !width || this.appUp === false || !this.keeping.has(frameId)) return;
     if (!maySave(this.lastSaved.get(frameId), this.now())) return;
     this.lastSaved.set(frameId, this.now());
+    const downs = this.downs;
+    const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY });
+    setTimeout(() => void this.release(frameId, downs, body), this.hold);
+  }
+
+  /** Send a held snapshot on, unless the app went down while it was held or is down now, as the server says. */
+  private async release(frameId: string, downs: number, body: string): Promise<void> {
+    const steady = () => this.downs === downs && this.appUp !== false && this.keeping.has(frameId);
+    if (!steady()) return;
+    const up = await this.fetchFn(APP)
+      .then((res) => res.json())
+      .then((status: { up?: unknown }) => status?.up === true)
+      .catch(() => false);
+    if (!up) this.setAppUp(false);
+    if (!up || !steady()) return;
+    this.put(body);
+  }
+
+  private put(body: string): void {
     this.fetchFn(LIST, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY }),
+      body,
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((body: unknown) => {
@@ -166,6 +194,7 @@ export class SnapshotStore {
   setAppUp(up: boolean): void {
     if (up === this.appUp) return;
     if (!up) {
+      this.downs++;
       this.tellKeeping('stop-snapshots');
       this.reread();
     }

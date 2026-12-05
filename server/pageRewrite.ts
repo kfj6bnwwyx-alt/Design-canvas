@@ -1,4 +1,4 @@
-import { headSpotSoFar, injectInspector, localizeLinks } from './inject.ts';
+import { HeadScanner, injectInspector, localizeLinks } from './inject.ts';
 
 /** What's done to a page on its way through the proxy. */
 export interface Rewrite {
@@ -26,6 +26,8 @@ const OURS = '<script src="/__canvas/';
  */
 export class PageRewriter {
   private held = '';
+  /** Where it has read up to in what's held, so each piece is read once. */
+  private readonly scanner = new HeadScanner();
   private placed = false;
   /** The start of a tag still coming in, kept for the link rewrite. */
   private carry = '';
@@ -50,7 +52,7 @@ export class PageRewriter {
 
   private place(complete: boolean): string {
     const html = this.held;
-    const spot = headSpotSoFar(html);
+    const spot = this.scanner.scan(html, complete);
     if (spot === null) {
       if (!complete && html.length < HEAD_SCAN) return '';
       return this.done(this.inject(html));

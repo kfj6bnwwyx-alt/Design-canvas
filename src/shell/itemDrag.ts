@@ -1,9 +1,11 @@
-// Something on the board being dragged. While it moves it's drawn where it is now, and what follows it (lines, comment
-// pins, Claude's marker, the rest of a size set) follows, but the board itself changes once, on release: one save and
-// one step to undo, and nothing else in the shell draws again on every move of the pointer.
+// Something on the board being dragged, or its edge. While the pointer moves it's drawn where it is now, and what
+// follows it (lines, comment pins, Claude's marker, the rest of a size set) follows, but the board itself changes once,
+// on release: one save and one step to undo, and nothing else in the shell draws again on every move of the pointer.
+// Each drag has a key of its own, so two pointers can drag two things at once; undo or Esc mid-drag cancels them all.
 
 import type { Board, CanvasItem } from './board.ts';
 import { withDocPatched, withNotePatched } from './boardChanges.ts';
+import type { Size } from './camera.ts';
 import { withFrameMoved } from './sizeSets.ts';
 
 /** Where the dragged thing is now; `alone`: a screen leaving its size set behind. */
@@ -14,10 +16,20 @@ export interface Moving {
   alone?: boolean;
 }
 
+/** A screen's height, or a document card's width, as its edge is dragged. */
+export interface Sizing {
+  item: { kind: 'frame' | 'doc'; id: string };
+  size: number;
+}
+
+export type Change = Moving | Sizing;
+
 export interface Point {
   x: number;
   y: number;
 }
+
+const isSizing = (c: Change): c is Sizing => 'size' in c;
 
 /** `b` with `item` moved to (x, y): a screen takes its size set with it unless it moves `alone`. */
 export function movedOnBoard(b: Board, { item, x, y, alone }: Moving): Board {
@@ -26,6 +38,19 @@ export function movedOnBoard(b: Board, { item, x, y, alone }: Moving): Board {
   if (item.kind === 'doc') return withDocPatched(b, item.id, { x, y });
   // A connector has no position of its own: its ends move, by their handles or with what they're attached to.
   return b;
+}
+
+/** `b` with a screen's height or a card's width set to what its edge is dragged to. */
+export function sizedOnBoard(b: Board, { item, size }: Sizing): Board {
+  if (item.kind === 'doc') return withDocPatched(b, item.id, { width: size });
+  return { ...b, frames: b.frames.map((f) => (f.id === item.id ? { ...f, height: size } : f)) };
+}
+
+/** `b` with every change made. Each is to a place or a size, not by an amount, so making one twice changes nothing. */
+export function changedOnBoard(b: Board, changes: Iterable<Change>): Board {
+  let out = b;
+  for (const c of changes) out = isSizing(c) ? sizedOnBoard(out, c) : movedOnBoard(out, c);
+  return out;
 }
 
 type Placed = { id: string; x: number; y: number };
@@ -46,52 +71,102 @@ export function movedBetween(from: Board, to: Board): Record<string, Point> {
   return out;
 }
 
-interface DragState {
-  moving: Moving;
-  /** The board it was dragged from, and that board as it's drawn now. */
+/** The sizes the board is drawn at, less those of screens whose height is being dragged: theirs is on the board. */
+export function sizesWithout(sizes: Record<string, Size>, changes: Iterable<Change>): Record<string, Size> {
+  let out = sizes;
+  for (const c of changes) {
+    if (!isSizing(c) || c.item.kind !== 'frame' || !(c.item.id in out)) continue;
+    const { [c.item.id]: _dragged, ...rest } = out;
+    out = rest;
+  }
+  return out;
+}
+
+interface Drawn {
+  /** The board it was drawn from, and that board as it's drawn now. */
   from: Board;
   shown: Board;
   placed: Record<string, Point>;
+  sized: Record<string, number>;
+}
+
+interface Drag {
+  change: Change | null;
+  /** Lets go of the pointer without putting anything on the board. */
+  cancel: () => void;
 }
 
 type Listener = () => void;
 
 export interface ItemDrag {
+  /** A drag starts: its key, for what it changes and when it ends. `cancel` stops it following the pointer. */
+  begin: (cancel: () => void) => number;
+  /** The thing this drag holds is now here, or this size, on `board`. */
+  change: (board: Board, key: number, change: Change) => void;
+  /** This drag is over: draw what it held as the board has it. */
+  end: (key: number) => void;
+  /** Undo or Esc: stop every drag, with nothing put on the board. Whether there were any. */
+  cancel: () => boolean;
   /** The board as it's drawn: `board` with what's being dragged where it is now. */
   shown: (board: Board) => Board;
+  /** The sizes the board is drawn at, while a screen's height is dragged. */
+  shownSizes: (sizes: Record<string, Size>) => Record<string, Size>;
   /** Where the thing with this id is drawn while it's dragged, or null. */
   placed: (id: string) => Point | null;
-  /** Something on `board` is now here. */
-  move: (board: Board, moving: Moving) => void;
-  /** The drag is over: draw the board as it is. */
-  end: () => void;
+  /** The height of a screen, or the width of a card, while its edge is dragged; or null. */
+  sized: (id: string) => number | null;
   subscribe: (listener: Listener) => () => void;
   /** Changes on each move: what `useSyncExternalStore` watches. */
   version: () => number;
 }
 
 export function itemDragStore(): ItemDrag {
-  let state: DragState | null = null;
+  const drags = new Map<number, Drag>();
+  let drawn: Drawn | null = null;
   let version = 0;
+  let nextKey = 1;
   const listeners = new Set<Listener>();
-  const changed = () => {
+  const changes = () => [...drags.values()].flatMap((d) => (d.change ? [d.change] : []));
+  const redraw = (board: Board | undefined) => {
+    const all = changes();
+    if (!board || all.length === 0) drawn = null;
+    else {
+      const shown = changedOnBoard(board, all);
+      const sized: Record<string, number> = {};
+      for (const c of all) if (isSizing(c)) sized[c.item.id] = c.size;
+      drawn = { from: board, shown, placed: movedBetween(board, shown), sized };
+    }
     version++;
     for (const l of listeners) l();
   };
   return {
-    // Moving is to a place, not by an amount, so drawing it on a board that already has it there changes nothing.
-    shown: (board) => (!state ? board : board === state.from ? state.shown : movedOnBoard(board, state.moving)),
-    placed: (id) => state?.placed[id] ?? null,
-    move: (board, moving) => {
-      const shown = movedOnBoard(board, moving);
-      state = { moving, from: board, shown, placed: movedBetween(board, shown) };
-      changed();
+    begin: (cancel) => {
+      const key = nextKey++;
+      drags.set(key, { change: null, cancel });
+      return key;
     },
-    end: () => {
-      if (!state) return;
-      state = null;
-      changed();
+    change: (board, key, change) => {
+      const drag = drags.get(key);
+      if (!drag) return;
+      drag.change = change;
+      redraw(board);
     },
+    end: (key) => {
+      if (!drags.delete(key)) return;
+      redraw(drawn?.from);
+    },
+    cancel: () => {
+      if (drags.size === 0) return false;
+      const stopping = [...drags.values()];
+      drags.clear();
+      for (const d of stopping) d.cancel();
+      redraw(undefined);
+      return true;
+    },
+    shown: (board) => (!drawn ? board : board === drawn.from ? drawn.shown : changedOnBoard(board, changes())),
+    shownSizes: (sizes) => (drawn ? sizesWithout(sizes, changes()) : sizes),
+    placed: (id) => drawn?.placed[id] ?? null,
+    sized: (id) => drawn?.sized[id] ?? null,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

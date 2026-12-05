@@ -106,3 +106,32 @@ describe('PageRewriter', () => {
     for (let at = 0; at <= page.length; at++) expect(streamed([page.slice(0, at), page.slice(at)], r)).toBe(want);
   });
 });
+
+describe('finding the place, in time that grows with the page', () => {
+  /** How long feeding `page` in `size` pieces takes, in ms, checking it comes out as the whole page would. */
+  const feed = (page: string, size: number) => {
+    const rw = new PageRewriter(rewrite);
+    const started = performance.now();
+    let out = '';
+    for (let i = 0; i < page.length; i += size) out += rw.push(page.slice(i, i + size));
+    out += rw.end();
+    const took = performance.now() - started;
+    expect(out).toBe(whole(page));
+    return took;
+  };
+
+  it.each([
+    ['many comments before <html>', `<!doctype html>${'<!-- c -->'.repeat(100_000)}<html><head></head></html>`],
+    ['many tags with no head', `<!doctype html>${'<!-- c -->'.repeat(50_000)}<link rel="preload" href="/a.js">`],
+    ['many blank lines', `<!doctype html>\n${'   \n'.repeat(200_000)}<html><head></head></html>`],
+    ['one long comment', `<!doctype html><!--${' <b> x'.repeat(150_000)} --><html><head></head></html>`],
+    ['one long attribute', `<!doctype html><html data-x="${'> '.repeat(400_000)}"><head></head></html>`],
+  ])('%s, 1 KB at a time', (_, page) => {
+    expect(feed(page, 1024)).toBeLessThan(1500);
+  });
+
+  it('a long comment, 64 bytes at a time', () => {
+    const page = `<!doctype html><!--${' <b> x'.repeat(150_000)} --><html><head></head></html>`;
+    expect(feed(page, 64)).toBeLessThan(1500);
+  });
+});

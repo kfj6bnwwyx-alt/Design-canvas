@@ -178,3 +178,20 @@ describe('AnnouncementReader', () => {
     expect(reader.found.map((a) => a.port)).toEqual([5174]);
   });
 });
+
+describe('a line long with colour codes', () => {
+  const codes = '\u001b[1m\u001b[22m'.repeat(2500);
+  const line = `${codes}  ➜  Local:   http://localhost:5174/\n`;
+
+  it('is read for its address, whole or cut anywhere', () => {
+    expect(line.length).toBeGreaterThan(16 * 1024);
+    const read = (pieces: string[]) => {
+      const reader = new AnnouncementReader();
+      for (const piece of pieces) reader.push(piece);
+      return reader.found.map((a) => a.port);
+    };
+    expect(read([line])).toEqual([5174]);
+    for (const at of [1, 9000, 17_000, line.length - 5])
+      expect(read([line.slice(0, at), line.slice(at)])).toEqual([5174]);
+  });
+});

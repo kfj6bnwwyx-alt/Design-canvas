@@ -157,14 +157,30 @@ test('an animation started while a screen is held still finishes, and the loop i
   await expect(held(page)).toBeVisible();
 });
 
+test('a fade a timer starts on a held loop’s own ticker still plays, changing nothing until the ticker runs', async ({
+  page,
+}) => {
+  await openLatePage(page);
+  await call(page, 'fadeLater');
+  const title = screen(page, 0).locator('#title');
+  await expect.poll(() => title.evaluate((el) => (el as HTMLElement).style.opacity), { timeout: 4000 }).toBe('0.2');
+});
+
 test('a page that changes itself every second, as a clock does, is still held nearly all the time', async ({
   page,
 }) => {
   test.slow();
   await openLatePage(page);
+  // Held and left alone, it draws nothing: the inspector's own timers aren't the page changing.
+  const still = await frames(page);
+  await page.waitForTimeout(3000);
+  expect(await frames(page)).toBe(still);
   await call(page, 'startClock');
-  // Its first changes are let run, until what's allowed for that is spent.
-  await page.waitForTimeout(7000);
+  // Its first changes are let run, until what's allowed for that is spent; the mark stays all the while.
+  for (let t = 0; t < 7000; t += 250) {
+    await expect(held(page)).toBeVisible({ timeout: 100 });
+    await page.waitForTimeout(250);
+  }
   const before = await frames(page);
   await page.waitForTimeout(5000);
   // Under a fifth of the five seconds' frames.

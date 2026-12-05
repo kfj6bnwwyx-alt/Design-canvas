@@ -40,6 +40,16 @@ describe('PageChanges', () => {
     changes.watch(false);
   });
 
+  it('counts a page timer having run, which may have started what shows only on a held loop’s frame', () => {
+    const { changed, changes } = setUp();
+    changes.frame('timer');
+    expect(changed).not.toHaveBeenCalled();
+    changes.watch(true);
+    changes.frame('timer');
+    expect(changed).toHaveBeenCalledOnce();
+    changes.watch(false);
+  });
+
   it('takes what a loop’s own frame changed as no change', async () => {
     const { changed, changes } = setUp();
     changes.watch(true);

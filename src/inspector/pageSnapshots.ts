@@ -35,6 +35,12 @@ function whenIdle(fn: () => void): void {
   else setTimeout(fn, 0);
 }
 
+/**
+ * A change to the page this soon before it's told to stop counts as made during the outage: the board learns the app
+ * is down only when it next asks (every 2 s), and the page may have shown its error before then.
+ */
+export const SUSPECT = 10_000;
+
 /** How often to look. */
 const CHECK = 2000;
 
@@ -83,6 +89,13 @@ export class PageSnapshots {
   private clock: SnapshotClock = { dirty: true, changedAt: Date.now(), dirtySince: Date.now(), takenAt: null };
   private started = false;
   private keeping = false;
+  /** Told to stop (the app went down), and whether the page changed since: it may be showing what broke. */
+  private stopped = false;
+  private changedWhileStopped = false;
+  /** The address the page had when it came back changed from an outage: nothing is taken until it has another. */
+  private brokenAt: string | null = null;
+  /** When the page's own nodes last changed. */
+  private pageChangedAt = Number.NEGATIVE_INFINITY;
   private taking = false;
   /** The last page sent, as `pageHash`; null before the first. */
   private last: string | null = null;
@@ -95,12 +108,17 @@ export class PageSnapshots {
     private readonly options: Pick<SerializeOptions, 'styleOf' | 'skip'>,
   ) {}
 
-  /** Start keeping snapshots of this page. Safe to call again. */
+  /**
+   * Start keeping snapshots of this page. Safe to call again. After an outage in which the page changed, it may still
+   * show the error it showed then, so nothing more is taken until it reloads (a new inspector) or goes to another address.
+   */
   start(): void {
     this.keeping = true;
+    if (this.stopped && this.changedWhileStopped) this.brokenAt = location.href;
+    this.stopped = false;
     if (this.started) return;
     this.started = true;
-    new MutationObserver(this.changed).observe(document.documentElement, {
+    new MutationObserver(this.mutated).observe(document.documentElement, {
       subtree: true,
       childList: true,
       attributes: true,
@@ -114,6 +132,31 @@ export class PageSnapshots {
   /** Stop until told to start again: the app is down, so what this page shows now isn't how the app looks. */
   stop(): void {
     this.keeping = false;
+    if (!this.stopped) this.changedWhileStopped = Date.now() - this.pageChangedAt < SUSPECT;
+    this.stopped = true;
+  }
+
+  /** The page's own nodes changed, not the canvas's. */
+  private mutated = (records: MutationRecord[]): void => {
+    if (!records.some((r) => !this.ownNode(r.target))) return;
+    this.pageChangedAt = Date.now();
+    if (this.stopped) this.changedWhileStopped = true;
+    this.changed();
+  };
+
+  private ownNode(node: Node): boolean {
+    const skip = this.options.skip;
+    for (let el = node instanceof Element ? node : node.parentElement; el && skip; el = el.parentElement)
+      if (skip(el)) return true;
+    return false;
+  }
+
+  /** Whether the page may be taken: kept, and not showing what an outage left, unless it has gone elsewhere since. */
+  private mayTake(): boolean {
+    if (!this.keeping) return false;
+    if (this.brokenAt !== null && this.brokenAt === location.href) return false;
+    this.brokenAt = null;
+    return true;
   }
 
   private changed = (): void => {
@@ -123,7 +166,7 @@ export class PageSnapshots {
   };
 
   private check = (): void => {
-    if (!this.keeping || this.taking || document.visibilityState === 'hidden') return;
+    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake()) return;
     const due = snapshotDue(this.clock, Date.now(), this.inUse(), this.every, this.jitter);
     if (!due || devOverlayShown(document)) return;
     this.taking = true;
@@ -140,7 +183,7 @@ export class PageSnapshots {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
     const [images, sheets] = await Promise.all([inlineImages(document), remoteSheets(document)]);
-    if (this.inUse() || !this.keeping || devOverlayShown(document)) {
+    if (this.inUse() || !this.mayTake() || devOverlayShown(document)) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;
     }

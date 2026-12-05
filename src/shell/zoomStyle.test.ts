@@ -15,16 +15,19 @@ const rule = (css: string, selector: string) => {
 
 describe('boardRules', () => {
   it('keeps lines and outlines their width on screen', () => {
-    expect(rule(boardRules(0.5), '.device')).toBe('outline-width: 2px;');
-    expect(rule(boardRules(2), '.device.is-selected, .device.is-link-target')).toBe('outline-width: 1px;');
+    // A spread shadow, which Chrome doesn't round to whole px as it does an outline's width.
+    expect(rule(boardRules(0.5), '.device')).toBe('box-shadow: 0 0 0 2px var(--device-line), var(--device-shadow);');
+    expect(rule(boardRules(4), '.device.is-selected, .device.is-link-target')).toBe(
+      'box-shadow: 0 0 0 0.5px var(--device-line), var(--device-shadow);',
+    );
     expect(rule(boardRules(0.25), '.connector-line')).toBe('stroke-width: 8px;');
     expect(rule(boardRules(4), '.note.is-selected, .note.is-link-target')).toBe(
       'outline-width: 0.5px; outline-offset: 0.5px;',
     );
   });
 
-  it("sets the ring astride a screen's edge, 2px out and 4px across on screen", () => {
-    expect(rule(boardRules(0.5), '.device::before')).toBe('--edge: 4px; --ring: 8px;');
+  it("sets the ring round a screen's edge 2px out on screen, and half a pixel in at the right and bottom only", () => {
+    expect(rule(boardRules(0.5), '.device::before')).toBe('--edge: 4px; --in: 1px;');
   });
 
   it('scales a screen name back by the zoom, as wide on screen as its screen', () => {
@@ -61,6 +64,15 @@ describe('opticalSize', () => {
     expect(boardSheets(1).optical).toBe('');
     expect(boardSheets(0.1).optical).toBe(boardSheets(0.2).optical);
     expect(boardSheets(0.5).optical).toContain('"opsz" 22');
+  });
+
+  it('spaces the letters as the font was at the size the text stood for, where it was measured', () => {
+    const tracking = { 11: { sizes: [2, 11, 22], em: [0.034, 0, -0.018] }, 12: { sizes: [3, 12], em: [0.03, 0] } };
+    expect(boardSheets(4, tracking).optical).toBe('.device-label, .device-snapshot-tag { letter-spacing: 0.032em; }\n');
+    expect(boardSheets(0.5, tracking).optical).toBe(
+      '.device-label, .device-snapshot-tag { font-variation-settings: "opsz" 22; letter-spacing: -0.018em; }\n',
+    );
+    expect(viewerSheets(4, tracking).optical).toContain('.device-notice { letter-spacing: 0.03em; }');
   });
 });
 

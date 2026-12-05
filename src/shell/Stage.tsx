@@ -13,6 +13,7 @@ import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
 import { menuTarget } from './contextMenu.ts';
 import { DocCard, type DocEvents } from './DocCard.tsx';
+import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
@@ -178,12 +179,13 @@ export function Stage(props: Props) {
               shield={shield}
               working={props.working[f.id] === null}
               origins={props.origins}
-              resizable={resizable}
               choice={roles[f.id]}
               events={frameEvents}
             />
           );
         })}
+        {resizable &&
+          board.frames.map((f) => <FrameEdge key={f.id} frame={f} {...sizeOf(f, sizes)} events={frameEvents} />)}
         <Connectors
           board={board}
           sizes={sizes}

@@ -183,12 +183,12 @@ body {
 
 /* The ring is the board's outline, as wide on screen at any zoom (shell/zoomStyle.ts). */
 .viewer .device {
-  outline-color: var(--stage-line);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  --device-line: var(--stage-line);
+  --device-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
 }
 
 .viewer .device.is-open {
-  outline-color: var(--accent);
+  --device-line: var(--accent);
 }
 
 .device-draft,

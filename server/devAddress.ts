@@ -15,7 +15,7 @@ export interface Announced {
 export type Candidates = { urls: URL[] } | { elsewhere: string };
 
 const MAX_LINE = 1000;
-/** Of a line still coming in, as printed, colours and all: past this it's not an announcement, and isn't kept. */
+/** Of a line still coming in, colours taken out: past this it's not an announcement, and isn't kept. */
 const MAX_RAW_LINE = 8 * 1024;
 /** Servers a script announces past this many are its log, not its servers. */
 const MAX_FOUND = 64;
@@ -81,6 +81,14 @@ function cleanLine(raw: string): string | null {
   return line.trim() && !NOT_ANNOUNCING.test(line.replace(WHOLE_URLS, '')) ? line : null;
 }
 
+/**
+ * A line still coming in, kept within bounds: past them its colour codes are taken out first (a complete one goes; one
+ * cut off at the end stays, to be finished by what comes next), so a long run of them doesn't push its text out.
+ */
+function capped(carry: string): string {
+  return carry.length > MAX_RAW_LINE ? carry.replace(ESCAPES, '').slice(0, MAX_RAW_LINE) : carry;
+}
+
 const key = (a: Announced) => `${a.protocol}//${a.hostname ?? '*'}:${a.port}`;
 
 /**
@@ -97,7 +105,7 @@ export class AnnouncementReader {
 
   push(text: string): void {
     const lines = (this.carry + text).split(/\r?\n|\r/);
-    this.carry = (lines.pop() ?? '').slice(0, MAX_RAW_LINE);
+    this.carry = capped(lines.pop() ?? '');
     for (const line of lines) this.read(line);
   }
 
@@ -113,7 +121,7 @@ export class AnnouncementReader {
   }
 
   private read(raw: string): void {
-    const line = cleanLine(raw.slice(0, MAX_RAW_LINE));
+    const line = cleanLine(raw);
     if (!line || this.labelled.size + this.plain.size >= MAX_FOUND) return;
     const labelled = ANNOUNCING.test(line);
     const found = labelled ? (fromUrls(line)[0] ?? fromWords(line)) : fromUrls(line)[0];

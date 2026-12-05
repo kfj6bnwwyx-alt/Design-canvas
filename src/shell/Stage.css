@@ -76,10 +76,13 @@
 
 .device {
   position: absolute;
-  /* The ring round it is an outline as wide on screen at any zoom (zoomStyle.ts), so a zoom doesn't paint the shadow
-     again. */
-  outline: 1px solid #2e3137;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  /* The ring round it is as wide on screen at any zoom (zoomStyle.ts). A spread shadow, not an outline: Chrome rounds
+     an outline's width to whole px, so a 1px ring at 4x zoom would be 4px wide. */
+  --device-line: #2e3137;
+  --device-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 0 1px var(--device-line),
+    var(--device-shadow);
   /* Its page and what's on it are painted apart from the board, so a pan or a zoom, which only moves them, doesn't
      paint every screen and its page again. Its name above it, its edge and the ring astride it lie within the margin:
      no more than 21px on screen at the least zoom (0.1). */
@@ -129,7 +132,7 @@
 }
 
 .device.is-selected {
-  outline-color: var(--accent);
+  --device-line: var(--accent);
 }
 
 /* Frame names stay the same size on screen at any zoom, as in Figma: drawn at their own size and scaled back by the
@@ -215,12 +218,14 @@
 
 /* The edge of a screen is the board's. Zoomed, a screen's edge falls between pixels, and on the last pixel before it
    the board's hit test, which snaps the page outward, gives a wheel to the page while the page's own puts it outside
-   the page: nobody gets it, the board doesn't move, and a pan under a still pointer stops there for good. A ring
-   astride the edge, 2px each way on screen and under the board's own handles, takes the pointer there instead. */
+   the page: nobody gets it, the board doesn't move, and a pan under a still pointer stops there for good. That spot
+   is outside the page's box on the left and top, and up to a tenth of a pixel inside it on the right and bottom (the
+   page's own rounding). A ring 2px wide on screen just outside the edge, under the board's own handles, reaching half
+   a pixel in at the right and bottom, takes the pointer there instead; the rest of the page's edge is the page's. */
 .device::before {
-  /* 2px and 4px on screen, at any zoom (zoomStyle.ts). */
+  /* 2px out and half a pixel in on screen, at any zoom (zoomStyle.ts). */
   --edge: 2px;
-  --ring: 4px;
+  --in: 0.5px;
 
   position: absolute;
   inset: calc(-1 * var(--edge));
@@ -232,11 +237,11 @@
     100% 100%,
     0 100%,
     0 0,
-    var(--ring) var(--ring),
-    var(--ring) calc(100% - var(--ring)),
-    calc(100% - var(--ring)) calc(100% - var(--ring)),
-    calc(100% - var(--ring)) var(--ring),
-    var(--ring) var(--ring)
+    var(--edge) var(--edge),
+    var(--edge) calc(100% - var(--edge) - var(--in)),
+    calc(100% - var(--edge) - var(--in)) calc(100% - var(--edge) - var(--in)),
+    calc(100% - var(--edge) - var(--in)) var(--edge),
+    var(--edge) var(--edge)
   );
 }
 
@@ -318,7 +323,7 @@
 }
 
 .device.is-link-target {
-  outline-color: var(--accent);
+  --device-line: var(--accent);
 }
 
 /* Lines between things: over the screens, under the notes. */
@@ -398,15 +403,25 @@
   pointer-events: all;
 }
 
+/* Beside its screen, not in it (FrameEdge.tsx): over any screen drawn after, as it was before screens kept their
+   painting to themselves. A line along the bottom edge, the handle centred on it. */
+.device-edge {
+  position: absolute;
+  z-index: 2;
+  height: 0;
+}
+
 /* Tidy up glides frames into place. */
-.is-tidying .device {
+.is-tidying .device,
+.is-tidying .device-edge {
   transition:
     left 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
     top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-tidying .device {
+  .is-tidying .device,
+  .is-tidying .device-edge {
     transition: none;
   }
 }
@@ -515,7 +530,6 @@
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 2;
   height: 10px;
   transform-origin: 50% 100%;
   cursor: ns-resize;

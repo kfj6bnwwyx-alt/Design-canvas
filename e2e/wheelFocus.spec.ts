@@ -320,12 +320,27 @@ test.describe('a page with a frame of its own', () => {
     if (!box) throw new Error('no inner frame');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   }
+  /** Whether the frame inside the page's component takes the pointer. */
+  const playerPointer = (page: Page) =>
+    screen(page, 0)
+      .locator('#component')
+      .evaluate((el) => getComputedStyle(el.shadowRoot?.querySelector('iframe') as Element).pointerEvents);
+  /** A wheel over the page's own frame scrolls it, and leaves the board alone. */
+  async function wheelScrollsInner(page: Page) {
+    await quiet(page);
+    await overInner(page);
+    const before = { view: await view(page), top: await innerTop(page) };
+    await page.mouse.wheel(0, 40);
+    await expect.poll(() => innerTop(page)).toBeGreaterThan(before.top);
+    expect(await view(page)).toBe(before.view);
+  }
 
-  test('its frame pans the board until the screen is chosen, then takes the wheel; Inspect picks the frame', async ({
+  test('its frame pans the board until the screen is chosen, then scrolls; Inspect picks the frame', async ({
     page,
   }) => {
     await openNested(page);
     expect(await inner(page).evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('none');
+    expect(await playerPointer(page)).toBe('none');
     await overInner(page);
     let before = await view(page);
     await page.mouse.wheel(0, 40);
@@ -348,15 +363,24 @@ test.describe('a page with a frame of its own', () => {
     await page.mouse.up();
     await expect(page.locator('.panel')).toContainText('iframe.inner');
 
-    // Chosen now: its frame takes the pointer again, so a wheel there is the frame's and the board stays put.
-    // (That the frame then scrolls is checked in a scripted browser: under this runner Chrome hands the wheel to
-    // a frame nested in a scaled, cross-origin one without scrolling it.)
-    await expect.poll(() => inner(page).evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('auto');
+    // Chosen now: the frame scrolls, and the board stays put.
+    await wheelScrollsInner(page);
+    expect(await playerPointer(page)).toBe('auto');
+
+    // Let go, it pans again; chosen again by its name, it scrolls again.
+    await page.mouse.click(...(await emptyBoard(page)));
     await quiet(page);
+    await overInner(page);
     before = await view(page);
     await page.mouse.wheel(0, 40);
+    await expect.poll(() => view(page)).not.toBe(before);
+    // Its name is above the board's top edge by now: pan it into sight.
     await quiet(page);
-    expect(await view(page)).toBe(before);
+    await page.mouse.move(...(await emptyBoard(page)));
+    await page.mouse.wheel(0, -200);
+    await quiet(page);
+    await page.locator('.device-name').first().click();
+    await wheelScrollsInner(page);
   });
 
   test('in Interact a click chooses the screen though the page keeps focus from moving', async ({ page }) => {
@@ -368,7 +392,7 @@ test.describe('a page with a frame of its own', () => {
     await wheelScrollsFeed(page);
   });
 
-  test('in Interact a click in the page’s own frame chooses the screen', async ({ page }) => {
+  test('in Interact a click in the page’s own frame chooses the screen, and the frame scrolls', async ({ page }) => {
     await openNested(page);
     await page.keyboard.press('i');
     await quiet(page);
@@ -376,6 +400,7 @@ test.describe('a page with a frame of its own', () => {
     await page.mouse.down();
     await page.mouse.up();
     await wheelScrollsFeed(page);
+    await wheelScrollsInner(page);
   });
 
   test('in Interact Esc in the page lets go, unless the page has a use for it', async ({ page }) => {

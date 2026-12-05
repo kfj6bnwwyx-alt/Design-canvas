@@ -152,15 +152,18 @@ test('a page left open while the app was down keeps being kept once the app is b
   await page.mouse.move(5, 450);
   const takenAt = async () => Math.max(0, ...(await listed(request)).map((s) => s.takenAt));
   await expect.poll(takenAt, { timeout: 20_000 }).toBeGreaterThan(0);
-  // Marks this page, so a reload would show.
-  await live.locator('body').evaluate((b) => b.setAttribute('data-same-page', ''));
+  // Marks this page, so a reload would show: in a script's variable, since a change to the page itself just before the
+  // app goes down would rightly count as what the outage did.
+  await live.locator('body').evaluate(() => {
+    (window as unknown as { samePage: boolean }).samePage = true;
+  });
 
   // The snapshot over the screen says the board saw the app go down, and so told the screen to stop.
   await stopSite();
   await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
   await startSite();
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
-  await expect(live.locator('body[data-same-page]')).toHaveCount(1);
+  expect(await live.locator('body').evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
 
   await live.locator('h1').evaluate((h) => {
     h.textContent = 'Changed after the app came back';
@@ -174,6 +177,38 @@ test('a page left open while the app was down keeps being kept once the app is b
     return pages.some((p) => p.includes('Changed after the app came back'));
   };
   await expect.poll(kept, { timeout: 110_000, intervals: [2000] }).toBe(true);
+});
+
+test('what a page shows because the app went down never replaces its good snapshot, even once the app is back', async ({
+  page,
+}) => {
+  // Waits for a good snapshot, then longer than a snapshot's interval once the app is back.
+  test.setTimeout(260_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  const snapshotTexts = async () => {
+    const dir = path.join(project, '.canvas/snapshots');
+    const files = (await fs.readdir(dir)).filter((n) => n.endsWith('.html'));
+    return (await Promise.all(files.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')))).join('\n');
+  };
+  // This page's own good snapshot, not one an earlier test left behind.
+  await expect.poll(snapshotTexts, { timeout: 110_000, intervals: [2000] }).toContain('Last seen fixture');
+
+  // The page shows its error at once, before the board can have seen the app go down, and still once it's back.
+  await stopSite();
+  await live.locator('h1').evaluate((h) => {
+    h.textContent = 'Something went wrong';
+  });
+  await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
+  await page.mouse.move(5, 450);
+  await page.waitForTimeout(75_000);
+  const kept = await snapshotTexts();
+  expect(kept).not.toContain('Something went wrong');
+  expect(kept).toContain('Last seen fixture');
 });
 
 test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ origin', async ({ page, request }) => {

@@ -4,6 +4,7 @@ import { boundsOf } from './boardLayout.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import { type MenuAt, selectionMenuAt } from './contextMenu.ts';
+import { itemDrag } from './itemDrag.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import { selectionBox } from './selection.ts';
@@ -54,8 +55,12 @@ function selectChild({ selection, inspectors, openDoc }: ActionContext) {
   if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-child' });
 }
 
+/** Undo, redo and Esc while something's dragged put it back where it started, and do nothing else. */
+const CANCELS_DRAG: ReadonlySet<Action> = new Set(['undo', 'redo', 'deselect']);
+
 /** What each toolbar button and keyboard shortcut does. */
 export function runCanvasAction(action: Action, ctx: ActionContext) {
+  if (CANCELS_DRAG.has(action) && itemDrag.cancel()) return;
   const { actions, camera, selection, inspectors, drawn, sizes } = ctx;
   const { elementSel } = selection;
   switch (action) {

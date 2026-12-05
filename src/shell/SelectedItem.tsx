@@ -12,6 +12,7 @@ import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
+import { useDragSize } from './useItemDragView.ts';
 
 interface ElementProps {
   selection: Pick<SelectionDomain, 'elementSel' | 'copySignal'>;
@@ -81,6 +82,8 @@ function ScreenProperties({ frame, items, name, canDelete, copySignal, board, ed
   const { frames } = items;
   // A variant's other sizes would have none of its edits.
   const sizes = frame.variant ? [] : otherSizes(frame, frames, [...DEVICE_NAMES]);
+  // While its edge is dragged, the height it's dragged to.
+  const height = useDragSize(frame.id) ?? sizeOf(frame, board.sizes).height;
   return (
     <FramePanel
       // Remount per screen and page so the path draft starts fresh.
@@ -119,7 +122,7 @@ function ScreenProperties({ frame, items, name, canDelete, copySignal, board, ed
       onRenameVariant={(variant) => board.renameVariant(frame.id, variant)}
       onRename={(next) => board.renameFrame(frame.id, next)}
       onReady={(isReady) => board.updateFrame(frame.id, { ready: isReady })}
-      height={Math.round(sizeOf(frame, board.sizes).height)}
+      height={Math.round(height)}
       heightSource={board.heightSource(frame)}
       fullHeight={board.fullHeight(frame)}
       onHeight={(height) => board.setFrameHeight(frame.id, height)}

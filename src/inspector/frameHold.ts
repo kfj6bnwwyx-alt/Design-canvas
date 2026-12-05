@@ -32,9 +32,10 @@ export const MAX_KEPT = 300;
 
 /**
  * What the inspector hears of the page's frames, to tell a change from outside a loop from one the loop made
- * (lateFrames.ts): a chain started outside any frame, and, just after each callback, whether it was a loop's.
+ * (lateFrames.ts): a chain started outside any frame, just after each callback whether it was a loop's, and a page
+ * timer having run (timerWrap.ts).
  */
-export type FrameEvent = 'start' | 'loop' | 'other';
+export type FrameEvent = 'start' | 'loop' | 'other' | 'timer';
 
 /** One frame asked for: its callback and the chain it belongs to. */
 interface Asked {
@@ -127,6 +128,16 @@ export class FrameHold {
 
   hold(): void {
     this.on = true;
+  }
+
+  /** Whether a loop's frame is running now: a timer it sets is the loop's own doing. */
+  get inLoop(): boolean {
+    return this.running !== null && this.isLoop(this.running, this.now());
+  }
+
+  /** A page timer set outside any loop's frame has run (timerWrap.ts). */
+  timerRan(): void {
+    this.hear('timer');
   }
 
   /**

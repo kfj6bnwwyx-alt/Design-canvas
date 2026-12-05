@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MOST_WAIT, PageSnapshots } from './pageSnapshots.ts';
+import { EVERY, JITTER, MOST_WAIT, PageSnapshots } from './pageSnapshots.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -54,5 +54,86 @@ describe('PageSnapshots', () => {
     snaps.stop();
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('PageSnapshots after an outage', () => {
+  const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
+
+  async function outage(change: () => void, before: () => void = () => {}, gap = 1000) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    history.replaceState(null, '', '/shop');
+    document.body.innerHTML = '<h1 id="s">Good app</h1><canvas-inspector-box></canvas-inspector-box>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(send, () => false, { skip });
+    snaps.start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    expect(send).toHaveBeenCalledTimes(1);
+    before();
+    await vi.advanceTimersByTimeAsync(gap);
+    snaps.stop();
+    change();
+    await vi.advanceTimersByTimeAsync(100);
+    snaps.start();
+    return { send, snaps };
+  }
+
+  const later = async (text: string) => {
+    (document.getElementById('s') as HTMLElement).textContent = text;
+    await vi.advanceTimersByTimeAsync(EVERY * 3 + JITTER);
+  };
+
+  it('takes no more once the page changed while the app was down, since it may still show what broke', async () => {
+    const { send } = await outage(() => {
+      (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+    });
+    await later('Good again, or not');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a change in the seconds before it was told to stop, as the board learns of an outage late', async () => {
+    const { send } = await outage(
+      () => {},
+      () => {
+        (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+      },
+    );
+    await later('Good again, or not');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries on when the last change came well before it was told to stop', async () => {
+    const { send } = await outage(
+      () => {},
+      () => {
+        (document.getElementById('s') as HTMLElement).textContent = 'An ordinary change';
+      },
+      30_000,
+    );
+    await later('Changed after');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries on at once when nothing on the page changed while the app was down', async () => {
+    const { send } = await outage(() => {});
+    await later('Changed after');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't count the canvas's own nodes changing as the page changing", async () => {
+    const { send } = await outage(() => {
+      document.querySelector('canvas-inspector-box')?.setAttribute('style', 'left:4px');
+    });
+    await later('Changed after');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries on once the page goes to another address', async () => {
+    const { send } = await outage(() => {
+      (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+    });
+    history.pushState(null, '', '/shop/2');
+    await later('Page two');
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });
