@@ -14,6 +14,7 @@ import {
   type MdInline,
   PARSE_BUDGET,
   parseMarkdown,
+  parseMarkdownSpans,
   REST_NOTE,
   safeHref,
 } from './markdown.ts';
@@ -145,6 +146,35 @@ describe('parseMarkdown', () => {
     expect(links).toHaveLength(1);
     expect(links[0]).toMatchObject({ href: 'https://ok.test/' });
     expect(walk(firstInlines('see https://auto.test now')).some((n) => n.t === 'link')).toBe(true);
+  });
+
+  it('reads a document of only a list or quote marker as that empty list or quote, not as code', () => {
+    expect(parseMarkdown('*')).toEqual([
+      { t: 'list', ordered: false, start: 1, items: [{ checked: null, children: [] }] },
+    ]);
+    expect(parseMarkdown('1.')).toEqual([
+      { t: 'list', ordered: true, start: 1, items: [{ checked: null, children: [] }] },
+    ]);
+    expect(parseMarkdown('>')).toEqual([{ t: 'quote', children: [] }]);
+  });
+
+  it('shows an email, or `www.` with no name after it, as the text it is', () => {
+    for (const md of [
+      'mail a@b.co now',
+      'mailto:a@b.co',
+      'type www. then',
+      'www.',
+      'www.~ x',
+      'www._',
+      'see www.* x',
+    ]) {
+      const inlines = walk(firstInlines(md));
+      expect(
+        inlines.every((n) => n.t === 'text'),
+        md,
+      ).toBe(true);
+      expect(inlines.map((n) => (n.t === 'text' ? n.text : '')).join(''), md).toBe(md);
+    }
   });
 
   it('keeps absolute images and shows any other as its alt text', () => {
@@ -319,8 +349,10 @@ describe('bounding hostile Markdown', () => {
       const ms = timed(() => {
         blocks = parseMarkdown(text);
       });
-      // The block passes stop at the budget; the parse after them and the inline text take the rest.
-      expect(ms).toBeLessThan(PARSE_BUDGET + 1000);
+      // The block passes stop at the budget; the parse after them and the inline text take the rest: about 0.4 s alone.
+      // The allowance is wider than that because the suite runs in parallel, and a busy machine stretches the clock. What
+      // this guards against took 40 s and more.
+      expect(ms).toBeLessThan(PARSE_BUDGET + 2500);
       expect(blocks.length).toBeGreaterThan(0);
     });
   }
@@ -498,4 +530,87 @@ describe('bounding hostile Markdown', () => {
     }
     console.info(`slowest of 24 container documents: ${slowest.toFixed(0)} ms`);
   }, 120_000);
+});
+
+describe('parseMarkdownSpans: the blocks with where each is in the source', () => {
+  it('gives each top-level block its exact text, definitions and raw HTML included', () => {
+    const source = '# Head\n\nText[^1] and [ref].\n\n<div>raw</div>\n\n[ref]: https://example.com/\n[^1]: Note.\n';
+    const spans = parseMarkdownSpans(source);
+    expect(spans?.map((s) => source.slice(s.from, s.to))).toEqual([
+      '# Head',
+      'Text[^1] and [ref].',
+      '<div>raw</div>',
+      '[ref]: https://example.com/',
+      '[^1]: Note.',
+    ]);
+    expect(spans?.map((s) => s.blocks.length)).toEqual([1, 1, 1, 0, 0]);
+  });
+
+  it('resolves a reference defined in another part of a long document', () => {
+    const filler = Array.from({ length: 200 }, (_, i) => `Paragraph ${i} of filler text.`).join('\n\n');
+    const source = `See [the site][s].\n\n${filler}\n\n[s]: https://example.com/s\n`;
+    const [first] = parseMarkdownSpans(source) ?? [];
+    expect(first?.blocks[0]).toMatchObject({
+      children: [{ t: 'text' }, { t: 'link', href: 'https://example.com/s' }, { t: 'text' }],
+    });
+  });
+
+  it('reads a text starting with a byte-order mark, the mark before its first block', () => {
+    const source = `${String.fromCharCode(0xfeff)}Notes\n\nNext\n`;
+    const spans = parseMarkdownSpans(source);
+    expect(spans?.map((s) => source.slice(s.from, s.to))).toEqual(['Notes', 'Next']);
+  });
+
+  it('gives nothing for text it could not read as written', () => {
+    expect(parseMarkdownSpans('a\r\nb')).toBeNull();
+    expect(parseMarkdownSpans(`${'> '.repeat(12)}deep`)).toBeNull();
+    expect(parseMarkdownSpans('x'.repeat(200_001))).toBeNull();
+  });
+
+  it.each([
+    '[ref]: https://e.com\nSetext\n===\n\nPara.\n',
+    '[r]: /x\nSetext\n---\n',
+    '[r]: /x\n[s]: /y\nH\n===\n',
+    '[r]:\n/x\nH\n=\n',
+  ])('gives nothing when the parser’s blocks overlap, as a definition before a setext heading: %j', (source) => {
+    expect(parseMarkdownSpans(source)).toBeNull();
+  });
+
+  it('gives spans in order, apart, with only blank space between them', () => {
+    const source = '[ref]: https://e.com\nPara text.\n\n- a\n\n> q\n';
+    const spans = parseMarkdownSpans(source) ?? [];
+    let at = 0;
+    for (const span of spans) {
+      expect(source.slice(at, span.from).trim()).toBe('');
+      expect(span.to).toBeGreaterThan(span.from);
+      at = span.to;
+    }
+    expect(source.slice(at).trim()).toBe('');
+  });
+});
+
+describe('a block that is exactly an empty HTML comment', () => {
+  it('is drawn as nothing: it is how the editor keeps two blocks apart', () => {
+    expect(parseMarkdown('- a\n\n<!-- -->\n\n- b')).toEqual([
+      {
+        t: 'list',
+        ordered: false,
+        start: 1,
+        items: [{ checked: null, children: [{ t: 'paragraph', children: [{ t: 'text', text: 'a' }] }] }],
+      },
+      {
+        t: 'list',
+        ordered: false,
+        start: 1,
+        items: [{ checked: null, children: [{ t: 'paragraph', children: [{ t: 'text', text: 'b' }] }] }],
+      },
+    ]);
+  });
+
+  it.each(['<!-- note -->', '<!---->', '<!--  -->', '<!-- -->x', '<div></div>'])(
+    'but any other raw HTML is shown as text: %j',
+    (html) => {
+      expect(parseMarkdown(html)).toEqual([{ t: 'paragraph', children: [{ t: 'text', text: html }] }]);
+    },
+  );
 });

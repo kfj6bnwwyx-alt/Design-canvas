@@ -43,6 +43,15 @@ describe('parsePublished', () => {
     expect(board?.issues).toBe('https://github.com/someone/site');
   });
 
+  it('reads a board whose screens are in a set of sizes, which the viewer has no use for', () => {
+    const set = [
+      { ...frame, sizeSet: 's_one' },
+      { ...frame, id: 'f_two', device: 'Mobile', x: 1400, sizeSet: 's_one' },
+    ];
+    const board = parsePublished(published({ board: { version: 2, frames: set, notes: [], connectors: [] } }));
+    expect(board?.board.frames.map((f) => f.id)).toEqual(['f_one', 'f_two']);
+  });
+
   it('gives nothing for another version or a board with no screens', () => {
     expect(parsePublished(published({ version: 2 }))).toBeNull();
     expect(parsePublished(published({ board: { version: 2, frames: [] } }))).toBeNull();

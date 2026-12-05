@@ -54,6 +54,7 @@ export const DocCard = memo(function DocCard({ doc, info, missing, selected, lin
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       ref={ref}
+      data-canvas-item={`doc:${doc.id}`}
       className={`doc-card doc-page${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}${missing ? ' is-missing' : ''}`}
       style={{ left: doc.x, top: doc.y, width: doc.width }}
       data-doc={doc.slug}

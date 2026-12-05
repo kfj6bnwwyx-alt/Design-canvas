@@ -1,9 +1,10 @@
 import { type KeyboardEvent, type RefObject, useEffect, useRef } from 'react';
-import { type DocInfo, docFile, MAX_DOC_TITLE } from '../shared/docs.ts';
+import { type DocInfo, docFile } from '../shared/docs.ts';
 import type { Doc } from './board.ts';
 import { withoutTitleHeading } from './docCards.ts';
-import { titleFieldValue, UNTITLED } from './docDraft.ts';
 import type { RenameDoc } from './docRenaming.ts';
+import { DocWriter } from './editor/DocWriter.tsx';
+import { STUCK_CONFIRM } from './editor/notices.ts';
 import { CloseIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { type DocEditorApi, type SaveState, useDocEditor } from './useDocEditor.ts';
@@ -17,7 +18,11 @@ const STATE_LABEL: Record<SaveState, string> = {
   unsaved: 'Unsaved',
   failed: 'Couldn’t save: still trying',
   gone: 'Not saved',
+  stuck: 'Last change not saved: the outlined block',
 };
+
+/** Whether leaving the formatted text may go ahead: a change in it that couldn't be saved is asked about first. */
+const mayLeave = (state: SaveState) => state !== 'stuck' || window.confirm(STUCK_CONFIRM);
 
 export interface DocReaderProps {
   open: OpenDoc;
@@ -88,8 +93,14 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, onEdit,
   const close = () => {
     // A choice about a newer file is waiting: closing would make it without asking.
     if (editor.draft?.elsewhere != null) return conflict.current?.querySelector('button')?.focus();
+    if (!mayLeave(editor.state)) return;
     editor.nameFile();
     onClose();
+  };
+  const show = (next: boolean) => {
+    if (!next && edit && !mayLeave(editor.state)) return;
+    if (!next) editor.setStuck(false);
+    onEdit(next);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // Nothing typed or pressed in here reaches the board's shortcuts.
@@ -112,7 +123,7 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, onEdit,
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <ReaderBar slug={slug} edit={edit} state={editor.state} onEdit={onEdit} onClose={close} />
+        <ReaderBar slug={slug} edit={edit} state={editor.state} onEdit={show} onClose={close} />
         {editor.draft?.elsewhere != null && <Conflict ref={conflict} editor={editor} />}
         {editor.state === 'gone' && <Gone editor={editor} canSave={!!rename} />}
         <div className="doc-reader-page">
@@ -157,7 +168,10 @@ function ReaderBar({
         </button>
       </div>
       <span className="doc-reader-file">{docFile(slug)}</span>
-      <span className={`doc-reader-state${state === 'failed' ? ' is-failed' : ''}`} aria-live="polite">
+      <span
+        className={`doc-reader-state${state === 'failed' || state === 'stuck' ? ' is-failed' : ''}`}
+        aria-live="polite"
+      >
         {STATE_LABEL[state]}
       </span>
       <button type="button" className="doc-reader-close" onClick={onClose} aria-label="Close" title="Close  Esc">
@@ -201,56 +215,6 @@ function DocRendered({ editor, title }: { editor: DocEditorApi; title: string })
     <>
       <h1 className="doc-reader-heading">{title}</h1>
       {body.trim() ? <Markdown text={body} /> : <p className="doc-reader-empty">Nothing written yet.</p>}
-    </>
-  );
-}
-
-function DocWriter({ editor, fresh }: { editor: DocEditorApi; fresh: boolean }) {
-  const titleField = useRef<HTMLInputElement>(null);
-  const textField = useRef<HTMLTextAreaElement>(null);
-  const { draft } = editor;
-  // A new document starts at its title, selected to be typed over; one being edited, at the end of its text.
-  const startAtTitle = fresh || !draft?.title;
-  // Only where the cursor starts: typing a title mustn't move it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
-  useEffect(() => {
-    const text = textField.current;
-    if (startAtTitle || !text) return titleField.current?.select();
-    text.focus();
-    text.setSelectionRange(text.value.length, text.value.length);
-  }, []);
-  if (!draft) return <p className="doc-reader-empty">Loading…</p>;
-  return (
-    <>
-      <input
-        ref={titleField}
-        className="doc-reader-title"
-        aria-label="Title"
-        // Letters typed while a new document was being made go here (`holdKeys`).
-        data-held-keys=""
-        placeholder={UNTITLED}
-        value={titleFieldValue(draft.title)}
-        maxLength={MAX_DOC_TITLE}
-        onChange={(e) => editor.setTitle(e.target.value)}
-        // Leaving the title, not each key, names the file after it.
-        onBlur={editor.nameFile}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            textField.current?.focus();
-          }
-        }}
-      />
-      <textarea
-        ref={textField}
-        className="doc-reader-text"
-        aria-label="Text, in Markdown"
-        placeholder={'Write in Markdown: # a heading, - a list, **bold**, [a link](https://…)'}
-        value={draft.body}
-        spellCheck
-        onChange={(e) => editor.setBody(e.target.value)}
-        onBlur={editor.flush}
-      />
     </>
   );
 }

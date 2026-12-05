@@ -150,6 +150,15 @@ describe('useDocEditor', () => {
     expect(save).toHaveBeenCalledWith('brief', 'Mine', false);
   });
 
+  it('says a change that could not be written is not saved, and offers a file changed elsewhere as a choice', () => {
+    const { result, serverSays } = setup('Hello');
+    act(() => result.current.setStuck(true));
+    expect(result.current.state).toBe('stuck');
+    serverSays('Claude wrote this');
+    expect(result.current.draft?.body).toBe('Hello');
+    expect(result.current.draft?.elsewhere).toBe('Claude wrote this');
+  });
+
   it('says a refused write failed, and tries again on the next change', async () => {
     const { result, save } = setup('Hello');
     save.mockResolvedValueOnce(null as never);

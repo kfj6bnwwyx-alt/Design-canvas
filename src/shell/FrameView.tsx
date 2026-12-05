@@ -121,6 +121,7 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
   const ref = useCallback((el: HTMLIFrameElement | null) => events.register(frame.id, el), [frame.id, events]);
   return (
     <div
+      data-canvas-item={`frame:${frame.id}`}
       className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
       style={{ left: frame.x, top: frame.y, width, height }}
     >

@@ -2,9 +2,12 @@ import type { Action } from '../shared/input.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
-import { screenGate } from './frameShortcuts.ts';
+import { type FramePointer, screenPointer } from './framePointer.ts';
+import { type FrameGate, screenGate } from './frameShortcuts.ts';
+import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -19,7 +22,7 @@ type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { t
 
 export interface MessageContext {
   boards: Pick<BoardApi, 'board' | 'pageLoaded' | 'pageMeasured' | 'updateFrame'>;
-  camera: Pick<CameraApi, 'setView'>;
+  camera: Pick<CameraApi, 'setView' | 'getView'>;
   commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'pageLoaded' | 'pinRects' | 'startComment'>;
   edits: Pick<EditsApi, 'replay'>;
   selection: Pick<SelectionApi, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
@@ -41,6 +44,38 @@ export interface MessageContext {
   run: (action: Action) => void;
   onMeasured: (msg: Message<'measured'>) => void;
   onDescribed: (msg: Message<'described'>) => void;
+  openMenu: (at: MenuAt) => void;
+  /** The Interact tool is on: a page's right-clicks are its own, whatever its inspector says. */
+  interacting: boolean;
+  /** For tests: the gate a screen's shortcuts pass, what has focus in the shell, the menus' own gate, and the pointer. */
+  gate?: FrameGate;
+  focused?: () => Element | null;
+  menuGate?: ScreenMenuGate;
+  pointer?: Pick<FramePointer, 'isOver'>;
+}
+
+/**
+ * The screen's menu, asked for by a right-click in its page (at `point`, in page px) or the menu key pressed there (at
+ * the screen's corner). A page's script could post either. A right-click counts while the shell's own pointer events
+ * have the pointer on that screen (framePointer.ts); the key takes what a shortcut that saves takes (a real press in a
+ * screen, not just the shell's own). Then both take what a menu from a screen takes (screenMenus.ts). The point is kept
+ * on the screen, so a forged one can't put the menu out of sight.
+ */
+function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx: MessageContext): void {
+  const iframe = ctx.inspectors.iframe(frameId);
+  if (!iframe) return;
+  if (point && ctx.interacting) return;
+  const allowed = point
+    ? (ctx.pointer ?? screenPointer).isOver(iframe)
+    : (ctx.gate ?? screenGate).mayRun('context-menu');
+  if (!allowed) return;
+  const focused = ctx.focused ? ctx.focused() : document.activeElement;
+  if (!(ctx.menuGate ?? screenMenus).mayOpen(focused)) return;
+  const box = iframe.getBoundingClientRect();
+  const item = { kind: 'frame' as const, id: frameId };
+  if (point)
+    ctx.openMenu({ item, ...pagePointInWindow(box, point.x, point.y, ctx.camera.getView().z), fromScreen: true });
+  else ctx.openMenu({ item, x: box.left, y: box.top, fromScreen: true, byKey: true });
 }
 
 /** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */
@@ -62,8 +97,9 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   if (path) ctx.edits.replay(frameId, path, ctx.inSource);
 }
 
-const runFromScreen = (action: Action, ctx: MessageContext) => {
-  if (screenGate.mayRun(action)) ctx.run(action);
+const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
+  if (action === 'context-menu') return screenMenu(frameId, null, ctx);
+  if ((ctx.gate ?? screenGate).mayRun(action)) ctx.run(action);
 };
 
 /** An element picked in a screen: the one selection on the canvas, its properties shown. */
@@ -143,10 +179,13 @@ export function handleInspectorMessage(
       ctx.setSpaceHeld(msg.down);
       break;
     case 'shortcut':
-      runFromScreen(msg.action, ctx);
+      runFromScreen(frameId, msg.action, ctx);
       break;
     case 'pointer-over':
       ctx.setPointerOver(frameId, msg.page, msg.selection);
+      break;
+    case 'context-menu':
+      if (frame) screenMenu(frameId, msg, ctx);
       break;
     case 'measured':
       ctx.onMeasured(msg);

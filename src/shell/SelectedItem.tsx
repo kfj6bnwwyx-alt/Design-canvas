@@ -1,15 +1,17 @@
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { otherSizes } from './addPages.ts';
-import { type FrameModel, sizeOf } from './board.ts';
+import { type Board, type FrameModel, sizeOf } from './board.ts';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import { whyNotDuplicated } from './duplicates.ts';
 import { FramePanel } from './FramePanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
+import { whyNoSizes } from './sizeSets.ts';
 
 interface ElementProps {
   selection: Pick<SelectionDomain, 'elementSel' | 'copySignal'>;
@@ -45,8 +47,8 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
 
 interface ScreenProps {
   frame: FrameModel;
-  /** Every screen on the board. */
-  frames: FrameModel[];
+  /** Everything on the board. */
+  items: Board;
   name: string;
   canDelete: boolean;
   copySignal: number;
@@ -59,7 +61,8 @@ interface ScreenProps {
     | 'navigate'
     | 'deleteSelected'
     | 'duplicateAsVariant'
-    | 'addScreens'
+    | 'duplicate'
+    | 'addSizes'
     | 'renameVariant'
     | 'renameFrame'
     | 'updateFrame'
@@ -71,7 +74,11 @@ interface ScreenProps {
   edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion'>;
 }
 
-function ScreenProperties({ frame, frames, name, canDelete, copySignal, board, edits }: ScreenProps) {
+/** A board action, or why it can't be done now. */
+const orWhy = (why: string | null, act: () => void): (() => void) | string => why ?? act;
+
+function ScreenProperties({ frame, items, name, canDelete, copySignal, board, edits }: ScreenProps) {
+  const { frames } = items;
   // A variant's other sizes would have none of its edits.
   const sizes = frame.variant ? [] : otherSizes(frame, frames, [...DEVICE_NAMES]);
   return (
@@ -87,9 +94,26 @@ function ScreenProperties({ frame, frames, name, canDelete, copySignal, board, e
       onDevice={(device) => board.resizeFrame(frame.id, device)}
       onNavigate={(path) => board.navigate(frame.id, path)}
       onDelete={board.deleteSelected}
+      onDuplicate={orWhy(whyNotDuplicated(items, { kind: 'frame', id: frame.id }, board.sizes), () =>
+        board.duplicate({ kind: 'frame', id: frame.id }),
+      )}
       onDuplicateVariant={() => board.duplicateAsVariant(frame.id)}
       missingSizes={sizes.map((s) => s.device)}
-      onAddSizes={() => board.addScreens(sizes)}
+      onAddSizes={orWhy(
+        sizes.length
+          ? whyNoSizes(
+              items,
+              frame,
+              sizes.map((s) => s.device),
+              board.sizes,
+            )
+          : null,
+        () =>
+          board.addSizes(
+            frame.id,
+            sizes.map((s) => s.device),
+          ),
+      )}
       versions={edits.versionsOf(frame)}
       onSendVersion={() => edits.sendVersion(frame.id)}
       onRenameVariant={(variant) => board.renameVariant(frame.id, variant)}
@@ -137,7 +161,7 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
     return (
       <ScreenProperties
         frame={frame}
-        frames={items.frames}
+        items={items}
         name={name}
         canDelete={items.frames.length > 1}
         copySignal={copySignal}
@@ -154,6 +178,9 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
         editing={board.editingNote === note.id}
         onRuns={(runs) => board.updateNote(note.id, { runs })}
         onEdit={() => board.setEditingNote(note.id)}
+        onDuplicate={orWhy(whyNotDuplicated(items, { kind: 'note', id: note.id }, board.sizes), () =>
+          board.duplicate({ kind: 'note', id: note.id }),
+        )}
         onDelete={board.deleteSelected}
       />
     );

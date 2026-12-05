@@ -1,5 +1,6 @@
 import type { ProjectContext } from '../shared/context.ts';
 import { projectLabel } from '../shared/project.ts';
+import { BoardMenu } from './BoardMenu.tsx';
 import { BoardOverlays } from './BoardOverlays.tsx';
 import { BoardStage } from './BoardStage.tsx';
 import { BoardToolbar } from './BoardToolbar.tsx';
@@ -58,6 +59,7 @@ export function BoardArea({ ready, config, view, board, selection, outline, comm
           onPlace={outline.place}
         />
       )}
+      <BoardMenu ready={ready} view={view} board={board} selection={selection} claude={claude} />
       {board.openDoc && (
         <DocReader
           open={board.openDoc}

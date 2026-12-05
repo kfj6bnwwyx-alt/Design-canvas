@@ -29,6 +29,7 @@ export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, edi
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       ref={ref}
+      data-canvas-item={`note:${note.id}`}
       className={`note${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
       style={{
         left: note.x,

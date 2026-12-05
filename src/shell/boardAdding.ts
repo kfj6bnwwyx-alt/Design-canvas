@@ -1,7 +1,8 @@
 import { draftPage } from '../shared/drafts.ts';
 import type { NewScreen } from './addPages.ts';
-import { type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE } from './board.ts';
+import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
+import { itemOf } from './duplicates.ts';
 import { holdKeys } from './keyHold.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
@@ -18,7 +19,17 @@ import { DEFAULT_DEVICE } from './viewport.ts';
 export interface AddingOptions {
   boards: Pick<
     BoardApi,
-    'addConnector' | 'addDoc' | 'addFrame' | 'addNote' | 'addScreen' | 'addScreens' | 'addVariant' | 'board' | 'sizes'
+    | 'addConnector'
+    | 'addDoc'
+    | 'addDuplicate'
+    | 'addFrame'
+    | 'addNote'
+    | 'addScreen'
+    | 'addScreens'
+    | 'addSizes'
+    | 'addVariant'
+    | 'board'
+    | 'sizes'
   >;
   docs: Pick<DocsApi, 'create'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'worldCenter'>;
@@ -43,6 +54,10 @@ export interface AddingActions {
   addScreens: (screens: NewScreen[]) => void;
   /** A new empty draft, a screen that isn't in the app yet, at the device of the screen in use. */
   addDraft: () => Promise<void>;
+  /** A copy of a screen or note beside it, selected (duplicates.ts). Documents aren't duplicated. */
+  duplicate: (item: CanvasItem) => void;
+  /** A screen's page at these sizes, in a row beside it and in a size set with it, brought into view. */
+  addSizes: (frameId: string, devices: string[]) => void;
   /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
   duplicateAsVariant: (frameId: string) => void;
   addNote: () => void;
@@ -89,6 +104,17 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       if (!frame) return;
       selectAndReveal(frame);
       opts.onDraftAdded();
+    },
+    duplicate: (item) => {
+      const copy = boards.addDuplicate(item);
+      if (copy) selectItem(itemOf(copy));
+    },
+    addSizes: (frameId, devices) => {
+      const source = board?.frames.find((f) => f.id === frameId);
+      const row = source && boards.addSizes(source, devices);
+      if (!board || !row?.frames.length) return;
+      const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, ...row.frames] }, sizes), 1);
+      if (v) camera.animateTo(v);
     },
     duplicateAsVariant: (frameId) => {
       const source = board?.frames.find((f) => f.id === frameId);

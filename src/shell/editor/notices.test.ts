@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { droppedNotice } from './notices.ts';
+
+describe('the notice for formatting taken off', () => {
+  it('names each kind once, in a sentence', () => {
+    expect(droppedNotice(['bold'])).toMatch(/^Bold was taken off where Markdown can’t hold it/);
+    expect(droppedNotice(['bold', 'italic', 'bold'])).toMatch(/^Bold and italic were taken off/);
+    expect(droppedNotice(['strike', 'code', 'link'])).toMatch(
+      /^Strikethrough, code formatting and a link were taken off/,
+    );
+  });
+
+  it('says a block was made plain text, as a last resort', () => {
+    expect(droppedNotice(['flat'])).toBe(
+      'A block Markdown couldn’t hold as it was is now plain text. What you see is what’s saved.',
+    );
+  });
+
+  it('says a table cell was made one line', () => {
+    expect(droppedNotice(['cell'])).toBe(
+      'A table cell holds one line in Markdown, so its lines were joined. What you see is what’s saved.',
+    );
+    expect(droppedNotice(['bold', 'cell'])).toMatch(/^Bold was taken off .*\. A table cell holds one line/);
+  });
+
+  it('says what is shown is what is saved', () => {
+    expect(droppedNotice(['link'])).toMatch(/What you see is what’s saved\.$/);
+  });
+});

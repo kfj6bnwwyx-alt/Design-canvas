@@ -99,6 +99,13 @@
   color: #b4441c;
 }
 
+/* The block whose change couldn't be saved (stuckBlock.ts). */
+.doc-stuck-block {
+  outline: 2px solid #b4441c;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .doc-reader-modes {
   display: flex;
   padding: 2px;
@@ -226,4 +233,196 @@
   .doc-reader-page {
     padding: 24px 20px 40px;
   }
+}
+
+/* Writing a document: the text formatted, as it reads, or its Markdown (Source). The toolbar sits above either. */
+.doc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-editor-toolbar {
+  position: sticky;
+  top: -36px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper, #fff);
+}
+
+.doc-editor-toolbar button {
+  min-width: 28px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+.doc-editor-toolbar button[aria-pressed="true"] {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.doc-editor-gap {
+  flex: 1;
+}
+
+.doc-editor-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.doc-editor-link input {
+  flex: 1 1 240px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+}
+
+.doc-editor-link input[aria-invalid="true"] {
+  border-color: #c4453c;
+}
+
+.doc-editor-link [role="alert"] {
+  color: #a3352d;
+}
+
+.doc-editor-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.doc-editor-notice-dismiss {
+  margin-left: 8px;
+  padding: 0 8px;
+  font: inherit;
+}
+
+/* The formatted text: the same .md styles as reading, with what ProseMirror needs to edit it. */
+.doc-reader-rich {
+  min-height: 50vh;
+  outline: 0;
+  white-space: break-spaces;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+}
+
+.doc-reader-rich [contenteditable="false"] {
+  white-space: normal;
+}
+
+.doc-reader-rich pre {
+  white-space: pre-wrap;
+}
+
+.doc-reader-rich p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #a7abb2;
+  pointer-events: none;
+}
+
+.doc-reader-rich ul[data-type="taskList"] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.doc-reader-rich li[data-checked] {
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+
+.doc-reader-rich li[data-checked] > label {
+  flex: none;
+  user-select: none;
+}
+
+.doc-reader-rich li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.doc-reader-rich li > p {
+  margin-bottom: 0.3em;
+}
+
+.doc-reader-rich .md-image {
+  display: inline-block;
+}
+
+.doc-reader-rich .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+.doc-reader-rich .ProseMirror-gapcursor {
+  position: relative;
+  display: none;
+  pointer-events: none;
+}
+
+.doc-reader-rich.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+.doc-reader-rich .ProseMirror-gapcursor::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  border-top: 1px solid var(--text);
+}
+
+.doc-reader-rich td,
+.doc-reader-rich th {
+  position: relative;
+  min-width: 60px;
+}
+
+.doc-reader-rich td > p,
+.doc-reader-rich th > p {
+  margin: 0;
+}
+
+.doc-reader-rich .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(31, 111, 235, 0.12);
+  pointer-events: none;
+}
+
+/* Markdown kept as written: edited as its text, labelled so it isn't taken for a code sample. */
+.doc-reader-rich .md-kept {
+  position: relative;
+  margin: 0 0 0.9em;
+}
+
+.doc-reader-rich .md-kept::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font: 11px var(--mono);
+  user-select: none;
+}
+
+.doc-reader-rich .md-kept pre {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: none;
+  font: 12.5px / 1.5 var(--mono);
 }

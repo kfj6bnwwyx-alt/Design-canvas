@@ -12,6 +12,7 @@ import {
   shouldSave,
   startDraft,
   startFromHeld,
+  stuck,
   typed,
   UNTITLED,
   unsent,
@@ -24,14 +25,19 @@ import type { DocsApi } from './useDocs.ts';
 /** How long typing rests before it's written. */
 const SAVE_AFTER = 600;
 
-/** `gone`: the file isn't there any more, renamed or removed elsewhere; the typing stays, to be saved as a new one. */
-export type SaveState = 'saved' | 'saving' | 'unsaved' | 'failed' | 'gone';
+/**
+ * `gone`: the file isn't there any more, renamed or removed elsewhere; the typing stays, to be saved as a new one.
+ * `stuck`: the editor's last change couldn't be written as Markdown, so it isn't saved (`DocDraft.stuck`).
+ */
+export type SaveState = 'saved' | 'saving' | 'unsaved' | 'failed' | 'gone' | 'stuck';
 
 export interface DocEditorApi {
   draft: DocDraft | null;
   state: SaveState;
   setTitle: (title: string) => void;
   setBody: (body: string) => void;
+  /** Whether the editor's last change could be written as Markdown. */
+  setStuck: (stuck: boolean) => void;
   /** Write what's typed now, not after the pause. */
   flush: () => void;
   /** Write what's typed, then name the file after the title if its name was made from the last one. */
@@ -45,6 +51,7 @@ export interface DocEditorApi {
 const stateOf = (d: DocDraft | null, failed: boolean, gone: boolean): SaveState => {
   if (!d) return 'saved';
   if (gone) return 'gone';
+  if (d.stuck) return 'stuck';
   if (d.sent.length) return 'saving';
   if (failed) return 'failed';
   return isDirty(d) ? 'unsaved' : 'saved';
@@ -227,6 +234,7 @@ export function useDocEditor(
     state: stateOf(draft, failed, gone),
     setTitle: (title) => update((d) => typed(d, { title })),
     setBody: (body) => update((d) => typed(d, { body })),
+    setStuck: (now) => update((d) => stuck(d, now)),
     flush: () => send(false),
     nameFile,
     loadTheirs: () => {

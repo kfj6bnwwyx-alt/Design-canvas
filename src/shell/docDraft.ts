@@ -15,22 +15,30 @@ export interface DocDraft {
   sent: string[];
   /** The file changed underneath while there was unsaved typing: its text, waiting for the person to choose. */
   elsewhere: string | null;
+  /**
+   * The editor's last change couldn't be written as Markdown (it always can, short of a fault): what's on screen is
+   * more than `body`, so it counts as unsaved, and nothing replaces it without asking.
+   */
+  stuck: boolean;
 }
 
 export function startDraft(text: string): DocDraft {
   const parts = parseDoc(text);
-  return { parts, title: parts.title, body: parts.body, base: text, sent: [], elsewhere: null };
+  return { parts, title: parts.title, body: parts.body, base: text, sent: [], elsewhere: null, stuck: false };
 }
 
 /** The whole file the draft would write. Frontmatter the editor doesn't know is kept as it was. */
 export const draftText = (d: DocDraft): string => docText({ ...d.parts, title: d.title, body: d.body });
 
-/** Typing not yet in the file. */
-export const isDirty = (d: DocDraft): boolean => draftText(d) !== d.base;
+/** Typing not yet in the file, or on screen and not written at all (`stuck`). */
+export const isDirty = (d: DocDraft): boolean => d.stuck || draftText(d) !== d.base;
 
 /** Whether to write it now: something new to say, and no choice waiting about a newer file. */
 export const shouldSave = (d: DocDraft): boolean =>
-  d.elsewhere === null && isDirty(d) && !d.sent.includes(draftText(d));
+  d.elsewhere === null && draftText(d) !== d.base && !d.sent.includes(draftText(d));
+
+/** Whether the editor's last change could be written. */
+export const stuck = (d: DocDraft, now: boolean): DocDraft => (d.stuck === now ? d : { ...d, stuck: now });
 
 export const typed = (d: DocDraft, change: Partial<Pick<DocDraft, 'title' | 'body'>>): DocDraft => ({
   ...d,

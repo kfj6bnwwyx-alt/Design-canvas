@@ -2,7 +2,7 @@
 // turned into an HTML string: whoever shows the tree builds elements from it, so nothing in a document can become
 // markup. Raw HTML in the source is kept as text, and a link or image only carries an address that is safe to follow.
 
-import type { Nodes, PhrasingContent, Root, RootContent } from 'mdast';
+import type { Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
@@ -100,6 +100,25 @@ function linked(url: string | undefined, kids: PhrasingContent[], ctx: Ctx, dept
   return href ? [{ t: 'link', href, children }] : children;
 }
 
+/** `www` or `www.` with no name after it (`www.~`, `www._`): GFM links it, GitHub doesn't, the canvas shows text. */
+export const isNamelessWww = (text: string): boolean => /^www(\.?$|\.[^A-Za-z0-9])/i.test(text);
+
+/**
+ * Whether a link is an address in text that GFM made a link of and the canvas shows as that text: one it won't follow
+ * (an email, as `mailto:`; `xmpp:`; an address `safeHref` refuses), or `www` with no name after it. Its text is the
+ * address, so showing it as text loses nothing.
+ */
+export function isTextAutolink(node: Link): boolean {
+  const [only, ...more] = node.children;
+  if (!only || more.length || only.type !== 'text') return false;
+  const { value } = only;
+  // An email can start `www.` (`www.-@e.f`): that's a mail link, not a `www.` one.
+  if (isNamelessWww(value) && !node.url.startsWith('mailto:'))
+    return node.url.toLowerCase() === `http://${value.toLowerCase()}`;
+  const bare = node.url === value || node.url === `http://${value}` || node.url === `mailto:${value}`;
+  return bare && safeHref(node.url) === null;
+}
+
 function pictured(url: string | undefined, alt: string | null | undefined): MdInline[] {
   const src = url === undefined ? null : safeImageSrc(url);
   return src ? [{ t: 'image', src, alt: alt ?? '' }] : alt ? [text(alt)] : [];
@@ -120,7 +139,7 @@ function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
     case 'break':
       return [{ t: 'br' }];
     case 'link':
-      return linked(node.url, node.children, ctx, depth);
+      return linked(isTextAutolink(node) ? undefined : node.url, node.children, ctx, depth);
     case 'linkReference':
       return linked(ctx.defs.get(node.identifier), node.children, ctx, depth);
     case 'image':
@@ -179,9 +198,10 @@ function block(node: RootContent, ctx: Ctx, depth: number): MdBlock[] {
       return tableBlock(node, ctx, depth);
     case 'thematicBreak':
       return [{ t: 'hr' }];
-    // Block-level raw HTML is shown as its source text, in a paragraph of its own.
+    // Block-level raw HTML is shown as its source text, in a paragraph of its own; but a block that is exactly an empty
+    // comment, which the document editor writes to keep two blocks apart (two lists would join), is nothing.
     case 'html':
-      return [{ t: 'paragraph', children: [text(node.value)] }];
+      return node.value === SEPARATOR ? [] : [{ t: 'paragraph', children: [text(node.value)] }];
     case 'definition':
     case 'footnoteDefinition':
     case 'yaml':
@@ -370,6 +390,9 @@ function batchEnd(lines: string[], from: number): number {
   return end;
 }
 
+/** Whether a line holds more than blank space and list or quote markers. */
+const hasContent = (line: string) => !/^(\s*([>*+-]|\d{1,9}[.)]))*\s*$/.test(line);
+
 /**
  * micromark's block pass alone, where the code and the paragraphs are. It's given the text a batch of lines at a time
  * and stops at the end of the batch that runs past `deadline`, as if the text ended there: `done` is the lines it read.
@@ -395,7 +418,8 @@ function blockPass(lines: string[], deadline: number): Blocks & { done: number }
   const flows = new Set(events.map(([, token]) => token._tokenizer).filter((t) => t !== undefined));
   // The paragraphs are found through a field micromark keeps to itself. If an update loses it, nothing would be
   // bounded, so the text is shown as written until this is mended.
-  if (flows.size === 0 && lines.some((line) => !isBlank(line))) throw new Error('micromark has no flow tokenizer');
+  // A text of only list and quote markers (`*`, `1.`, `>`) has no paragraphs, so none is expected.
+  if (flows.size === 0 && lines.some(hasContent)) throw new Error('micromark has no flow tokenizer');
   for (const flow of flows) collectBlocks(flow.events, starts, found);
   return found;
 }
@@ -743,5 +767,87 @@ export function parseMarkdown(source: string, budget = PARSE_BUDGET): MdBlock[] 
     return [...blocks, note, { t: 'code', lang: '', text: rest }];
   } catch {
     return [{ t: 'code', lang: '', text: source.slice(0, MAX_DOC) }];
+  }
+}
+
+/** A line that keeps two blocks apart and shows nothing: the only raw HTML that isn't shown as text. */
+export const SEPARATOR = '<!-- -->';
+
+/** One top-level block as written: where it is in the source, the parser's node, and the canvas's blocks for it. */
+export interface MdSpan {
+  from: number;
+  to: number;
+  node: RootContent;
+  /** What `parseMarkdown` makes of it: none for a definition, one block otherwise. */
+  blocks: MdBlock[];
+}
+
+const lineStarts = (lines: string[]): number[] => {
+  const starts: number[] = [];
+  let at = 0;
+  for (const line of lines) {
+    starts.push(at);
+    at += line.length + 1;
+  }
+  return starts;
+};
+
+/** A part's nodes as spans of the whole source, or null if bounding changed its text, so offsets wouldn't match. */
+function partSpans(part: Part, lines: string[], starts: number[], ctx: Ctx): MdSpan[] | null {
+  if (part.text !== lines.slice(part.from, part.from + part.lines).join('\n')) return null;
+  const base = starts[part.from] ?? 0;
+  const spans: MdSpan[] = [];
+  for (const node of part.nodes) {
+    const at = node.position;
+    if (at?.start.offset === undefined || at.end.offset === undefined) return null;
+    spans.push({ from: base + at.start.offset, to: base + at.end.offset, node, blocks: block(node, ctx, 0) });
+  }
+  return spans;
+}
+
+/**
+ * Whether the spans are in order, apart, and cover the source with only blank space between them. The parser can give
+ * blocks that overlap (a definition and a setext heading after it both start at the definition); an editor writing
+ * each block's text back would then write the overlap twice.
+ */
+function tiles(source: string, spans: MdSpan[]): boolean {
+  let at = 0;
+  for (const span of spans) {
+    if (span.from < at || span.to < span.from || source.slice(at, span.from).trim()) return false;
+    at = span.to;
+  }
+  return !source.slice(at).trim();
+}
+
+/**
+ * The document's top-level blocks with where each is in the source, for an editor that keeps what it doesn't change
+ * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, with a carriage return, changed
+ * by bounding, past the time budget or past `MAX_NODES`, or with blocks that overlap; such a text is better edited as
+ * Markdown.
+ */
+export function parseMarkdownSpans(source: string, budget = PARSE_BUDGET): MdSpan[] | null {
+  // A byte-order mark the parser drops: the blocks are read after it, and it's left before the first.
+  if (source.charCodeAt(0) !== 0xfeff) return spansOf(source, budget);
+  return spansOf(source.slice(1), budget)?.map((span) => ({ ...span, from: span.from + 1, to: span.to + 1 })) ?? null;
+}
+
+function spansOf(source: string, budget: number): MdSpan[] | null {
+  if (source.length > MAX_DOC || source.includes('\r')) return null;
+  const lines = source.split('\n');
+  try {
+    const { parts, covered } = parseParts(lines, performance.now() + budget);
+    if (lines.slice(covered).join('\n').trim()) return null;
+    const ctx: Ctx = { nodes: 0, defs: new Map() };
+    collectDefs({ type: 'root', children: parts.flatMap((p) => p.nodes) }, ctx.defs);
+    const starts = lineStarts(lines);
+    const spans: MdSpan[] = [];
+    for (const part of parts) {
+      const found = partSpans(part, lines, starts, ctx);
+      if (!found) return null;
+      spans.push(...found);
+    }
+    return ctx.nodes > MAX_NODES || !tiles(source, spans) ? null : spans;
+  } catch {
+    return null;
   }
 }

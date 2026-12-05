@@ -192,8 +192,14 @@
 
 .panel-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 2px 4px;
   padding: 6px 12px 10px;
+}
+
+.panel-foot .text-btn {
+  white-space: nowrap;
 }
 
 .edits {

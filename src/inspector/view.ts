@@ -3,6 +3,7 @@
 // framed by a board its tag names (boardOrigin.ts), and then it points, selects, comments and follows pins,
 // reusing the full inspector's parts, but changes nothing on the page.
 
+import { BOARD_ONLY_ACTIONS } from '../shared/input.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
 import { BOARD_ATTRIBUTE } from '../shared/published.ts';
 import { boardOrigins, isBoardOrigin } from './boardOrigin.ts';
@@ -87,7 +88,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const overlay = new Overlay();
   const registry = new ElementRegistry();
   // Before the picker, which swallows what it listens for.
-  forwardCanvasGestures(send, currentMode);
+  forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action));
   const picker = new Picker(send, currentMode, registry, overlay, () => []);
   const pins = new PinTracker(send);
   const parts: InspectorParts = {

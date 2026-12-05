@@ -7,7 +7,7 @@ import { useView } from './useCamera.ts';
 
 export interface BoardStageProps {
   ready: Ready;
-  view: Pick<ViewDomain, 'viewport' | 'store' | 'setView' | 'tool' | 'spaceHeld' | 'setPanelView'>;
+  view: Pick<ViewDomain, 'viewport' | 'store' | 'setView' | 'tool' | 'spaceHeld' | 'setPanelView' | 'openMenu'>;
   board: Pick<
     BoardDomain,
     | 'sizes'
@@ -63,6 +63,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       }}
       onSelect={selection.selectItem}
       onMove={board.moveItem}
+      onContextMenu={(item, at) => view.openMenu({ item, ...at })}
       onRenameFrame={board.renameFrame}
       onFrameHeight={board.setFrameHeight}
       onFitFrame={board.fitFrame}

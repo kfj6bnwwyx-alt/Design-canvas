@@ -25,6 +25,11 @@ export interface FrameModel {
   variant?: { name: string; of: string };
   /** One of several options Claude drew for frame `optionOf`, to pick between (see options.ts). */
   optionOf?: string;
+  /**
+   * A page shown at several sizes together (sizeSets.ts): screens sharing this id drag as one. Only the board uses it;
+   * the server, Claude's tools and the published viewer pass it by.
+   */
+  sizeSet?: string;
 }
 
 export const MAX_VARIANT_NAME = 60;

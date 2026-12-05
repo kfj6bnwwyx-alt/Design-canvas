@@ -103,6 +103,8 @@ const adding = (board: Board | null) => {
       addScreen: vi.fn(() => made),
       addScreens: vi.fn(() => []),
       addVariant: vi.fn(() => made),
+      addDuplicate: vi.fn(() => ({ kind: 'frame' as const, frame: made })),
+      addSizes: vi.fn(() => ({ set: 's', frames: [made] })),
     },
     camera: {
       animateTo: vi.fn(),
@@ -175,6 +177,27 @@ describe('boardAdding', () => {
     expect(a.boards.addDoc).not.toHaveBeenCalled();
     expect(a.setOpenDoc).not.toHaveBeenCalled();
     expect(a.holdKeys.mock.results[0].value).toHaveBeenCalled();
+  });
+
+  it('selects a duplicate', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.duplicate({ kind: 'frame', id: 'a' });
+    expect(a.boards.addDuplicate).toHaveBeenCalledWith({ kind: 'frame', id: 'a' });
+    expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'new' });
+  });
+
+  it('selects nothing when there was nothing to duplicate', () => {
+    const a = adding(boardOf(frame('a')));
+    a.boards.addDuplicate.mockReturnValueOnce(null as never);
+    a.actions.duplicate({ kind: 'doc', id: 'd' });
+    expect(a.selection.selectItem).not.toHaveBeenCalled();
+  });
+
+  it('adds sizes beside their screen and brings them into view', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.addSizes('a', ['Mobile']);
+    expect(a.boards.addSizes).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), ['Mobile']);
+    expect(a.camera.animateTo).toHaveBeenCalled();
   });
 
   it('puts the tool down after drawing a line', () => {

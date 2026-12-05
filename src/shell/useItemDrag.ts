@@ -9,7 +9,7 @@ interface Options {
   /** Space or the hand tool is on: drags pan, even over things. */
   canPan: boolean;
   onSelect: (item: CanvasItem) => void;
-  onMove: (item: CanvasItem, x: number, y: number) => void;
+  onMove: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
   onFrameHeight: (id: string, height: number) => void;
   onDocWidth: (id: string, width: number) => void;
 }
@@ -37,9 +37,11 @@ export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight, onD
   return {
     /** Something's being dragged. */
     moving,
+    /** Alt held as the drag starts moves a screen of a size set on its own. */
     dragItem: (e: PointerEvent<HTMLElement>, item: CanvasItem, origin: { x: number; y: number }) => {
       if (e.button !== 0 || canPan || isTyping(e.target)) return;
-      startDrag(e, item, (dx, dy) => onMove(item, origin.x + dx, origin.y + dy));
+      const alone = e.altKey;
+      startDrag(e, item, (dx, dy) => onMove(item, origin.x + dx, origin.y + dy, alone));
     },
     /** Drag a screen's bottom edge: its height follows. */
     dragHeight: (e: PointerEvent<HTMLElement>, frame: FrameModel, height: number) => {

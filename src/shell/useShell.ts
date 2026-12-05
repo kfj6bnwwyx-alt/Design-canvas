@@ -33,6 +33,7 @@ import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
+import { useContextMenu } from './useContextMenu.ts';
 import { useDocPlacing } from './useDocPlacing.ts';
 import { useDocs } from './useDocs.ts';
 import { useEditing } from './useEditing.ts';
@@ -90,6 +91,7 @@ export function useShell(): ShellView {
   const status = useFrameStatus();
   const selection = useSelection(board, inspectors);
   const { active, elementSel } = selection;
+  const menu = useContextMenu(selection.selectItem, selection.canvasSel);
   const frames = board?.frames ?? NO_FRAMES;
   const editing = useEditing({
     board,
@@ -234,6 +236,8 @@ export function useShell(): ShellView {
       setSpaceHeld: ui.setSpaceHeld,
       onMeasured: editing.onMeasured,
       onDescribed,
+      openMenu: menu.openMenu,
+      interacting: tool === 'interact',
     },
     {
       boards,
@@ -249,6 +253,8 @@ export function useShell(): ShellView {
       undo: history.undo,
       redo: history.redo,
       openDoc: (id) => ui.setOpenDoc({ id, edit: false }),
+      stage: viewport.current,
+      openMenu: menu.openMenu,
       setTool,
       show,
       toggleUi: ui.toggleUi,
@@ -279,6 +285,7 @@ export function useShell(): ShellView {
         frame: { viewport, toolbar, camera },
         ui,
         history,
+        menu,
         theme,
         layers,
         show,

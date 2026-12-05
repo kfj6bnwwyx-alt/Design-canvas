@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { type KeyLike, matchShortcut, normalizeWheel } from './input.ts';
+import { type KeyLike, keyBelongsToTarget, matchShortcut, normalizeWheel, runsOnRepeat } from './input.ts';
 
 const key = (key: string, code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
   key,
@@ -33,6 +34,25 @@ describe('matchShortcut', () => {
     // Layouts (and synthetic events) that report only the character
     expect(matchShortcut(key('?', ''))).toBe('help');
     expect(matchShortcut(key('\\', '', { metaKey: true }))).toBe('toggle-ui');
+  });
+  it('duplicates with ⌘D or Ctrl+D, and opens the menu with the menu key or Shift+F10', () => {
+    expect(matchShortcut(key('d', 'KeyD', { metaKey: true }))).toBe('duplicate');
+    expect(matchShortcut(key('d', 'KeyD', { ctrlKey: true }))).toBe('duplicate');
+    expect(matchShortcut(key('D', 'KeyD', { metaKey: true, shiftKey: true }))).toBeNull();
+    expect(matchShortcut(key('ContextMenu', 'ContextMenu'))).toBe('context-menu');
+    expect(matchShortcut(key('F10', 'F10', { shiftKey: true }))).toBe('context-menu');
+    expect(matchShortcut(key('F10', 'F10'))).toBeNull();
+    expect(matchShortcut(key('F10', 'F10', { shiftKey: true, metaKey: true }))).toBeNull();
+  });
+  it('duplicates once for a held ⌘D, while held zoom keys keep zooming', () => {
+    expect(runsOnRepeat('duplicate')).toBe(false);
+    expect(runsOnRepeat('context-menu')).toBe(false);
+    expect(runsOnRepeat('zoom-in')).toBe(true);
+  });
+  it('leaves ⌘D to a field being typed in', () => {
+    const field = document.createElement('input');
+    expect(keyBelongsToTarget(field, key('d', 'KeyD', { metaKey: true }))).toBe(true);
+    expect(keyBelongsToTarget(document.body, key('d', 'KeyD', { metaKey: true }))).toBe(false);
   });
   it('leaves other keys alone', () => {
     expect(matchShortcut(key('c', 'KeyC', { metaKey: true }))).toBeNull();

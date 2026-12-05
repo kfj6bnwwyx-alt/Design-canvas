@@ -11,6 +11,7 @@ import {
 } from './board.ts';
 import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
+import { menuTarget } from './contextMenu.ts';
 import { DocCard, type DocEvents } from './DocCard.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
@@ -50,7 +51,10 @@ interface Props {
   /** A click on empty canvas, at this world point: clears the selection, or (Comment tool) drops a pin. */
   onBackgroundClick: (at: { x: number; y: number }) => void;
   onSelect: (item: CanvasItem) => void;
-  onMove: (item: CanvasItem, x: number, y: number) => void;
+  /** `alone`: Alt was held, so a screen leaves its size set behind. */
+  onMove: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
+  /** A right-click on a thing, or on the board itself (null), at this point in the window. */
+  onContextMenu: (item: CanvasItem | null, at: { x: number; y: number }) => void;
   onRenameFrame: (id: string, name: string) => void;
   /** Set a screen's height, dragging its bottom edge. */
   onFrameHeight: (id: string, height: number) => void;
@@ -147,6 +151,12 @@ export function Stage(props: Props) {
       {...handlers}
       // Middle-click autoscroll would fight middle-drag panning.
       onAuxClick={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        const item = menuTarget(e.target, e.currentTarget);
+        if (item === undefined) return;
+        e.preventDefault();
+        props.onContextMenu(item, { x: e.clientX, y: e.clientY });
+      }}
     >
       <div
         className="world"

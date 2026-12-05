@@ -12,6 +12,9 @@ const SAVING: Action[] = [
   'delete',
   'tidy-up',
   'copy-name',
+  'duplicate',
+  // It only opens a menu, but one that takes focus and puts actions under the pointer: a page can't open it at will.
+  'context-menu',
 ];
 const VIEW: Action[] = [
   'tool-inspect',

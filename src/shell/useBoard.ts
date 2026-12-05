@@ -24,6 +24,8 @@ import {
   withoutItem,
 } from './boardChanges.ts';
 import { tidyUp } from './boardLayout.ts';
+import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
+import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
@@ -45,7 +47,14 @@ export interface BoardApi extends FrameSizesApi {
   updateDoc: (id: string, patch: Partial<Doc>) => void;
   /** Every card for the document `from` showing it under its new name `to`. */
   renameDocCards: (from: string, to: string) => void;
-  moveItem: (item: CanvasItem, x: number, y: number) => void;
+  /** Move something; a screen in a size set takes the set with it unless it moves `alone` (Alt held). */
+  moveItem: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
+  /** A copy of a screen or note beside it (duplicates.ts). */
+  addDuplicate: (item: CanvasItem) => Duplicate | null;
+  /** `source`'s page at these sizes, in a row beside it and in a size set with it (sizeSets.ts). */
+  addSizes: (source: FrameModel, devices: string[]) => SizeRow | null;
+  /** Take a screen out of its size set. */
+  detachSizes: (id: string) => void;
   addFrame: (like: FrameModel) => FrameModel | null;
   addVariant: (source: FrameModel, name?: string) => FrameModel | null;
   addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
@@ -105,8 +114,8 @@ export function useBoard(target: string | null): BoardApi {
     renameDocCards: (from, to) => changeBoard((b) => withDocRenamed(b, from, to)),
     updateConnector: (id, patch) => changeBoard((b) => withConnectorPatched(b, id, patch)),
     // A connector has no position of its own: its ends move, by their handles or with what they're attached to.
-    moveItem: (item, x, y) => {
-      if (item.kind === 'frame') updateFrame(item.id, { x, y });
+    moveItem: (item, x, y, alone) => {
+      if (item.kind === 'frame') changeBoard((b) => withFrameMoved(b, item.id, { x, y }, alone));
       else if (item.kind === 'note') updateNote(item.id, { x, y });
       else if (item.kind === 'doc') updateDoc(item.id, { x, y });
     },
@@ -116,6 +125,19 @@ export function useBoard(target: string | null): BoardApi {
         (b) => newScreens(b, sizes, screens),
         (b, frames) => frames.reduce(withFrame, b),
       ) ?? [],
+    addDuplicate: (item) => {
+      const copy = latest.current && duplicateOf(latest.current, item, sizes);
+      if (copy) changeBoard((b) => withDuplicate(b, copy));
+      return copy ?? null;
+    },
+    addSizes: (source, devices) =>
+      devices.length
+        ? added(
+            (b) => sizeRow(b, b.frames.find((f) => f.id === source.id) ?? source, devices, sizes),
+            (b, row) => withSizeRow(b, source.id, row),
+          )
+        : null,
+    detachSizes: (id) => changeBoard((b) => withDetached(b, id)),
     addVariant: (source, name) => added((b) => variantOfFrame(b, source, sizes, name), withFrame),
     addScreen: (path, device, name, optionOf) =>
       added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }), withFrame),

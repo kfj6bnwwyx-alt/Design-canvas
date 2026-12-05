@@ -32,8 +32,9 @@ const OLD_VERSIONS: unknown[] = [undefined, 1];
 
 // Limits on anything read back from storage (or, later, a synced board).
 export const MAX_SAVED = 1_000_000;
-const MAX_COORD = 1_000_000;
-const MAX_NOTES = 500;
+/** How far from the origin anything on a saved board can be: what's further is dropped as it's read. */
+export const MAX_COORD = 1_000_000;
+export const MAX_NOTES = 500;
 const MAX_CONNECTORS = 1000;
 /** The most document cards a board keeps: a saved board with more drops the rest as it's read. */
 export const MAX_BOARD_DOCS = 200;
@@ -68,7 +69,19 @@ function parseFrame(f: unknown, ids: Ids): FrameModel | null {
     frame.variant = { name: text(v.name, MAX_VARIANT_NAME) || 'Variant', of: v.of };
   }
   if (isId(f.optionOf)) frame.optionOf = f.optionOf;
+  if (isId(f.sizeSet)) frame.sizeSet = f.sizeSet;
   return frame;
+}
+
+/** A size set of one screen is no set: what's left after the others were deleted, or a hand-edited file. */
+function withoutLoneSets(frames: FrameModel[]): FrameModel[] {
+  const counts = new Map<string, number>();
+  for (const f of frames) if (f.sizeSet) counts.set(f.sizeSet, (counts.get(f.sizeSet) ?? 0) + 1);
+  return frames.map((f) => {
+    if (!f.sizeSet || (counts.get(f.sizeSet) ?? 0) > 1) return f;
+    const { sizeSet: _, ...rest } = f;
+    return rest;
+  });
 }
 
 function parseNote(n: unknown, ids: Ids): Note | null {
@@ -147,7 +160,7 @@ export function parseBoard(data: unknown): Board | null {
   if (!isObject(data)) return null;
   if (data.version !== BOARD_VERSION && !OLD_VERSIONS.includes(data.version)) return null;
   const ids = uniqueIds();
-  const frames = readUpTo(listOf(data.frames), MAX_SCREENS, (f) => parseFrame(f, ids));
+  const frames = withoutLoneSets(readUpTo(listOf(data.frames), MAX_SCREENS, (f) => parseFrame(f, ids)));
   if (!frames.length) return null;
   const notes = readUpTo(listOf(data.notes), MAX_NOTES, (n) => parseNote(n, ids));
   const room = MAX_NOTES - notes.length;

@@ -161,3 +161,270 @@ test("a page of the app can't write to a draft by saying it's on one", async ({ 
     await fs.rm(DRAFTS, { recursive: true, force: true });
   }
 });
+
+test.describe("a page opening its screen's menu", () => {
+  const menu = (page: Page) => page.getByRole('menu', { name: 'Screen', exact: true });
+
+  /** Rest the pointer on the screen, `at` window px in from its corner, and say how a page point maps to the window. */
+  async function pointerOnScreen(page: Page, at = 20) {
+    const box = await page.locator('.device iframe').first().boundingBox();
+    if (!box) throw new Error('no screen');
+    const width = await body(page).evaluate(() => window.innerWidth);
+    await page.mouse.move(box.x + at, box.y + at);
+    return { box, zoom: box.width / width };
+  }
+
+  test("isn't opened while the pointer is off the screen, whatever the page says", async ({ page }) => {
+    await open(page);
+    await page.mouse.move(5, 5);
+    await forge(page, { type: 'pointer-over', page: true, selection: false });
+    await forge(page, { type: 'context-menu', x: 10, y: 10 });
+    await settled(page);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test("can't put it out of sight, or have a click straight away land on it", async ({ page }) => {
+    await open(page);
+    await pointerOnScreen(page);
+    // The page asks, and a click on the first row comes the moment the menu is there.
+    const clicked = page.evaluate(
+      () =>
+        new Promise<boolean>((done) => {
+          const seen = new MutationObserver(() => {
+            const row = document.querySelector<HTMLButtonElement>('.context-menu [role="menuitem"]');
+            if (!row) return;
+            seen.disconnect();
+            row.click();
+            done(true);
+          });
+          seen.observe(document.body, { childList: true, subtree: true });
+        }),
+    );
+    await forge(page, { type: 'context-menu', x: -5000, y: 1e9 });
+    expect(await clicked).toBe(true);
+    await expect(menu(page)).toBeVisible();
+    await expect(page.locator('.device')).toHaveCount(1);
+    const box = await menu(page).boundingBox();
+    if (!box) throw new Error('no menu');
+    const window = page.viewportSize() ?? { width: 0, height: 0 };
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(window.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(window.height);
+
+    // A moment later a click is someone's choice.
+    await page.waitForTimeout(400);
+    await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+    await expect(page.locator('.device')).toHaveCount(2);
+  });
+
+  test('put under a resting pointer, it takes no keys: Enter, Space, ArrowUp+Enter choose nothing', async ({
+    page,
+  }) => {
+    await open(page);
+    const { box, zoom } = await pointerOnScreen(page, 20);
+    // Its first row, Duplicate, comes up under the pointer.
+    await forge(page, { type: 'context-menu', x: 8 / zoom, y: 8 / zoom });
+    await expect(menu(page)).toBeVisible();
+    const under = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent,
+      [box.x + 20, box.y + 20],
+    );
+    expect(under).toContain('Duplicate');
+    await expect(menu(page)).not.toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press(' ');
+    await page.waitForTimeout(500);
+    // From no current row, ArrowUp would wrap to Delete and ArrowDown land on Duplicate.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    await expect(page.locator('.device')).toHaveCount(1);
+    await expect(page.locator('.context-menu :focus')).toHaveCount(0);
+  });
+
+  test('opened under a resting pointer while someone types in the page, a 2 px move and Enter choose nothing', async ({
+    page,
+  }) => {
+    await open(page);
+    await body(page).evaluate(() => {
+      const field = document.createElement('textarea');
+      field.id = 'typing';
+      document.body.prepend(field);
+    });
+    const field = screen(page, 0).locator('#typing');
+    // The page puts its own field in focus, as it may; the person types in it.
+    await field.focus();
+    await page.keyboard.type('abc');
+    const { box, zoom } = await pointerOnScreen(page, 20);
+    await forge(page, { type: 'context-menu', x: 8 / zoom, y: 8 / zoom });
+    await expect(menu(page)).toBeVisible();
+    await page.waitForTimeout(400);
+    // A tremor over the row under the pointer, then the Enter meant for the page's field.
+    await page.mouse.move(box.x + 22, box.y + 22);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('def');
+    await expect(field).toBeFocused();
+    await expect(page.locator('.device')).toHaveCount(1);
+    await expect(page.locator('.context-menu :focus')).toHaveCount(0);
+    expect(await field.inputValue()).toContain('def');
+  });
+
+  test('with Delete put under a resting pointer, clicking there over and over deletes nothing', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Add a screen' }).click();
+    await expect(page.locator('.device')).toHaveCount(2);
+    // Zoomed to the screen, so the menu fits on it with room below; then let the board come to rest.
+    await page.locator('.device-label').first().click();
+    await page.keyboard.press('Shift+2');
+    await page.waitForTimeout(800);
+    const { box, zoom } = await pointerOnScreen(page, 20);
+    // Where Delete sits in the menu, from one opened at a known point.
+    await forge(page, { type: 'context-menu', x: 0, y: 0 });
+    await expect(menu(page)).toBeVisible();
+    const top = await menu(page).boundingBox();
+    const del = await page.getByRole('menuitem', { name: 'Delete', exact: true }).boundingBox();
+    if (!top || !del) throw new Error('no menu');
+    const dx = del.x + 20 - top.x;
+    const dy = del.y + del.height / 2 - top.y;
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+
+    // The page opens it again so Delete is right under where the pointer rests, then asks for clicks there.
+    const at = { x: box.x + dx + 10, y: box.y + dy + 10 };
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(1000);
+    await forge(page, { type: 'context-menu', x: (at.x - dx - box.x) / zoom, y: (at.y - dy - box.y) / zoom });
+    await expect(menu(page)).toBeVisible();
+    const under = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent,
+      [at.x, at.y],
+    );
+    expect(under).toContain('Delete');
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(80);
+    }
+    await expect(page.locator('.device')).toHaveCount(2);
+    await expect(menu(page)).toBeVisible();
+    // It says what would count, which changes nothing itself: more clicks, slow or fast, still delete nothing.
+    await expect(page.locator('.menu-refused')).toHaveText('Move the pointer, then click');
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(400);
+      await page.mouse.click(at.x, at.y);
+    }
+    await expect(page.locator('.device')).toHaveCount(2);
+
+    // Brought in from outside the menu by the person, Delete is theirs to click.
+    const shown = await menu(page).boundingBox();
+    if (!shown) throw new Error('no menu');
+    await page.mouse.move(shown.x + shown.width + 30, at.y);
+    await page.mouse.move(at.x, at.y, { steps: 4 });
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator('.device')).toHaveCount(1);
+  });
+
+  test('a refused click on a menu the page opened leaves the keys in the page field', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Add a screen' }).click();
+    await expect(page.locator('.device')).toHaveCount(2);
+    // The screen is selected and zoomed to: were the keys to reach the board, Backspace would delete it.
+    await page.locator('.device-label').first().click();
+    await page.keyboard.press('Shift+2');
+    await page.waitForTimeout(800);
+    const { box, zoom } = await pointerOnScreen(page, 20);
+    await forge(page, { type: 'context-menu', x: 0, y: 0 });
+    await expect(menu(page)).toBeVisible();
+    const top = await menu(page).boundingBox();
+    const del = await page.getByRole('menuitem', { name: 'Delete', exact: true }).boundingBox();
+    if (!top || !del) throw new Error('no menu');
+    const dx = del.x + 20 - top.x;
+    const dy = del.y + del.height / 2 - top.y;
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+
+    // The person types in a field of the page.
+    await body(page).evaluate(() => {
+      const field = document.createElement('textarea');
+      field.id = 'typing';
+      document.body.prepend(field);
+    });
+    const field = screen(page, 0).locator('#typing');
+    await field.focus();
+    await page.keyboard.type('abcdef');
+    await expect(field).toHaveValue('abcdef');
+
+    // The page puts Delete under the resting pointer; the person clicks there, which doesn't count, then deletes text.
+    const at = { x: box.x + dx + 10, y: box.y + dy + 10 };
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(1000);
+    await forge(page, { type: 'context-menu', x: (at.x - dx - box.x) / zoom, y: (at.y - dy - box.y) / zoom });
+    await expect(menu(page)).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator('.menu-refused')).toHaveText('Move the pointer, then click');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+
+    await expect(field).toHaveValue('abc');
+    await expect(field).toBeFocused();
+    await expect(page.locator('.device')).toHaveCount(2);
+  });
+
+  test('in Interact, nothing opens while someone types in the page, and their typing stays in it', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('i');
+    await body(page).evaluate(() => {
+      const field = document.createElement('textarea');
+      field.id = 'typing';
+      document.body.prepend(field);
+    });
+    const field = screen(page, 0).locator('#typing');
+    await field.click();
+    await page.keyboard.type('abc');
+    await forge(page, { type: 'context-menu', x: 10, y: 10 });
+    await forge(page, { type: 'shortcut', action: 'context-menu' });
+    await settled(page);
+    // The right-click message is refused outright in Interact.
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.keyboard.type('def');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    // ArrowUp took the caret to the start of the line, and Enter broke it there: both went to the field.
+    await expect(field).toHaveValue('\nabcdef');
+    await expect(page.locator('.device')).toHaveCount(1);
+  });
+
+  test('a screen the board pans away from under a still pointer takes no right-click', async ({ page }) => {
+    await open(page);
+    await pointerOnScreen(page);
+    // The board moves far to the side, the pointer staying where it was.
+    const before = await page.locator('.device iframe').first().boundingBox();
+    await forge(page, { type: 'pan-by', dx: 5000, dy: 0 });
+    await expect.poll(async () => (await page.locator('.device iframe').first().boundingBox())?.x).not.toBe(before?.x);
+    await page.waitForTimeout(300);
+    await forge(page, { type: 'context-menu', x: 10, y: 10 });
+    await settled(page);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test('never opens over a note being written, so typing stays typing', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('n');
+    await page.keyboard.type('abc');
+    await pointerOnScreen(page);
+    // Long enough that the shell's own keys no longer stop the menu key: only the field having focus does.
+    await page.waitForTimeout(5500);
+    await forge(page, { type: 'context-menu', x: 10, y: 10 });
+    await forge(page, { type: 'shortcut', action: 'context-menu' });
+    await settled(page);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.keyboard.type('def');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.note p')).toHaveText('abcdef');
+    await expect(page.locator('.device')).toHaveCount(1);
+  });
+});

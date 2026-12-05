@@ -9,6 +9,7 @@ import {
   saved,
   shouldSave,
   startDraft,
+  stuck,
   titleFieldValue,
   typed,
   unsent,
@@ -92,6 +93,29 @@ describe('a document being written', () => {
     const back = received(d, draftText(d));
     expect(back.elsewhere).toBeNull();
     expect(isDirty(back)).toBe(false);
+  });
+});
+
+describe('a change that could not be written as Markdown', () => {
+  it('counts as unsaved, though the text is the file’s', () => {
+    const d = stuck(startDraft(FILE), true);
+    expect(isDirty(d)).toBe(true);
+    // Nothing new to write: the last text that could be written is the file already.
+    expect(shouldSave(d)).toBe(false);
+    expect(isDirty(stuck(d, false))).toBe(false);
+  });
+
+  it('offers a file changed elsewhere as a choice, never replacing what is typed', () => {
+    const d = received(stuck(startDraft(FILE), true), 'Claude wrote this');
+    expect(d.elsewhere).toBe('Claude wrote this');
+    expect(d.body).toBe('Hello');
+    expect(loadTheirs(d).stuck).toBe(false);
+    expect(keepMine(d).stuck).toBe(true);
+  });
+
+  it('still saves what could be written before it', () => {
+    const d = stuck(typed(startDraft(FILE), { body: 'Hi' }), true);
+    expect(shouldSave(d)).toBe(true);
   });
 });
 

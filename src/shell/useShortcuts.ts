@@ -1,6 +1,15 @@
 import { useEffect } from 'react';
-import { type Action, isTyping, keyBelongsToTarget, matchShortcut } from '../shared/input.ts';
+import { type Action, isTyping, keyBelongsToTarget, matchShortcut, runsOnRepeat } from '../shared/input.ts';
 import { useLatest } from './useLatest.ts';
+
+/** The board's action for a key pressed in the shell, taken from the browser; null to leave the key alone. */
+function boardAction(e: KeyboardEvent): Action | null {
+  if (keyBelongsToTarget(e.target, e)) return null;
+  const action = matchShortcut(e);
+  if (!action) return null;
+  e.preventDefault(); // e.g. not the browser's own ⌘+ page zoom
+  return e.repeat && !runsOnRepeat(action) ? null : action;
+}
 
 /**
  * Canvas shortcuts while focus is in the shell (the pages forward their own).
@@ -17,11 +26,8 @@ export function useShortcuts(run: (action: Action) => void, setSpaceHeld: (down:
         if (!e.repeat) setSpaceHeld(true);
         return;
       }
-      if (keyBelongsToTarget(e.target, e)) return;
-      const action = matchShortcut(e);
-      if (!action) return;
-      e.preventDefault(); // e.g. not the browser's own ⌘+ page zoom
-      latest.current(action);
+      const action = boardAction(e);
+      if (action) latest.current(action);
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') setSpaceHeld(false);

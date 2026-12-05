@@ -30,7 +30,15 @@ const store = new ViewStore({ x: 0, y: 0, z: 1 });
 /** The domains as useShell makes them on every render: new objects and closures around the same state. */
 const props = (): BoardStageProps => ({
   ready,
-  view: { viewport, store, setView: () => {}, tool: 'inspect', spaceHeld: false, setPanelView: () => {} },
+  view: {
+    viewport,
+    store,
+    setView: () => {},
+    tool: 'inspect',
+    spaceHeld: false,
+    setPanelView: () => {},
+    openMenu: () => {},
+  },
   board: {
     sizes: {},
     working: {},

@@ -1,0 +1,167 @@
+// The document's text, edited formatted: what's typed reads as it will when the document is read, and is saved as
+// Markdown. Loaded only when a document is opened for writing (`DocReader.tsx`), so the board doesn't carry it.
+
+import type { Editor } from '@tiptap/core';
+import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import { FORMATS, linkAt, setLink } from './formatting.ts';
+import { droppedNotice } from './notices.ts';
+import { type Unreadable, useRichEditor } from './useRichEditor.ts';
+
+export interface RichHandle {
+  focus: (at: 'start' | 'end') => void;
+}
+
+export interface RichEditorProps {
+  body: string;
+  onBody: (body: string) => void;
+  onBlur: () => void;
+  onUnreadable: (why: Unreadable) => void;
+  /** Whether the last change couldn't be written at all, so isn't saved. */
+  onStuck: (stuck: boolean) => void;
+  /** Where the cursor goes once the editor is ready; null leaves focus where it is. */
+  focusAt: 'start' | 'end' | null;
+  handle: RefObject<RichHandle | null>;
+  /** The Source button, at the toolbar's end. */
+  children?: ReactNode;
+}
+
+/** Re-renders on each of the editor's transactions, so the buttons show what's on where the cursor is. */
+function useEditorTick(editor: Editor | null) {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!editor) return;
+    editor.on('transaction', tick);
+    return () => {
+      editor.off('transaction', tick);
+    };
+  }, [editor]);
+}
+
+function FormatButtons({ editor, onLink }: { editor: Editor; onLink: () => void }) {
+  useEditorTick(editor);
+  return (
+    <>
+      {FORMATS.map((f) => (
+        <button
+          key={f.name}
+          type="button"
+          aria-label={f.name}
+          title={f.keys ? `${f.name}  ${f.keys}` : f.name}
+          aria-pressed={f.isOn(editor)}
+          // Keep the selection in the text while the button is pressed.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => f.run(editor)}
+        >
+          {f.label}
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-label="Link"
+        title="Link  ⌘K"
+        aria-pressed={editor.isActive('link')}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onLink}
+      >
+        Link
+      </button>
+    </>
+  );
+}
+
+/** The address for a link, asked for under the toolbar: http or https only, as a document's links are. */
+function LinkField({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+  const [address, setAddress] = useState(() => linkAt(editor));
+  const [refused, setRefused] = useState(false);
+  const done = () => {
+    onDone();
+    editor.commands.focus();
+  };
+  return (
+    <form
+      className="doc-editor-link"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (setLink(editor, address)) done();
+        else setRefused(true);
+      }}
+    >
+      <input
+        // biome-ignore lint/a11y/noAutofocus: it opens because the person asked for it, to be typed in
+        autoFocus
+        aria-label="Link address"
+        placeholder="https://…  (empty takes the link off)"
+        value={address}
+        aria-invalid={refused}
+        onChange={(e) => {
+          setAddress(e.target.value);
+          setRefused(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          // Esc closes this, not the document.
+          e.stopPropagation();
+          done();
+        }}
+      />
+      <button type="submit">Apply</button>
+      {refused && <span role="alert">Only an address starting with http:// or https://</span>}
+    </form>
+  );
+}
+
+/** Formatting taken off so the text could be saved, said until it's dismissed. */
+function DroppedNotice({ marks, onDismiss }: { marks: string[]; onDismiss: () => void }) {
+  return (
+    <p className="doc-editor-notice" role="status">
+      {droppedNotice(marks)}
+      <button type="button" className="doc-editor-notice-dismiss" onClick={onDismiss}>
+        OK
+      </button>
+    </p>
+  );
+}
+
+export default function RichEditor(props: RichEditorProps) {
+  const { body, onBody, onBlur, onUnreadable, onStuck, focusAt, handle, children } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const [linking, setLinking] = useState(false);
+  const [dropped, setDropped] = useState<string[] | null>(null);
+  const editor = useRichEditor(host, {
+    body,
+    onBody,
+    onBlur,
+    onUnreadable,
+    onDropped: setDropped,
+    onStuck,
+    onLink: () => setLinking(true),
+  });
+  // The editor's own focus waits a frame; taking focus now keeps keys typed straight after Enter out of the title.
+  useImperativeHandle(
+    handle,
+    () => ({
+      focus: (at) => {
+        editor?.view.focus();
+        editor?.commands.focus(at);
+      },
+    }),
+    [editor],
+  );
+  // Only where the cursor starts, once the editor is there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  useEffect(() => {
+    if (editor && focusAt) editor.commands.focus(focusAt);
+  }, [editor]);
+  return (
+    <div className="doc-editor">
+      <div className="doc-editor-toolbar" role="toolbar" aria-label="Formatting">
+        {editor && <FormatButtons editor={editor} onLink={() => setLinking(true)} />}
+        <span className="doc-editor-gap" />
+        {children}
+      </div>
+      {linking && editor && <LinkField editor={editor} onDone={() => setLinking(false)} />}
+      {dropped && <DroppedNotice marks={dropped} onDismiss={() => setDropped(null)} />}
+      <div ref={host} className="doc-editor-host" />
+    </div>
+  );
+}

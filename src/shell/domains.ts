@@ -20,6 +20,7 @@ import type { BoardCameraApi } from './useBoardCamera.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { ContextMenuApi } from './useContextMenu.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
@@ -53,7 +54,8 @@ export interface ViewDomain
       | 'setPanelView'
       | 'setHelp'
     >,
-    Pick<UndoApi, 'canUndo' | 'canRedo'> {
+    Pick<UndoApi, 'canUndo' | 'canRedo'>,
+    ContextMenuApi {
   theme: Exclude<ThemeSwitch, { kind: 'media' }> | null;
   layers: Layers;
   show: (layer: keyof Layers) => void;
@@ -84,8 +86,12 @@ export interface BoardDomain
       | 'resizeFrame'
       | 'navigate'
       | 'deleteSelected'
+      | 'deleteItem'
       | 'duplicateAsVariant'
       | 'addScreens'
+      | 'duplicate'
+      | 'addSizes'
+      | 'detachSizes'
     >,
     Pick<Inspectors, 'register' | 'welcome'>,
     Pick<UiApi, 'editingNote' | 'setEditingNote' | 'openDoc' | 'setOpenDoc' | 'labelFocus' | 'focusLabel'> {
@@ -154,7 +160,9 @@ export interface CommentsDomain
 }
 
 /** Claude: what it's doing, and asking it for something. */
-export interface ClaudeDomain extends Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>, Pick<UiApi, 'askFocus'> {
+export interface ClaudeDomain
+  extends Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>,
+    Pick<UiApi, 'askFocus' | 'focusAsk'> {
   status: AgentStatus | null;
   /** What asking would be about. */
   target: AskTarget | null;
@@ -184,10 +192,15 @@ interface ViewParts extends Pick<ViewDomain, 'theme' | 'layers' | 'show' | 'togg
   frame: BoardCameraApi;
   ui: UiApi;
   history: Pick<UndoApi, 'canUndo' | 'canRedo'>;
+  menu: ContextMenuApi;
 }
 
-export function viewDomain({ frame, ui, history, theme, layers, show, toggleLayer, run }: ViewParts): ViewDomain {
+export function viewDomain({ frame, ui, history, menu, theme, layers, show, toggleLayer, run }: ViewParts): ViewDomain {
   return {
+    menu: menu.menu,
+    openMenu: menu.openMenu,
+    takeUpMenu: menu.takeUpMenu,
+    closeMenu: menu.closeMenu,
     viewport: frame.viewport,
     toolbar: frame.toolbar,
     store: frame.camera.store,
@@ -242,8 +255,12 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     resizeFrame: actions.resizeFrame,
     navigate: actions.navigate,
     deleteSelected: actions.deleteSelected,
+    deleteItem: actions.deleteItem,
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
+    duplicate: actions.duplicate,
+    addSizes: actions.addSizes,
+    detachSizes: actions.detachSizes,
     register: inspectors.register,
     welcome: inspectors.welcome,
     editingNote: ui.editingNote,
@@ -327,5 +344,12 @@ export function claudeDomain(
   ui: UiApi,
   rest: Pick<ClaudeDomain, 'status' | 'target' | 'pickOption'>,
 ): ClaudeDomain {
-  return { ...rest, ask: claude.ask, report: claude.report, runs: claude.runs, askFocus: ui.askFocus };
+  return {
+    ...rest,
+    ask: claude.ask,
+    report: claude.report,
+    runs: claude.runs,
+    askFocus: ui.askFocus,
+    focusAsk: ui.focusAsk,
+  };
 }
