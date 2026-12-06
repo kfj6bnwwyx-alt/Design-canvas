@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { bumpHeaderFont, clearBoardBeforeEach, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, dragTo, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -128,4 +128,57 @@ test('undo puts a draft text change back, in the file and on the screen', async 
   await redo(page).click();
   await expect.poll(() => fs.readFile(file, 'utf8')).toContain('<h1>Pricing</h1>');
   await expect(heading).toHaveText('Pricing');
+});
+
+test("a page that moves itself isn't a step: undo isn't trapped and doesn't load it again", async ({
+  page,
+  request,
+}) => {
+  const loads: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/redirect.html')) loads.push(r.url());
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Add a screen' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+
+  // One step: a drag of the first screen.
+  // Where the first screen is on the board, as the server has it (the camera may still be gliding to show both).
+  const api = '/__canvas/api/board/saved';
+  const firstY = async () => (await (await request.get(api)).json())?.frames[0]?.y;
+  await expect.poll(firstY).toBeDefined();
+  const origin = await firstY();
+  const label = await page.locator('.device-label').nth(0).boundingBox();
+  if (!label) throw new Error('no screen');
+  await dragTo(page, { x: label.x + 4, y: label.y + label.height / 2 }, { x: label.x + 4, y: label.y + 120 });
+  await expect.poll(firstY).not.toBe(origin);
+
+  // Another: the second screen's Page set to a page that redirects itself after a moment.
+  await page.locator('.device-label').nth(1).click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/redirect.html');
+  await path.press('Enter');
+  await expect(path).toHaveValue('/tall.html?n=1', { timeout: 10_000 });
+  expect(loads).toHaveLength(1);
+
+  // Three presses undo the three steps a person made (adding the screen, the drag, the Page); the page's own move
+  // was no step, and nothing loads it again.
+  await page.keyboard.press('Escape');
+  await undo(page).click();
+  await expect(redo(page)).toBeEnabled();
+  await expect(undo(page)).toBeEnabled();
+  await page.locator('.device-label').nth(1).click();
+  await expect(path).toHaveValue('/');
+  await undo(page).click();
+  await expect.poll(firstY).toBe(origin);
+  await undo(page).click();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+
+  // Redo goes forward through the same steps, to where the page ended up, not to the page that moved on.
+  for (let i = 0; i < 3; i++) await redo(page).click();
+  await expect(redo(page)).toBeDisabled();
+  await page.locator('.device-label').nth(1).click();
+  await expect(path).toHaveValue('/tall.html?n=1');
+  expect(loads).toHaveLength(1);
 });

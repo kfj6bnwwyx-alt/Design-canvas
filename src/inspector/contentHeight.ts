@@ -1,3 +1,5 @@
+import { layerOpen } from './pageLayer.ts';
+
 /**
  * How tall the page's content is. Not the document's scrollHeight: that's never less than the frame, so a frame
  * could grow to fit but never shrink. Overlays are `fixed`, and don't count.
@@ -16,6 +18,9 @@ export function contentHeight(): number {
   );
 }
 
+/** The most often changes to the page are looked at for a layer, in ms. */
+const LOOK_EVERY = 250;
+
 /** Time for a burst of layout changes, or the frame's own resize, to settle. */
 const SETTLE = 150;
 
@@ -28,8 +33,17 @@ const SETTLE = 150;
  */
 export const LATE_LOOKS = [1000, 3000, 7000, 15000, 30000, 60000];
 
-/** Report the content's height when it or the window changes. Returns a way to ask for a report regardless. */
-export function watchContentHeight(report: (height: number, viewport: number) => void): () => void {
+/**
+ * What on the page can open a layer: a change to the page's elements, or to the few attributes that show or hide one.
+ * Not the page's every style, which an animation changes all the time.
+ */
+const LAYER_ATTRIBUTES = ['open', 'hidden', 'class', 'style', 'aria-modal', 'aria-hidden'];
+
+/**
+ * Report the content's height when it or the window changes, and whether a layer is open over it (pageLayer.ts: a
+ * modal opening doesn't resize anything). Returns a way to ask for a report regardless.
+ */
+export function watchContentHeight(report: (height: number, viewport: number, layer: boolean) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = '';
   const measure = (always: boolean) => {
@@ -37,10 +51,11 @@ export function watchContentHeight(report: (height: number, viewport: number) =>
     timer = setTimeout(() => {
       const height = contentHeight();
       const viewport = window.innerHeight;
-      const now = `${height} ${viewport}`;
+      const layer = layerOpen();
+      const now = `${height} ${viewport} ${layer}`;
       if (!always && now === last) return;
       last = now;
-      report(height, viewport);
+      report(height, viewport, layer);
     }, SETTLE);
   };
   const changed = () => measure(false);
@@ -49,5 +64,20 @@ export function watchContentHeight(report: (height: number, viewport: number) =>
   observer.observe(document.documentElement);
   if (document.body) observer.observe(document.body);
   window.addEventListener('resize', changed);
+  // Not restarted by each change, or a page that changes all the time would keep this waiting forever.
+  let looking = false;
+  new MutationObserver(() => {
+    if (looking) return;
+    looking = true;
+    setTimeout(() => {
+      looking = false;
+      changed();
+    }, LOOK_EVERY);
+  }).observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: LAYER_ATTRIBUTES,
+  });
   return () => measure(true);
 }

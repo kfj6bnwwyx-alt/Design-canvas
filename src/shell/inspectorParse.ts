@@ -112,7 +112,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   described: { requestId: str, element: nullOr(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
-  'page-height': { height: num, viewport: num },
+  'page-height': { height: num, viewport: num, layer: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
   'motion-held': { held: bool },
   'page-snapshot': {

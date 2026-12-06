@@ -1,4 +1,5 @@
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { classChanges } from './volatileClasses.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
@@ -115,7 +116,7 @@ function segment(el: Element): string {
   const tag = el.tagName.toLowerCase();
   const cls = classesOf(el)
     .split(' ')
-    .filter((c) => c && /^[A-Za-z_-][\w-]*$/.test(c))
+    .filter((c) => c && /^[A-Za-z_-][\w-]*$/.test(c) && !classChanges.isVolatile(el, c))
     .slice(0, 3);
   let seg = tag + cls.map((c) => `.${c}`).join('');
   const parent = el.parentElement;

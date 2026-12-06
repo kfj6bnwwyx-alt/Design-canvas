@@ -70,6 +70,18 @@ describe('withFits', () => {
     expect(withFits([frame({})], sizes, { a: { path: '/', height: 469 } })).toEqual({ a: { width: 700, height: 469 } });
   });
 
+  it("shows the device's height while a layer is open over the page, and the page's again when it goes", () => {
+    const fits = { a: { path: '/', height: 234 } };
+    expect(withFits([frame({})], {}, fits, { a: true })).toEqual({ a: { width: 1280, height: 800 } });
+    expect(withFits([frame({})], {}, fits, { a: false })).toEqual({ a: { width: 1280, height: 234 } });
+    expect(withFits([frame({ device: 'Mobile' })], {}, fits, { a: true }).a.height).toBe(844);
+  });
+
+  it('keeps a page taller than the device, and leaves a screen with a height of its own', () => {
+    expect(withFits([frame({})], {}, { a: { path: '/', height: 1500 } }, { a: true }).a.height).toBe(1500);
+    expect(withFits([frame({ height: 300 })], {}, { a: { path: '/', height: 234 } }, { a: true })).toEqual({});
+  });
+
   it('leaves a set height, and a page that can not be fitted, alone', () => {
     expect(withFits([frame({ height: 1000 })], {}, { a: { path: '/', height: 469 } })).toEqual({});
     expect(withFits([frame({})], {}, { a: { path: '/', height: null } })).toEqual({});

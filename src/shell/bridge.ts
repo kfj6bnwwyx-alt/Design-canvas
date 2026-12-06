@@ -38,7 +38,11 @@ export function useInspectors(
   const send = useCallback((frameId: string, msg: ShellMessage) => {
     const el = frames.current.get(frameId);
     if (!el) return;
-    const target = shown.current.get(frameId) ?? new URL(el.src).origin;
+    // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
+    // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
+    // for a load goes ahead of that, to where the screen was sent.
+    const target = shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined);
+    if (!target) return;
     el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
   }, []);
 

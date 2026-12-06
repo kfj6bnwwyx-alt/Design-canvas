@@ -60,4 +60,30 @@ describe('useInspectors', () => {
     expect(onMessage).not.toHaveBeenCalled();
     unmount();
   });
+
+  it("sends nothing to a screen that hasn't said hello, which may not have reached its page yet", () => {
+    // A new screen's window is still the blank one, in the canvas's own origin, and the browser says so in the console.
+    const { source, unmount } = setUp();
+    const view = renderHook(() => useInspectors(origins, vi.fn()));
+    view.result.current.register('f2', {
+      contentWindow: source,
+      src: `${origins.draft}/x`,
+    } as unknown as HTMLIFrameElement);
+    view.result.current.send('f2', { type: 'fit-height' });
+    expect(source.postMessage).not.toHaveBeenCalled();
+    // Asked to welcome it once it has loaded, it goes to where the screen was sent.
+    view.result.current.welcome('f2');
+    expect(source.postMessage).toHaveBeenCalledExactlyOnceWith({ channel: 'canvas', type: 'welcome' }, origins.draft);
+    // After its hello it hears the rest, on the origin it came from.
+    source.postMessage.mockClear();
+    deliver(origins.draft, source, { channel: 'canvas', type: 'hello' });
+    source.postMessage.mockClear();
+    view.result.current.send('f2', { type: 'fit-height' });
+    expect(source.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { channel: 'canvas', type: 'fit-height' },
+      origins.draft,
+    );
+    view.unmount();
+    unmount();
+  });
 });

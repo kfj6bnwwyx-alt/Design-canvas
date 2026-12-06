@@ -269,8 +269,8 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // Seven screens, the note and the two documents; the first row is read left to right, then the one below.
-  await expect(options).toHaveCount(10);
+  // Eight screens, the note and the two documents; the first row is read left to right, then the one below.
+  await expect(options).toHaveCount(11);
   await expect(options.first()).toHaveAccessibleName(/^Draft, Home draft/);
   await expect(options.nth(6)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
   await expect(options.nth(8)).toHaveAccessibleName(/^Document, The fixture brief/);
@@ -307,4 +307,30 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
   await page.keyboard.press('Escape');
   await expect(page.locator('.outline')).toHaveCount(0);
   await expect(toggle).toBeFocused();
+});
+
+test('a picture is of the page at rest, not mid-entrance, and its elements are from the same moment', async ({
+  page,
+}) => {
+  await openBoard(page, 'pictures');
+  const map = await page.evaluate(() => fetch('shots/f_fade.json').then((r) => r.json()));
+  const find = (selector: string) => map.elements.find((e: { selector: string }) => e.selector === selector);
+  // The page's own resting place: 40 px of padding, where the card slides up to. Mid-entrance it is 30 px lower.
+  expect(find('#card').rect.y).toBeCloseTo(40, 0);
+  // The text that arrived a second in, while the card was still fading.
+  expect(find('#late')).toBeDefined();
+
+  // The picture itself: the card's colour at full strength, not through the fade (rgb(29, 78, 216) at 10 to 25%).
+  const pixel = await page.evaluate(
+    async (at) => {
+      const blob = await fetch('shots/f_fade.png').then((r) => r.blob());
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+      ctx.drawImage(bitmap, 0, 0);
+      return Array.from(ctx.getImageData(at.x, at.y, 1, 1).data);
+    },
+    { x: 300, y: 120 },
+  );
+  expect(pixel.slice(0, 3)).toEqual([29, 78, 216]);
 });

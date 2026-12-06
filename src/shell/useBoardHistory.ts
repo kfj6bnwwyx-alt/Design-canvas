@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { type Layers, visibleBoard } from './layers.ts';
+import { pageMovedSnapshot } from './pageMoves.ts';
 import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -23,6 +24,8 @@ interface Options {
 export interface BoardHistoryApi {
   draftText: DraftTextApi;
   history: UndoApi;
+  /** A page took its screen to another address: every step has it there, and it isn't a step. */
+  pageMoved: (frameId: string, from: string, to: string) => void;
 }
 
 /** Text changed in place on a draft, and undo over that, the board and the edits. */
@@ -56,5 +59,7 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
   useEffect(() => {
     if (placed) history.rewrite(movedSnapshot(placed.moves));
   }, [placed]);
-  return { draftText, history };
+  const pageMoved = (frameId: string, from: string, to: string) =>
+    history.rewrite(pageMovedSnapshot(frameId, from, to));
+  return { draftText, history, pageMoved };
 }

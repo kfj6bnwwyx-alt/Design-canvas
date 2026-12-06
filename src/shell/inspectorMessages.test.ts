@@ -27,6 +27,7 @@ function fakeContext() {
     working: { pageLoaded: vi.fn() },
     run: vi.fn(),
     setPanelView: vi.fn(),
+    pageMoved: vi.fn(),
   };
 }
 
@@ -85,6 +86,16 @@ describe('navigated', () => {
     expect(ctx.status.setTitle).toHaveBeenCalledExactlyOnceWith('f1', 'T');
   });
 
+  it("says the page moved itself, from where the screen was, so undo doesn't take it for a step", () => {
+    handle(navigated(`${origins.app}/orders`), origins.app);
+    expect(ctx.pageMoved).toHaveBeenCalledExactlyOnceWith('f1', frame.path, '/orders');
+  });
+
+  it("says nothing when the address didn't change", () => {
+    handle(navigated(`${origins.draft}${frame.path}`), origins.draft);
+    expect(ctx.pageMoved).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['an address with no origin', 'foo:@evil.example/'],
     ['another site', 'http://evil.example/'],
@@ -104,6 +115,11 @@ describe('ready', () => {
     handle(ready(`${origins.app}/orders`), origins.app);
     expect(ctx.boards.updateFrame).toHaveBeenCalledExactlyOnceWith('f1', { path: '/orders' });
     expect(ctx.edits.replay).toHaveBeenCalledExactlyOnceWith('f1', '/orders', ctx.inSource);
+  });
+
+  it('says the page moved itself when the load ended at another address', () => {
+    handle(ready(`${origins.app}/orders`), origins.app);
+    expect(ctx.pageMoved).toHaveBeenCalledExactlyOnceWith('f1', frame.path, '/orders');
   });
 
   it('counts as a load, but leaves the path, when the address is not its own', () => {

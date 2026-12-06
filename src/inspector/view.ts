@@ -105,7 +105,9 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     working: { set: ignore },
     holdMotion,
     windowUnits: { pin: ignore },
-    measureHeight: watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport })),
+    measureHeight: watchContentHeight((height, viewport, layer) =>
+      send({ type: 'page-height', height, viewport, layer }),
+    ),
     wheel,
   };
   return { parts, overlay, picker, pins };

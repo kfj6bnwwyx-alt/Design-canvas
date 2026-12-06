@@ -154,7 +154,8 @@ export type InspectorMessage =
    */
   | { type: 'comment-at'; x: number; y: number; element: ElementSnapshot | null }
   /** How tall the page's content is, in page px, and its window: sent when either changes, or on `fit-height`. */
-  | { type: 'page-height'; height: number; viewport: number }
+  /** `layer`: a dialog is open over the page, laid out against the window, so the screen shows the device's height. */
+  | { type: 'page-height'; height: number; viewport: number; layer?: boolean }
   /** Where each followed pin's element is, sent whenever one moves; null when it can't be found. */
   | { type: 'pin-rects'; rects: Record<string, PinRect | null> }
   /**

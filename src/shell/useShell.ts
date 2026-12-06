@@ -168,7 +168,14 @@ export function useShell(): ShellView {
     connected: status.connected,
     inspectors,
   });
-  const { draftText, history } = useBoardHistory({ boards, edits, actions, selection, layers, report: claude.report });
+  const { draftText, history, pageMoved } = useBoardHistory({
+    boards,
+    edits,
+    actions,
+    selection,
+    layers,
+    report: claude.report,
+  });
   const renameDoc = useDocRenaming({
     moved: docs.moved,
     renamed: docs.renamed,
@@ -237,6 +244,7 @@ export function useShell(): ShellView {
       stage: viewport.current,
       inSource: sending.inSource,
       sendSettings,
+      pageMoved,
       draftText: (frameId, page, change) => {
         history.checkpoint();
         draftText.commit(frameId, page, change).catch(claude.report);

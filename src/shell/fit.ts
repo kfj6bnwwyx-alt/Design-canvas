@@ -22,6 +22,8 @@ export type HeightSource = 'set' | 'page' | 'window';
 export interface Reading {
   height: number;
   viewport: number;
+  /** A dialog is open over the page, laid out against the window (inspector/pageLayer.ts). */
+  layer?: boolean;
 }
 
 // A screen follows its page this far, and the page scrolls inside it after that: a long page would otherwise leave a
@@ -60,13 +62,26 @@ export function nextFit(path: string, fit: Fit | undefined, last: Reading | unde
   return { path, height, ...(full && { full }) };
 }
 
-/** Sizes with fitted heights over them: a resize still animates the width, and the page decides the height. */
-export function withFits(frames: FrameModel[], sizes: Record<string, Size>, fits: Fits): Record<string, Size> {
+/**
+ * Sizes with fitted heights over them: a resize still animates the width, and the page decides the height. While a
+ * `layers` entry is true, a dialog is open over the page, whose window units are the device's, so the screen shows the
+ * device's height (more if the page is longer) and goes back to its page's when the dialog closes.
+ */
+export function withFits(
+  frames: FrameModel[],
+  sizes: Record<string, Size>,
+  fits: Fits,
+  layers: Record<string, boolean> = {},
+): Record<string, Size> {
   const out = { ...sizes };
   for (const frame of frames) {
     const height = fits[frame.id]?.height;
     if (frame.height !== undefined || typeof height !== 'number') continue;
-    out[frame.id] = { width: sizes[frame.id]?.width ?? deviceByName(frame.device).width, height };
+    const device = deviceByName(frame.device);
+    out[frame.id] = {
+      width: sizes[frame.id]?.width ?? device.width,
+      height: layers[frame.id] ? Math.max(height, device.height) : height,
+    };
   }
   return out;
 }

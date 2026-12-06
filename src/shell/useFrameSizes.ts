@@ -39,10 +39,13 @@ export function useFrameSizes(
   const [springSizes, setSizes] = useState<Record<string, Size>>({});
   // How tall each page was measured: a screen with no height of its own follows its page.
   const [fits, setFits] = useState<Fits>({});
+  // Which pages have a dialog open over them: the screen shows the device's height meanwhile (fit.ts), and it's no
+  // measurement of the page, so it isn't kept.
+  const [layers, setLayers] = useState<Record<string, boolean>>({});
   const readings = useRef(new Map<string, Reading>());
   const springs = useRef(new Map<string, SizeSpring>());
   const latest = useLatest(frames);
-  const sizes = useMemo(() => withFits(frames ?? [], springSizes, fits), [frames, springSizes, fits]);
+  const sizes = useMemo(() => withFits(frames ?? [], springSizes, fits, layers), [frames, springSizes, fits, layers]);
 
   useEffect(() => {
     if (target) setFits(loadFits(target));
@@ -108,6 +111,8 @@ export function useFrameSizes(
     if (!frame || frame.height !== undefined) return;
     const last = readings.current.get(id);
     readings.current.set(id, reading);
+    const layer = !!reading.layer;
+    setLayers((all) => (!!all[id] === layer ? all : { ...all, [id]: layer }));
     setFits((all) => {
       const fit = nextFit(frame.path, all[id], last, reading);
       return fit ? { ...all, [id]: fit } : all;
@@ -117,6 +122,8 @@ export function useFrameSizes(
   /** A new page load: its first measurement has nothing to be compared with. */
   const pageLoaded = (id: string) => {
     readings.current.delete(id);
+    // Nothing is open in a page that has only just loaded.
+    setLayers((all) => (all[id] ? { ...all, [id]: false } : all));
   };
 
   /** Where a screen's height comes from. */
@@ -133,6 +140,7 @@ export function useFrameSizes(
     springs.current.get(id)?.cancel();
     springs.current.delete(id);
     dropFit(id);
+    setLayers(({ [id]: _gone, ...rest }) => rest);
   };
 
   return { sizes, resizeFrame, setFrameHeight, fitToPage, pageMeasured, pageLoaded, heightSource, fullHeight, forget };

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
+import { restScripts } from './pageRest.ts';
 import { BROWSER, collectScript, findRects, reachScript, TO_TOP } from './screenshot.ts';
 
 // Playwright turns Chrome's sandbox off unless told otherwise.
@@ -47,4 +48,30 @@ it('scrolls to the top before measuring and taking the picture, without a smooth
   window.scrollTo(0, 400);
   await globalEval(TO_TOP);
   expect([window.scrollX, window.scrollY]).toEqual([0, 0]);
+});
+
+it('looks at the page for what is still arriving: animations that end, not endless ones, and images in the picture', () => {
+  const animation = (playState: string, endTime: number) => ({
+    playState,
+    pending: false,
+    effect: { getComputedTiming: () => ({ endTime }) },
+  });
+  document.body.innerHTML = '<img id="in" alt=""><img id="below" alt="">';
+  const place = (id: string, top: number) => {
+    const img = document.getElementById(id) as HTMLElement;
+    Object.defineProperty(img, 'complete', { value: false });
+    img.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: top, width: 50, height: 50 });
+  };
+  place('in', 100);
+  place('below', 5000);
+  Object.assign(document, {
+    images: document.querySelectorAll('img'),
+    getAnimations: () => [
+      animation('running', 1200),
+      animation('running', Number.POSITIVE_INFINITY),
+      animation('finished', 1200),
+    ],
+  });
+  const sample = globalEval(restScripts.sample(800)) as Record<string, unknown>;
+  expect(sample).toMatchObject({ running: 1, imagesPending: 1, fontsLoading: false });
 });

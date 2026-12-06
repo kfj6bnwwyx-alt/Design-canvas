@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a page that redirects itself</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+    </style>
+  </head>
+  <body>
+    <!-- Like a login check: a moment after it loads it moves its own address (to /tall.html?n=1) without a reload, so
+         the screen showing it follows. Undo mustn't take that for a step it can replay (e2e/undo.spec.ts). -->
+    <h1 id="where">Checking</h1>
+    <script>
+      setTimeout(() => {
+        history.replaceState(null, '', '/tall.html?n=1');
+        document.getElementById('where').textContent = 'Moved on';
+      }, 1500);
+    </script>
+  </body>
+</html>

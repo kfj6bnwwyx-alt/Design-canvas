@@ -1,6 +1,7 @@
+import type { Page } from 'playwright-core';
+import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
+
 const LOAD_TIMEOUT = 20_000;
-// Time for the page's own first render after `load`.
-const SETTLE = 300;
 
 const NO_BROWSER =
   'Screenshots need Google Chrome and the optional playwright-core package. Install them, or ask the user to look.';
@@ -105,6 +106,32 @@ export function findRects(selectors: string[]): (FoundRect | null)[] {
   });
 }
 
+/** The requests that end: a socket, an event stream or a media stream stays out for good and says nothing of rest. */
+const ENDING = new Set(['document', 'stylesheet', 'script', 'image', 'font', 'fetch', 'xhr']);
+
+/**
+ * Wait for the page to come to rest (pageRest.ts), counting the requests it has out as the browser sees them. Returns
+ * a way to look at the page; the counting stops with the page.
+ */
+function lookAtRequests(page: Page): () => number {
+  const out = new Set<unknown>();
+  page.on('request', (r) => ENDING.has(r.resourceType()) && out.add(r));
+  page.on('requestfinished', (r) => out.delete(r));
+  page.on('requestfailed', (r) => out.delete(r));
+  return () => out.size;
+}
+
+/** Wait until the page is at rest, as far as the picture's top `height` px are concerned, or the cap is up. */
+async function settle(page: Page, requests: () => number, height: number): Promise<void> {
+  // A page that is going somewhere else (a script or a refresh) can't be looked at just then: it's not at rest.
+  const going: Omit<RestSample, 'requests'> = { running: 1, fontsLoading: false, imagesPending: 0, changes: 0 };
+  const look = async (): Promise<RestSample> => ({
+    ...(await page.evaluate<Omit<RestSample, 'requests'>>(restScripts.sample(height)).catch(() => going)),
+    requests: requests(),
+  });
+  await waitForRest(look, undefined, REST);
+}
+
 /**
  * Open a browser for pictures. Each picture is taken in a page of its own with no cookies, so a page behind a login
  * shows what a logged-out visitor gets, and it shows what's in source: previews waiting in the canvas aren't in it.
@@ -121,9 +148,11 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
     async capture(url, viewport, options = {}) {
       const page = await browser.newPage({ viewport });
       try {
+        const requests = lookAtRequests(page);
+        await page.addInitScript(restScripts.watch);
         const answer = await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
-        await page.waitForTimeout(SETTLE);
         const { find = [], collect, clip } = options;
+        await settle(page, requests, clip?.height ?? viewport.height);
         if (clip) await page.evaluate(reachScript(clip));
         await page.evaluate(TO_TOP);
         const found = find.length ? await page.evaluate(findRects, find) : [];

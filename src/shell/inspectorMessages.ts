@@ -38,6 +38,8 @@ export interface MessageContext {
   inSource: (t: TrackedEdit) => boolean;
   /** Tell a screen that just loaded the current mode and theme. */
   sendSettings: (frameId: string) => void;
+  /** A page took its screen to another address by itself: not a step for undo (pageMoves.ts). */
+  pageMoved: (frameId: string, from: string, to: string) => void;
   /** Someone changed text in place on a draft. */
   draftText: (frameId: string, page: string, change: TextChange) => void;
   setPanelView: (view: PanelView) => void;
@@ -85,6 +87,12 @@ function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx
   else ctx.openMenu({ item, x: box.left, y: box.top, fromScreen: true, byKey: true });
 }
 
+/** The address a page says it is at: the screen shows that now, and undo doesn't count the move as a step. */
+function pageAddress(frameId: string, from: string | undefined, path: string, ctx: MessageContext): void {
+  ctx.boards.updateFrame(frameId, { path });
+  if (from !== undefined && from !== path) ctx.pageMoved(frameId, from, path);
+}
+
 /** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */
 function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
   const { boards, commentFlow, inspectors, selection, status } = ctx;
@@ -102,7 +110,7 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   commentFlow.pageLoaded(frameId);
   ctx.working.pageLoaded(frameId);
   selection.elementGone(frameId);
-  if (path) boards.updateFrame(frameId, { path });
+  if (path) pageAddress(frameId, frame?.path, path, ctx);
   ctx.sendSettings(frameId);
   if (path) ctx.edits.replay(frameId, path, ctx.inSource);
   snapshotStore.pageReady(frameId, from, ctx.origins, (m) => inspectors.send(frameId, m));
@@ -160,7 +168,7 @@ export function handleInspectorMessage(
     case 'navigated': {
       const path = pagePath(msg.url, from);
       if (!path) break;
-      boards.updateFrame(frameId, { path });
+      pageAddress(frameId, frame?.path, path, ctx);
       status.setTitle(frameId, msg.title);
       break;
     }
@@ -170,7 +178,8 @@ export function handleInspectorMessage(
       break;
     case 'page-height':
       // Nothing rendered yet (an app still mounting) is no height to fit.
-      if (msg.height > 0) boards.pageMeasured(frameId, { height: msg.height, viewport: msg.viewport });
+      if (msg.height > 0)
+        boards.pageMeasured(frameId, { height: msg.height, viewport: msg.viewport, layer: msg.layer });
       break;
     case 'deselected':
       selection.elementGone(frameId);
