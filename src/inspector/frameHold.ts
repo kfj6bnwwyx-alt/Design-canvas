@@ -32,10 +32,10 @@ export const MAX_KEPT = 300;
 
 /**
  * What the inspector hears of the page's frames, to tell a change from outside a loop from one the loop made
- * (lateFrames.ts): a chain started outside any frame, just after each callback whether it was a loop's, and a page
- * timer having run (timerWrap.ts).
+ * (lateFrames.ts): a chain started outside any frame, just before each callback (`enter`), just after it whether it
+ * was a loop's, and a page timer having run (timerWrap.ts).
  */
-export type FrameEvent = 'start' | 'loop' | 'other' | 'timer';
+export type FrameEvent = 'start' | 'enter' | 'loop' | 'other' | 'timer';
 
 /** One frame asked for: its callback and the chain it belongs to. */
 interface Asked {
@@ -180,6 +180,7 @@ export class FrameHold {
   /** Run a callback as the browser would, as part of its chain: frames it asks for carry the chain on. */
   private run(asked: Asked, time: number): void {
     this.running = asked;
+    this.hear('enter');
     try {
       callWith(asked.cb, undefined, [time]);
     } finally {

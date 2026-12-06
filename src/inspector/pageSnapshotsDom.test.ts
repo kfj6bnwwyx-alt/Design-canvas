@@ -40,7 +40,7 @@ describe('PageSnapshots', () => {
     }
   });
 
-  it('says the status its own load got, so the server judges it by that load, and null when nothing says', async () => {
+  it('says the status its own load got, so the server judges it by that load: a success where nothing says otherwise', async () => {
     vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
     const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 401 }] as never);
     document.body.innerHTML = '<h1>Please sign in</h1>';
@@ -50,7 +50,7 @@ describe('PageSnapshots', () => {
     status.mockRestore();
     expect(send.mock.calls[0][0]).toMatchObject({ type: 'page-snapshot', status: 401 });
     const { send: plain } = await run('<h1>Good app</h1>');
-    expect(plain.mock.calls[0][0].status).toBeNull();
+    expect(plain.mock.calls[0][0].status).toBe(200);
   });
 
   it("takes none while a dev server's error overlay is up", async () => {

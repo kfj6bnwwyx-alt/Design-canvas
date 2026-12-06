@@ -423,14 +423,14 @@ describe('FrameHold', () => {
     expect(ran).toBe(1);
   });
 
-  it('says when a chain starts outside any frame, and after each frame whether it was a loop’s', () => {
+  it('says when a chain starts outside any frame, as each frame starts, and after it whether it was a loop’s', () => {
     const { browser, hold } = setUp();
     const heard: string[] = [];
     hold.onFrame = (kind) => heard.push(kind);
     const times = startLoop(hold);
     expect(heard).toEqual(['start']);
     browser.frame();
-    expect(heard).toEqual(['start', 'other']);
+    expect(heard).toEqual(['start', 'enter', 'other']);
     run(browser, ESTABLISHED);
     expect(heard.at(-1)).toBe('loop');
     expect(heard.filter((k) => k === 'start')).toHaveLength(1);

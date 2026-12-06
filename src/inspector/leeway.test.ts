@@ -124,4 +124,16 @@ describe('Leeway', () => {
     expect(leeway.look(BUDGET_MS + 1, Number.POSITIVE_INFINITY)).toBe(false);
     expect(leeway.open).toBe(false);
   });
+
+  it('takes back time it was paid for but not used, no more than was spent', () => {
+    const { clock, leeway } = setUp();
+    leeway.look(100, 1000);
+    clock.now = 100;
+    leeway.giveBack(100);
+    expect(leeway.openFor).toBe(0);
+    expect(leeway.budgetLeft).toBe(BUDGET_MS);
+    leeway.giveBack(100);
+    expect(leeway.openFor).toBe(0);
+    expect(leeway.budgetLeft).toBe(BUDGET_MS);
+  });
 });

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, open, screen } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, open as openBoard, screen } from './helpers.ts';
 
 // `claude` is fixtures/fake-claude.mjs here (see playwright.config.ts): real tools and permissions, no model.
 clearBoardBeforeEach();
@@ -11,6 +11,21 @@ test.beforeEach(async ({ request }) => {
   await request.post('/__canvas/api/claude/clear', { data: {} });
 });
 test.afterEach(() => fs.rm(DRAFTS, { recursive: true, force: true }));
+
+/**
+ * A screen no one has sized starts at its device's height and drops to its page's about a quarter of a second after it
+ * loads, which moves the box under it. A click made as that lands falls where the button was, so the flows here start
+ * once it has.
+ */
+async function open(page: Page) {
+  await openBoard(page);
+  const height = () =>
+    page
+      .locator('.device')
+      .first()
+      .evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  await expect.poll(height).toBeLessThan(800);
+}
 
 const askBar = (page: Page) => page.locator('.ask-bar');
 const labelOf = (page: Page, name: string) => page.locator('.device-label', { hasText: name });

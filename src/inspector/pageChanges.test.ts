@@ -137,6 +137,27 @@ describe('PageChanges', () => {
     changes.watch(false);
   });
 
+  it('credits a frame only with what its callback changed, not what was waiting from outside it', async () => {
+    const changed = vi.fn();
+    const moved = vi.fn();
+    const changes = new PageChanges(changed, moved);
+    changes.watch(true);
+    const clock = document.createElement('p');
+    document.body.append(clock);
+    await settle();
+    changed.mockClear();
+    // A clock's tick not yet delivered when a held loop's frame runs, and the frame itself changing nothing.
+    clock.textContent = '12:00:01';
+    changes.frame('enter');
+    changes.frame('loop');
+    expect(moved).not.toHaveBeenCalled();
+    // Heard as the change from outside it is.
+    expect(changed).toHaveBeenCalledOnce();
+    await settle();
+    expect(changed).toHaveBeenCalledOnce();
+    changes.watch(false);
+  });
+
   it('hears a change inside an open shadow root, one there when it began watching or one added since', async () => {
     const { changed, changes } = setUp();
     const host = document.createElement('div');

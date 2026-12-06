@@ -32,7 +32,12 @@ type Fetch = typeof fetch;
 interface Pending {
   body: string;
   downs: number;
+  /** The screen's load it was taken in (`loads`). */
   load: number;
+  /** The screen's time on the board it was taken in (`lives`). */
+  life: number;
+  /** It carries the status its own load got, so the server can judge it by that, whatever loaded since. */
+  ownStatus: boolean;
 }
 
 export class SnapshotStore {
@@ -42,17 +47,24 @@ export class SnapshotStore {
   private on = false;
   /** By page and width (`snapshotMatch`). */
   private readonly byPage = new Map<string, SnapshotInfo>();
+  /** When the last snapshot each screen actually sent went into its hold: the next may go 20 s after. */
   private readonly lastSaved = new Map<string, number>();
   /**
-   * The newest snapshot of each screen that came too soon after its last, sent once it may be: the inspector sends a
-   * page once, so one dropped would leave the old snapshot until the page changed again.
+   * The newest snapshot of each screen not yet in its hold, sent once it may be: the inspector sends a page once, so
+   * one dropped would leave the old snapshot until the page changed again. A newer one replaces it.
    */
-  private readonly waitingToSend = new Map<string, Pending>();
+  private readonly next = new Map<string, Pending>();
+  /** Each screen's snapshot in its hold: one at a time, which nothing newer replaces, so a reloading screen still sends. */
+  private readonly holding = new Map<string, Pending>();
+  /** Screens waiting for their 20 s to pass. */
+  private readonly pumps = new Map<string, ReturnType<typeof setTimeout>>();
   /**
-   * How many times each screen's page has loaded (`pageReady`): a snapshot held, for its hold or till the 20 s pass,
-   * is dropped once its screen loads a new document, so it's never judged by, or sent as if from, a later load.
+   * How many times each screen's page has loaded (`pageReady`): a snapshot that doesn't carry its own load's status is
+   * dropped once its screen loads a new document, as the server could only judge it by the later load.
    */
   private readonly loads = new Map<string, number>();
+  /** How many times each screen was taken off the board: what it had on its way is never sent. */
+  private readonly lives = new Map<string, number>();
   /** Screens whose page was ready before the list came: told once it has. */
   private readonly waiting = new Map<string, () => void>();
   /** Screens told to keep snapshots, and how to tell them to stop. */
@@ -124,6 +136,7 @@ export class SnapshotStore {
   /** A screen's page is ready: if this board keeps snapshots, tell its inspector to take them. Only the app's pages. */
   pageReady(frameId: string, from: string, origins: FrameOrigins | null, send: (msg: ShellMessage) => void): void {
     this.loads.set(frameId, (this.loads.get(frameId) ?? 0) + 1);
+    this.letGoIfUntrue(frameId);
     if (!origins || from !== origins.app) {
       this.keeping.delete(frameId);
       return;
@@ -140,11 +153,21 @@ export class SnapshotStore {
     void this.load();
   }
 
-  /** A screen was taken off the board: what it had on its way isn't sent, and nothing more is taken from it. */
+  /** A screen was taken off the board: what it had on its way isn't sent, though it comes back (undo). */
   screenGone(frameId: string): void {
     this.keeping.delete(frameId);
     this.waiting.delete(frameId);
-    this.loads.set(frameId, (this.loads.get(frameId) ?? 0) + 1);
+    this.next.delete(frameId);
+    this.lives.set(frameId, (this.lives.get(frameId) ?? 0) + 1);
+    this.letGoIfUntrue(frameId);
+  }
+
+  /** End the hold of a snapshot that won't be sent now, so the screen's next needn't wait it out. */
+  private letGoIfUntrue(frameId: string): void {
+    const held = this.holding.get(frameId);
+    if (!held || this.steady(frameId, held)) return;
+    this.holding.delete(frameId);
+    this.pump(frameId);
   }
 
   /**
@@ -162,50 +185,76 @@ export class SnapshotStore {
     if (!this.on || !page || !width || this.appUp === false || !this.keeping.has(frameId)) return;
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
     const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY, ...status });
-    const pending = { body, downs: this.downs, load: this.loads.get(frameId) ?? 0 };
-    const wait = saveWait(this.lastSaved.get(frameId), this.now());
-    if (wait > 0) this.sendLater(frameId, pending, wait);
-    else this.send(frameId, pending);
-  }
-
-  /** Nothing has changed since it was taken: the app hasn't gone down, nor the screen left the app or loaded again. */
-  private steady(frameId: string, p: Pending): boolean {
-    const sameLoad = (this.loads.get(frameId) ?? 0) === p.load;
-    return sameLoad && p.downs === this.downs && this.appUp !== false && this.keeping.has(frameId);
-  }
-
-  /** Hold it, through the hold and the app's check (`release`). */
-  private send(frameId: string, pending: Pending): void {
-    this.lastSaved.set(frameId, this.now());
-    setTimeout(() => void this.release(frameId, pending), this.hold);
+    this.next.set(frameId, {
+      body,
+      downs: this.downs,
+      load: this.loads.get(frameId) ?? 0,
+      life: this.lives.get(frameId) ?? 0,
+      ownStatus: typeof msg.status === 'number',
+    });
+    this.pump(frameId);
   }
 
   /**
-   * Send the screen's newest once `wait` has passed, unless the screen has stopped keeping them (it left the app),
-   * loaded its page again (a newer load's snapshot replaces it), or the app went down meanwhile.
+   * Nothing has changed since it was taken that would make it untrue: the app hasn't gone down, the screen is still on
+   * the board and in the app, and, for one that doesn't carry its own load's status, the screen hasn't loaded again
+   * (with it, the server judges it by that status, whatever loaded since).
    */
-  private sendLater(frameId: string, pending: Pending, wait: number): void {
-    const already = this.waitingToSend.has(frameId);
-    this.waitingToSend.set(frameId, pending);
-    if (already) return;
-    setTimeout(() => {
-      const next = this.waitingToSend.get(frameId);
-      this.waitingToSend.delete(frameId);
-      if (next && this.steady(frameId, next)) this.send(frameId, next);
-    }, wait);
+  private steady(frameId: string, p: Pending): boolean {
+    const sameLoad = p.ownStatus || (this.loads.get(frameId) ?? 0) === p.load;
+    const sameLife = (this.lives.get(frameId) ?? 0) === p.life;
+    return sameLoad && sameLife && p.downs === this.downs && this.appUp !== false && this.keeping.has(frameId);
+  }
+
+  /**
+   * Move the screen's newest into its hold once it may go: none is in its hold, and 20 s have passed since the last
+   * one sent went into its own (`saveWait`). Otherwise try again once they have, or once the hold is over.
+   */
+  private pump(frameId: string): void {
+    if (this.holding.has(frameId) || this.pumps.has(frameId) || !this.next.has(frameId)) return;
+    const wait = saveWait(this.lastSaved.get(frameId), this.now());
+    if (wait > 0) {
+      const timer = setTimeout(() => {
+        this.pumps.delete(frameId);
+        this.pump(frameId);
+      }, wait);
+      this.pumps.set(frameId, timer);
+      return;
+    }
+    const pending = this.next.get(frameId) as Pending;
+    this.next.delete(frameId);
+    if (this.steady(frameId, pending)) this.holdThenSend(frameId, pending);
+  }
+
+  /**
+   * Hold it, so a page that breaks in the seconds before the board sees the app go down isn't kept, then send it
+   * (`release`). Only one sent counts toward the 20 s, from when it went into its hold.
+   */
+  private holdThenSend(frameId: string, pending: Pending): void {
+    const heldAt = this.now();
+    this.holding.set(frameId, pending);
+    setTimeout(async () => {
+      if (this.holding.get(frameId) !== pending) return; // Let go already (`letGoIfUntrue`).
+      if (await this.release(frameId, pending)) this.lastSaved.set(frameId, heldAt);
+      // Let go while the app was being asked, a newer one may be in its hold now.
+      if (this.holding.get(frameId) !== pending) return;
+      this.holding.delete(frameId);
+      this.pump(frameId);
+    }, this.hold);
   }
 
   /** Send a held snapshot on, unless anything changed while it was held (`steady`) or the server says the app is down. */
-  private async release(frameId: string, pending: Pending): Promise<void> {
+  private async release(frameId: string, pending: Pending): Promise<boolean> {
     const steady = () => this.steady(frameId, pending);
-    if (!steady()) return;
+    if (!steady()) return false;
     const up = await this.fetchFn(APP)
       .then((res) => res.json())
       .then((status: { up?: unknown }) => status?.up === true)
       .catch(() => false);
     if (!up) this.setAppUp(false);
-    if (!up || !steady()) return;
+    if (!up || !steady()) return false;
     this.put(pending.body);
+    return true;
   }
 
   private put(body: string): void {

@@ -22,6 +22,7 @@ export type BoardName = 'board' | 'pictures' | 'same';
 
 /** Opens a published board from its sub-path and waits for its screens. */
 export async function openBoard(page: Page, name: BoardName): Promise<void> {
+  await page.addInitScript(rememberModes);
   await page.goto(`${BOARDS}/${name}/`);
   await expect(page.locator('[data-screen-id]').first()).toBeVisible();
 }
@@ -56,16 +57,48 @@ export async function waitForInspector(page: Page, screen: string): Promise<void
 }
 
 /**
- * Clicks an element in a screen's page with Inspect in hand and waits for the panel to name it. The shield goes as
- * soon as the tool changes, a moment before the page's inspector has heard the new mode, so a click that lands in
- * that moment is the page's own: it's tried again.
+ * Runs in every page of the board, framed screens included, before their own scripts: keeps the last mode the board
+ * told this page's inspector. Its listener comes before the inspector's, in the same dispatch, so a mode seen here
+ * has been handled by the inspector by the time anything else can run in that page.
  */
+function rememberModes(): void {
+  if (window.parent === window) return;
+  addEventListener('message', (e) => {
+    if (e.data?.type === 'set-mode') (window as unknown as { lastMode?: string }).lastMode = e.data.mode;
+  });
+}
+
+/**
+ * Waits until a pointer can reach the page in a screen under a tool. Two things come a moment after the screen shows
+ * the tool's shield-less state, and a click in either gap isn't the page's: the mode has to reach the page (a message
+ * to another process), and the page has to have painted. Until its first frame is out, the browser sends a click to
+ * the iframe's element on the board and never into the page (measured: about half of clicks 60 ms after a screen's
+ * hello, none after its first paint plus two frames). Nobody can click that soon: the page isn't there to see yet.
+ */
+export async function waitForPointer(page: Page, screen: string, mode: 'inspect' | 'comment'): Promise<void> {
+  const frame = await frameOf(page, screen);
+  await expect.poll(() => frame.evaluate(() => (window as unknown as { lastMode?: string }).lastMode)).toBe(mode);
+  await frame.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const twoFrames = () => requestAnimationFrame(() => requestAnimationFrame(() => done()));
+        const painted = () => performance.getEntriesByName('first-contentful-paint').length > 0;
+        const wait = () => (painted() ? twoFrames() : requestAnimationFrame(wait));
+        wait();
+      }),
+  );
+  // And the board's own frames after that, which carry where the page is to the browser's hit test.
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+}
+
+/** Clicks an element in a screen's page with Inspect in hand and waits for the panel to name it. */
 export async function inspectIn(page: Page, screen: string, selector: string, label: string): Promise<void> {
-  await expect(async () => {
-    const at = await pointIn(page, screen, selector);
-    await page.mouse.click(at.x, at.y);
-    await expect(page.locator('.ep-label')).toHaveText(label, { timeout: 1000 });
-  }).toPass();
+  await waitForPointer(page, screen, 'inspect');
+  const at = await pointIn(page, screen, selector);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.ep-label')).toHaveText(label);
 }
 
 /** Picks a tool from the bar. */

@@ -257,9 +257,8 @@ test('an entrance in steps, each awaiting the same sleep, shows every step: a st
   await expect.poll(() => opacities(page, '#typed span'), { timeout: 10_000 }).toEqual(Array(40).fill('1'));
 });
 
-test('a sequence on a held loop’s ticker, standing still between its steps, still plays every step', async ({
-  page,
-}) => {
+/** A board of one screen showing a sequence on a ticker (fixtures/vite-react/frames-sequence.html), held. */
+async function openSequencePage(page: Page) {
   const board = { version: 2, frames: [{ id: 'f_seq', path: '/frames-sequence.html', device: 'Laptop', x: 0, y: 0 }] };
   await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
   await page.goto('/__canvas/');
@@ -267,9 +266,30 @@ test('a sequence on a held loop’s ticker, standing still between its steps, st
   await leaveTheScreen(page);
   await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
   await expect(held(page)).toBeVisible();
+}
+
+test('a sequence on a held loop’s ticker, standing still between its steps, still plays every step', async ({
+  page,
+}) => {
+  await openSequencePage(page);
   await call(page, 'sequence');
   await expect.poll(() => opacities(page, '#steps div'), { timeout: 6000 }).toEqual(Array(4).fill('1'));
   await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+});
+
+test('a sequence beside a clock that ticks every second still plays every step, and the loop stops after', async ({
+  page,
+}) => {
+  test.slow();
+  await openSequencePage(page);
+  await call(page, 'startClock');
+  await call(page, 'sequence');
+  await expect.poll(() => opacities(page, '#steps div'), { timeout: 6000 }).toEqual(Array(4).fill('1'));
+  // The clock carries on, but once it's routine the loop draws nothing.
+  await expect.poll(() => drawing(page), { timeout: 15_000 }).toBe(false);
+  const before = await frames(page);
+  await page.waitForTimeout(3000);
+  expect(await frames(page)).toBe(before);
 });
 
 test('a toast put in a component’s shadow root from outside any timer still fades in', async ({ page }) => {

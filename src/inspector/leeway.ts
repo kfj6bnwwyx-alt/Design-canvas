@@ -116,6 +116,14 @@ export class Leeway {
     return true;
   }
 
+  /** Time paid for that went unused after all (a look that saw nothing): back in hand, no more than was spent. */
+  giveBack(ms: number): void {
+    this.refill(this.now());
+    const back = Math.min(ms, this.spent);
+    this.spent -= back;
+    this.budget = Math.min(BUDGET_MS, this.budget + back);
+  }
+
   /** The screen is in use: shut the window, and give back what's left of it. */
   close(): void {
     const left = this.until - this.now();

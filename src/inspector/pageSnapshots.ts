@@ -9,7 +9,7 @@
 
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT, snapshotBytes } from '../shared/snapshots.ts';
-import { brokenPage, navigationStatus } from './brokenPage.ts';
+import { brokenPage, loadStatus } from './brokenPage.ts';
 import { inlineImages } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
 import { looksLike, type PageShape, pageShape } from './pageShape.ts';
@@ -224,6 +224,6 @@ export class PageSnapshots {
     if (!differed) return;
     this.last = hash;
     // What its own load got, so the server judges it by this load, not a later one in another screen.
-    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status: navigationStatus(document) });
+    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status: loadStatus(document) });
   }
 }

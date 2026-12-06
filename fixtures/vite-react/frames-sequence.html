@@ -7,8 +7,9 @@
   <body>
     <!-- A page whose one loop runs every tween, as GSAP's ticker does, and changes nothing while none is running. Asked,
          it starts a sequence from a timer: steps of 150 ms with 450 ms between them, so the page stands still between them
-         while the ticker keeps going (e2e/frames.spec.ts). -->
+         while the ticker keeps going, and a clock beside it (e2e/frames.spec.ts). -->
     <h1 id="title">A sequence on the ticker</h1>
+    <p id="clock"></p>
     <div id="steps"></div>
     <script>
       window.frameCount = 0;
@@ -26,6 +27,12 @@
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
+
+      // A clock a `setInterval` changes the text of every second, beside the loop.
+      window.startClock = () =>
+        setInterval(() => {
+          document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+        }, 1000);
 
       window.sequence = () =>
         setTimeout(() => {

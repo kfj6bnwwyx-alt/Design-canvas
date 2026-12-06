@@ -18,6 +18,7 @@ import {
   pointIn,
   useTool,
   waitForInspector,
+  waitForPointer,
 } from './published.ts';
 
 mapFixtureHosts();
@@ -148,6 +149,7 @@ test('a comment on a draft’s element links to a GitHub issue that reads back t
   await openBoard(page, 'board');
   await useTool(page, 'Comment');
   await waitForInspector(page, 'f_draft');
+  await waitForPointer(page, 'f_draft', 'comment');
   const at = await pointIn(page, 'f_draft', '#buy');
   await page.mouse.click(at.x, at.y);
   const link = page.getByRole('link', { name: 'Comment on GitHub' });

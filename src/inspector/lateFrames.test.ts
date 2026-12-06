@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameControl } from './frameWrap.ts';
 import { BARE_MS, EMPTY_LOOKS, LateFrames, LONG_WINDOW_MS, LOOK_GAP_MS, LOOK_MS, STILL_MS } from './lateFrames.ts';
-import { BUDGET_MS, Leeway, QUIET_MS, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
+import { BUDGET_MS, Leeway, MIN_OPEN_MS, QUIET_MS, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
 
 function setUp() {
   const clock = { now: 0 };
@@ -160,6 +160,33 @@ describe('LateFrames', () => {
     const releases = frames.release.mock.calls.length;
     pass(WINDOW_MS);
     expect(frames.release).toHaveBeenCalledTimes(releases + EMPTY_LOOKS);
+  });
+
+  it('gives back a look that saw nothing, as what was left of a window closed early', () => {
+    const { frames, late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    late.stir();
+    passMoving(150);
+    pass(STILL_MS + 10);
+    const spent = leeway.openFor;
+    pass(LOOK_GAP_MS + LOOK_MS + 10);
+    expect(frames.release).toHaveBeenCalledTimes(2);
+    expect(leeway.open).toBe(false);
+    expect(leeway.openFor).toBe(spent);
+  });
+
+  it('doesn’t look in when that would leave too little for the next change to open', () => {
+    const { clock, frames, late, pass, passMoving, leeway } = setUp();
+    // Spent down, as by a clock's first ticks and a run of messages.
+    for (; leeway.budgetLeft > 700; clock.now += 100) leeway.look(100, clock.now + 100);
+    late.hold();
+    late.stir();
+    expect(frames.release).toHaveBeenCalledOnce();
+    passMoving(150);
+    pass(STILL_MS + 10);
+    expect(leeway.budgetLeft).toBeLessThan(MIN_OPEN_MS + LOOK_MS);
+    pass(WINDOW_MS);
+    expect(frames.release).toHaveBeenCalledOnce();
   });
 
   it('doesn’t look in after a window its frames never used', () => {

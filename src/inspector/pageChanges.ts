@@ -3,7 +3,8 @@
 // does, or a `setTimeout` callback having run (timerWrap.ts), as one starting a tween on a held ticker changes nothing
 // until the ticker's next frame. What a loop's own frame changes is no such change, or a loop that redraws the page every frame would never be
 // held: right after each of a loop's callbacks (told by the frame hold, `FrameEvent`), what it changed is taken off
-// the observer unread. Changes reach the observer's callback only after the script that made them, so this is the
+// the observer unread, and just before it, whatever was waiting is heard as from outside, so a frame is credited only
+// with what its own callback changed (a clock's tick never counts as a held loop moving the page). Changes reach the observer's callback only after the script that made them, so this is the
 // only way to tell whose they were. It watches only while frames are held: a screen in use costs nothing here.
 //
 // Only news counts (routine.ts): a timer's key (timerKeys.ts), a chain's first function or a kind of change to an
@@ -62,6 +63,11 @@ export class PageChanges {
   /** A page frame or timer, as the frame hold tells it (`FrameHold.onFrame`), with where it came from. */
   readonly frame = (event: FrameEvent, source?: Source): void => {
     if (!this.observer) return;
+    if (event === 'enter') {
+      const waiting = this.observer.takeRecords();
+      if (waiting.length) this.heard(waiting);
+      return;
+    }
     if (event === 'start' || event === 'timer') {
       if (!source || !this.routine.seen(source, this.now())) this.changed();
       return;

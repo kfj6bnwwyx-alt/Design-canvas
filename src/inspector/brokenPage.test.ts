@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { brokenPage, navigationStatus } from './brokenPage.ts';
+import { brokenPage, loadStatus, navigationStatus } from './brokenPage.ts';
 
 const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
 const navigation = (responseStatus?: number, name = location.href) =>
@@ -40,6 +40,25 @@ describe('navigationStatus', () => {
   it('is null when neither says', () => {
     navigation();
     expect(navigationStatus(document)).toBeNull();
+  });
+});
+
+describe('loadStatus, which a snapshot carries', () => {
+  it('is what the browser or the proxy says, else a success: the proxy marks every error it serves to a screen', () => {
+    navigation(401);
+    expect(loadStatus(document)).toBe(401);
+    navigation();
+    expect(loadStatus(document)).toBe(200);
+    document.head.innerHTML = '<script data-canvas-inspector data-page-status="404"></script>';
+    expect(loadStatus(document)).toBe(404);
+  });
+
+  it('is null once the page has gone elsewhere in itself, where its load says nothing of what it shows', () => {
+    navigation();
+    history.pushState(null, '', '/app/orders');
+    expect(loadStatus(document)).toBeNull();
+    navigation(200, START);
+    expect(loadStatus(document)).toBeNull();
   });
 });
 
