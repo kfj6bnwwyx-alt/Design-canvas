@@ -19,6 +19,14 @@ export function contentHeight(): number {
 /** Time for a burst of layout changes, or the frame's own resize, to settle. */
 const SETTLE = 150;
 
+/**
+ * When, after the page loads, the height is looked at again whether or not the browser said anything. Chrome doesn't
+ * render a cross-origin frame that's out of view, so its ResizeObserver never fires there, while its page goes on
+ * loading and growing; timers still run (about once a second), and a forced layout still gives the height. The last is
+ * far enough out for a page that loads its content slowly, and the schedule is short so a quiet page costs nothing.
+ */
+export const LATE_LOOKS = [1000, 3000, 7000, 15000, 30000, 60000];
+
 /** Report the content's height when it or the window changes. Returns a way to ask for a report regardless. */
 export function watchContentHeight(report: (height: number, viewport: number) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,6 +43,7 @@ export function watchContentHeight(report: (height: number, viewport: number) =>
     }, SETTLE);
   };
   const changed = () => measure(false);
+  for (const at of LATE_LOOKS) setTimeout(changed, at);
   const observer = new ResizeObserver(changed);
   observer.observe(document.documentElement);
   if (document.body) observer.observe(document.body);

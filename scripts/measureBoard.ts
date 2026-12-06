@@ -1,7 +1,7 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--port 4490]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
@@ -22,7 +22,7 @@ import { parseArgs } from 'node:util';
 import type { Browser, Page } from 'playwright-core';
 
 const PAGE_PORT = 5290;
-const CANVAS_PORT = 4490;
+const DEFAULT_CANVAS_PORT = 4490;
 const COLUMNS = 6;
 /** A Laptop screen's width and height on the board, with room between. */
 const CELL = { width: 1360, height: 1000 };
@@ -44,6 +44,8 @@ interface Options {
   ping: number;
   poll: number;
   hover: boolean;
+  /** The canvas's port; it also takes the next two (its app's and its drafts'). */
+  port: number;
 }
 
 function options(): Options {
@@ -57,6 +59,7 @@ function options(): Options {
       ping: { type: 'string', default: '0' },
       poll: { type: 'string', default: '0' },
       hover: { type: 'boolean', default: false },
+      port: { type: 'string', default: String(DEFAULT_CANVAS_PORT) },
     },
   });
   return {
@@ -68,6 +71,7 @@ function options(): Options {
     ping: Number(values.ping),
     poll: Number(values.poll),
     hover: values.hover,
+    port: Number(values.port),
   };
 }
 
@@ -121,18 +125,27 @@ async function projectWith(screens: number): Promise<string> {
   return dir;
 }
 
-async function startCanvas(project: string): Promise<ChildProcess> {
-  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${PAGE_PORT}`, '--port', String(CANVAS_PORT)];
+const answers = (url: string) =>
+  fetch(url).then(
+    (r) => r.ok,
+    () => false,
+  );
+
+/** Whether anything at all answers there, whatever it says. */
+const listening = (url: string) =>
+  fetch(url).then(
+    () => true,
+    () => false,
+  );
+
+async function startCanvas(project: string, port: number): Promise<ChildProcess> {
+  const url = `http://localhost:${port}/__canvas/`;
+  // Something already there would be measured as if it were this board.
+  if (await listening(url)) throw new Error(`Something already answers on ${url}. Pick another port with --port.`);
+  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${PAGE_PORT}`, '--port', String(port)];
   const child = spawn('node', [...args, '--project', project, '--no-claude'], { stdio: 'ignore' });
-  const url = `http://localhost:${CANVAS_PORT}/__canvas/`;
   for (let tries = 0; tries < 100; tries++) {
-    if (
-      await fetch(url).then(
-        (r) => r.ok,
-        () => false,
-      )
-    )
-      return child;
+    if (await answers(url)) return child;
     await new Promise((r) => setTimeout(r, 100));
   }
   child.kill();
@@ -170,7 +183,7 @@ function frameCounts(page: Page): Promise<number[]> {
 
 async function measure(browser: Browser, opts: Options) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-  await page.goto(`http://localhost:${CANVAS_PORT}/__canvas/`);
+  await page.goto(`http://localhost:${opts.port}/__canvas/`);
   await page.waitForSelector('.device iframe');
   if (opts.hover) await page.mouse.move(700, 450);
   await page.waitForTimeout(SETTLE_MS);
@@ -202,13 +215,15 @@ async function main(): Promise<void> {
   const { chromium } = await import('playwright-core');
   const server = await servePage(opts);
   const project = await projectWith(opts.screens);
-  const canvas = await startCanvas(project);
-  const browser = await chromium.launch({ channel: 'chrome' });
+  let canvas: ChildProcess | undefined;
+  let browser: Browser | undefined;
   try {
+    canvas = await startCanvas(project, opts.port);
+    browser = await chromium.launch({ channel: 'chrome' });
     console.log(JSON.stringify(await measure(browser, opts)));
   } finally {
-    await browser.close();
-    canvas.kill();
+    await browser?.close();
+    canvas?.kill();
     server.close();
     await fs.rm(project, { recursive: true, force: true });
   }

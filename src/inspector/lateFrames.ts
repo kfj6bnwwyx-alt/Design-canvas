@@ -104,13 +104,17 @@ export class LateFrames implements FrameControl {
   }
 
   /** The page changed from outside its loops: let them run until the window closes. */
-  readonly stir = (): void => this.open(false);
+  readonly stir = (grew = false): void => this.open(false, grew);
 
-  /** Open or carry on the window for a change, or for one turned away being tried `again`. */
-  private open(again: boolean): void {
+  /** Whether a change turned away and waiting to be tried again was new content. */
+  private retryGrew = false;
+
+  /** Open or carry on the window for a change (`grew` if new content), or for one turned away being tried `again`. */
+  private open(again: boolean, grew: boolean): void {
     if (!this.wanted) return;
     const wasOpen = this.leeway.open;
-    if (this.leeway.stir(again) === null) {
+    this.retryGrew ||= grew;
+    if (this.leeway.stir(again, this.retryGrew) === null) {
       this.retryLater();
       return;
     }
@@ -163,10 +167,11 @@ export class LateFrames implements FrameControl {
 
   private readonly retry = (): void => {
     this.cancelRetry = null;
-    this.open(true);
+    this.open(true, false);
   };
 
   private stopRetry(): void {
+    this.retryGrew = false;
     this.cancelRetry?.();
     this.cancelRetry = null;
   }
@@ -327,7 +332,7 @@ const later: Later = (fn, ms) => {
 export function withLeeway(frames: FrameControl | null): LateFrames | null {
   if (!frames) return null;
   const changes = new PageChanges(
-    () => late.stir(),
+    (grew) => late.stir(grew),
     () => late.moved(),
   );
   const late = new LateFrames(frames, new Leeway(() => performance.now()), changes, later);

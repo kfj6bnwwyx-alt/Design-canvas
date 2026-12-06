@@ -132,6 +132,97 @@ describe('PageSnapshots of a broken page', () => {
   });
 });
 
+describe('PageSnapshots looking at a page it declines', () => {
+  /** Count the walks of the page (each reads the body's children once) until the returned stop is called. */
+  function countWalks() {
+    let proto: object | null = document.body;
+    while (proto && !Object.hasOwn(proto, 'childNodes')) proto = Object.getPrototypeOf(proto);
+    const owner = proto as object;
+    const read = Object.getOwnPropertyDescriptor(owner, 'childNodes') as PropertyDescriptor;
+    const count = { walks: 0 };
+    Object.defineProperty(owner, 'childNodes', {
+      ...read,
+      get(this: Node) {
+        if (this === document.body) count.walks++;
+        return read.get?.call(this);
+      },
+    });
+    return { count, restore: () => Object.defineProperty(owner, 'childNodes', read) };
+  }
+
+  /** 60 s of a page it declines to take, from 30 s in: how many looks and walks. */
+  async function declined(markup: string, inUse = () => false, start = (s: PageSnapshots) => s.start(0)) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    document.body.innerHTML = markup;
+    const snaps = new PageSnapshots(vi.fn(), inUse, {});
+    start(snaps);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const looks = vi.spyOn(globalThis, 'setTimeout');
+    const { count, restore } = countWalks();
+    await vi.advanceTimersByTimeAsync(60_000);
+    restore();
+    return { looks: looks.mock.calls.length, walks: count.walks };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('looks at a page whose own load was a server error once in 2 s at most, never walking it for that', async () => {
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 500, name: location.href }] as never);
+    const { looks, walks } = await declined('<h1>Internal Server Error</h1>');
+    expect(looks).toBeLessThanOrEqual(31);
+    expect(walks).toBe(0);
+  });
+
+  it("looks at a dev server's error overlay once in 2 s at most, never walking the page for that", async () => {
+    const { looks, walks } = await declined('<h1>App</h1><vite-error-overlay></vite-error-overlay>');
+    expect(looks).toBeLessThanOrEqual(31);
+    expect(walks).toBe(0);
+  });
+
+  it('looks at a blank document, and walks it, once in 2 s at most', async () => {
+    const { looks, walks } = await declined('<script>1</script>');
+    expect(looks).toBeLessThanOrEqual(31);
+    expect(walks).toBeLessThanOrEqual(31);
+  });
+
+  it('looks at a screen in use once in 2 s at most', async () => {
+    const { looks } = await declined('<h1>Good app</h1>', () => true);
+    expect(looks).toBeLessThanOrEqual(31);
+  });
+
+  it('looks once in 2 s at most while the browser has no moment to spare for writing it out', async () => {
+    vi.stubGlobal('requestIdleCallback', () => 0);
+    try {
+      const { looks } = await declined('<h1>Good app</h1>');
+      expect(looks).toBeLessThanOrEqual(31);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('looks at a page left showing what broke in an outage, and walks it, once in 2 s at most', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    document.body.innerHTML = '<h1>Good app</h1><p>With plenty of words on it, as a page has.</p>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(send, () => false, {});
+    snaps.start(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    snaps.stop();
+    document.body.innerHTML = '<h1>Something went wrong</h1>';
+    await vi.advanceTimersByTimeAsync(100);
+    snaps.start(0);
+    // Past the minute after which it asks whether the page has come right again, which it hasn't.
+    await vi.advanceTimersByTimeAsync(70_000);
+    const looks = vi.spyOn(globalThis, 'setTimeout');
+    const { count, restore } = countWalks();
+    await vi.advanceTimersByTimeAsync(60_000);
+    restore();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(looks.mock.calls.length).toBeLessThanOrEqual(31);
+    expect(count.walks).toBeLessThanOrEqual(31);
+  });
+});
+
 describe('PageSnapshots after an outage', () => {
   const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
 

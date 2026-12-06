@@ -8,7 +8,8 @@
 // - A window kept open without a break for `MAX_RUN_MS` closes, and none opens again until the page has gone
 //   `QUIET_MS` without changing. A clock, or anything changing every couple of seconds, gets one run and is then held
 //   for good, so a loop that moves by the time between frames doesn't leap forward again and again. A lone change
-//   turned away then waits only for the quiet the run left; a second one while it waits puts the quiet off. A page whose
+//   turned away then waits only for the quiet the run left; a second one while it waits puts the quiet off. New
+//   content (a row added to a list) waits for no quiet, only for the budget. A page whose
 //   windows are closed early (its frames stand still between changes, lateFrames.ts) never runs that long, and is
 //   bounded by the budget alone.
 // - Every window is paid for out of a budget: `BUDGET_MS` to start with, filling again by `REFILL_PER_MINUTE`, and it
@@ -85,13 +86,15 @@ export class Leeway {
 
   /**
    * The page changed: open the window, or carry it on, as far as the limits go. When it closes, or null if shut.
-   * `again` is a change turned away being tried again (lateFrames.ts), no change of its own.
+   * `again` is a change turned away being tried again (lateFrames.ts), no change of its own. `grew` is new content (a
+   * row added to a list, pageChanges.ts): it waits for no quiet after a run, only for the budget, so a list that keeps
+   * growing beside a loop that never stands still is let in as the budget allows rather than held for good.
    */
-  stir(again = false): number | null {
+  stir(again = false, grew = false): number | null {
     const now = this.now();
     this.refill(now);
     const quiet = now - this.lastStir >= QUIET_MS;
-    if (this.spentRun && !quiet) {
+    if (this.spentRun && !quiet && !grew) {
       this.putOff(now, again);
       return this.closesAt(now);
     }

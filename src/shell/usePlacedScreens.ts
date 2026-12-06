@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { Board, FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
+import { itemDrag } from './itemDrag.ts';
 import {
   followsPage,
   type Move,
@@ -10,6 +11,7 @@ import {
   placedGroup,
   reflowPlaced,
   withMoves,
+  withoutHeld,
   withPlaced,
 } from './placed.ts';
 
@@ -55,6 +57,19 @@ export function usePlacedScreens(
   const trackRow = useCallback<PlacedScreensApi['trackRow']>(
     (frames, source, sizes) => track({ kind: 'row', source: source.id }, frames, sizes, source),
     [track],
+  );
+
+  // Picking a screen up is touching it, as it's picked up and not when it's let go: the layout is forgotten, so it
+  // isn't moved under the pointer.
+  useEffect(
+    () =>
+      itemDrag.subscribe(() => {
+        groups.current = withoutHeld(
+          groups.current,
+          (id) => itemDrag.placed(id) !== null || itemDrag.sized(id) !== null,
+        );
+      }),
+    [],
   );
 
   useEffect(() => {

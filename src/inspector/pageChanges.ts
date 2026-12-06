@@ -8,8 +8,9 @@
 //
 // Only news counts (routine.ts): a timer's key (timerKeys.ts), a chain's first function or a kind of change to an
 // element that has come a third time at a steady period of a few seconds or less (a clock, a poll that re-renders) is
-// the page's routine, and neither opens a window nor keeps the page from being quiet. An element gaining elements (a
-// message added to a list) is new content, never routine. `setInterval` isn't heard at all; what its
+// the page's routine, and neither opens a window nor keeps the page from being quiet. An element coming to hold more
+// elements than it ever has (a message added to a list) is new content, never routine, and is said to be (`grew`):
+// it's let in even after a run that ran its longest (leeway.ts). `setInterval` isn't heard at all; what its
 // callback changes in the document is, as any change is.
 
 import type { FrameEvent } from './frameHold.ts';
@@ -26,8 +27,8 @@ export class PageChanges {
   private readonly routine = new Routine();
 
   constructor(
-    /** The page changed from outside its loops, in a way it doesn't every few seconds anyway. */
-    private readonly changed: () => void,
+    /** The page changed from outside its loops, in a way it doesn't every few seconds anyway; `grew` if a list grew. */
+    private readonly changed: (grew: boolean) => void,
     /** The page's own frames changed it: what a window is open for is still moving. */
     private readonly moved: () => void = () => {},
     private readonly now: () => number = () => performance.now(),
@@ -64,14 +65,14 @@ export class PageChanges {
   readonly frame = (event: FrameEvent, source?: Source): void => {
     if (!this.observer) return;
     if (event === 'start' || event === 'timer') {
-      if (!source || !this.routine.seen(source, this.now())) this.changed();
+      if (!source || !this.routine.seen(source, this.now())) this.changed(false);
       return;
     }
     const records = this.observer.takeRecords();
     if (!pageChanged(records)) return;
     this.moved();
     // What a chain that isn't a loop changes, frame by frame, is the animation the window is for: always news.
-    if (event === 'other') this.changed();
+    if (event === 'other') this.changed(false);
   };
 
   /** Changes made outside any frame: news unless each kind of change, on each element, comes every few seconds anyway. */
@@ -80,24 +81,47 @@ export class PageChanges {
     for (const record of records) {
       for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) this.watchRoots(node);
     }
+    const { kinds, growth } = changedKinds(records);
+    for (const [target, gained] of growth) if (this.grewPast(target, gained)) kinds.get(target)?.add(GREW);
+    if (this.news(kinds, now)) this.changed([...kinds.values()].some((set) => set.has(GREW)));
+  }
+
+  /** Whether any of these kinds of change is news: growth always, anything else unless it's routine. */
+  private news(kinds: Map<Node, Set<string>>, now: number): boolean {
     let news = false;
-    for (const [target, kinds] of changedKinds(records)) {
-      for (const kind of kinds) if (kind === GREW || !this.routine.seen(target, now, kind)) news = true;
+    for (const [target, set] of kinds) {
+      for (const kind of set) if (kind === GREW || !this.routine.seen(target, now, kind)) news = true;
     }
-    if (news) this.changed();
+    return news;
+  }
+
+  /** The most elements each element that has grown has held. */
+  private readonly most = new WeakMap<Node, number>();
+
+  /**
+   * Whether an element that gained `gained` elements holds more than it ever has: a list growing. One that grows back
+   * to what it held before (a spinner put in again, a toast shown again in the same place, a list that's trimmed and
+   * filled) is showing what it showed, and may be routine.
+   */
+  private grewPast(target: Node, gained: number): boolean {
+    const count = (target as ParentNode).childElementCount;
+    if (typeof count !== 'number') return true;
+    const most = this.most.get(target) ?? count - gained;
+    this.most.set(target, Math.max(most, count));
+    return count > most;
   }
 }
 
-/** The kind of change an element has when it gained more elements than it lost: new content, never routine. */
+/** The kind of change an element has when it holds more elements than it ever has: new content, never routine. */
 const GREW = 'grew';
 
 /**
- * Each element changed, with the kinds of change made to it: its children or text, or which attribute. An element
- * whose children gained more elements than they lost grew: a message, a row, a toast added, which is news however
- * steady its beat. Children replaced by as many (a poll writing its rows afresh) are a rewrite like any other, and may
- * be routine. What's changed inside an element added in the same batch is part of that addition.
+ * Each element changed, with the kinds of change made to it (its children or text, or which attribute), and those
+ * whose children gained more elements than they lost, by how many. Children replaced by as many (a poll writing its
+ * rows afresh) are a rewrite like any other. What's changed inside an element added in the same batch is part of that
+ * addition.
  */
-function changedKinds(records: MutationRecord[]): Map<Node, Set<string>> {
+function changedKinds(records: MutationRecord[]): { kinds: Map<Node, Set<string>>; growth: Map<Node, number> } {
   const added = addedElements(records);
   const growth = new Map<Node, number>();
   const kinds = new Map<Node, Set<string>>();
@@ -110,8 +134,8 @@ function changedKinds(records: MutationRecord[]): Map<Node, Set<string>> {
     if (seen) seen.add(kind);
     else kinds.set(record.target, new Set([kind]));
   }
-  for (const [target, gained] of growth) if (gained > 0) kinds.get(target)?.add(GREW);
-  return kinds;
+  for (const [target, gained] of growth) if (gained <= 0) growth.delete(target);
+  return { kinds, growth };
 }
 
 function addedElements(records: MutationRecord[]): Set<Node> {

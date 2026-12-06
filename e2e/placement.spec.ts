@@ -69,6 +69,23 @@ test('pages added together are laid out again when they turn out tall, and undo 
   await expect.poll(() => state(page)).toEqual({ screens: 3, covering: 0, tall: 3 });
 });
 
+test('pages added, then undone and done again before they are measured, are laid out once they are', async ({
+  page,
+}) => {
+  await openTall(page, [{ id: 'f_one', path: '/tall.html', device: 'Laptop', x: 0, y: 0 }]);
+  await page.getByRole('button', { name: 'Add pages' }).click();
+  const menu = page.getByRole('dialog', { name: 'Add pages' });
+  await menu.getByRole('checkbox', { name: '/tall.html?n=1' }).check();
+  await menu.getByRole('checkbox', { name: '/tall.html?n=2' }).check();
+  await menu.getByRole('button', { name: 'Add 2 screens' }).click();
+  await expect(page.locator('.device')).toHaveCount(3);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect.poll(() => state(page)).toEqual({ screens: 3, covering: 0, tall: 3 });
+});
+
 test('a page shown at other sizes moves clear of a screen below it when it fits, and leaves that screen where it is', async ({
   page,
 }) => {

@@ -51,14 +51,13 @@ export function navigationStatus(doc: Document): number | null {
   return Number.isInteger(marked) && marked > 0 ? marked : null;
 }
 
-/** Why the page isn't one to keep a snapshot of, or null when it is. `shape` saves walking the page twice. */
-export function brokenPage(
-  doc: Document,
-  skip?: (el: Element) => boolean,
-  shape: PageShape = pageShape(doc, skip),
-): Broken | null {
+/**
+ * Why the page isn't one to keep a snapshot of, or null when it is. `shape` saves walking the page twice; the page is
+ * walked only once nothing cheaper has decided.
+ */
+export function brokenPage(doc: Document, skip?: (el: Element) => boolean, shape?: PageShape): Broken | null {
   if ((navigationStatus(doc) ?? 200) >= 500) return 'status';
   if (devOverlayShown(doc)) return 'overlay';
   if (frameworkErrorShown(doc)) return 'error-page';
-  return blankShape(shape) ? 'blank' : null;
+  return blankShape(shape ?? pageShape(doc, skip)) ? 'blank' : null;
 }

@@ -156,19 +156,13 @@ export class PageSnapshots {
     this.shadows.start(document);
     window.addEventListener('input', this.changed, true);
     window.addEventListener('scroll', this.changed, { passive: true });
-    setTimeout(this.look, this.nextLook());
+    setTimeout(this.look, CHECK);
   }
 
-  /** Look whether one is due, and again when the next would be, or in `CHECK` at most. */
+  /** Look whether one is due, and again when `check` says it's worth it. */
   private look = (): void => {
-    this.check();
-    setTimeout(this.look, this.nextLook());
+    setTimeout(this.look, this.check());
   };
-
-  private nextLook(): number {
-    const until = untilDue(this.clock, Date.now(), this.every, this.jitter);
-    return Math.min(CHECK, Math.max(SOONEST_LOOK, until));
-  }
 
   /** Stop until told to start again: the app is down, so what this page shows now isn't how the app looks. */
   stop(): void {
@@ -221,10 +215,16 @@ export class PageSnapshots {
     this.clock.changedAt = now;
   };
 
-  private check = (): void => {
-    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake()) return;
-    const due = snapshotDue(this.clock, Date.now(), this.inUse(), this.every, this.jitter);
-    if (!due || this.broken()) return;
+  /**
+   * Take one if it's due, and say how long until it's worth looking again: when it would be due, if only time stands in
+   * the way; otherwise (one being written out, the screen hidden or in use, the page broken or not yet come right after
+   * an outage) in `CHECK`, so no state looks again and again, walking the page each time.
+   */
+  private check = (): number => {
+    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.inUse()) return CHECK;
+    const until = untilDue(this.clock, Date.now(), this.every, this.jitter);
+    if (until > 0) return Math.min(CHECK, Math.max(SOONEST_LOOK, until));
+    if (this.broken()) return CHECK;
     this.taking = true;
     whenIdle(() => {
       this.take()
@@ -233,6 +233,7 @@ export class PageSnapshots {
           this.taking = false;
         });
     });
+    return CHECK;
   };
 
   private async take(): Promise<void> {

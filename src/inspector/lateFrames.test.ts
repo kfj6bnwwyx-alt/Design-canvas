@@ -351,6 +351,23 @@ describe('LateFrames', () => {
     expect(frames.release).toHaveBeenCalledTimes(releases + 1);
   });
 
+  it('keeps letting rows added every second in beside a loop that moves every frame, as the budget allows', () => {
+    const { clock, frames, late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    // Rows every second for two minutes, each a growth of the list, with the loop moving all the while it runs.
+    const opened: number[] = [];
+    for (let at = 0; at < 120_000; at += 1000) {
+      const releases = frames.release.mock.calls.length;
+      late.stir(true);
+      if (frames.release.mock.calls.length > releases || leeway.open) opened.push(at);
+      if (leeway.open) passMoving(1000);
+      else pass(1000);
+    }
+    // Not one run and held for good: rows go on getting windows in the second minute.
+    expect(opened.filter((at) => at >= 60_000).length).toBeGreaterThan(5);
+    expect(clock.now).toBe(120_000);
+  });
+
   it('does nothing for a change while not held', () => {
     const { frames, late } = setUp();
     late.stir();

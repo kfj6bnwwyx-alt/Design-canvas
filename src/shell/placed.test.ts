@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
 import { newScreens } from './boardArrange.ts';
 import type { Size } from './camera.ts';
-import { movedSnapshot, PLACED_LIVE_MS, placedGroup, reflowPlaced, withMoves, withPlaced } from './placed.ts';
+import {
+  movedSnapshot,
+  PLACED_LIVE_MS,
+  placedGroup,
+  reflowPlaced,
+  withMoves,
+  withoutHeld,
+  withPlaced,
+} from './placed.ts';
 import { sizeRow } from './sizeSets.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
@@ -81,14 +89,13 @@ describe('screens placed before their pages were measured', () => {
     expect(out.groups).toEqual([group]);
   });
 
-  it('are not moved once someone moved, resized, or took one off', () => {
+  it('are not moved once someone moved or resized one', () => {
     const { board, made, group } = placedPages();
     const sizes = tall(made[0].id)(2192);
     const edits: Array<(f: FrameModel) => FrameModel | null> = [
       (f) => (f.id === made[1].id ? { ...f, x: f.x + 10 } : f),
       (f) => (f.id === made[1].id ? { ...f, height: 900 } : f),
       (f) => (f.id === made[1].id ? { ...f, device: 'Mobile' } : f),
-      (f) => (f.id === made[1].id ? null : f),
     ];
     for (const edit of edits) {
       const touched = { ...board, frames: board.frames.flatMap((f) => edit(f) ?? []) };
@@ -174,5 +181,74 @@ describe('movedSnapshot', () => {
     expect(movedSnapshot([move])(before).board.frames[0].y).toBe(900);
     expect(movedSnapshot([move])(before).edits).toBe(1);
     expect(movedSnapshot([move])(without)).toBe(without);
+  });
+});
+
+describe('a size set among placed screens', () => {
+  /** Pages a, b, c placed; then b shown at Mobile too, beside it, in a set. */
+  function withRowOfB() {
+    const { board, made, group } = placedPages();
+    const b = made[1];
+    const source = { ...b, sizeSet: 's1' };
+    const row = sizeRow(
+      { ...board, frames: board.frames.map((f) => (f.id === b.id ? source : f)) },
+      source,
+      ['Mobile'],
+      {},
+    );
+    const full = {
+      ...board,
+      frames: [...board.frames.map((f) => (f.id === b.id ? source : f)), ...row.frames],
+    };
+    const rowGroup = placedGroup({ kind: 'row', source: b.id }, row.frames, {}, NOW + 100, source);
+    // The grid remembers b as it was; the row group now holds it as its source.
+    const grid = { ...group, recorded: { ...group.recorded, [b.id]: { ...group.recorded[b.id] } } };
+    return { full, made, grid, rowGroup, row, b: source };
+  }
+
+  it('moves as one: the rest of the set goes with a screen a layout moves, and the layouts still hold', () => {
+    const { full, made, grid, rowGroup, row, b } = withRowOfB();
+    const sizes = tall(made[0].id)(2192);
+    const out = reflowPlaced([grid, rowGroup], full, sizes, NOW + 300);
+    const moved = withMoves(full, out.moves);
+    const nowB = moved.frames.find((f) => f.id === b.id) as FrameModel;
+    const nowRow = moved.frames.find((f) => f.id === row.frames[0].id) as FrameModel;
+    expect(nowB.y).toBeGreaterThan(b.y);
+    expect(nowRow.y - nowB.y).toBe(row.frames[0].y - b.y);
+    expect(nowRow.x - nowB.x).toBe(row.frames[0].x - b.x);
+    expect(out.groups).toHaveLength(2);
+  });
+
+  it('keeps the screen a row was laid out beside where it is when the row moves', () => {
+    const { full, row, b, rowGroup } = withRowOfB();
+    const sizes = { ...tall(row.frames[0].id)(2600, 390) };
+    const out = reflowPlaced([rowGroup], full, sizes, NOW + 300);
+    expect(out.moves.every((m) => m.id !== b.id)).toBe(true);
+  });
+});
+
+describe('placed screens and undo', () => {
+  it('survive the placing being undone and done again, and are laid out for what measured meanwhile', () => {
+    const { board, made, group } = placedPages();
+    const undone = { ...board, frames: board.frames.filter((f) => !made.some((m) => m.id === f.id)) };
+    const during = reflowPlaced([group], undone, tall(made[0].id)(2192), NOW + 500);
+    expect(during.moves).toEqual([]);
+    expect(during.groups).toEqual([group]);
+    const again = reflowPlaced(during.groups, board, tall(made[0].id)(2192), NOW + 900);
+    expect(again.moves.length).toBeGreaterThan(0);
+  });
+
+  it('still end when a screen that is there was moved', () => {
+    const { board, made, group } = placedPages();
+    const moved = { ...board, frames: board.frames.map((f) => (f.id === made[2].id ? { ...f, y: f.y + 1 } : f)) };
+    expect(reflowPlaced([group], moved, {}, NOW + 10).groups).toEqual([]);
+  });
+});
+
+describe('withoutHeld', () => {
+  it('forgets a layout once a screen of it, or what it was laid out beside, is picked up', () => {
+    const { made, group } = placedPages();
+    expect(withoutHeld([group], (id) => id === made[1].id)).toEqual([]);
+    expect(withoutHeld([group], (id) => id === 'old')).toEqual([group]);
   });
 });

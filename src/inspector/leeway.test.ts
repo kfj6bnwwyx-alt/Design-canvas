@@ -103,6 +103,15 @@ describe('Leeway', () => {
     expect(leeway.stir(true)).toBeNull();
   });
 
+  it('lets a list growing open a window after a run without waiting for the quiet, out of the budget', () => {
+    const { clock, leeway } = setUp();
+    changing(clock, leeway, 1000, 5000);
+    clock.now = 5500;
+    expect(leeway.stir()).toBeNull();
+    // A row added: new content, let in at once while there's budget.
+    expect(leeway.stir(false, true)).not.toBeNull();
+  });
+
   it('says how long until there is enough in hand', () => {
     const { clock, leeway } = setUp();
     for (; leeway.budgetLeft >= MIN_OPEN_MS; clock.now += QUIET_MS) leeway.stir();

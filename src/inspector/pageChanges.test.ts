@@ -93,6 +93,44 @@ describe('PageChanges', () => {
     changes.watch(false);
   });
 
+  it('takes a node put in and taken out again at a steady beat as routine, not as a list growing', async () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, undefined, () => clock.now);
+    changes.watch(true);
+    const holder = document.createElement('div');
+    document.body.append(holder);
+    await settle();
+    changed.mockClear();
+    // A spinner shown and hidden every second, each in a batch of its own.
+    const spinner = document.createElement('span');
+    for (let step = 1; step <= 12; step++) {
+      clock.now = step * 1000;
+      if (step % 2) holder.append(spinner);
+      else spinner.remove();
+      await settle();
+    }
+    // News until it has kept its beat four seconds, then routine.
+    expect(changed).toHaveBeenCalledTimes(4);
+    changes.watch(false);
+  });
+
+  it('says when what changed is a list growing', async () => {
+    const changed = vi.fn();
+    const changes = new PageChanges(changed);
+    changes.watch(true);
+    const list = document.createElement('ul');
+    document.body.append(list);
+    await settle();
+    list.append(document.createElement('li'));
+    await settle();
+    expect(changed).toHaveBeenLastCalledWith(true);
+    list.setAttribute('data-x', '1');
+    await settle();
+    expect(changed).toHaveBeenLastCalledWith(false);
+    changes.watch(false);
+  });
+
   it('still takes a list re-rendered with the same rows at a steady beat as routine', async () => {
     const changed = vi.fn();
     const clock = { now: 0 };
