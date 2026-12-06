@@ -36,7 +36,7 @@ const RATIO = 1.5;
 /** Leeway on top, so a page of a few words isn't held to a few characters. */
 const SLACK = { text: 24, elements: 6 };
 
-/** The shape of `doc`'s body, leaving out what `skip` says is the canvas's. */
+/** The shape of `doc`'s body and the open shadow roots in it, leaving out what `skip` says is the canvas's. */
 export function pageShape(doc: Document, skip?: (el: Element) => boolean): PageShape {
   const shape: PageShape = { text: 0, elements: 0, media: 0, errors: 0 };
   const words: string[] = [];
@@ -48,6 +48,8 @@ export function pageShape(doc: Document, skip?: (el: Element) => boolean): PageS
       shape.elements++;
       if (MEDIA.has(node.localName)) shape.media++;
       stack.push(...node.childNodes);
+      // What a component shows from its open shadow root, which the snapshot writes out too (pageSerialize.ts).
+      if (node.shadowRoot) stack.push(...node.shadowRoot.childNodes);
     }
   }
   const text = words.map((w) => w.replace(/\s+/g, ' ').trim()).filter(Boolean);

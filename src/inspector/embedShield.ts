@@ -10,10 +10,11 @@ import type { WheelFocus } from './wheel.ts';
 
 const RULE = 'iframe, embed, object { pointer-events: none !important; }';
 // Chrome keeps sending a wheel over a frame of the page's own process (same origin, srcdoc, another port of the same
-// host) to the page while that frame loaded under the rule above, even once it's gone. A filter on the frames, for two
-// frames, makes it work out again where their wheel goes; a layer (`will-change`) isn't enough for another port. It's
-// all but invisible: 99.9% opaque, for two frames.
-const LAYER = 'iframe, embed, object { filter: opacity(0.999); }';
+// host) to the page while that frame loaded under the rule above, even once it's gone. Paint containment on the frames,
+// for two frames, makes it work out again where their wheel goes (a layer, `will-change`, isn't enough for another
+// port). It changes nothing that shows on a frame, and it's never animated, so a page's `transition: all` starts
+// nothing; with no specificity, anything the page says of its frames' `contain` wins (and then they go without).
+const LAYER = ':where(iframe, embed, object) { contain: paint; }';
 const EMBEDS = 'iframe, embed, object';
 
 const ours = new WeakSet<CSSStyleSheet>();
@@ -28,7 +29,7 @@ type Tree = Document | ShadowRoot;
 
 export class EmbedShield {
   private readonly sheets = new Map<string, CSSStyleSheet | null>();
-  private readonly roots = new WeakRoots();
+  private readonly roots = new WeakRoots(undefined, (root) => this.strip(root));
   private shielded = false;
   private layered = false;
   private round = 0;
@@ -75,13 +76,11 @@ export class EmbedShield {
     if (this.unwatch) return;
     const win = this.doc.defaultView;
     const control = win ? takeRootControl(win) : null;
-    // With the early script, every open root is heard as it's made; without it, those in what's added to the page.
-    if (control) {
-      this.unwatch = () => {};
-      control.take((root) => this.adopt([root]));
-    } else {
-      this.unwatch = watchOpenRoots(this.doc, (roots) => this.adopt(roots));
-    }
+    // With the early script, every root made by `attachShadow` is heard as it's made, wherever it is. Roots nothing
+    // made that way (a declarative one, parsed or set in, or a copy of a clonable root) are found in what's added to
+    // the page, as is a root that comes back after it was let go. A root found both ways is taken once.
+    control?.take((root) => this.adopt([root]));
+    this.unwatch = watchOpenRoots(this.doc, (roots) => this.adopt(roots));
     this.adopt(openRootsIn(this.doc));
   }
 
@@ -103,6 +102,11 @@ export class EmbedShield {
 
   private trees(): Tree[] {
     return [this.doc, ...this.roots.alive()];
+  }
+
+  /** Takes the sheets off a root no longer followed, so none is left holding its frames. */
+  private strip(root: ShadowRoot): void {
+    for (const rule of [RULE, LAYER]) this.showIn(root, rule, false);
   }
 
   private apply(tree: Tree): void {

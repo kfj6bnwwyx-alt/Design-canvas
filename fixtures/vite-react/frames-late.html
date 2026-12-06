@@ -6,7 +6,7 @@
   </head>
   <body>
     <!-- A page that redraws every frame, and, when asked, starts a two-second progress bar from a timer, a clock that
-         changes the page every second, a timer that changes nothing, or a fade on the loop's own ticker, as GSAP runs tweens: starting it changes
+         changes the page every second, a timer that changes nothing, polls, or a fade on the loop's own ticker, as GSAP runs tweens: starting it changes
          nothing in the page and asks for no frame (e2e/frames.spec.ts). -->
     <p id="count">0</p>
     <h1 id="title">Fades on the ticker</h1>
@@ -49,6 +49,26 @@
       // A timer that changes nothing, as a dev server's keep-alive or a library's housekeeping.
       window.ticks = 0;
       window.startTicks = (ms) => setInterval(() => window.ticks++, ms);
+
+      // Polls written the usual ways, each showing what it got: a new closure each round, and an `await` on a sleep.
+      window.polls = 0;
+      const shown = (text) => {
+        window.polls++;
+        document.getElementById('clock').textContent = text;
+      };
+      window.startPoll = (ms) => {
+        const poll = () => {
+          shown(`polled ${window.polls}`);
+          setTimeout(() => poll(), ms);
+        };
+        setTimeout(() => poll(), ms);
+      };
+      window.startSleeper = async (ms) => {
+        for (;;) {
+          await new Promise((r) => setTimeout(r, ms));
+          document.getElementById('title').dataset.slept = String(window.polls++);
+        }
+      };
     </script>
   </body>
 </html>

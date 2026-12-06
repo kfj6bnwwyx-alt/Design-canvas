@@ -47,6 +47,8 @@ export interface SnapshotInfo {
   takenAt: number;
   /** How far down the page was scrolled. */
   scrollY: number;
+  /** The error status the page was served with (a designed 404), when it was one. */
+  status?: number;
 }
 
 /** What the shell sends the server for a screen. */
@@ -90,5 +92,8 @@ export function parseSnapshotInfo(v: unknown): SnapshotInfo | null {
   const { id, takenAt, scrollY } = v;
   if (!isId(id) || !page(v.page) || !width(v.width) || !scroll(scrollY)) return null;
   if (typeof takenAt !== 'number' || !Number.isFinite(takenAt)) return null;
-  return { id, page: v.page, width: v.width, takenAt, scrollY };
+  const info: SnapshotInfo = { id, page: v.page, width: v.width, takenAt, scrollY };
+  if (Number.isInteger(v.status) && (v.status as number) >= 400 && (v.status as number) < 600)
+    info.status = v.status as number;
+  return info;
 }

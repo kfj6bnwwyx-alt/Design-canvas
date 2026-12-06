@@ -55,13 +55,17 @@ export function takeRootControl(win: Window): RootControl | null {
 
 /**
  * Shadow roots held weakly, so a page that makes and drops components all the time doesn't have them kept alive here,
- * and at most `limit` of them: when full, roots no longer in the page go first, then new ones are turned away.
+ * and at most `limit` of them: when full, roots no longer in the page go first, then new ones are turned away. A root
+ * let go while still alive is passed to `dropped` (to take off what was put there) and can be taken again later.
  */
 export class WeakRoots {
   private refs: WeakRef<ShadowRoot>[] = [];
   private readonly seen = new WeakSet<ShadowRoot>();
 
-  constructor(private readonly limit = MAX_ROOTS) {}
+  constructor(
+    private readonly limit = MAX_ROOTS,
+    private readonly dropped: (root: ShadowRoot) => void = () => {},
+  ) {}
 
   get size(): number {
     return this.refs.length;
@@ -90,7 +94,10 @@ export class WeakRoots {
     this.refs = this.refs.filter((ref) => {
       const root = ref.deref();
       if (root && keep(root)) return true;
-      if (root) this.seen.delete(root);
+      if (root) {
+        this.seen.delete(root);
+        this.dropped(root);
+      }
       return false;
     });
   }

@@ -60,10 +60,11 @@ export class PageRewriter {
     }
     const html = this.held.join('');
     this.held = [html];
-    // An earlier injection, from a canvas in front of this one, starts where this one would go, and came in with it:
-    // a page that stops right there goes on, rather than wait to see what follows.
-    const after = html.slice(spot, spot + OURS.length);
-    if (!complete && after && after.length < OURS.length && OURS.startsWith(after)) return '';
+    // An earlier injection, from a canvas in front of this one, starts where this one would go, and came in with it.
+    // While what follows could still be it, wait: a page's own next byte isn't, so only a page cut right there waits,
+    // and only for one more byte. What follows includes a tag the review's link rewrite is holding back.
+    const after = (html.slice(spot, spot + OURS.length) + this.carry).slice(0, OURS.length);
+    if (!complete && after.length < OURS.length && OURS.startsWith(after)) return '';
     if (after === OURS) return this.done(html);
     // The start up to there has that same place at its end, so the inspector goes after it, as in the whole page.
     return this.done(this.inject(html.slice(0, spot)) + html.slice(spot));

@@ -42,10 +42,10 @@ describe('PageChanges', () => {
 
   it('counts a page timer having run, which may have started what shows only on a held loop’s frame', () => {
     const { changed, changes } = setUp();
-    changes.frame('timer', () => {});
+    changes.frame('timer', 's1@0');
     expect(changed).not.toHaveBeenCalled();
     changes.watch(true);
-    changes.frame('timer', () => {});
+    changes.frame('timer', 's1@0');
     expect(changed).toHaveBeenCalledOnce();
     changes.watch(false);
   });
@@ -73,20 +73,46 @@ describe('PageChanges', () => {
     changes.watch(false);
   });
 
+  it('follows each kind of change to an element apart, so two steady timers changing one element are routine', async () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, () => clock.now);
+    changes.watch(true);
+    const time = document.createElement('p');
+    document.body.append(time);
+    await settle();
+    changed.mockClear();
+    for (let tick = 1; tick <= 6; tick++) {
+      // A clock's text, and 300 ms later a countdown in an attribute of the same element, every second.
+      clock.now = tick * 1000;
+      time.textContent = `tick ${tick}`;
+      await settle();
+      clock.now = tick * 1000 + 300;
+      time.dataset.left = String(40 - tick);
+      await settle();
+    }
+    expect(changed).toHaveBeenCalledTimes(4);
+    // A new attribute on it is news.
+    clock.now = 7000;
+    time.setAttribute('aria-busy', 'true');
+    await settle();
+    expect(changed).toHaveBeenCalledTimes(5);
+    changes.watch(false);
+  });
+
   it('takes a timer that re-arms itself, or a chain started the same way every second, as routine', () => {
     const changed = vi.fn();
     const clock = { now: 0 };
     const changes = new PageChanges(changed, () => clock.now);
     changes.watch(true);
-    const poll = () => {};
     const draw = () => {};
     for (let i = 0; i < 5; i++) {
       clock.now = i * 1000;
-      changes.frame('timer', poll);
+      changes.frame('timer', 's7@1000');
       changes.frame('start', draw);
     }
     expect(changed).toHaveBeenCalledTimes(4);
-    changes.frame('timer', () => {});
+    changes.frame('timer', 's7@4000');
     expect(changed).toHaveBeenCalledTimes(5);
     changes.watch(false);
   });

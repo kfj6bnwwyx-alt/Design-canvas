@@ -45,6 +45,11 @@ describe('linkedDrafts', () => {
     expect(found(html, existing)).toEqual([...existing].sort());
   });
 
+  it('follows a link a script writes out with its quotes escaped', () => {
+    const html = `<script>list.innerHTML = "<a href=\\"team\\">Team</a>" + '<a href=\\'faq\\'>FAQ</a>';</script>`;
+    expect(found(html, names('team', 'faq'))).toEqual(['faq', 'team']);
+  });
+
   it('keeps any quoted name followed by .html, wherever it is', () => {
     expect(found(`<script>const pages = { next: 'flows/signup.html?step=2' };</script>`, STALE)).toEqual(['signup']);
   });

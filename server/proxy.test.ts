@@ -241,3 +241,25 @@ describe('TargetProxy', () => {
     expect(await res.text()).toContain("Canvas can't reach");
   });
 });
+
+describe('the status each page was served with', () => {
+  it("is remembered for the pages the browser loads, by path and query, not for the app's own fetches", async () => {
+    const app = http.createServer((req, res) => {
+      const broken = req.url?.startsWith('/broken');
+      res.writeHead(broken ? 500 : 200, { 'content-type': 'text/html' }).end('<h1>x</h1>');
+    });
+    const proxy = new TargetProxy(`http://127.0.0.1:${await listen(app)}`);
+    const front = http.createServer((req, res) => proxy.web(req, res));
+    const url = `http://127.0.0.1:${await listen(front)}`;
+    await (await fetch(`${url}/broken?x=1`, { headers: document })).text();
+    await (await fetch(`${url}/fine`, { headers: document })).text();
+    await (await fetch(`${url}/broken/api`, { headers: { 'sec-fetch-dest': 'empty', accept: 'text/html' } })).text();
+    app.close();
+    front.close();
+    expect([proxy.pages.of('/broken?x=1'), proxy.pages.of('/fine'), proxy.pages.of('/broken/api')]).toEqual([
+      500,
+      200,
+      null,
+    ]);
+  });
+});

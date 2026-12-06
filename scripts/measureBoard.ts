@@ -1,13 +1,15 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--hover]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
 // Chrome nobody sees. `--motion` gives each page a CSS animation that never ends, `--redraw` a
-// script that changes the page every frame, `--clock` a timer that changes it every second, `--ping` a timer that
-// changes nothing, every that many milliseconds (as a dev server's keep-alive). `--hover` rests the pointer on a screen, which draws
+// script that changes the page every frame, `--clock` a timer that changes it every second, `--ping` a `setInterval` that
+// changes nothing, every that many milliseconds (as Next's dev client pings its server, `on-demand-entries-client`),
+// `--poll` a poll at that period written the usual way, `fetch` then `setTimeout(() => poll(), ms)` with a new closure
+// each round, showing what it got. `--hover` rests the pointer on a screen, which draws
 // the hover box there.
 // Run `npm run build` first: it measures what's in dist/.
 
@@ -34,6 +36,7 @@ interface Options {
   redraw: boolean;
   clock: boolean;
   ping: number;
+  poll: number;
   hover: boolean;
 }
 
@@ -46,6 +49,7 @@ function options(): Options {
       redraw: { type: 'boolean', default: false },
       clock: { type: 'boolean', default: false },
       ping: { type: 'string', default: '0' },
+      poll: { type: 'string', default: '0' },
       hover: { type: 'boolean', default: false },
     },
   });
@@ -56,6 +60,7 @@ function options(): Options {
     redraw: values.redraw,
     clock: values.clock,
     ping: Number(values.ping),
+    poll: Number(values.poll),
     hover: values.hover,
   };
 }
@@ -77,7 +82,11 @@ function pageHtml(opts: Options): string {
   const ping = opts.ping
     ? `<script>setInterval(() => { window.pings = (window.pings || 0) + 1; }, ${opts.ping});</script>`
     : '';
-  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}${opts.clock ? CLOCK : ''}${ping}`;
+  // As a page polls with `fetch` written the usual way: a new closure each round, and the result shown.
+  const poll = opts.poll
+    ? `<p id="polled"></p><script>const poll = () => { fetch(location.href, { method: 'HEAD' }).then(() => { document.getElementById('polled').textContent = 'polled ' + Date.now(); setTimeout(() => poll(), ${opts.poll}); }); }; setTimeout(() => poll(), ${opts.poll});</script>`
+    : '';
+  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}${opts.clock ? CLOCK : ''}${ping}${poll}`;
   return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}</body>`;
 }
 
@@ -170,6 +179,7 @@ async function measure(browser: Browser, opts: Options) {
     redraw: opts.redraw,
     clock: opts.clock,
     ping: opts.ping,
+    poll: opts.poll,
     hover: opts.hover,
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
     // With --redraw: how many screens' pages drew frames while measured.

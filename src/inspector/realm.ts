@@ -21,6 +21,12 @@ const setHas = Set.prototype.has;
 const toNumber = Number;
 const { trunc } = Math;
 const finite = Number.isFinite;
+const NativeWeakMap = WeakMap;
+const weakGet = WeakMap.prototype.get;
+const weakSet = WeakMap.prototype.set;
+const fnToString = Function.prototype.toString;
+const charCodeAt = String.prototype.charCodeAt;
+const { imul, min } = Math;
 
 /** `fn` called with `self` and `args`, as `Reflect.apply` was when the page loaded. */
 export function callWith<T>(fn: (...args: never[]) => T, self: unknown, args: unknown[]): T {
@@ -80,6 +86,39 @@ export class SafeMap<K, V> {
     const step = callWith(keysNext, callWith(mapKeys, this.map, []), []);
     return step.done ? undefined : (step.value as K);
   }
+}
+
+/** A `WeakMap` reached only through its methods as they were when the page loaded. */
+export class SafeWeakMap<K extends object, V> {
+  private readonly map = new NativeWeakMap<K, V>();
+
+  get(key: K): V | undefined {
+    return callWith(weakGet, this.map, [key]) as V | undefined;
+  }
+
+  set(key: K, value: V): void {
+    callWith(weakSet, this.map, [key, value]);
+  }
+}
+
+/** How much of a function's source `sourceHash` reads. */
+const SOURCE_READ = 96;
+
+/**
+ * A number for a function's source text, from its first `SOURCE_READ` characters and its length: the same for two
+ * closures made by the same code, cheap whatever the function's size. 0 where its source can't be had.
+ */
+export function sourceHash(fn: unknown): number {
+  let text: string;
+  try {
+    text = callWith(fnToString, fn, []) as string;
+  } catch {
+    return 0;
+  }
+  let hash = 0x811c9dc5 ^ text.length;
+  const read = min(text.length, SOURCE_READ);
+  for (let i = 0; i < read; i++) hash = imul(hash ^ (callWith(charCodeAt, text, [i]) as number), 0x01000193);
+  return hash >>> 0;
 }
 
 /** A `Set` reached only through its methods as they were when the page loaded. */

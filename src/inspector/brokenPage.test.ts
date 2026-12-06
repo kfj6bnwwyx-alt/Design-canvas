@@ -3,13 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { brokenPage, navigationStatus } from './brokenPage.ts';
 
 const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
-const navigation = (responseStatus?: number) =>
+const navigation = (responseStatus?: number, name = location.href) =>
   vi
     .spyOn(performance, 'getEntriesByType')
-    .mockReturnValue(responseStatus === undefined ? [] : ([{ responseStatus }] as never));
+    .mockReturnValue(responseStatus === undefined ? [] : ([{ responseStatus, name }] as never));
+
+/** Where the page was as the inspector loaded: the proxy's mark is for this address. */
+const START = location.href;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  history.replaceState(null, '', START);
   document.documentElement.removeAttribute('id');
   document.head.innerHTML = '';
 });
@@ -45,11 +49,24 @@ describe('brokenPage', () => {
     expect(broken('<h1>Good app</h1>')).toBeNull();
   });
 
-  it('refuses a page whose own load was an error, whatever it shows', () => {
+  it('refuses a page whose own load was a server error, whatever it shows', () => {
     navigation(500);
     expect(broken('<h1>Internal Server Error</h1>')).toBe('status');
+  });
+
+  it("leaves a 4xx to the server, which knows whether it would replace a good one (a designed 404 doesn't)", () => {
     navigation(404);
-    expect(broken('<h1>Our shop</h1>')).toBe('status');
+    expect(broken('<h1>Lost? Here is the way home</h1>')).toBeNull();
+  });
+
+  it("goes by the load's status only while the page is still at the address it loaded", () => {
+    history.replaceState(null, '', '/app/nope');
+    navigation(500, location.href);
+    expect(broken('<h1>Something broke</h1>')).toBe('status');
+    history.replaceState(null, '', '/app/nope#more');
+    expect(broken('<h1>Something broke</h1>')).toBe('status');
+    history.pushState(null, '', '/app/orders');
+    expect(broken('<h1>Orders</h1>')).toBeNull();
   });
 
   it('refuses one whose load the proxy marked as an error', () => {

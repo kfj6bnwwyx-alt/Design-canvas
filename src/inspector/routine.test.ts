@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ROUTINE_MAX_MS, Routine } from './routine.ts';
+import { MAX_KEYS, ROUTINE_MAX_MS, Routine, type Source } from './routine.ts';
 
 /** Fires of `key` at these times, saying which were routine. */
-function fires(routine: Routine, key: object, times: number[]): boolean[] {
-  return times.map((t) => routine.seen(key, t));
+function fires(routine: Routine, key: Source, times: number[], part?: string): boolean[] {
+  return times.map((t) => routine.seen(key, t, part));
 }
 
 describe('Routine', () => {
@@ -41,5 +41,21 @@ describe('Routine', () => {
     fires(routine, clock, [0, 1000, 2000]);
     expect(routine.seen({}, 2500)).toBe(false);
     expect(routine.seen(clock, 3000)).toBe(true);
+  });
+
+  it('follows a timer by its key, and each kind of change to an element apart', () => {
+    const routine = new Routine();
+    expect(fires(routine, 's1@1000', [0, 1000, 2000])).toEqual([false, false, true]);
+    const element = {};
+    expect(fires(routine, element, [0, 1000, 2000], 'childList')).toEqual([false, false, true]);
+    expect(fires(routine, element, [300, 1300, 2300], '@data-left')).toEqual([false, false, true]);
+    expect(routine.seen(element, 2400, '@hidden')).toBe(false);
+  });
+
+  it('keeps no more than so many keys, forgetting them all past that', () => {
+    const routine = new Routine();
+    fires(routine, 'poll', [0, 1000, 2000]);
+    for (let i = 0; i < MAX_KEYS; i++) routine.seen(`one-off ${i}`, 2500);
+    expect(routine.seen('poll', 3000)).toBe(false);
   });
 });

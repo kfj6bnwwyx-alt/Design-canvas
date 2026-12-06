@@ -6,14 +6,14 @@
 // the observer unread. Changes reach the observer's callback only after the script that made them, so this is the
 // only way to tell whose they were. It watches only while frames are held: a screen in use costs nothing here.
 //
-// Only news counts (routine.ts): a timer function, a chain's first function or an element that has come a third time
-// at a steady period of a few seconds or less (a clock, a poll that re-renders, a timer re-arming itself) is the page's
-// routine, and neither opens a window nor keeps the page from being quiet. `setInterval` isn't heard at all; what its
+// Only news counts (routine.ts): a timer's key (timerKeys.ts), a chain's first function or a kind of change to an
+// element that has come a third time at a steady period of a few seconds or less (a clock, a poll that re-renders) is
+// the page's routine, and neither opens a window nor keeps the page from being quiet. `setInterval` isn't heard at all; what its
 // callback changes in the document is, as any change is.
 
 import type { FrameEvent } from './frameHold.ts';
 import { pageChanged } from './pageStir.ts';
-import { Routine } from './routine.ts';
+import { Routine, type Source } from './routine.ts';
 
 const EVERYTHING: MutationObserverInit = { subtree: true, childList: true, attributes: true, characterData: true };
 
@@ -38,7 +38,7 @@ export class PageChanges {
   }
 
   /** A page frame or timer, as the frame hold tells it (`FrameHold.onFrame`), with where it came from. */
-  readonly frame = (event: FrameEvent, source?: object): void => {
+  readonly frame = (event: FrameEvent, source?: Source): void => {
     if (!this.observer) return;
     if (event === 'start' || event === 'timer') {
       if (!source || !this.routine.seen(source, this.now())) this.changed();
@@ -49,13 +49,26 @@ export class PageChanges {
     if (event === 'other' && pageChanged(records)) this.changed();
   };
 
-  /** Changes made outside any frame: news unless every element they landed on changes every few seconds anyway. */
+  /** Changes made outside any frame: news unless each kind of change, on each element, comes every few seconds anyway. */
   private heard(records: MutationRecord[]): void {
     const now = this.now();
     let news = false;
-    for (const target of new Set(records.filter((r) => pageChanged([r])).map((r) => r.target))) {
-      if (!this.routine.seen(target, now)) news = true;
+    for (const [target, kinds] of changedKinds(records)) {
+      for (const kind of kinds) if (!this.routine.seen(target, now, kind)) news = true;
     }
     if (news) this.changed();
   }
+}
+
+/** Each element changed, with the kinds of change made to it: its children or text, or which attribute. */
+function changedKinds(records: MutationRecord[]): Map<Node, Set<string>> {
+  const kinds = new Map<Node, Set<string>>();
+  for (const record of records) {
+    if (!pageChanged([record])) continue;
+    const kind = record.type === 'attributes' ? `@${record.attributeName}` : record.type;
+    const seen = kinds.get(record.target);
+    if (seen) seen.add(kind);
+    else kinds.set(record.target, new Set([kind]));
+  }
+  return kinds;
 }

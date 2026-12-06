@@ -72,6 +72,22 @@ describe('WeakRoots', () => {
     expect(roots.add(full[1].shadowRoot as ShadowRoot)).toBe(false);
     expect(roots.size).toBe(4);
   });
+
+  it('tells of each root still alive that it lets go, and takes it again once it’s back', () => {
+    const dropped: ShadowRoot[] = [];
+    const roots = new WeakRoots(2, (root) => dropped.push(root));
+    const [away, stays, next] = [host(), host(), host()];
+    document.body.append(away, stays, next);
+    roots.add(away.shadowRoot as ShadowRoot);
+    roots.add(stays.shadowRoot as ShadowRoot);
+    away.remove();
+    roots.add(next.shadowRoot as ShadowRoot);
+    expect(dropped).toEqual([away.shadowRoot]);
+    next.remove();
+    document.body.append(away);
+    expect(roots.add(away.shadowRoot as ShadowRoot)).toBe(true);
+    expect(dropped).toEqual([away.shadowRoot, next.shadowRoot]);
+  });
 });
 
 describe('pageRoots', () => {

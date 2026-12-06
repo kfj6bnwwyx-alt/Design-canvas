@@ -20,7 +20,8 @@ const REFRESH_URL = /url\s*=\s*['"]?([^'";\s]+)/i;
 
 /** The drafts in `existing` (and any whole draft address) that the draft `slug`'s markup leads to. */
 export function linkedDrafts(html: string, slug: string, existing: ReadonlySet<string>): string[] {
-  const text = unescaped(html);
+  // A link a script writes out has its quotes escaped (`"<a href=\"team\">"`): read them as quotes.
+  const text = unescaped(html).replace(/\\(["'])/g, '$1');
   const found = mentionedDrafts(text);
   const base = `http://draft${DRAFT_BASE}${slug}`;
   for (const target of [...markupTargets(text), ...scriptTargets(text)])

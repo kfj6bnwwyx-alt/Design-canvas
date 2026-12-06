@@ -1,8 +1,21 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EmbedShield, embedUnder, isOwnSheet, refreshOnPointer, shieldUntilChosen } from './embedShield.ts';
+import { MAX_ROOTS } from './openRoots.ts';
 import { adoptedStyles } from './pageSheets.ts';
 import { ROOTS_KEY } from './shadowWrap.ts';
+
+// Every shield a test starts stops after it, so none goes on watching the page for the next test's roots.
+const started = new Set<EmbedShield>();
+const set = EmbedShield.prototype.set;
+EmbedShield.prototype.set = function (this: EmbedShield, on: boolean) {
+  started.add(this);
+  set.call(this, on);
+};
+afterEach(() => {
+  for (const shield of started) shield.stop();
+  started.clear();
+});
 
 /** Frames that come at once. */
 const now = (fn: FrameRequestCallback) => fn(0);
@@ -47,10 +60,10 @@ describe('EmbedShield', () => {
     const shield = new EmbedShield(document, (fn) => frames.push(fn));
     shield.set(true);
     shield.set(false);
-    expect(rule()).toMatch(/filter: opacity\(0\.999\)/);
+    expect(rule()).toMatch(/contain: paint/);
     expect(rule()).not.toMatch(/pointer-events/);
     tick();
-    expect(rule()).toMatch(/filter/);
+    expect(rule()).toMatch(/contain/);
     tick();
     expect(rule()).toBe('');
     expect(frames).toHaveLength(0);
@@ -64,14 +77,30 @@ describe('EmbedShield', () => {
     shield.set(true);
     while (frames.length) frames.shift()?.(0);
     expect(rule()).toMatch(/pointer-events: none/);
-    expect(rule()).not.toMatch(/filter/);
+    expect(rule()).not.toMatch(/contain/);
+  });
+
+  it('gives way to anything the page says of its frames, and changes nothing that shows or that can be animated', () => {
+    const shield = new EmbedShield(document, () => {});
+    shield.set(true);
+    shield.set(false);
+    shield.stop();
+    const layer = document.adoptedStyleSheets.filter(isOwnSheet).flatMap((s) => [...s.cssRules]);
+    expect(layer).toHaveLength(1);
+    const style = (layer[0] as CSSStyleRule).cssText;
+    // No specificity: the page's own rule for its frames wins, and so does its own value for the property.
+    expect(style).toMatch(/^:where\(iframe, embed, object\)/);
+    // `contain` is never animated, so a page's `transition: all` starts nothing; and it neither filters nor fades.
+    expect(style).not.toMatch(/filter|opacity|clip-path|transform/);
   });
 
   it('off while never on changes nothing', () => {
-    new EmbedShield(document, () => {
+    const shield = new EmbedShield(document, () => {
       throw new Error('no frame wanted');
-    }).set(false);
+    });
+    shield.set(false);
     expect(rule()).toBe('');
+    shield.stop();
   });
 
   it('is left out of a snapshot of the page', () => {
@@ -176,6 +205,74 @@ describe('roots the early script heard made', () => {
     await Promise.resolve();
     expect(late.adoptedStyleSheets.filter(isOwnSheet)).toHaveLength(1);
     expect(late.adoptedStyleSheets).toHaveLength(2);
+    shield.stop();
+  });
+});
+
+describe('roots the early script never heard made', () => {
+  const shielded = (root: DocumentOrShadowRoot | null | undefined) =>
+    (root?.adoptedStyleSheets ?? []).filter(isOwnSheet).length === 1;
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.adoptedStyleSheets = [];
+    // The early script is there, but tells of nothing: these roots weren't made by \`attachShadow\`.
+    Object.defineProperty(window, ROOTS_KEY, { configurable: true, value: { take: () => {} } });
+  });
+
+  it('are shielded as they come into the page: a declarative root, and a copy of a clonable one', async () => {
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    // What a \`<template shadowrootmode>\` streamed in or \`setHTMLUnsafe\` leaves: a root nothing called for.
+    const declared = document.createElement('div');
+    Element.prototype.attachShadow.call(declared, { mode: 'open' }).innerHTML = '<embed>';
+    const source = document.createElement('div');
+    source.attachShadow({ mode: 'open', clonable: true } as ShadowRootInit).innerHTML = '<embed>';
+    const copy = source.cloneNode(true) as Element;
+    document.body.append(declared, copy);
+    await settle();
+    expect(shielded(declared.shadowRoot)).toBe(true);
+    expect(copy.shadowRoot?.querySelector('embed')).not.toBeNull();
+    expect(shielded(copy.shadowRoot)).toBe(true);
+    shield.set(false);
+    expect(shielded(declared.shadowRoot)).toBe(false);
+    expect(shielded(copy.shadowRoot)).toBe(false);
+    shield.stop();
+  });
+});
+
+describe('a root out of the page while the shield is full', () => {
+  const shielded = (root: DocumentOrShadowRoot | null | undefined) =>
+    (root?.adoptedStyleSheets ?? []).filter(isOwnSheet).length === 1;
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.adoptedStyleSheets = [];
+  });
+
+  it('has the shield taken off as it’s let go, and is shielded again if it comes back', async () => {
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    const away = document.createElement('div');
+    away.attachShadow({ mode: 'open' }).innerHTML = '<embed>';
+    document.body.append(away);
+    await settle();
+    expect(shielded(away.shadowRoot)).toBe(true);
+    away.remove();
+    const many = document.createElement('div');
+    for (let i = 0; i < MAX_ROOTS; i++) many.appendChild(document.createElement('span')).attachShadow({ mode: 'open' });
+    document.body.append(many);
+    await settle();
+    // Let go to make room: it keeps nothing of the shield's, so its frames aren't held after the screen is chosen.
+    expect(shielded(away.shadowRoot)).toBe(false);
+    many.remove();
+    document.body.append(away);
+    await settle();
+    expect(shielded(away.shadowRoot)).toBe(true);
+    shield.set(false);
+    expect(shielded(away.shadowRoot)).toBe(false);
     shield.stop();
   });
 });

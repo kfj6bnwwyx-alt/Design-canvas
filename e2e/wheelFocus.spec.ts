@@ -329,6 +329,22 @@ test.describe('a page with a frame of its own', () => {
     screen(page, 0)
       .locator('#component')
       .evaluate((el) => getComputedStyle(el.shadowRoot?.querySelector('iframe') as Element).pointerEvents);
+  /** Whether the frame in a component whose root nothing made with `attachShadow` takes the pointer. */
+  const declaredPointer = (page: Page) =>
+    screen(page, 0)
+      .locator('#declared')
+      .evaluate((el) => getComputedStyle(el.shadowRoot?.querySelector('iframe') as Element).pointerEvents);
+  /** Sets in a declarative shadow root, as a streamed or hydrated `<template shadowrootmode>` comes. */
+  const declareLate = (page: Page) =>
+    screen(page, 0)
+      .locator('body')
+      .evaluate((body) => {
+        const holder = body.ownerDocument.createElement('div');
+        body.append(holder);
+        (holder as unknown as { setHTMLUnsafe(html: string): void }).setHTMLUnsafe(
+          '<div id="declared"><template shadowrootmode="open"><iframe title="Declared" srcdoc="declared"></iframe></template></div>',
+        );
+      });
   /** A wheel over one of the page's own frames scrolls it, and leaves the board alone. */
   async function wheelScrollsInner(page: Page, frame = INNER) {
     await quiet(page);
@@ -355,6 +371,8 @@ test.describe('a page with a frame of its own', () => {
     await openNested(page);
     expect(await inner(page).evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('none');
     expect(await playerPointer(page)).toBe('none');
+    await declareLate(page);
+    await expect.poll(() => declaredPointer(page)).toBe('none');
     await overInner(page);
     let before = await view(page);
     await page.mouse.wheel(0, 40);
@@ -380,6 +398,7 @@ test.describe('a page with a frame of its own', () => {
     // Chosen now: the frame scrolls, and the board stays put.
     await wheelScrollsInner(page);
     expect(await playerPointer(page)).toBe('auto');
+    expect(await declaredPointer(page)).toBe('auto');
 
     // Let go, it pans again; chosen again by its name, it scrolls again.
     await page.mouse.click(...(await emptyBoard(page)));

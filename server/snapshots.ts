@@ -30,6 +30,7 @@ import {
   removeOwnFile,
   writeOwnFile,
 } from './ownFile.ts';
+import { mayKeep } from './pageStatuses.ts';
 
 /** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
 const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
@@ -48,8 +49,8 @@ export interface SnapshotOptions {
   maxCount?: number;
   /** Whether the app answers now: a page still open after it stopped shows its broken state, which mustn't be kept. */
   appUp?: () => Promise<boolean>;
-  /** Whether the app answers this page (its path and query) with a server error now (pageAnswer.ts). */
-  pageFails?: (page: string) => Promise<boolean>;
+  /** The status the proxy last served this page (its path and query) with, or null (pageStatuses.ts). */
+  pageStatus?: (page: string) => number | null;
 }
 
 /** What's known of one snapshot on disk: its notes, if they read right, and its page's size. */
@@ -78,7 +79,7 @@ export class SnapshotFiles {
   private readonly maxTotal: number;
   private readonly maxCount: number;
   private readonly appUp: () => Promise<boolean>;
-  private readonly pageFails: (page: string) => Promise<boolean>;
+  private readonly pageStatus: (page: string) => number | null;
 
   constructor(
     private readonly root: string,
@@ -89,7 +90,7 @@ export class SnapshotFiles {
     this.maxTotal = o.maxTotal ?? MAX_SNAPSHOTS_TOTAL;
     this.maxCount = o.maxCount ?? MAX_SNAPSHOTS_COUNT;
     this.appUp = o.appUp ?? (async () => true);
-    this.pageFails = o.pageFails ?? (async () => false);
+    this.pageStatus = o.pageStatus ?? (() => null);
   }
 
   private folder(): string {
@@ -99,6 +100,22 @@ export class SnapshotFiles {
   private file(id: string, ext: 'html' | 'json'): string {
     if (!isId(id)) throw new Error('not a snapshot');
     return path.join(this.folder(), `${id}.${ext}`);
+  }
+
+  /**
+   * The error status `page` was last served with, when it may still be kept (`mayKeep`); throws when it may not: a
+   * server error, or a 4xx over a snapshot of the page working.
+   */
+  private servedError(page: string, last: Entry | undefined): { status?: number } {
+    const status = this.pageStatus(page);
+    const replacesGood = !!last?.info && last.info.status === undefined;
+    if (!mayKeep(status, replacesGood))
+      throw new Error(
+        status !== null && status >= 500
+          ? 'The app served this page with an error, so what it shows isn’t kept.'
+          : 'The app served this page with an error, so it isn’t kept over a good snapshot of it.',
+      );
+    return status !== null && status >= 400 ? { status } : {};
   }
 
   /** Keep a page's snapshot, replacing the last; the oldest others go if there would be too many or they'd take too much room. */
@@ -113,11 +130,16 @@ export class SnapshotFiles {
     if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
     const { width, scrollY } = upload;
     const page = withoutHash(upload.page);
-    if (await this.pageFails(page))
-      throw new Error('The app answers this page with an error, so what it shows isn’t kept.');
     const id = snapshotKey(page, width);
-    const info: SnapshotInfo = { id, page, width, takenAt: this.now(), scrollY };
     const index = await this.entries();
+    const info: SnapshotInfo = {
+      id,
+      page,
+      width,
+      takenAt: this.now(),
+      scrollY,
+      ...this.servedError(page, index.get(id)),
+    };
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), upload.html);
     await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify(info)}\n`);

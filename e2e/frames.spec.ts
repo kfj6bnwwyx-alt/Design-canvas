@@ -214,6 +214,31 @@ test('timers that run all the time, changing nothing, never let a held loop draw
   await expect(held(page)).toBeVisible();
 });
 
+test('polls written the usual ways are routine after their first rounds, and let a held loop draw nothing', async ({
+  page,
+}) => {
+  test.slow();
+  await openLatePage(page);
+  await callWith(page, 'startPoll', 1000);
+  // Its loop never ends, so it isn't waited for.
+  await screen(page, 0)
+    .locator('body')
+    .evaluate(() => {
+      void (window as unknown as { startSleeper: (ms: number) => Promise<void> }).startSleeper(1500);
+    });
+  // Their first rounds are news; from the third, at a steady period, they're the page's routine.
+  await page.waitForTimeout(6000);
+  await expect(held(page)).toBeVisible();
+  const before = await frames(page);
+  await page.waitForTimeout(6000);
+  expect(await frames(page)).toBe(before);
+  expect(
+    await screen(page, 0)
+      .locator('body')
+      .evaluate(() => (window as unknown as { polls: number }).polls),
+  ).toBeGreaterThan(10);
+});
+
 test('a fade a timer starts still plays on a page whose clock and timers run all the time', async ({ page }) => {
   test.slow();
   await openLatePage(page);

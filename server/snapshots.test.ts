@@ -85,22 +85,39 @@ describe('SnapshotFiles', () => {
     expect(await guarded.read(good.id)).toBe('<h1>Good</h1>');
   });
 
-  it('refuses a page the app answers with a server error now: the page is showing that error', async () => {
-    let failing = false;
-    const asked: string[] = [];
-    const guarded = new SnapshotFiles(root, {
-      on: true,
-      now: () => clock++,
-      pageFails: async (page) => {
-        asked.push(page);
-        return failing;
-      },
+  describe('by the status the proxy last served the page with', () => {
+    let served: Record<string, number>;
+    let guarded: SnapshotFiles;
+    beforeEach(() => {
+      served = {};
+      guarded = new SnapshotFiles(root, { on: true, now: () => clock++, pageStatus: (p) => served[p] ?? null });
     });
-    const good = await guarded.write(upload('<h1>Good</h1>', '/shop?tab=2#top'));
-    failing = true;
-    await expect(guarded.write(upload('<h1>Internal Server Error</h1>', '/shop?tab=2'))).rejects.toThrow(/error/);
-    expect(await guarded.read(good.id)).toBe('<h1>Good</h1>');
-    expect(asked).toEqual(['/shop?tab=2', '/shop?tab=2']);
+
+    it('never keeps a page served with a server error, over a good one or not', async () => {
+      served['/broken'] = 500;
+      await expect(guarded.write(upload('<h1>Internal Server Error</h1>', '/broken'))).rejects.toThrow(/error/);
+      const good = await guarded.write(upload('<h1>Good</h1>', '/shop?tab=2#top'));
+      served['/shop?tab=2'] = 503;
+      await expect(guarded.write(upload('<h1>Unavailable</h1>', '/shop?tab=2'))).rejects.toThrow(/error/);
+      expect(await guarded.read(good.id)).toBe('<h1>Good</h1>');
+    });
+
+    it('keeps a page the app answers with a 4xx, a designed not-found page, unless it would replace a good one', async () => {
+      served['/nope'] = 404;
+      const designed = await guarded.write(upload('<h1>Lost? Here is the way home</h1>', '/nope'));
+      expect(designed.status).toBe(404);
+      expect(await guarded.write(upload('<h1>Lost, restyled</h1>', '/nope'))).toMatchObject({ status: 404 });
+      served['/dashboard'] = 200;
+      const good = await guarded.write(upload('<h1>Dashboard</h1>', '/dashboard'));
+      served['/dashboard'] = 401;
+      await expect(guarded.write(upload('<h1>Please sign in</h1>', '/dashboard'))).rejects.toThrow(/good/);
+      expect(await guarded.read(good.id)).toBe('<h1>Dashboard</h1>');
+      expect((await new SnapshotFiles(root, { on: true }).list()).find((i) => i.id === designed.id)?.status).toBe(404);
+    });
+
+    it("keeps a page it hasn't seen served, as after a navigation in the page", async () => {
+      expect(await guarded.write(upload('<h1>Orders</h1>', '/app/orders'))).not.toHaveProperty('status');
+    });
   });
 
   it('keeps no more than so many, the oldest going first', async () => {

@@ -23,8 +23,21 @@ const PAGE = `<!doctype html><html><head><title>Snap</title><link rel="styleshee
 <input id="go" type="submit" value="Search now"><p id="by" data-author="ann">By Ann</p><script>document.body.insertAdjacentHTML('beforeend', '<p id="made">Made by a script</p>');</script>
 </body></html>`;
 
+/** A component's page: everything it shows is in an open shadow root. */
+const SHADOW = `<!doctype html><title>Lit-like</title><my-app></my-app><script>
+customElements.define('my-app', class extends HTMLElement { constructor() { super();
+  this.attachShadow({ mode: 'open' }).innerHTML = '<h1>Orders</h1><p>Shadow content: 12 open orders</p>'; } });
+</script>`;
+/** A single-page app: any route gets its shell, unknown ones as a 404; it routes to its orders in the page. */
+const SPA = `<!doctype html><title>App</title><h1 id="route">Not found</h1><script>
+setTimeout(() => { history.pushState(null, '', '/app/orders'); document.getElementById('route').textContent = 'Your orders'; }, 300);
+</script>`;
+/** A not-found page someone designed, served as the 404 it is. */
+const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
+
 const files: Record<string, [string, string | Buffer]> = {
   '/': ['text/html; charset=utf-8', PAGE],
+  '/shadow': ['text/html; charset=utf-8', SHADOW],
   '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
   '/logo.png': ['image/png', PNG],
 };
@@ -39,7 +52,10 @@ let project: string;
 
 function startSite(): Promise<void> {
   site = http.createServer((req, res) => {
-    const file = files[new URL(req.url ?? '/', 'http://x').pathname];
+    const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+    const file = files[pathname];
+    if (pathname === '/nope') return res.writeHead(404, { 'content-type': 'text/html' }).end(NOT_FOUND);
+    if (pathname.startsWith('/app/')) return res.writeHead(404, { 'content-type': 'text/html' }).end(SPA);
     if (!file) return res.writeHead(404).end();
     if (failing && req.url === '/')
       return res.writeHead(500, { 'content-type': 'text/html' }).end('<h1>Internal Server Error</h1>');
@@ -241,6 +257,9 @@ test('a page the app answers with a server error, though up, never replaces its 
   } finally {
     failing = false;
   }
+  // Fixed and reloaded, the page is served well again, and its snapshots go on.
+  await live.locator('h1').evaluate(() => location.reload());
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
 });
 
 test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ origin', async ({ page, request }) => {
@@ -296,4 +315,32 @@ test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ o
   await expect(shot.locator('h1')).toHaveText('Hostile'); // still there: nothing navigated it away
   expect(leaks).toEqual([]);
   expect(elsewhere).toEqual([]);
+});
+
+test("a component's page, a designed not-found page, and a page routed to from a 404 each get their snapshot", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  if (!site) await startSite();
+  const frames = ['/shadow', '/nope', '/app/nope'].map((p, i) => ({
+    id: `s${i}`,
+    path: p,
+    device: 'Laptop',
+    x: i * 1500,
+    y: 0,
+  }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const pages = async () => (await listed(request)).map((s) => s.page).sort();
+  await expect
+    .poll(pages, { timeout: 110_000, intervals: [2000] })
+    .toEqual(expect.arrayContaining(['/app/orders', '/nope', '/shadow']));
+  const all = await listed(request);
+  const html = async (p: string) =>
+    fs.readFile(path.join(project, '.canvas/snapshots', `${all.find((s) => s.page === p)?.id}.html`), 'utf8');
+  expect(await html('/shadow')).toContain('Shadow content: 12 open orders');
+  expect(await html('/app/orders')).toContain('Your orders');
+  expect(all.find((s) => s.page === '/nope')).toMatchObject({ status: 404 });
 });

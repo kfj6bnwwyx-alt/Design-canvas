@@ -463,12 +463,11 @@ describe('FrameHold', () => {
     expect(hold.inLoop).toBe(false);
     const heard: [string, unknown][] = [];
     hold.onFrame = (kind, source) => heard.push([kind, source]);
-    const poll = () => {};
-    hold.timerRan(poll);
+    hold.timerRan('s1@2500');
     const first = () => {};
     hold.request(first);
     expect(heard).toEqual([
-      ['timer', poll],
+      ['timer', 's1@2500'],
       ['start', first],
     ]);
   });

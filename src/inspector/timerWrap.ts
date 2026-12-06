@@ -3,8 +3,8 @@
 // the document and starts no frame of its own, so nothing else would say the page changed (lateFrames.ts).
 //
 // Only `setTimeout`: a `setInterval` tick is what a page does every so often, never news by itself (what its callback
-// changes in the document is heard as any change is). And a `setTimeout` that re-arms the same function at a steady
-// period, a polling loop, is told with that function, so after a few repeats it's taken as routine (routine.ts).
+// changes in the document is heard as any change is). And each timer is told with its key (timerKeys.ts), the same for
+// every round of a poll however it's written, so one that comes at a steady period is taken as routine (routine.ts).
 //
 // Timers are never held or delayed. The page's `setTimeout` is a proxy of the browser's own, as
 // `requestAnimationFrame` is (frameWrap.ts): the same name, length, flags, errors and `toString`, the browser's ids,
@@ -18,6 +18,7 @@
 
 import { replace, stand } from './frameWrap.ts';
 import { callWith } from './realm.ts';
+import { TimerKeys } from './timerKeys.ts';
 
 /** The browser's own timers, for the inspector. */
 export interface OwnTimers {
@@ -32,20 +33,23 @@ type TimerWindow = Pick<Window, 'setTimeout' | 'setInterval' | 'clearTimeout' | 
 interface Hearing {
   /** Whether a loop's frame is running now. */
   readonly inLoop: boolean;
-  /** `source`: the function the timer ran. */
-  timerRan(source: object): void;
+  /** `key`: which timer it was, the same for each round of a poll (timerKeys.ts). */
+  timerRan(key: string): void;
 }
 
 const NAMES = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] as const;
 
-/** `fn`, run as given, then the hold told it ran unless a loop's frame set it. */
-function heardAfter(fn: (...args: unknown[]) => unknown, hearing: Hearing): (...args: unknown[]) => unknown {
-  const own = hearing.inLoop;
+type Callback = (...args: unknown[]) => unknown;
+
+/** `fn`, run as given, then the hold told it ran; as it was set, from a loop's frame or not. */
+function heardAfter(fn: Callback, delay: unknown, hearing: Hearing, keys: TimerKeys): Callback {
+  if (hearing.inLoop) return fn;
+  const key = keys.keyOf(fn, delay);
   return function (this: unknown, ...args: unknown[]) {
     try {
       return callWith(fn, this, args);
     } finally {
-      if (!own) hearing.timerRan(fn);
+      hearing.timerRan(key);
     }
   };
 }
@@ -55,12 +59,13 @@ export function wrapTimers(win: TimerWindow, hearing: Hearing): OwnTimers | null
   const natives = NAMES.map((name) => win[name]);
   if (natives.some((fn) => typeof fn !== 'function')) return null;
   const [setTimer, setRepeat, clearTimer, clearRepeat] = natives as unknown as ((...args: unknown[]) => number)[];
+  const keys = new TimerKeys();
   const page = stand(
     win,
     setTimer,
     (args) => typeof args[0] === 'function',
     (args) => {
-      args[0] = heardAfter(args[0] as (...a: unknown[]) => unknown, hearing);
+      args[0] = heardAfter(args[0] as Callback, args[1], hearing, keys);
       return callWith(setTimer, win, args);
     },
   );

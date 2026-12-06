@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { disarmedDraft } from './draftHtml.ts';
-import { headSpotSoFar, injectInspector, localizeLinks, OURS } from './inject.ts';
+import { injectInspector, localizeLinks } from './inject.ts';
 import { HEAD_SCAN, PageRewriter, type Rewrite } from './pageRewrite.ts';
 
 /** Pages whose place for the inspector is hard to find, as the buffered path was checked on. */
@@ -79,15 +79,16 @@ describe('PageRewriter', () => {
     expect(rw.push('<body>streaming…')).toBe('<body>streaming…');
   });
 
-  it('goes on when the page stops right after its head', () => {
+  it('waits for one more byte when the page stops right after its head, then goes on', () => {
     const rw = new PageRewriter(rewrite);
-    expect(rw.push('<html><head>')).toContain('data-canvas-inspector');
+    expect(rw.push('<html><head>')).toBe('');
+    expect(rw.push('<')).toBe('');
+    expect(rw.push('m')).toBe(whole('<html><head><m'));
   });
 
   it("doesn't add it twice to a page that has it", () => {
     const once = whole('<html><head><title>t</title></head>');
     for (let at = 0; at <= once.length; at++) {
-      if (once.slice(0, at).endsWith('<head>')) continue;
       expect(streamed([once.slice(0, at), once.slice(at)])).toBe(once);
     }
   });
@@ -158,22 +159,36 @@ describe('random pages, split at random', () => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  it('gives what the whole page gives, for 20,000 of them', () => {
-    const random = seeded(7);
+  const SITE = 'https://site.test';
+  /** A random page of `BITS` with links to the reviewed site, and the pieces it comes in. */
+  const randomPage = (pick: (n: number) => number) => {
+    const bits = [...BITS, `<a href="${SITE}/x">`, `<a  href='${SITE}'>`, '<script', '<!--', '-->'];
+    const page = Array.from({ length: 1 + pick(14) }, () => bits[pick(bits.length)]).join('');
+    const pieces: string[] = [];
+    for (let i = 0; i < page.length; ) {
+      const size = 1 + pick(8);
+      pieces.push(page.slice(i, i + size));
+      i += size;
+    }
+    return { page, pieces };
+  };
+
+  // Seeds 11 and 23 are the review's, which found a site under review given a second set of the canvas's scripts.
+  it.each([
+    [7, false],
+    [7, true],
+    [11, false],
+    [11, true],
+    [23, false],
+    [23, true],
+  ])('gives what the whole page gives, for 20,000 of them (seed %i, under review: %s)', (seed, review) => {
+    const random = seeded(seed);
     const pick = (n: number) => Math.floor(random() * n);
+    const r: Rewrite = { ...rewrite, localizeFrom: review ? SITE : undefined };
     for (let n = 0; n < 20_000; n++) {
-      const page = Array.from({ length: 1 + pick(12) }, () => BITS[pick(BITS.length)]).join('');
-      const pieces: string[] = [];
-      for (let i = 0; i < page.length; ) {
-        const size = 1 + pick(8);
-        pieces.push(page.slice(i, i + size));
-        i += size;
-      }
-      // A page cut right where the inspector goes can't wait to see whether the canvas's own scripts come next.
-      const spot = headSpotSoFar(page);
-      const cutThere = pieces.some((_, i) => pieces.slice(0, i + 1).join('').length === spot && spot < page.length);
-      if (cutThere && page.startsWith(OURS, spot ?? 0)) continue;
-      expect(streamed(pieces), JSON.stringify(pieces)).toBe(whole(page));
+      const { page, pieces } = randomPage(pick);
+      const want = whole(review ? localizeLinks(page, SITE) : page);
+      expect(streamed(pieces, r), JSON.stringify(pieces)).toBe(want);
     }
   });
 });

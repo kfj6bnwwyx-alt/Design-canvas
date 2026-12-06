@@ -31,6 +31,23 @@ describe('pageShape', () => {
   });
 });
 
+describe('pageShape in open shadow roots', () => {
+  it('counts what a component shows from its open shadow root, as the snapshot writes it out', () => {
+    document.body.innerHTML = '<my-app></my-app>';
+    const host = document.querySelector('my-app') as HTMLElement;
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = '<style>h1{color:teal}</style><h1>Orders</h1><inner-part></inner-part>';
+    (root.querySelector('inner-part') as HTMLElement).attachShadow({ mode: 'open' }).innerHTML =
+      '<p>12 open orders</p><img src="a.png">';
+    expect(pageShape(document, skip)).toEqual({
+      text: 'Orders'.length + '12 open orders'.length,
+      elements: 5,
+      media: 1,
+      errors: 0,
+    });
+  });
+});
+
 describe('looksLike', () => {
   const good = shapeOf(
     '<header><nav>Home Shop Cart</nav></header><main><h1>Our shop</h1><p>Twelve things to buy today</p></main>',

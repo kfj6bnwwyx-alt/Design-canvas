@@ -77,7 +77,7 @@ export class FrameHold {
   /** Told when something starts or stops being held. */
   onChange: (held: boolean) => void = nothing;
   /** Told of each chain started and each callback run; what it throws is ignored. */
-  onFrame: (event: FrameEvent, source?: object) => void = nothing;
+  onFrame: (event: FrameEvent, source?: object | string) => void = nothing;
 
   constructor(
     private readonly browserRequest: Request,
@@ -135,9 +135,9 @@ export class FrameHold {
     return this.running !== null && this.isLoop(this.running, this.now());
   }
 
-  /** A page timer set outside any loop's frame has run (timerWrap.ts): `source`, the function it ran. */
-  timerRan(source: object): void {
-    this.hear('timer', source);
+  /** A page timer set outside any loop's frame has run (timerWrap.ts): `key`, which timer it was (timerKeys.ts). */
+  timerRan(key: string): void {
+    this.hear('timer', key);
   }
 
   /**
@@ -188,7 +188,7 @@ export class FrameHold {
     }
   }
 
-  private hear(event: FrameEvent, source?: object): void {
+  private hear(event: FrameEvent, source?: object | string): void {
     try {
       this.onFrame(event, source);
     } catch {

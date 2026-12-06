@@ -9,11 +9,13 @@
 //   `QUIET_MS` without changing. A clock, or anything changing every couple of seconds, gets one run and is then held
 //   for good, so a loop that moves by the time between frames doesn't leap forward again and again.
 // - Every window is paid for out of a budget: `BUDGET_MS` to start with, filling again by `REFILL_PER_MINUTE`, and it
-//   opens only with `MIN_OPEN_MS` in hand. A page changing every few seconds, with quiet between, so never held for
-//   good, runs its loops at most that share of the time (about 13%), and an entrance or a dismissal now and then, the
+//   opens only with `MIN_OPEN_MS` in hand. A window opens as long as what's in hand beyond `RESERVE_MS`,
+//   between `MIN_OPEN_MS` and `WINDOW_MS` (each change while it's open carries it on as far), so changes that come often (a chat's messages every two seconds) each still
+//   get enough for their entrance rather than the first few taking it all. A page changing every few seconds, with
+//   quiet between, so never held for good, runs its loops at most that share of the time (about 13%), and an entrance or a dismissal now and then, the
 //   case this is for, always finds enough for a fade of a few hundred milliseconds.
-// Telling a clock from an entrance by how regularly it changes was the other way; these bound the cost whatever the
-// page does, and can't be fooled by a timer that jitters.
+// What a page does at a steady period (a clock, a poll) is taken out before it gets here (routine.ts); these bound the
+// cost of whatever's left, whatever the page does, a timer that jitters included.
 
 /** How long a window stays open after the page last changed: an entrance or a short animation finishes within it. */
 export const WINDOW_MS = 2000;
@@ -27,6 +29,8 @@ export const BUDGET_MS = 6000;
 export const REFILL_PER_MINUTE = 8000;
 /** The least it opens with: enough for an entrance of a few hundred milliseconds. */
 export const MIN_OPEN_MS = 500;
+/** What a window leaves in hand, as far as it can, for the changes after it. */
+export const RESERVE_MS = 3000;
 
 export class Leeway {
   private until = Number.NEGATIVE_INFINITY;
@@ -35,6 +39,8 @@ export class Leeway {
   private spent = 0;
   /** When the window now open opened. */
   private ranFrom = 0;
+  /** How long it opened for, and how far each change while it's open carries it on. */
+  private length = WINDOW_MS;
   /** When the page last changed. */
   private lastStir = Number.NEGATIVE_INFINITY;
   /** Whether a window ran its longest, and none opens until the page has been quiet. */
@@ -75,10 +81,13 @@ export class Leeway {
     this.spentRun = false;
     const open = now < this.until;
     if (!open && this.budget < MIN_OPEN_MS) return null;
-    if (!open) this.ranFrom = now;
+    if (!open) {
+      this.ranFrom = now;
+      this.length = this.opening();
+    }
     const from = open ? this.until : now;
-    const end = Math.min(now + WINDOW_MS, this.ranFrom + MAX_RUN_MS);
-    if (now + WINDOW_MS >= this.ranFrom + MAX_RUN_MS) this.spentRun = true;
+    const end = Math.min(now + this.length, this.ranFrom + MAX_RUN_MS);
+    if (end >= this.ranFrom + MAX_RUN_MS) this.spentRun = true;
     const grant = Math.min(Math.max(0, end - from), this.budget);
     this.budget -= grant;
     this.spent += grant;
@@ -94,6 +103,11 @@ export class Leeway {
       this.spent -= left;
     }
     this.until = Number.NEGATIVE_INFINITY;
+  }
+
+  /** How long a window opening now is to be: what's in hand beyond the reserve, within bounds. */
+  private opening(): number {
+    return Math.min(WINDOW_MS, Math.max(MIN_OPEN_MS, this.budget - RESERVE_MS));
   }
 
   private closesAt(now: number): number | null {
