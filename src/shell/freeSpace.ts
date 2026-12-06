@@ -1,12 +1,24 @@
 // Finding room on the board for something new beside something that's there, without covering anything else.
 
-import { type Board, FRAME_GAP, NOTE_SIZE, sizeOf } from './board.ts';
+import { type Board, FRAME_GAP, NOTE_ANGLE, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
 /** Enough tries to step past any board the canvas would hold. */
 const MAX_STEPS = 2000;
+
+/** The box around a note as it's drawn, turned by its angle about its middle. */
+export function noteBox(note: Note, height: number): Box {
+  const turn = (NOTE_ANGLE * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(turn));
+  const sin = Math.abs(Math.sin(turn));
+  const width = NOTE_SIZE.width * cos + height * sin;
+  const tall = NOTE_SIZE.width * sin + height * cos;
+  const cx = note.x + NOTE_SIZE.width / 2;
+  const cy = note.y + height / 2;
+  return { x: cx - width / 2, y: cy - tall / 2, width, height: tall };
+}
 
 /** Each screen (with its label), note and document card as a box in world px. */
 export function itemBoxes(board: Board, sizes: Record<string, Size>, heights: Heights = {}): Box[] {
@@ -15,7 +27,7 @@ export function itemBoxes(board: Board, sizes: Record<string, Size>, heights: He
       const s = sizeOf(f, sizes);
       return { x: f.x, y: f.y - LABEL_SPACE, width: s.width, height: s.height + LABEL_SPACE };
     }),
-    ...board.notes.map((n) => ({ x: n.x, y: n.y, width: NOTE_SIZE.width, height: heights[n.id] ?? NOTE_SIZE.height })),
+    ...board.notes.map((n) => noteBox(n, heights[n.id] ?? NOTE_SIZE.height)),
     ...(board.docs ?? []).map((d) => ({ x: d.x, y: d.y, width: d.width, height: heights[d.id] ?? DOC_HEIGHT })),
   ];
 }
@@ -65,10 +77,23 @@ export function freeRow(board: Board, sizes: Record<string, Size>, heights: Heig
   });
 }
 
-/** Whether none of the screens with these moves covers anything else on the board: a screen, note or card. */
-export function clearOfOthers(board: Board, moves: Array<{ id: string }>, sizes: Record<string, Size>): boolean {
-  const boxes = itemBoxes(board, sizes);
-  return moves.every(({ id }) => {
+export const boxesOverlap = overlaps;
+
+/** What a layout of `own` screens must not cover: every other screen, note and card on the board. */
+export function obstaclesFor(board: Board, sizes: Record<string, Size>, heights: Heights, own: Set<string>): Box[] {
+  const others = { ...board, frames: board.frames.filter((f) => !own.has(f.id)) };
+  return itemBoxes(others, sizes, heights);
+}
+
+/** Whether none of these screens covers anything else on the board: a screen, note or card. */
+export function clearOfOthers(
+  board: Board,
+  ids: Iterable<string>,
+  sizes: Record<string, Size>,
+  heights: Heights = {},
+): boolean {
+  const boxes = itemBoxes(board, sizes, heights);
+  return [...ids].every((id) => {
     const at = board.frames.findIndex((f) => f.id === id);
     return at < 0 || boxes.every((b, i) => i === at || !overlaps(boxes[at], b));
   });

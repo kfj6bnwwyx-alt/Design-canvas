@@ -255,12 +255,114 @@ describe('a size set among placed screens', () => {
   });
 });
 
-describe('a layout that would cover something', () => {
-  it('is dropped, with nothing moved', () => {
+describe('a layout among things it must not move', () => {
+  const note = (id: string, x: number, y: number) => ({ id, x, y, runs: [] });
+
+  it('goes around a screen below it, and moves nothing but its own screens', () => {
     const { board, made, group } = placedPages();
     const wall = frame('wall', made[1].x, made[1].y + 1500, { height: 600 });
-    const out = reflowPlaced([group], { ...board, frames: [...board.frames, wall] }, tall(made[0].id)(2192), NOW + 300);
-    expect(out).toEqual({ groups: [], moves: [] });
+    const withWall = { ...board, frames: [...board.frames, wall] };
+    const sizes = tall(made[0].id)(2192);
+    const out = reflowPlaced([group], withWall, sizes, NOW + 300);
+    expect(out.groups).toHaveLength(1);
+    expect(out.moves.every((m) => made.some((f) => f.id === m.id))).toBe(true);
+    expect(
+      clearOfOthers(
+        withMoves(withWall, out.moves),
+        made.map((f) => f.id),
+        sizes,
+      ),
+    ).toBe(true);
+  });
+
+  it('goes around notes and cards, as they are drawn', () => {
+    const { board, made, group } = placedPages();
+    const [a, , c] = made;
+    const notes = [note('n1', c.x + 200, c.y + 2300), note('n2', a.x + 300, a.y + 1100)];
+    const doc = { id: 'd1', x: a.x, y: a.y + 2600, slug: 'x', width: 400 };
+    const among = { ...board, notes, docs: [doc] };
+    const cards = { n1: 1500, d1: 900 };
+    const sizes = tall(made[0].id)(2192);
+    const out = reflowPlaced([group], among, sizes, NOW + 300, cards);
+    expect(out.groups).toHaveLength(1);
+    const after = withMoves(among, out.moves);
+    expect(
+      clearOfOthers(
+        after,
+        made.map((f) => f.id),
+        sizes,
+        cards,
+      ),
+    ).toBe(true);
+    expect(after.notes).toEqual(notes);
+  });
+
+  it('is made around a note from the start', () => {
+    const base = { ...boardOf(frame('old', 0, 0)), notes: [note('n', 1500, 1200)] };
+    const made = newScreens(base, {}, [
+      { path: '/a', device: 'Laptop' },
+      { path: '/b', device: 'Laptop' },
+      { path: '/c', device: 'Laptop' },
+    ]);
+    const board = { ...base, frames: [...base.frames, ...made] };
+    expect(
+      clearOfOthers(
+        board,
+        made.map((f) => f.id),
+        {},
+      ),
+    ).toBe(true);
+  });
+
+  it('is laid out around a screen put in the way while the pages load', () => {
+    const { board, made, group } = placedPages();
+    const dragged = frame('dragged', made[1].x + 100, made[1].y + 1000, { height: 700 });
+    const among = { ...board, frames: [...board.frames, dragged] };
+    const sizes = tall(made[0].id)(2192);
+    const out = reflowPlaced([group], among, sizes, NOW + 300);
+    expect(out.moves.some((m) => m.id === 'dragged')).toBe(false);
+    expect(
+      clearOfOthers(
+        withMoves(among, out.moves),
+        made.map((f) => f.id),
+        sizes,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('a row whose screens were off the board while its source moved', () => {
+  it('is laid out beside the source where it is now when they come back', () => {
+    const { full, made, grid, rowGroup, row } = (() => {
+      const base = placedPages();
+      const b = base.made[1];
+      const source = { ...b, sizeSet: 's1' };
+      const rowOfB = sizeRow(
+        { ...base.board, frames: base.board.frames.map((f) => (f.id === b.id ? source : f)) },
+        source,
+        ['Mobile'],
+        {},
+      );
+      const frames = [...base.board.frames.map((f) => (f.id === b.id ? source : f)), ...rowOfB.frames];
+      return {
+        full: { ...base.board, frames },
+        made: base.made,
+        grid: base.group,
+        row: rowOfB,
+        rowGroup: placedGroup({ kind: 'row', source: b.id }, rowOfB.frames, {}, NOW + 100, source),
+      };
+    })();
+    const away = { ...full, frames: full.frames.filter((f) => !row.frames.some((r) => r.id === f.id)) };
+    const sizes = tall(made[0].id)(2192);
+    const during = reflowPlaced([grid, rowGroup], away, sizes, NOW + 300);
+    const moved = withMoves(away, during.moves);
+    // The screens come back where the redo had them, beside the source's old place.
+    const back = { ...moved, frames: [...moved.frames, ...row.frames] };
+    const after = reflowPlaced(during.groups, back, sizes, NOW + 600);
+    const source = withMoves(back, after.moves).frames.find((f) => f.id === made[1].id) as FrameModel;
+    const copy = withMoves(back, after.moves).frames.find((f) => f.id === row.frames[0].id) as FrameModel;
+    expect(copy.y).toBe(source.y);
+    expect(copy.x).toBeGreaterThanOrEqual(source.x + 1280);
   });
 });
 
@@ -271,35 +373,60 @@ describe('any reflow', () => {
     return seed / 4294967296;
   };
 
-  it('moves only screens of its groups and leaves none of those over another screen', () => {
-    for (let seed = 1; seed <= 300; seed++) {
-      const r = random(seed);
-      const pick = (n: number) => Math.floor(r() * n);
-      const pages = Array.from({ length: 2 + pick(4) }, (_, i) => ({
-        path: `/p${i}`,
-        device: ['Laptop', 'Mobile', 'Tablet'][pick(3)],
-      }));
-      const base = boardOf(frame('old', pick(3) * 700, pick(3) * 900), frame('o2', pick(5) * 1000, pick(4) * 700));
-      const made = newScreens(base, {}, pages);
-      const grid = placedGroup({ kind: 'grid', request: { by: r() < 0.5 ? 'page' : 'device' } }, made, {}, NOW);
+  /** A board with screens, notes and cards put anywhere, and a batch of new screens placed among them. */
+  function crowded(seed: number) {
+    const r = random(seed);
+    const pick = (n: number) => Math.floor(r() * n);
+    const hand = Array.from({ length: pick(4) }, (_, i) =>
+      frame(`h${i}`, pick(8) * 700, pick(6) * 600 - 300, { height: 300 + pick(1500) }),
+    );
+    const notes = Array.from({ length: pick(4) }, (_, i) => ({
+      id: `n${i}`,
+      x: pick(8) * 600,
+      y: pick(7) * 600 - 600,
+      runs: [],
+    }));
+    const docs = Array.from({ length: pick(3) }, (_, i) => ({
+      id: `d${i}`,
+      x: pick(8) * 600,
+      y: pick(7) * 600,
+      slug: 's',
+      width: 400,
+    }));
+    const cards = Object.fromEntries([...notes, ...docs].map((c) => [c.id, 100 + pick(1800)]));
+    const base: Board = { frames: [frame('old', 0, 0), ...hand], notes, docs, connectors: [] };
+    const pages = Array.from({ length: 2 + pick(4) }, (_, i) => ({
+      path: `/p${i}`,
+      device: ['Laptop', 'Mobile'][pick(2)],
+    }));
+    const made = newScreens(base, {}, pages, cards);
+    const by: 'page' | 'device' = r() < 0.5 ? 'page' : 'device';
+    return { r, pick, base, made, cards, by };
+  }
+
+  it('moves only screens of its groups, never gives up for want of room, and leaves nothing covered', () => {
+    let dropped = 0;
+    let covering = 0;
+    const runs = 1000;
+    for (let seed = 1; seed <= runs; seed++) {
+      const { r, pick, base, made, cards, by } = crowded(seed);
+      const ids = made.map((f) => f.id);
       let board: Board = { ...base, frames: [...base.frames, ...made] };
-      const groups = [grid];
-      if (r() < 0.7) {
-        const source = { ...made[pick(made.length)], sizeSet: 'k' };
-        board = { ...board, frames: board.frames.map((f) => (f.id === source.id ? source : f)) };
-        const row = sizeRow(board, source, ['Tablet', 'Mobile'], {});
-        board = { ...board, frames: [...board.frames, ...row.frames] };
-        groups.push(placedGroup({ kind: 'row', source: source.id }, row.frames, {}, NOW + 5, source));
+      // Placed among the others: the first layout already goes around them.
+      expect(clearOfOthers(board, ids, {}, cards)).toBe(true);
+      let groups = [placedGroup({ kind: 'grid', request: { by } }, made, {}, NOW)];
+      let sizes: Record<string, Size> = {};
+      for (const id of [...ids].sort(() => r() - 0.5)) {
+        sizes = { ...sizes, [id]: { width: 1280, height: 300 + pick(3700) } };
+        const out = reflowPlaced(groups, board, sizes, NOW + 100, cards);
+        expect(out.moves.every((m) => ids.includes(m.id))).toBe(true);
+        board = withMoves(board, out.moves);
+        groups = out.groups;
       }
-      const sizes = Object.fromEntries(
-        board.frames.filter(() => r() < 0.6).map((f) => [f.id, { width: 1280, height: 400 + pick(3000) }]),
-      );
-      const out = reflowPlaced(groups, board, sizes, NOW + 300);
-      const live = new Set(groups.flatMap((g) => g.members));
-      expect(out.moves.every((m) => live.has(m.id))).toBe(true);
-      const after = withMoves(board, out.moves);
-      expect(clearOfOthers(after, out.moves, sizes)).toBe(true);
+      if (!groups.length) dropped++;
+      if (!clearOfOthers(board, ids, sizes, cards)) covering++;
     }
+    expect({ dropped, covering }).toEqual({ dropped: 0, covering: 0 });
   });
 });
 

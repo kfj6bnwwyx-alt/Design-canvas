@@ -137,10 +137,10 @@ const answers = (url: string) =>
     () => false,
   );
 
-/** Whether anything is listening on the port, answering or not: a connection is all it takes, so nothing can hang. */
-const taken = (port: number): Promise<boolean> =>
+/** Whether anything is listening on `host`'s port, answering or not: a connection is all it takes, so nothing can hang. */
+const listeningOn = (host: string, port: number): Promise<boolean> =>
   new Promise((resolve) => {
-    const socket = net.connect({ port, host: '127.0.0.1' });
+    const socket = net.connect({ port, host });
     const done = (is: boolean) => {
       socket.destroy();
       resolve(is);
@@ -149,6 +149,10 @@ const taken = (port: number): Promise<boolean> =>
     socket.once('connect', () => done(true));
     socket.once('error', () => done(false));
   });
+
+/** Whether the port is taken on either loopback: a server may listen on IPv4 or IPv6 alone (Vite does, as `localhost`). */
+const taken = async (port: number): Promise<boolean> =>
+  (await Promise.all(['127.0.0.1', '::1'].map((host) => listeningOn(host, port)))).some(Boolean);
 
 /** Something already on one of the ports would be measured as if it were this board, or break the run. */
 async function checkPortsFree(port: number): Promise<void> {

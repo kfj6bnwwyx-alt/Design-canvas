@@ -153,4 +153,31 @@ describe('itemDragStore', () => {
     expect(drag.cancel()).toBe(true);
     expect(stop).toHaveBeenCalledOnce();
   });
+
+  it('holds a press that has not moved yet, so Esc and undo cancel it and nothing is ever drawn from it', () => {
+    // A press is a drag from the start, held but pending until the pointer is past the click slop: Esc or undo in that
+    // time stop it following the pointer.
+    const drag = itemDragStore();
+    const stop = vi.fn();
+    const key = drag.begin(stop);
+    expect(drag.placed('n')).toBeNull();
+    expect(drag.shown(board)).toBe(board);
+    expect(drag.cancel()).toBe(true);
+    expect(stop).toHaveBeenCalledOnce();
+    // Whatever the pointer does after, the press holds nothing.
+    drag.change(board, key, note(40));
+    expect(drag.placed('n')).toBeNull();
+    expect(drag.cancel()).toBe(false);
+  });
+
+  it('lets a press that was a click go with nothing drawn or left held', () => {
+    const drag = itemDragStore();
+    const stop = vi.fn();
+    const key = drag.begin(stop);
+    drag.release(key);
+    expect(drag.cancel()).toBe(false);
+    drag.end(key);
+    expect(drag.shown(board)).toBe(board);
+    expect(stop).not.toHaveBeenCalled();
+  });
 });

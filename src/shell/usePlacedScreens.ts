@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { Board, FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
+import { cardHeights } from './cardHeights.ts';
 import { itemDrag } from './itemDrag.ts';
 import {
   followsPage,
@@ -74,7 +75,7 @@ export function usePlacedScreens(
 
   useEffect(() => {
     if (!board || !groups.current.length) return;
-    const out = reflowPlaced(groups.current, board, sizes, Date.now());
+    const out = reflowPlaced(groups.current, board, sizes, Date.now(), cardHeights.all());
     groups.current = out.groups;
     if (!out.moves.length) return;
     glide();

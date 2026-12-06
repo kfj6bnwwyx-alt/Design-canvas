@@ -1,9 +1,9 @@
 
-  Canvas  http://localhost:5050/__canvas/
-  Target  http://localhost:5070/
-  App     http://localhost:5051/ (the canvas frames it from here, on its own origin)
-  Drafts  http://localhost:5052/ (a third origin, for pages Claude writes)
-  Source  /private/tmp/claude-501/-Users-me-Code-canvas/76f2c258-055e-4c73-b491-c49bf238c905/scratchpad/r12-board-probes/proj
-  MCP     http://localhost:5050/__canvas/mcp
-          connect Claude Code once: claude mcp add --transport http canvas http://localhost:5050/__canvas/mcp
+  Canvas  http://localhost:5110/__canvas/
+  Target  http://localhost:5120/
+  App     http://localhost:5111/ (the canvas frames it from here, on its own origin)
+  Drafts  http://localhost:5112/ (a third origin, for pages Claude writes)
+  Source  /private/tmp/claude-501/-Users-me-Code-canvas/76f2c258-055e-4c73-b491-c49bf238c905/scratchpad/r13-a-probes/proj
+  MCP     http://localhost:5110/__canvas/mcp
+          connect Claude Code once: claude mcp add --transport http canvas http://localhost:5110/__canvas/mcp
 

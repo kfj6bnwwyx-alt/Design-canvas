@@ -24,7 +24,9 @@ import {
   withoutItem,
 } from './boardChanges.ts';
 import { tidyUp } from './boardLayout.ts';
+import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
+import { obstaclesFor } from './freeSpace.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
@@ -132,7 +134,7 @@ export function useBoard(target: string | null): BoardApi {
     addScreens: (screens) =>
       added(
         (b) => {
-          const frames = newScreens(b, sizes, screens);
+          const frames = newScreens(b, sizes, screens, cardHeights.all());
           placed.trackGrid(frames, sizes, { by: 'page' });
           return frames;
         },
@@ -148,7 +150,7 @@ export function useBoard(target: string | null): BoardApi {
         ? added(
             (b) => {
               const from = b.frames.find((f) => f.id === source.id) ?? source;
-              const row = sizeRow(b, from, devices, sizes);
+              const row = sizeRow(b, from, devices, sizes, cardHeights.all());
               placed.trackRow(row.frames, from, sizes);
               return row;
             },
@@ -181,7 +183,9 @@ export function useBoard(target: string | null): BoardApi {
     arrange: (request) => {
       glide();
       changeBoard((b) => {
-        const frames = arrangeScreens(b.frames, sizes, request);
+        const everyScreen = new Set(b.frames.map((f) => f.id));
+        const around = obstaclesFor(b, sizes, cardHeights.all(), everyScreen);
+        const frames = arrangeScreens(b.frames, sizes, request, around);
         placed.trackGrid(frames, sizes, request);
         return { ...b, frames };
       });

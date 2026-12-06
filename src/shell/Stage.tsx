@@ -11,6 +11,7 @@ import {
 } from './board.ts';
 import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
+import { cardHeights } from './cardHeights.ts';
 import { menuTarget } from './contextMenu.ts';
 import { DocCard, type DocEvents } from './DocCard.tsx';
 import { FrameEdge } from './FrameEdge.tsx';
@@ -133,7 +134,10 @@ export function Stage(props: Props) {
     onEdit: props.onEditNote,
     onChange: (id, runs) => props.onNoteChange(id, { runs }),
     onHideFromAI: (id, hiddenFromAI) => props.onNoteChange(id, { hiddenFromAI }),
-    onHeight: (id, height) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
+    onHeight: (id, height) => {
+      cardHeights.set(id, height);
+      setHeights((h) => (h[id] === height ? h : { ...h, [id]: height }));
+    },
   });
 
   const docEvents = useStableEvents<DocEvents>({
@@ -141,7 +145,10 @@ export function Stage(props: Props) {
     onWidthPointerDown: dragWidth,
     onOpen: props.onOpenDoc,
     onHideFromAI: (id, hiddenFromAI) => props.onDocChange(id, { hiddenFromAI }),
-    onHeight: (id, height) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
+    onHeight: (id, height) => {
+      cardHeights.set(id, height);
+      setHeights((h) => (h[id] === height ? h : { ...h, [id]: height }));
+    },
   });
 
   const roles = choiceRoles(board.frames);

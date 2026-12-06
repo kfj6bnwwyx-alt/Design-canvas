@@ -3,7 +3,7 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, FRAME_GAP, type FrameModel } from './board.ts';
 import { BOARD_VERSION, MAX_COORD, MAX_NOTES, parseBoard } from './boardParse.ts';
 import { duplicateOf, FULL_BOARD, FULL_NOTES, NO_ROOM, whyNotDuplicated, withDuplicate } from './duplicates.ts';
-import { freeRow } from './freeSpace.ts';
+import { freeRow, noteBox } from './freeSpace.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, more: Partial<FrameModel> = {}): FrameModel => ({
@@ -33,7 +33,8 @@ describe('freeRow', () => {
       ],
     };
     const [x] = freeRow(b, {}, {}, { after: { x: 0, y: 0, width: 1280, height: 800 }, widths: [100], height: 100 });
-    expect(x).toBe(1300 + 240 + FRAME_GAP);
+    const note = noteBox(b.notes[0], 120);
+    expect(x).toBe(note.x + note.width + FRAME_GAP);
   });
 
   it('counts a screen’s label as part of it', () => {

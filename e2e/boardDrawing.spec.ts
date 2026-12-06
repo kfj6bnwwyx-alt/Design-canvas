@@ -147,6 +147,60 @@ test('a press on a screen name that moves a pixel is a click: nothing moves and 
   expect(saves.filter((b) => b.includes('"frames"'))).toHaveLength(0);
 });
 
+test('Esc during the first pixels of a press cancels it, as it does mid-drag: the note stays put', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Shift+Digit0');
+  await still(page);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1200);
+  const start = await box(page, '.note >> nth=0');
+  const saves = boardSaves(page);
+  const centre = await middle(page, '.note');
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(centre.x + 1, centre.y);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(centre.x + 60, centre.y + 60, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const now = await box(page, '.note >> nth=0');
+  expect([now.x, now.y]).toEqual([start.x, start.y]);
+  expect(saves.filter((b) => b.includes('"notes"'))).toHaveLength(0);
+});
+
+test('undo during the first pixels of a press cancels the press, and leaves the earlier step to the next undo', async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('Shift+Digit0');
+  await still(page);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  const start = await box(page, '.note >> nth=0');
+  const centre = await middle(page, '.note');
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(centre.x - 200, centre.y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await box(page, '.note >> nth=0')).x).toBeCloseTo(start.x - 200, 0);
+  await page.waitForTimeout(800);
+  const moved = await box(page, '.note >> nth=0');
+  const at = await middle(page, '.note');
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 1, at.y);
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.mouse.move(at.x + 60, at.y + 60, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  // Neither moved by the press nor undone by the key: the press took the undo, as it would mid-drag.
+  const now = await box(page, '.note >> nth=0');
+  expect([now.x, now.y]).toEqual([moved.x, moved.y]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await box(page, '.note >> nth=0')).x).toBeCloseTo(start.x, 0);
+});
+
 test("a screen's name is the same size on screen at every zoom, just above its screen", async ({ page }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');
