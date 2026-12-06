@@ -53,36 +53,36 @@ describe('PageChanges', () => {
   it('takes what changes every few seconds anyway as routine, without missing a change elsewhere', async () => {
     const changed = vi.fn();
     const clock = { now: 0 };
-    const changes = new PageChanges(changed, () => clock.now);
+    const changes = new PageChanges(changed, undefined, () => clock.now);
     changes.watch(true);
     const time = document.createElement('p');
     document.body.append(time);
     await settle();
     changed.mockClear();
-    for (let tick = 1; tick <= 5; tick++) {
+    for (let tick = 1; tick <= 8; tick++) {
       clock.now = tick * 1000;
       time.textContent = `tick ${tick}`;
       await settle();
     }
-    // The first two are news; from the third, steady, it's the page's routine.
-    expect(changed).toHaveBeenCalledTimes(2);
-    clock.now = 5500;
+    // News until it has kept going four seconds; from then on it's the page's routine.
+    expect(changed).toHaveBeenCalledTimes(4);
+    clock.now = 8500;
     document.body.append(document.createElement('div'));
     await settle();
-    expect(changed).toHaveBeenCalledTimes(3);
+    expect(changed).toHaveBeenCalledTimes(5);
     changes.watch(false);
   });
 
   it('follows each kind of change to an element apart, so two steady timers changing one element are routine', async () => {
     const changed = vi.fn();
     const clock = { now: 0 };
-    const changes = new PageChanges(changed, () => clock.now);
+    const changes = new PageChanges(changed, undefined, () => clock.now);
     changes.watch(true);
     const time = document.createElement('p');
     document.body.append(time);
     await settle();
     changed.mockClear();
-    for (let tick = 1; tick <= 6; tick++) {
+    for (let tick = 1; tick <= 8; tick++) {
       // A clock's text, and 300 ms later a countdown in an attribute of the same element, every second.
       clock.now = tick * 1000;
       time.textContent = `tick ${tick}`;
@@ -91,29 +91,69 @@ describe('PageChanges', () => {
       time.dataset.left = String(40 - tick);
       await settle();
     }
-    expect(changed).toHaveBeenCalledTimes(4);
+    expect(changed).toHaveBeenCalledTimes(8);
     // A new attribute on it is news.
-    clock.now = 7000;
+    clock.now = 9000;
     time.setAttribute('aria-busy', 'true');
     await settle();
-    expect(changed).toHaveBeenCalledTimes(5);
+    expect(changed).toHaveBeenCalledTimes(9);
     changes.watch(false);
   });
 
   it('takes a timer that re-arms itself, or a chain started the same way every second, as routine', () => {
     const changed = vi.fn();
     const clock = { now: 0 };
-    const changes = new PageChanges(changed, () => clock.now);
+    const changes = new PageChanges(changed, undefined, () => clock.now);
     changes.watch(true);
     const draw = () => {};
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 7; i++) {
       clock.now = i * 1000;
       changes.frame('timer', 's7@1000');
       changes.frame('start', draw);
     }
-    expect(changed).toHaveBeenCalledTimes(4);
+    // Each is news for its first four seconds.
+    expect(changed).toHaveBeenCalledTimes(8);
     changes.frame('timer', 's7@4000');
-    expect(changed).toHaveBeenCalledTimes(5);
+    expect(changed).toHaveBeenCalledTimes(9);
+    changes.watch(false);
+  });
+
+  it('says when the page’s own frames change it, so a window knows its animation is still moving', async () => {
+    const changed = vi.fn();
+    const moved = vi.fn();
+    const changes = new PageChanges(changed, moved);
+    changes.watch(true);
+    const p = document.createElement('p');
+    document.body.append(p);
+    await settle();
+    changes.frame('loop');
+    expect(moved).not.toHaveBeenCalled();
+    p.style.opacity = '0.5';
+    changes.frame('loop');
+    expect(moved).toHaveBeenCalledOnce();
+    p.style.opacity = '0.6';
+    changes.frame('other');
+    expect(moved).toHaveBeenCalledTimes(2);
+    changes.watch(false);
+  });
+
+  it('hears a change inside an open shadow root, one there when it began watching or one added since', async () => {
+    const { changed, changes } = setUp();
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    document.body.append(host);
+    changes.watch(true);
+    root.append(document.createElement('p'));
+    await settle();
+    expect(changed).toHaveBeenCalledOnce();
+    const later = document.createElement('div');
+    const laterRoot = later.attachShadow({ mode: 'open' });
+    document.body.append(later);
+    await settle();
+    expect(changed).toHaveBeenCalledTimes(2);
+    laterRoot.append(document.createElement('p'));
+    await settle();
+    expect(changed).toHaveBeenCalledTimes(3);
     changes.watch(false);
   });
 

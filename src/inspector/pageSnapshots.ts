@@ -14,6 +14,7 @@ import { inlineImages } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
 import { looksLike, type PageShape, pageShape } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
+import { ShadowWatch } from './shadowWatch.ts';
 
 /** How long the page has to stay still before it's taken. */
 export const QUIET = 2000;
@@ -107,6 +108,8 @@ export class PageSnapshots {
   private keptSince = 0;
   private goodShape: PageShape | null = null;
   private taking = false;
+  /** The open shadow roots the observer also watches. */
+  private shadows: ShadowWatch | null = null;
   /** The last page sent, as `pageHash`; null before the first. */
   private last: string | null = null;
   private every = EVERY;
@@ -129,12 +132,11 @@ export class PageSnapshots {
     this.stopped = false;
     if (this.started) return;
     this.started = true;
-    new MutationObserver(this.mutated).observe(document.documentElement, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      characterData: true,
-    });
+    const changes = { subtree: true, childList: true, attributes: true, characterData: true };
+    const observer = new MutationObserver(this.mutated);
+    observer.observe(document.documentElement, changes);
+    this.shadows = new ShadowWatch(observer, changes);
+    this.shadows.start(document);
     window.addEventListener('input', this.changed, true);
     window.addEventListener('scroll', this.changed, { passive: true });
     setInterval(this.check, CHECK);
@@ -149,6 +151,7 @@ export class PageSnapshots {
 
   /** The page's own nodes changed, not the canvas's. */
   private mutated = (records: MutationRecord[]): void => {
+    this.shadows?.added(records);
     if (!records.some((r) => !this.ownNode(r.target))) return;
     this.pageChangedAt = Date.now();
     if (this.stopped) this.changedWhileStopped = true;

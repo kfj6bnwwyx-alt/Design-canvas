@@ -3,11 +3,18 @@
 // changes it again and again: taken as news, it would keep the loops running, or, once that's cut short, block a real
 // change from being heard. So each source of change (a timer's key, timerKeys.ts; each kind of change to an element,
 // so two timers changing one element, its text and an attribute, are followed apart; the function a chain of frames
-// starts with) is followed: one that has come a third time at a steady period, no more
-// than `ROUTINE_MAX_MS` apart, is routine until it stops or its period changes.
+// starts with) is followed: one that has come at a steady period, no more than
+// `ROUTINE_MAX_MS` apart, at least three times and for at least `ROUTINE_SPAN_MS`, is routine until it stops or its
+// period changes: a poll every 2.5 s from its third round, a clock every second from its fifth tick, anything faster
+// once it has kept going four seconds.
 
 /** Further apart than this, something that repeats is still news each time: a toast every ten seconds. */
 export const ROUTINE_MAX_MS = 6000;
+/**
+ * How long a steady run has to have gone on to be routine: a burst of the same step (a staggered entrance, a typewriter,
+ * retries at one delay) is over sooner, and is news all through; a clock or a poll keeps going.
+ */
+export const ROUTINE_SPAN_MS = 4000;
 /** How far a period may stray and still be steady: a timer's jitter. */
 const STRAY = 0.25;
 const STRAY_MS = 40;
@@ -18,6 +25,8 @@ interface Seen {
   gap: number;
   /** How many gaps in a row have been steady. */
   steady: number;
+  /** When the steady run began. */
+  since: number;
 }
 
 const steadyAs = (gap: number, before: number) =>
@@ -41,14 +50,17 @@ export class Routine {
     const was = typeof key === 'string' ? seen.get(key) : seen.get(part);
     if (!was) {
       if (seen.size >= (typeof key === 'string' ? MAX_KEYS : MAX_PARTS)) seen.clear();
-      seen.set(typeof key === 'string' ? key : part, { last: now, gap: 0, steady: 0 });
+      seen.set(typeof key === 'string' ? key : part, { last: now, gap: 0, steady: 0, since: now });
       return false;
     }
     const gap = now - was.last;
-    was.steady = gap <= ROUTINE_MAX_MS && steadyAs(gap, was.gap) ? was.steady + 1 : 0;
+    const steady = gap <= ROUTINE_MAX_MS && steadyAs(gap, was.gap);
+    // A run that isn't steady may start one: from the last time it came.
+    if (!steady) was.since = was.last;
+    was.steady = steady ? was.steady + 1 : 0;
     was.gap = gap;
     was.last = now;
-    return was.steady >= 1;
+    return was.steady >= 1 && now - was.since >= ROUTINE_SPAN_MS;
   }
 
   private table(key: Source): Map<string, Seen> {

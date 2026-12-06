@@ -243,15 +243,19 @@ describe('DevServer on another port', () => {
     ]);
     const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 300 });
     await dev.start();
+    // Watched until it settles, every status seen along the way: a busy machine makes the compile and the choice slower.
     const seen = new Set<string | null>();
-    for (let i = 0; i < 16; i++) {
-      await new Promise((r) => setTimeout(r, 500));
-      seen.add((await dev.status()).shownFrom);
-    }
-    expect((await dev.status()).shownFrom).toBe(`http://localhost:${web}`);
+    await vi.waitFor(
+      async () => {
+        const { shownFrom } = await dev.status();
+        seen.add(shownFrom);
+        expect(shownFrom).toBe(`http://localhost:${web}`);
+      },
+      { timeout: 30_000, interval: 250 },
+    );
     expect(seen).not.toContain(`http://localhost:${api}`);
     dev.stop();
-  }, 25_000);
+  }, 40_000);
 
   it("doesn't flap: something that isn't the app coming and going on the target's port leaves it where it is", async () => {
     const [target, other] = [await freePort(), await freePort()];

@@ -5,7 +5,7 @@ import { AppAddress } from './appAddress.ts';
 import { CookieJar } from './cookieJar.ts';
 import { escapeHtml, isThisMachine, sameOrigin } from './http.ts';
 import { wantsInjection } from './inject.ts';
-import { PageStatuses } from './pageStatuses.ts';
+import { PageStatuses, screenLoad } from './pageStatuses.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
 import { streamPage } from './streamPage.ts';
 
@@ -38,7 +38,7 @@ export class TargetProxy {
    * deployed site, reviewed or not: no last-seen snapshots of it are kept either (server/snapshots.ts).
    */
   readonly keepsCookies: boolean;
-  /** The status each page the browser loaded was last served with, for its snapshot (pageStatuses.ts). */
+  /** The status each page a screen loaded was last served with, for its snapshot (pageStatuses.ts). */
   readonly pages = new PageStatuses();
 
   /** The canvas's port, written into the inspector tag so only the canvas can switch the inspector on. */
@@ -149,7 +149,7 @@ export class TargetProxy {
       (up) => {
         // Whatever comes back is the target's to get wrong, and it mustn't take the canvas down with it.
         try {
-          if (inject && String(up.headers['content-type'] ?? '').includes('text/html'))
+          if (screenLoad(req.headers) && String(up.headers['content-type'] ?? '').includes('text/html'))
             this.pages.record(req.url ?? '/', statusOf(up));
           this.answer(up, res, inject);
         } catch {

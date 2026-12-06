@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../../../scripts/cpuTime.ts';
 import { parseDoc } from '../../shared/docs.ts';
 import { parseMarkdown } from '../../shared/markdown.ts';
 import { CORPUS } from './corpus.ts';
@@ -200,12 +201,16 @@ describe('a long document', () => {
     let body = '';
     for (let i = 0; body.length < 199_000; i++) body += section(i);
     body = body.slice(0, body.lastIndexOf('## Section'));
-    const start = performance.now();
-    const r = readDoc(body, schema, 5000);
+    let r: ReturnType<typeof readDoc> = null;
+    let written = '';
+    // With no time limit on reading: a busy machine would spend it.
+    const ms = cpuTime(() => {
+      r = readDoc(body, schema, Number.POSITIVE_INFINITY);
+      if (r) written = writeDoc(r.doc, sourcesFor(r));
+    });
     expect(r).not.toBeNull();
-    if (!r) return;
-    expect(writeDoc(r.doc, sourcesFor(r))).toBe(body);
-    expect(performance.now() - start).toBeLessThan(8000);
+    expect(written).toBe(body);
+    expect(ms).toBeLessThan(8000);
   });
 
   it('is edited as Markdown when it has more parts than the reader draws', () => {

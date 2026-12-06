@@ -7,7 +7,7 @@
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
-import { LIVE_GRACE, maySave, parseSnapshotList } from './snapshots.ts';
+import { LIVE_GRACE, parseSnapshotList, saveWait } from './snapshots.ts';
 
 const LIST = '/__canvas/api/snapshots';
 const APP = '/__canvas/api/app';
@@ -36,6 +36,11 @@ export class SnapshotStore {
   /** By page and width (`snapshotMatch`). */
   private readonly byPage = new Map<string, SnapshotInfo>();
   private readonly lastSaved = new Map<string, number>();
+  /**
+   * The newest snapshot of each screen that came too soon after its last, sent once it may be: the inspector sends a
+   * page once, so one dropped would leave the old snapshot until the page changed again.
+   */
+  private readonly waitingToSend = new Map<string, { body: string; downs: number }>();
   /** Screens whose page was ready before the list came: told once it has. */
   private readonly waiting = new Map<string, () => void>();
   /** Screens told to keep snapshots, and how to tell them to stop. */
@@ -135,11 +140,33 @@ export class SnapshotStore {
   ): void {
     const page = origins && from === origins.app ? pagePath(msg.url, from) : null;
     if (!this.on || !page || !width || this.appUp === false || !this.keeping.has(frameId)) return;
-    if (!maySave(this.lastSaved.get(frameId), this.now())) return;
+    const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY });
+    const wait = saveWait(this.lastSaved.get(frameId), this.now());
+    if (wait > 0) this.sendLater(frameId, body, wait);
+    else this.send(frameId, body);
+  }
+
+  /** Hold it, through the hold and the app's check (`release`). */
+  private send(frameId: string, body: string): void {
     this.lastSaved.set(frameId, this.now());
     const downs = this.downs;
-    const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY });
     setTimeout(() => void this.release(frameId, downs, body), this.hold);
+  }
+
+  /**
+   * Send the screen's newest once `wait` has passed, unless the screen has stopped keeping them (it left the app) or
+   * the app went down meanwhile.
+   */
+  private sendLater(frameId: string, body: string, wait: number): void {
+    const already = this.waitingToSend.has(frameId);
+    this.waitingToSend.set(frameId, { body, downs: this.downs });
+    if (already) return;
+    setTimeout(() => {
+      const next = this.waitingToSend.get(frameId);
+      this.waitingToSend.delete(frameId);
+      if (next && next.downs === this.downs && this.appUp !== false && this.keeping.has(frameId))
+        this.send(frameId, next.body);
+    }, wait);
   }
 
   /** Send a held snapshot on, unless the app went down while it was held or is down now, as the server says. */

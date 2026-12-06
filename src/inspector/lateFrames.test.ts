@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameControl } from './frameWrap.ts';
-import { LateFrames, LONG_WINDOW_MS } from './lateFrames.ts';
-import { BUDGET_MS, Leeway, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
+import { BARE_MS, LateFrames, LONG_WINDOW_MS, STILL_MS } from './lateFrames.ts';
+import { BUDGET_MS, Leeway, QUIET_MS, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
 
 function setUp() {
   const clock = { now: 0 };
@@ -43,8 +43,16 @@ function setUp() {
     }
     clock.now = end;
   };
-  const late = new LateFrames(frames, new Leeway(() => clock.now), { watch }, later);
-  return { clock, frames, watch, late, pass, state, later };
+  const leeway = new Leeway(() => clock.now);
+  const late = new LateFrames(frames, leeway, { watch }, later, () => clock.now);
+  /** Time passing with the page's frames changing it all the while, as an animation in the window does. */
+  const passMoving = (ms: number) => {
+    for (let left = ms; left > 0; left -= 50) {
+      late.moved();
+      pass(Math.min(50, left));
+    }
+  };
+  return { clock, frames, watch, late, pass, passMoving, state, later, leeway };
 }
 
 describe('LateFrames', () => {
@@ -59,27 +67,76 @@ describe('LateFrames', () => {
   });
 
   it('lets held frames run for a while when the page changes, then holds them again', () => {
-    const { frames, late, pass } = setUp();
+    const { frames, late, pass, passMoving } = setUp();
     late.hold();
     late.stir();
     expect(frames.release).toHaveBeenCalledOnce();
-    pass(WINDOW_MS - 10);
+    passMoving(WINDOW_MS - 10);
     expect(frames.hold).toHaveBeenCalledOnce();
     pass(20);
     expect(frames.hold).toHaveBeenCalledTimes(2);
   });
 
   it('stays open while changes keep coming, and goes by the last of them', () => {
-    const { frames, late, pass } = setUp();
+    const { frames, late, passMoving } = setUp();
     late.hold();
     late.stir();
-    pass(1500);
+    passMoving(1500);
     late.stir();
-    pass(1000);
+    passMoving(1000);
     expect(frames.hold).toHaveBeenCalledOnce();
     expect(frames.release).toHaveBeenCalledOnce();
-    pass(1000);
+    passMoving(1000);
     expect(frames.hold).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes a window early once the page’s frames stop changing it, giving back what was left', () => {
+    const { frames, late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    late.stir();
+    // A fade of 400 ms, its last frame at 350.
+    passMoving(400);
+    pass(STILL_MS - 60);
+    expect(frames.hold).toHaveBeenCalledOnce();
+    pass(20);
+    expect(frames.hold).toHaveBeenCalledTimes(2);
+    expect(leeway.open).toBe(false);
+    expect(leeway.openFor).toBeLessThanOrEqual(400 + STILL_MS + 50);
+  });
+
+  it('closes a window the page’s frames don’t use at all after a while', () => {
+    const { frames, late, pass, leeway } = setUp();
+    late.hold();
+    late.stir();
+    pass(BARE_MS - 10);
+    expect(frames.hold).toHaveBeenCalledOnce();
+    pass(20);
+    expect(frames.hold).toHaveBeenCalledTimes(2);
+    expect(leeway.openFor).toBe(BARE_MS);
+  });
+
+  it('hears no movement while held between windows', () => {
+    const { frames, late, pass } = setUp();
+    late.hold();
+    late.moved();
+    pass(WINDOW_MS);
+    expect(frames.release).not.toHaveBeenCalled();
+  });
+
+  it('lets a change turned away for coming too soon run once the page has been quiet', () => {
+    const { frames, late, pass, passMoving } = setUp();
+    late.hold();
+    // A clock's first ticks, news until they're routine, run as long as a window may and then stop.
+    for (let tick = 0; tick < 5; tick++) {
+      late.stir();
+      passMoving(1000);
+    }
+    const releases = frames.release.mock.calls.length;
+    // A toast now is turned away: the page hasn't been quiet since.
+    late.stir();
+    expect(frames.release).toHaveBeenCalledTimes(releases);
+    pass(QUIET_MS);
+    expect(frames.release).toHaveBeenCalledTimes(releases + 1);
   });
 
   it('does nothing for a change while not held', () => {
@@ -98,13 +155,14 @@ describe('LateFrames', () => {
   });
 
   it('stops letting a page that changes without end run, once the budget is spent', () => {
-    const { frames, late, pass } = setUp();
+    const { frames, late, passMoving } = setUp();
     late.hold();
     let open = 0;
     for (let s = 0; s < 30; s++) {
       late.stir();
       const before = frames.hold.mock.calls.length - frames.release.mock.calls.length;
-      pass(1000);
+      // Its frames moving all the while, so no window closes early.
+      passMoving(1000);
       if (before === 0) open += 1000;
     }
     // Counted a second at a time, so up to a second over at each end.
@@ -143,7 +201,7 @@ describe('LateFrames', () => {
         until = 0;
       },
     };
-    const late = new LateFrames(frames, leeway as unknown as Leeway, { watch() {} }, later);
+    const late = new LateFrames(frames, leeway as unknown as Leeway, { watch() {} }, later, () => clock.now);
     const told: boolean[] = [];
     late.onChange(() => told.push(late.held()));
     late.hold();
@@ -152,7 +210,10 @@ describe('LateFrames', () => {
     // Released for the window: what was kept runs, and none is kept now, but the screen is still idle and held.
     state.keep(false);
     expect(late.held()).toBe(true);
-    pass(800);
+    for (let t = 0; t < 800; t += 50) {
+      late.moved();
+      pass(50);
+    }
     // The loop is kept again on its next frame.
     state.keep(true);
     pass(1000);
@@ -161,19 +222,19 @@ describe('LateFrames', () => {
   });
 
   it('lets the mark go once a window has run longer than a second, and shows it again when the loop is held', () => {
-    const { late, pass, state } = setUp();
+    const { late, passMoving, state } = setUp();
     const told: boolean[] = [];
     late.onChange(() => told.push(late.held()));
     late.hold();
     state.keep(true);
     late.stir();
     state.keep(false);
-    pass(LONG_WINDOW_MS - 10);
+    passMoving(LONG_WINDOW_MS - 10);
     expect(late.held()).toBe(true);
-    pass(20);
+    passMoving(20);
     expect(late.held()).toBe(false);
     expect(told.at(-1)).toBe(false);
-    pass(WINDOW_MS);
+    passMoving(WINDOW_MS);
     state.keep(true);
     expect(told.at(-1)).toBe(true);
   });

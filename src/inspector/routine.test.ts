@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_KEYS, ROUTINE_MAX_MS, Routine, type Source } from './routine.ts';
+import { MAX_KEYS, ROUTINE_MAX_MS, ROUTINE_SPAN_MS, Routine, type Source } from './routine.ts';
 
 /** Fires of `key` at these times, saying which were routine. */
 function fires(routine: Routine, key: Source, times: number[], part?: string): boolean[] {
@@ -7,12 +7,31 @@ function fires(routine: Routine, key: Source, times: number[], part?: string): b
 }
 
 describe('Routine', () => {
-  it('takes what fires a third time at a steady period as routine', () => {
-    expect(fires(new Routine(), {}, [0, 1000, 2000, 3000])).toEqual([false, false, true, true]);
+  it('takes a poll as routine from its third round, at a steady period, once it has gone on a while', () => {
+    expect(fires(new Routine(), {}, [0, 2500, 5000, 7500])).toEqual([false, false, true, true]);
+    expect(fires(new Routine(), {}, [0, 5000, 10_000])).toEqual([false, false, true]);
+  });
+
+  it('takes a clock as routine once it has kept going `ROUTINE_SPAN_MS`', () => {
+    const ticks = Array.from({ length: 7 }, (_, i) => i * 1000);
+    expect(fires(new Routine(), {}, ticks)).toEqual(ticks.map((t) => t >= ROUTINE_SPAN_MS));
+  });
+
+  it('never takes a burst of the same step as routine: a staggered entrance, a typewriter', () => {
+    const stagger = Array.from({ length: 12 }, (_, i) => 300 + i * 300);
+    expect(fires(new Routine(), 'sleep@300', stagger).some(Boolean)).toBe(false);
+    const typing = Array.from({ length: 40 }, (_, i) => i * 50);
+    expect(fires(new Routine(), 'sleep@50', typing).some(Boolean)).toBe(false);
+  });
+
+  it('takes something fast as routine once it has kept going `ROUTINE_SPAN_MS`', () => {
+    const ticks = Array.from({ length: 300 }, (_, i) => i * 16);
+    const routine = fires(new Routine(), {}, ticks);
+    expect(routine.indexOf(true) * 16).toBe(ROUTINE_SPAN_MS);
   });
 
   it('allows the jitter of a timer', () => {
-    expect(fires(new Routine(), {}, [0, 1000, 2080, 3010, 4040])).toEqual([false, false, true, true, true]);
+    expect(fires(new Routine(), {}, [0, 2500, 5080, 7510, 10_040])).toEqual([false, false, true, true, true]);
   });
 
   it('never takes something as routine that comes further apart than a few seconds', () => {
@@ -21,11 +40,18 @@ describe('Routine', () => {
   });
 
   it('isn’t fooled by something that comes at changing times', () => {
-    expect(fires(new Routine(), {}, [0, 300, 2000, 2400, 5000])).toEqual([false, false, false, false, false]);
+    expect(fires(new Routine(), {}, [0, 300, 2000, 2400, 5000, 9000])).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 
-  it('takes a source that stops and starts again as news, until it’s steady again', () => {
-    expect(fires(new Routine(), {}, [0, 1000, 2000, 30_000, 31_000, 32_000])).toEqual([
+  it('takes a source that stops and starts again as news, until it has gone on a while again', () => {
+    expect(fires(new Routine(), {}, [0, 2500, 5000, 30_000, 32_500, 35_000])).toEqual([
       false,
       false,
       true,
@@ -38,24 +64,24 @@ describe('Routine', () => {
   it('keeps each source apart', () => {
     const routine = new Routine();
     const clock = {};
-    fires(routine, clock, [0, 1000, 2000]);
-    expect(routine.seen({}, 2500)).toBe(false);
-    expect(routine.seen(clock, 3000)).toBe(true);
+    fires(routine, clock, [0, 2500, 5000]);
+    expect(routine.seen({}, 6000)).toBe(false);
+    expect(routine.seen(clock, 7500)).toBe(true);
   });
 
   it('follows a timer by its key, and each kind of change to an element apart', () => {
     const routine = new Routine();
-    expect(fires(routine, 's1@1000', [0, 1000, 2000])).toEqual([false, false, true]);
+    expect(fires(routine, 's1@2500', [0, 2500, 5000])).toEqual([false, false, true]);
     const element = {};
-    expect(fires(routine, element, [0, 1000, 2000], 'childList')).toEqual([false, false, true]);
-    expect(fires(routine, element, [300, 1300, 2300], '@data-left')).toEqual([false, false, true]);
-    expect(routine.seen(element, 2400, '@hidden')).toBe(false);
+    expect(fires(routine, element, [0, 2500, 5000], 'childList')).toEqual([false, false, true]);
+    expect(fires(routine, element, [300, 2800, 5300], '@data-left')).toEqual([false, false, true]);
+    expect(routine.seen(element, 5400, '@hidden')).toBe(false);
   });
 
   it('keeps no more than so many keys, forgetting them all past that', () => {
     const routine = new Routine();
-    fires(routine, 'poll', [0, 1000, 2000]);
-    for (let i = 0; i < MAX_KEYS; i++) routine.seen(`one-off ${i}`, 2500);
-    expect(routine.seen('poll', 3000)).toBe(false);
+    expect(fires(routine, 'poll', [0, 2500, 5000])).toEqual([false, false, true]);
+    for (let i = 0; i < MAX_KEYS; i++) routine.seen(`one-off ${i}`, 6000);
+    expect(routine.seen('poll', 7500)).toBe(false);
   });
 });

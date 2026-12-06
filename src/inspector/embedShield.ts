@@ -4,17 +4,26 @@
 // the board (wheel.ts). It's a constructed sheet adopted beside the page's own, like a preview an override that's
 // taken away again: nothing in the page's tree or state changes, and a snapshot of the page leaves it out.
 
+import { attempt } from './attempt.ts';
 import { nextFrame } from './frames.ts';
-import { openRootsIn, takeRootControl, WeakRoots, watchOpenRoots } from './openRoots.ts';
+import { finishShieldTransitions } from './frameTransitions.ts';
+import { openRootsIn, WeakRoots, watchOpenRoots } from './openRoots.ts';
+import { onRootMade } from './pageRoots.ts';
 import type { WheelFocus } from './wheel.ts';
 
-const RULE = 'iframe, embed, object { pointer-events: none !important; }';
-// Chrome keeps sending a wheel over a frame of the page's own process (same origin, srcdoc, another port of the same
-// host) to the page while that frame loaded under the rule above, even once it's gone. Paint containment on the frames,
-// for two frames, makes it work out again where their wheel goes (a layer, `will-change`, isn't enough for another
-// port). It changes nothing that shows on a frame, and it's never animated, so a page's `transition: all` starts
-// nothing; with no specificity, anything the page says of its frames' `contain` wins (and then they go without).
-const LAYER = ':where(iframe, embed, object) { contain: paint; }';
+// The page's copy is kept to the page: inside a shadow root `:root` matches nothing, so a component that copies the
+// document's sheets into its own root (a closed one, which the shield can't reach to take it off again) holds no frame.
+// Open roots get the plain rule in a sheet of their own.
+const RULE = ':root :is(iframe, embed, object) { pointer-events: none !important; }';
+const ROOT_RULE = 'iframe, embed, object { pointer-events: none !important; }';
+// Chrome keeps sending a wheel over an iframe of the page's own process (same origin, srcdoc, another port of the same
+// host) to the page while that frame loaded under the rule above, even once it's gone. A wheel listener that isn't
+// passive, on the page for two frames as the rule goes, makes it work out again where a wheel in the page goes. It does
+// nothing with the wheel and changes nothing in the page's style or tree, so nothing shows; any change to the frames'
+// own style that does the same (a filter, opacity, paint containment, a clip) draws them differently for a frame, and
+// a change to their `touch-action` is nothing under the board's own `touch-action: none`.
+const NUDGE: AddEventListenerOptions = { passive: false };
+const noop = () => {};
 const EMBEDS = 'iframe, embed, object';
 
 const ours = new WeakSet<CSSStyleSheet>();
@@ -31,8 +40,6 @@ export class EmbedShield {
   private readonly sheets = new Map<string, CSSStyleSheet | null>();
   private readonly roots = new WeakRoots(undefined, (root) => this.strip(root));
   private shielded = false;
-  private layered = false;
-  private round = 0;
   private unwatch: (() => void) | null = null;
 
   constructor(
@@ -44,11 +51,9 @@ export class EmbedShield {
   set(on: boolean): void {
     this.watch();
     const was = this.shielded;
-    this.round++;
     this.shielded = on;
-    this.layered = !on && was;
     this.refresh();
-    if (this.layered) this.layerForTwoFrames();
+    if (was && !on) this.nudgeForTwoFrames();
   }
 
   /** Puts the sheets back where the page has dropped them (a page that sets its own `adoptedStyleSheets`). */
@@ -56,14 +61,15 @@ export class EmbedShield {
     for (const tree of this.trees()) this.apply(tree);
   }
 
-  private layerForTwoFrames(): void {
-    const round = this.round;
-    const done = () => {
-      if (round !== this.round) return;
-      this.layered = false;
-      this.refresh();
-    };
-    this.frame(() => this.frame(done));
+  /** A listener the page never hears of, there for two frames. What the page put in place of the calls stops them. */
+  private nudgeForTwoFrames(): void {
+    const doc = this.doc;
+    const added = attempt(() => {
+      doc.addEventListener('wheel', noop, NUDGE);
+      return true;
+    }, false);
+    if (!added) return;
+    this.frame(() => this.frame(() => attempt(() => doc.removeEventListener('wheel', noop, NUDGE), undefined)));
   }
 
   /** Stops looking for components coming into the page. */
@@ -75,12 +81,15 @@ export class EmbedShield {
   private watch(): void {
     if (this.unwatch) return;
     const win = this.doc.defaultView;
-    const control = win ? takeRootControl(win) : null;
     // With the early script, every root made by `attachShadow` is heard as it's made, wherever it is. Roots nothing
     // made that way (a declarative one, parsed or set in, or a copy of a clonable root) are found in what's added to
     // the page, as is a root that comes back after it was let go. A root found both ways is taken once.
-    control?.take((root) => this.adopt([root]));
-    this.unwatch = watchOpenRoots(this.doc, (roots) => this.adopt(roots));
+    const unhear = win ? onRootMade(win, (root) => this.adopt([root])) : () => {};
+    const unobserve = watchOpenRoots(this.doc, (roots) => this.adopt(roots));
+    this.unwatch = () => {
+      unhear();
+      unobserve();
+    };
     this.adopt(openRootsIn(this.doc));
   }
 
@@ -104,21 +113,26 @@ export class EmbedShield {
     return [this.doc, ...this.roots.alive()];
   }
 
-  /** Takes the sheets off a root no longer followed, so none is left holding its frames. */
+  /** Takes the sheet off a root no longer followed, so none is left holding its frames. */
   private strip(root: ShadowRoot): void {
-    for (const rule of [RULE, LAYER]) this.showIn(root, rule, false);
+    this.apply(root, false);
   }
 
-  private apply(tree: Tree): void {
-    this.showIn(tree, RULE, this.shielded);
-    this.showIn(tree, LAYER, this.layered);
+  /**
+   * Shows or hides the sheet in `tree`, then finishes any transition the page has on its frames of `pointer-events` (a
+   * `transition: all … allow-discrete` would otherwise put the change off past the two frames).
+   */
+  private apply(tree: Tree, shielded = this.shielded): void {
+    if (this.showIn(tree, tree === this.doc ? RULE : ROOT_RULE, shielded)) finishShieldTransitions(tree);
   }
 
-  private showIn(tree: Tree, rule: string, on: boolean): void {
+  /** Whether `tree`'s sheets changed. */
+  private showIn(tree: Tree, rule: string, on: boolean): boolean {
     const sheets = tree.adoptedStyleSheets ?? [];
     const sheet = on ? this.made(rule) : this.sheets.get(rule);
-    if (!sheet || sheets.includes(sheet) === on) return;
+    if (!sheet || sheets.includes(sheet) === on) return false;
     tree.adoptedStyleSheets = on ? [...sheets, sheet] : sheets.filter((s) => s !== sheet);
+    return true;
   }
 
   private made(rule: string): CSSStyleSheet | null {

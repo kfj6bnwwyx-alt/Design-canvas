@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmbedShield, embedUnder, isOwnSheet, refreshOnPointer, shieldUntilChosen } from './embedShield.ts';
 import { MAX_ROOTS } from './openRoots.ts';
 import { adoptedStyles } from './pageSheets.ts';
@@ -54,44 +54,91 @@ describe('EmbedShield', () => {
     expect(document.adoptedStyleSheets).toEqual([page]);
   });
 
-  it('when off, gives the frames a layer for two frames, so Chrome hands their wheel to them again, then nothing', () => {
+  it('when off, has a wheel listener on the page for two frames, so Chrome works out again where a frame’s wheel goes', () => {
     const frames: FrameRequestCallback[] = [];
     const tick = () => frames.shift()?.(0);
+    const added: unknown[] = [];
+    const removed: unknown[] = [];
+    const add = vi.spyOn(document, 'addEventListener').mockImplementation((type, _fn, options) => {
+      if (type === 'wheel') added.push(options);
+    });
+    const remove = vi.spyOn(document, 'removeEventListener').mockImplementation((type, _fn, options) => {
+      if (type === 'wheel') removed.push(options);
+    });
+    const shield = new EmbedShield(document, (fn) => frames.push(fn));
+    shield.set(true);
+    expect(added).toEqual([]);
+    shield.set(false);
+    // Not passive: a passive one changes nothing in where Chrome sends the wheel.
+    expect(added).toEqual([{ passive: false }]);
+    // Only the shield's rule changes in the page's style, and it's gone: nothing that paints.
+    expect(rule()).toBe('');
+    tick();
+    expect(removed).toEqual([]);
+    tick();
+    expect(removed).toEqual([{ passive: false }]);
+    expect(frames).toHaveLength(0);
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
+  it('takes the listener away two frames on even if shielded again before then, and never adds one turning on', () => {
+    const frames: FrameRequestCallback[] = [];
+    let held = 0;
+    const add = vi.spyOn(document, 'addEventListener').mockImplementation((type) => {
+      if (type === 'wheel') held++;
+    });
+    const remove = vi.spyOn(document, 'removeEventListener').mockImplementation((type) => {
+      if (type === 'wheel') held--;
+    });
     const shield = new EmbedShield(document, (fn) => frames.push(fn));
     shield.set(true);
     shield.set(false);
-    expect(rule()).toMatch(/contain: paint/);
-    expect(rule()).not.toMatch(/pointer-events/);
-    tick();
-    expect(rule()).toMatch(/contain/);
-    tick();
-    expect(rule()).toBe('');
-    expect(frames).toHaveLength(0);
+    shield.set(true);
+    expect(rule()).toMatch(/pointer-events: none/);
+    while (frames.length) frames.shift()?.(0);
+    expect(held).toBe(0);
+    add.mockRestore();
+    remove.mockRestore();
   });
 
-  it('on again before the two frames are up, drops the layer and shields', () => {
+  it('keeps the page’s copy to the page itself, so a closed root that copies the page’s sheets holds nothing', () => {
+    const el = document.createElement('div');
+    const root = el.attachShadow({ mode: 'open' });
+    document.body.append(el);
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    // Inside a shadow root \`:root\` matches nothing, so the page's sheet copied into one (open or closed) is inert there.
+    expect(rule()).toMatch(/^:root :is\(iframe, embed, object\) \{ pointer-events: none !important; \}$/);
+    const own = root.adoptedStyleSheets.filter(isOwnSheet).flatMap((s) => [...s.cssRules].map((r) => r.cssText));
+    // An open root gets a sheet of its own, with a selector that works inside it.
+    expect(own).toEqual(['iframe, embed, object { pointer-events: none !important; }']);
+    shield.set(false);
+    expect(root.adoptedStyleSheets.filter(isOwnSheet)).toHaveLength(0);
+    el.remove();
+  });
+
+  it('finishes the frames’ own transitions of what it sets, each time it changes', () => {
+    const finished: string[] = [];
+    const frame = document.body.appendChild(document.createElement('embed'));
+    Object.defineProperty(frame, 'getAnimations', {
+      configurable: true,
+      value: () => [
+        { transitionProperty: 'pointer-events', finish: () => finished.push('pointer-events') },
+        { transitionProperty: 'opacity', finish: () => finished.push('opacity') },
+      ],
+    });
     const frames: FrameRequestCallback[] = [];
     const shield = new EmbedShield(document, (fn) => frames.push(fn));
     shield.set(true);
+    expect(finished).toEqual(['pointer-events']);
     shield.set(false);
-    shield.set(true);
+    expect(finished).toEqual(['pointer-events', 'pointer-events']);
     while (frames.length) frames.shift()?.(0);
-    expect(rule()).toMatch(/pointer-events: none/);
-    expect(rule()).not.toMatch(/contain/);
-  });
-
-  it('gives way to anything the page says of its frames, and changes nothing that shows or that can be animated', () => {
-    const shield = new EmbedShield(document, () => {});
-    shield.set(true);
-    shield.set(false);
-    shield.stop();
-    const layer = document.adoptedStyleSheets.filter(isOwnSheet).flatMap((s) => [...s.cssRules]);
-    expect(layer).toHaveLength(1);
-    const style = (layer[0] as CSSStyleRule).cssText;
-    // No specificity: the page's own rule for its frames wins, and so does its own value for the property.
-    expect(style).toMatch(/^:where\(iframe, embed, object\)/);
-    // `contain` is never animated, so a page's `transition: all` starts nothing; and it neither filters nor fades.
-    expect(style).not.toMatch(/filter|opacity|clip-path|transform/);
+    // Nothing changed, nothing finished.
+    shield.refresh();
+    expect(finished).toEqual(['pointer-events', 'pointer-events']);
+    frame.remove();
   });
 
   it('off while never on changes nothing', () => {

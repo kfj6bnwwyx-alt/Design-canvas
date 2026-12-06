@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../scripts/cpuTime.ts';
 import { disarmedDraft } from './draftHtml.ts';
 import { injectInspector, localizeLinks } from './inject.ts';
 import { HEAD_SCAN, PageRewriter, type Rewrite } from './pageRewrite.ts';
@@ -194,14 +195,14 @@ describe('random pages, split at random', () => {
 });
 
 describe('finding the place, in time that grows with the page', () => {
-  /** How long feeding `page` in `size` pieces takes, in ms, checking it comes out as the whole page would. */
+  /** How long feeding `page` in `size` pieces takes, in ms of CPU time (`cpuTime`), checking it comes out as the whole page would. */
   const feed = (page: string, size: number) => {
     const rw = new PageRewriter(rewrite);
-    const started = performance.now();
     let out = '';
-    for (let i = 0; i < page.length; i += size) out += rw.push(page.slice(i, i + size));
-    out += rw.end();
-    const took = performance.now() - started;
+    const took = cpuTime(() => {
+      for (let i = 0; i < page.length; i += size) out += rw.push(page.slice(i, i + size));
+      out += rw.end();
+    });
     expect(out).toBe(whole(page));
     return took;
   };

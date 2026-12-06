@@ -3,10 +3,10 @@ import type { SnapshotInfo } from '../shared/snapshots.ts';
 import {
   LIVE_GRACE,
   lastSeenLabel,
-  maySave,
   parseSnapshotList,
   SAVE_GAP,
   type ShowInput,
+  saveWait,
   showsSnapshot,
 } from './snapshots.ts';
 
@@ -63,8 +63,8 @@ describe('parseSnapshotList', () => {
   });
 });
 
-it('lets a screen send so often and no more', () => {
-  expect(maySave(undefined, 0)).toBe(true);
-  expect(maySave(1000, 1000 + SAVE_GAP - 1)).toBe(false);
-  expect(maySave(1000, 1000 + SAVE_GAP)).toBe(true);
+it('lets a screen send so often and no more, saying how long until it may', () => {
+  expect(saveWait(undefined, 0)).toBe(0);
+  expect(saveWait(1000, 1000 + SAVE_GAP - 1)).toBe(1);
+  expect(saveWait(1000, 1000 + SAVE_GAP)).toBe(0);
 });

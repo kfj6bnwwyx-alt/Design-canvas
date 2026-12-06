@@ -57,7 +57,7 @@ export function parseSnapshotList(v: unknown): { on: boolean; snapshots: Snapsho
   return { on: body?.on === true, snapshots };
 }
 
-/** Whether a screen may send another snapshot yet: a page can post as many as it likes. */
-export function maySave(lastSaved: number | undefined, now: number): boolean {
-  return lastSaved === undefined || now - lastSaved >= SAVE_GAP;
+/** How long until a screen may send another snapshot (0 for now): a page can post as many as it likes. */
+export function saveWait(lastSaved: number | undefined, now: number): number {
+  return lastSaved === undefined ? 0 : Math.max(0, lastSaved + SAVE_GAP - now);
 }

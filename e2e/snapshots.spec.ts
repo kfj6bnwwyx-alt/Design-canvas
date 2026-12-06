@@ -43,6 +43,8 @@ const files: Record<string, [string, string | Buffer]> = {
 };
 
 let site: http.Server | null = null;
+/** What `/edited` shows: changed in its source, then reloaded, as someone editing does. */
+let edited = 'First version';
 /** The site answers its page with a server error, as one whose code broke while it's still up. */
 let failing = false;
 let leaks: string[] = [];
@@ -54,6 +56,8 @@ function startSite(): Promise<void> {
   site = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://x').pathname;
     const file = files[pathname];
+    if (pathname === '/edited')
+      return res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><h1>${edited}</h1>`);
     if (pathname === '/nope') return res.writeHead(404, { 'content-type': 'text/html' }).end(NOT_FOUND);
     if (pathname.startsWith('/app/')) return res.writeHead(404, { 'content-type': 'text/html' }).end(SPA);
     if (!file) return res.writeHead(404).end();
@@ -343,4 +347,43 @@ test("a component's page, a designed not-found page, and a page routed to from a
   expect(await html('/shadow')).toContain('Shadow content: 12 open orders');
   expect(await html('/app/orders')).toContain('Your orders');
   expect(all.find((s) => s.page === '/nope')).toMatchObject({ status: 404 });
+});
+
+test('a page reloaded soon after its snapshot, and a change inside a shadow root, each end up saved', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  if (!site) await startSite();
+  const frames = ['/edited', '/shadow'].map((p, i) => ({ id: `r${i}`, path: p, device: 'Laptop', x: i * 1500, y: 0 }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const saved = async (p: string) => {
+    const one = (await listed(request)).find((s) => s.page === p);
+    return one ? fs.readFile(path.join(project, '.canvas/snapshots', `${one.id}.html`), 'utf8') : '';
+  };
+  await expect.poll(() => saved('/edited'), { timeout: 60_000, intervals: [1000] }).toContain('First version');
+  await expect.poll(() => saved('/shadow'), { timeout: 60_000, intervals: [1000] }).toContain('12 open orders');
+  // Edited and reloaded within the board's 20 s for a screen: sent once they've passed, not dropped.
+  edited = 'Second version';
+  const screens = page.locator('.device > iframe');
+  await screens
+    .nth(0)
+    .contentFrame()
+    .locator('h1')
+    .evaluate(() => location.reload());
+  await expect(screens.nth(0).contentFrame().locator('h1')).toHaveText('Second version');
+  // A component's data arriving after the first snapshot.
+  await screens
+    .nth(1)
+    .contentFrame()
+    .locator('my-app')
+    .evaluate((app) => {
+      const p = app.shadowRoot?.querySelector('p');
+      if (p) p.textContent = 'Shadow content: 13 open orders';
+    });
+  await page.mouse.move(5, 450);
+  await expect.poll(() => saved('/edited'), { timeout: 60_000, intervals: [1000] }).toContain('Second version');
+  await expect.poll(() => saved('/shadow'), { timeout: 120_000, intervals: [2000] }).toContain('13 open orders');
 });

@@ -12,10 +12,13 @@
 // callback changes in the document is, as any change is.
 
 import type { FrameEvent } from './frameHold.ts';
+import { openRootsIn } from './openRoots.ts';
 import { pageChanged } from './pageStir.ts';
 import { Routine, type Source } from './routine.ts';
 
 const EVERYTHING: MutationObserverInit = { subtree: true, childList: true, attributes: true, characterData: true };
+/** The most open shadow roots watched besides the document: a page of many components still costs a bounded walk. */
+export const MAX_WATCHED_ROOTS = 200;
 
 export class PageChanges {
   private observer: MutationObserver | null = null;
@@ -24,6 +27,8 @@ export class PageChanges {
   constructor(
     /** The page changed from outside its loops, in a way it doesn't every few seconds anyway. */
     private readonly changed: () => void,
+    /** The page's own frames changed it: what a window is open for is still moving. */
+    private readonly moved: () => void = () => {},
     private readonly now: () => number = () => performance.now(),
   ) {}
 
@@ -31,9 +36,26 @@ export class PageChanges {
     if (on && !this.observer) {
       this.observer = new MutationObserver((records) => this.heard(records));
       this.observer.observe(document.documentElement, EVERYTHING);
+      this.roots = 0;
+      this.watchRoots(document);
     } else if (!on && this.observer) {
       this.observer.disconnect();
       this.observer = null;
+    }
+  }
+
+  /** How many shadow roots are watched now. */
+  private roots = 0;
+
+  /**
+   * The open shadow roots in and under `node` watched too: a document's observer doesn't see into them, and a
+   * component's own toast, appended in its root from a message or data arriving, would otherwise go unheard.
+   */
+  private watchRoots(node: Node): void {
+    if (!this.observer || this.roots >= MAX_WATCHED_ROOTS) return;
+    for (const root of openRootsIn(node, MAX_WATCHED_ROOTS - this.roots)) {
+      this.observer.observe(root, EVERYTHING);
+      this.roots++;
     }
   }
 
@@ -45,13 +67,18 @@ export class PageChanges {
       return;
     }
     const records = this.observer.takeRecords();
+    if (!pageChanged(records)) return;
+    this.moved();
     // What a chain that isn't a loop changes, frame by frame, is the animation the window is for: always news.
-    if (event === 'other' && pageChanged(records)) this.changed();
+    if (event === 'other') this.changed();
   };
 
   /** Changes made outside any frame: news unless each kind of change, on each element, comes every few seconds anyway. */
   private heard(records: MutationRecord[]): void {
     const now = this.now();
+    for (const record of records) {
+      for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) this.watchRoots(node);
+    }
     let news = false;
     for (const [target, kinds] of changedKinds(records)) {
       for (const kind of kinds) if (!this.routine.seen(target, now, kind)) news = true;

@@ -239,6 +239,42 @@ test('polls written the usual ways are routine after their first rounds, and let
   ).toBeGreaterThan(10);
 });
 
+/** The opacity of each of `selector` in the screen. */
+const opacities = (page: Page, selector: string) =>
+  screen(page, 0)
+    .locator(selector)
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).style.opacity));
+
+test('an entrance in steps, each awaiting the same sleep, shows every step: a staggered list and a typewriter', async ({
+  page,
+}) => {
+  test.slow();
+  await openLatePage(page);
+  await call(page, 'stagger');
+  await expect.poll(() => opacities(page, '#list li'), { timeout: 10_000 }).toEqual(Array(12).fill('1'));
+  await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+  await call(page, 'typewriter');
+  await expect.poll(() => opacities(page, '#typed span'), { timeout: 10_000 }).toEqual(Array(40).fill('1'));
+});
+
+test('a toast put in a component’s shadow root from outside any timer still fades in', async ({ page }) => {
+  await openLatePage(page);
+  await call(page, 'toastInRoot');
+  await expect
+    .poll(
+      () =>
+        screen(page, 0)
+          .locator('body')
+          .evaluate(
+            () =>
+              (document.getElementById('component')?.shadowRoot?.querySelector('li') as HTMLElement | null)?.style
+                .opacity,
+          ),
+      { timeout: 4000 },
+    )
+    .toBe('1');
+});
+
 test('a fade a timer starts still plays on a page whose clock and timers run all the time', async ({ page }) => {
   test.slow();
   await openLatePage(page);

@@ -243,7 +243,7 @@ describe('TargetProxy', () => {
 });
 
 describe('the status each page was served with', () => {
-  it("is remembered for the pages the browser loads, by path and query, not for the app's own fetches", async () => {
+  it("is remembered for the pages a screen loads, by path and query, not for the app's own fetches nor a headless browser's own loads", async () => {
     const app = http.createServer((req, res) => {
       const broken = req.url?.startsWith('/broken');
       res.writeHead(broken ? 500 : 200, { 'content-type': 'text/html' }).end('<h1>x</h1>');
@@ -251,15 +251,16 @@ describe('the status each page was served with', () => {
     const proxy = new TargetProxy(`http://127.0.0.1:${await listen(app)}`);
     const front = http.createServer((req, res) => proxy.web(req, res));
     const url = `http://127.0.0.1:${await listen(front)}`;
-    await (await fetch(`${url}/broken?x=1`, { headers: document })).text();
-    await (await fetch(`${url}/fine`, { headers: document })).text();
+    const screen = { 'sec-fetch-dest': 'iframe', accept: 'text/html' };
+    await (await fetch(`${url}/broken?x=1`, { headers: screen })).text();
+    await (await fetch(`${url}/fine`, { headers: screen })).text();
     await (await fetch(`${url}/broken/api`, { headers: { 'sec-fetch-dest': 'empty', accept: 'text/html' } })).text();
+    // screenshot_page and canvas publish load a page at the top of a browser of their own, with no cookies.
+    await (await fetch(`${url}/fine`, { headers: document })).text();
+    await (await fetch(`${url}/headless`, { headers: document })).text();
     app.close();
     front.close();
-    expect([proxy.pages.of('/broken?x=1'), proxy.pages.of('/fine'), proxy.pages.of('/broken/api')]).toEqual([
-      500,
-      200,
-      null,
-    ]);
+    const seen = ['/broken?x=1', '/fine', '/broken/api', '/headless'].map((p) => proxy.pages.of(p));
+    expect(seen).toEqual([500, 200, null, null]);
   });
 });

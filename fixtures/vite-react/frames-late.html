@@ -6,12 +6,15 @@
   </head>
   <body>
     <!-- A page that redraws every frame, and, when asked, starts a two-second progress bar from a timer, a clock that
-         changes the page every second, a timer that changes nothing, polls, or a fade on the loop's own ticker, as GSAP runs tweens: starting it changes
+         changes the page every second, a timer that changes nothing, polls, entrances in steps, or a fade on the loop's own ticker, as GSAP runs tweens: starting it changes
          nothing in the page and asks for no frame (e2e/frames.spec.ts). -->
     <p id="count">0</p>
     <h1 id="title">Fades on the ticker</h1>
     <div id="bar" style="height: 10px; width: 0; background: #4f8cff"></div>
     <p id="clock"></p>
+    <ul id="list"></ul>
+    <p id="typed"></p>
+    <div id="component"></div>
     <script>
       window.frameCount = 0;
       const tweens = [];
@@ -20,13 +23,39 @@
         document.getElementById('count').textContent = String(window.frameCount);
         for (const tween of tweens.splice(0)) {
           tween.start ??= now;
-          const done = Math.min(1, (now - tween.start) / 300);
-          tween.el.style.opacity = String(1 - done * 0.8);
+          const done = Math.min(1, (now - tween.start) / tween.ms);
+          tween.el.style.opacity = String(tween.from + (tween.to - tween.from) * done);
           if (done < 1) tweens.push(tween);
         }
         requestAnimationFrame(tick);
       };
-      window.fadeLater = () => setTimeout(() => tweens.push({ el: document.getElementById('title') }), 50);
+      const fade = (el, from, to, ms) => tweens.push({ el, from, to, ms });
+      window.fadeLater = () => setTimeout(() => fade(document.getElementById('title'), 1, 0.2, 300), 50);
+
+      // Entrances in steps, each awaiting a sleep of the same length: a staggered list, and a typewriter.
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const steps = async (count, ms, into, tag, fadeMs) => {
+        for (let i = 0; i < count; i++) {
+          await sleep(ms);
+          const el = document.createElement(tag);
+          el.textContent = tag === 'li' ? `item ${i}` : 'x';
+          el.style.opacity = '0';
+          document.getElementById(into).append(el);
+          fade(el, 0, 1, fadeMs);
+        }
+      };
+      // A component with its own open shadow root, and a toast put in it from outside any timer (data arriving).
+      const host = document.getElementById('component');
+      host.attachShadow({ mode: 'open' }).innerHTML = '<ul id="toasts"></ul>';
+      window.toastInRoot = () => {
+        const li = document.createElement('li');
+        li.textContent = 'In the component';
+        li.style.opacity = '0';
+        host.shadowRoot.getElementById('toasts').append(li);
+        fade(li, 0, 1, 300);
+      };
+      window.stagger = () => void steps(12, 300, 'list', 'li', 500);
+      window.typewriter = () => void steps(40, 50, 'typed', 'span', 200);
       requestAnimationFrame(tick);
 
       window.progress = 0;

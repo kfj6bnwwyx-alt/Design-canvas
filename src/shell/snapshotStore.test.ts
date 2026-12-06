@@ -8,11 +8,12 @@ const page = { type: 'page-snapshot', url: 'http://localhost:4501/a', html: '<p>
 
 /** A server that keeps snapshots, with an app that's up until `down` is set. */
 function fakeServer() {
-  const state = { up: true, puts: 0 };
+  const state = { up: true, puts: 0, bodies: [] as string[] };
   const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/app')) return Response.json({ up: state.up });
     if (init?.method === 'PUT') {
       state.puts++;
+      state.bodies.push(String(init.body));
       return Response.json({ id: 's1', page: '/a', width: 1280, takenAt: 1, scrollY: 0 });
     }
     return Response.json({ on: true, snapshots: [] });
@@ -154,5 +155,50 @@ describe('SnapshotStore', () => {
     await vi.advanceTimersByTimeAsync(2100);
     expect(sent.at(-1)).toEqual({ type: 'stop-snapshots' });
     stop();
+  });
+
+  describe('a snapshot that comes within 20 s of the last', () => {
+    const at = (html: string) => ({ ...page, html });
+    async function soon() {
+      vi.useFakeTimers({ now: 100_000 });
+      const { state, fetchFn } = fakeServer();
+      const store = new SnapshotStore(fetchFn, Date.now, 0);
+      store.pageReady('f1', origins.app, origins, () => {});
+      await vi.advanceTimersByTimeAsync(10);
+      store.save('f1', at('<p>first</p>'), origins.app, origins, 1280);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(state.puts).toBe(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      store.save('f1', at('<p>reloaded</p>'), origins.app, origins, 1280);
+      await vi.advanceTimersByTimeAsync(2000);
+      store.save('f1', at('<p>reloaded again</p>'), origins.app, origins, 1280);
+      return { state, store };
+    }
+
+    it('is sent once the 20 s have passed, the newest of them, not dropped', async () => {
+      const { state } = await soon();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(state.puts).toBe(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(state.puts).toBe(2);
+      expect(state.bodies[1]).toContain('reloaded again');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.puts).toBe(2);
+    });
+
+    it('is dropped if the screen leaves the app meanwhile', async () => {
+      const { state, store } = await soon();
+      store.pageReady('f1', origins.draft, origins, () => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.puts).toBe(1);
+    });
+
+    it('is dropped if the app goes down meanwhile, even once it is back', async () => {
+      const { state, store } = await soon();
+      store.setAppUp(false);
+      store.setAppUp(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.puts).toBe(1);
+    });
   });
 });
