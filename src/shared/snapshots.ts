@@ -14,6 +14,13 @@ export const SNAPSHOT_FOLDER = `${CANVAS_FOLDER}/snapshots`;
 
 /** The most one snapshot may hold, in bytes as UTF-8, as it is on disk: the page, its stylesheets and inlined images. */
 export const MAX_SNAPSHOT = 4_000_000;
+/**
+ * The most a screen's snapshots are put off once its page is still, each screen by a moment of its own, so a board's
+ * screens, which load together, don't all write theirs out at once (src/shell/snapshotDelay.ts).
+ */
+export const SNAPSHOT_SPREAD = 4000;
+/** The most for a screen with none sent in the last 20 s, which may be reloading too often to wait the whole spread. */
+export const OVERDUE_SPREAD = 1000;
 
 /** A snapshot's size as `MAX_SNAPSHOT` counts it. A character can take up to three bytes, so its length isn't it. */
 export function snapshotBytes(html: string): number {

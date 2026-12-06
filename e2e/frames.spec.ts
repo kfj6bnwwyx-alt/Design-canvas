@@ -277,21 +277,6 @@ test('a sequence on a held loop’s ticker, standing still between its steps, st
   await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
 });
 
-test('a sequence beside a clock that ticks every second still plays every step, and the loop stops after', async ({
-  page,
-}) => {
-  test.slow();
-  await openSequencePage(page);
-  await call(page, 'startClock');
-  await call(page, 'sequence');
-  await expect.poll(() => opacities(page, '#steps div'), { timeout: 6000 }).toEqual(Array(4).fill('1'));
-  // The clock carries on, but once it's routine the loop draws nothing.
-  await expect.poll(() => drawing(page), { timeout: 15_000 }).toBe(false);
-  const before = await frames(page);
-  await page.waitForTimeout(3000);
-  expect(await frames(page)).toBe(before);
-});
-
 test('a toast put in a component’s shadow root from outside any timer still fades in', async ({ page }) => {
   await openLatePage(page);
   await call(page, 'toastInRoot');

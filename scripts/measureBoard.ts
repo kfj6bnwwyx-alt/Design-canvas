@@ -26,6 +26,12 @@ const CANVAS_PORT = 4490;
 const COLUMNS = 6;
 /** A Laptop screen's width and height on the board, with room between. */
 const CELL = { width: 1360, height: 1000 };
+/**
+ * Each screen's own height. The page is about 3500 px tall, so a screen with no height would fit to that, and rows
+ * spaced `CELL.height` apart would all overlap: the numbers would describe a board nobody has. A height of its own
+ * keeps the screens in their cells, and the page scrolls inside.
+ */
+const SCREEN_HEIGHT = 900;
 /** Time for every screen to load and say hello before measuring. */
 const SETTLE_MS = 4000;
 
@@ -101,6 +107,7 @@ function board(screens: number): object {
     id: `f_measure${i}`,
     path: '/',
     device: 'Laptop',
+    height: SCREEN_HEIGHT,
     x: (i % COLUMNS) * CELL.width,
     y: Math.floor(i / COLUMNS) * CELL.height,
   }));

@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import {
   boardView,
   boxModel,
+  clickAt,
   frameOf,
   inspectIn,
   mapFixtureHosts,
@@ -29,8 +30,7 @@ test('a draft can’t reach the board, and is published with no script or handle
   expect(await reachesBoard(draft)).toBe(false);
   // Used in Look, its button does nothing the draft's author wrote.
   await page.locator('[data-screen-id=f_draft] .shield').click();
-  const at = await pointIn(page, 'f_draft', '#buy');
-  await page.mouse.click(at.x, at.y);
+  await clickAt(page, await pointIn(page, 'f_draft', '#buy'));
   const flags = await draft.evaluate(() => {
     const w = window as unknown as Record<string, unknown>;
     return [w.__draftScriptRan, w.__draftClicked];

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ShellMessage } from '../shared/protocol.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
+import { snapshotDelay } from './snapshotDelay.ts';
 import { SnapshotStore } from './snapshotStore.ts';
 
 const origins = { app: 'http://localhost:4501', draft: 'http://localhost:4502' } as FrameOrigins;
+/** What a screen is told as its page is ready: keep them, putting each off by its own moment. */
+const keep = { type: 'keep-snapshots', delay: snapshotDelay('f1', false) } as const;
 const page = { type: 'page-snapshot', url: 'http://localhost:4501/a', html: '<p>a</p>', scrollY: 0 } as const;
 
 /** A server that keeps snapshots, with an app that's up until `down` is set. */
@@ -42,7 +45,7 @@ describe('SnapshotStore', () => {
     const store = new SnapshotStore(fetchFn, () => 100_000, 0);
     const sent: ShellMessage[] = [];
     await ready(store, sent);
-    expect(sent).toEqual([{ type: 'keep-snapshots' }]);
+    expect(sent).toEqual([keep]);
     store.save('f1', page, origins.app, origins, 1280);
     await flush();
     expect(state.puts).toBe(1);
@@ -56,7 +59,7 @@ describe('SnapshotStore', () => {
     await ready(store, sent);
     store.setAppUp(true);
     store.setAppUp(false);
-    expect(sent).toEqual([{ type: 'keep-snapshots' }, { type: 'stop-snapshots' }]);
+    expect(sent).toEqual([keep, { type: 'stop-snapshots' }]);
     now += 60_000;
     store.save('f1', page, origins.app, origins, 1280);
     await flush();
@@ -71,11 +74,34 @@ describe('SnapshotStore', () => {
     await ready(store, sent);
     store.setAppUp(false);
     store.setAppUp(true);
-    expect(sent).toEqual([{ type: 'keep-snapshots' }, { type: 'stop-snapshots' }, { type: 'keep-snapshots' }]);
+    expect(sent).toEqual([keep, { type: 'stop-snapshots' }, keep]);
     now += 60_000;
     store.save('f1', page, origins.app, origins, 1280);
     await flush();
     expect(state.puts).toBe(1);
+  });
+
+  it('tells a screen with none sent for 20 s, since it was first kept or last sent one, to put them off less', async () => {
+    vi.useFakeTimers({ now: 100_000 });
+    const { fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, Date.now, 0);
+    const sent: ShellMessage[] = [];
+    const reload = async () => {
+      store.pageReady('f1', origins.app, origins, (m) => sent.push(m));
+      await vi.advanceTimersByTimeAsync(10);
+      return sent.at(-1);
+    };
+    expect(await reload()).toEqual(keep);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await reload()).toEqual(keep);
+    await vi.advanceTimersByTimeAsync(6000);
+    const overdue = { type: 'keep-snapshots', delay: snapshotDelay('f1', true) };
+    expect(await reload()).toEqual(overdue);
+    store.save('f1', { ...page, status: 200 }, origins.app, origins, 1280);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await reload()).toEqual(keep);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await reload()).toEqual(overdue);
   });
 
   it('saves nothing from a screen it never told to keep them', async () => {

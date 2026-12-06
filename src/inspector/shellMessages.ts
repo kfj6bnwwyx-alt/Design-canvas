@@ -92,7 +92,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       parts.wheel?.boardWheel();
       break;
     case 'keep-snapshots':
-      parts.snapshots?.start();
+      parts.snapshots?.start(msg.delay);
       break;
     case 'stop-snapshots':
       parts.snapshots?.stop();

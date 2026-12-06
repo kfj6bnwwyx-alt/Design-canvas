@@ -175,6 +175,76 @@ describe('LateFrames', () => {
     expect(leeway.openFor).toBe(spent);
   });
 
+  it('spends little more than a fade itself: its window closes an eighth of a second after its last frame', () => {
+    const { late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    late.stir();
+    passMoving(400);
+    pass(200);
+    expect(leeway.open).toBe(false);
+    expect(leeway.openFor).toBeLessThanOrEqual(400 + 150);
+  });
+
+  it('still sees the next step of a sequence that stands still for most of a second', () => {
+    const { clock, frames, late, pass, passMoving } = setUp();
+    late.hold();
+    late.stir();
+    passMoving(150);
+    // The next step is due 0.9 s after the last frame of this one; held, it starts on the first frame let run after.
+    const due = clock.now + 900;
+    pass(due - clock.now);
+    const releases = frames.release.mock.calls.length;
+    pass(LOOK_GAP_MS + LOOK_MS);
+    expect(frames.release.mock.calls.length).toBeGreaterThan(releases);
+  });
+
+  it('charges a look that saw nothing once the budget runs low, so the page runs no more than it refills', () => {
+    const { clock, frames, late, pass, passMoving, leeway } = setUp();
+    for (; leeway.budgetLeft > BUDGET_MS / 3; clock.now += 100) leeway.look(100, clock.now + 100);
+    late.hold();
+    late.stir();
+    passMoving(150);
+    pass(STILL_MS + 10);
+    const spent = leeway.openFor;
+    pass(WINDOW_MS);
+    expect(frames.release.mock.calls.length).toBeGreaterThan(1);
+    expect(leeway.openFor).toBe(spent + (frames.release.mock.calls.length - 1) * LOOK_MS);
+  });
+
+  it('runs a page that changes at random without end for no more than the refill, once the budget is spent', () => {
+    const { clock, frames, late, pass, passMoving, leeway } = setUp();
+    let running = 0;
+    let from: number | null = null;
+    frames.release.mockImplementation(() => {
+      from ??= clock.now;
+    });
+    frames.hold.mockImplementation(() => {
+      if (from !== null) running += clock.now - from;
+      from = null;
+    });
+    late.hold();
+    // Messages 0.6–2.6 s apart, each a 0.2 s fade, for ten minutes; what runs in the last five is counted.
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 16_807) % 2_147_483_647;
+      return seed / 2_147_483_647;
+    };
+    /** Time run so far, a window open now included. */
+    const ranSoFar = () => running + (from === null ? 0 : clock.now - from);
+    let start: { at: number; ran: number; budget: number } | null = null;
+    while (clock.now < 600_000) {
+      if (clock.now >= 300_000 && !start)
+        start = { at: clock.now, ran: ranSoFar(), budget: leeway.budgetLeft + leeway.left };
+      pass(600 + random() * 2000);
+      late.stir();
+      passMoving(200);
+    }
+    if (!start) throw new Error('never counted');
+    const refilled = ((clock.now - start.at) * REFILL_PER_MINUTE) / 60_000;
+    // What it ran is what came in, and what it had in hand, or paid for and not yet run, when counting began.
+    expect(ranSoFar() - start.ran).toBeLessThanOrEqual(refilled + start.budget + 1);
+  });
+
   it('doesn’t look in when that would leave too little for the next change to open', () => {
     const { clock, frames, late, pass, passMoving, leeway } = setUp();
     // Spent down, as by a clock's first ticks and a run of messages.
@@ -187,6 +257,50 @@ describe('LateFrames', () => {
     expect(leeway.budgetLeft).toBeLessThan(MIN_OPEN_MS + LOOK_MS);
     pass(WINDOW_MS);
     expect(frames.release).toHaveBeenCalledOnce();
+  });
+
+  it('lets every message of a chat beside a clock in on time, its looks costing nothing they don’t use', () => {
+    const { clock, late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    // A clock's first ticks, before it's routine: windows its frames don't use.
+    const events: { at: number; moving: number }[] = [0, 1000, 2000, 3000, 4000].map((at) => ({ at, moving: 0 }));
+    // Messages at a chat's gaps, each a 0.4 s fade, and a 0.5 s reveal at 40 s.
+    const gaps = [2100, 2300, 2200, 2400, 2250, 3700, 1400, 5200, 2600, 900, 4100, 3000, 3050, 2950, 6400, 2000];
+    let at = 8000;
+    events.push({ at, moving: 400 });
+    for (const gap of gaps) {
+      at += gap;
+      events.push({ at, moving: 400 });
+    }
+    events.push({ at: 40_000, moving: 500 });
+    events.sort((a, b) => a.at - b.at);
+    const kept: number[] = [];
+    for (const event of events) {
+      pass(event.at - clock.now);
+      late.stir();
+      if (event.moving && !leeway.open) kept.push(event.at);
+      if (event.moving) passMoving(event.moving);
+    }
+    // None waits for the budget.
+    expect(kept).toEqual([]);
+  });
+
+  it('keeps what a look cost once it has seen the page move, even when it can’t be carried on', () => {
+    const { frames, late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    late.stir();
+    passMoving(150);
+    pass(STILL_MS + 10);
+    const spent = leeway.openFor;
+    // The look opens; carrying it on is refused, as with too little in hand.
+    const look = leeway.look.bind(leeway);
+    vi.spyOn(leeway, 'look').mockImplementation((ms, by) => (ms === LOOK_MS ? look(ms, by) : false));
+    for (let waited = 0; frames.release.mock.calls.length < 2 && waited <= LOOK_GAP_MS; waited += 10) pass(10);
+    expect(frames.release).toHaveBeenCalledTimes(2);
+    passMoving(LOOK_MS + 50);
+    pass(STILL_MS * 2);
+    expect(leeway.open).toBe(false);
+    expect(leeway.openFor).toBe(spent + LOOK_MS);
   });
 
   it('doesn’t look in after a window its frames never used', () => {
@@ -218,6 +332,22 @@ describe('LateFrames', () => {
     late.stir();
     expect(frames.release).toHaveBeenCalledTimes(releases);
     pass(QUIET_MS);
+    expect(frames.release).toHaveBeenCalledTimes(releases + 1);
+  });
+
+  it('runs a lone change turned away after a run as soon as the run’s own quiet is up', () => {
+    const { frames, late, pass, passMoving } = setUp();
+    late.hold();
+    // A clock's first ticks, the last at 4 s, run a loop that moves every frame as long as a window may.
+    for (let tick = 0; tick < 5; tick++) {
+      late.stir();
+      passMoving(1000);
+    }
+    pass(800);
+    const releases = frames.release.mock.calls.length;
+    // A fade a timer starts now waits only for three seconds since the clock's last news.
+    late.stir();
+    pass(4000 + QUIET_MS - 5800 + 10);
     expect(frames.release).toHaveBeenCalledTimes(releases + 1);
   });
 

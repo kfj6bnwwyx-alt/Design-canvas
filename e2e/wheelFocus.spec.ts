@@ -460,6 +460,59 @@ test.describe('a page with a frame of its own', () => {
     await wheelScrollsInner(page);
   });
 
+  test('in Interact Esc in the page’s own frame lets go too, unless the frame’s page has a use for it', async ({
+    page,
+  }) => {
+    await openNested(page);
+    await page.keyboard.press('i');
+    await quiet(page);
+    await overInner(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await wheelScrollsFeed(page);
+    // Chosen, the frame takes the pointer: a click in it puts the keyboard there.
+    await overInner(page);
+    await page.mouse.down();
+    await page.mouse.up();
+
+    // Typed into a field of the frame's, Esc is the field's.
+    await frameIn(page).contentFrame().locator('#f').click();
+    await page.keyboard.type('abc');
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelScrollsFeed(page);
+
+    // Pressed in the frame's page itself, with the keyboard focus there, it lets go.
+    await overInner(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelPans(page);
+
+    // A frame added to the page later is heard too.
+    await quiet(page);
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await wheelScrollsFeed(page);
+    await screen(page, 0)
+      .locator('body')
+      .evaluate((body) => {
+        const late = body.ownerDocument.createElement('iframe');
+        late.className = 'late';
+        late.style.cssText = 'display:block;width:320px;height:160px';
+        late.srcdoc = '<body style="margin:0"><div style="height:3000px">late</div></body>';
+        body.prepend(late);
+      });
+    await expect(frameIn(page, 'iframe.late').contentFrame().locator('body')).toContainText('late');
+    await quiet(page);
+    await overInner(page, 'iframe.late');
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelPans(page);
+  });
+
   test('in Interact Esc in the page lets go, unless the page has a use for it', async ({ page }) => {
     await openNested(page);
     await page.keyboard.press('i');

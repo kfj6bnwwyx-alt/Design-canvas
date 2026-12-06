@@ -11,6 +11,7 @@ import {
   type SnapshotClock,
   snapshotDue,
   snapshotHtml,
+  untilDue,
 } from './pageSnapshots.ts';
 
 const clock = (c: Partial<SnapshotClock>): SnapshotClock => ({
@@ -19,6 +20,26 @@ const clock = (c: Partial<SnapshotClock>): SnapshotClock => ({
   dirtySince: 0,
   takenAt: null,
   ...c,
+});
+
+describe('untilDue', () => {
+  it('is when snapshotDue would first say yes, the page staying as it is', () => {
+    const cases: [Partial<SnapshotClock>, number][] = [
+      [{ changedAt: 500 }, 300],
+      [{ changedAt: 500, takenAt: -50_000 }, 0],
+      [{ changedAt: 0, dirtySince: 0, takenAt: -1000 }, 0],
+      [{ changedAt: 29_000, dirtySince: 0 }, 1200],
+    ];
+    for (const [c, jitter] of cases) {
+      const wait = untilDue(clock(c), 1000, EVERY, jitter);
+      expect(snapshotDue(clock(c), 1000 + wait - 1, false, EVERY, jitter)).toBe(false);
+      expect(snapshotDue(clock(c), 1000 + wait, false, EVERY, jitter)).toBe(true);
+    }
+  });
+
+  it('is never while there is nothing new', () => {
+    expect(untilDue(clock({ dirty: false }), 1000)).toBe(Number.POSITIVE_INFINITY);
+  });
 });
 
 describe('snapshotDue', () => {

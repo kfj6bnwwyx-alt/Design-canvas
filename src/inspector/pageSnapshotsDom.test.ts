@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EVERY, JITTER, MOST_WAIT, PageSnapshots, RECOVER } from './pageSnapshots.ts';
+import { EVERY, JITTER, MOST_WAIT, PageSnapshots, QUIET, RECOVER } from './pageSnapshots.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -53,6 +53,50 @@ describe('PageSnapshots', () => {
     expect(plain.mock.calls[0][0].status).toBe(200);
   });
 
+  describe('when, by the delay the board gives the screen', () => {
+    /** A still page whose own nodes last changed `changedAt` ms after it was started with `delay`. */
+    async function stillPage(delay: number, changedAt = 0) {
+      vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+      vi.spyOn(Math, 'random').mockReturnValue(0.99);
+      document.body.innerHTML = '<h1>Good app</h1>';
+      const send = vi.fn();
+      new PageSnapshots(send, () => false, {}).start(delay);
+      if (changedAt) {
+        await vi.advanceTimersByTimeAsync(changedAt);
+        (document.querySelector('h1') as HTMLElement).textContent = 'Good app, loaded';
+      }
+      return send;
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("puts it off by the screen's own delay, the same on every load, not one picked anew", async () => {
+      const send = await stillPage(300);
+      await vi.advanceTimersByTimeAsync(QUIET + 300 - 50);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(150);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes it as soon as it is due, not at the next look, so a page that reloads every few seconds is taken', async () => {
+      const send = await stillPage(0, 500);
+      await vi.advanceTimersByTimeAsync(QUIET - 100);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds a delay to the spread, whatever it is told', async () => {
+      const send = await stillPage(1e9);
+      await vi.advanceTimersByTimeAsync(QUIET + JITTER - 100);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(send).toHaveBeenCalledTimes(1);
+      const unsaid = await stillPage(Number.NaN);
+      await vi.advanceTimersByTimeAsync(QUIET + 100);
+      expect(unsaid).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("takes none while a dev server's error overlay is up", async () => {
     const { send } = await run('<h1>Good app</h1><vite-error-overlay></vite-error-overlay>');
     expect(send).not.toHaveBeenCalled();
@@ -97,7 +141,8 @@ describe('PageSnapshots after an outage', () => {
     document.body.innerHTML = '<h1 id="s">Good app</h1><canvas-inspector-box></canvas-inspector-box>';
     const send = vi.fn();
     const snaps = new PageSnapshots(send, () => false, { skip });
-    snaps.start();
+    // The screen's delay as the board gives it: the whole spread, so the next is due well after the stop.
+    snaps.start(JITTER);
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
     expect(send).toHaveBeenCalledTimes(1);
     before();

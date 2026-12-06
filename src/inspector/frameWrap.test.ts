@@ -215,7 +215,7 @@ describe('wrapFrames', () => {
     control.onFrame((event) => heard.push(event));
     win.requestAnimationFrame(() => {});
     frame();
-    expect(heard).toEqual(['start', 'enter', 'other']);
+    expect(heard).toEqual(['start', 'other']);
   });
 
   it('leaves a window with no frames alone', () => {

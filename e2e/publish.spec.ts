@@ -8,6 +8,7 @@ import { readIssueComment } from '../src/shared/issueComment.ts';
 import {
   boardView,
   boxModel,
+  clickAt,
   frameOf,
   inspectIn,
   mapFixtureHosts,
@@ -18,7 +19,7 @@ import {
   pointIn,
   useTool,
   waitForInspector,
-  waitForPointer,
+  waitForMode,
 } from './published.ts';
 
 mapFixtureHosts();
@@ -111,6 +112,25 @@ test('inspects the tagged live page, and the untagged one says why it can’t be
   );
 });
 
+test('a tagged live page that is still loading says so, not that it has no inspector', async ({ page }) => {
+  // The page's own response is slow, so its frame hasn't loaded and its inspector can't have said hello.
+  await page.route('**/tagged.html', async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.continue();
+  });
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('http://pages.example:4440/board/');
+  await expect(page.locator('[data-screen-id=f_tagged]')).toBeVisible();
+  await useTool(page, 'Inspect');
+  await page.locator('[data-screen-id=f_tagged] .shield').click();
+  const notice = page.locator('[data-screen-id=f_tagged] .device-notice');
+  await expect(notice).toContainText('still loading');
+  await expect(notice).not.toContainText('inspector script');
+  // Once the page is here it has its inspector: the shield goes, and so does the notice.
+  await waitForInspector(page, 'f_tagged');
+  await expect(notice).toHaveCount(0);
+});
+
 test('inspects an element in a picture, with the padding the page’s CSS gave it', async ({ page }) => {
   await openBoard(page, 'pictures');
   await useTool(page, 'Inspect');
@@ -149,9 +169,8 @@ test('a comment on a draft’s element links to a GitHub issue that reads back t
   await openBoard(page, 'board');
   await useTool(page, 'Comment');
   await waitForInspector(page, 'f_draft');
-  await waitForPointer(page, 'f_draft', 'comment');
-  const at = await pointIn(page, 'f_draft', '#buy');
-  await page.mouse.click(at.x, at.y);
+  await waitForMode(page, 'f_draft', 'comment');
+  await clickAt(page, await pointIn(page, 'f_draft', '#buy'));
   const link = page.getByRole('link', { name: 'Comment on GitHub' });
   await expect(link).toBeVisible();
   const href = (await link.getAttribute('href')) ?? '';

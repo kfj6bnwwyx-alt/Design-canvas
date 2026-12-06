@@ -8,7 +8,7 @@
 // (brokenPage.ts). The page is written out without the canvas's previews (`styleOf`), as the app served it.
 
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { MAX_SNAPSHOT, snapshotBytes } from '../shared/snapshots.ts';
+import { MAX_SNAPSHOT, SNAPSHOT_SPREAD, snapshotBytes } from '../shared/snapshots.ts';
 import { brokenPage, loadStatus } from './brokenPage.ts';
 import { inlineImages } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
@@ -25,10 +25,11 @@ export const EVERY = 60_000;
 /** The most it grows to for a page that's different every time. */
 export const MOST_EVERY = 10 * 60_000;
 /**
- * The most a screen's snapshots are put off by, picked once for each screen: a board's screens load together, and
- * writing them all out in the same moment would hold up the board's one renderer thread for frames together.
+ * The most a screen's snapshots are put off by, the screen's own moment, which the board gives it on every load
+ * (`keep-snapshots`, src/shell/snapshotDelay.ts): a board's screens load together, and writing them all out in the same
+ * moment would hold up the board's one renderer thread for frames together.
  */
-export const JITTER = 4000;
+export const JITTER = SNAPSHOT_SPREAD;
 /** How long a snapshot waits for the browser to have a moment to spare, before it's written out anyway. */
 const IDLE_WAIT = 10_000;
 
@@ -49,8 +50,10 @@ export const SUSPECT = 10_000;
  */
 export const RECOVER = 60_000;
 
-/** How often to look. */
+/** The longest between two looks; nearer one being due, the next look is when it is. */
 const CHECK = 2000;
+/** The shortest. */
+const SOONEST_LOOK = 50;
 
 export interface SnapshotClock {
   /** The page changed since the last snapshot (or there's none yet). */
@@ -68,6 +71,18 @@ export function snapshotDue(c: SnapshotClock, now: number, inUse: boolean, every
   if (c.takenAt !== null && now - c.takenAt < every + jitter) return false;
   return now - c.changedAt >= QUIET + jitter || now - c.dirtySince >= MOST_WAIT;
 }
+
+/** How long until a snapshot would be due, the page staying as it is; infinite while there's nothing new. */
+export function untilDue(c: SnapshotClock, now: number, every = EVERY, jitter = 0): number {
+  if (!c.dirty) return Number.POSITIVE_INFINITY;
+  const quiet = Math.min(c.changedAt + QUIET + jitter, c.dirtySince + MOST_WAIT);
+  const spaced = c.takenAt === null ? quiet : Math.max(quiet, c.takenAt + every + jitter);
+  return Math.max(0, spaced - now);
+}
+
+/** A delay the board gave, held to the spread; none that's a number counts as none. */
+export const heldToSpread = (delay: number): number =>
+  Number.isFinite(delay) ? Math.min(Math.max(delay, 0), JITTER) : 0;
 
 /** The time to the next snapshot: twice as long after one that differed from the last, back to a minute after one that didn't. */
 export const nextEvery = (every: number, differed: boolean): number =>
@@ -113,7 +128,8 @@ export class PageSnapshots {
   /** The last page sent, as `pageHash`; null before the first. */
   private last: string | null = null;
   private every = EVERY;
-  private readonly jitter = Math.random() * JITTER;
+  /** The screen's own moment, as the board gives it (`start`); picked here only where it doesn't. */
+  private jitter = Math.random() * JITTER;
 
   constructor(
     private readonly send: (msg: Message) => void,
@@ -125,7 +141,8 @@ export class PageSnapshots {
    * Start keeping snapshots of this page. Safe to call again. After an outage in which the page changed, it may still
    * show the error it showed then, so nothing more is taken until it reloads (a new inspector) or goes to another address.
    */
-  start(): void {
+  start(delay?: number): void {
+    if (delay !== undefined) this.jitter = heldToSpread(delay);
     if (!this.keeping) this.keptSince = Date.now();
     this.keeping = true;
     if (this.stopped && this.changedWhileStopped) this.brokenAt = location.href;
@@ -139,7 +156,18 @@ export class PageSnapshots {
     this.shadows.start(document);
     window.addEventListener('input', this.changed, true);
     window.addEventListener('scroll', this.changed, { passive: true });
-    setInterval(this.check, CHECK);
+    setTimeout(this.look, this.nextLook());
+  }
+
+  /** Look whether one is due, and again when the next would be, or in `CHECK` at most. */
+  private look = (): void => {
+    this.check();
+    setTimeout(this.look, this.nextLook());
+  };
+
+  private nextLook(): number {
+    const until = untilDue(this.clock, Date.now(), this.every, this.jitter);
+    return Math.min(CHECK, Math.max(SOONEST_LOOK, until));
   }
 
   /** Stop until told to start again: the app is down, so what this page shows now isn't how the app looks. */

@@ -3,12 +3,23 @@ import { CHANNEL, type InspectorMessage, type ShellMessage } from '../shared/pro
 import type { ScreenSource } from '../shared/published.ts';
 import { useLatest } from '../shell/useLatest.ts';
 import type { ScreenRegistry } from './registry.ts';
-import { type Links, LoadWatch, linked, readScreenMessage, unlinked } from './screenLinks.ts';
+import {
+  type Bare,
+  type Links,
+  LoadWatch,
+  linked,
+  readScreenMessage,
+  unlinked,
+  withBare,
+  withoutBare,
+} from './screenLinks.ts';
 import { messageOrigin, postTarget } from './screenOrigin.ts';
 
 export interface ScreenBridge {
   /** Screens whose inspector said it's ready, with their page's address. */
   links: Links;
+  /** Screens whose page loaded and has no inspector; a screen not in it and not linked may still be loading. */
+  bare: Bare;
   /** Post to a linked screen's inspector; nothing happens for one that isn't. */
   send: (screen: string, msg: ShellMessage) => void;
   /** A screen's frame loaded a page, for forgetting an inspector that went with the last one. */
@@ -30,6 +41,7 @@ export function useScreenBridge(
 ): ScreenBridge {
   const [links, setLinks] = useState<Links>({});
   const current = useRef<Links>({});
+  const [bare, setBare] = useState<Bare>(new Set());
   const handler = useLatest(onMessage);
   const sourcesRef = useLatest(sources);
 
@@ -38,7 +50,14 @@ export function useScreenBridge(
     current.current = next;
     setLinks(next);
   }, []);
-  const watch = useMemo(() => new LoadWatch((screen) => update(unlinked(current.current, screen))), [update]);
+  const watch = useMemo(
+    () =>
+      new LoadWatch((screen) => {
+        update(unlinked(current.current, screen));
+        setBare((b) => withBare(b, screen));
+      }),
+    [update],
+  );
   useEffect(() => () => watch.stop(), [watch]);
 
   const post = useCallback(
@@ -65,6 +84,7 @@ export function useScreenBridge(
       if (msg.type === 'hello') {
         // A new page: whatever was linked went with the last one.
         watch.hello(screen);
+        setBare((b) => withoutBare(b, screen));
         update(unlinked(current.current, screen));
         post(screen, { type: 'welcome' });
         return;
@@ -81,5 +101,5 @@ export function useScreenBridge(
 
   const now = useCallback(() => current.current, []);
 
-  return useMemo(() => ({ links, send, frameLoaded, current: now }), [links, send, frameLoaded, now]);
+  return useMemo(() => ({ links, bare, send, frameLoaded, current: now }), [links, bare, send, frameLoaded, now]);
 }

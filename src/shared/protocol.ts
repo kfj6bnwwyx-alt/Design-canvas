@@ -247,7 +247,11 @@ export type ShellMessage =
   /** The board is being panned or zoomed by a wheel just now: a wheel that comes onto this screen carries that on. */
   | { type: 'board-wheel' }
   /** This board keeps last-seen snapshots: take them of this page from now on (pageSnapshots.ts). */
-  | { type: 'keep-snapshots' }
+  | {
+      type: 'keep-snapshots';
+      /** How long to put each off once the page is still, the same for this screen on every load (snapshotDelay.ts). */
+      delay?: number;
+    }
   /** The app is down: take no more of this page until told to keep them again. */
   | { type: 'stop-snapshots' }
   /**

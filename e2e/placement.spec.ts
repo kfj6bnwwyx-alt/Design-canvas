@@ -1,0 +1,101 @@
+import { expect, type Page, test } from '@playwright/test';
+import { clearBoardBeforeEach, screen } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+// Screens the canvas places before their pages are measured are laid out again once they are (src/shell/placed.ts).
+
+const TALL = 2000;
+
+/** Every screen's box on the board, in the world's own px (the style the board gives it). */
+const boxes = (page: Page) =>
+  page.locator('.device').evaluateAll((els) =>
+    els.map((el) => {
+      const s = (el as HTMLElement).style;
+      return {
+        x: Number.parseFloat(s.left),
+        y: Number.parseFloat(s.top),
+        w: Number.parseFloat(s.width),
+        h: Number.parseFloat(s.height),
+      };
+    }),
+  );
+
+/** How many pairs of screens cover each other, and how many are as tall as their tall page. */
+async function state(page: Page) {
+  const all = await boxes(page);
+  let covering = 0;
+  for (const [i, a] of all.entries()) {
+    for (const b of all.slice(i + 1)) {
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) covering++;
+    }
+  }
+  return { screens: all.length, covering, tall: all.filter((b) => b.h > TALL).length };
+}
+
+async function saveBoard(page: Page, frames: object[]) {
+  await page.request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+}
+
+async function openTall(page: Page, frames: object[]) {
+  await saveBoard(page, frames);
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.long')).toBeVisible();
+  await expect.poll(async () => (await state(page)).tall).toBeGreaterThan(0);
+}
+
+test('pages added together are laid out again when they turn out tall, and undo is still one step', async ({
+  page,
+}) => {
+  await openTall(page, [{ id: 'f_one', path: '/tall.html', device: 'Laptop', x: 0, y: 0 }]);
+  await page.getByRole('button', { name: 'Add pages' }).click();
+  const menu = page.getByRole('dialog', { name: 'Add pages' });
+  await menu.getByRole('checkbox', { name: '/tall.html?n=1' }).check();
+  await menu.getByRole('checkbox', { name: '/tall.html?n=2' }).check();
+  await menu.getByRole('button', { name: 'Add 2 screens' }).click();
+  await expect(page.locator('.device')).toHaveCount(3);
+
+  // Each new page fits to its page's height, and the rows are far enough apart for it.
+  await expect.poll(() => state(page)).toEqual({ screens: 3, covering: 0, tall: 3 });
+  const [, second, third] = await boxes(page);
+  expect(third.y).toBeGreaterThanOrEqual(second.y + second.h);
+
+  // One undo takes the whole addition back: the laying out again was not a step of its own.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect.poll(() => state(page)).toEqual({ screens: 3, covering: 0, tall: 3 });
+});
+
+test('a page shown at other sizes moves clear of a screen below it when it fits, and leaves that screen where it is', async ({
+  page,
+}) => {
+  const below = { id: 'f_below', path: '/frames.html', device: 'Laptop', x: 1400, y: 1100 };
+  await openTall(page, [{ id: 'f_one', path: '/tall.html', device: 'Laptop', x: 0, y: 0 }, below]);
+  await page.locator('.device-label').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show at other sizes', exact: true }).hover();
+  await page.getByRole('menuitemcheckbox', { name: 'Tablet', exact: true }).click();
+  await expect(page.locator('.device')).toHaveCount(3);
+
+  await expect.poll(() => state(page)).toEqual({ screens: 3, covering: 0, tall: 2 });
+  const after = await boxes(page);
+  expect(after.find((b) => b.x === below.x && b.y === below.y)).toBeTruthy();
+});
+
+test('a board opened as it was saved is not laid out again, whatever its pages measure', async ({ page }) => {
+  // Two screens that cover each other, as an older board may have them: nothing moves them but their owner.
+  const frames = [
+    { id: 'f_one', path: '/tall.html', device: 'Laptop', x: 0, y: 0 },
+    { id: 'f_two', path: '/tall.html?n=1', device: 'Laptop', x: 0, y: 988 },
+  ];
+  await openTall(page, frames);
+  await expect.poll(() => state(page)).toMatchObject({ screens: 2, tall: 2 });
+  await page.waitForTimeout(1500);
+  expect((await state(page)).covering).toBe(1);
+  expect((await boxes(page)).map((b) => [b.x, b.y])).toEqual([
+    [0, 0],
+    [0, 988],
+  ]);
+});

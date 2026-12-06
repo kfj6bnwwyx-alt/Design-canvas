@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { type Layers, visibleBoard } from './layers.ts';
+import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
@@ -10,7 +11,7 @@ import type { SelectionApi } from './useSelection.ts';
 import { type UndoApi, useUndo } from './useUndo.ts';
 
 interface Options {
-  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> & Partial<Pick<BoardApi, 'serverFixed'>>;
+  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> & Partial<Pick<BoardApi, 'serverFixed' | 'placementMoved'>>;
   edits: Pick<EditsApi, 'edits' | 'restore'>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
@@ -49,5 +50,11 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
   useEffect(() => {
     if (fixed) history.rewrite(fixSnapshot(fixed.fix));
   }, [fixed]);
+  // Screens laid out again for their pages' heights are where they are in every step, not a step of their own.
+  const placed = boards.placementMoved;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each time they are moved
+  useEffect(() => {
+    if (placed) history.rewrite(movedSnapshot(placed.moves));
+  }, [placed]);
   return { draftText, history };
 }

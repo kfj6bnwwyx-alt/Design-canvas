@@ -73,6 +73,67 @@ describe('PageChanges', () => {
     changes.watch(false);
   });
 
+  it('takes a list that grows as news every time, however steady its beat', async () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, undefined, () => clock.now);
+    changes.watch(true);
+    const list = document.createElement('ul');
+    document.body.append(list);
+    await settle();
+    changed.mockClear();
+    // Messages fetched at gaps alike enough to be a beat: 2.2 s, 2.3 s, then every 2.25 s.
+    const at = [2200, 4500, 6750, 9000, 11_250, 13_500];
+    for (const t of at) {
+      clock.now = t;
+      list.append(document.createElement('li'));
+      await settle();
+    }
+    expect(changed).toHaveBeenCalledTimes(at.length);
+    changes.watch(false);
+  });
+
+  it('still takes a list re-rendered with the same rows at a steady beat as routine', async () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, undefined, () => clock.now);
+    changes.watch(true);
+    const list = document.createElement('ul');
+    list.innerHTML = '<li>a</li><li>b</li><li>c</li>';
+    document.body.append(list);
+    await settle();
+    changed.mockClear();
+    // A poll that writes its rows afresh every 2.5 s, as `innerHTML` or a framework without keys does.
+    for (let round = 1; round <= 8; round++) {
+      clock.now = round * 2500;
+      list.innerHTML = `<li>a ${round}</li><li>b</li><li>c</li>`;
+      await settle();
+    }
+    // News for its first rounds, routine from the third.
+    expect(changed).toHaveBeenCalledTimes(2);
+    changes.watch(false);
+  });
+
+  it('takes a list kept to a length, a row added and the oldest dropped at a steady beat, as a rewrite', async () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, undefined, () => clock.now);
+    changes.watch(true);
+    const list = document.createElement('ul');
+    list.innerHTML = '<li>a</li><li>b</li><li>c</li>';
+    document.body.append(list);
+    await settle();
+    changed.mockClear();
+    for (let round = 1; round <= 6; round++) {
+      clock.now = round * 2500;
+      list.append(document.createElement('li'));
+      list.firstElementChild?.remove();
+      await settle();
+    }
+    expect(changed).toHaveBeenCalledTimes(2);
+    changes.watch(false);
+  });
+
   it('follows each kind of change to an element apart, so two steady timers changing one element are routine', async () => {
     const changed = vi.fn();
     const clock = { now: 0 };
@@ -134,27 +195,6 @@ describe('PageChanges', () => {
     p.style.opacity = '0.6';
     changes.frame('other');
     expect(moved).toHaveBeenCalledTimes(2);
-    changes.watch(false);
-  });
-
-  it('credits a frame only with what its callback changed, not what was waiting from outside it', async () => {
-    const changed = vi.fn();
-    const moved = vi.fn();
-    const changes = new PageChanges(changed, moved);
-    changes.watch(true);
-    const clock = document.createElement('p');
-    document.body.append(clock);
-    await settle();
-    changed.mockClear();
-    // A clock's tick not yet delivered when a held loop's frame runs, and the frame itself changing nothing.
-    clock.textContent = '12:00:01';
-    changes.frame('enter');
-    changes.frame('loop');
-    expect(moved).not.toHaveBeenCalled();
-    // Heard as the change from outside it is.
-    expect(changed).toHaveBeenCalledOnce();
-    await settle();
-    expect(changed).toHaveBeenCalledOnce();
     changes.watch(false);
   });
 

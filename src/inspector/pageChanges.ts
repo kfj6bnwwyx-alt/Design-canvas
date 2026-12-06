@@ -3,13 +3,13 @@
 // does, or a `setTimeout` callback having run (timerWrap.ts), as one starting a tween on a held ticker changes nothing
 // until the ticker's next frame. What a loop's own frame changes is no such change, or a loop that redraws the page every frame would never be
 // held: right after each of a loop's callbacks (told by the frame hold, `FrameEvent`), what it changed is taken off
-// the observer unread, and just before it, whatever was waiting is heard as from outside, so a frame is credited only
-// with what its own callback changed (a clock's tick never counts as a held loop moving the page). Changes reach the observer's callback only after the script that made them, so this is the
+// the observer unread. Changes reach the observer's callback only after the script that made them, so this is the
 // only way to tell whose they were. It watches only while frames are held: a screen in use costs nothing here.
 //
 // Only news counts (routine.ts): a timer's key (timerKeys.ts), a chain's first function or a kind of change to an
 // element that has come a third time at a steady period of a few seconds or less (a clock, a poll that re-renders) is
-// the page's routine, and neither opens a window nor keeps the page from being quiet. `setInterval` isn't heard at all; what its
+// the page's routine, and neither opens a window nor keeps the page from being quiet. An element gaining elements (a
+// message added to a list) is new content, never routine. `setInterval` isn't heard at all; what its
 // callback changes in the document is, as any change is.
 
 import type { FrameEvent } from './frameHold.ts';
@@ -63,11 +63,6 @@ export class PageChanges {
   /** A page frame or timer, as the frame hold tells it (`FrameHold.onFrame`), with where it came from. */
   readonly frame = (event: FrameEvent, source?: Source): void => {
     if (!this.observer) return;
-    if (event === 'enter') {
-      const waiting = this.observer.takeRecords();
-      if (waiting.length) this.heard(waiting);
-      return;
-    }
     if (event === 'start' || event === 'timer') {
       if (!source || !this.routine.seen(source, this.now())) this.changed();
       return;
@@ -87,21 +82,56 @@ export class PageChanges {
     }
     let news = false;
     for (const [target, kinds] of changedKinds(records)) {
-      for (const kind of kinds) if (!this.routine.seen(target, now, kind)) news = true;
+      for (const kind of kinds) if (kind === GREW || !this.routine.seen(target, now, kind)) news = true;
     }
     if (news) this.changed();
   }
 }
 
-/** Each element changed, with the kinds of change made to it: its children or text, or which attribute. */
+/** The kind of change an element has when it gained more elements than it lost: new content, never routine. */
+const GREW = 'grew';
+
+/**
+ * Each element changed, with the kinds of change made to it: its children or text, or which attribute. An element
+ * whose children gained more elements than they lost grew: a message, a row, a toast added, which is news however
+ * steady its beat. Children replaced by as many (a poll writing its rows afresh) are a rewrite like any other, and may
+ * be routine. What's changed inside an element added in the same batch is part of that addition.
+ */
 function changedKinds(records: MutationRecord[]): Map<Node, Set<string>> {
+  const added = addedElements(records);
+  const growth = new Map<Node, number>();
   const kinds = new Map<Node, Set<string>>();
   for (const record of records) {
-    if (!pageChanged([record])) continue;
+    if (!pageChanged([record]) || within(record.target, added)) continue;
+    if (record.type === 'childList')
+      growth.set(record.target, (growth.get(record.target) ?? 0) + elementsGained(record));
     const kind = record.type === 'attributes' ? `@${record.attributeName}` : record.type;
     const seen = kinds.get(record.target);
     if (seen) seen.add(kind);
     else kinds.set(record.target, new Set([kind]));
   }
+  for (const [target, gained] of growth) if (gained > 0) kinds.get(target)?.add(GREW);
   return kinds;
 }
+
+function addedElements(records: MutationRecord[]): Set<Node> {
+  const added = new Set<Node>();
+  for (const record of records) {
+    for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) added.add(node);
+  }
+  return added;
+}
+
+/** Whether `node` is one of `added` or inside one. */
+function within(node: Node, added: Set<Node>): boolean {
+  for (let at: Node | null = node; at; at = at.parentNode) if (added.has(at)) return true;
+  return false;
+}
+
+const elementCount = (nodes: NodeList) => {
+  let count = 0;
+  for (const node of nodes) if (node.nodeType === Node.ELEMENT_NODE) count++;
+  return count;
+};
+
+const elementsGained = (record: MutationRecord) => elementCount(record.addedNodes) - elementCount(record.removedNodes);

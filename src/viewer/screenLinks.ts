@@ -51,6 +51,18 @@ export function unlinked(links: Links, screen: string): Links {
   return rest;
 }
 
+/** Screens whose page finished loading and had no inspector to say hello: what's not linked there is not coming. */
+export type Bare = ReadonlySet<string>;
+
+export const withBare = (bare: Bare, screen: string): Bare => (bare.has(screen) ? bare : new Set(bare).add(screen));
+
+export function withoutBare(bare: Bare, screen: string): Bare {
+  if (!bare.has(screen)) return bare;
+  const rest = new Set(bare);
+  rest.delete(screen);
+  return rest;
+}
+
 /** How long after a page loads its hello may still arrive: the two come from different processes, in either order. */
 export const HELLO_GRACE_MS = 1000;
 

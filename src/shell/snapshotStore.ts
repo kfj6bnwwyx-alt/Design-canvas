@@ -7,7 +7,8 @@
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
-import { LIVE_GRACE, parseSnapshotList, saveWait } from './snapshots.ts';
+import { snapshotDelay } from './snapshotDelay.ts';
+import { LIVE_GRACE, parseSnapshotList, SAVE_GAP, saveWait } from './snapshots.ts';
 
 const LIST = '/__canvas/api/snapshots';
 const APP = '/__canvas/api/app';
@@ -63,6 +64,8 @@ export class SnapshotStore {
    * dropped once its screen loads a new document, as the server could only judge it by the later load.
    */
   private readonly loads = new Map<string, number>();
+  /** When each screen was first told to keep them: one with none sent 20 s after is overdue (`keepMessage`). */
+  private readonly firstKept = new Map<string, number>();
   /** How many times each screen was taken off the board: what it had on its way is never sent. */
   private readonly lives = new Map<string, number>();
   /** Screens whose page was ready before the list came: told once it has. */
@@ -143,7 +146,8 @@ export class SnapshotStore {
     }
     const tell = () => {
       this.keeping.set(frameId, send);
-      send({ type: 'keep-snapshots' });
+      if (!this.firstKept.has(frameId)) this.firstKept.set(frameId, this.now());
+      send(this.keepMessage(frameId));
     };
     if (this.listed) {
       if (this.on) tell();
@@ -151,6 +155,15 @@ export class SnapshotStore {
     }
     this.waiting.set(frameId, tell);
     void this.load();
+  }
+
+  /**
+   * Keep them, putting each off by the screen's own moment, shorter once it has sent none for 20 s (since it was first
+   * kept or last sent one): a screen reloading every few seconds can't wait the whole spread before it reloads again.
+   */
+  private keepMessage(frameId: string): ShellMessage {
+    const since = this.lastSaved.get(frameId) ?? this.firstKept.get(frameId) ?? this.now();
+    return { type: 'keep-snapshots', delay: snapshotDelay(frameId, this.now() - since >= SAVE_GAP) };
   }
 
   /** A screen was taken off the board: what it had on its way isn't sent, though it comes back (undo). */
@@ -329,7 +342,7 @@ export class SnapshotStore {
 
   /** Pause or resume every screen told to keep snapshots: the app went down, or came back. */
   private tellKeeping(type: 'stop-snapshots' | 'keep-snapshots'): void {
-    for (const send of this.keeping.values()) send({ type });
+    for (const [frameId, send] of this.keeping) send(type === 'keep-snapshots' ? this.keepMessage(frameId) : { type });
   }
 
   private changed(): void {

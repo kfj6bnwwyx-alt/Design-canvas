@@ -67,6 +67,12 @@ describe('whyNotInspectable', () => {
     expect(whyNotInspectable(image)).toMatch(/picture/);
     expect(whyNotInspectable(live)).toMatch(/inspector script/);
   });
+
+  it('says a live page is still loading, rather than that it has no inspector, until it has loaded without one', () => {
+    expect(whyNotInspectable(live, undefined, true)).toMatch(/still loading/);
+    expect(whyNotInspectable(live, undefined, true)).not.toMatch(/inspector script/);
+    expect(whyNotInspectable(live, undefined, false)).toMatch(/inspector script/);
+  });
 });
 
 describe('comment tool', () => {

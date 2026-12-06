@@ -7,7 +7,10 @@
 // holding is there to stop. Two limits:
 // - A window kept open without a break for `MAX_RUN_MS` closes, and none opens again until the page has gone
 //   `QUIET_MS` without changing. A clock, or anything changing every couple of seconds, gets one run and is then held
-//   for good, so a loop that moves by the time between frames doesn't leap forward again and again.
+//   for good, so a loop that moves by the time between frames doesn't leap forward again and again. A lone change
+//   turned away then waits only for the quiet the run left; a second one while it waits puts the quiet off. A page whose
+//   windows are closed early (its frames stand still between changes, lateFrames.ts) never runs that long, and is
+//   bounded by the budget alone.
 // - Every window is paid for out of a budget: `BUDGET_MS` to start with, filling again by `REFILL_PER_MINUTE`, and it
 //   opens only with `MIN_OPEN_MS` in hand. A page changing every few seconds, with quiet between, so never held for
 //   good, runs its loops at most that share of the time (about 13%), and an entrance or a dismissal now and then, the
@@ -40,6 +43,8 @@ export class Leeway {
   private lastStir = Number.NEGATIVE_INFINITY;
   /** Whether a window ran its longest, and none opens until the page has been quiet. */
   private spentRun = false;
+  /** Whether a change turned away after such a run is waiting for the quiet. */
+  private waiting = false;
 
   constructor(private readonly now: () => number) {
     this.filled = now();
@@ -78,14 +83,21 @@ export class Leeway {
     return Math.max(quiet, funds);
   }
 
-  /** The page changed: open the window, or carry it on, as far as the limits go. When it closes, or null if shut. */
-  stir(): number | null {
+  /**
+   * The page changed: open the window, or carry it on, as far as the limits go. When it closes, or null if shut.
+   * `again` is a change turned away being tried again (lateFrames.ts), no change of its own.
+   */
+  stir(again = false): number | null {
     const now = this.now();
     this.refill(now);
     const quiet = now - this.lastStir >= QUIET_MS;
+    if (this.spentRun && !quiet) {
+      this.putOff(now, again);
+      return this.closesAt(now);
+    }
     this.lastStir = now;
-    if (this.spentRun && !quiet) return this.closesAt(now);
     this.spentRun = false;
+    this.waiting = false;
     const open = now < this.until;
     if (!open && this.budget < MIN_OPEN_MS) return null;
     if (!open) this.ranFrom = now;
@@ -110,6 +122,8 @@ export class Leeway {
     const to = Math.min(now + ms, by);
     if (to <= from) return now < this.until;
     if (this.budget < to - from) return false;
+    // A look opened while shut starts a run of its own: a change in it isn't carrying on the window before.
+    if (now >= this.until) this.ranFrom = now;
     this.budget -= to - from;
     this.spent += to - from;
     this.until = to;
@@ -132,6 +146,17 @@ export class Leeway {
       this.spent -= left;
     }
     this.until = Number.NEGATIVE_INFINITY;
+  }
+
+  /**
+   * A change while a run that ran its longest holds the window shut. One alone after the run waits for the quiet the
+   * run left (a fade a timer starts once a clock's first ticks have spent the run); a change while the run is still
+   * open, or a second one while the first waits, is the page going on changing, and puts the quiet off.
+   */
+  private putOff(now: number, again: boolean): void {
+    if (again) return;
+    if (now < this.until || this.waiting) this.lastStir = now;
+    else this.waiting = true;
   }
 
   private closesAt(now: number): number | null {

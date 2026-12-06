@@ -69,35 +69,30 @@ function rememberModes(): void {
 }
 
 /**
- * Waits until a pointer can reach the page in a screen under a tool. Two things come a moment after the screen shows
- * the tool's shield-less state, and a click in either gap isn't the page's: the mode has to reach the page (a message
- * to another process), and the page has to have painted. Until its first frame is out, the browser sends a click to
- * the iframe's element on the board and never into the page (measured: about half of clicks 60 ms after a screen's
- * hello, none after its first paint plus two frames). Nobody can click that soon: the page isn't there to see yet.
+ * Waits until the page in a screen has been told the tool's mode, which is a message to another process and comes a
+ * moment after the screen's shield goes.
  */
-export async function waitForPointer(page: Page, screen: string, mode: 'inspect' | 'comment'): Promise<void> {
+export async function waitForMode(page: Page, screen: string, mode: 'inspect' | 'comment'): Promise<void> {
   const frame = await frameOf(page, screen);
   await expect.poll(() => frame.evaluate(() => (window as unknown as { lastMode?: string }).lastMode)).toBe(mode);
-  await frame.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        const twoFrames = () => requestAnimationFrame(() => requestAnimationFrame(() => done()));
-        const painted = () => performance.getEntriesByName('first-contentful-paint').length > 0;
-        const wait = () => (painted() ? twoFrames() : requestAnimationFrame(wait));
-        wait();
-      }),
-  );
-  // And the board's own frames after that, which carry where the page is to the browser's hit test.
-  await page.evaluate(
-    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  );
+}
+
+/**
+ * Clicks at a point on the board as a person does: the pointer moves there over a few steps. A click that jumps there
+ * in one move, into a screen just shown, is sent by the browser to the frame's own element on the board and never into
+ * its page (measured, 40 runs of the comment flow: 15 passed with a jump and 40 with the pointer moved in steps,
+ * with nothing else waited for).
+ */
+export async function clickAt(page: Page, at: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(at.x - 40, at.y - 20);
+  await page.mouse.move(at.x, at.y, { steps: 8 });
+  await page.mouse.click(at.x, at.y);
 }
 
 /** Clicks an element in a screen's page with Inspect in hand and waits for the panel to name it. */
 export async function inspectIn(page: Page, screen: string, selector: string, label: string): Promise<void> {
-  await waitForPointer(page, screen, 'inspect');
-  const at = await pointIn(page, screen, selector);
-  await page.mouse.click(at.x, at.y);
+  await waitForMode(page, screen, 'inspect');
+  await clickAt(page, await pointIn(page, screen, selector));
   await expect(page.locator('.ep-label')).toHaveText(label);
 }
 

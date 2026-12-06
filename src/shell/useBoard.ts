@@ -28,6 +28,7 @@ import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
+import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
 import { type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
 const TIDY_DURATION = 450;
@@ -41,6 +42,8 @@ export interface BoardApi extends FrameSizesApi {
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
   tidying: boolean;
+  /** The last time screens the canvas placed were laid out again for their pages' heights: undo's history takes it too. */
+  placementMoved: PlacedMoves | null;
   updateFrame: (id: string, patch: Partial<FrameModel>) => void;
   updateNote: (id: string, patch: Partial<Note>) => void;
   updateConnector: (id: string, patch: Partial<Connector>) => void;
@@ -88,6 +91,11 @@ export function useBoard(target: string | null): BoardApi {
   );
   const frameSizes = useFrameSizes(target, board?.frames, changeFrame);
   const { sizes } = frameSizes;
+  const glide = useCallback(() => {
+    setTidying(true);
+    setTimeout(() => setTidying(false), TIDY_DURATION);
+  }, []);
+  const placed = usePlacedScreens(board, sizes, changeBoard, glide);
 
   const updateFrame = (id: string, patch: Partial<FrameModel>) => changeFrame(id, (f) => ({ ...f, ...patch }));
   const updateNote = (id: string, patch: Partial<Note>) => changeBoard((b) => withNotePatched(b, id, patch));
@@ -108,6 +116,7 @@ export function useBoard(target: string | null): BoardApi {
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,
+    placementMoved: placed.moved,
     updateFrame,
     updateNote,
     updateDoc,
@@ -122,7 +131,11 @@ export function useBoard(target: string | null): BoardApi {
     addFrame: (like) => added((b) => copyOfFrame(b, like, sizes), withFrame),
     addScreens: (screens) =>
       added(
-        (b) => newScreens(b, sizes, screens),
+        (b) => {
+          const frames = newScreens(b, sizes, screens);
+          placed.trackGrid(frames, sizes, { by: 'page' });
+          return frames;
+        },
         (b, frames) => frames.reduce(withFrame, b),
       ) ?? [],
     addDuplicate: (item) => {
@@ -133,7 +146,12 @@ export function useBoard(target: string | null): BoardApi {
     addSizes: (source, devices) =>
       devices.length
         ? added(
-            (b) => sizeRow(b, b.frames.find((f) => f.id === source.id) ?? source, devices, sizes),
+            (b) => {
+              const from = b.frames.find((f) => f.id === source.id) ?? source;
+              const row = sizeRow(b, from, devices, sizes);
+              placed.trackRow(row.frames, from, sizes);
+              return row;
+            },
             (b, row) => withSizeRow(b, source.id, row),
           )
         : null,
@@ -157,14 +175,16 @@ export function useBoard(target: string | null): BoardApi {
       changeBoard((b) => withoutFrames(b, ids));
     },
     tidy: () => {
-      setTidying(true);
+      glide();
       changeBoard((b) => ({ ...b, frames: tidyUp(b.frames) }));
-      setTimeout(() => setTidying(false), TIDY_DURATION);
     },
     arrange: (request) => {
-      setTidying(true);
-      changeBoard((b) => ({ ...b, frames: arrangeScreens(b.frames, frameSizes.sizes, request) }));
-      setTimeout(() => setTidying(false), TIDY_DURATION);
+      glide();
+      changeBoard((b) => {
+        const frames = arrangeScreens(b.frames, sizes, request);
+        placed.trackGrid(frames, sizes, request);
+        return { ...b, frames };
+      });
     },
   };
 }

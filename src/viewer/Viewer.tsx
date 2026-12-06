@@ -8,6 +8,7 @@ import { DocReader } from './DocReader.tsx';
 import { ElementPanel } from './ElementPanel.tsx';
 import { panelFor, pictureNote } from './elementPanel.ts';
 import type { ViewerKey } from './keys.ts';
+import { noticeText } from './noticeText.ts';
 import { numberThreads } from './pinSpots.ts';
 import { screenRegistry } from './registry.ts';
 import { ToolSwitch } from './ToolSwitch.tsx';
@@ -129,6 +130,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     state,
     notice,
     pictures,
+    noInspector: useCallback((screen: string) => bridge.bare.has(screen), [bridge.bare]),
     askToOpen,
     clearElement,
     showComments: useCallback(() => setCommentsOpen(true), []),
@@ -138,6 +140,16 @@ export function Viewer({ published }: { published: PublishedBoard }) {
 
   const shieldOf = (id: string) =>
     shieldFor(state.tool, published.sources[id], id in bridge.links, openScreen === id, pictures.recorded(id));
+
+  const noticeOf = (id: string) =>
+    notice.current?.screen === id
+      ? noticeText(notice.current, {
+          linked: id in bridge.links,
+          bare: bridge.bare.has(id),
+          source: published.sources[id],
+          recorded: pictures.recorded(id),
+        })
+      : null;
 
   const panel = panelFor(state.element, frames, published.sources);
   const saved = pictureNote(state.element, published.sources);
@@ -173,7 +185,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
             tool={state.tool}
             openScreen={openScreen}
             shieldOf={shieldOf}
-            notice={notice.current}
+            noticeOf={noticeOf}
             onShield={clicks.onShield}
             onFrameLoad={bridge.frameLoaded}
             onBackgroundClick={clicks.onBackgroundClick}

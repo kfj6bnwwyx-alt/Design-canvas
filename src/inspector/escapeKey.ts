@@ -3,8 +3,9 @@
 // typed into a field, not with a dialog, modal or popover of the page's open (Esc closes those, and the page may have
 // just closed one with it), and not used by the page's handlers (`preventDefault`), checked once they've all had it.
 
-import { isTyping } from '../shared/input.ts';
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
+import { attempt } from './attempt.ts';
+import { watchOwnFrames } from './ownFrames.ts';
 
 const LAYERS = 'dialog[open], [aria-modal="true"]';
 
@@ -19,10 +20,20 @@ export function layerOpen(doc: Document): boolean {
   }
 }
 
-/** Whether a key goes to the page's own purposes before any thought of the board's. */
-const pagesOwn = (e: KeyboardEvent) => isTyping(e.composedPath()[0] ?? e.target) || layerOpen(document);
+/** Whether `target` takes typing. It's checked against its own window's classes: a frame's elements are not ours. */
+function typesInto(target: EventTarget | null): boolean {
+  const el = target as Element | null;
+  const View = el?.ownerDocument?.defaultView;
+  if (!View || !(el instanceof View.HTMLElement)) return false;
+  return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+}
 
-/** Listen on the page's window; returns how to stop. */
+/**
+ * Listen on the page's window, and on the window of each of the page's own frames that can be reached, those there
+ * now and those that come (a key pressed in one never reaches the page's window); returns how to stop. A frame from
+ * another origin can't be heard. The page's own use of the key wins in each: a field typed into, a layer open, a
+ * handler of that frame's that took it, and a layer open in the page itself.
+ */
 export function hearEscape(
   send: (msg: InspectorMessage) => void,
   mode: () => InspectMode,
@@ -30,20 +41,31 @@ export function hearEscape(
   trusted: (e: Event) => boolean = (e) => e.isTrusted,
 ): () => void {
   const waiting = new Set<Event>();
-  const settle = (e: KeyboardEvent) => {
-    if (!waiting.delete(e) || e.defaultPrevented || layerOpen(document)) return;
-    send({ type: 'escaped' });
+  const layered = (doc: Document) => layerOpen(doc) || layerOpen(win.document);
+  const listenIn = (w: Window): (() => void) => {
+    const settle = (e: KeyboardEvent) => {
+      if (!waiting.delete(e) || e.defaultPrevented || layered(w.document)) return;
+      send({ type: 'escaped' });
+    };
+    const capture = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat || !trusted(e) || mode() !== 'interact') return;
+      if (typesInto(e.composedPath()[0] ?? e.target) || layered(w.document)) return;
+      waiting.add(e);
+      // After the whole dispatch too: a part of the page may stop it before it bubbles up to `settle`.
+      setTimeout(() => settle(e));
+    };
+    w.addEventListener('keydown', capture, true);
+    w.addEventListener('keydown', settle);
+    return () =>
+      attempt(() => {
+        w.removeEventListener('keydown', capture, true);
+        w.removeEventListener('keydown', settle);
+      }, undefined);
   };
-  const capture = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.repeat || !trusted(e) || mode() !== 'interact' || pagesOwn(e)) return;
-    waiting.add(e);
-    // After the whole dispatch too: a part of the page may stop it before it bubbles up to `settle`.
-    setTimeout(() => settle(e));
-  };
-  win.addEventListener('keydown', capture, true);
-  win.addEventListener('keydown', settle);
+  const stopOwn = listenIn(win);
+  const stopFrames = watchOwnFrames(win.document, listenIn);
   return () => {
-    win.removeEventListener('keydown', capture, true);
-    win.removeEventListener('keydown', settle);
+    stopFrames();
+    stopOwn();
   };
 }

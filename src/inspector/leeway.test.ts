@@ -78,6 +78,31 @@ describe('Leeway', () => {
     expect(leeway.stir()).not.toBeNull();
   });
 
+  it('lets one change turned away after a run open once the run’s own quiet is up, not a quiet of its own', () => {
+    const { clock, leeway } = setUp();
+    // A clock's first ticks, news until it's routine, spend a run, the last at 4 s; a toast at 6.5 s is turned away.
+    changing(clock, leeway, 1000, 5000);
+    clock.now = 6500;
+    expect(leeway.stir()).toBeNull();
+    expect(leeway.wait).toBe(4000 + QUIET_MS - 6500);
+    clock.now += leeway.wait;
+    // Tried again, it's no change of its own.
+    expect(leeway.stir(true)).not.toBeNull();
+  });
+
+  it('takes a second change turned away as the page going on changing, which puts the quiet off', () => {
+    const { clock, leeway } = setUp();
+    changing(clock, leeway, 1000, 5000);
+    clock.now = 6500;
+    expect(leeway.stir()).toBeNull();
+    // Another before the first is let in, at 6.8 s: the first, tried again at 7 s, still waits.
+    clock.now = 6800;
+    expect(leeway.stir()).toBeNull();
+    expect(leeway.wait).toBe(QUIET_MS);
+    clock.now = 7000;
+    expect(leeway.stir(true)).toBeNull();
+  });
+
   it('says how long until there is enough in hand', () => {
     const { clock, leeway } = setUp();
     for (; leeway.budgetLeft >= MIN_OPEN_MS; clock.now += QUIET_MS) leeway.stir();
@@ -135,5 +160,22 @@ describe('Leeway', () => {
     leeway.giveBack(100);
     expect(leeway.openFor).toBe(0);
     expect(leeway.budgetLeft).toBe(BUDGET_MS);
+  });
+
+  it('counts a change that lands in a look as starting a run there, not carrying on the window before it', () => {
+    const { clock, leeway } = setUp();
+    leeway.stir();
+    clock.now = 1500;
+    leeway.stir();
+    // Closed early once its frames stood still, then looked in on before it would have ended.
+    clock.now = 1900;
+    leeway.close();
+    clock.now = 3300;
+    expect(leeway.look(50, 3500)).toBe(true);
+    clock.now = 3320;
+    leeway.stir();
+    // A change two seconds on is a page changing now and then, not one changing without end.
+    clock.now = 5500;
+    expect(leeway.stir()).not.toBeNull();
   });
 });

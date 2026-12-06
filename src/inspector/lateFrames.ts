@@ -22,16 +22,18 @@
 // for `LOOK_MS` every `LOOK_GAP_MS`, out of the same budget; a look that sees them change the page carries on as the
 // window did, until they stand still again. A look never spends what the next change needs to open (`MIN_OPEN_MS`):
 // with little in hand, an entrance the page is sure to make comes before a step it might. A look that sees nothing
-// is given back, as what's left of a window closed early is: each window has at most one, so their cost is bounded by
-// the windows', and a page whose changes each end in a finished fade (a chat) spends no more than it did without them. `EMPTY_LOOKS` looks in a row that see nothing end it, so a fade with
-// nothing after it costs one look, and a gap of up to about 0.6 s between steps is still seen across.
+// is given back, as what's left of a window closed early is, while there's plenty in hand (`GIVE_BACK_ABOVE_MS`): so a
+// page whose changes each end in a finished fade (a chat) spends no more on looks than it did without them, until it
+// runs the budget low, and from then on pays for every one, so it runs no more than the budget refills. `EMPTY_LOOKS`
+// looks in a row that see nothing end it, so a fade with nothing after it costs two looks, and a gap of up to about a
+// second between steps is still seen across.
 
 /** How long after a window closes to wait for the loop to be kept again before saying nothing is. */
 export const SETTLE_MS = 250;
 /** How long a window runs before the mark goes. */
 export const LONG_WINDOW_MS = 1000;
 /** How long the page's frames go without changing it before a window they used is closed early. */
-export const STILL_MS = 250;
+export const STILL_MS = 120;
 /** How long a window stays open with the page's frames changing nothing in it at all. */
 export const BARE_MS = 500;
 /** How long a look after a window closed early lets the frames run. */
@@ -39,10 +41,12 @@ export const LOOK_MS = 50;
 /** How long the frames are held between looks: under the half second after which GSAP takes a pause as lag. */
 export const LOOK_GAP_MS = 400;
 /** How many looks in a row that see nothing end the looking. */
-export const EMPTY_LOOKS = 1;
+export const EMPTY_LOOKS = 2;
+/** Below this in hand, a look that saw nothing is paid for after all, so a page that keeps the budget dry runs no more than it refills. */
+export const GIVE_BACK_ABOVE_MS = BUDGET_MS / 2;
 
 import type { FrameControl } from './frameWrap.ts';
-import { Leeway, MIN_OPEN_MS } from './leeway.ts';
+import { BUDGET_MS, Leeway, MIN_OPEN_MS } from './leeway.ts';
 import { PageChanges } from './pageChanges.ts';
 
 /** Run `fn` in `ms`, returning what cancels it. */
@@ -100,10 +104,13 @@ export class LateFrames implements FrameControl {
   }
 
   /** The page changed from outside its loops: let them run until the window closes. */
-  readonly stir = (): void => {
+  readonly stir = (): void => this.open(false);
+
+  /** Open or carry on the window for a change, or for one turned away being tried `again`. */
+  private open(again: boolean): void {
     if (!this.wanted) return;
     const wasOpen = this.leeway.open;
-    if (this.leeway.stir() === null) {
+    if (this.leeway.stir(again) === null) {
       this.retryLater();
       return;
     }
@@ -118,7 +125,7 @@ export class LateFrames implements FrameControl {
       this.watchUse();
     }
     this.endLater();
-  };
+  }
 
   /** The page's frames changed it (pageChanges.ts): while a window is open, it's in use until they stop. */
   readonly moved = (): void => {
@@ -126,12 +133,11 @@ export class LateFrames implements FrameControl {
     this.used = true;
     this.movedAt = this.now();
     this.cancelStill ??= this.later(this.still, STILL_MS);
-    // In a look: carried on while they move.
-    if (this.movedAt < this.lookUntil && this.leeway.look(STILL_MS, this.lookUntil)) {
-      this.emptyLooks = 0;
-      this.lookPaid = 0;
-      this.endLater();
-    }
+    // In a look: it was used, and is carried on while they move.
+    if (this.movedAt >= this.lookUntil) return;
+    this.emptyLooks = 0;
+    this.lookPaid = 0;
+    if (this.leeway.look(STILL_MS, this.lookUntil)) this.endLater();
   };
 
   held(): boolean {
@@ -157,7 +163,7 @@ export class LateFrames implements FrameControl {
 
   private readonly retry = (): void => {
     this.cancelRetry = null;
-    this.stir();
+    this.open(true);
   };
 
   private stopRetry(): void {
@@ -256,9 +262,12 @@ export class LateFrames implements FrameControl {
     this.endLater();
   };
 
-  /** A look that saw nothing cost no more than its frames: what it was paid goes back, as a window closed early's does. */
+  /**
+   * A look that saw nothing cost no more than its frames: what it was paid goes back, as a window closed early's does,
+   * while there's plenty in hand.
+   */
   private giveBackLook(): void {
-    if (this.lookPaid) this.leeway.giveBack(this.lookPaid);
+    if (this.lookPaid && this.leeway.budgetLeft >= GIVE_BACK_ABOVE_MS) this.leeway.giveBack(this.lookPaid);
     this.lookPaid = 0;
   }
 

@@ -17,7 +17,7 @@
          With ?pd the page keeps focus from moving on a press, as some apps do. -->
     <h1 id="title">A frame inside</h1>
     <ul class="feed" aria-label="Feed"></ul>
-    <iframe class="inner" title="Inner" srcdoc="<body style='margin:0'><div style='height:3000px;background:linear-gradient(#ff8,#f88)'>inner</div></body>"></iframe>
+    <iframe class="inner" title="Inner" srcdoc="<body style='margin:0'><input id='f' aria-label='Inner field' style='display:block'><div style='height:3000px;background:linear-gradient(#ff8,#f88)'>inner</div></body>"></iframe>
     <!-- The fixture's own server (e2e runs it on 5174), another origin of the same site as the canvas's app origin. -->
     <iframe class="other" title="Other port" src="http://localhost:5174/nested-inner.html"></iframe>
     <input id="field" aria-label="Field" />

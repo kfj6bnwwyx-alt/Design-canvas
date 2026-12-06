@@ -29,7 +29,8 @@ interface Props {
   tool: ViewerTool;
   openScreen: string | null;
   shieldOf: (screenId: string) => ShieldKind | null;
-  notice: { screen: string; text: string } | null;
+  /** What a screen's notice says now, if it has one. */
+  noticeOf: (screenId: string) => string | null;
   onShield: (screenId: string, kind: ShieldKind, at: { x: number; y: number }) => void;
   onFrameLoad: (screenId: string) => void;
   /** A click on the board itself, not on a screen or a pin, at a world point. */
@@ -91,7 +92,7 @@ export function ViewerStage(props: Props) {
               height={height}
               open={props.openScreen === f.id}
               shield={props.shieldOf(f.id)}
-              notice={props.notice?.screen === f.id ? props.notice.text : null}
+              notice={props.noticeOf(f.id)}
               register={registry.register}
               onShield={props.onShield}
               onFrameLoad={props.onFrameLoad}
