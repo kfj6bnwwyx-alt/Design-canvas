@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameControl } from './frameWrap.ts';
-import { BARE_MS, LateFrames, LONG_WINDOW_MS, STILL_MS } from './lateFrames.ts';
+import { BARE_MS, EMPTY_LOOKS, LateFrames, LONG_WINDOW_MS, LOOK_GAP_MS, LOOK_MS, STILL_MS } from './lateFrames.ts';
 import { BUDGET_MS, Leeway, QUIET_MS, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
 
 function setUp() {
@@ -113,6 +113,61 @@ describe('LateFrames', () => {
     pass(20);
     expect(frames.hold).toHaveBeenCalledTimes(2);
     expect(leeway.openFor).toBe(BARE_MS);
+  });
+
+  it('looks in now and then after closing early, so the next step of a sequence still plays', () => {
+    const { frames, late, pass, passMoving, leeway } = setUp();
+    late.hold();
+    late.stir();
+    // A step of 150 ms, then the page stands still: closed early.
+    passMoving(150);
+    pass(STILL_MS + 10);
+    expect(frames.hold).toHaveBeenCalledTimes(2);
+    // A look comes before the window would have ended, and the next step moving in it keeps it open.
+    for (let waited = 0; frames.release.mock.calls.length < 2 && waited <= LOOK_GAP_MS; waited += 10) pass(10);
+    expect(frames.release).toHaveBeenCalledTimes(2);
+    passMoving(150);
+    expect(leeway.open).toBe(true);
+    expect(frames.hold).toHaveBeenCalledTimes(2);
+    pass(STILL_MS + 10);
+    expect(frames.hold).toHaveBeenCalledTimes(3);
+    // Looks stop where the window would have: never past `WINDOW_MS` after the change.
+    pass(WINDOW_MS);
+    const releases = frames.release.mock.calls.length;
+    pass(WINDOW_MS * 2);
+    expect(frames.release).toHaveBeenCalledTimes(releases);
+    expect(leeway.open).toBe(false);
+    expect(leeway.openFor).toBeLessThan(150 + STILL_MS + 150 + STILL_MS + 4 * LOOK_MS + 100);
+  });
+
+  it('looks one last time just before the window would have ended, however soon that is', () => {
+    const { frames, late, pass, passMoving } = setUp();
+    late.hold();
+    late.stir();
+    passMoving(WINDOW_MS - 550);
+    pass(STILL_MS + 10);
+    expect(frames.hold).toHaveBeenCalledTimes(2);
+    pass(LOOK_GAP_MS - 10);
+    expect(frames.release).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops looking once looks in a row have seen nothing', () => {
+    const { frames, late, pass, passMoving } = setUp();
+    late.hold();
+    late.stir();
+    passMoving(150);
+    pass(STILL_MS + 10);
+    const releases = frames.release.mock.calls.length;
+    pass(WINDOW_MS);
+    expect(frames.release).toHaveBeenCalledTimes(releases + EMPTY_LOOKS);
+  });
+
+  it('doesn’t look in after a window its frames never used', () => {
+    const { frames, late, pass } = setUp();
+    late.hold();
+    late.stir();
+    pass(WINDOW_MS * 3);
+    expect(frames.release).toHaveBeenCalledOnce();
   });
 
   it('hears no movement while held between windows', () => {

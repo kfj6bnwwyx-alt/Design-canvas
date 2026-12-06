@@ -59,6 +59,10 @@ interface Entry {
   size: number;
 }
 
+/** The worse of two statuses, the higher; null when neither says. */
+export const worseStatus = (a: number | null, b: number | null): number | null =>
+  a === null ? b : b === null ? a : Math.max(a, b);
+
 /** Run `use` on each, a few at a time. */
 async function inBatches<T, R>(items: T[], use: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
@@ -103,11 +107,13 @@ export class SnapshotFiles {
   }
 
   /**
-   * The error status `page` was last served with, when it may still be kept (`mayKeep`); throws when it may not: a
-   * server error, or a 4xx over a snapshot of the page working.
+   * The error status `page` was served with, when it may still be kept (`mayKeep`); throws when it may not: a server
+   * error, or a 4xx over a snapshot of the page working. The worse of what the proxy last served it with and what the
+   * screen says its own load got (`said`): another screen's later load of the page mustn't vouch for this one's, and
+   * a page saying it got a 200 can't make the proxy's record better.
    */
-  private servedError(page: string, last: Entry | undefined): { status?: number } {
-    const status = this.pageStatus(page);
+  private servedError(page: string, said: number | undefined, last: Entry | undefined): { status?: number } {
+    const status = worseStatus(this.pageStatus(page), said ?? null);
     const replacesGood = !!last?.info && last.info.status === undefined;
     if (!mayKeep(status, replacesGood))
       throw new Error(
@@ -138,7 +144,7 @@ export class SnapshotFiles {
       width,
       takenAt: this.now(),
       scrollY,
-      ...this.servedError(page, index.get(id)),
+      ...this.servedError(page, upload.status, index.get(id)),
     };
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), upload.html);

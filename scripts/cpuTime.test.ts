@@ -1,15 +1,34 @@
 import { execFileSync } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { cpuTime } from './cpuTime.ts';
+import { cpuNow, cpuTime } from './cpuTime.ts';
 
 describe('cpuTime', () => {
   it('counts work done', () => {
-    const until = performance.now() + 50;
+    // Spins until this thread has had 50 ms of CPU, not 50 ms by the clock, which a busy machine may give it a fraction of.
+    const start = cpuNow();
     expect(
       cpuTime(() => {
-        while (performance.now() < until);
+        while (cpuNow() - start < 50);
       }),
     ).toBeGreaterThan(30);
+  });
+
+  it.runIf(typeof process.threadCpuUsage === 'function')('leaves out work on the process’s other threads', async () => {
+    // A worker spins for 300 ms of CPU while this thread waits for it, as the garbage collector's helpers work alongside.
+    const flag = new Int32Array(new SharedArrayBuffer(4));
+    const worker = new Worker(
+      `const { workerData: flag } = require('node:worker_threads');
+       const t = process.cpuUsage(); while (process.cpuUsage(t).user < 300_000);
+       Atomics.store(flag, 0, 1); Atomics.notify(flag, 0);`,
+      { eval: true, workerData: flag },
+    );
+    const ms = cpuTime(() => {
+      Atomics.wait(flag, 0, 0, 30_000);
+    });
+    await worker.terminate();
+    expect(Atomics.load(flag, 0)).toBe(1);
+    expect(ms).toBeLessThan(150);
   });
 
   it('leaves out time spent waiting, as on a machine busy with other work', () => {

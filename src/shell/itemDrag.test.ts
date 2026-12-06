@@ -127,4 +127,30 @@ describe('itemDragStore', () => {
     expect(drag.placed('n')).toBeNull();
     expect(drag.cancel()).toBe(false);
   });
+
+  it('leaves a drag already let go to be drawn until it ends, and undo after it is undo', () => {
+    // The pointer is up and the move is on the board; only its drawing waits for the next frame. A key pressed in
+    // that frame (a click, Backspace and ⌘Z in quick succession) is not mid-drag.
+    const drag = itemDragStore();
+    const stop = vi.fn();
+    const key = drag.begin(stop);
+    drag.change(board, key, note(40));
+    drag.release(key);
+    expect(drag.cancel()).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+    expect(drag.placed('n')).toEqual({ x: 40, y: 60 });
+    drag.end(key);
+    expect(drag.placed('n')).toBeNull();
+  });
+
+  it('still cancels a drag held beside one let go', () => {
+    const drag = itemDragStore();
+    const first = drag.begin(vi.fn());
+    drag.change(board, first, note(40));
+    drag.release(first);
+    const stop = vi.fn();
+    drag.begin(stop);
+    expect(drag.cancel()).toBe(true);
+    expect(stop).toHaveBeenCalledOnce();
+  });
 });

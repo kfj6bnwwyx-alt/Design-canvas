@@ -95,4 +95,33 @@ describe('Leeway', () => {
     expect(leeway.open).toBe(false);
     expect(leeway.openFor).toBe(100);
   });
+
+  it('opens a short look no further than asked, paid for, without counting as a change', () => {
+    const { clock, leeway } = setUp();
+    expect(leeway.look(100, 1000)).toBe(true);
+    expect(leeway.left).toBe(100);
+    expect(leeway.openFor).toBe(100);
+    clock.now = 950;
+    expect(leeway.look(100, 1000)).toBe(true);
+    expect(leeway.left).toBe(50);
+    clock.now = 1000;
+    expect(leeway.look(100, 1000)).toBe(false);
+    // Not a change: a run of changes still goes by when the page last changed.
+    expect(leeway.wait).toBe(0);
+  });
+
+  it('carries a window on by a look, paying only for what it adds', () => {
+    const { clock, leeway } = setUp();
+    leeway.stir();
+    clock.now = WINDOW_MS - 50;
+    expect(leeway.look(250, 10_000)).toBe(true);
+    expect(leeway.left).toBe(250);
+    expect(leeway.openFor).toBe(WINDOW_MS + 200);
+  });
+
+  it('opens no look with too little in hand', () => {
+    const { leeway } = setUp();
+    expect(leeway.look(BUDGET_MS + 1, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(leeway.open).toBe(false);
+  });
 });

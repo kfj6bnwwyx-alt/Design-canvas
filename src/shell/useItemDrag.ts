@@ -84,6 +84,8 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
       },
       () => {
         letGo();
+        // Undo from here on is undo, not a drag cancelled, though it's drawn where it was let go for a frame more.
+        itemDrag.release(key);
         if (last) commit(last);
         // The board has it there by the next frame; drawn there in the meantime, so it doesn't jump back.
         requestAnimationFrame(() => itemDrag.end(key));

@@ -28,6 +28,13 @@ export interface FrameSnapshot {
 
 type Fetch = typeof fetch;
 
+/** A snapshot on its way: what's sent, and what must not have changed meanwhile for it still to be sent. */
+interface Pending {
+  body: string;
+  downs: number;
+  load: number;
+}
+
 export class SnapshotStore {
   private loaded = false;
   /** The server's list has come. */
@@ -40,7 +47,12 @@ export class SnapshotStore {
    * The newest snapshot of each screen that came too soon after its last, sent once it may be: the inspector sends a
    * page once, so one dropped would leave the old snapshot until the page changed again.
    */
-  private readonly waitingToSend = new Map<string, { body: string; downs: number }>();
+  private readonly waitingToSend = new Map<string, Pending>();
+  /**
+   * How many times each screen's page has loaded (`pageReady`): a snapshot held, for its hold or till the 20 s pass,
+   * is dropped once its screen loads a new document, so it's never judged by, or sent as if from, a later load.
+   */
+  private readonly loads = new Map<string, number>();
   /** Screens whose page was ready before the list came: told once it has. */
   private readonly waiting = new Map<string, () => void>();
   /** Screens told to keep snapshots, and how to tell them to stop. */
@@ -111,6 +123,7 @@ export class SnapshotStore {
 
   /** A screen's page is ready: if this board keeps snapshots, tell its inspector to take them. Only the app's pages. */
   pageReady(frameId: string, from: string, origins: FrameOrigins | null, send: (msg: ShellMessage) => void): void {
+    this.loads.set(frameId, (this.loads.get(frameId) ?? 0) + 1);
     if (!origins || from !== origins.app) {
       this.keeping.delete(frameId);
       return;
@@ -127,6 +140,13 @@ export class SnapshotStore {
     void this.load();
   }
 
+  /** A screen was taken off the board: what it had on its way isn't sent, and nothing more is taken from it. */
+  screenGone(frameId: string): void {
+    this.keeping.delete(frameId);
+    this.waiting.delete(frameId);
+    this.loads.set(frameId, (this.loads.get(frameId) ?? 0) + 1);
+  }
+
   /**
    * A screen's inspector sent its page: send it on, at most so often, if it's the app's page, this board keeps them,
    * the screen was told to keep them since its page was last ready, and the app isn't known to be down.
@@ -140,38 +160,44 @@ export class SnapshotStore {
   ): void {
     const page = origins && from === origins.app ? pagePath(msg.url, from) : null;
     if (!this.on || !page || !width || this.appUp === false || !this.keeping.has(frameId)) return;
-    const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY });
+    const status = typeof msg.status === 'number' ? { status: msg.status } : {};
+    const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY, ...status });
+    const pending = { body, downs: this.downs, load: this.loads.get(frameId) ?? 0 };
     const wait = saveWait(this.lastSaved.get(frameId), this.now());
-    if (wait > 0) this.sendLater(frameId, body, wait);
-    else this.send(frameId, body);
+    if (wait > 0) this.sendLater(frameId, pending, wait);
+    else this.send(frameId, pending);
+  }
+
+  /** Nothing has changed since it was taken: the app hasn't gone down, nor the screen left the app or loaded again. */
+  private steady(frameId: string, p: Pending): boolean {
+    const sameLoad = (this.loads.get(frameId) ?? 0) === p.load;
+    return sameLoad && p.downs === this.downs && this.appUp !== false && this.keeping.has(frameId);
   }
 
   /** Hold it, through the hold and the app's check (`release`). */
-  private send(frameId: string, body: string): void {
+  private send(frameId: string, pending: Pending): void {
     this.lastSaved.set(frameId, this.now());
-    const downs = this.downs;
-    setTimeout(() => void this.release(frameId, downs, body), this.hold);
+    setTimeout(() => void this.release(frameId, pending), this.hold);
   }
 
   /**
-   * Send the screen's newest once `wait` has passed, unless the screen has stopped keeping them (it left the app) or
-   * the app went down meanwhile.
+   * Send the screen's newest once `wait` has passed, unless the screen has stopped keeping them (it left the app),
+   * loaded its page again (a newer load's snapshot replaces it), or the app went down meanwhile.
    */
-  private sendLater(frameId: string, body: string, wait: number): void {
+  private sendLater(frameId: string, pending: Pending, wait: number): void {
     const already = this.waitingToSend.has(frameId);
-    this.waitingToSend.set(frameId, { body, downs: this.downs });
+    this.waitingToSend.set(frameId, pending);
     if (already) return;
     setTimeout(() => {
       const next = this.waitingToSend.get(frameId);
       this.waitingToSend.delete(frameId);
-      if (next && next.downs === this.downs && this.appUp !== false && this.keeping.has(frameId))
-        this.send(frameId, next.body);
+      if (next && this.steady(frameId, next)) this.send(frameId, next);
     }, wait);
   }
 
-  /** Send a held snapshot on, unless the app went down while it was held or is down now, as the server says. */
-  private async release(frameId: string, downs: number, body: string): Promise<void> {
-    const steady = () => this.downs === downs && this.appUp !== false && this.keeping.has(frameId);
+  /** Send a held snapshot on, unless anything changed while it was held (`steady`) or the server says the app is down. */
+  private async release(frameId: string, pending: Pending): Promise<void> {
+    const steady = () => this.steady(frameId, pending);
     if (!steady()) return;
     const up = await this.fetchFn(APP)
       .then((res) => res.json())
@@ -179,7 +205,7 @@ export class SnapshotStore {
       .catch(() => false);
     if (!up) this.setAppUp(false);
     if (!up || !steady()) return;
-    this.put(body);
+    this.put(pending.body);
   }
 
   private put(body: string): void {

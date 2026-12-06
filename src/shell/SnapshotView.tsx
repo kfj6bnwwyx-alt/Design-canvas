@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
@@ -26,6 +26,9 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const width = deviceOf(frame).width;
   const read = useCallback(() => snapshotStore.frame(path, width), [path, width]);
   const { snapshot, appUp, upAt } = useSyncExternalStore(snapshotStore.subscribe, read);
+  // Mounted with its screen, so gone with it: a snapshot it had on its way isn't sent.
+  const id = frame.id;
+  useEffect(() => () => snapshotStore.screenGone(id), [id]);
   const now = Date.now();
   if (!snapshot || !showsSnapshot({ snapshot, path, appUp, upAt, connected, now })) return null;
   const mark = snapshot.scrollY > 0 ? `#${SCROLL_MARK}` : '';

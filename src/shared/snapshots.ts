@@ -57,6 +57,8 @@ export interface SnapshotUpload {
   width: number;
   html: string;
   scrollY: number;
+  /** The status the screen says its page was loaded with: only ever made worse by, never better than, the server's own. */
+  status?: number;
 }
 
 export const snapshotPage = (id: string) => `${SNAPSHOT_BASE}${id}`;
@@ -77,13 +79,21 @@ export function snapshotId(url: string): string | null {
 const scroll = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1_000_000;
 const width = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 10_000;
 const page = (v: unknown): v is string => isPath(v);
+const httpStatus = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 100 && (v as number) < 600;
 
 /** A snapshot as the shell may send it, or null: it came from a page, which can say anything. */
 export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
   if (!isObject(v)) return null;
   if (!page(v.page) || !width(v.width) || !scroll(v.scrollY)) return null;
   if (typeof v.html !== 'string' || !v.html || snapshotBytes(v.html) > MAX_SNAPSHOT) return null;
-  return { page: withoutHash(v.page), width: v.width, html: v.html, scrollY: Math.round(v.scrollY) };
+  const upload: SnapshotUpload = {
+    page: withoutHash(v.page),
+    width: v.width,
+    html: v.html,
+    scrollY: Math.round(v.scrollY),
+  };
+  if (httpStatus(v.status)) upload.status = v.status;
+  return upload;
 }
 
 /** One entry of the server's list, or null. */

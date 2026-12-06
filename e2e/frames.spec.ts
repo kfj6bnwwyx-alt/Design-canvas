@@ -257,6 +257,21 @@ test('an entrance in steps, each awaiting the same sleep, shows every step: a st
   await expect.poll(() => opacities(page, '#typed span'), { timeout: 10_000 }).toEqual(Array(40).fill('1'));
 });
 
+test('a sequence on a held loop’s ticker, standing still between its steps, still plays every step', async ({
+  page,
+}) => {
+  const board = { version: 2, frames: [{ id: 'f_seq', path: '/frames-sequence.html', device: 'Laptop', x: 0, y: 0 }] };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#title')).toBeVisible();
+  await leaveTheScreen(page);
+  await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+  await expect(held(page)).toBeVisible();
+  await call(page, 'sequence');
+  await expect.poll(() => opacities(page, '#steps div'), { timeout: 6000 }).toEqual(Array(4).fill('1'));
+  await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+});
+
 test('a toast put in a component’s shadow root from outside any timer still fades in', async ({ page }) => {
   await openLatePage(page);
   await call(page, 'toastInRoot');

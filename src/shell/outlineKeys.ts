@@ -33,6 +33,30 @@ export function focusOutlineToggle(): void {
   requestAnimationFrame(() => document.querySelector<HTMLElement>(`[${OUTLINE_TOGGLE}]`)?.focus());
 }
 
+interface Focusable {
+  focus: () => void;
+}
+
+/**
+ * Where the focus goes when a document is placed from under the list: the button pressed goes with its document, so the
+ * focus moves now, to the list it joined, and never waits on the page with nothing focused for a key to land on the
+ * board. With no list yet, it waits in the filter and goes on to the list once the document has made one.
+ */
+export function focusAfterPlacing(
+  at: { list: () => Focusable | null; field: Focusable | null; focused: () => unknown },
+  nextFrame: (run: () => void) => void = requestAnimationFrame,
+): void {
+  const list = at.list();
+  if (list) {
+    list.focus();
+    return;
+  }
+  at.field?.focus();
+  nextFrame(() => {
+    if (at.focused() === at.field) at.list()?.focus();
+  });
+}
+
 /** A key that types into the filter: a character on its own, which the board's shortcuts must not take. */
 export const isTypedCharacter = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }): boolean =>
   e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;

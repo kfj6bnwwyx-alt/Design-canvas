@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CloseIcon, DocIcon, DraftIcon, FrameIcon, NoteIcon } from './icons.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
-import { clampedTo, isTypedCharacter, movedBy } from './outlineKeys.ts';
+import { clampedTo, focusAfterPlacing, isTypedCharacter, movedBy } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
 import { filterUnplaced, type UnplacedDoc } from './unplacedDocs.ts';
 import './Outline.css';
@@ -53,7 +53,7 @@ export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, o
   // The button pressed goes with its document, so the focus goes to the list it joined rather than to the page.
   const place = (slug: string) => {
     onPlace?.(slug);
-    requestAnimationFrame(() => (list.current ?? field.current)?.focus());
+    focusAfterPlacing({ list: () => list.current, field: field.current, focused: () => document.activeElement });
   };
   const pickAt = (i: number) => {
     const entry = shown[i];

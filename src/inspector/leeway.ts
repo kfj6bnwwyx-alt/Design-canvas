@@ -99,6 +99,23 @@ export class Leeway {
     return this.closesAt(now);
   }
 
+  /**
+   * Open the window for `ms`, or carry it on to `ms` from now, no later than `by`, paid for like any other, but not a
+   * change of the page (lateFrames.ts looks in this way after closing a window early). False if it opens nothing.
+   */
+  look(ms: number, by: number): boolean {
+    const now = this.now();
+    this.refill(now);
+    const from = Math.max(now, this.until);
+    const to = Math.min(now + ms, by);
+    if (to <= from) return now < this.until;
+    if (this.budget < to - from) return false;
+    this.budget -= to - from;
+    this.spent += to - from;
+    this.until = to;
+    return true;
+  }
+
   /** The screen is in use: shut the window, and give back what's left of it. */
   close(): void {
     const left = this.until - this.now();

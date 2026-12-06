@@ -172,7 +172,14 @@ export type InspectorMessage =
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
   /** The page as it shows now, written out with no scripts, for the screen's last-seen snapshot (pageSnapshots.ts). */
-  | { type: 'page-snapshot'; url: string; html: string; scrollY: number };
+  | {
+      type: 'page-snapshot';
+      url: string;
+      html: string;
+      scrollY: number;
+      /** The HTTP status the page's own load got, as the page says; the server takes the worse of it and its own. */
+      status?: number | null;
+    };
 
 export type ShellMessage =
   /** The canvas answering an inspector's hello, from the shell's origin. */

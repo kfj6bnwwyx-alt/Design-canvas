@@ -115,6 +115,28 @@ describe('SnapshotFiles', () => {
       expect((await new SnapshotFiles(root, { on: true }).list()).find((i) => i.id === designed.id)?.status).toBe(404);
     });
 
+    it('judges a page by the status its own screen loaded it with too, the worse of that and the last served', async () => {
+      served['/dashboard'] = 200;
+      const good = await guarded.write(upload('<h1>Dashboard</h1>', '/dashboard'));
+      // Another screen's later load of the page answered 200; this one's, whose snapshot was held, got a 401.
+      await expect(guarded.write({ ...upload('<h1>Please sign in</h1>', '/dashboard'), status: 401 })).rejects.toThrow(
+        /good/,
+      );
+      await expect(guarded.write({ ...upload('<h1>Down</h1>', '/dashboard'), status: 502 })).rejects.toThrow(/error/);
+      expect(await guarded.read(good.id)).toBe('<h1>Dashboard</h1>');
+      expect(await guarded.write({ ...upload('<h1>Lost</h1>', '/gone'), status: 404 })).toMatchObject({ status: 404 });
+    });
+
+    it("never lets a screen's own say-so beat a worse status the proxy served the page with", async () => {
+      served['/dashboard'] = 200;
+      const good = await guarded.write(upload('<h1>Dashboard</h1>', '/dashboard'));
+      served['/dashboard'] = 401;
+      await expect(guarded.write({ ...upload('<h1>Sign in</h1>', '/dashboard'), status: 200 })).rejects.toThrow(/good/);
+      served['/dashboard'] = 503;
+      await expect(guarded.write({ ...upload('<h1>Down</h1>', '/dashboard'), status: 200 })).rejects.toThrow(/error/);
+      expect(await guarded.read(good.id)).toBe('<h1>Dashboard</h1>');
+    });
+
     it("keeps a page it hasn't seen served, as after a navigation in the page", async () => {
       expect(await guarded.write(upload('<h1>Orders</h1>', '/app/orders'))).not.toHaveProperty('status');
     });

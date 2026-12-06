@@ -94,6 +94,8 @@ interface Drag {
   change: Change | null;
   /** Lets go of the pointer without putting anything on the board. */
   cancel: () => void;
+  /** The pointer's up: what it held is on the board, only drawn here until the drag ends. */
+  released: boolean;
 }
 
 type Listener = () => void;
@@ -103,9 +105,11 @@ export interface ItemDrag {
   begin: (cancel: () => void) => number;
   /** The thing this drag holds is now here, or this size, on `board`. */
   change: (board: Board, key: number, change: Change) => void;
+  /** The pointer's let go and what it held is on the board: past cancelling, though drawn until it ends. */
+  release: (key: number) => void;
   /** This drag is over: draw what it held as the board has it. */
   end: (key: number) => void;
-  /** Undo or Esc: stop every drag, with nothing put on the board. Whether there were any. */
+  /** Undo or Esc: stop every drag still held, with nothing put on the board. Whether there were any. */
   cancel: () => boolean;
   /** The board as it's drawn: `board` with what's being dragged where it is now. */
   shown: (board: Board) => Board;
@@ -142,7 +146,7 @@ export function itemDragStore(): ItemDrag {
   return {
     begin: (cancel) => {
       const key = nextKey++;
-      drags.set(key, { change: null, cancel });
+      drags.set(key, { change: null, cancel, released: false });
       return key;
     },
     change: (board, key, change) => {
@@ -151,16 +155,20 @@ export function itemDragStore(): ItemDrag {
       drag.change = change;
       redraw(board);
     },
+    release: (key) => {
+      const drag = drags.get(key);
+      if (drag) drag.released = true;
+    },
     end: (key) => {
       if (!drags.delete(key)) return;
       redraw(drawn?.from);
     },
     cancel: () => {
-      if (drags.size === 0) return false;
-      const stopping = [...drags.values()];
-      drags.clear();
-      for (const d of stopping) d.cancel();
-      redraw(undefined);
+      const held = [...drags].filter(([, d]) => !d.released);
+      if (held.length === 0) return false;
+      for (const [key] of held) drags.delete(key);
+      for (const [, d] of held) d.cancel();
+      redraw(drawn?.from);
       return true;
     },
     shown: (board) => (!drawn ? board : board === drawn.from ? drawn.shown : changedOnBoard(board, changes())),

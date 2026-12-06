@@ -200,5 +200,74 @@ describe('SnapshotStore', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(state.puts).toBe(1);
     });
+
+    it('is dropped once the screen is taken off the board', async () => {
+      const { state, store } = await soon();
+      store.screenGone('f1');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.puts).toBe(1);
+    });
+
+    it("is dropped once the screen's page loads again: it never outlives the document it was taken from", async () => {
+      const { state, store } = await soon();
+      store.pageReady('f1', origins.app, origins, () => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.puts).toBe(1);
+    });
+
+    it("gives way to the newer load's snapshot, which is what's sent once the 20 s have passed", async () => {
+      const { state, store } = await soon();
+      store.pageReady('f1', origins.app, origins, () => {});
+      await vi.advanceTimersByTimeAsync(1000);
+      store.save('f1', at('<p>newer load</p>'), origins.app, origins, 1280);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(state.puts).toBe(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(state.puts).toBe(2);
+      expect(state.bodies[1]).toContain('newer load');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.puts).toBe(2);
+    });
+  });
+
+  it('drops a snapshot in its hold once the screen is taken off the board, and saves nothing it sends after', async () => {
+    vi.useFakeTimers();
+    const { state, fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 5000);
+    store.pageReady('f1', origins.app, origins, () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    store.save('f1', page, origins.app, origins, 1280);
+    await vi.advanceTimersByTimeAsync(1000);
+    store.screenGone('f1');
+    store.save('f1', page, origins.app, origins, 1280);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(state.puts).toBe(0);
+  });
+
+  it("drops a snapshot in its hold once the screen's page loads again", async () => {
+    vi.useFakeTimers();
+    const { state, fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 5000);
+    store.pageReady('f1', origins.app, origins, () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    store.save('f1', page, origins.app, origins, 1280);
+    await vi.advanceTimersByTimeAsync(1000);
+    store.pageReady('f1', origins.app, origins, () => {});
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(state.puts).toBe(0);
+  });
+
+  it('sends the status its page was loaded with, as the screen says, and none when it says none', async () => {
+    const { state, fetchFn } = fakeServer();
+    let now = 100_000;
+    const store = new SnapshotStore(fetchFn, () => now, 0);
+    await ready(store, []);
+    store.save('f1', { ...page, status: 401 }, origins.app, origins, 1280);
+    await flush();
+    now += 60_000;
+    store.save('f1', page, origins.app, origins, 1280);
+    await flush();
+    expect(JSON.parse(state.bodies[0]).status).toBe(401);
+    expect(JSON.parse(state.bodies[1])).not.toHaveProperty('status');
   });
 });

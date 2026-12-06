@@ -16,6 +16,12 @@
 // needs, and changes that come every few seconds each still get theirs. A loop that changes the page every frame keeps
 // its windows to their full length; one drawn only on a canvas changes nothing the page can see, so its windows last
 // `BARE_MS`.
+//
+// A sequence stands still between its steps (a stagger, a timeline with a gap, a tween with a delay after another), so
+// a window closed early would never see its next step. So until the window would have ended, the frames are let run
+// for `LOOK_MS` every `LOOK_GAP_MS`, out of the same budget; a look that sees them change the page carries on as the
+// window did, until they stand still again. `EMPTY_LOOKS` looks in a row that see nothing end it, so a fade with
+// nothing after it costs one look, and a gap of up to about 0.6 s between steps is still seen across.
 
 /** How long after a window closes to wait for the loop to be kept again before saying nothing is. */
 export const SETTLE_MS = 250;
@@ -25,6 +31,12 @@ export const LONG_WINDOW_MS = 1000;
 export const STILL_MS = 250;
 /** How long a window stays open with the page's frames changing nothing in it at all. */
 export const BARE_MS = 500;
+/** How long a look after a window closed early lets the frames run. */
+export const LOOK_MS = 50;
+/** How long the frames are held between looks: under the half second after which GSAP takes a pause as lag. */
+export const LOOK_GAP_MS = 400;
+/** How many looks in a row that see nothing end the looking. */
+export const EMPTY_LOOKS = 1;
 
 import type { FrameControl } from './frameWrap.ts';
 import { Leeway } from './leeway.ts';
@@ -47,6 +59,11 @@ export class LateFrames implements FrameControl {
   private cancelStill: (() => void) | null = null;
   private cancelBare: (() => void) | null = null;
   private cancelRetry: (() => void) | null = null;
+  /** Until when to look in after a window closed early. */
+  private lookUntil = 0;
+  private cancelLook: (() => void) | null = null;
+  /** Looks in a row that have seen nothing. */
+  private emptyLooks = 0;
   private tell: (held: boolean) => void = () => {};
 
   constructor(
@@ -71,6 +88,7 @@ export class LateFrames implements FrameControl {
     this.stopEnd();
     this.stopUse();
     this.stopRetry();
+    this.stopLooking();
     this.leeway.close();
     this.frames.release();
     this.stopHolding();
@@ -85,6 +103,7 @@ export class LateFrames implements FrameControl {
       return;
     }
     this.stopRetry();
+    this.stopLooking();
     this.stopSettle();
     if (!wasOpen) {
       this.heldThrough ||= this.frames.held();
@@ -102,6 +121,11 @@ export class LateFrames implements FrameControl {
     this.used = true;
     this.movedAt = this.now();
     this.cancelStill ??= this.later(this.still, STILL_MS);
+    // In a look: carried on while they move.
+    if (this.movedAt < this.lookUntil && this.leeway.look(STILL_MS, this.lookUntil)) {
+      this.emptyLooks = 0;
+      this.endLater();
+    }
   };
 
   held(): boolean {
@@ -147,7 +171,11 @@ export class LateFrames implements FrameControl {
     if (!this.leeway.open) return;
     const since = this.now() - this.movedAt;
     if (since < STILL_MS) this.cancelStill = this.later(this.still, STILL_MS - since);
-    else this.closeEarly();
+    else {
+      this.lookUntil = Math.max(this.lookUntil, this.now() + this.leeway.left);
+      this.emptyLooks = 0;
+      this.closeEarly();
+    }
   };
 
   private readonly bare = (): void => {
@@ -185,8 +213,45 @@ export class LateFrames implements FrameControl {
     this.stopLong();
     this.stopUse();
     this.frames.hold();
-    if (this.heldThrough) this.cancelSettle = this.later(this.settled, SETTLE_MS);
+    if (!this.lookLater()) this.settleLater();
   };
+
+  private settleLater(): void {
+    if (this.heldThrough) this.cancelSettle = this.later(this.settled, SETTLE_MS);
+  }
+
+  /** Whether there's time for another look before the window would have ended; one is set if so. */
+  private lookLater(): boolean {
+    // The last one just before the window would have ended, so a step starting late in it is still seen.
+    const wait = Math.min(LOOK_GAP_MS, this.lookUntil - this.now() - LOOK_MS);
+    if (this.emptyLooks >= EMPTY_LOOKS || wait <= 0) {
+      this.lookUntil = 0;
+      return false;
+    }
+    this.cancelLook = this.later(this.look, wait);
+    return true;
+  }
+
+  /** Let the frames run a moment, to see whether what the window was for has more to do. */
+  private readonly look = (): void => {
+    this.cancelLook = null;
+    if (!this.wanted || this.leeway.open) return;
+    if (!this.leeway.look(LOOK_MS, this.lookUntil)) {
+      this.lookUntil = 0;
+      this.settleLater();
+      return;
+    }
+    this.emptyLooks++;
+    this.heldThrough ||= this.frames.held();
+    this.frames.release();
+    this.endLater();
+  };
+
+  private stopLooking(): void {
+    this.cancelLook?.();
+    this.cancelLook = null;
+    this.lookUntil = 0;
+  }
 
   /** A window still open after `LONG_WINDOW_MS`: the loop is visibly running. */
   private readonly ranLong = (): void => {

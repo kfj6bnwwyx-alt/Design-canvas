@@ -20,6 +20,7 @@ const optional =
   (check: Check): Check =>
   (v) =>
     v === undefined || check(v);
+const httpStatus: Check = (v) => Number.isInteger(v) && (v as number) >= 100 && (v as number) < 600;
 const listOf =
   (check: Check): Check =>
   (v) =>
@@ -114,7 +115,12 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'page-height': { height: num, viewport: num },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
   'motion-held': { held: bool },
-  'page-snapshot': { url, html: (v) => str(v) && (v as string).length <= MAX_SNAPSHOT, scrollY: num },
+  'page-snapshot': {
+    url,
+    html: (v) => str(v) && (v as string).length <= MAX_SNAPSHOT,
+    scrollY: num,
+    status: optional(nullOr(httpStatus)),
+  },
 };
 
 /** A message as the inspector would send it, or null for anything else. */

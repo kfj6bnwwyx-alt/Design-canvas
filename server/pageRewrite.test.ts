@@ -206,6 +206,8 @@ describe('finding the place, in time that grows with the page', () => {
     expect(out).toBe(whole(page));
     return took;
   };
+  /** The CPU time is the guard; the timeout by the clock is only a backstop, as a busy machine is slow by the clock. */
+  const BACKSTOP = 60_000;
 
   it.each([
     ['many comments before <html>', `<!doctype html>${'<!-- c -->'.repeat(100_000)}<html><head></head></html>`],
@@ -213,18 +215,30 @@ describe('finding the place, in time that grows with the page', () => {
     ['many blank lines', `<!doctype html>\n${'   \n'.repeat(200_000)}<html><head></head></html>`],
     ['one long comment', `<!doctype html><!--${' <b> x'.repeat(150_000)} --><html><head></head></html>`],
     ['one long attribute', `<!doctype html><html data-x="${'> '.repeat(400_000)}"><head></head></html>`],
-  ])('%s, 1 KB at a time', (_, page) => {
-    expect(feed(page, 1024)).toBeLessThan(1500);
-  });
+  ])(
+    '%s, 1 KB at a time',
+    (_, page) => {
+      expect(feed(page, 1024)).toBeLessThan(1500);
+    },
+    BACKSTOP,
+  );
 
   // A `>` in every value, so every piece has one, and none of them ends the tag.
   const quoted = `<!doctype html><html${' a=">"'.repeat(170_000)}><head></head></html>`;
-  it.each([16, 256, 1400])('a tag with a > in each of many quoted values, %i bytes at a time', (size) => {
-    expect(feed(quoted, size)).toBeLessThan(1000);
-  });
+  it.each([16, 256, 1400])(
+    'a tag with a > in each of many quoted values, %i bytes at a time',
+    (size) => {
+      expect(feed(quoted, size)).toBeLessThan(1000);
+    },
+    BACKSTOP,
+  );
 
-  it('a long comment, 64 bytes at a time', () => {
-    const page = `<!doctype html><!--${' <b> x'.repeat(150_000)} --><html><head></head></html>`;
-    expect(feed(page, 64)).toBeLessThan(1500);
-  });
+  it(
+    'a long comment, 64 bytes at a time',
+    () => {
+      const page = `<!doctype html><!--${' <b> x'.repeat(150_000)} --><html><head></head></html>`;
+      expect(feed(page, 64)).toBeLessThan(1500);
+    },
+    BACKSTOP,
+  );
 });

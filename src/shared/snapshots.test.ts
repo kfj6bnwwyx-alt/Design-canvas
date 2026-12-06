@@ -19,6 +19,13 @@ it('takes a snapshot only as the shell would send it', () => {
     expect(parseSnapshotUpload(bad)).toBeNull();
 });
 
+it('takes the status a screen says its page was loaded with only as an HTTP status, and drops anything else', () => {
+  const ok = { page: '/shop', width: 390, html: '<p>hi</p>', scrollY: 0 };
+  expect(parseSnapshotUpload({ ...ok, status: 401 })).toEqual({ ...ok, status: 401 });
+  for (const status of [null, 99, 600, 200.5, '401', Number.NaN, 1e9])
+    expect(parseSnapshotUpload({ ...ok, status })).toEqual(ok);
+});
+
 it('reads the screen from a snapshot address, and nothing that could be a path', () => {
   expect(snapshotId('/__canvas-snapshot/f_12?v=3#canvas-last-seen')).toBe('f_12');
   expect(snapshotId('/__canvas-snapshot/../board')).toBeNull();

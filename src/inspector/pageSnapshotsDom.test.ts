@@ -40,6 +40,19 @@ describe('PageSnapshots', () => {
     }
   });
 
+  it('says the status its own load got, so the server judges it by that load, and null when nothing says', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 401 }] as never);
+    document.body.innerHTML = '<h1>Please sign in</h1>';
+    const send = vi.fn();
+    new PageSnapshots(send, () => false, {}).start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    status.mockRestore();
+    expect(send.mock.calls[0][0]).toMatchObject({ type: 'page-snapshot', status: 401 });
+    const { send: plain } = await run('<h1>Good app</h1>');
+    expect(plain.mock.calls[0][0].status).toBeNull();
+  });
+
   it("takes none while a dev server's error overlay is up", async () => {
     const { send } = await run('<h1>Good app</h1><vite-error-overlay></vite-error-overlay>');
     expect(send).not.toHaveBeenCalled();
