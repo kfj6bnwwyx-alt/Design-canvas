@@ -74,7 +74,7 @@ describe('tidyDrafts', () => {
     expect(await tidyDrafts(root, board('/__canvas-draft/home'), NOW)).toEqual([]);
   });
 
-  it("keeps a draft named anywhere in a kept draft's markup as a string or path, as script navigation names it", async () => {
+  it('keeps a draft a kept draft navigates to by script, and only by navigation', async () => {
     await draft('home', 30);
     for (const d of ['checkout', 'pricing', 'faq', 'team', 'alone', 'homepage']) await draft(d, 30);
     await fs.writeFile(
@@ -82,7 +82,7 @@ describe('tidyDrafts', () => {
       `<button onclick="location.assign('checkout')">Buy</button><script>window.open("pricing");
        const next = \`faq\`; fetch('/x/team/');</script><p>Our home team is alone here</p>`,
     );
-    expect(await tidyDrafts(root, board('/__canvas-draft/home'), NOW)).toEqual(['alone', 'homepage']);
+    expect(await tidyDrafts(root, board('/__canvas-draft/home'), NOW)).toEqual(['alone', 'faq', 'homepage', 'team']);
   });
 
   it('does nothing without a saved board to go by', async () => {

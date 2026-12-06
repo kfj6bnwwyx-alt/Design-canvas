@@ -111,7 +111,8 @@ export function Stage(props: Props) {
   const linkTarget = over?.item ?? null;
   const { moving, dragItem, dragHeight, dragWidth } = useItemDrag({
     board,
-    zoom: view.z,
+    view,
+    viewport,
     canPan,
     onSelect: props.onSelect,
     onMove: props.onMove,

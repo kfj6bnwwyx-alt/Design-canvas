@@ -309,15 +309,19 @@ test.describe('a page with a frame of its own', () => {
     await expect(screen(page, 0).locator('#title')).toBeVisible();
     await expect(page.locator('.device iframe').first()).not.toHaveClass(/is-unheard/);
   }
-  const inner = (page: Page) => screen(page, 0).locator('iframe.inner');
-  const innerTop = (page: Page) =>
-    inner(page)
+  const INNER = 'iframe.inner';
+  /** A frame from the fixture's own server, another port of the same host (nested-inner.html). */
+  const OTHER = 'iframe.other';
+  const frameIn = (page: Page, frame = INNER) => screen(page, 0).locator(frame);
+  const inner = (page: Page) => frameIn(page);
+  const innerTop = (page: Page, frame = INNER) =>
+    frameIn(page, frame)
       .contentFrame()
       .locator('body')
       .evaluate((b) => b.ownerDocument.scrollingElement?.scrollTop ?? 0);
-  async function overInner(page: Page) {
-    const box = await inner(page).boundingBox();
-    if (!box) throw new Error('no inner frame');
+  async function overInner(page: Page, frame = INNER) {
+    const box = await frameIn(page, frame).boundingBox();
+    if (!box) throw new Error(`no ${frame}`);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   }
   /** Whether the frame inside the page's component takes the pointer. */
@@ -325,14 +329,24 @@ test.describe('a page with a frame of its own', () => {
     screen(page, 0)
       .locator('#component')
       .evaluate((el) => getComputedStyle(el.shadowRoot?.querySelector('iframe') as Element).pointerEvents);
-  /** A wheel over the page's own frame scrolls it, and leaves the board alone. */
-  async function wheelScrollsInner(page: Page) {
+  /** A wheel over one of the page's own frames scrolls it, and leaves the board alone. */
+  async function wheelScrollsInner(page: Page, frame = INNER) {
     await quiet(page);
-    await overInner(page);
-    const before = { view: await view(page), top: await innerTop(page) };
+    await overInner(page, frame);
+    const before = { view: await view(page), top: await innerTop(page, frame) };
     await page.mouse.wheel(0, 40);
-    await expect.poll(() => innerTop(page)).toBeGreaterThan(before.top);
+    await expect.poll(() => innerTop(page, frame)).toBeGreaterThan(before.top);
     expect(await view(page)).toBe(before.view);
+  }
+  /** Lets go of the screen and checks a wheel over `frame` pans the board again. */
+  async function letGo(page: Page, frame = INNER) {
+    await page.mouse.click(...(await emptyBoard(page)));
+    await quiet(page);
+    await overInner(page, frame);
+    const before = await view(page);
+    await page.mouse.wheel(0, 40);
+    await expect.poll(() => view(page)).not.toBe(before);
+    await quiet(page);
   }
 
   test('its frame pans the board until the screen is chosen, then scrolls; Inspect picks the frame', async ({
@@ -381,6 +395,30 @@ test.describe('a page with a frame of its own', () => {
     await quiet(page);
     await page.locator('.device-name').first().click();
     await wheelScrollsInner(page);
+  });
+
+  test('a frame from another port of the same host scrolls once its screen is chosen, however it was chosen', async ({
+    page,
+  }) => {
+    await openNested(page);
+    await expect(frameIn(page, OTHER).contentFrame().locator('body')).toContainText('another port');
+    // By its name.
+    await page.locator('.device-name').first().click();
+    await wheelScrollsInner(page, OTHER);
+    await letGo(page, OTHER);
+    // By Inspect picking the frame.
+    await overInner(page, OTHER);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator('.panel')).toContainText('iframe.other');
+    await wheelScrollsInner(page, OTHER);
+    await letGo(page, OTHER);
+    // By a click into it in Interact.
+    await page.keyboard.press('i');
+    await overInner(page, OTHER);
+    await page.mouse.down();
+    await page.mouse.up();
+    await wheelScrollsInner(page, OTHER);
   });
 
   test('in Interact a click chooses the screen though the page keeps focus from moving', async ({ page }) => {

@@ -23,7 +23,7 @@ export interface FrameControl {
   /** Told when that changes. */
   onChange(fn: (held: boolean) => void): void;
   /** Told of the page's frames: a chain started outside any frame, and each callback run (`FrameEvent`). */
-  onFrame(fn: (event: FrameEvent) => void): void;
+  onFrame(fn: (event: FrameEvent, source?: object) => void): void;
   /** The browser's own `requestAnimationFrame`, never held. */
   frame(cb: FrameRequestCallback): number;
   /** The browser's own timers, which the frame hold doesn't hear (timerWrap.ts); none where the page's aren't heard. */

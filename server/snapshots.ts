@@ -48,6 +48,8 @@ export interface SnapshotOptions {
   maxCount?: number;
   /** Whether the app answers now: a page still open after it stopped shows its broken state, which mustn't be kept. */
   appUp?: () => Promise<boolean>;
+  /** Whether the app answers this page (its path and query) with a server error now (pageAnswer.ts). */
+  pageFails?: (page: string) => Promise<boolean>;
 }
 
 /** What's known of one snapshot on disk: its notes, if they read right, and its page's size. */
@@ -76,6 +78,7 @@ export class SnapshotFiles {
   private readonly maxTotal: number;
   private readonly maxCount: number;
   private readonly appUp: () => Promise<boolean>;
+  private readonly pageFails: (page: string) => Promise<boolean>;
 
   constructor(
     private readonly root: string,
@@ -86,6 +89,7 @@ export class SnapshotFiles {
     this.maxTotal = o.maxTotal ?? MAX_SNAPSHOTS_TOTAL;
     this.maxCount = o.maxCount ?? MAX_SNAPSHOTS_COUNT;
     this.appUp = o.appUp ?? (async () => true);
+    this.pageFails = o.pageFails ?? (async () => false);
   }
 
   private folder(): string {
@@ -109,6 +113,8 @@ export class SnapshotFiles {
     if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
     const { width, scrollY } = upload;
     const page = withoutHash(upload.page);
+    if (await this.pageFails(page))
+      throw new Error('The app answers this page with an error, so what it shows isn’t kept.');
     const id = snapshotKey(page, width);
     const info: SnapshotInfo = { id, page, width, takenAt: this.now(), scrollY };
     const index = await this.entries();

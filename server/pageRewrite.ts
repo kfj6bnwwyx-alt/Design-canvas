@@ -1,4 +1,4 @@
-import { HeadScanner, injectInspector, localizeLinks } from './inject.ts';
+import { HeadScanner, injectInspector, localizeLinks, OURS } from './inject.ts';
 
 /** What's done to a page on its way through the proxy. */
 export interface Rewrite {
@@ -7,6 +7,8 @@ export interface Rewrite {
   early: boolean;
   /** A site under review: its links to itself (this origin) point at the canvas's instead. */
   localizeFrom?: string;
+  /** The status the app answered with: an error one is marked for the inspector (`injectInspector`). */
+  status?: number;
 }
 
 /**
@@ -16,8 +18,6 @@ export interface Rewrite {
 export const HEAD_SCAN = 1024 * 1024;
 /** A tag longer than this isn't held back whole for the review's link rewrite; it goes on as it is. */
 const TAG_CARRY = 64 * 1024;
-/** The canvas's own scripts (`INSPECTOR_PATH`, `EARLY_PATH`), as they start where an earlier injection put them. */
-const OURS = '<script src="/__canvas/';
 
 /**
  * A page's text as it streams in (one character per byte, as the proxy reads it), given out as soon as it can be:
@@ -25,8 +25,10 @@ const OURS = '<script src="/__canvas/';
  * the whole page would give at once (`injectInspector`, after `localizeLinks` for a site under review).
  */
 export class PageRewriter {
-  private held = '';
-  /** Where it has read up to in what's held, so each piece is read once. */
+  /** What's come in and not gone out, in its pieces: joined, a long page would be copied whole at every piece. */
+  private held: string[] = [];
+  private heldLength = 0;
+  /** Given each piece once, so each is read once. */
   private readonly scanner = new HeadScanner();
   private placed = false;
   /** The start of a tag still coming in, kept for the link rewrite. */
@@ -38,25 +40,26 @@ export class PageRewriter {
   push(text: string): string {
     const local = this.localize(text, false);
     if (this.placed) return local;
-    this.held += local;
-    return this.place(false);
+    return this.place(local, false);
   }
 
   /** The rest, once the page has all come in. */
   end(): string {
     const local = this.localize('', true);
     if (this.placed) return local;
-    this.held += local;
-    return this.place(true);
+    return this.place(local, true);
   }
 
-  private place(complete: boolean): string {
-    const html = this.held;
-    const spot = this.scanner.scan(html, complete);
+  private place(text: string, complete: boolean): string {
+    this.held.push(text);
+    this.heldLength += text.length;
+    const spot = this.scanner.scan(text, complete);
     if (spot === null) {
-      if (!complete && html.length < HEAD_SCAN) return '';
-      return this.done(this.inject(html));
+      if (!complete && this.heldLength < HEAD_SCAN) return '';
+      return this.done(this.inject(this.held.join('')));
     }
+    const html = this.held.join('');
+    this.held = [html];
     // An earlier injection, from a canvas in front of this one, starts where this one would go, and came in with it:
     // a page that stops right there goes on, rather than wait to see what follows.
     const after = html.slice(spot, spot + OURS.length);
@@ -68,13 +71,13 @@ export class PageRewriter {
 
   private done(out: string): string {
     this.placed = true;
-    this.held = '';
+    this.held = [];
     return out;
   }
 
   private inject(html: string): string {
-    const { shellPort, early } = this.rewrite;
-    return injectInspector(html, shellPort, { early });
+    const { shellPort, early, status } = this.rewrite;
+    return injectInspector(html, shellPort, { early, status });
   }
 
   /** The review's link rewrite, holding back a tag cut off at the end until the rest of it comes. */

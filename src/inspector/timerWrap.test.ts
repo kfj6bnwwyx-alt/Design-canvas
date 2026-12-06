@@ -50,7 +50,6 @@ describe('wrapTimers', () => {
     const { win, native } = wrapped();
     expect(win.setTimeout).not.toBe(native.setTimeout);
     expect(win.setTimeout.name).toBe('setTimeout');
-    expect(win.setInterval.name).toBe('setInterval');
     expect(win.setTimeout.length).toBe(native.setTimeout.length);
     expect(Object.hasOwn(win.setTimeout, 'toString')).toBe(false);
     expect(Function.prototype.toString.call(win.setTimeout)).toContain('[native code]');
@@ -77,17 +76,35 @@ describe('wrapTimers', () => {
     expect(heard.timerRan).toHaveBeenCalledOnce();
   });
 
-  it('clears by the id the page was given, and runs an interval every time', () => {
-    const { win, tick, heard } = wrapped();
+  it('clears by the id the page was given', () => {
+    const { win, tick } = wrapped();
     const once = vi.fn();
     win.clearTimeout(win.setTimeout(once));
+    tick();
+    expect(once).not.toHaveBeenCalled();
+  });
+
+  it('leaves `setInterval` as the browser’s own: a tick is never news by itself', () => {
+    const { win, tick, heard, native } = wrapped();
+    expect(win.setInterval).toBe(native.setInterval);
     const every = vi.fn();
     win.setInterval(every, 1000);
     tick();
     tick();
-    expect(once).not.toHaveBeenCalled();
     expect(every).toHaveBeenCalledTimes(2);
-    expect(heard.timerRan).toHaveBeenCalledTimes(2);
+    expect(heard.timerRan).not.toHaveBeenCalled();
+  });
+
+  it('says which function a timer ran, so one that re-arms itself can be told apart', () => {
+    const { win, tick, heard } = wrapped();
+    const poll = () => {
+      win.setTimeout(poll, 1000);
+    };
+    win.setTimeout(poll, 1000);
+    tick();
+    tick();
+    expect(heard.timerRan).toHaveBeenNthCalledWith(1, poll);
+    expect(heard.timerRan).toHaveBeenNthCalledWith(2, poll);
   });
 
   it('says nothing of a timer a loop’s own frame set, nor of code given as a string', () => {

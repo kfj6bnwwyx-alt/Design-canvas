@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { EmbedShield, embedUnder, isOwnSheet, shieldUntilChosen } from './embedShield.ts';
+import { EmbedShield, embedUnder, isOwnSheet, refreshOnPointer, shieldUntilChosen } from './embedShield.ts';
 import { adoptedStyles } from './pageSheets.ts';
+import { ROOTS_KEY } from './shadowWrap.ts';
 
 /** Frames that come at once. */
 const now = (fn: FrameRequestCallback) => fn(0);
@@ -46,10 +47,10 @@ describe('EmbedShield', () => {
     const shield = new EmbedShield(document, (fn) => frames.push(fn));
     shield.set(true);
     shield.set(false);
-    expect(rule()).toMatch(/will-change: transform/);
+    expect(rule()).toMatch(/filter: opacity\(0\.999\)/);
     expect(rule()).not.toMatch(/pointer-events/);
     tick();
-    expect(rule()).toMatch(/will-change/);
+    expect(rule()).toMatch(/filter/);
     tick();
     expect(rule()).toBe('');
     expect(frames).toHaveLength(0);
@@ -63,7 +64,7 @@ describe('EmbedShield', () => {
     shield.set(true);
     while (frames.length) frames.shift()?.(0);
     expect(rule()).toMatch(/pointer-events: none/);
-    expect(rule()).not.toMatch(/will-change/);
+    expect(rule()).not.toMatch(/filter/);
   });
 
   it('off while never on changes nothing', () => {
@@ -120,6 +121,78 @@ describe('a frame inside a component’s own tree (an open shadow root)', () => 
     expect(shielded(outer.shadowRoot as ShadowRoot)).toBe(true);
     expect(shielded(inner.shadowRoot as ShadowRoot)).toBe(true);
     shield.stop();
+  });
+});
+
+describe('a page that sets its own sheets', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.adoptedStyleSheets = [];
+  });
+
+  it('has the shield put back where it dropped it, in the page and in a component', () => {
+    const el = document.createElement('div');
+    const root = el.attachShadow({ mode: 'open' });
+    document.body.append(el);
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    const mine = new CSSStyleSheet();
+    document.adoptedStyleSheets = [mine];
+    root.adoptedStyleSheets = [mine];
+    shield.refresh();
+    expect(document.adoptedStyleSheets.filter(isOwnSheet)).toHaveLength(1);
+    expect(root.adoptedStyleSheets.filter(isOwnSheet)).toHaveLength(1);
+    expect(document.adoptedStyleSheets[0]).toBe(mine);
+    shield.stop();
+  });
+});
+
+describe('roots the early script heard made', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.adoptedStyleSheets = [];
+  });
+
+  it('are shielded, including one made after, and nothing that isn’t a root', async () => {
+    let tell: (root: ShadowRoot) => void = () => {};
+    const early = document.createElement('div').attachShadow({ mode: 'open' });
+    Object.defineProperty(window, ROOTS_KEY, {
+      configurable: true,
+      value: {
+        take: (fn: (root: ShadowRoot) => void) => {
+          tell = fn;
+          fn(early);
+          fn({ adoptedStyleSheets: [] } as unknown as ShadowRoot);
+        },
+      },
+    });
+    const shield = new EmbedShield(document, now);
+    shield.set(true);
+    expect(early.adoptedStyleSheets.filter(isOwnSheet)).toHaveLength(1);
+    const late = document.createElement('div').attachShadow({ mode: 'open' });
+    tell(late);
+    // A component (lit) sets its root's sheets right after making it.
+    late.adoptedStyleSheets = [new CSSStyleSheet()];
+    await Promise.resolve();
+    expect(late.adoptedStyleSheets.filter(isOwnSheet)).toHaveLength(1);
+    expect(late.adoptedStyleSheets).toHaveLength(2);
+    shield.stop();
+  });
+});
+
+describe('shieldUntilChosen, with the pointer over the page', () => {
+  it('puts the shield back, at most every so often', () => {
+    document.adoptedStyleSheets = [];
+    let refreshed = 0;
+    const shield = new EmbedShield(document, now);
+    shield.refresh = () => {
+      refreshed++;
+    };
+    const stop = refreshOnPointer(shield, window, () => 1000);
+    window.dispatchEvent(new PointerEvent('pointerover'));
+    window.dispatchEvent(new PointerEvent('pointerover'));
+    expect(refreshed).toBe(1);
+    stop();
   });
 });
 

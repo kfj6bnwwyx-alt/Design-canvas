@@ -77,7 +77,7 @@ export class FrameHold {
   /** Told when something starts or stops being held. */
   onChange: (held: boolean) => void = nothing;
   /** Told of each chain started and each callback run; what it throws is ignored. */
-  onFrame: (event: FrameEvent) => void = nothing;
+  onFrame: (event: FrameEvent, source?: object) => void = nothing;
 
   constructor(
     private readonly browserRequest: Request,
@@ -103,7 +103,7 @@ export class FrameHold {
     const asked: Asked = parent
       ? { cb, depth: parent.depth + 1, since: parent.since }
       : { cb, depth: 0, since: this.now() };
-    if (!parent) this.hear('start');
+    if (!parent) this.hear('start', cb);
     if (this.on && this.isLoop(asked, this.now())) {
       // An id from the browser, for a frame it's then told it needn't draw.
       const id = this.browserRequest(nothing);
@@ -135,9 +135,9 @@ export class FrameHold {
     return this.running !== null && this.isLoop(this.running, this.now());
   }
 
-  /** A page timer set outside any loop's frame has run (timerWrap.ts). */
-  timerRan(): void {
-    this.hear('timer');
+  /** A page timer set outside any loop's frame has run (timerWrap.ts): `source`, the function it ran. */
+  timerRan(source: object): void {
+    this.hear('timer', source);
   }
 
   /**
@@ -188,9 +188,9 @@ export class FrameHold {
     }
   }
 
-  private hear(event: FrameEvent): void {
+  private hear(event: FrameEvent, source?: object): void {
     try {
-      this.onFrame(event);
+      this.onFrame(event, source);
     } catch {
       // The inspector's own: not the page's error to report.
     }

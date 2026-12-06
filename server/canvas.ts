@@ -17,6 +17,7 @@ import { DevServer } from './devServer.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
+import { serverErrorOn } from './pageAnswer.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
@@ -233,6 +234,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const snapshots = new SnapshotFiles(root, {
     on: !proxy.keepsCookies && !opts.noApp,
     appUp: () => devServer.status().then((s) => s.up),
+    pageFails: (page) => serverErrorOn(proxy.address.live, page),
   });
   const kept = snapshotsOn(stores.savedBoard.get());
   // Drafts whose files are unchanged for 14 days and that are on no screen (nor linked to from a draft that is) are

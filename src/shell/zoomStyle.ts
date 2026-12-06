@@ -60,7 +60,7 @@ const optical = (selector: string, px: number, z: number, tracking: TrackingTabl
 export function boardSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
   return {
     sizes: `.device { box-shadow: ${ring(1, z)}; }
-.device::before { --edge: ${at(2, z)}; --in: ${at(0.5, z)}; }
+.device::before { --edge: ${at(2, z)}; --in: ${at(0.5, z)}; --hair: ${at(0.01, z)}; }
 .device.is-selected, .device.is-link-target { box-shadow: ${ring(2, z)}; }
 .device-label { transform: ${unzoom(z)}; max-width: ${widthOnScreen(z)}; }
 .device-height { transform: scaleY(${num(1 / z)}) translateY(50%); }

@@ -5,14 +5,15 @@
 // taken away again: nothing in the page's tree or state changes, and a snapshot of the page leaves it out.
 
 import { nextFrame } from './frames.ts';
-import { openRootsIn, watchOpenRoots } from './openRoots.ts';
+import { openRootsIn, takeRootControl, WeakRoots, watchOpenRoots } from './openRoots.ts';
 import type { WheelFocus } from './wheel.ts';
 
 const RULE = 'iframe, embed, object { pointer-events: none !important; }';
-// Chrome keeps sending a wheel over a frame of the page's own process (same origin, srcdoc) to the page while that
-// frame loaded under the rule above, even once it's gone. A layer for the frames, for two frames, makes it work out
-// again where their wheel goes.
-const LAYER = 'iframe, embed, object { will-change: transform; }';
+// Chrome keeps sending a wheel over a frame of the page's own process (same origin, srcdoc, another port of the same
+// host) to the page while that frame loaded under the rule above, even once it's gone. A filter on the frames, for two
+// frames, makes it work out again where their wheel goes; a layer (`will-change`) isn't enough for another port. It's
+// all but invisible: 99.9% opaque, for two frames.
+const LAYER = 'iframe, embed, object { filter: opacity(0.999); }';
 const EMBEDS = 'iframe, embed, object';
 
 const ours = new WeakSet<CSSStyleSheet>();
@@ -27,7 +28,9 @@ type Tree = Document | ShadowRoot;
 
 export class EmbedShield {
   private readonly sheets = new Map<string, CSSStyleSheet | null>();
-  private readonly roots = new Set<ShadowRoot>();
+  private readonly roots = new WeakRoots();
+  private shielded = false;
+  private layered = false;
   private round = 0;
   private unwatch: (() => void) | null = null;
 
@@ -39,22 +42,25 @@ export class EmbedShield {
   /** On while the screen isn't chosen. */
   set(on: boolean): void {
     this.watch();
-    const shielded = this.has(RULE);
+    const was = this.shielded;
     this.round++;
-    this.show(LAYER, false);
-    if (on) {
-      this.show(RULE, true);
-    } else if (shielded) {
-      this.show(RULE, false);
-      this.layerForTwoFrames();
-    }
+    this.shielded = on;
+    this.layered = !on && was;
+    this.refresh();
+    if (this.layered) this.layerForTwoFrames();
+  }
+
+  /** Puts the sheets back where the page has dropped them (a page that sets its own `adoptedStyleSheets`). */
+  refresh(): void {
+    for (const tree of this.trees()) this.apply(tree);
   }
 
   private layerForTwoFrames(): void {
     const round = this.round;
-    this.show(LAYER, true);
     const done = () => {
-      if (round === this.round) this.show(LAYER, false);
+      if (round !== this.round) return;
+      this.layered = false;
+      this.refresh();
     };
     this.frame(() => this.frame(done));
   }
@@ -67,31 +73,41 @@ export class EmbedShield {
 
   private watch(): void {
     if (this.unwatch) return;
-    this.unwatch = watchOpenRoots(this.doc, (roots) => this.adopt(roots));
+    const win = this.doc.defaultView;
+    const control = win ? takeRootControl(win) : null;
+    // With the early script, every open root is heard as it's made; without it, those in what's added to the page.
+    if (control) {
+      this.unwatch = () => {};
+      control.take((root) => this.adopt([root]));
+    } else {
+      this.unwatch = watchOpenRoots(this.doc, (roots) => this.adopt(roots));
+    }
     this.adopt(openRootsIn(this.doc));
   }
 
-  /** New roots get whatever the page has now. */
+  /**
+   * New roots get whatever the page has now, then again once what made them has finished, and a frame later: a
+   * component (lit) sets its root's sheets right after making it, which drops any put there first.
+   */
   private adopt(roots: ShadowRoot[]): void {
-    const shown = [RULE, LAYER].filter((rule) => this.has(rule));
-    for (const root of roots) {
-      this.roots.add(root);
-      for (const rule of shown) this.showIn(root, rule, true);
-    }
+    const Root = this.doc.defaultView?.ShadowRoot;
+    const added = roots.filter((root) => Root && root instanceof Root && this.roots.add(root));
+    if (!added.length) return;
+    const again = () => {
+      for (const root of added) this.apply(root);
+    };
+    again();
+    queueMicrotask(again);
+    this.frame(again);
   }
 
   private trees(): Tree[] {
-    for (const root of this.roots) if (!root.host.isConnected) this.roots.delete(root);
-    return [this.doc, ...this.roots];
+    return [this.doc, ...this.roots.alive()];
   }
 
-  private has(rule: string): boolean {
-    const sheet = this.sheets.get(rule);
-    return !!sheet && (this.doc.adoptedStyleSheets ?? []).includes(sheet);
-  }
-
-  private show(rule: string, on: boolean): void {
-    for (const tree of this.trees()) this.showIn(tree, rule, on);
+  private apply(tree: Tree): void {
+    this.showIn(tree, RULE, this.shielded);
+    this.showIn(tree, LAYER, this.layered);
   }
 
   private showIn(tree: Tree, rule: string, on: boolean): void {
@@ -132,9 +148,25 @@ export function embedUnder(el: Element, x: number, y: number): Element {
   return el;
 }
 
+/** How often, at most, the pointer coming over the page puts the shield back. */
+const REFRESH_MS = 250;
+
+/** Puts the shield back where the page dropped it as the pointer comes over the page, before it can be used. */
+export function refreshOnPointer(shield: EmbedShield, win: Window = window, now = () => performance.now()): () => void {
+  let last = Number.NEGATIVE_INFINITY;
+  const over = () => {
+    if (now() - last < REFRESH_MS) return;
+    last = now();
+    shield.refresh();
+  };
+  win.addEventListener('pointerover', over, { capture: true, passive: true });
+  return () => win.removeEventListener('pointerover', over, { capture: true });
+}
+
 /** The board's choice of this screen, passed on to `wheel`, with the frames shielded while it isn't chosen. */
 export function shieldUntilChosen(wheel: WheelFocus, shield: EmbedShield = new EmbedShield()): WheelFocus {
   shield.set(true);
+  refreshOnPointer(shield);
   return {
     setFocus: (focused) => {
       shield.set(!focused);

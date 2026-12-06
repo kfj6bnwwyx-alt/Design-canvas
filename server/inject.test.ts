@@ -2,6 +2,7 @@ import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import { describe, expect, it } from 'vitest';
 import { disarmedDraft } from './draftHtml.ts';
 import { atHead, injectInspector, localizeLinks, wantsInjection } from './inject.ts';
+import { PageRewriter } from './pageRewrite.ts';
 
 const TAG = '<script src="/__canvas/inspector.js" data-canvas-inspector defer></script>';
 
@@ -52,6 +53,16 @@ describe('the shell port', () => {
   });
 });
 
+describe('the page status', () => {
+  it("marks an error page's status on the tag, so no snapshot is taken of it where the browser can't say", () => {
+    expect(injectInspector('<head></head>', 4400, { status: 500 })).toBe(
+      '<head><script src="/__canvas/inspector.js" data-canvas-inspector data-shell-port="4400" data-page-status="500" defer></script></head>',
+    );
+    expect(injectInspector('<head></head>', 4400, { status: 200 })).not.toContain('data-page-status');
+    expect(new PageRewriter({ early: false, status: 503 }).end()).toContain('data-page-status="503"');
+  });
+});
+
 describe('localizeLinks', () => {
   const origin = 'https://site.example';
   it("keeps a site's links to itself in the canvas", () => {
@@ -85,6 +96,11 @@ describe('finding where the inspector goes', () => {
   it("doesn't add it twice", () => {
     const once = injectInspector('<head></head>');
     expect(injectInspector(once)).toBe(once);
+  });
+
+  it("adds it to a page that has the canvas's scripts only somewhere else, as a page coming in can be checked", () => {
+    const page = '<head></head><body><script src="/__canvas/inspector.js" data-canvas-inspector defer></script>';
+    expect(injectInspector(page)).toBe(`<head>${TAG}${page.slice(6)}`);
   });
 });
 

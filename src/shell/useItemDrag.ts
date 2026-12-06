@@ -1,15 +1,19 @@
-import { type PointerEvent, useRef, useState } from 'react';
+import { type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
 import { type Board, type CanvasItem, clampDocWidth, clampFrameHeight, type Doc, type FrameModel } from './board.ts';
+import { type ClientPoint, dragDelta } from './dragPoint.ts';
 import { type Change, itemDrag } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { useLatest } from './useLatest.ts';
+import type { View } from './viewport.ts';
 
 interface Options {
   /** The board as drawn, which a moved thing is drawn on until it's let go. */
   board: Board;
-  /** World px per screen px. */
-  zoom: number;
+  /** The board's pan and zoom, which a wheel can change mid-drag. */
+  view: View;
+  /** The board's page, where world px are counted from. */
+  viewport: RefObject<HTMLElement | null>;
   /** Space or the hand tool is on: drags pan, even over things. */
   canPan: boolean;
   onSelect: (item: CanvasItem) => void;
@@ -19,10 +23,23 @@ interface Options {
 }
 
 /** Pressing a thing on the board selects it, and dragging follows the pointer in world px. */
-export function useItemDrag({ board, zoom, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
+export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
   const [moving, setMoving] = useState(false);
   const latestBoard = useLatest(board);
   const held = useRef(0);
+  const latestView = useLatest(view);
+  // Each drag under way, to follow the board when a wheel pans or zooms it under a still pointer.
+  const following = useRef(new Set<() => void>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run on each pan or zoom, which the drags read themselves
+  useLayoutEffect(() => {
+    for (const follow of following.current) follow();
+  }, [view.x, view.y, view.z]);
+
+  /** How far the pointer has gone on the board since `start`, under the view now. */
+  const deltaFrom = (start: { at: ClientPoint; view: View }, at: ClientPoint) => {
+    const r = viewport.current?.getBoundingClientRect();
+    return dragDelta(start, { at, view: latestView.current }, { left: r?.left ?? 0, top: r?.top ?? 0 });
+  };
 
   /**
    * Follow the pointer, drawing `changeAt` where it's dragged (itemDrag.ts), and `commit` what it was let go at: the
@@ -37,14 +54,23 @@ export function useItemDrag({ board, zoom, canPan, onSelect, onMove, onFrameHeig
     e.stopPropagation();
     e.preventDefault();
     onSelect(item);
-    const start = { x: e.clientX, y: e.clientY };
+    const start = { at: { x: e.clientX, y: e.clientY }, view: latestView.current };
     let last: Change | null = null;
+    let pointer: ClientPoint | null = null;
+    const follow = () => {
+      if (!pointer) return;
+      const d = deltaFrom(start, pointer);
+      last = changeAt(d.x, d.y);
+      itemDrag.change(latestBoard.current, key, last);
+    };
     // `moving` keeps the shield up, and the pages take no clicks until it goes.
     const letGo = () => {
+      following.current.delete(follow);
       held.current--;
       if (held.current === 0) setMoving(false);
     };
     held.current++;
+    following.current.add(follow);
     const key = itemDrag.begin(() => {
       stop();
       letGo();
@@ -53,8 +79,8 @@ export function useItemDrag({ board, zoom, canPan, onSelect, onMove, onFrameHeig
       e,
       (ev) => {
         setMoving(true);
-        last = changeAt((ev.clientX - start.x) / zoom, (ev.clientY - start.y) / zoom);
-        itemDrag.change(latestBoard.current, key, last);
+        pointer = { x: ev.clientX, y: ev.clientY };
+        follow();
       },
       () => {
         letGo();

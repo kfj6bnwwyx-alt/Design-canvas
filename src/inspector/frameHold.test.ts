@@ -461,9 +461,15 @@ describe('FrameHold', () => {
     expect(inside[0]).toBe(false);
     expect(inside.at(-1)).toBe(true);
     expect(hold.inLoop).toBe(false);
-    const heard: string[] = [];
-    hold.onFrame = (kind) => heard.push(kind);
-    hold.timerRan();
-    expect(heard).toEqual(['timer']);
+    const heard: [string, unknown][] = [];
+    hold.onFrame = (kind, source) => heard.push([kind, source]);
+    const poll = () => {};
+    hold.timerRan(poll);
+    const first = () => {};
+    hold.request(first);
+    expect(heard).toEqual([
+      ['timer', poll],
+      ['start', first],
+    ]);
   });
 });

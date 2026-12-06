@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameControl } from './frameWrap.ts';
-import { LateFrames } from './lateFrames.ts';
+import { LateFrames, LONG_WINDOW_MS } from './lateFrames.ts';
 import { BUDGET_MS, Leeway, REFILL_PER_MINUTE, WINDOW_MS } from './leeway.ts';
 
 function setUp() {
@@ -44,7 +44,7 @@ function setUp() {
     clock.now = end;
   };
   const late = new LateFrames(frames, new Leeway(() => clock.now), { watch }, later);
-  return { clock, frames, watch, late, pass, state };
+  return { clock, frames, watch, late, pass, state, later };
 }
 
 describe('LateFrames', () => {
@@ -124,8 +124,26 @@ describe('LateFrames', () => {
     expect(fn).toHaveBeenCalled();
   });
 
-  it('still says frames are held through a window, so the mark stays, and lets it go only once none are kept', () => {
-    const { frames, late, pass, state } = setUp();
+  it('keeps the mark through a short window, and while the loop is kept again just after', () => {
+    const { frames, state, pass, clock, later } = setUp();
+    // A window cut short by what's left of the budget.
+    let until = 0;
+    const leeway = {
+      get open() {
+        return clock.now < until;
+      },
+      get left() {
+        return Math.max(0, until - clock.now);
+      },
+      stir: () => {
+        until = clock.now + 800;
+        return until;
+      },
+      close: () => {
+        until = 0;
+      },
+    };
+    const late = new LateFrames(frames, leeway as unknown as Leeway, { watch() {} }, later);
     const told: boolean[] = [];
     late.onChange(() => told.push(late.held()));
     late.hold();
@@ -134,20 +152,43 @@ describe('LateFrames', () => {
     // Released for the window: what was kept runs, and none is kept now, but the screen is still idle and held.
     state.keep(false);
     expect(late.held()).toBe(true);
-    pass(WINDOW_MS);
+    pass(800);
     // The loop is kept again on its next frame.
     state.keep(true);
     pass(1000);
     expect(told.every(Boolean)).toBe(true);
     expect(late.held()).toBe(true);
-    // Another window, after which the loop has stopped by itself: the mark goes.
-    pass(60_000);
+  });
+
+  it('lets the mark go once a window has run longer than a second, and shows it again when the loop is held', () => {
+    const { late, pass, state } = setUp();
+    const told: boolean[] = [];
+    late.onChange(() => told.push(late.held()));
+    late.hold();
+    state.keep(true);
+    late.stir();
+    state.keep(false);
+    pass(LONG_WINDOW_MS - 10);
+    expect(late.held()).toBe(true);
+    pass(20);
+    expect(late.held()).toBe(false);
+    expect(told.at(-1)).toBe(false);
+    pass(WINDOW_MS);
+    state.keep(true);
+    expect(told.at(-1)).toBe(true);
+  });
+
+  it('lets the mark go after a window if the loop stopped by itself', () => {
+    const { late, pass, state } = setUp();
+    const told: boolean[] = [];
+    late.onChange(() => told.push(late.held()));
+    late.hold();
+    state.keep(true);
     late.stir();
     state.keep(false);
     pass(WINDOW_MS + 1000);
     expect(late.held()).toBe(false);
     expect(told.at(-1)).toBe(false);
-    void frames;
   });
 
   it('says none are held at once when the screen comes into use during a window', () => {

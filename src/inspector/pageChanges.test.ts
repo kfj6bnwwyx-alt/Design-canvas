@@ -42,11 +42,52 @@ describe('PageChanges', () => {
 
   it('counts a page timer having run, which may have started what shows only on a held loop’s frame', () => {
     const { changed, changes } = setUp();
-    changes.frame('timer');
+    changes.frame('timer', () => {});
     expect(changed).not.toHaveBeenCalled();
     changes.watch(true);
-    changes.frame('timer');
+    changes.frame('timer', () => {});
     expect(changed).toHaveBeenCalledOnce();
+    changes.watch(false);
+  });
+
+  it('takes what changes every few seconds anyway as routine, without missing a change elsewhere', async () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, () => clock.now);
+    changes.watch(true);
+    const time = document.createElement('p');
+    document.body.append(time);
+    await settle();
+    changed.mockClear();
+    for (let tick = 1; tick <= 5; tick++) {
+      clock.now = tick * 1000;
+      time.textContent = `tick ${tick}`;
+      await settle();
+    }
+    // The first two are news; from the third, steady, it's the page's routine.
+    expect(changed).toHaveBeenCalledTimes(2);
+    clock.now = 5500;
+    document.body.append(document.createElement('div'));
+    await settle();
+    expect(changed).toHaveBeenCalledTimes(3);
+    changes.watch(false);
+  });
+
+  it('takes a timer that re-arms itself, or a chain started the same way every second, as routine', () => {
+    const changed = vi.fn();
+    const clock = { now: 0 };
+    const changes = new PageChanges(changed, () => clock.now);
+    changes.watch(true);
+    const poll = () => {};
+    const draw = () => {};
+    for (let i = 0; i < 5; i++) {
+      clock.now = i * 1000;
+      changes.frame('timer', poll);
+      changes.frame('start', draw);
+    }
+    expect(changed).toHaveBeenCalledTimes(4);
+    changes.frame('timer', () => {});
+    expect(changed).toHaveBeenCalledTimes(5);
     changes.watch(false);
   });
 

@@ -85,6 +85,24 @@ describe('SnapshotFiles', () => {
     expect(await guarded.read(good.id)).toBe('<h1>Good</h1>');
   });
 
+  it('refuses a page the app answers with a server error now: the page is showing that error', async () => {
+    let failing = false;
+    const asked: string[] = [];
+    const guarded = new SnapshotFiles(root, {
+      on: true,
+      now: () => clock++,
+      pageFails: async (page) => {
+        asked.push(page);
+        return failing;
+      },
+    });
+    const good = await guarded.write(upload('<h1>Good</h1>', '/shop?tab=2#top'));
+    failing = true;
+    await expect(guarded.write(upload('<h1>Internal Server Error</h1>', '/shop?tab=2'))).rejects.toThrow(/error/);
+    expect(await guarded.read(good.id)).toBe('<h1>Good</h1>');
+    expect(asked).toEqual(['/shop?tab=2', '/shop?tab=2']);
+  });
+
   it('keeps no more than so many, the oldest going first', async () => {
     const few = new SnapshotFiles(root, { on: true, now: () => clock++, maxCount: 3 });
     const made = [];

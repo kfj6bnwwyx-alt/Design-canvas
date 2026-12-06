@@ -223,9 +223,11 @@
    page's own rounding). A ring 2px wide on screen just outside the edge, under the board's own handles, reaching half
    a pixel in at the right and bottom, takes the pointer there instead; the rest of the page's edge is the page's. */
 .device::before {
-  /* 2px out and half a pixel in on screen, at any zoom (zoomStyle.ts). */
+  /* 2px out and half a pixel in on screen, at any zoom (zoomStyle.ts). The hole starts a hair outside the page on the
+     left and top, so a page whose edge falls on a whole pixel keeps that pixel: the hole's own edge counts as ring. */
   --edge: 2px;
   --in: 0.5px;
+  --hair: 0.01px;
 
   position: absolute;
   inset: calc(-1 * var(--edge));
@@ -237,11 +239,11 @@
     100% 100%,
     0 100%,
     0 0,
-    var(--edge) var(--edge),
-    var(--edge) calc(100% - var(--edge) - var(--in)),
+    calc(var(--edge) - var(--hair)) calc(var(--edge) - var(--hair)),
+    calc(var(--edge) - var(--hair)) calc(100% - var(--edge) - var(--in)),
     calc(100% - var(--edge) - var(--in)) calc(100% - var(--edge) - var(--in)),
-    calc(100% - var(--edge) - var(--in)) var(--edge),
-    var(--edge) var(--edge)
+    calc(100% - var(--edge) - var(--in)) calc(var(--edge) - var(--hair)),
+    calc(var(--edge) - var(--hair)) calc(var(--edge) - var(--hair))
   );
 }
 
@@ -403,11 +405,11 @@
   pointer-events: all;
 }
 
-/* Beside its screen, not in it (FrameEdge.tsx): over any screen drawn after, as it was before screens kept their
-   painting to themselves. A line along the bottom edge, the handle centred on it. */
+/* Beside its screen, not in it (FrameEdge.tsx), and drawn after every screen and before the lines, documents and
+   notes (Stage.tsx): over any screen, under everything else on the board. No z-index, which would lift it over those
+   too. A line along the bottom edge, the handle centred on it. */
 .device-edge {
   position: absolute;
-  z-index: 2;
   height: 0;
 }
 

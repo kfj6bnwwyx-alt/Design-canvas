@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { disarmedDraft } from './draftHtml.ts';
-import { injectInspector, localizeLinks } from './inject.ts';
+import { headSpotSoFar, injectInspector, localizeLinks, OURS } from './inject.ts';
 import { HEAD_SCAN, PageRewriter, type Rewrite } from './pageRewrite.ts';
 
 /** Pages whose place for the inspector is hard to find, as the buffered path was checked on. */
@@ -107,6 +107,77 @@ describe('PageRewriter', () => {
   });
 });
 
+describe('random pages, split at random', () => {
+  /** Pieces of markup where the place for the inspector is easy to get wrong, put together at random. */
+  const BITS = [
+    '<head>',
+    '<HEAD lang=x>',
+    '<html>',
+    '<html a=">">',
+    "<html b='>' c=d>",
+    '</head>',
+    '<body>',
+    '<p>',
+    'x',
+    ' ',
+    '\n',
+    '<!doctype html>',
+    '<!DOCTYPE x>',
+    '<!-- c -->',
+    '<!-->',
+    '<!--->',
+    '<!-- -- --!>',
+    '<?x?>',
+    '</ x>',
+    '</>',
+    '<>',
+    '< ',
+    '<',
+    '>',
+    '"',
+    "'",
+    '=',
+    '/',
+    '<a',
+    ' b',
+    '=">"',
+    "='<head>'",
+    '<title>t</title>',
+    '<meta x=y/>',
+    '<script src="/__canvas/inspector.js" data-canvas-inspector defer></script>',
+    '<script src="/__canvas/early.js" data-canvas-early></script>',
+    '﻿',
+    '\xEF\xBB\xBF',
+  ];
+
+  /** A generator of numbers in [0, 1) that gives the same ones each run (mulberry32). */
+  const seeded = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  it('gives what the whole page gives, for 20,000 of them', () => {
+    const random = seeded(7);
+    const pick = (n: number) => Math.floor(random() * n);
+    for (let n = 0; n < 20_000; n++) {
+      const page = Array.from({ length: 1 + pick(12) }, () => BITS[pick(BITS.length)]).join('');
+      const pieces: string[] = [];
+      for (let i = 0; i < page.length; ) {
+        const size = 1 + pick(8);
+        pieces.push(page.slice(i, i + size));
+        i += size;
+      }
+      // A page cut right where the inspector goes can't wait to see whether the canvas's own scripts come next.
+      const spot = headSpotSoFar(page);
+      const cutThere = pieces.some((_, i) => pieces.slice(0, i + 1).join('').length === spot && spot < page.length);
+      if (cutThere && page.startsWith(OURS, spot ?? 0)) continue;
+      expect(streamed(pieces), JSON.stringify(pieces)).toBe(whole(page));
+    }
+  });
+});
+
 describe('finding the place, in time that grows with the page', () => {
   /** How long feeding `page` in `size` pieces takes, in ms, checking it comes out as the whole page would. */
   const feed = (page: string, size: number) => {
@@ -128,6 +199,12 @@ describe('finding the place, in time that grows with the page', () => {
     ['one long attribute', `<!doctype html><html data-x="${'> '.repeat(400_000)}"><head></head></html>`],
   ])('%s, 1 KB at a time', (_, page) => {
     expect(feed(page, 1024)).toBeLessThan(1500);
+  });
+
+  // A `>` in every value, so every piece has one, and none of them ends the tag.
+  const quoted = `<!doctype html><html${' a=">"'.repeat(170_000)}><head></head></html>`;
+  it.each([16, 256, 1400])('a tag with a > in each of many quoted values, %i bytes at a time', (size) => {
+    expect(feed(quoted, size)).toBeLessThan(1000);
   });
 
   it('a long comment, 64 bytes at a time', () => {

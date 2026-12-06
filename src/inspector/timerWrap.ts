@@ -2,7 +2,11 @@
 // frame still plays: `gsap.to(el, { opacity: 0, onComplete: remove })` from a toast's dismiss timer changes nothing in
 // the document and starts no frame of its own, so nothing else would say the page changed (lateFrames.ts).
 //
-// Timers are never held or delayed. The page's `setTimeout` and `setInterval` are proxies of the browser's own, as
+// Only `setTimeout`: a `setInterval` tick is what a page does every so often, never news by itself (what its callback
+// changes in the document is heard as any change is). And a `setTimeout` that re-arms the same function at a steady
+// period, a polling loop, is told with that function, so after a few repeats it's taken as routine (routine.ts).
+//
+// Timers are never held or delayed. The page's `setTimeout` is a proxy of the browser's own, as
 // `requestAnimationFrame` is (frameWrap.ts): the same name, length, flags, errors and `toString`, the browser's ids,
 // so `clearTimeout` is left as it is. A function given to one runs as the browser would run it, with the same `this`
 // and arguments, in the same order, and what it throws goes on as the browser's; only after it has run is the frame
@@ -28,7 +32,8 @@ type TimerWindow = Pick<Window, 'setTimeout' | 'setInterval' | 'clearTimeout' | 
 interface Hearing {
   /** Whether a loop's frame is running now. */
   readonly inLoop: boolean;
-  timerRan(): void;
+  /** `source`: the function the timer ran. */
+  timerRan(source: object): void;
 }
 
 const NAMES = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] as const;
@@ -40,7 +45,7 @@ function heardAfter(fn: (...args: unknown[]) => unknown, hearing: Hearing): (...
     try {
       return callWith(fn, this, args);
     } finally {
-      if (!own) hearing.timerRan();
+      if (!own) hearing.timerRan(fn);
     }
   };
 }
@@ -50,21 +55,16 @@ export function wrapTimers(win: TimerWindow, hearing: Hearing): OwnTimers | null
   const natives = NAMES.map((name) => win[name]);
   if (natives.some((fn) => typeof fn !== 'function')) return null;
   const [setTimer, setRepeat, clearTimer, clearRepeat] = natives as unknown as ((...args: unknown[]) => number)[];
-  for (const [name, native] of [
-    ['setTimeout', setTimer],
-    ['setInterval', setRepeat],
-  ] as const) {
-    const page = stand(
-      win,
-      native,
-      (args) => typeof args[0] === 'function',
-      (args) => {
-        args[0] = heardAfter(args[0] as (...a: unknown[]) => unknown, hearing);
-        return callWith(native, win, args);
-      },
-    );
-    replace(win, name, page);
-  }
+  const page = stand(
+    win,
+    setTimer,
+    (args) => typeof args[0] === 'function',
+    (args) => {
+      args[0] = heardAfter(args[0] as (...a: unknown[]) => unknown, hearing);
+      return callWith(setTimer, win, args);
+    },
+  );
+  replace(win, 'setTimeout', page);
   return {
     setTimeout: (...args) => callWith(setTimer, win, args),
     setInterval: (...args) => callWith(setRepeat, win, args),

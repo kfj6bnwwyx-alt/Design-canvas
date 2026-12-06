@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EVERY, JITTER, MOST_WAIT, PageSnapshots } from './pageSnapshots.ts';
+import { EVERY, JITTER, MOST_WAIT, PageSnapshots, RECOVER } from './pageSnapshots.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -57,6 +57,24 @@ describe('PageSnapshots', () => {
   });
 });
 
+describe('PageSnapshots of a broken page', () => {
+  it('takes nothing of a page whose own load was an error, though the server answers', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 500 }] as never);
+    document.body.innerHTML = '<h1>Internal Server Error</h1>';
+    const send = vi.fn();
+    new PageSnapshots(send, () => false, {}).start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    status.mockRestore();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('nor of a blank document', async () => {
+    const { send } = await run('<script>1</script>');
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe('PageSnapshots after an outage', () => {
   const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
 
@@ -83,11 +101,11 @@ describe('PageSnapshots after an outage', () => {
     await vi.advanceTimersByTimeAsync(EVERY * 3 + JITTER);
   };
 
-  it('takes no more once the page changed while the app was down, since it may still show what broke', async () => {
+  it('takes no more of a page left showing what broke while the app was down', async () => {
     const { send } = await outage(() => {
       (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
     });
-    await later('Good again, or not');
+    await later('Something went wrong');
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -98,8 +116,31 @@ describe('PageSnapshots after an outage', () => {
         (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
       },
     );
-    await later('Good again, or not');
+    await later('Something went wrong');
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('nor of one showing an error of the same size as what it had', async () => {
+    const { send } = await outage(() => {
+      (document.getElementById('s') as HTMLElement).textContent = 'Failed to fetch';
+    });
+    await later('Failed to fetch');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes again once the app has been up a minute and the page looks like its last good one (a clock)', async () => {
+    const tick = (t: string) => {
+      (document.getElementById('s') as HTMLElement).textContent = `Good app ${t}`;
+    };
+    const { send } = await outage(
+      () => tick('12:00:09'),
+      () => tick('12:00:01'),
+    );
+    tick('12:00:40');
+    await vi.advanceTimersByTimeAsync(RECOVER - 10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    await later('Good app 12:03:00');
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('carries on when the last change came well before it was told to stop', async () => {

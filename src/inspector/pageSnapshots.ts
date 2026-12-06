@@ -4,13 +4,15 @@
 // less often, down to once in ten minutes. Each screen's moments are put off by up to 4 s of its own (`JITTER`) and
 // written out when the browser has time to spare (`requestIdleCallback`), so a board's screens don't all do it at once. Only while the shell asks (`keep-snapshots`): it knows whether this board
 // keeps them, and says stop (`stop-snapshots`) once the app is down, so a broken page doesn't replace a good one. Nor
-// while a dev server's error overlay is up (devOverlays.ts). The page is written out without the canvas's previews (`styleOf`), as the app served it.
+// of a page whose own load was an error, a dev server's error overlay, a framework's error page or a blank document
+// (brokenPage.ts). The page is written out without the canvas's previews (`styleOf`), as the app served it.
 
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT, snapshotBytes } from '../shared/snapshots.ts';
-import { devOverlayShown } from './devOverlays.ts';
+import { brokenPage } from './brokenPage.ts';
 import { inlineImages } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
+import { looksLike, type PageShape, pageShape } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
 
 /** How long the page has to stay still before it's taken. */
@@ -40,6 +42,11 @@ function whenIdle(fn: () => void): void {
  * is down only when it next asks (every 2 s), and the page may have shown its error before then.
  */
 export const SUSPECT = 10_000;
+/**
+ * A page that changed around an outage takes snapshots again without a reload once the app has been back this long
+ * and the page looks like its last good one (`looksLike`): a clock's page does; one left showing its error doesn't.
+ */
+export const RECOVER = 60_000;
 
 /** How often to look. */
 const CHECK = 2000;
@@ -96,6 +103,9 @@ export class PageSnapshots {
   private brokenAt: string | null = null;
   /** When the page's own nodes last changed. */
   private pageChangedAt = Number.NEGATIVE_INFINITY;
+  /** Since when it has been kept without a stop, and the shape of the last page it wrote out. */
+  private keptSince = 0;
+  private goodShape: PageShape | null = null;
   private taking = false;
   /** The last page sent, as `pageHash`; null before the first. */
   private last: string | null = null;
@@ -113,6 +123,7 @@ export class PageSnapshots {
    * show the error it showed then, so nothing more is taken until it reloads (a new inspector) or goes to another address.
    */
   start(): void {
+    if (!this.keeping) this.keptSince = Date.now();
     this.keeping = true;
     if (this.stopped && this.changedWhileStopped) this.brokenAt = location.href;
     this.stopped = false;
@@ -151,12 +162,26 @@ export class PageSnapshots {
     return false;
   }
 
-  /** Whether the page may be taken: kept, and not showing what an outage left, unless it has gone elsewhere since. */
+  /**
+   * Whether the page may be taken: kept, and not showing what an outage left, unless it has gone elsewhere since or
+   * has come right again.
+   */
   private mayTake(): boolean {
     if (!this.keeping) return false;
-    if (this.brokenAt !== null && this.brokenAt === location.href) return false;
+    if (this.brokenAt !== null && this.brokenAt === location.href && !this.recovered()) return false;
     this.brokenAt = null;
     return true;
+  }
+
+  /** Up for `RECOVER` since the outage, and the page looks like its last good one, with nothing broken about it. */
+  private recovered(): boolean {
+    if (!this.goodShape || Date.now() - this.keptSince < RECOVER) return false;
+    const shape = pageShape(document, this.options.skip);
+    return looksLike(shape, this.goodShape) && !brokenPage(document, this.options.skip, shape);
+  }
+
+  private broken(): boolean {
+    return brokenPage(document, this.options.skip) !== null;
   }
 
   private changed = (): void => {
@@ -168,7 +193,7 @@ export class PageSnapshots {
   private check = (): void => {
     if (this.taking || document.visibilityState === 'hidden' || !this.mayTake()) return;
     const due = snapshotDue(this.clock, Date.now(), this.inUse(), this.every, this.jitter);
-    if (!due || devOverlayShown(document)) return;
+    if (!due || this.broken()) return;
     this.taking = true;
     whenIdle(() => {
       this.take()
@@ -183,12 +208,13 @@ export class PageSnapshots {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
     const [images, sheets] = await Promise.all([inlineImages(document), remoteSheets(document)]);
-    if (this.inUse() || !this.mayTake() || devOverlayShown(document)) {
+    if (this.inUse() || !this.mayTake() || this.broken()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;
     }
     const scrollY = window.scrollY;
     const html = snapshotHtml(serializePage(document, { ...this.options, images, sheets, scrollY }));
+    this.goodShape = pageShape(document, this.options.skip);
     const hash = pageHash(html);
     const differed = hash !== this.last;
     if (this.last !== null) this.every = nextEvery(this.every, differed);

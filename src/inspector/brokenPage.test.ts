@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { brokenPage, navigationStatus } from './brokenPage.ts';
+
+const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
+const navigation = (responseStatus?: number) =>
+  vi
+    .spyOn(performance, 'getEntriesByType')
+    .mockReturnValue(responseStatus === undefined ? [] : ([{ responseStatus }] as never));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.documentElement.removeAttribute('id');
+  document.head.innerHTML = '';
+});
+
+const broken = (markup: string) => {
+  document.body.innerHTML = markup;
+  return brokenPage(document, skip);
+};
+
+describe('navigationStatus', () => {
+  it("reads the status the browser got for the page's own load", () => {
+    navigation(500);
+    expect(navigationStatus(document)).toBe(500);
+  });
+
+  it("falls back to the status the canvas's proxy marked on the inspector's tag, where the browser doesn't say", () => {
+    navigation();
+    document.head.innerHTML = '<script data-canvas-inspector data-page-status="502"></script>';
+    expect(navigationStatus(document)).toBe(502);
+    navigation(0);
+    expect(navigationStatus(document)).toBe(502);
+  });
+
+  it('is null when neither says', () => {
+    navigation();
+    expect(navigationStatus(document)).toBeNull();
+  });
+});
+
+describe('brokenPage', () => {
+  it('passes an ordinary page', () => {
+    navigation(200);
+    expect(broken('<h1>Good app</h1>')).toBeNull();
+  });
+
+  it('refuses a page whose own load was an error, whatever it shows', () => {
+    navigation(500);
+    expect(broken('<h1>Internal Server Error</h1>')).toBe('status');
+    navigation(404);
+    expect(broken('<h1>Our shop</h1>')).toBe('status');
+  });
+
+  it('refuses one whose load the proxy marked as an error', () => {
+    navigation();
+    document.head.innerHTML = '<script data-canvas-inspector data-page-status="500"></script>';
+    expect(broken('<h1>We are sorry, but something went wrong.</h1>')).toBe('status');
+  });
+
+  it("refuses a dev server's error overlay", () => {
+    navigation(200);
+    expect(broken('<h1>Good app</h1><vite-error-overlay></vite-error-overlay>')).toBe('overlay');
+  });
+
+  it("refuses a framework's own error page, served as a success", () => {
+    navigation(200);
+    expect(broken('<h2>Application error: a client-side exception has occurred (see the browser console)</h2>')).toBe(
+      'error-page',
+    );
+    expect(broken('<h2>This page couldn’t load</h2><p>Reload to try again, or go back.</p>')).toBe('error-page');
+    document.documentElement.id = '__next_error__';
+    expect(broken('<p>anything</p>')).toBe('error-page');
+  });
+
+  it("refuses a blank document, the canvas's own nodes and scripts aside", () => {
+    navigation(200);
+    expect(broken('<script>1</script><canvas-inspector-box>Box</canvas-inspector-box>')).toBe('blank');
+    expect(broken('<img src="logo.png">')).toBeNull();
+  });
+});

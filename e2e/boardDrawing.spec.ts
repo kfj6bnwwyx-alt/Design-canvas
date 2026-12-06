@@ -21,6 +21,19 @@ function fileSaves(page: Page) {
   return bodies;
 }
 
+/** Waits for the camera to stop: a drag follows the board as it moves under the pointer. */
+async function still(page: Page) {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = await page.locator('.world').evaluate((el) => (el as HTMLElement).style.transform);
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+}
+
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).boundingBox();
   if (!b) throw new Error(`${selector} isn't on screen`);
@@ -30,6 +43,7 @@ const box = async (page: Page, selector: string) => {
 test('a dragged note moves its line as it goes, and the board takes the move once, on release', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');
+  await still(page);
   // Two notes apart, and a line between them.
   await page.keyboard.press('n');
   await page.keyboard.press('Escape');
@@ -86,7 +100,9 @@ test('a dragged note moves its line as it goes, and the board takes the move onc
 
 test('a screen dragged by its name moves by a transform until it is let go', async ({ page }) => {
   await open(page);
-  await page.keyboard.press('Shift+Digit0');
+  // The whole board in sight, so the name isn't under the toolbar.
+  await page.keyboard.press('Shift+Digit1');
+  await still(page);
   const device = page.locator('.device').first();
   const label = await box(page, '.device-label >> nth=0');
   const left = await device.evaluate((el) => (el as HTMLElement).style.left);
@@ -111,6 +127,7 @@ test('a screen dragged by its name moves by a transform until it is let go', asy
 test("a screen's name is the same size on screen at every zoom, just above its screen", async ({ page }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');
+  await still(page);
   const sizes: number[] = [];
   for (const steps of [0, 3, 3, 3]) {
     for (let i = 0; i < steps; i++) await page.keyboard.press('Minus');
@@ -169,6 +186,7 @@ test("a screen's height follows its edge, and the board takes it once, on releas
 }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');
+  await still(page);
   await page.keyboard.press('Shift+Digit1');
   await page.waitForTimeout(600);
   const device = page.locator('.device').first();
@@ -200,6 +218,7 @@ test("a screen's height follows its edge, and the board takes it once, on releas
 test('Esc or undo mid-drag puts the thing back where it started, and undoes nothing before it', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');
+  await still(page);
   await page.keyboard.press('n');
   await page.keyboard.press('Escape');
   const note = page.locator('.note').first();
@@ -233,4 +252,96 @@ test('Esc or undo mid-drag puts the thing back where it started, and undoes noth
   // The move before is still there to undo.
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(left).not.toBe(placed);
+});
+
+/**
+ * What's on top where things overlap, at the edge of a screen `a` (800px tall) that a later screen `b`, a note, a
+ * document card and a line cross. 36a8b17 had the edge over everything but Claude's marker and the comment pins (it was
+ * a z-index of 2 in the world); f3d44c1 had it under the next screen too (each screen keeps its painting to itself).
+ * Now it's over every screen and under everything else, so a note on the line moves rather than resizing the screen.
+ */
+const STACKING: [string, { x: number; y: number }, string][] = [
+  ['the edge of a, under the page of b', { x: 650, y: 800 }, 'edge'],
+  ['the edge of a, under a note', { x: 150, y: 800 }, 'note'],
+  ['the edge of a, under a document card', { x: 20, y: 800 }, 'doc'],
+  ['the edge of a, under a line', { x: 0, y: 800 }, 'line'],
+  ['the page of a, under a note', { x: 150, y: 770 }, 'note'],
+  ['the page of a, under a document card', { x: 30, y: 770 }, 'doc'],
+];
+
+test('the edge of a screen is over the screens and under the notes, cards and lines', async ({ page }) => {
+  const frame = (id: string, x: number, y: number) => ({ id, path: '/', device: 'Laptop', x, y, height: 800 });
+  const note = (id: string, x: number, y: number) => ({ id, x, y, runs: [{ text: id }] });
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [frame('f_a', 0, 0), frame('f_b', 600, 700)],
+      notes: [note('n_1', 100, 760), note('n_2', 400, 300), note('n_3', 400, 1300)],
+      docs: [{ id: 'd_1', x: -200, y: 740, slug: 'stacking-card', width: 260 }],
+      connectors: [{ id: 'c_1', from: { item: 'n_2' }, to: { item: 'n_3' } }],
+    },
+  });
+  await open(page);
+  await page.keyboard.press('Shift+Digit1');
+  await page.waitForTimeout(800);
+  // The line runs down from one note to the other: where it crosses the edge is read off its path.
+  const crossing = await page.locator('.connector-line').evaluate((line: SVGPathElement) => {
+    for (let s = 0; s < line.getTotalLength(); s += 0.5) {
+      const p = line.getPointAtLength(s);
+      if (Math.abs(p.y - 800) < 0.5) return p.x;
+    }
+    return null;
+  });
+  expect(crossing).not.toBeNull();
+  const table = STACKING.map(([where, at, top]): [string, { x: number; y: number }, string] =>
+    where.endsWith('a line') ? [where, { x: crossing ?? 0, y: at.y }, top] : [where, at, top],
+  );
+  const found = await page.evaluate((points) => {
+    const world = document.querySelector('.world') as HTMLElement;
+    const [, tx, ty, z] = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(world.style.transform) ?? [];
+    const stage = (document.querySelector('.stage') as HTMLElement).getBoundingClientRect();
+    const what = (el: Element | null) => {
+      if (el?.closest('.device-height')) return 'edge';
+      if (el?.closest('.note')) return 'note';
+      if (el?.closest('.doc-card')) return 'doc';
+      if (el?.closest('[data-connector]')) return 'line';
+      return el?.closest('.device')?.getAttribute('data-canvas-item') ?? el?.className ?? 'nothing';
+    };
+    return points.map(([where, p]) => {
+      const x = stage.left + Number(tx) + p.x * Number(z);
+      const y = stage.top + Number(ty) + p.y * Number(z);
+      return [where, what(document.elementFromPoint(x, y))];
+    });
+  }, table);
+  expect(found).toEqual(table.map(([where, , top]) => [where, top]));
+});
+
+test('a thing dragged while the board pans under it stays under the pointer', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Shift+Digit0');
+  await still(page);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  const note = page.locator('.note').first();
+  const start = await middle(page, '.note');
+  const grab = await box(page, '.note');
+  const offset = { x: start.x - grab.x, y: start.y - grab.y };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 40, start.y + 30, { steps: 4 });
+  // The wheel pans the board mid-drag; the note keeps its place under the pointer.
+  await page.mouse.wheel(200, 0);
+  await page.waitForTimeout(400);
+  const under = async () => {
+    const b = await box(page, '.note');
+    return Math.round(Math.hypot(b.x + offset.x - (start.x + 40), b.y + offset.y - (start.y + 30)));
+  };
+  await expect.poll(under).toBeLessThanOrEqual(1);
+  await page.mouse.move(start.x + 60, start.y + 30, { steps: 2 });
+  await page.mouse.up();
+  await expect.poll(() => note.evaluate((el) => (el as HTMLElement).style.transform)).not.toContain('translate(');
+  const b = await box(page, '.note');
+  expect(Math.round(Math.hypot(b.x + offset.x - (start.x + 60), b.y + offset.y - (start.y + 30)))).toBeLessThanOrEqual(
+    1,
+  );
 });

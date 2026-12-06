@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
-import { devOverlayShown } from './devOverlays.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { devOverlayShown, frameworkErrorShown } from './devOverlays.ts';
 
 beforeEach(() => {
   document.body.innerHTML = '<h1>Good app</h1>';
@@ -36,5 +36,25 @@ describe('devOverlayShown', () => {
       document.body.innerHTML = `<h1>Good app</h1>${markup}`;
       expect(devOverlayShown(document), markup).toBe(true);
     }
+  });
+});
+
+describe('frameworkErrorShown', () => {
+  afterEach(() => document.documentElement.removeAttribute('id'));
+
+  it("sees a framework's own error page, which may come as a success", () => {
+    expect(frameworkErrorShown(document)).toBe(false);
+    document.body.innerHTML = '<div id="__next"><h2>Application error: a server-side exception has occurred</h2></div>';
+    expect(frameworkErrorShown(document)).toBe(true);
+    document.body.innerHTML = "<h1>This page couldn't load</h1>";
+    expect(frameworkErrorShown(document)).toBe(true);
+    document.body.innerHTML = '<p>Ours</p>';
+    document.documentElement.id = '__next_error__';
+    expect(frameworkErrorShown(document)).toBe(true);
+  });
+
+  it("doesn't take a page that only mentions an error further down", () => {
+    document.body.innerHTML = '<h1>Docs</h1><p>Application error: a client-side exception has occurred, explained</p>';
+    expect(frameworkErrorShown(document)).toBe(false);
   });
 });

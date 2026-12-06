@@ -30,6 +30,8 @@ const files: Record<string, [string, string | Buffer]> = {
 };
 
 let site: http.Server | null = null;
+/** The site answers its page with a server error, as one whose code broke while it's still up. */
+let failing = false;
 let leaks: string[] = [];
 let leakServer: http.Server;
 let canvas: ChildProcess;
@@ -39,6 +41,8 @@ function startSite(): Promise<void> {
   site = http.createServer((req, res) => {
     const file = files[new URL(req.url ?? '/', 'http://x').pathname];
     if (!file) return res.writeHead(404).end();
+    if (failing && req.url === '/')
+      return res.writeHead(500, { 'content-type': 'text/html' }).end('<h1>Internal Server Error</h1>');
     res.writeHead(200, { 'content-type': file[0] }).end(file[1]);
   });
   return new Promise((resolve) => site?.listen(SITE_PORT, '127.0.0.1', resolve));
@@ -190,7 +194,7 @@ test('what a page shows because the app went down never replaces its good snapsh
   await page.mouse.move(5, 450);
   const snapshotTexts = async () => {
     const dir = path.join(project, '.canvas/snapshots');
-    const files = (await fs.readdir(dir)).filter((n) => n.endsWith('.html'));
+    const files = (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.html'));
     return (await Promise.all(files.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')))).join('\n');
   };
   // This page's own good snapshot, not one an earlier test left behind.
@@ -209,6 +213,34 @@ test('what a page shows because the app went down never replaces its good snapsh
   const kept = await snapshotTexts();
   expect(kept).not.toContain('Something went wrong');
   expect(kept).toContain('Last seen fixture');
+});
+
+test('a page the app answers with a server error, though up, never replaces its good snapshot', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  const snapshotTexts = async () => {
+    const dir = path.join(project, '.canvas/snapshots');
+    const names = (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.html'));
+    return (await Promise.all(names.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')))).join('\n');
+  };
+  await expect.poll(snapshotTexts, { timeout: 110_000, intervals: [2000] }).toContain('Last seen fixture');
+  // Past the board's once a minute for a screen, so the error page would be sent on.
+  await page.waitForTimeout(65_000);
+  failing = true;
+  try {
+    await live.locator('h1').evaluate(() => location.reload());
+    await expect(live.locator('h1')).toHaveText('Internal Server Error');
+    await page.mouse.move(5, 450);
+    await page.waitForTimeout(45_000);
+    const kept = await snapshotTexts();
+    expect(kept).not.toContain('Internal Server Error');
+    expect(kept).toContain('Last seen fixture');
+  } finally {
+    failing = false;
+  }
 });
 
 test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ origin', async ({ page, request }) => {

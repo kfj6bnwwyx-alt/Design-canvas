@@ -1,6 +1,8 @@
 // The open shadow roots of a page: a component's own tree, which a sheet adopted by the document doesn't style, so the
 // embed shield (embedShield.ts) adopts its sheet into each of them too. Closed roots can't be reached from outside.
 
+import { ROOTS_KEY, type RootControl } from './shadowWrap.ts';
+
 /** At most this many roots are taken, so a page can't make the walk without end. */
 export const MAX_ROOTS = 2000;
 
@@ -37,4 +39,59 @@ export function watchOpenRoots(doc: Document, found: (roots: ShadowRoot[]) => vo
   });
   observer.observe(doc.documentElement, { childList: true, subtree: true });
   return () => observer.disconnect();
+}
+
+/** The early script's control (shadowWrap.ts), taken off the window, or null where there's none. */
+export function takeRootControl(win: Window): RootControl | null {
+  try {
+    const found: unknown = Reflect.get(win, ROOTS_KEY);
+    Reflect.deleteProperty(win, ROOTS_KEY);
+    const take = typeof found === 'object' && found !== null ? Reflect.get(found, 'take') : undefined;
+    return typeof take === 'function' ? (found as RootControl) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shadow roots held weakly, so a page that makes and drops components all the time doesn't have them kept alive here,
+ * and at most `limit` of them: when full, roots no longer in the page go first, then new ones are turned away.
+ */
+export class WeakRoots {
+  private refs: WeakRef<ShadowRoot>[] = [];
+  private readonly seen = new WeakSet<ShadowRoot>();
+
+  constructor(private readonly limit = MAX_ROOTS) {}
+
+  get size(): number {
+    return this.refs.length;
+  }
+
+  /** Whether `root` is new here and was taken. */
+  add(root: ShadowRoot): boolean {
+    if (this.seen.has(root)) return false;
+    if (this.refs.length >= this.limit) this.prune((r) => r.host.isConnected);
+    if (this.refs.length >= this.limit) return false;
+    this.seen.add(root);
+    this.refs.push(new WeakRef(root));
+    return true;
+  }
+
+  /** The roots still alive, dropping those that aren't. */
+  *alive(): Generator<ShadowRoot> {
+    this.prune(() => true);
+    for (const ref of this.refs) {
+      const root = ref.deref();
+      if (root) yield root;
+    }
+  }
+
+  private prune(keep: (root: ShadowRoot) => boolean): void {
+    this.refs = this.refs.filter((ref) => {
+      const root = ref.deref();
+      if (root && keep(root)) return true;
+      if (root) this.seen.delete(root);
+      return false;
+    });
+  }
 }

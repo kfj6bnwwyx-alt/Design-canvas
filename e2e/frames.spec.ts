@@ -176,15 +176,57 @@ test('a page that changes itself every second, as a clock does, is still held ne
   await page.waitForTimeout(3000);
   expect(await frames(page)).toBe(still);
   await call(page, 'startClock');
-  // Its first changes are let run, until what's allowed for that is spent; the mark stays all the while.
-  for (let t = 0; t < 7000; t += 250) {
+  // Its first changes are news, and let the loop run for longer than a second: the mark goes while it visibly runs.
+  await expect(held(page)).toBeHidden({ timeout: 3000 });
+  // Once the clock has come at its steady period a few times it's routine: the loop is held, and the mark is back.
+  await expect(held(page)).toBeVisible({ timeout: 6000 });
+  await page.waitForTimeout(1000);
+  const before = await frames(page);
+  for (let t = 0; t < 5000; t += 250) {
     await expect(held(page)).toBeVisible({ timeout: 100 });
     await page.waitForTimeout(250);
   }
+  // Not a frame in five seconds.
+  expect(await frames(page)).toBe(before);
+});
+
+const callWith = (page: Page, name: string, arg: number) =>
+  screen(page, 0)
+    .locator('body')
+    .evaluate((_, [fn, ms]) => (window as unknown as Record<string, (ms: number) => void>)[fn](ms), [
+      name,
+      arg,
+    ] as const);
+
+test('timers that run all the time, changing nothing, never let a held loop draw', async ({ page }) => {
+  test.slow();
+  await openLatePage(page);
+  await callWith(page, 'startTicks', 16);
+  await callWith(page, 'startTicks', 2500);
   const before = await frames(page);
-  await page.waitForTimeout(5000);
-  // Under a fifth of the five seconds' frames.
-  expect((await frames(page)) - before).toBeLessThan(60);
+  await page.waitForTimeout(6000);
+  expect(await frames(page)).toBe(before);
+  expect(
+    await screen(page, 0)
+      .locator('body')
+      .evaluate(() => (window as unknown as { ticks: number }).ticks),
+  ).toBeGreaterThan(100);
+  await expect(held(page)).toBeVisible();
+});
+
+test('a fade a timer starts still plays on a page whose clock and timers run all the time', async ({ page }) => {
+  test.slow();
+  await openLatePage(page);
+  await callWith(page, 'startTicks', 16);
+  await call(page, 'startClock');
+  // The clock's first ticks are news; let them become routine and the loop be held again.
+  await page.waitForTimeout(6000);
+  await expect.poll(() => drawing(page), { timeout: 4000 }).toBe(false);
+  await call(page, 'fadeLater');
+  const title = screen(page, 0).locator('#title');
+  await expect.poll(() => title.evaluate((el) => (el as HTMLElement).style.opacity), { timeout: 4000 }).toBe('0.2');
+  // And it's held again after.
+  await expect.poll(() => drawing(page), { timeout: 6000 }).toBe(false);
 });
 
 test('a pin follows its element when the page changes after standing still', async ({ page }) => {

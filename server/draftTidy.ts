@@ -1,7 +1,8 @@
 // Drafts nobody shows any more (SPEC.md, "Drafts"): a screen deleted from the board leaves its draft behind, on
 // purpose, since undo can bring the screen back. As the canvas starts, a draft whose file is unchanged for 14 days and
-// that is on no screen of the saved board, nor reachable by links from a draft that is (a landing page's checkout), is
-// moved to `.canvas/drafts/.removed/`, never deleted, and named in what the canvas prints, so it can be moved back.
+// that is on no screen of the saved board, nor reached by navigation from a draft that is (a landing page's checkout,
+// `draftLinks.ts`), is moved to `.canvas/drafts/.removed/`, never deleted, and named in what the canvas prints, so it
+// can be moved back.
 // Keeping a wanted draft matters more than tidiness, so nothing moves without a board the shell would read
 // (`parseBoard`: none, a newer version's, or one with no screens), nor for a month after a saved board couldn't be read
 // and was set aside; and a draft named anywhere in the board, the comments file or a set-aside board stays.
@@ -10,6 +11,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DRAFT_BASE, DRAFT_FOLDER, draftSlug } from '../src/shared/drafts.ts';
 import { parseBoard } from '../src/shell/boardParse.ts';
+import { linkedDrafts, mentionedDrafts } from './draftLinks.ts';
 import { canvasFile, listOwnFolder, makeOwnFolder, readOwnFile, renameOwnFile } from './ownFile.ts';
 
 /** How long a draft no screen shows stays where it is. */
@@ -19,47 +21,10 @@ const REMOVED = '.removed';
 export const AFTER_LOST_BOARD = 30 * 24 * 60 * 60 * 1000;
 /** Where a board that couldn't be read is kept (`BoardFile.load`, `setAsideOwnFile`). */
 const SET_ASIDE_BOARD = 'board.json.unreadable';
-/** A draft's address anywhere in some text, whatever shape the text is in. */
-const DRAFT_MENTION = new RegExp(`${DRAFT_BASE.replace(/\//g, '\\/')}([a-z0-9-]+)`, 'g');
 /** How far links are followed: drafts read, and the most of one that's read. */
 const MOST_FOLLOWED = 500;
 const MOST_READ = 4 * 1024 * 1024;
-/** An address in a draft's markup, quoted or not. */
-const ADDRESS = /\b(?:href|src|action|formaction)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
-
-/**
- * The drafts a draft's markup links to, whether the address is whole, from the root or relative to it; and any draft
- * it names anywhere else (a `srcset`, a refresh, a script), escaped or not.
- */
-export function linkedDrafts(html: string, slug: string): string[] {
-  const base = `http://draft${DRAFT_BASE}${slug}`;
-  const found = mentionedDrafts(unescaped(html));
-  for (const m of html.matchAll(ADDRESS)) {
-    try {
-      const linked = draftSlug(new URL(m[1] ?? m[2] ?? m[3] ?? '', base).pathname);
-      if (linked) found.push(linked);
-    } catch {
-      // Not an address.
-    }
-  }
-  return found;
-}
-
-/** The drafts shown, and every draft they link to, and so on, as far as `MOST_FOLLOWED`. */
-/**
- * The drafts in `existing` a draft's markup names as a quoted string or a path segment anywhere, a script's included
- * (`location.assign('checkout')`, `window.open("pricing")`): wider than its links, so a page reached only by script
- * isn't moved. Plain prose doesn't count.
- */
-export function namedDrafts(html: string, existing: ReadonlySet<string>): string[] {
-  const named = new Set<string>();
-  for (const m of unescaped(html).matchAll(NAMED)) if (existing.has(m[1])) named.add(m[1]);
-  return [...named];
-}
-
-/** A name between quotes, or a path segment: after a quote or `/`, before a quote, `/`, `?`, `#`, `.` or the end. */
-const NAMED = /["'`/]([a-z0-9][a-z0-9-]*)(?=["'`/?#.]|$)/g;
-
+/** The drafts shown, and every draft they lead to (`draftLinks.ts`), and so on, as far as `MOST_FOLLOWED`. */
 async function reachable(
   root: string,
   folder: string,
@@ -71,7 +36,7 @@ async function reachable(
   for (let read = 0; queue.length && read < MOST_FOLLOWED; read++) {
     const slug = queue.shift() as string;
     const html = await readOwnFile(root, path.join(folder, `${slug}.html`), MOST_READ).catch(() => null);
-    const found = html ? [...linkedDrafts(html, slug), ...namedDrafts(html, existing)] : [];
+    const found = html ? linkedDrafts(html, slug, existing) : [];
     for (const linked of found) {
       if (kept.has(linked)) continue;
       kept.add(linked);
@@ -79,22 +44,6 @@ async function reachable(
     }
   }
   return kept;
-}
-
-/** `%2D` and the like read as what they stand for, so an escaped address is found too. */
-function unescaped(text: string): string {
-  return text.replace(/%[0-9a-f]{2}/gi, (c) => {
-    try {
-      return decodeURIComponent(c);
-    } catch {
-      return c;
-    }
-  });
-}
-
-/** Every draft an address in `text` names: a merge conflict or a half-written file still names them. */
-export function mentionedDrafts(text: string): string[] {
-  return [...text.matchAll(DRAFT_MENTION)].map((m) => draftSlug(`${DRAFT_BASE}${m[1]}`)).filter((s) => s !== null);
 }
 
 const readCanvasFile = (root: string, name: string) =>

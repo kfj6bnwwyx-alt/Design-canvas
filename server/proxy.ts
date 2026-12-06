@@ -116,6 +116,7 @@ export class TargetProxy {
       // Frames are held only in the person's own app on this machine: a site elsewhere, or under review, isn't theirs to change.
       early: !this.keepsCookies,
       localizeFrom: this.review ? this.target.origin : undefined,
+      status: head.status,
     });
   }
 

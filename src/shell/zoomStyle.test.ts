@@ -26,8 +26,8 @@ describe('boardRules', () => {
     );
   });
 
-  it("sets the ring round a screen's edge 2px out on screen, and half a pixel in at the right and bottom only", () => {
-    expect(rule(boardRules(0.5), '.device::before')).toBe('--edge: 4px; --in: 1px;');
+  it("sets the ring round a screen's edge 2px out on screen, and half a pixel in at the right and bottom only, its left and top a hair outside the page", () => {
+    expect(rule(boardRules(0.5), '.device::before')).toBe('--edge: 4px; --in: 1px; --hair: 0.02px;');
   });
 
   it('scales a screen name back by the zoom, as wide on screen as its screen', () => {
