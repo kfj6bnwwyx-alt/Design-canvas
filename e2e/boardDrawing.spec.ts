@@ -124,6 +124,29 @@ test('a screen dragged by its name moves by a transform until it is let go', asy
   await expect.poll(() => device.evaluate((el) => (el as HTMLElement).style.transform)).toBe('');
 });
 
+test('a press on a screen name that moves a pixel is a click: nothing moves and nothing is saved', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Shift+Digit1');
+  await still(page);
+  const device = page.locator('.device').first();
+  const label = await box(page, '.device-label >> nth=0');
+  const left = await device.evaluate((el) => (el as HTMLElement).style.left);
+  const top = await device.evaluate((el) => (el as HTMLElement).style.top);
+  const saves = boardSaves(page);
+  const at = { x: label.x + 6, y: label.y + label.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 1, at.y, { steps: 2 });
+  await page.mouse.move(at.x, at.y + 1, { steps: 2 });
+  // Not a drag: no transform on it while held, and nothing on the board after.
+  expect(await device.evaluate((el) => (el as HTMLElement).style.transform)).toBe('');
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await device.evaluate((el) => (el as HTMLElement).style.left)).toBe(left);
+  expect(await device.evaluate((el) => (el as HTMLElement).style.top)).toBe(top);
+  expect(saves.filter((b) => b.includes('"frames"'))).toHaveLength(0);
+});
+
 test("a screen's name is the same size on screen at every zoom, just above its screen", async ({ page }) => {
   await open(page);
   await page.keyboard.press('Shift+Digit0');

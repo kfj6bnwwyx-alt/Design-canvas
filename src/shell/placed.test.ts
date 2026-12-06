@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
 import { newScreens } from './boardArrange.ts';
 import type { Size } from './camera.ts';
+import { clearOfOthers } from './freeSpace.ts';
 import {
   movedSnapshot,
   PLACED_LIVE_MS,
@@ -201,29 +202,104 @@ describe('a size set among placed screens', () => {
       frames: [...board.frames.map((f) => (f.id === b.id ? source : f)), ...row.frames],
     };
     const rowGroup = placedGroup({ kind: 'row', source: b.id }, row.frames, {}, NOW + 100, source);
-    // The grid remembers b as it was; the row group now holds it as its source.
-    const grid = { ...group, recorded: { ...group.recorded, [b.id]: { ...group.recorded[b.id] } } };
-    return { full, made, grid, rowGroup, row, b: source };
+    return { full, made, grid: group, rowGroup, row, b: source };
   }
 
-  it('moves as one: the rest of the set goes with a screen a layout moves, and the layouts still hold', () => {
+  it('has its row laid out again beside the source the grid moved, in free space', () => {
     const { full, made, grid, rowGroup, row, b } = withRowOfB();
-    const sizes = tall(made[0].id)(2192);
-    const out = reflowPlaced([grid, rowGroup], full, sizes, NOW + 300);
+    const out = reflowPlaced([grid, rowGroup], full, tall(made[0].id)(2192), NOW + 300);
     const moved = withMoves(full, out.moves);
     const nowB = moved.frames.find((f) => f.id === b.id) as FrameModel;
     const nowRow = moved.frames.find((f) => f.id === row.frames[0].id) as FrameModel;
     expect(nowB.y).toBeGreaterThan(b.y);
-    expect(nowRow.y - nowB.y).toBe(row.frames[0].y - b.y);
-    expect(nowRow.x - nowB.x).toBe(row.frames[0].x - b.x);
+    expect(nowRow.y).toBe(nowB.y);
+    expect(nowRow.x).toBeGreaterThanOrEqual(nowB.x + 1280 + 80);
     expect(out.groups).toHaveLength(2);
   });
 
-  it('keeps the screen a row was laid out beside where it is when the row moves', () => {
-    const { full, row, b, rowGroup } = withRowOfB();
-    const sizes = { ...tall(row.frames[0].id)(2600, 390) };
-    const out = reflowPlaced([rowGroup], full, sizes, NOW + 300);
-    expect(out.moves.every((m) => m.id !== b.id)).toBe(true);
+  it('is the same whichever order the groups come in', () => {
+    const { full, made, grid, rowGroup } = withRowOfB();
+    const sizes = tall(made[0].id)(2192);
+    const one = reflowPlaced([grid, rowGroup], full, sizes, NOW + 300);
+    const two = reflowPlaced([rowGroup, grid], full, sizes, NOW + 300);
+    expect(two.moves.slice().sort((x, y) => x.id.localeCompare(y.id))).toEqual(
+      one.moves.slice().sort((x, y) => x.id.localeCompare(y.id)),
+    );
+  });
+
+  it('leaves a row that is no longer live where it is, and moves only the grid', () => {
+    const { full, made, grid, row } = withRowOfB();
+    const out = reflowPlaced([grid], full, tall(made[0].id)(2192), NOW + 300);
+    expect(out.moves.some((m) => m.id === row.frames[0].id)).toBe(false);
+  });
+
+  it('moves screens of the same set that are both members, each by its own layout only', () => {
+    const base = boardOf(frame('s', 0, 0, { sizeSet: 'k' }), frame('m', 0, 1000, { sizeSet: 'k', device: 'Mobile' }));
+    const group = placedGroup({ kind: 'grid', request: { by: 'device' } }, base.frames, {}, NOW);
+    const out = reflowPlaced([group], base, tall('s')(2400), NOW + 300);
+    const moved = withMoves(base, out.moves);
+    const [s, m] = moved.frames;
+    expect(out.moves.every((x) => ['s', 'm'].includes(x.id))).toBe(true);
+    expect(s.y + 2400 + LABEL_SPACE).toBeLessThanOrEqual(m.y);
+  });
+
+  it('is not moved by a screen a person had put in a set with a screen that moves', () => {
+    const { board, made, group } = placedPages();
+    const mine = frame('mine', 5000, 5000, { sizeSet: 'z' });
+    const withSet = {
+      ...board,
+      frames: [...board.frames.map((f) => (f.id === made[1].id ? { ...f, sizeSet: 'z' } : f)), mine],
+    };
+    const out = reflowPlaced([group], withSet, tall(made[0].id)(2192), NOW + 300);
+    expect(out.moves.some((m) => m.id === 'mine')).toBe(false);
+  });
+});
+
+describe('a layout that would cover something', () => {
+  it('is dropped, with nothing moved', () => {
+    const { board, made, group } = placedPages();
+    const wall = frame('wall', made[1].x, made[1].y + 1500, { height: 600 });
+    const out = reflowPlaced([group], { ...board, frames: [...board.frames, wall] }, tall(made[0].id)(2192), NOW + 300);
+    expect(out).toEqual({ groups: [], moves: [] });
+  });
+});
+
+describe('any reflow', () => {
+  /** A small deterministic generator, so a failure can be replayed. */
+  const random = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  it('moves only screens of its groups and leaves none of those over another screen', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const r = random(seed);
+      const pick = (n: number) => Math.floor(r() * n);
+      const pages = Array.from({ length: 2 + pick(4) }, (_, i) => ({
+        path: `/p${i}`,
+        device: ['Laptop', 'Mobile', 'Tablet'][pick(3)],
+      }));
+      const base = boardOf(frame('old', pick(3) * 700, pick(3) * 900), frame('o2', pick(5) * 1000, pick(4) * 700));
+      const made = newScreens(base, {}, pages);
+      const grid = placedGroup({ kind: 'grid', request: { by: r() < 0.5 ? 'page' : 'device' } }, made, {}, NOW);
+      let board: Board = { ...base, frames: [...base.frames, ...made] };
+      const groups = [grid];
+      if (r() < 0.7) {
+        const source = { ...made[pick(made.length)], sizeSet: 'k' };
+        board = { ...board, frames: board.frames.map((f) => (f.id === source.id ? source : f)) };
+        const row = sizeRow(board, source, ['Tablet', 'Mobile'], {});
+        board = { ...board, frames: [...board.frames, ...row.frames] };
+        groups.push(placedGroup({ kind: 'row', source: source.id }, row.frames, {}, NOW + 5, source));
+      }
+      const sizes = Object.fromEntries(
+        board.frames.filter(() => r() < 0.6).map((f) => [f.id, { width: 1280, height: 400 + pick(3000) }]),
+      );
+      const out = reflowPlaced(groups, board, sizes, NOW + 300);
+      const live = new Set(groups.flatMap((g) => g.members));
+      expect(out.moves.every((m) => live.has(m.id))).toBe(true);
+      const after = withMoves(board, out.moves);
+      expect(clearOfOthers(after, out.moves, sizes)).toBe(true);
+    }
   });
 });
 

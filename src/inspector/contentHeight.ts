@@ -20,9 +20,10 @@ export function contentHeight(): number {
 const SETTLE = 150;
 
 /**
- * When, after the page loads, the height is looked at again whether or not the browser said anything. Chrome doesn't
- * render a cross-origin frame that's out of view, so its ResizeObserver never fires there, while its page goes on
- * loading and growing; timers still run (about once a second), and a forced layout still gives the height. The last is
+ * When, after the page loads, the height is looked at again whether or not the browser said anything. A
+ * cross-origin frame that's out of view gets few or no ResizeObserver callbacks (none or one, where in view there are
+ * two), while its page goes on loading and growing; its timers run at their usual rate, and a forced layout still
+ * gives the height. The last is
  * far enough out for a page that loads its content slowly, and the schedule is short so a quiet page costs nothing.
  */
 export const LATE_LOOKS = [1000, 3000, 7000, 15000, 30000, 60000];

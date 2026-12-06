@@ -10,7 +10,7 @@ import { type Board, type FrameModel, sizeOf } from './board.ts';
 import { arrangeScreens } from './boardArrange.ts';
 import type { Size } from './camera.ts';
 import { fitsAt } from './duplicates.ts';
-import { freeRow } from './freeSpace.ts';
+import { clearOfOthers, freeRow } from './freeSpace.ts';
 
 /** How long after placing a layout may still change with its pages' heights. A page not measured by then keeps it. */
 export const PLACED_LIVE_MS = 60_000;
@@ -100,28 +100,6 @@ function laidOut(group: PlacedGroup, board: Board, members: FrameModel[], sizes:
   return new Map(members.map((f, i) => [f.id, { x: xs[i], y: source.y }]));
 }
 
-/**
- * One group against the board as it is: kept as it was, laid out again, or null when it's over. A screen of it that's
- * missing leaves it as it was, to come back with a redo (undoing the placing takes them off the board, which isn't
- * anyone touching them); one that's somewhere else, or another size, ends it.
- */
-function settled(group: PlacedGroup, board: Board, sizes: Record<string, Size>, now: number) {
-  if (now - group.since > PLACED_LIVE_MS) return null;
-  const byId = new Map(board.frames.map((f) => [f.id, f]));
-  const present = Object.keys(group.recorded).flatMap((id) => byId.get(id) ?? []);
-  if (present.some((f) => !sameRec(group.recorded[f.id], f))) return null;
-  if (present.length < Object.keys(group.recorded).length) return { group, moves: [] };
-  const frames = group.members.map((id) => byId.get(id) as FrameModel);
-  const heights = Object.fromEntries(frames.map((f) => [f.id, sizeOf(f, sizes).height]));
-  if (frames.every((f) => heights[f.id] === group.heights[f.id])) return { group, moves: [] };
-  const to = laidOut(group, board, frames, sizes);
-  const moves: Move[] = frames.flatMap((f) => {
-    const at = to?.get(f.id);
-    return at && (at.x !== f.x || at.y !== f.y) ? [{ id: f.id, from: { x: f.x, y: f.y }, to: at }] : [];
-  });
-  return { group: { ...group, heights }, moves };
-}
-
 /** What changed place between two boards, as moves. */
 function changesBetween(from: Board, to: Board): Move[] {
   const was = new Map(from.frames.map((f) => [f.id, f]));
@@ -133,23 +111,63 @@ function changesBetween(from: Board, to: Board): Move[] {
   });
 }
 
-/** `groups` told where screens went, so a group whose screen another's layout moved still knows where it left it. */
-function withRecorded(groups: PlacedGroup[], moves: Move[]): PlacedGroup[] {
+/** `group` told where screens went, so what another layout moved (a row's source) is still where it was left. */
+function withRecorded(group: PlacedGroup, moves: Move[]): PlacedGroup {
   const to = new Map(moves.map((m) => [m.id, m.to]));
-  return groups.map((g) => {
-    if (!Object.keys(g.recorded).some((id) => to.has(id))) return g;
-    const recorded = Object.fromEntries(
-      Object.entries(g.recorded).map(([id, rec]) => [id, to.has(id) ? { ...rec, ...to.get(id) } : rec]),
-    );
-    return { ...g, recorded };
+  if (!Object.keys(group.recorded).some((id) => to.has(id))) return group;
+  const recorded = Object.fromEntries(
+    Object.entries(group.recorded).map(([id, rec]) => [id, to.has(id) ? { ...rec, ...to.get(id) } : rec]),
+  );
+  return { ...group, recorded };
+}
+
+/**
+ * One group against the board as it is: kept as it was, laid out again, or null when it's over. A screen of it that's
+ * missing leaves it as it was, to come back with a redo (undoing the placing takes them off the board, which isn't
+ * anyone touching them); one that's somewhere else, or another size, ends it. `earlier` is what the layouts before it
+ * in this pass moved: a row's source among them is where it was left, and the row is laid out beside it again.
+ * A layout that would leave a screen it moved over another is dropped, with nothing moved: a screen on top of another
+ * is worse than one left where it was.
+ */
+function settled(group: PlacedGroup, board: Board, sizes: Record<string, Size>, now: number, earlier: Move[]) {
+  if (now - group.since > PLACED_LIVE_MS) return null;
+  const mine = withRecorded(group, earlier);
+  const byId = new Map(board.frames.map((f) => [f.id, f]));
+  const present = Object.keys(mine.recorded).flatMap((id) => byId.get(id) ?? []);
+  if (present.some((f) => !sameRec(mine.recorded[f.id], f))) return null;
+  if (present.length < Object.keys(mine.recorded).length) return { group: mine, moves: [] };
+  const frames = mine.members.map((id) => byId.get(id) as FrameModel);
+  const heights = Object.fromEntries(frames.map((f) => [f.id, sizeOf(f, sizes).height]));
+  const source = mine.layout.kind === 'row' ? mine.layout.source : null;
+  const sourceMoved = earlier.some((m) => m.id === source);
+  if (!sourceMoved && frames.every((f) => heights[f.id] === mine.heights[f.id])) return { group: mine, moves: [] };
+  const to = laidOut(mine, board, frames, sizes);
+  const moves: Move[] = frames.flatMap((f) => {
+    const at = to?.get(f.id);
+    return at && (at.x !== f.x || at.y !== f.y) ? [{ id: f.id, from: { x: f.x, y: f.y }, to: at }] : [];
   });
+  if (!clearOfOthers(withMoves(board, moves), moves, sizes)) return null;
+  return { group: withRecorded({ ...mine, heights }, moves), moves };
+}
+
+/** The groups in the order they can be laid out: a row after the group its source is a member of. */
+function inOrder(groups: PlacedGroup[]): PlacedGroup[] {
+  const owner = new Map(groups.flatMap((g) => g.members.map((id) => [id, g] as const)));
+  const depth = (g: PlacedGroup, seen: Set<PlacedGroup>): number => {
+    if (g.layout.kind !== 'row' || seen.has(g)) return 0;
+    const from = owner.get(g.layout.source);
+    return from && from !== g ? 1 + depth(from, new Set(seen).add(g)) : 0;
+  };
+  return groups
+    .map((g, i) => ({ g, i, d: depth(g, new Set()) }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+    .map((x) => x.g);
 }
 
 /**
  * The groups still in force and the moves to make now: every member of a group whose members' heights have changed
- * since it was laid out, put where the same layout puts them at the heights they have now. Screens that share a size
- * set with one that moves move with it, and the groups are told, one after another, so a screen that is one group's
- * member and another's source stays consistent.
+ * since it was laid out, put where the same layout puts them at the heights they have now, and a row whose source
+ * another layout moved, laid out beside it again. Only members of a group moves, and none is left over another screen.
  */
 export function reflowPlaced(
   groups: PlacedGroup[],
@@ -158,21 +176,12 @@ export function reflowPlaced(
   now: number,
 ): { groups: PlacedGroup[]; moves: Move[] } {
   let current = board;
-  let rest = groups;
   const kept: PlacedGroup[] = [];
-  while (rest.length) {
-    const [group, ...later] = rest;
-    const next = settled(group, current, sizes, now);
-    rest = later;
+  for (const group of inOrder(groups)) {
+    const next = settled(group, current, sizes, now, changesBetween(board, current));
     if (!next) continue;
     kept.push(next.group);
-    if (!next.moves.length) continue;
-    const anchors = new Set(Object.keys(group.recorded).filter((id) => !group.members.includes(id)));
-    const after = withSetsMoved(current, next.moves, anchors);
-    const done = changesBetween(current, after);
-    current = after;
-    rest = withRecorded(rest, done);
-    kept.splice(0, kept.length, ...withRecorded(kept, done));
+    current = withMoves(current, next.moves);
   }
   return { groups: kept, moves: changesBetween(board, current) };
 }
@@ -188,26 +197,6 @@ export function withMoves(board: Board, moves: Move[]): Board {
     return { ...f, ...m.to };
   });
   return changed ? { ...board, frames } : board;
-}
-
-/**
- * Screens moved, and the rest of each one's size set with it by the same amount: a size set moves as one. Not `except`
- * (what a row of the set was laid out beside, which stays), and not those with a move of their own.
- */
-function withSetsMoved(board: Board, moves: Move[], except: Set<string>): Board {
-  const moved = withMoves(board, moves);
-  const by = new Map<string, { dx: number; dy: number }>();
-  const ids = new Set(moves.map((m) => m.id));
-  for (const m of moves) {
-    const f = board.frames.find((x) => x.id === m.id);
-    if (f?.sizeSet) by.set(f.sizeSet, { dx: m.to.x - m.from.x, dy: m.to.y - m.from.y });
-  }
-  if (!by.size) return moved;
-  const frames = moved.frames.map((f) => {
-    const d = f.sizeSet && !ids.has(f.id) && !except.has(f.id) ? by.get(f.sizeSet) : undefined;
-    return d ? { ...f, x: f.x + d.dx, y: f.y + d.dy } : f;
-  });
-  return { ...moved, frames };
 }
 
 /** The groups without those holding a screen that someone has picked up: that's touching it. */

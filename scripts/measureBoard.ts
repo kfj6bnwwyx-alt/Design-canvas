@@ -16,12 +16,12 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Browser, Page } from 'playwright-core';
 
-const PAGE_PORT = 5290;
 const DEFAULT_CANVAS_PORT = 4490;
 const COLUMNS = 6;
 /** A Laptop screen's width and height on the board, with room between. */
@@ -44,7 +44,7 @@ interface Options {
   ping: number;
   poll: number;
   hover: boolean;
-  /** The canvas's port; it also takes the next two (its app's and its drafts'). */
+  /** The canvas's port; it also takes the next two (its app's and its drafts') and the one after, for the page. */
   port: number;
 }
 
@@ -100,10 +100,16 @@ function pageHtml(opts: Options): string {
   return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}</body>`;
 }
 
+/** The ports the measurement takes, all from `--port`: the canvas, its app, its drafts and the measured page. */
+const portsFrom = (port: number) => ({ canvas: port, app: port + 1, drafts: port + 2, page: port + 3 });
+
 function servePage(opts: Options): Promise<http.Server> {
   const html = pageHtml(opts);
   const server = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
-  return new Promise((resolve) => server.listen(PAGE_PORT, '127.0.0.1', () => resolve(server)));
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(portsFrom(opts.port).page, '127.0.0.1', () => resolve(server));
+  });
 }
 
 function board(screens: number): object {
@@ -126,30 +132,53 @@ async function projectWith(screens: number): Promise<string> {
 }
 
 const answers = (url: string) =>
-  fetch(url).then(
+  fetch(url, { signal: AbortSignal.timeout(2000) }).then(
     (r) => r.ok,
     () => false,
   );
 
-/** Whether anything at all answers there, whatever it says. */
-const listening = (url: string) =>
-  fetch(url).then(
-    () => true,
-    () => false,
-  );
+/** Whether anything is listening on the port, answering or not: a connection is all it takes, so nothing can hang. */
+const taken = (port: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = net.connect({ port, host: '127.0.0.1' });
+    const done = (is: boolean) => {
+      socket.destroy();
+      resolve(is);
+    };
+    socket.setTimeout(2000, () => done(true));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+
+/** Something already on one of the ports would be measured as if it were this board, or break the run. */
+async function checkPortsFree(port: number): Promise<void> {
+  for (const [name, p] of Object.entries(portsFrom(port))) {
+    if (await taken(p))
+      throw new Error(`Something already answers on port ${p}, which the ${name} needs. Pick another with --port.`);
+  }
+}
 
 async function startCanvas(project: string, port: number): Promise<ChildProcess> {
   const url = `http://localhost:${port}/__canvas/`;
-  // Something already there would be measured as if it were this board.
-  if (await listening(url)) throw new Error(`Something already answers on ${url}. Pick another port with --port.`);
-  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${PAGE_PORT}`, '--port', String(port)];
+  const ports = portsFrom(port);
+  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${ports.page}`, '--port', String(ports.canvas)];
+  args.push('--app-port', String(ports.app), '--draft-port', String(ports.drafts));
   const child = spawn('node', [...args, '--project', project, '--no-claude'], { stdio: 'ignore' });
-  for (let tries = 0; tries < 100; tries++) {
+  let exited: string | null = null;
+  child.once('exit', (code) => {
+    exited = `exited with code ${code}`;
+  });
+  child.once('error', (error) => {
+    exited = `didn't start: ${error.message}`;
+  });
+  for (let tries = 0; tries < 100 && !exited; tries++) {
     if (await answers(url)) return child;
     await new Promise((r) => setTimeout(r, 100));
   }
   child.kill();
-  throw new Error(`The canvas didn't start on ${url}. Is it built (npm run build)?`);
+  throw new Error(
+    exited ? `The canvas ${exited}. Is it built (npm run build)?` : `The canvas didn't answer on ${url} in 10 s.`,
+  );
 }
 
 /** CPU seconds every Chrome process has used so far. */
@@ -213,6 +242,7 @@ async function measure(browser: Browser, opts: Options) {
 async function main(): Promise<void> {
   const opts = options();
   const { chromium } = await import('playwright-core');
+  await checkPortsFree(opts.port);
   const server = await servePage(opts);
   const project = await projectWith(opts.screens);
   let canvas: ChildProcess | undefined;

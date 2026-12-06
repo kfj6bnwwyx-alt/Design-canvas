@@ -1,6 +1,7 @@
 import { type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
 import { type Board, type CanvasItem, clampDocWidth, clampFrameHeight, type Doc, type FrameModel } from './board.ts';
+import { pastSlop } from './clickSlop.ts';
 import { type ClientPoint, dragDelta } from './dragPoint.ts';
 import { type Change, itemDrag } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
@@ -57,38 +58,50 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
     const start = { at: { x: e.clientX, y: e.clientY }, view: latestView.current };
     let last: Change | null = null;
     let pointer: ClientPoint | null = null;
+    // Nothing is a drag until the pointer has gone past the click slop (clickSlop.ts): a press that wobbles is a click,
+    // with no drag state, nothing moved and no step to undo. From then it follows the press, so nothing jumps.
+    let key: number | null = null;
     const follow = () => {
-      if (!pointer) return;
+      if (!pointer || key === null) return;
       const d = deltaFrom(start, pointer);
       last = changeAt(d.x, d.y);
       itemDrag.change(latestBoard.current, key, last);
     };
     // `moving` keeps the shield up, and the pages take no clicks until it goes.
     const letGo = () => {
+      if (key === null) return;
       following.current.delete(follow);
       held.current--;
       if (held.current === 0) setMoving(false);
     };
-    held.current++;
-    following.current.add(follow);
-    const key = itemDrag.begin(() => {
-      stop();
-      letGo();
-    });
+    const pickUp = () => {
+      held.current++;
+      following.current.add(follow);
+      key = itemDrag.begin(() => {
+        stop();
+        letGo();
+      });
+      setMoving(true);
+    };
     const stop = trackPointer(
       e,
       (ev) => {
-        setMoving(true);
         pointer = { x: ev.clientX, y: ev.clientY };
+        if (key === null) {
+          if (!pastSlop(start.at, pointer)) return;
+          pickUp();
+        }
         follow();
       },
       () => {
         letGo();
+        if (key === null) return;
+        const dragKey = key;
         // Undo from here on is undo, not a drag cancelled, though it's drawn where it was let go for a frame more.
-        itemDrag.release(key);
+        itemDrag.release(dragKey);
         if (last) commit(last);
         // The board has it there by the next frame; drawn there in the meantime, so it doesn't jump back.
-        requestAnimationFrame(() => itemDrag.end(key));
+        requestAnimationFrame(() => itemDrag.end(dragKey));
       },
     );
   };

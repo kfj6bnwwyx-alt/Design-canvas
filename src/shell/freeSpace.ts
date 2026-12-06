@@ -64,3 +64,12 @@ export function freeRow(board: Board, sizes: Record<string, Size>, heights: Heig
     return at;
   });
 }
+
+/** Whether none of the screens with these moves covers anything else on the board: a screen, note or card. */
+export function clearOfOthers(board: Board, moves: Array<{ id: string }>, sizes: Record<string, Size>): boolean {
+  const boxes = itemBoxes(board, sizes);
+  return moves.every(({ id }) => {
+    const at = board.frames.findIndex((f) => f.id === id);
+    return at < 0 || boxes.every((b, i) => i === at || !overlaps(boxes[at], b));
+  });
+}
