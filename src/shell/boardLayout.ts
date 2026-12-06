@@ -3,14 +3,30 @@
 import { samePage } from '../shared/paths.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { freeRow } from './freeSpace.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, deviceByName, LABEL_SPACE } from './viewport.ts';
 
-/** A new frame to the right of everything, top-aligned with the frames. */
-export function placeFrame(board: Board, path: string, device: string, sizes: Record<string, Size>): FrameModel {
+/**
+ * A new frame to the right of everything, top-aligned with the frames, and clear of notes and cards as they're drawn
+ * (`heights`, where known): further right where one is in the way.
+ */
+export function placeFrame(
+  board: Board,
+  path: string,
+  device: string,
+  sizes: Record<string, Size>,
+  heights: Heights = {},
+): FrameModel {
   const right = Math.max(...board.frames.map((f) => f.x + sizeOf(f, sizes).width), 0);
   const top = board.frames.length ? Math.min(...board.frames.map((f) => f.y)) : 0;
-  return { id: newId('f'), path, device, x: board.frames.length ? right + FRAME_GAP : 0, y: top };
+  const { width, height } = deviceByName(device);
+  const [x] = freeRow(board, sizes, heights, {
+    after: { x: right, y: top, width: 0, height: 0 },
+    widths: [width],
+    height,
+  });
+  return { id: newId('f'), path, device, x: board.frames.length ? x : 0, y: top };
 }
 
 /** Line frames up left to right in their current order, top-aligned, evenly spaced. */

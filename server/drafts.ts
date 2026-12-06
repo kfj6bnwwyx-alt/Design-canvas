@@ -73,8 +73,17 @@ export class DraftFiles {
     await removeOwnFile(this.root, this.file(slug));
   }
 
-  /** A new empty draft, with a name not used yet. */
-  async createBlank(name = NEW_DRAFT): Promise<{ slug: string; name: string }> {
+  /** The last name-picking and writing, which the next waits for: two at once would pick the same name. */
+  private creating: Promise<unknown> = Promise.resolve();
+
+  /** A new empty draft, with a name not used yet. Several at once each get a name of their own. */
+  createBlank(name = NEW_DRAFT): Promise<{ slug: string; name: string }> {
+    const made = this.creating.then(() => this.pickAndWrite(name));
+    this.creating = made.catch(() => {});
+    return made;
+  }
+
+  private async pickAndWrite(name: string): Promise<{ slug: string; name: string }> {
     const taken = new Set(await this.list());
     const base = slugify(name) ?? slugify(NEW_DRAFT);
     for (let n = 1; ; n++) {

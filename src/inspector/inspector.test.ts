@@ -9,7 +9,6 @@ import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import { pathTo, textElementAt } from './textEditor.ts';
-import { classChanges } from './volatileClasses.ts';
 
 const setViewport = (width: number) =>
   (
@@ -73,17 +72,6 @@ describe('selectors', () => {
     const { selector } = snapshot(inner, 'id', []);
     expect(selector).toContain(' >>> ');
     expect(resolveSelector(selector)).toBe(inner);
-  });
-
-  it("leaves out a class the page just added, such as an entrance's, so the selector still finds it later", () => {
-    document.body.innerHTML = '<ul id="msgs"><li class="msg"></li><li class="msg"></li></ul>';
-    const li = document.querySelectorAll('li')[1];
-    li.className = 'msg in';
-    classChanges.note(li, 'msg', 'msg in');
-    const { selector } = snapshot(li, 'id', []);
-    expect(selector).toBe('#msgs > li.msg:nth-of-type(2)');
-    li.className = 'msg';
-    expect(resolveSelector(selector)).toBe(li);
   });
 
   it('returns null for a selector that no longer matches or is invalid', () => {

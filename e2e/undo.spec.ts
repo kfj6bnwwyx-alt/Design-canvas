@@ -182,3 +182,71 @@ test("a page that moves itself isn't a step: undo isn't trapped and doesn't load
   await expect(path).toHaveValue('/tall.html?n=1');
   expect(loads).toHaveLength(1);
 });
+
+test('undoing a Page change goes back to the address before it, whatever the page was browsed to in Interact', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.device-label').click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/tall.html');
+  await path.press('Enter');
+  await expect(screen(page, 0).locator('.long')).toBeVisible();
+
+  // Follow One, then Two, in the page.
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  await screen(page, 0).getByRole('link', { name: 'One' }).click();
+  await expect
+    .poll(() =>
+      screen(page, 0)
+        .locator('body')
+        .evaluate(() => location.search),
+    )
+    .toBe('?n=1');
+  await screen(page, 0).getByRole('link', { name: 'Two' }).click();
+  await expect
+    .poll(() =>
+      screen(page, 0)
+        .locator('body')
+        .evaluate(() => location.search),
+    )
+    .toBe('?n=2');
+  await page.getByRole('radio', { name: 'Inspect' }).click();
+  await page.locator('.device-label').click();
+  await expect(path).toHaveValue('/tall.html?n=2');
+
+  // One step was made, and undoing it goes to the page the screen was on, not a press that does nothing.
+  await undo(page).click();
+  await expect(path).toHaveValue('/');
+  await expect(undo(page)).toBeDisabled();
+  await redo(page).click();
+  await expect(path).toHaveValue('/tall.html?n=2');
+});
+
+test("a page the screen was sent away from can't move its address back while the new one loads", async ({ page }) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_ticker', path: '/ticker.html', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  // The next page is slow to arrive; the ticker goes on meanwhile.
+  await page.route('**/tall.html', async (route) => {
+    await new Promise((done) => setTimeout(done, 2500));
+    await route.continue();
+  });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('h1')).toHaveText('Ticker');
+  await page.locator('.device-label').click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/tall.html');
+  await path.press('Enter');
+  // A few of the ticker's turns (every 700 ms) go by; none of them is where the screen is.
+  await page.waitForTimeout(1800);
+  const saved = async () => (await (await page.request.get('/__canvas/api/board/saved')).json()).frames[0].path;
+  expect(await saved()).toBe('/tall.html');
+  await expect(screen(page, 0).locator('.long')).toBeVisible({ timeout: 10_000 });
+  expect(await saved()).toBe('/tall.html');
+});

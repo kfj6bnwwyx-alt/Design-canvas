@@ -16,6 +16,7 @@ import {
 import { placeFrame } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
 import type { Size } from './camera.ts';
+import type { Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
 
@@ -153,14 +154,20 @@ export function withoutFrames(b: Board, ids: string[]): Board {
 }
 
 /** A new screen to the right of the others, copying `like`'s page and size. */
-export const copyOfFrame = (b: Board, like: FrameModel, sizes: Sizes): FrameModel => ({
-  ...placeFrame(b, like.path, like.device, sizes),
+export const copyOfFrame = (b: Board, like: FrameModel, sizes: Sizes, heights: Heights = {}): FrameModel => ({
+  ...placeFrame(b, like.path, like.device, sizes, heights),
   ...(like.height && { height: like.height }),
 });
 
 /** A variant of `source`: same page and device, placed with the other screens, named Variant A, B… */
-export const variantOfFrame = (b: Board, source: FrameModel, sizes: Sizes, name?: string): FrameModel => ({
-  ...copyOfFrame(b, source, sizes),
+export const variantOfFrame = (
+  b: Board,
+  source: FrameModel,
+  sizes: Sizes,
+  name?: string,
+  heights: Heights = {},
+): FrameModel => ({
+  ...copyOfFrame(b, source, sizes, heights),
   variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(b.frames, source.id), of: source.id },
 });
 
@@ -169,8 +176,9 @@ export const screenOnPage = (
   b: Board,
   sizes: Sizes,
   page: { path: string; device: string; name?: string; optionOf?: string },
+  heights: Heights = {},
 ): FrameModel => ({
-  ...placeFrame(b, page.path, page.device, sizes),
+  ...placeFrame(b, page.path, page.device, sizes, heights),
   ...(page.name && { name: page.name }),
   ...(page.optionOf && { optionOf: page.optionOf }),
 });

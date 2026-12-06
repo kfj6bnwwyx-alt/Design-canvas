@@ -46,6 +46,18 @@ describe('freeRow', () => {
 });
 
 describe('duplicateOf', () => {
+  it('goes past a tall note by the height it is drawn at', () => {
+    const b: Board = {
+      ...boardOf(frame('a', 0)),
+      notes: [{ id: 'tall', x: 1300, y: 600, runs: [] }],
+    };
+    const copy = duplicateOf(b, { kind: 'frame', id: 'a' }, {}, { tall: 900 });
+    const note = noteBox(b.notes[0], 900);
+    expect(copy?.kind === 'frame' && copy.frame.x).toBeGreaterThanOrEqual(note.x + note.width + FRAME_GAP);
+    const blind = duplicateOf(b, { kind: 'frame', id: 'a' }, {});
+    expect(blind?.kind === 'frame' && blind.frame.x).toBeLessThan(note.x + note.width + FRAME_GAP);
+  });
+
   it('copies a screen’s page, size, height and name beside it, as an ordinary screen', () => {
     const b = boardOf(
       frame('a', 0, { name: 'Home', height: 1200, ready: true, sizeSet: 's', optionOf: 'x' }),

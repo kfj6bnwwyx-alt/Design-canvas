@@ -86,4 +86,24 @@ describe('useInspectors', () => {
     view.unmount();
     unmount();
   });
+
+  it('hears nothing from the page a screen was sent away from, until the new page says hello', () => {
+    // A page that moves its own address every moment would otherwise undo the shell's sending it elsewhere.
+    const { source, unmount } = setUp();
+    const onMessage = vi.fn();
+    const view = renderHook(() => useInspectors(origins, onMessage));
+    view.result.current.register('f1', {
+      contentWindow: source,
+      src: `${origins.app}/`,
+    } as unknown as HTMLIFrameElement);
+    const navigated = { channel: 'canvas', type: 'navigated', url: `${origins.app}/ticker?n=3`, title: '' };
+    view.result.current.leaving('f1');
+    deliver(origins.app, source, navigated);
+    expect(onMessage).not.toHaveBeenCalled();
+    deliver(origins.app, source, { channel: 'canvas', type: 'hello' });
+    deliver(origins.app, source, navigated);
+    expect(onMessage).toHaveBeenCalledTimes(1);
+    view.unmount();
+    unmount();
+  });
 });

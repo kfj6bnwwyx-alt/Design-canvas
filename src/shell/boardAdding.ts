@@ -23,7 +23,7 @@ export interface AddingOptions {
     | 'addDoc'
     | 'addDuplicate'
     | 'addFrame'
-    | 'addNote'
+    | 'addNoteNear'
     | 'addScreen'
     | 'addScreens'
     | 'addSizes'
@@ -126,7 +126,7 @@ export function boardAdding(opts: AddingOptions): AddingActions {
     addNote: () => {
       opts.show('notes');
       const c = camera.worldCenter();
-      const note = boards.addNote(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
+      const note = boards.addNoteNear(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
       if (!note) return;
       selectItem({ kind: 'note', id: note.id });
       opts.setEditingNote(note.id);

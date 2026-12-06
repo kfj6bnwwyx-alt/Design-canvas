@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { type Layers, visibleBoard } from './layers.ts';
-import { pageMovedSnapshot } from './pageMoves.ts';
+import { pageMoved as pageMovedIn } from './pageMoves.ts';
 import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -60,6 +60,6 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
     if (placed) history.rewrite(movedSnapshot(placed.moves));
   }, [placed]);
   const pageMoved = (frameId: string, from: string, to: string) =>
-    history.rewrite(pageMovedSnapshot(frameId, from, to));
+    history.reshape((h) => pageMovedIn(h, frameId, from, to));
   return { draftText, history, pageMoved };
 }

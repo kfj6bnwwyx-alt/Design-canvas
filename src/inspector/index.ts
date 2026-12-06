@@ -19,7 +19,6 @@ import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { resolveSelector } from './snapshot.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
-import { classChanges } from './volatileClasses.ts';
 import { WindowUnits } from './windowUnits.ts';
 import {
   followFrameResizes,
@@ -114,8 +113,6 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     true,
   );
   const pins = new PinTracker(send);
-  // So that a selector never names a class that's only there for a moment (volatileClasses.ts).
-  classChanges.watch(document);
   const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
   const parts: InspectorParts = {
     send,

@@ -20,6 +20,7 @@ const fakeInspectors = (): Inspectors => ({
   send: vi.fn(),
   iframe: vi.fn(() => undefined),
   welcome: vi.fn(),
+  leaving: vi.fn(),
 });
 
 const screens = (board: Board, selected: ScreenOptions['selection']['selection'] = null) => {
@@ -98,7 +99,7 @@ const adding = (board: Board | null) => {
         dash: false,
       })),
       addFrame: vi.fn(() => made),
-      addNote: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
+      addNoteNear: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
       addDoc: vi.fn(() => ({ id: 'd', x: 0, y: 0, slug: 'untitled', width: 360 })),
       addScreen: vi.fn(() => made),
       addScreens: vi.fn(() => []),
@@ -155,7 +156,7 @@ describe('boardAdding', () => {
     const a = adding(boardOf(frame('a')));
     a.actions.addNote();
     expect(a.show).toHaveBeenCalledWith('notes');
-    expect(a.boards.addNote).toHaveBeenCalledWith(380, 240);
+    expect(a.boards.addNoteNear).toHaveBeenCalledWith(380, 240);
     expect(a.setEditingNote).toHaveBeenCalledWith('n');
   });
 

@@ -10,6 +10,11 @@ import { obstaclesFor, boxesOverlap as overlaps } from './freeSpace.ts';
 import type { Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 /** Rows sit further apart than columns, so that each reads as one thing. */
 const ROW_GAP = FRAME_GAP * 2;
 
@@ -87,6 +92,12 @@ function clearRowY(from: number, row: Box[], obstacles: Box[]): number {
   return y;
 }
 
+/** The top left corner of a set of frames. */
+export const cornerOf = (frames: FrameModel[]): Point => ({
+  x: Math.min(...frames.map((f) => f.x)),
+  y: Math.min(...frames.map((f) => f.y)),
+});
+
 /** Where each row starts: a row's own height below the one before, or further down to go clear of `obstacles`. */
 function rowTops(rows: Map<number, Box[]>, top: number, obstacles: Box[]): Map<number, number> {
   const at = new Map<number, number>();
@@ -102,21 +113,23 @@ function rowTops(rows: Map<number, Box[]>, top: number, obstacles: Box[]): Map<n
 
 /**
  * Frames in a grid, keeping the board's top left corner where it was. A row that would cover something in
- * `obstacles` goes below it, and the rows after it below that: a grid goes around what it mustn't move.
+ * `obstacles` goes below it, and the rows after it below that: a grid goes around what it mustn't move. `origin` is
+ * the corner it starts from when it isn't the frames' own, which a layout made again keeps to the place it was first
+ * laid at, so a grid that was pushed down by something that has since gone comes back up.
  */
 export function arrangeScreens(
   frames: FrameModel[],
   sizes: Record<string, Size>,
   request: ArrangeRequest,
   obstacles: Box[] = [],
+  origin?: Point,
 ): FrameModel[] {
   if (!frames.length) return frames;
   const cells = cellsOf(frames, request);
   const widths = new Map<number, number>();
   for (const { frame, column } of cells) growTo(widths, column, sizeOf(frame, sizes).width);
   const xs = offsets(widths, FRAME_GAP);
-  const left = Math.min(...frames.map((f) => f.x));
-  const top = Math.min(...frames.map((f) => f.y));
+  const { x: left, y: top } = origin ?? cornerOf(frames);
   const rows = new Map<number, Box[]>();
   for (const { frame, row, column } of cells) {
     const size = sizeOf(frame, sizes);
@@ -139,20 +152,25 @@ export function arrangeScreens(
  * New screens as a block of their own: to the right of what's there, a row to a page. What's on the board stays where
  * someone put it.
  */
-export function newScreens(
+export function newScreensAt(
   board: Board,
   sizes: Record<string, Size>,
   screens: NewScreen[],
   heights: Heights = {},
-): FrameModel[] {
+): { frames: FrameModel[]; origin: Point } {
   let grown = board;
   const made = screens.map((screen) => {
     const frame = screenOnPage(grown, sizes, screen);
     grown = withFrame(grown, frame);
     return frame;
   });
-  return arrangeScreens(made, sizes, { by: 'page' }, obstaclesFor(board, sizes, heights, new Set()));
+  const origin = cornerOf(made);
+  const obstacles = obstaclesFor(board, sizes, heights, new Set());
+  return { frames: arrangeScreens(made, sizes, { by: 'page' }, obstacles, origin), origin };
 }
+
+export const newScreens = (board: Board, sizes: Record<string, Size>, screens: NewScreen[], heights: Heights = {}) =>
+  newScreensAt(board, sizes, screens, heights).frames;
 
 /** The ordinary screens a removal means. A variant holds edits of its own, so it stays. */
 export function screensToRemove(frames: FrameModel[], page: string, device?: string): FrameModel[] {

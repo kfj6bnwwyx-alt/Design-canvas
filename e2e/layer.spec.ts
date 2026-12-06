@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
@@ -48,4 +48,44 @@ test('a dialog on a screen shorter than its device is whole while it is open, an
 
   await screen(page, 0).locator('#close').click();
   await expect.poll(height).toBe(short);
+});
+
+/** The tallest the first screen has been from now on, as the board draws it. */
+const watchHeights = (page: Page) =>
+  page.evaluate(() => {
+    const device = document.querySelector('.device') as HTMLElement;
+    const seen = { tallest: Number.parseFloat(device.style.height) };
+    new MutationObserver(() => {
+      seen.tallest = Math.max(seen.tallest, Number.parseFloat(device.style.height));
+    }).observe(device, { attributes: true, attributeFilter: ['style'] });
+    (window as unknown as { seenHeights: typeof seen }).seenHeights = seen;
+  });
+const tallest = (page: Page) =>
+  page.evaluate(() => (window as unknown as { seenHeights: { tallest: number } }).seenHeights.tallest);
+
+test('what only looks like a dialog leaves the screen as short as its page', async ({ page }) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_layers', path: '/layers.html', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#tipper')).toBeVisible();
+  const height = () => page.locator('.device').evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  await expect.poll(height).toBeLessThan(LAPTOP_HEIGHT / 2);
+  await watchHeights(page);
+
+  // A closed drawer and a background behind the page are there from the start; a tooltip and a loading overlay come and go.
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  await screen(page, 0).locator('#tipper').click();
+  await expect(screen(page, 0).locator('#tip')).toBeVisible();
+  await screen(page, 0).locator('#load').click();
+  await expect(screen(page, 0).locator('#loading')).toBeVisible();
+  await expect(screen(page, 0).locator('#loading')).toBeHidden();
+  // Long enough for the screen to have grown, had any of it counted: it takes a layer a second or so to.
+  await page.waitForTimeout(2000);
+  expect(await tallest(page)).toBeLessThan(LAPTOP_HEIGHT / 2);
 });

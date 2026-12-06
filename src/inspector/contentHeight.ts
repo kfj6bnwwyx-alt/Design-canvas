@@ -1,4 +1,4 @@
-import { layerOpen } from './pageLayer.ts';
+import { LAYER_DELAY, layerOpen, layerShown } from './pageLayer.ts';
 
 /**
  * How tall the page's content is. Not the document's scrollHeight: that's never less than the frame, so a frame
@@ -43,15 +43,26 @@ const LAYER_ATTRIBUTES = ['open', 'hidden', 'class', 'style', 'aria-modal', 'ari
  * Report the content's height when it or the window changes, and whether a layer is open over it (pageLayer.ts: a
  * modal opening doesn't resize anything). Returns a way to ask for a report regardless.
  */
-export function watchContentHeight(report: (height: number, viewport: number, layer: boolean) => void): () => void {
+export function watchContentHeight(
+  report: (height: number, viewport: number, layer: boolean) => void,
+  layerSeen: () => boolean = layerOpen,
+): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = '';
+  // Since when a layer has been seen open without a break (pageLayer.ts).
+  let since: number | null = null;
   const measure = (always: boolean) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       const height = contentHeight();
       const viewport = window.innerHeight;
-      const layer = layerOpen();
+      const seen = layerSeen();
+      const now0 = Date.now();
+      const state = layerShown(since, seen, now0, LAYER_DELAY);
+      since = state.since;
+      const layer = state.shown;
+      // Looked at again when it has stayed long enough, whether or not anything has changed by then.
+      if (seen && !layer && since !== null) setTimeout(changed, Math.max(0, LAYER_DELAY - (now0 - since)));
       const now = `${height} ${viewport} ${layer}`;
       if (!always && now === last) return;
       last = now;
@@ -66,18 +77,21 @@ export function watchContentHeight(report: (height: number, viewport: number, la
   window.addEventListener('resize', changed);
   // Not restarted by each change, or a page that changes all the time would keep this waiting forever.
   let looking = false;
-  new MutationObserver(() => {
+  const lookSoon = () => {
     if (looking) return;
     looking = true;
     setTimeout(() => {
       looking = false;
       changed();
     }, LOOK_EVERY);
-  }).observe(document.documentElement, {
+  };
+  new MutationObserver(lookSoon).observe(document.documentElement, {
     subtree: true,
     childList: true,
     attributes: true,
     attributeFilter: LAYER_ATTRIBUTES,
   });
+  // A drawer slides in, or a dialog fades in, after the change that opened it, and shows once that's done.
+  for (const end of ['transitionend', 'animationend']) document.addEventListener(end, lookSoon, true);
   return () => measure(true);
 }

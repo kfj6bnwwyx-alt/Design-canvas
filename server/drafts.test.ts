@@ -38,6 +38,12 @@ describe('DraftFiles', () => {
     const { slug } = await drafts.createBlank('<b>Plans</b>');
     expect(await drafts.read(slug)).toContain('&#60;b&#62;Plans');
   });
+
+  it('gives drafts made at the same moment each a name of their own', async () => {
+    const made = await Promise.all([1, 2, 3, 4].map(() => drafts.createBlank()));
+    expect(new Set(made.map((d) => d.slug)).size).toBe(4);
+    expect((await drafts.list()).sort()).toEqual(made.map((d) => d.slug).sort());
+  });
 });
 
 describe('promoteDraft', () => {

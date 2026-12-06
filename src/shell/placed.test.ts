@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
-import { newScreens } from './boardArrange.ts';
+import { arrangeScreens, newScreens, newScreensAt } from './boardArrange.ts';
 import type { Size } from './camera.ts';
-import { clearOfOthers } from './freeSpace.ts';
+import { clearOfOthers, obstaclesFor } from './freeSpace.ts';
 import {
   movedSnapshot,
   PLACED_LIVE_MS,
@@ -366,6 +366,21 @@ describe('a row whose screens were off the board while its source moved', () => 
   });
 });
 
+describe('a batch pushed down by something in its way', () => {
+  it('comes back up to where it was first laid when the thing is no longer in the way', () => {
+    const base = { ...boardOf(frame('old', 0, 0)), notes: [{ id: 'n', x: 1500, y: 1100, runs: [] }] };
+    const { frames: made, origin } = newScreensAt(base, {}, [{ path: '/osc', device: 'Laptop' }]);
+    const board = { ...base, frames: [...base.frames, ...made] };
+    const group = placedGroup({ kind: 'grid', request: { by: 'page' } }, made, {}, NOW, undefined, origin);
+    const id = made[0].id;
+    const grown = reflowPlaced([group], board, tall(id)(2500), NOW + 100);
+    const down = withMoves(board, grown.moves);
+    expect(down.frames.find((f) => f.id === id)?.y).toBeGreaterThan(1100);
+    const shrunk = reflowPlaced(grown.groups, down, tall(id)(280), NOW + 2000);
+    expect(withMoves(down, shrunk.moves).frames.find((f) => f.id === id)?.y).toBe(origin.y);
+  });
+});
+
 describe('any reflow', () => {
   /** A small deterministic generator, so a failure can be replayed. */
   const random = (seed: number) => () => {
@@ -399,9 +414,9 @@ describe('any reflow', () => {
       path: `/p${i}`,
       device: ['Laptop', 'Mobile'][pick(2)],
     }));
-    const made = newScreens(base, {}, pages, cards);
+    const { frames: made, origin } = newScreensAt(base, {}, pages, cards);
     const by: 'page' | 'device' = r() < 0.5 ? 'page' : 'device';
-    return { r, pick, base, made, cards, by };
+    return { r, pick, base, made, origin, cards, by };
   }
 
   it('moves only screens of its groups, never gives up for want of room, and leaves nothing covered', () => {
@@ -409,12 +424,12 @@ describe('any reflow', () => {
     let covering = 0;
     const runs = 1000;
     for (let seed = 1; seed <= runs; seed++) {
-      const { r, pick, base, made, cards, by } = crowded(seed);
+      const { r, pick, base, made, origin, cards, by } = crowded(seed);
       const ids = made.map((f) => f.id);
       let board: Board = { ...base, frames: [...base.frames, ...made] };
       // Placed among the others: the first layout already goes around them.
       expect(clearOfOthers(board, ids, {}, cards)).toBe(true);
-      let groups = [placedGroup({ kind: 'grid', request: { by } }, made, {}, NOW)];
+      let groups = [placedGroup({ kind: 'grid', request: { by } }, made, {}, NOW, undefined, origin)];
       let sizes: Record<string, Size> = {};
       for (const id of [...ids].sort(() => r() - 0.5)) {
         sizes = { ...sizes, [id]: { width: 1280, height: 300 + pick(3700) } };
@@ -425,6 +440,11 @@ describe('any reflow', () => {
       }
       if (!groups.length) dropped++;
       if (!clearOfOthers(board, ids, sizes, cards)) covering++;
+      // Where a fresh layout from the first place puts them now: a layout pushed down once doesn't stay down.
+      const mine = board.frames.filter((f) => ids.includes(f.id));
+      const around = obstaclesFor(board, sizes, cards, new Set(ids));
+      const fresh = arrangeScreens(mine, sizes, { by }, around, origin);
+      expect(fresh.map((f) => [f.id, f.x, f.y])).toEqual(mine.map((f) => [f.id, f.x, f.y]));
     }
     expect({ dropped, covering }).toEqual({ dropped: 0, covering: 0 });
   });

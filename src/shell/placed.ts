@@ -40,6 +40,8 @@ export interface PlacedGroup {
   heights: Record<string, number>;
   /** A row's source moved while its screens were off the board (the placing undone): lay it out beside it when back. */
   stale?: boolean;
+  /** Where a grid was first laid from (its top left), which laying it out again starts from. */
+  origin?: { x: number; y: number };
   since: number;
 }
 
@@ -64,10 +66,11 @@ export function placedGroup(
   sizes: Record<string, Size>,
   now: number,
   source?: FrameModel,
+  origin?: { x: number; y: number },
 ): PlacedGroup {
   const recorded = Object.fromEntries([...members, ...(source ? [source] : [])].map((f) => [f.id, recOf(f)]));
   const heights = Object.fromEntries(members.map((f) => [f.id, sizeOf(f, sizes).height]));
-  return { layout, members: members.map((f) => f.id), recorded, heights, since: now };
+  return { layout, members: members.map((f) => f.id), recorded, heights, ...(origin && { origin }), since: now };
 }
 
 /** Whether a screen's height is a guess: one with a height of its own is what it was told. */
@@ -100,7 +103,13 @@ function laidOut(group: PlacedGroup, board: Board, members: FrameModel[], sizes:
   const { layout } = group;
   if (layout.kind === 'grid') {
     const own = new Set([...group.members, ...on.beside]);
-    const placed = arrangeScreens(members, sizes, layout.request, obstaclesFor(board, sizes, on.cards, own));
+    const placed = arrangeScreens(
+      members,
+      sizes,
+      layout.request,
+      obstaclesFor(board, sizes, on.cards, own),
+      group.origin,
+    );
     return new Map(placed.map((f) => [f.id, { x: f.x, y: f.y }]));
   }
   const source = board.frames.find((f) => f.id === layout.source);

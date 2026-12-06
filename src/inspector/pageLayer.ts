@@ -4,8 +4,15 @@
 // height until it closes. The page's own height isn't touched (a layer is `fixed` and doesn't count in it), so this
 // can't be mistaken for a page that follows its window, and it doesn't depend on the screen's height either: a
 // backdrop is as tall as the window by definition, so it is the same whichever height the screen is.
+//
+// A layer is something showing over the page that takes the pointer: rendered (not `display: none`, hidden, clear, inert
+// or `aria-hidden`, nor in something that is), with a real area inside the window, and what the pointer would hit at
+// most of a few points on it. That rules out a closed drawer kept in the page, a full-window background behind its
+// content, and a layer the pointer goes through. Of what declares itself one, only a modal `<dialog>` (not one opened
+// with `show()`), `[aria-modal="true"]` and a popover that covers most of the window count: a tooltip doesn't. And it has
+// to stay for a while before the screen grows (`layerShown`), so a loading overlay on a route change moves nothing.
 
-/** What decides whether a box is a layer over the page. */
+/** What decides whether a box is a backdrop. */
 export interface Box {
   position: string;
   visibility: string;
@@ -17,10 +24,29 @@ export interface Box {
   height: number;
 }
 
+export interface LayerEnv {
+  win: { width: number; height: number };
+  /** The elements matching a selector; none if the browser doesn't know it. */
+  query: (selector: string) => Element[];
+  /** What the pointer would hit at a point, topmost first. */
+  hit: (x: number, y: number) => Element[];
+}
+
 /** Room for a rounding error, in px. */
 const SLACK = 1;
 /** How many elements are looked at, so a huge page costs no more than a small one. */
 const LOOK_AT = 300;
+/** The least a layer shows of itself in the window, each way, in px. */
+const MIN_SIDE = 24;
+/** How much of the window a popover has to cover to be a layer, each way. */
+const MOST = 0.8;
+/** How many of the five points tried the layer has to be the topmost at. */
+const HITS = 3;
+/**
+ * How long a layer has to be open before the screen grows, in ms. A loading overlay shown on a route change is up for
+ * 100 to 300 ms, and moving the screen for it, and back, is worse than a dialog being cut off for a moment longer.
+ */
+export const LAYER_DELAY = 400;
 
 /** Whether a box is a backdrop: fixed, in front, taking the pointer, and as big as the window. */
 export function coversWindow(box: Box, win: { width: number; height: number }): boolean {
@@ -29,29 +55,69 @@ export function coversWindow(box: Box, win: { width: number; height: number }): 
   return box.left <= SLACK && box.top <= SLACK && box.width >= win.width - SLACK && box.height >= win.height - SLACK;
 }
 
-const isShown = (el: Element) => {
-  const { width, height } = el.getBoundingClientRect();
-  return width > 0 && height > 0 && getComputedStyle(el).visibility !== 'hidden';
-};
-
-/** An open dialog, something marked modal, or an open popover, that is showing. */
-function declaredLayer(): boolean {
-  for (const selector of ['dialog[open]', '[aria-modal="true"]', ':popover-open']) {
-    try {
-      if (Array.from(document.querySelectorAll(selector)).some(isShown)) return true;
-    } catch {
-      // A browser that doesn't know the selector has no such thing open.
-    }
+/** Whether the element and everything around it is shown at all: not removed, hidden, clear or marked as out of reach. */
+function rendered(el: Element): boolean {
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    if (n.hasAttribute('inert') || n.getAttribute('aria-hidden') === 'true' || n.hasAttribute('hidden')) return false;
+    const style = getComputedStyle(n);
+    if (style.display === 'none' || (n === el && style.visibility === 'hidden')) return false;
+    if (Number.parseFloat(style.opacity) === 0) return false;
   }
-  return false;
+  return true;
 }
 
-/** A backdrop among the page's top elements and what they hold: where a modal is put, however it's made. */
-function backdropOpen(): boolean {
-  const win = { width: window.innerWidth, height: window.innerHeight };
+/** The part of the element inside the window, if it has a real area. */
+function shownPart(el: Element, win: LayerEnv['win']) {
+  const r = el.getBoundingClientRect();
+  const left = Math.max(r.left, 0);
+  const top = Math.max(r.top, 0);
+  const width = Math.min(r.left + r.width, win.width) - left;
+  const height = Math.min(r.top + r.height, win.height) - top;
+  return width >= MIN_SIDE && height >= MIN_SIDE ? { left, top, width, height } : null;
+}
+
+/** Whether the pointer would hit the element, or what's in it, at most of five points on its shown part. */
+function takesPointer(el: Element, part: { left: number; top: number; width: number; height: number }, env: LayerEnv) {
+  const inset = Math.min(16, part.width / 4, part.height / 4);
+  const { left, top, width, height } = part;
+  const points = [
+    [left + width / 2, top + height / 2],
+    [left + inset, top + inset],
+    [left + width - inset, top + inset],
+    [left + inset, top + height - inset],
+    [left + width - inset, top + height - inset],
+  ];
+  const hits = points.filter(([x, y]) => {
+    const top = env.hit(x, y)[0];
+    return !!top && el.contains(top);
+  });
+  return hits.length >= HITS;
+}
+
+function showing(el: Element, env: LayerEnv): boolean {
+  if (!rendered(el)) return false;
+  const part = shownPart(el, env.win);
+  return !!part && takesPointer(el, part, env);
+}
+
+/** Elements that say they're a layer: a modal dialog, something marked modal, and a popover as big as the window. */
+function declared(env: LayerEnv): Element[] {
+  const covers = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.width >= env.win.width * MOST && r.height >= env.win.height * MOST;
+  };
+  return [
+    ...env.query('dialog[open]:modal'),
+    ...env.query('[aria-modal="true"]'),
+    ...env.query(':popover-open').filter(covers),
+  ];
+}
+
+/** Fixed elements among the page's top ones and what they hold, as big as the window: where a modal's backdrop is put. */
+function backdrops(win: LayerEnv['win']): Element[] {
   const top = Array.from(document.body?.children ?? []);
   const candidates = [...top, ...top.flatMap((el) => Array.from(el.children))].slice(0, LOOK_AT);
-  return candidates.some((el) => {
+  return candidates.filter((el) => {
     const style = getComputedStyle(el);
     if (style.position !== 'fixed') return false;
     const { left, top: y, width, height } = el.getBoundingClientRect();
@@ -60,5 +126,37 @@ function backdropOpen(): boolean {
   });
 }
 
-/** Whether the page has a layer open that is laid out against the window. */
-export const layerOpen = (): boolean => declaredLayer() || backdropOpen();
+/** Whether something is showing over the page that takes the pointer, which the page lays out against the window. */
+export function layerOpen(env: LayerEnv = pageEnv()): boolean {
+  return [...declared(env), ...backdrops(env.win)].slice(0, LOOK_AT).some((el) => showing(el, env));
+}
+
+/** This page as `layerOpen` looks at it. */
+export function pageEnv(): LayerEnv {
+  return {
+    win: { width: window.innerWidth, height: window.innerHeight },
+    query: (selector) => {
+      try {
+        return Array.from(document.querySelectorAll(selector));
+      } catch {
+        return []; // a browser that doesn't know the selector has no such thing open
+      }
+    },
+    hit: (x, y) => document.elementsFromPoint(x, y),
+  };
+}
+
+/**
+ * Whether a layer that has been seen open since `since` (null: not seen) is to be shown now: only once it has stayed
+ * `delay` ms, and not at all the moment it's gone.
+ */
+export function layerShown(
+  since: number | null,
+  seen: boolean,
+  now: number,
+  delay: number,
+): { since: number | null; shown: boolean } {
+  if (!seen) return { since: null, shown: false };
+  const from = since ?? now;
+  return { since: from, shown: now - from >= delay };
+}

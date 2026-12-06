@@ -37,6 +37,7 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
   const navigate = (frameId: string, to: string) => {
     const path = to.startsWith('/') ? to : `/${to}`;
     opts.pageLeaving(frameId);
+    inspectors.leaving(frameId);
     boards.updateFrame(frameId, { path });
     // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
     if (opts.origins) inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));

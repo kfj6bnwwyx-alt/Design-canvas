@@ -9,6 +9,11 @@ import { deviceByName } from './viewport.ts';
 export interface FrameSizesApi {
   /** Sizes that differ from what the device and a set height say: mid-animation, or fitted to the page. */
   sizes: Record<string, Size>;
+  /**
+   * The same by the pages' own measured heights, whatever is open over them: what layouts of screens go by. A dialog
+   * open over a page shows the screen taller (`sizes`), which is no change in the page and moves nothing.
+   */
+  pageSizes: Record<string, Size>;
   /** Switch a screen's device, springing its size. Returns the size it's heading to. */
   resizeFrame: (id: string, deviceName: string) => Size | null;
   /** Give a screen a height of its own, which it keeps whatever its page does. */
@@ -46,6 +51,7 @@ export function useFrameSizes(
   const springs = useRef(new Map<string, SizeSpring>());
   const latest = useLatest(frames);
   const sizes = useMemo(() => withFits(frames ?? [], springSizes, fits, layers), [frames, springSizes, fits, layers]);
+  const pageSizes = useMemo(() => withFits(frames ?? [], springSizes, fits), [frames, springSizes, fits]);
 
   useEffect(() => {
     if (target) setFits(loadFits(target));
@@ -143,5 +149,16 @@ export function useFrameSizes(
     setLayers(({ [id]: _gone, ...rest }) => rest);
   };
 
-  return { sizes, resizeFrame, setFrameHeight, fitToPage, pageMeasured, pageLoaded, heightSource, fullHeight, forget };
+  return {
+    sizes,
+    pageSizes,
+    resizeFrame,
+    setFrameHeight,
+    fitToPage,
+    pageMeasured,
+    pageLoaded,
+    heightSource,
+    fullHeight,
+    forget,
+  };
 }

@@ -12,6 +12,7 @@ import {
 import { boundsOf, placeFrame, planSwap, tidyUp } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
 import { heldBoardWins } from './boardStore.ts';
+import { noteBox } from './freeSpace.ts';
 import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });
@@ -62,6 +63,18 @@ describe('placeFrame', () => {
   it('uses the animated size while a frame is resizing', () => {
     const board: Board = { frames: [frame('a', 0, 0)], notes: [], connectors: [] };
     expect(placeFrame(board, '/', 'Mobile', { a: { width: 1000, height: 800 } }).x).toBe(1000 + FRAME_GAP);
+  });
+  it('goes past a note or a card where it would land on one, by its drawn height', () => {
+    const board: Board = {
+      frames: [frame('a', 0, 0)],
+      notes: [{ id: 'n', x: 1360, y: 200, runs: [] }],
+      docs: [{ id: 'd', x: 1700, y: 100, slug: 's', width: 400 }],
+      connectors: [],
+    };
+    const at = placeFrame(board, '/', 'Laptop', {}, { n: 884, d: 600 });
+    const note = noteBox(board.notes[0], 884);
+    expect(at.x).toBeGreaterThanOrEqual(note.x + note.width + FRAME_GAP);
+    expect(at.x).toBeGreaterThanOrEqual(1700 + 400 + FRAME_GAP);
   });
 });
 
