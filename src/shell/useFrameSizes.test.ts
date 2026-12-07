@@ -65,13 +65,14 @@ describe('useFrameSizes', () => {
       act(() => result.current.pageMeasured('a', { height, viewport }));
     measured(1100, 800);
     measured(1400, 1100);
+    measured(1700, 1400);
     // Left alone for as long as a page is given to answer, then asked.
     expect(nudges.get('a')).toBe(0);
     act(() => vi.advanceTimersByTime(PROBE_WAIT));
     expect(nudges.get('a')).toBe(NUDGE);
-    measured(1464, 1100 + NUDGE);
+    measured(1764, 1400 + NUDGE);
     expect(nudges.get('a')).toBe(0);
-    measured(1400, 1100);
+    measured(1700, 1400);
     expect(result.current.heightSource(frames[0])).toBe('window');
     expect(result.current.sizes.a).toBeUndefined();
     vi.useRealTimers();

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, open, screen, view } from './helpers.ts';
+import { clearBoardBeforeEach, connectClaude, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -583,4 +583,31 @@ test.describe('a document card', () => {
     await expect.poll(() => view(page)).not.toBe(before);
     expect(await left()).toBe(at);
   });
+});
+
+test('a screen taken off the board and brought back by undo is not still the one clicked into', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/a' } });
+  await expect(page.locator('.device')).toHaveCount(2);
+  // Click into the first screen in Interact, so a plain wheel scrolls in it.
+  await page.keyboard.press('i');
+  const feed = await overFeed(page);
+  const box = await feed.boundingBox();
+  if (!box) throw new Error('feed not visible');
+  await page.mouse.click(box.x + box.width / 2, box.y + 8);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(0);
+  await quiet(page);
+
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/' } });
+  await expect(page.locator('.device')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(2);
+  // Back, and nobody is in it: the wheel pans the board, over the feed too.
+  const back = page.locator('.device iframe').first();
+  await expect(back.contentFrame().locator('.feed')).toBeVisible();
+  await quiet(page);
+  await wheelPans(page);
+  await claude.close();
 });

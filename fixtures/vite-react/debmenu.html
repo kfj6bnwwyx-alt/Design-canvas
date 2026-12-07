@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a window-sized page that answers its window 1.2 s late and whose menu closes when its window changes</title>
+    <style>
+      body { margin: 0; }
+      #menu { display: none; height: 240px; background: #ffd; }
+      #menu.on { display: block; }
+      #f { background: #eef; }
+    </style>
+  </head>
+  <body>
+    <!-- A block as tall as its window plus 300 px, set 1.2 s after the window changed, and a menu that opens on a click
+         and closes when the window changes. Someone working in it must not have the menu closed by the board asking the
+         page about its window, however its screen was climbing before (e2e/fitLoops.spec.ts). -->
+    <button id="mb" type="button" style="width: 200px; height: 60px">Menu</button>
+    <div id="menu">menu items</div>
+    <div id="f">sized to the window</div>
+    <script>
+      const f = document.getElementById('f');
+      const menu = document.getElementById('menu');
+      const size = () => {
+        f.style.height = `${innerHeight + 300}px`;
+      };
+      size();
+      let timer;
+      addEventListener('resize', () => {
+        if (menu.classList.contains('on')) menu.classList.remove('on');
+        clearTimeout(timer);
+        timer = setTimeout(size, 1200);
+      });
+      document.getElementById('mb').onclick = () => menu.classList.toggle('on');
+    </script>
+  </body>
+</html>

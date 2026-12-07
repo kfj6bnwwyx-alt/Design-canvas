@@ -102,11 +102,11 @@ const recordHeights = (page: Page) =>
 
 const heightsSeen = (page: Page) => page.evaluate(() => (window as unknown as { __seen: number[] }).__seen);
 
-const oneScreen = (page: Page, path: string) =>
+const oneScreen = (page: Page, path: string, device = 'Laptop') =>
   page.request.post('/__canvas/api/board/saved', {
     data: {
       version: 2,
-      frames: [{ id: 'f_one', path, device: 'Laptop', x: 0, y: 0 }],
+      frames: [{ id: 'f_one', path, device, x: 0, y: 0 }],
       notes: [],
       connectors: [],
     },
@@ -214,4 +214,63 @@ test('a page someone is working in is not asked about its window, so a menu open
   // closes the menu when asked. Nobody asks it while the screen is in use.
   await waitFor(6000);
   await expect(screen(page, 0).locator('#menu')).toBeVisible();
+});
+
+test('a page that grows in equal steps every 4 s is followed within a second of each step after the first two', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await oneScreen(page, '/growsteps.html');
+  await page.goto('/__canvas/');
+  const content = () =>
+    screen(page, 0)
+      .locator('html')
+      .evaluate((el) => el.scrollHeight);
+  // The first two steps are held for, once, to see whether the page follows its window; the rest are followed as they come.
+  for (const n of [4, 5, 6]) {
+    await expect(screen(page, 0).locator('.blk')).toHaveCount(n, { timeout: 20_000 });
+    await expect
+      .poll(async () => (await content()) - (await drawn(page))[0], { timeout: 1500, intervals: [100] })
+      .toBeLessThanOrEqual(1);
+  }
+});
+
+test('a window-sized page that answers late is never asked about its window while its screen is in use', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  // How often the page's window was seen made taller than its screen (src/shell/nudges.ts), and when in use began.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __nudged: number; __inUse: number | null };
+    w.__nudged = 0;
+    w.__inUse = null;
+    setInterval(() => {
+      const frame = document.querySelector('.device iframe:not(.device-snapshot iframe)');
+      if (w.__inUse !== null && /calc\(100% \+/.test(frame?.getAttribute('style') ?? '')) w.__nudged++;
+    }, 25);
+  });
+  await oneScreen(page, '/debmenu.html', 'Mobile');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#f')).toBeVisible();
+  await page.keyboard.press('i');
+  await screen(page, 0).locator('#mb').click();
+  await page.evaluate(() => {
+    (window as unknown as { __inUse: number }).__inUse = Date.now();
+  });
+  // Its screen climbs while it is used, by its own moves, a step a second and a half; nothing may ask it meanwhile.
+  await waitFor(9000);
+  expect(await page.evaluate(() => (window as unknown as { __nudged: number }).__nudged)).toBe(0);
+});
+
+test('a page kept as window-sized that no longer is, is freed after it loads, with no one pressing anything', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await oneScreen(page, '/flip.html');
+  await page.goto('/__canvas/');
+  await expect
+    .poll(async () => JSON.stringify(await savedFits(page)), { timeout: 30_000, intervals: [250] })
+    .toMatch(/height\\*":null/);
+  await page.reload();
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 20_000, intervals: [250] }).toBeGreaterThan(2400);
 });

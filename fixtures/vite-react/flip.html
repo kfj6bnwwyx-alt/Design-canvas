@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a window-sized page the first time it is loaded and an ordinary long one after that</title>
+    <style>body{margin:0}#f{background:#eef}.long{background:#efe;height:2500px}</style>
+  </head>
+  <body>
+    <!-- A page that stops sizing itself to its window between two visits: the board keeps what it found the first time,
+         and must free the screen when the page is no longer so, with no one pressing anything. -->
+    <div id="f">sized to the window</div>
+    <script>
+      const f = document.getElementById('f');
+      if (localStorage.getItem('flip-seen')) {
+        f.className = 'long';
+        f.textContent = 'long now';
+      } else {
+        localStorage.setItem('flip-seen', '1');
+        const size = () => {
+          f.style.height = `${innerHeight + 300}px`;
+        };
+        size();
+        addEventListener('resize', size);
+      }
+    </script>
+  </body>
+</html>

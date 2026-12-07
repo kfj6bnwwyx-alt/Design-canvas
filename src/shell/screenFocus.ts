@@ -13,6 +13,13 @@ export function focusedScreen(selected: string | null, mode: InspectMode, clicke
   return mode === 'interact' && clickedInto ? clickedInto : selected;
 }
 
+/**
+ * The screen clicked into, if it is still on the board. Taking it off the board takes the focus out of its page, and the
+ * browser says nothing of that, so a screen that came back (undo) with the same id would be taken for one still clicked into.
+ */
+export const stillClickedInto = (clickedInto: string | null, onBoard: readonly { id: string }[]): string | null =>
+  clickedInto && onBoard.some((f) => f.id === clickedInto) ? clickedInto : null;
+
 const FRAME_ITEM = /^frame:(.+)$/;
 
 /** The screen an element (the shell's focused one, say) is the iframe of, if it is one. */

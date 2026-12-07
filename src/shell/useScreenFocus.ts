@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InspectMode } from '../shared/protocol.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
@@ -11,6 +11,7 @@ import {
   screenOfIframe,
   screenPresses,
   screenToFocus,
+  stillClickedInto,
 } from './screenFocus.ts';
 import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
@@ -20,7 +21,7 @@ import { useLatest } from './useLatest.ts';
  * The screen clicked into: the shell's focus went into its iframe just after a real press there (screenFocus.ts). In
  * Interact, a press that focus didn't follow puts it there itself.
  */
-function useClickedInto(mode: InspectMode): string | null {
+function useClickedInto(mode: InspectMode): [string | null, () => void] {
   const [clickedInto, setClickedInto] = useState<string | null>(null);
   const modeNow = useLatest(mode);
   useEffect(() => {
@@ -57,7 +58,8 @@ function useClickedInto(mode: InspectMode): string | null {
       document.removeEventListener('pointerdown', onPress, true);
     };
   }, [modeNow]);
-  return clickedInto;
+  const forget = useCallback(() => setClickedInto(null), []);
+  return [clickedInto, forget];
 }
 
 /**
@@ -65,8 +67,18 @@ function useClickedInto(mode: InspectMode): string | null {
  * board's wheel (boardWheel.ts) telling the focused one when the board is being wheeled. Returns how to tell a
  * screen that has just loaded.
  */
-export function useScreenFocus(inspectors: Inspectors, selection: Selection | null, mode: InspectMode) {
-  const clickedInto = useClickedInto(mode);
+export function useScreenFocus(
+  inspectors: Inspectors,
+  selection: Selection | null,
+  mode: InspectMode,
+  onBoard: readonly { id: string }[],
+) {
+  const [pressedInto, forget] = useClickedInto(mode);
+  // A screen taken off the board is no longer clicked into, though nothing tells the page's focus went with it.
+  const clickedInto = stillClickedInto(pressedInto, onBoard);
+  useEffect(() => {
+    if (pressedInto && !clickedInto) forget();
+  }, [pressedInto, clickedInto, forget]);
   const focused = focusedScreen(frameOfSelection(selection), mode, clickedInto);
   const told = useRef<string | null>(null);
   screenUse.set(focused, mode);

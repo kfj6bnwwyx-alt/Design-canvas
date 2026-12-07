@@ -9,6 +9,7 @@ import {
   ScreenPresses,
   screenOfIframe,
   screenToFocus,
+  stillClickedInto,
 } from './screenFocus.ts';
 
 describe('focusedScreen', () => {
@@ -123,5 +124,17 @@ describe('letGoOnEscape', () => {
     letGoOnEscape(frame, (a) => ran.push(a));
     letGoOnEscape(undefined, (a) => ran.push(a));
     expect(ran).toEqual([]);
+  });
+});
+
+describe('stillClickedInto', () => {
+  it('keeps a screen that is still on the board', () => {
+    expect(stillClickedInto('a', [{ id: 'a' }, { id: 'b' }])).toBe('a');
+  });
+
+  it('lets go of one taken off the board, and of none', () => {
+    expect(stillClickedInto('a', [{ id: 'b' }])).toBeNull();
+    expect(stillClickedInto(null, [{ id: 'b' }])).toBeNull();
+    expect(stillClickedInto('a', [])).toBeNull();
   });
 });

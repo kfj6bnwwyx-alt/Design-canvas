@@ -129,7 +129,7 @@ export function useShell(): ShellView {
     ui.themeChoice,
     !ui.allMotion,
   );
-  const sendFocus = useScreenFocus(inspectors, selection.selection, mode);
+  const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
   const sendSettings = (frameId: string) => {
     sendInspectorSettings(frameId);
     sendFocus(frameId);
