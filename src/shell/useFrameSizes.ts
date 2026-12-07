@@ -2,23 +2,21 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
 import {
-  type Fit,
   type Fits,
   followFit,
   type HeightSource,
   layeredScreens,
   loadFits,
-  nextFit,
   type Reading,
-  type Seen,
   saveFits,
-  seeing,
   withFits,
 } from './fit.ts';
+import { heldScreens } from './heldScreens.ts';
+import { nudges } from './nudges.ts';
+import { type Action, type Context, NUDGE, ScreenWatch } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
-import { WindowTrials } from './windowTrials.ts';
 
 /** How big each screen is drawn, and what changes it. */
 export interface FrameSizesApi {
@@ -64,8 +62,9 @@ export function useFrameSizes(
   // Which pages have a dialog open over them: the screen shows the device's height meanwhile (fit.ts), and it's no
   // measurement of the page, so it isn't kept.
   const [layers, setLayers] = useState<Record<string, boolean>>({});
-  const readings = useRef(new Map<string, Seen>());
-  const trials = useRef(new WindowTrials());
+  // What each screen's page has done when its window changed (screenWatch.ts), and the timer that ends a question it
+  // hasn't answered.
+  const watches = useRef(new Map<string, { watch: ScreenWatch; timer?: ReturnType<typeof setTimeout> }>());
   const latestFits = useLatest(fits);
   const springs = useRef(new Map<string, SizeSpring>());
   const latest = useLatest(frames);
@@ -92,11 +91,18 @@ export function useFrameSizes(
     if (target && opened) saveFits(target, fits);
   }, [target, opened, fits]);
 
+  const latestPageSizes = useLatest(pageSizes);
+  const latestLayers = useLatest(shownLayers);
+
   useEffect(() => {
     const running = springs.current;
-    const on = trials.current;
+    const on = watches.current;
     return () => {
-      on.stop();
+      for (const [id, w] of on) {
+        clearTimeout(w.timer);
+        nudges.set(id, 0);
+      }
+      on.clear();
       for (const s of running.values()) s.cancel();
     };
   }, []);
@@ -107,9 +113,17 @@ export function useFrameSizes(
     setSizes(({ [id]: _gone, ...rest }) => rest);
   };
 
+  /** What a screen's page has shown is no more: its window goes back to its screen's. */
+  const dropWatch = (id: string) => {
+    const w = watches.current.get(id);
+    if (!w) return;
+    clearTimeout(w.timer);
+    watches.current.delete(id);
+    nudges.set(id, 0);
+  };
+
   const dropFit = (id: string) => {
-    readings.current.delete(id);
-    trials.current.forget(id);
+    dropWatch(id);
     setFits(({ [id]: _gone, ...rest }) => rest);
   };
 
@@ -120,7 +134,7 @@ export function useFrameSizes(
     const device = deviceByName(deviceName);
     // The device sets the width; a height someone set stays, and so does a fitted one until the page reflows.
     const to = { width: device.width, height: frame.height ?? sizes[id]?.height ?? device.height };
-    readings.current.delete(id);
+    resetWatch(id);
     let spring = springs.current.get(id);
     if (!spring) {
       spring = new SizeSpring((size) => setSizes((s) => ({ ...s, [id]: size })));
@@ -144,61 +158,77 @@ export function useFrameSizes(
     changeFrame(id, ({ height: _old, ...rest }) => rest);
   };
 
-  /** The page isn't known to be tied to its window (it failed a trial, or nothing answered one in time): it is followed. */
-  const followAgain = (id: string, path: string) => {
-    trials.current.end(id);
-    const seen = readings.current.get(id);
-    if (!seen) return;
-    setFits((all) => {
-      const fit = followFit(path, undefined, seen.last);
-      return fit ? { ...all, [id]: fit } : all;
-    });
-  };
-
-  /** A page taken to follow its window, from the reading that said so; tried by sending its screen to the device's height. */
-  const takeForTied = (id: string, path: string, seen: Seen, before: Fit | undefined) => {
-    const standing = trials.current.standingOf(id, path);
-    if (standing === 'failed') {
-      const follow = followFit(path, before, seen.last);
-      if (follow) setFits((all) => ({ ...all, [id]: follow }));
-      return;
+  const watchOf = (id: string) => {
+    let w = watches.current.get(id);
+    if (!w) {
+      w = { watch: new ScreenWatch() };
+      watches.current.set(id, w);
     }
-    if (standing !== 'confirmed')
-      trials.current.start(id, { from: seen.last, ratio: seen.ratio }, () => followAgain(id, path));
-    setFits((all) => ({ ...all, [id]: { path, height: null } }));
+    return w;
   };
 
-  /**
-   * A page kept as tied to its window from an earlier visit, shown a new window size: it must answer by moving, or it
-   * is followed. One that has shown it follows (a trial of this visit) is never asked again.
-   */
-  const watchKept = (id: string, path: string, seen: Seen) => {
-    if (!seen.moved || !seen.anchor || trials.current.isOn(id) || trials.current.standingOf(id, path)) return;
-    trials.current.start(id, { from: seen.anchor }, () => followAgain(id, path));
-    if (trials.current.hear(id, path, seen.last) === 'refuted') followAgain(id, path);
+  /** What the board knows around a screen's page right now. */
+  const contextOf = (frame: FrameModel): Context => {
+    const fit = latestFits.current[frame.id];
+    return {
+      now: Date.now(),
+      fit: fit?.path === frame.path ? fit.height : undefined,
+      drawn: sizeOf(frame, latestPageSizes.current).height,
+      held: heldScreens.isHeld(frame.id),
+      free: !latestLayers.current[frame.id] && !snapshotStore.shownKey.split('\n').includes(frame.id),
+    };
+  };
+
+  const apply = (id: string, path: string, actions: Action[]) => {
+    for (const action of actions) {
+      if ('nudge' in action) nudges.set(id, action.nudge ? NUDGE : 0);
+      else if ('window' in action) setFits((all) => ({ ...all, [id]: { path, height: null } }));
+      else
+        setFits((all) => {
+          const fit = followFit(path, all[id]?.path === path ? all[id] : undefined, action.follow);
+          return fit ? { ...all, [id]: fit } : all;
+        });
+    }
+  };
+
+  /** Ends a question to a page that hasn't answered it in time. */
+  const watchTimer = (id: string) => {
+    const w = watches.current.get(id);
+    if (!w) return;
+    clearTimeout(w.timer);
+    const wake = w.watch.wake();
+    if (wake === undefined) return;
+    w.timer = setTimeout(
+      () => {
+        const frame = latest.current?.find((f) => f.id === id);
+        if (!frame) return dropWatch(id);
+        apply(id, frame.path, w.watch.again(contextOf(frame)));
+        watchTimer(id);
+      },
+      Math.max(0, wake - Date.now()),
+    );
+  };
+
+  const resetWatch = (id: string) => {
+    const w = watches.current.get(id);
+    if (!w) return;
+    apply(id, '', w.watch.reset());
+    clearTimeout(w.timer);
   };
 
   /** What a screen's page measured; a screen with a height of its own ignores it. */
   const pageMeasured = (id: string, reading: Reading) => {
     const frame = latest.current?.find((f) => f.id === id);
-    if (!frame || frame.height !== undefined) return;
-    const seen = seeing(readings.current.get(id), reading);
-    readings.current.set(id, seen);
+    if (!frame || frame.height !== undefined) return dropWatch(id);
     const layer = !!reading.layer;
     setLayers((all) => (!!all[id] === layer ? all : { ...all, [id]: layer }));
-    const answer = trials.current.hear(id, frame.path, reading);
-    if (answer === 'refuted') return followAgain(id, frame.path);
-    const before = latestFits.current[id];
-    if (before?.height === null && before.path === frame.path) return watchKept(id, frame.path, seen);
-    const fit = nextFit(frame.path, before, seen);
-    if (fit?.height === null) takeForTied(id, frame.path, seen, before);
-    else if (fit) setFits((all) => ({ ...all, [id]: fit }));
+    apply(id, frame.path, watchOf(id).watch.hear(reading, contextOf(frame)));
+    watchTimer(id);
   };
 
   /** A new page load: its first measurement has nothing to be compared with. */
   const pageLoaded = (id: string) => {
-    readings.current.delete(id);
-    trials.current.end(id);
+    resetWatch(id);
     // Nothing is open in a page that has only just loaded.
     setLayers((all) => (all[id] ? { ...all, [id]: false } : all));
   };

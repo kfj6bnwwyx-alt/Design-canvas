@@ -1,6 +1,7 @@
 import { memo, type PointerEvent, useLayoutEffect, useRef } from 'react';
 import { useAgentName } from './agentName.ts';
 import { NOTE_ANGLE, NOTE_SIZE, type Note } from './board.ts';
+import { followDrag } from './dragSelect.ts';
 import { type NoteRun, runsFromDom } from './notes.ts';
 import { dragStyle, useDragPlace } from './useItemDragView.ts';
 import { useReportHeight } from './useReportHeight.ts';
@@ -116,6 +117,9 @@ function NoteEditor({
       className="note-editor"
       onInput={(e) => onChange(runsFromDom(e.currentTarget))}
       onBlur={onDone}
+      onPointerDown={(e) => {
+        if (e.button === 0) followDrag(e.currentTarget);
+      }}
       onPaste={(e) => {
         e.preventDefault();
         document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));

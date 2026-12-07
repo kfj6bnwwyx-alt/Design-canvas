@@ -128,8 +128,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     holdMotion,
     windowUnits: new WindowUnits(),
     wheel,
-    measureHeight: watchContentHeight((height, viewport, layer) =>
-      send({ type: 'page-height', height, viewport, layer }),
+    measureHeight: watchContentHeight((height, viewport, layer, rendered) =>
+      send({ type: 'page-height', height, viewport, layer, rendered }),
     ),
     snapshots: new PageSnapshots(send, () => picker.inUse, {
       styleOf: (el) => previews.pageStyle(el),

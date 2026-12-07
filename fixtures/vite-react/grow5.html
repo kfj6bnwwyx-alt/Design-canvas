@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an ordinary page that gains a block of 300 px every 5 s, four times</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px}</style>
+  </head>
+  <body>
+    <main id="m"><h1>Grow</h1></main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const m = $('#m');
+      function add(px, txt) {
+        const d = document.createElement('div');
+        d.className = 'blk';
+        d.style.height = `${px}px`;
+        d.textContent = txt || `block ${m.children.length}`;
+        m.append(d);
+      }
+      let i = 0;
+      setTimeout(function t() {
+        add(300);
+        if (++i < 4) setTimeout(t, 5000);
+      }, 500);
+    </script>
+  </body>
+</html>

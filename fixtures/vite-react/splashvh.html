@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a splash sized with a --vh custom property set from innerHeight, then a list of 2500 px at 2.5 s and an image of 300 px 1.5 s later</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px}</style><style>body{border-top:64px solid #223}#m{padding:0}#m h1{display:none}.sp{height:calc(var(--vh,1vh)*100);background:#dde}</style>
+  </head>
+  <body>
+    <main id="m"><h1>SplashVh</h1><div class="sp" id="sp">splash</div></main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const m = $('#m');
+      function add(px, txt) {
+        const d = document.createElement('div');
+        d.className = 'blk';
+        d.style.height = `${px}px`;
+        d.textContent = txt || `block ${m.children.length}`;
+        m.append(d);
+      }
+      const v = () => document.documentElement.style.setProperty('--vh', `${innerHeight / 100}px`);
+      v();
+      addEventListener('resize', v);
+      setTimeout(() => {
+        $('#sp').remove();
+        add(2500, 'list');
+      }, 2500);
+      setTimeout(() => add(300, 'image'), 4000);
+    </script>
+  </body>
+</html>

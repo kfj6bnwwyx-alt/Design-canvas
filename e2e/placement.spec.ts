@@ -206,3 +206,30 @@ test('a duplicate of a screen in a grid goes near it, not past the whole row, an
     })
     .toBe(true);
 });
+
+test('a duplicate of a measured-tall screen on a board small enough to be fitted whole is in view whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  const frames = [
+    { id: 'a', path: '/tall.html', device: 'Mobile', x: 0, y: 0 },
+    { id: 'b', path: '/', device: 'Mobile', x: 430, y: 0, height: 600 },
+  ];
+  await saveBoard(page, frames);
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device')).toHaveCount(2);
+  // Its page measured, so the screen is as tall as the page.
+  await expect.poll(async () => (await boxes(page))[0].h).toBeGreaterThan(TALL);
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect(page.locator('.device')).toHaveCount(3);
+  const stage = page.locator('main.stage');
+  await expect
+    .poll(async () => {
+      const mine = await page.locator('.device.is-selected').boundingBox();
+      const now = await stage.boundingBox();
+      if (!mine || !now) return false;
+      return mine.y >= now.y - 2 && mine.y + mine.height <= now.y + now.height + 2;
+    })
+    .toBe(true);
+});

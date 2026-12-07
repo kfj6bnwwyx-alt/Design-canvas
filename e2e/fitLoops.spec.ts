@@ -88,3 +88,91 @@ test("a window-sized page with a status line that keeps changing height keeps it
   const seen = await page.evaluate(() => (window as unknown as { __seen: number[] }).__seen);
   expect(new Set(seen)).toEqual(new Set([800]));
 });
+
+/** Every height the first screen is drawn at, from the page load, sampled every 50 ms. */
+const recordHeights = (page: Page) =>
+  page.addInitScript(() => {
+    const seen: number[] = [];
+    (window as unknown as { __seen: number[] }).__seen = seen;
+    setInterval(() => {
+      const device = document.querySelector('.device') as HTMLElement | null;
+      if (device) seen.push(Number.parseFloat(device.style.height));
+    }, 50);
+  });
+
+const heightsSeen = (page: Page) => page.evaluate(() => (window as unknown as { __seen: number[] }).__seen);
+
+const oneScreen = (page: Page, path: string) =>
+  page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_one', path, device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+
+const waitFor = (ms: number) => {
+  const from = Date.now();
+  return expect.poll(() => Date.now() - from, { intervals: [100], timeout: ms + 5000 }).toBeGreaterThan(ms);
+};
+
+/** The heights in the order they were drawn, a height held for several samples counted once. */
+const steps = (seen: number[]) => seen.filter((h, i) => i === 0 || h !== seen[i - 1]);
+
+test('an ordinary page that grows once is followed up, and its screen never goes below its page on the way', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await recordHeights(page);
+  await oneScreen(page, '/ordacc.html');
+  await page.goto('/__canvas/');
+  // A page of 1500 px and its header; at 3 s a panel of 400 px opens, at 8 s it closes.
+  await expect.poll(async () => (await heightsSeen(page)).at(-1), { timeout: 20_000 }).toBeGreaterThanOrEqual(1500);
+  const first = (await heightsSeen(page)).findLast((h) => h >= 1500) as number;
+  await expect.poll(async () => (await heightsSeen(page)).at(-1), { timeout: 20_000 }).toBeGreaterThan(first + 300);
+  await waitFor(7000);
+  const seen = await heightsSeen(page);
+  const reached = seen.findIndex((h) => h >= 1500);
+  // The page is never shorter than its first 1500 px, so the screen never is: not to the device's 800 px, nor to anything under it.
+  expect(Math.min(...seen.slice(reached))).toBeGreaterThanOrEqual(first);
+  expect(seen.at(-1)).toBe(first);
+});
+
+test('a page that grows every 5 s is followed up each time, and its screen never goes down on the way', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await recordHeights(page);
+  await oneScreen(page, '/grow5.html');
+  await page.goto('/__canvas/');
+  // Four blocks of 300 px, at 0.5 s and every 5 s after: the page only ever gets taller.
+  await expect.poll(async () => (await heightsSeen(page)).at(-1), { timeout: 30_000 }).toBeGreaterThanOrEqual(1200);
+  await waitFor(3000);
+  // Before the page is measured the screen is the device's 800 px; from its first measurement on it never goes down.
+  const drawnSteps = steps(await heightsSeen(page));
+  const seen = drawnSteps.slice(drawnSteps.findIndex((h) => h !== 800));
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+});
+
+test('a window-sized splash that gives way to a long page is followed from then on, after a reload too', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await oneScreen(page, '/splashvh.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.sp, .blk')).not.toHaveCount(0);
+  // The list of 2500 px and its image of 300 px, under a header of 64 px.
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [250] }).toBeGreaterThan(2800);
+  const settled = await drawn(page).then((h) => h[0]);
+  // The same board again, with the verdict and the fits kept from the visit: the splash is held, then the list followed.
+  await page.reload();
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [250] }).toBe(settled);
+});
+
+test('a window-sized page that sets a height of its own is followed once it does', async ({ page }) => {
+  test.setTimeout(60_000);
+  await oneScreen(page, '/winlong.html');
+  await page.goto('/__canvas/');
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [250] }).toBeGreaterThan(3000);
+});

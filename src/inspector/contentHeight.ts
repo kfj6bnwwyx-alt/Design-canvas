@@ -1,3 +1,4 @@
+import { nextFrame } from './frames.ts';
 import { LAYER_DELAY, layerOpen, layerShown, pageEnv } from './pageLayer.ts';
 import { ShadowWatch } from './shadowWatch.ts';
 
@@ -66,7 +67,7 @@ const LAYER_EVENTS = ['transitionend', 'animationend', 'toggle', 'close', 'cance
  * Rather than chained waits, each of which would take that long.
  */
 export function watchContentHeight(
-  report: (height: number, viewport: number, layer: boolean) => void,
+  report: (height: number, viewport: number, layer: boolean, rendered: boolean) => void,
   layerSeen?: () => boolean,
   now: () => number = () => performance.now(),
 ): () => void {
@@ -88,6 +89,9 @@ export function watchContentHeight(
   // It goes with the window height it was measured at: said with a newer window, a height the page hasn't answered to yet
   // would look like content that didn't follow its window.
   let reported: { height: number; viewport: number } | null = null;
+  // Whether the page has drawn a frame since its window last changed: one that hasn't (out of view, where Chrome holds
+  // animation frames back) hasn't run what it does on a resize in a frame, so the height says nothing of it yet.
+  let rendered = true;
   const look = (always: boolean, layerOnly = false) => {
     looked = now();
     const { height, viewport } = (layerOnly && reported) || { height: contentHeight(), viewport: window.innerHeight };
@@ -101,11 +105,11 @@ export function watchContentHeight(
       mark = setTimeout(() => look(false, true), Math.max(0, LAYER_DELAY - (now() - since)));
     // Before the first height has settled there is nothing to say about a layer that is not showing.
     if (layerOnly && reported === null && !state.shown) return;
-    const key = `${height} ${viewport} ${state.shown}`;
+    const key = `${height} ${viewport} ${state.shown} ${rendered}`;
     if (!always && key === last) return;
     last = key;
     reported = { height, viewport };
-    report(height, viewport, state.shown);
+    report(height, viewport, state.shown, rendered);
   };
 
   /**
@@ -162,7 +166,14 @@ export function watchContentHeight(
   const observer = new ResizeObserver(changed);
   observer.observe(document.documentElement);
   if (document.body) observer.observe(document.body);
-  window.addEventListener('resize', changed);
+  window.addEventListener('resize', () => {
+    rendered = false;
+    nextFrame(() => {
+      rendered = true;
+      changed();
+    });
+    changed();
+  });
   mutations.observe(document.documentElement, init);
   events(document);
   shadows.start(document);

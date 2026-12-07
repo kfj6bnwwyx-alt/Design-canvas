@@ -228,3 +228,30 @@ test('a note made while zoomed in is in view, the one after it too, and none lan
   );
   expect(new Set(places).size).toBe(5);
 });
+
+test('dragging to select text in a note being written keeps the selection past the note’s edge', async ({ page }) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'a', path: '/', device: 'Laptop', x: 0, y: 0, height: 600 }],
+      notes: [{ id: 'n0', x: 0, y: 760, runs: [{ text: 'alpha beta gamma delta' }] }],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(page.locator('.note')).toBeVisible();
+  await page.keyboard.press('Shift+Digit1');
+  await page.locator('.note').dblclick();
+  const editor = page.locator('.note-editor');
+  await expect(editor).toBeVisible();
+  const box = await editor.boundingBox();
+  if (!box) throw new Error('no editor');
+  // The note is tilted, so press well inside its box, then drag out onto the board beside and below it.
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 12, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, y + 4, { steps: 5 });
+  await page.mouse.move(box.x + box.width + 150, y + 20, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString().length ?? 0)).toBeGreaterThan(10);
+});

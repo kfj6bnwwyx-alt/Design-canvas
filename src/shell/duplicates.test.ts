@@ -114,6 +114,52 @@ describe('duplicateOf', () => {
     expect(whyNotDuplicated(b, { kind: 'frame', id: 'a' }, {})).toBeNull();
   });
 
+  it('goes to the other way round when the nearer one ends past the board', () => {
+    // Right end of the board with something right below: the way on right is off it, so it goes down past that.
+    const b = boardOf(
+      frame('a', MAX_COORD - 500, { device: 'Mobile' }),
+      frame('b', MAX_COORD - 500, { y: 900, device: 'Mobile' }),
+    );
+    const copy = duplicateOf(b, { kind: 'frame', id: 'a' }, {});
+    expect(copy?.kind === 'frame' && copy.frame.x).toBe(MAX_COORD - 500);
+    expect(copy?.kind === 'frame' && copy.frame.y).toBeGreaterThan(900);
+    // Mirror: bottom end with something to its right.
+    const m = boardOf(frame('a', 0, { device: 'Mobile' }), frame('b', 450, { device: 'Mobile' }));
+    const low = { ...m, frames: m.frames.map((f) => ({ ...f, y: MAX_COORD - 900 })) };
+    const c2 = duplicateOf(low, { kind: 'frame', id: 'a' }, {});
+    expect(c2?.kind === 'frame' && c2.frame.x).toBeGreaterThan(450);
+  });
+
+  it('copies a note stacked at the right end', () => {
+    const notes = [
+      { id: 'n', x: MAX_COORD - 300, y: 0, runs: [] },
+      { id: 'm', x: MAX_COORD - 300, y: 240, runs: [] },
+    ];
+    const d = duplicateOf({ ...boardOf(), notes }, { kind: 'note', id: 'n' }, {});
+    expect(d?.kind === 'note' && d.note.x).toBe(MAX_COORD - 300);
+  });
+
+  it('copies anywhere on the board over nothing, or refuses only with no room (random boards)', () => {
+    let seed = 7;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let run = 0; run < 300; run++) {
+      const edge = () =>
+        rnd() < 0.5 ? MAX_COORD - Math.floor(rnd() * 1500) : Math.floor(rnd() * 3000) - MAX_COORD / 2;
+      const frames = Array.from({ length: 1 + Math.floor(rnd() * 5) }, (_, i) =>
+        frame(`f${i}`, edge(), { y: edge(), device: 'Mobile' }),
+      );
+      const b = boardOf(...frames);
+      const copy = duplicateOf(b, { kind: 'frame', id: 'f0' }, {});
+      if (copy?.kind !== 'frame') continue;
+      expect(copy.frame.x + 390).toBeLessThanOrEqual(MAX_COORD);
+      expect(copy.frame.y + 844).toBeLessThanOrEqual(MAX_COORD);
+      expect(clearOfOthers(withDuplicate(b, copy), [copy.frame.id], {})).toBe(true);
+    }
+  });
+
   it('says why a copy is refused', () => {
     const b = boardOf(frame('a', 0), frame('edge', MAX_COORD - 100));
     expect(whyNotDuplicated(b, { kind: 'frame', id: 'a' }, {})).toBeNull();

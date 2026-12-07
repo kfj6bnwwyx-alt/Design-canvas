@@ -1,4 +1,5 @@
 import { draftPage } from '../shared/drafts.ts';
+import { boundsWith, unionBoxes } from './addedBounds.ts';
 import type { NewScreen } from './addPages.ts';
 import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
@@ -80,17 +81,6 @@ const frameBox = (f: FrameModel, sizes: BoardApi['sizes']): Box => ({
   height: sizeOf(f, sizes).height + LABEL_SPACE,
 });
 
-const union = (boxes: Box[]): Box => {
-  const x = Math.min(...boxes.map((b) => b.x));
-  const y = Math.min(...boxes.map((b) => b.y));
-  return {
-    x,
-    y,
-    width: Math.max(...boxes.map((b) => b.x + b.width)) - x,
-    height: Math.max(...boxes.map((b) => b.y + b.height)) - y,
-  };
-};
-
 /** Adding to the board, with what has to follow: selecting what's new, and bringing it into view. */
 export function boardAdding(opts: AddingOptions): AddingActions {
   const { boards, camera, selection, edits, sending } = opts;
@@ -110,9 +100,12 @@ export function boardAdding(opts: AddingOptions): AddingActions {
    */
   const showAdded = (frames: FrameModel[], more: Box[] = []) => {
     if (!board || !frames.length) return;
-    const whole = camera.fitting(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), 1);
+    const whole = camera.fitting(
+      boundsWith(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), more),
+      1,
+    );
     if (whole && (!board.frames.length || whole.z >= READABLE_ZOOM)) camera.animateTo(whole);
-    else bringIntoView(union([...frames.map((f) => frameBox(f, sizes)), ...more]));
+    else bringIntoView(unionBoxes([...frames.map((f) => frameBox(f, sizes)), ...more]));
   };
 
   const reveal = (frame: FrameModel, alongside: FrameModel[] = []) =>

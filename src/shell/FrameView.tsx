@@ -1,10 +1,11 @@
-import { memo, type PointerEvent, useCallback, useState } from 'react';
+import { memo, type PointerEvent, useCallback, useState, useSyncExternalStore } from 'react';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { HeldMark } from './HeldMark.tsx';
 import { heldScreens } from './heldScreens.ts';
+import { nudgeStyle, nudges } from './nudges.ts';
 import type { ChoiceRole } from './options.ts';
 import { SnapshotView } from './SnapshotView.tsx';
 import { dragStyle, useDragPlace, useDragSize } from './useItemDragView.ts';
@@ -127,6 +128,8 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
   // the shell replacing the location, so src stays what it was at mount.
   const [src] = useState(frameUrl(props.origins, frame.path));
   const ref = useCallback((el: HTMLIFrameElement | null) => events.register(frame.id, el), [frame.id, events]);
+  // Its page's window made taller than the screen for a moment, to see whether the page sizes itself to it (screenWatch.ts).
+  const nudge = useSyncExternalStore(nudges.subscribe, () => nudges.get(frame.id));
   const dragged = dragStyle(useDragPlace(frame.id), frame.x, frame.y);
   return (
     <div
@@ -143,6 +146,7 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
         sandbox={PAGE_SANDBOX}
         // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer.
         className={connected ? undefined : 'is-unheard'}
+        style={nudgeStyle(nudge)}
         onLoad={() => {
           // Whatever loaded, it holds nothing yet; a page with the inspector says so when it does.
           heldScreens.set(frame.id, false);

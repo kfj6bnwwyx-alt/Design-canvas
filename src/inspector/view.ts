@@ -105,8 +105,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     working: { set: ignore },
     holdMotion,
     windowUnits: { pin: ignore },
-    measureHeight: watchContentHeight((height, viewport, layer) =>
-      send({ type: 'page-height', height, viewport, layer }),
+    measureHeight: watchContentHeight((height, viewport, layer, rendered) =>
+      send({ type: 'page-height', height, viewport, layer, rendered }),
     ),
     wheel,
   };

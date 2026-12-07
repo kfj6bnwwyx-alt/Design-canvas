@@ -260,13 +260,35 @@ describe('watchContentHeight', () => {
     win.innerHeight = 800;
     watchContentHeight(report, () => open, Date.now);
     await vi.advanceTimersByTimeAsync(LATE_LOOKS[0] + 200);
-    expect(report).toHaveBeenLastCalledWith(700, 800, false);
+    expect(report).toHaveBeenLastCalledWith(700, 800, false, true);
     // The window is resized, and the page hasn't answered yet when a dialog opens and is looked at.
     win.innerHeight = 1100;
     open = true;
     document.body.append(document.createElement('dialog'));
     await vi.advanceTimersByTimeAsync(LAYER_DELAY + 100);
     const said = report.mock.calls[report.mock.calls.length - 1];
-    expect(said).toEqual([700, 800, true]);
+    expect(said).toEqual([700, 800, true, true]);
+  });
+
+  it('says whether the page has drawn a frame since its window changed, and says so again when it has', async () => {
+    const report = vi.fn();
+    document.body.innerHTML = '<div id="d" style="height:10px"></div>';
+    (document.getElementById('d') as HTMLElement).getBoundingClientRect = () => ({ bottom: 700 }) as DOMRect;
+    const win = window as unknown as { innerHeight: number };
+    win.innerHeight = 800;
+    // A frame out of view draws none: its animation frames are held back by the browser.
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => frames.push(fn));
+    watchContentHeight(report);
+    await vi.advanceTimersByTimeAsync(LATE_LOOKS[0] + 200);
+    report.mockClear();
+    win.innerHeight = 928;
+    window.dispatchEvent(new Event('resize'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(report).toHaveBeenLastCalledWith(700, 928, false, false);
+    for (const fn of frames.splice(0)) fn(0);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(report).toHaveBeenLastCalledWith(700, 928, false, true);
+    raf.mockRestore();
   });
 });

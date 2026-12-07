@@ -179,7 +179,12 @@ export function handleInspectorMessage(
     case 'page-height':
       // Nothing rendered yet (an app still mounting) is no height to fit.
       if (msg.height > 0)
-        boards.pageMeasured(frameId, { height: msg.height, viewport: msg.viewport, layer: msg.layer });
+        boards.pageMeasured(frameId, {
+          height: msg.height,
+          viewport: msg.viewport,
+          layer: msg.layer,
+          rendered: msg.rendered,
+        });
       break;
     case 'deselected':
       selection.elementGone(frameId);

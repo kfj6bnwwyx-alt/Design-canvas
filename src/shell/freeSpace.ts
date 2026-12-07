@@ -143,5 +143,11 @@ export function nearestFree(
   if (fits(req.from.x, belowY)) return { x: req.from.x, y: belowY };
   const onRight = firstFreeX(boxes, rightX, req.from.y - above, req.width, req.height + above);
   const down = firstFreeY(boxes, req.from.x, belowY - above, req.width, req.height + above) + above;
-  return onRight - rightX <= down - belowY ? { x: onRight, y: req.from.y } : { x: req.from.x, y: down };
+  const right = { x: onRight, y: req.from.y };
+  const below = { x: req.from.x, y: down };
+  // Each way round counts only if it ends on the board; with neither on it, the nearer is returned and refused by the caller.
+  const rightOk = onBoard(right.x, right.y);
+  const belowOk = onBoard(below.x, below.y);
+  if (rightOk !== belowOk) return rightOk ? right : below;
+  return onRight - rightX <= down - belowY ? right : below;
 }

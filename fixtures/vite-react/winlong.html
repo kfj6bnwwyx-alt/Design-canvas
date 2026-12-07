@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a window-sized page (its block is its window plus 300 px) that takes a height of its own, 3000 px, at 2.5 s</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px}</style>
+  </head>
+  <body>
+    <main id="m"><h1>WinLong</h1><div class="blk" id="f">sized</div></main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      let on = true;
+      const s = () => {
+        if (on) $('#f').style.height = `${innerHeight + 300}px`;
+      };
+      s();
+      addEventListener('resize', s);
+      setTimeout(() => {
+        on = false;
+        $('#f').style.height = '3000px';
+      }, 2500);
+    </script>
+  </body>
+</html>
