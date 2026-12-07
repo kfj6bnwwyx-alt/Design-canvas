@@ -36,7 +36,7 @@ test('20 screens of pages that grow and shrink by themselves each follow their p
     .toBe(true);
   // Nothing saved as sized to the window (a null height), which would be kept across reloads.
   const fits = await savedFits(page);
-  expect(JSON.stringify(fits)).not.toContain('"height":null');
+  expect(JSON.stringify(fits)).not.toMatch(/height\\*":null/);
 });
 
 test('a page whose layout changes every 100 ms is still measured, about once a second', async ({ page }) => {
@@ -175,4 +175,43 @@ test('a window-sized page that sets a height of its own is followed once it does
   await oneScreen(page, '/winlong.html');
   await page.goto('/__canvas/');
   await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [250] }).toBeGreaterThan(3000);
+});
+
+test('a window-sized page that answers its window 1.5 s late is held at the device height, without climbing far', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await recordHeights(page);
+  await oneScreen(page, '/windeb.html');
+  await page.goto('/__canvas/');
+  // Asked and found to size itself to its window: kept as that (a null height), which is its screen at the device's 800 px.
+  await expect
+    .poll(async () => JSON.stringify(await savedFits(page)), { timeout: 60_000, intervals: [250] })
+    .toMatch(/height\\*":null/);
+  await waitFor(2000);
+  const seen = await heightsSeen(page);
+  // Its content is its window plus 300 px, so each move of the screen is followed by one of 300 px: two of them are
+  // as far as it may climb before it is asked, and never to the 4000 px a screen can be.
+  expect(Math.max(...seen)).toBeLessThanOrEqual(800 + 2 * 300);
+  expect(seen.at(-1)).toBe(800);
+});
+
+test('a page someone is working in is not asked about its window, so a menu open in it stays open', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await oneScreen(page, '/tiedmenu.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#f')).toBeVisible();
+  // Asked once and found to size itself to its window.
+  await expect
+    .poll(async () => JSON.stringify(await savedFits(page)), { timeout: 30_000, intervals: [250] })
+    .toMatch(/height\\*":null/);
+  await page.keyboard.press('i');
+  await screen(page, 0).locator('#mb').click();
+  await expect(screen(page, 0).locator('#menu')).toBeVisible();
+  // The menu pushes the page's content down at a window that hasn't changed, which is a reason to ask it, and the page
+  // closes the menu when asked. Nobody asks it while the screen is in use.
+  await waitFor(6000);
+  await expect(screen(page, 0).locator('#menu')).toBeVisible();
 });

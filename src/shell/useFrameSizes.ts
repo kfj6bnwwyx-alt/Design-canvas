@@ -13,6 +13,7 @@ import {
 } from './fit.ts';
 import { heldScreens } from './heldScreens.ts';
 import { nudges } from './nudges.ts';
+import { screenUse } from './screenUse.ts';
 import { type Action, type Context, NUDGE, ScreenWatch } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
@@ -175,6 +176,7 @@ export function useFrameSizes(
       fit: fit?.path === frame.path ? fit.height : undefined,
       drawn: sizeOf(frame, latestPageSizes.current).height,
       held: heldScreens.isHeld(frame.id),
+      inUse: screenUse.isIn(frame.id),
       free: !latestLayers.current[frame.id] && !snapshotStore.shownKey.split('\n').includes(frame.id),
     };
   };

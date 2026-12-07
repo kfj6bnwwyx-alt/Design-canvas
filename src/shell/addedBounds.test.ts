@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { boundsWith, unionBoxes } from './addedBounds.ts';
+import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
+import type { Board } from './board.ts';
+import { deviceByName, LABEL_SPACE } from './viewport.ts';
 
 describe('addedBounds', () => {
   it('unions boxes', () => {
@@ -26,5 +28,24 @@ describe('addedBounds', () => {
     const box = { x: 1, y: 2, width: 3, height: 4 };
     expect(boundsWith(null, [box])).toEqual(box);
     expect(boundsWith(null, [])).toBeNull();
+  });
+});
+
+describe('placedBox', () => {
+  const board = {
+    frames: [{ id: 'a', path: '/long', device: 'Mobile', x: 0, y: 0 }],
+    notes: [],
+    connectors: [],
+  } as unknown as Board;
+  const frame = { id: 'b', path: '/long', device: 'Mobile', x: 500, y: 20 };
+
+  it('takes the height the page is known to have, not the device’s', () => {
+    const box = placedBox(board, frame, { a: { width: 390, height: 2192 } });
+    expect(box).toEqual({ x: 500, y: 20 - LABEL_SPACE, width: 390, height: 2192 + LABEL_SPACE });
+  });
+
+  it('takes its own height if it has one, and the device’s for a page not on the board', () => {
+    expect(placedBox(board, { ...frame, height: 600 }, {}).height).toBe(600 + LABEL_SPACE);
+    expect(placedBox(board, { ...frame, path: '/new' }, {}).height).toBe(deviceByName('Mobile').height + LABEL_SPACE);
   });
 });

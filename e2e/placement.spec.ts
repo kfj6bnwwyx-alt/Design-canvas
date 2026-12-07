@@ -233,3 +233,56 @@ test('a duplicate of a measured-tall screen on a board small enough to be fitted
     })
     .toBe(true);
 });
+
+test('F on a screen of a tall page that lands below is brought into view for the height its page is known to have', async ({
+  page,
+}) => {
+  // Notes fill the row to its right, so the copy goes below.
+  const notes = Array.from({ length: 16 }, (_, i) => ({
+    id: `n${i}`,
+    x: 430 + i * 320,
+    y: 0,
+    runs: [{ text: `note ${i}` }],
+  }));
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'a', path: '/tall.html', device: 'Mobile', x: 0, y: 0 }],
+      notes,
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect.poll(async () => (await boxes(page))[0].h).toBeGreaterThan(TALL);
+  const known = (await boxes(page))[0].h;
+  await page.locator('.device-label').first().click();
+  // Held, the copy's page isn't measured: it is drawn at its device's height, and what is in view is what was asked for.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/tall.html*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  const top = await page
+    .locator('.device.is-selected')
+    .evaluate((el) => Number.parseFloat((el as HTMLElement).style.top));
+  const inView = () =>
+    page.evaluate(
+      ([y0, y1]) => {
+        const world = (document.querySelector('.world') as HTMLElement).style.transform;
+        const m = world.match(/translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([-\d.e]+)\)/);
+        const stage = document.querySelector('main.stage')?.getBoundingClientRect();
+        if (!m || !stage) return false;
+        const [ty, z] = [Number(m[2]), Number(m[3])];
+        return y0 >= (stage.top - stage.top - ty) / z - 1 && y1 <= (stage.height - ty) / z + 1;
+      },
+      [top, top + known],
+    );
+  await expect.poll(inView).toBe(true);
+  release();
+});

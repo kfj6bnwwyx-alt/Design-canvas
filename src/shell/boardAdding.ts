@@ -1,5 +1,5 @@
 import { draftPage } from '../shared/drafts.ts';
-import { boundsWith, unionBoxes } from './addedBounds.ts';
+import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
 import type { NewScreen } from './addPages.ts';
 import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
@@ -100,12 +100,14 @@ export function boardAdding(opts: AddingOptions): AddingActions {
    */
   const showAdded = (frames: FrameModel[], more: Box[] = []) => {
     if (!board || !frames.length) return;
+    // What each takes: the height its page is known to have, not the device's it would be counted at.
+    const taken = [...frames.map((f) => placedBox(board, f, sizes)), ...more];
     const whole = camera.fitting(
-      boundsWith(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), more),
+      boundsWith(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), taken),
       1,
     );
     if (whole && (!board.frames.length || whole.z >= READABLE_ZOOM)) camera.animateTo(whole);
-    else bringIntoView(unionBoxes([...frames.map((f) => frameBox(f, sizes)), ...more]));
+    else bringIntoView(unionBoxes([...frames.map((f) => frameBox(f, sizes)), ...taken]));
   };
 
   const reveal = (frame: FrameModel, alongside: FrameModel[] = []) =>

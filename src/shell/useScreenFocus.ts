@@ -12,6 +12,7 @@ import {
   screenPresses,
   screenToFocus,
 } from './screenFocus.ts';
+import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -68,6 +69,7 @@ export function useScreenFocus(inspectors: Inspectors, selection: Selection | nu
   const clickedInto = useClickedInto(mode);
   const focused = focusedScreen(frameOfSelection(selection), mode, clickedInto);
   const told = useRef<string | null>(null);
+  screenUse.set(focused, mode);
 
   useEffect(() => {
     const before = told.current;
