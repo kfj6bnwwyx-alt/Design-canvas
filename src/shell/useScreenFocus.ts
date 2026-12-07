@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { InspectMode } from '../shared/protocol.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
+import { letGoOfFieldOnScreenPress } from './fieldFocus.ts';
 import {
   chosenByClick,
   focusedScreen,
@@ -38,6 +39,8 @@ function useClickedInto(mode: InspectMode): string | null {
       setClickedInto(null);
     };
     const pressed = () => {
+      const pressedIn = screenPresses.last && iframeOfScreen(screenPresses.last.frameId);
+      letGoOfFieldOnScreenPress(pressedIn, document.activeElement);
       const into = screenToFocus(screenPresses.last, screenOfIframe(document.activeElement), modeNow.current);
       if (into) iframeOfScreen(into)?.focus();
       read();

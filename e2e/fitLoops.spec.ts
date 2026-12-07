@@ -56,3 +56,35 @@ test('a page whose layout changes every 100 ms is still measured, about once a s
   const first = await height();
   await expect.poll(height, { timeout: 8000, intervals: [250] }).toBeGreaterThan(first + 20);
 });
+
+test("a window-sized page with a status line that keeps changing height keeps its screen at the device's height", async ({
+  page,
+}) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_clock', path: '/winclock.html', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#f')).toBeVisible();
+  // The page follows its window: the screen is tried at its page's height, then settles at the device's 800 px.
+  const loaded = Date.now();
+  await expect.poll(() => Date.now() - loaded, { intervals: [200], timeout: 10_000 }).toBeGreaterThan(4000);
+  // The status line goes on changing: every height the screen takes is recorded, from now on.
+  await page.evaluate(() => {
+    const device = document.querySelector('.device') as HTMLElement;
+    const seen: number[] = [Number.parseFloat(device.style.height)];
+    (window as unknown as { __seen: number[] }).__seen = seen;
+    new MutationObserver(() => seen.push(Number.parseFloat(device.style.height))).observe(device, {
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+  });
+  const from = Date.now();
+  await expect.poll(() => Date.now() - from, { intervals: [200], timeout: 10_000 }).toBeGreaterThan(6000);
+  const seen = await page.evaluate(() => (window as unknown as { __seen: number[] }).__seen);
+  expect(new Set(seen)).toEqual(new Set([800]));
+});

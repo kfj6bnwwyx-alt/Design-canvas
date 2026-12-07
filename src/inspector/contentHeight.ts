@@ -85,11 +85,12 @@ export function watchContentHeight(
 
   // A look for a layer says nothing new of the height: that is measured once the page has settled (`measure`), not
   // in the middle of a change, which can be a height the page never rests at.
-  let reported: number | null = null;
+  // It goes with the window height it was measured at: said with a newer window, a height the page hasn't answered to yet
+  // would look like content that didn't follow its window.
+  let reported: { height: number; viewport: number } | null = null;
   const look = (always: boolean, layerOnly = false) => {
     looked = now();
-    const height = layerOnly && reported !== null ? reported : contentHeight();
-    const viewport = window.innerHeight;
+    const { height, viewport } = (layerOnly && reported) || { height: contentHeight(), viewport: window.innerHeight };
     const seen = open();
     const state = layerShown(since ?? (seen ? triggered : null), seen, now(), LAYER_DELAY);
     triggered = null;
@@ -103,7 +104,7 @@ export function watchContentHeight(
     const key = `${height} ${viewport} ${state.shown}`;
     if (!always && key === last) return;
     last = key;
-    reported = height;
+    reported = { height, viewport };
     report(height, viewport, state.shown);
   };
 

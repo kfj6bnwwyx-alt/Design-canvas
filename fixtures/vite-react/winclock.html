@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a window-sized page with a status line that keeps changing</title>
+    <style>
+      body { margin: 0; }
+      #f { background: #eef; }
+      #k { background: #fee; }
+    </style>
+  </head>
+  <body>
+    <!-- A block as tall as its window plus 300 px, set on every resize, and beside it a status block that is 100 and 130 px
+         tall by turns every 400 ms for good. The page follows its window, so its screen stays at the device's height;
+         the status line says nothing about that (e2e/fitLoops.spec.ts). -->
+    <div id="f">sized to the window</div>
+    <div id="k" style="height: 100px">status</div>
+    <script>
+      const f = document.getElementById('f');
+      const size = () => {
+        f.style.height = `${innerHeight + 300}px`;
+      };
+      size();
+      addEventListener('resize', size);
+      let n = 0;
+      setInterval(() => {
+        document.getElementById('k').style.height = `${100 + (++n % 2) * 30}px`;
+      }, 400);
+    </script>
+  </body>
+</html>

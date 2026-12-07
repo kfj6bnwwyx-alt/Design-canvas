@@ -106,6 +106,14 @@ describe('duplicateOf', () => {
     ).toHaveLength(2);
   });
 
+  it('goes below a screen near the board’s right end rather than to a right-hand spot that is off the board', () => {
+    const b = boardOf(frame('a', MAX_COORD - 1280 - 100));
+    const copy = duplicateOf(b, { kind: 'frame', id: 'a' }, {});
+    expect(copy?.kind === 'frame' && copy.frame.x).toBe(MAX_COORD - 1280 - 100);
+    expect(copy?.kind === 'frame' && copy.frame.y).toBeGreaterThan(0);
+    expect(whyNotDuplicated(b, { kind: 'frame', id: 'a' }, {})).toBeNull();
+  });
+
   it('says why a copy is refused', () => {
     const b = boardOf(frame('a', 0), frame('edge', MAX_COORD - 100));
     expect(whyNotDuplicated(b, { kind: 'frame', id: 'a' }, {})).toBeNull();

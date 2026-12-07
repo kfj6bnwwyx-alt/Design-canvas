@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LATE_LOOKS, watchContentHeight } from './contentHeight.ts';
+import { LAYER_DELAY } from './pageLayer.ts';
 
 class NoObserver {
   observe() {}
@@ -248,5 +249,24 @@ describe('watchContentHeight', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(report).toHaveBeenCalledTimes(1);
     expect(report.mock.calls[0][0]).toBe(500);
+  });
+
+  it('says a height with the window height it was measured at, also when it is said again for a layer', async () => {
+    const report = vi.fn();
+    let open = false;
+    document.body.innerHTML = '<div id="d" style="height:10px"></div>';
+    (document.getElementById('d') as HTMLElement).getBoundingClientRect = () => ({ bottom: 700 }) as DOMRect;
+    const win = window as unknown as { innerHeight: number };
+    win.innerHeight = 800;
+    watchContentHeight(report, () => open, Date.now);
+    await vi.advanceTimersByTimeAsync(LATE_LOOKS[0] + 200);
+    expect(report).toHaveBeenLastCalledWith(700, 800, false);
+    // The window is resized, and the page hasn't answered yet when a dialog opens and is looked at.
+    win.innerHeight = 1100;
+    open = true;
+    document.body.append(document.createElement('dialog'));
+    await vi.advanceTimersByTimeAsync(LAYER_DELAY + 100);
+    const said = report.mock.calls[report.mock.calls.length - 1];
+    expect(said).toEqual([700, 800, true]);
   });
 });

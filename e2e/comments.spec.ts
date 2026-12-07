@@ -258,6 +258,33 @@ test('@mentions: suggestions while typing, and @Claude asks Claude', async ({ pa
   await clearComments(page);
 });
 
+test('a mention picked with the mouse in a new comment and in a pin’s reply keeps the focus and the text', async ({
+  page,
+}) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  const box = page.getByRole('textbox', { name: 'Comment' });
+  await box.pressSequentially('hi @cl');
+  const options = page.getByRole('list', { name: 'Mention' });
+  await expect(options.getByRole('button')).toHaveCount(1);
+  await options.getByRole('button').first().click();
+  await expect(box).toHaveValue('hi @Claude ');
+  await expect(box).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(box).toHaveCount(0);
+
+  // The pin's own card, with its reply field.
+  await page.locator('.comment-pin[data-thread]').first().click();
+  const reply = page.locator('.comment-card').getByRole('textbox', { name: 'Respond' });
+  await reply.pressSequentially('ok @cl');
+  await page.getByRole('list', { name: 'Mention' }).getByRole('button').first().click();
+  await expect(reply).toHaveValue('ok @Claude ');
+  await expect(reply).toBeFocused();
+  await clearComments(page);
+});
+
 test('a thread that came from a GitHub issue links to it', async ({ page }) => {
   await open(page);
   await clearComments(page);

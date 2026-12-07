@@ -1,40 +1,48 @@
 import { type Reading, type Trial, trialResult } from './fit.ts';
 
-/** How long a trial waits for the page to answer the screen's resize, in ms; after it the page is taken as not tied. */
+/** How long a trial waits for the page to answer the screen's resize, in ms. */
 export const TRIAL_WAIT = 3000;
 
+/** What a page has shown of following its window: not yet, that it doesn't, or that it does (for good). */
+type Standing = 'failed' | 'confirmed';
+
 /**
- * The screens whose page was just taken to size itself to the window, each on trial (`Trial` in fit.ts), and the pages
- * that failed one, which aren't tried again while they stay the screen's page. Plain state, with its own timers.
+ * The screens whose page is on trial (`Trial` in fit.ts): just taken to size itself to the window, or kept from an
+ * earlier visit and shown a new window size. Also what pages have shown. A page that doesn't follow its window by a
+ * different ratio is given up for good (`failed`) and one that does is kept (`confirmed`), so a verdict can't be
+ * taken back and given again without end. A trial with no answer in time proves nothing either way: it is followed
+ * again, as a slow machine may be to blame, and can be tried again.
  */
 export class WindowTrials {
   private readonly trials = new Map<string, { trial: Trial; timer: ReturnType<typeof setTimeout> }>();
-  private readonly failed = new Map<string, string>();
+  private readonly standing = new Map<string, { path: string; is: Standing }>();
 
-  /** Whether this page of this screen has failed a trial. */
-  hasFailed(id: string, path: string): boolean {
-    return this.failed.get(id) === path;
+  /** What this page of this screen has shown, if anything. */
+  standingOf(id: string, path: string): Standing | undefined {
+    const s = this.standing.get(id);
+    return s?.path === path ? s.is : undefined;
   }
 
-  /** Put a screen's page on trial; `failed` is called if no answer comes in time. */
-  start(id: string, trial: Trial, failed: () => void): void {
+  /** Whether a screen is on trial. */
+  isOn(id: string): boolean {
+    return this.trials.has(id);
+  }
+
+  /** Put a screen's page on trial; `late` is called if no answer comes in time. */
+  start(id: string, trial: Trial, late: () => void): void {
     this.end(id);
-    this.trials.set(id, { trial, timer: setTimeout(failed, TRIAL_WAIT) });
+    this.trials.set(id, { trial, timer: setTimeout(late, TRIAL_WAIT) });
   }
 
   /** A reading for a screen on trial: what it says, and the trial is over unless it has to wait. */
-  hear(id: string, reading: Reading): 'waiting' | 'confirmed' | 'refuted' | 'none' {
+  hear(id: string, path: string, reading: Reading): 'waiting' | 'confirmed' | 'refuted' | 'none' {
     const on = this.trials.get(id);
     if (!on) return 'none';
     const result = trialResult(on.trial, reading);
-    if (result !== 'waiting') this.end(id);
-    return result;
-  }
-
-  /** The page failed: it is followed, and not tried again. */
-  fail(id: string, path: string): void {
+    if (result === 'waiting') return result;
     this.end(id);
-    this.failed.set(id, path);
+    this.standing.set(id, { path, is: result === 'confirmed' ? 'confirmed' : 'failed' });
+    return result;
   }
 
   end(id: string): void {
@@ -46,7 +54,7 @@ export class WindowTrials {
   /** A screen has a new page, or has left the board. */
   forget(id: string): void {
     this.end(id);
-    this.failed.delete(id);
+    this.standing.delete(id);
   }
 
   stop(): void {

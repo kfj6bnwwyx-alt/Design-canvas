@@ -142,6 +142,24 @@ test('a press on the board takes the focus from the outline filter, so the board
   await expect(filter).toHaveValue('');
 });
 
+test('a press inside a screen takes the focus from the outline filter too, so N adds a note', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const filter = page.getByRole('searchbox', { name: 'Filter the outline' });
+  await filter.fill('zz');
+  await expect(filter).toBeFocused();
+
+  // The page is in an iframe: the press never reaches the board's own handler.
+  const frame = await page.locator('.device iframe').first().boundingBox();
+  if (!frame) throw new Error('no screen');
+  await page.mouse.move(frame.x + frame.width / 2 - 40, frame.y + 40, { steps: 4 });
+  await page.mouse.click(frame.x + frame.width / 2, frame.y + 80);
+  await expect(filter).not.toBeFocused();
+  await page.keyboard.press('n');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(filter).toHaveValue('zz');
+});
+
 test('what is added while the outline is open is brought into view clear of it', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Outline', exact: true }).click();

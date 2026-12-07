@@ -77,15 +77,34 @@ describe('nextFit', () => {
     expect(fitAfter('/about', [r(600, 800)], tied)).toEqual({ path: '/about', height: 600 });
   });
 
-  it("takes the verdict back when the page changes by itself with the window standing still, but not for its reaction to the window's last move", () => {
+  it("doesn't take the verdict back for content changing with the window standing still", () => {
     const tied = { path: '/', height: null };
-    // The page moves with the window: the reading at the new size is stale, then the page catches up.
-    expect(fitAfter('/', [r(2210, 800), r(2210, 844), r(3080, 844)], tied)).toEqual(tied);
-    // Then it changes again by itself.
-    expect(fitAfter('/', [r(2210, 800), r(2210, 844), r(3080, 844), r(3900, 844)], tied)).toEqual({
-      path: '/',
-      height: 3900,
-    });
+    // A status line ticking over beside a window-sized block, by the recorded readings of /h/winclock.
+    const ticks = [r(1439, 844), r(1409, 844), r(1439, 844), r(1409, 844), r(1439, 844), r(1409, 844)];
+    expect(fitAfter('/', ticks, tied)).toEqual(tied);
+  });
+});
+
+describe('seeing', () => {
+  it('pairs a page that answers its window one reading late with the window it was shown before', () => {
+    // Under load (recorded at 5x): the reading made at the new window height still has the old content.
+    const stale = seeing(seeing(undefined, r(1283, 844)), r(1283, 1283));
+    expect(stale.stale).toBe(true);
+    expect(stale.ratio).toBeUndefined();
+    const answered = seeing(stale, r(1722, 1283));
+    expect(answered.ratio).toBe(1);
+  });
+
+  it('does not pair a reading that follows one with the content moved', () => {
+    const moved = seeing(seeing(undefined, r(1283, 844)), r(1722, 1283));
+    expect(moved.stale).toBe(false);
+    expect(seeing(moved, r(1900, 1283)).ratio).toBeUndefined();
+  });
+
+  it('holds the answer to a window against the window before it, however late the page was', () => {
+    // /h/windeb: the page sets its height 500 ms after its window resized.
+    const late = seeing(seeing(seeing(undefined, r(1144, 844)), r(1144, 1144)), r(1444, 1144));
+    expect(late.ratio).toBe(1);
   });
 });
 

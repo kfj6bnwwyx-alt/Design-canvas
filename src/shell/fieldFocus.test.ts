@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { letGoOfField } from './fieldFocus.ts';
+import { letGoOfField, letGoOfFieldOnScreenPress } from './fieldFocus.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -59,5 +59,41 @@ describe('letGoOfField', () => {
     button.focus();
     letGoOfField(p.label, document.activeElement);
     expect(document.activeElement).toBe(button);
+  });
+
+  it('keeps the focus when the press is on a button in the box around the field, such as a mention suggestion', () => {
+    document.body.innerHTML = `
+      <form id="box"><div class="mention-field"><textarea id="ta"></textarea>
+        <ul><li><button id="pick">@Claude</button></li></ul></div><button id="send">Send</button></form>
+      <div id="away"></div>`;
+    const get = (id: string) => document.getElementById(id) as HTMLElement;
+    get('ta').focus();
+    letGoOfField(get('pick'), document.activeElement);
+    letGoOfField(get('send'), document.activeElement);
+    expect(document.activeElement).toBe(get('ta'));
+    letGoOfField(get('away'), document.activeElement);
+    expect(document.activeElement).not.toBe(get('ta'));
+  });
+});
+
+describe('letGoOfFieldOnScreenPress', () => {
+  it('takes the focus from a field outside the screen that was pressed', () => {
+    document.body.innerHTML = '<input id="filter" /><iframe id="screen"></iframe>';
+    const filter = document.getElementById('filter') as HTMLElement;
+    filter.focus();
+    letGoOfFieldOnScreenPress(document.getElementById('screen'), document.activeElement);
+    expect(document.activeElement).not.toBe(filter);
+  });
+
+  it('does nothing without the screen, or when the focus is already in it', () => {
+    document.body.innerHTML = '<input id="filter" /><iframe id="screen"></iframe>';
+    const filter = document.getElementById('filter') as HTMLElement;
+    filter.focus();
+    letGoOfFieldOnScreenPress(null, document.activeElement);
+    expect(document.activeElement).toBe(filter);
+    const screen = document.getElementById('screen') as HTMLElement;
+    screen.focus();
+    letGoOfFieldOnScreenPress(screen, document.activeElement);
+    expect(document.activeElement).toBe(screen);
   });
 });

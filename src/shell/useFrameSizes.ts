@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
 import {
+  type Fit,
   type Fits,
   followFit,
   type HeightSource,
@@ -143,15 +144,38 @@ export function useFrameSizes(
     changeFrame(id, ({ height: _old, ...rest }) => rest);
   };
 
-  /** A screen's page isn't tied to its window after all: it is followed again, from its latest reading. */
+  /** The page isn't known to be tied to its window (it failed a trial, or nothing answered one in time): it is followed. */
   const followAgain = (id: string, path: string) => {
-    trials.current.fail(id, path);
+    trials.current.end(id);
     const seen = readings.current.get(id);
     if (!seen) return;
     setFits((all) => {
       const fit = followFit(path, undefined, seen.last);
       return fit ? { ...all, [id]: fit } : all;
     });
+  };
+
+  /** A page taken to follow its window, from the reading that said so; tried by sending its screen to the device's height. */
+  const takeForTied = (id: string, path: string, seen: Seen, before: Fit | undefined) => {
+    const standing = trials.current.standingOf(id, path);
+    if (standing === 'failed') {
+      const follow = followFit(path, before, seen.last);
+      if (follow) setFits((all) => ({ ...all, [id]: follow }));
+      return;
+    }
+    if (standing !== 'confirmed')
+      trials.current.start(id, { from: seen.last, ratio: seen.ratio }, () => followAgain(id, path));
+    setFits((all) => ({ ...all, [id]: { path, height: null } }));
+  };
+
+  /**
+   * A page kept as tied to its window from an earlier visit, shown a new window size: it must answer by moving, or it
+   * is followed. One that has shown it follows (a trial of this visit) is never asked again.
+   */
+  const watchKept = (id: string, path: string, seen: Seen) => {
+    if (!seen.moved || !seen.anchor || trials.current.isOn(id) || trials.current.standingOf(id, path)) return;
+    trials.current.start(id, { from: seen.anchor }, () => followAgain(id, path));
+    if (trials.current.hear(id, path, seen.last) === 'refuted') followAgain(id, path);
   };
 
   /** What a screen's page measured; a screen with a height of its own ignores it. */
@@ -162,17 +186,13 @@ export function useFrameSizes(
     readings.current.set(id, seen);
     const layer = !!reading.layer;
     setLayers((all) => (!!all[id] === layer ? all : { ...all, [id]: layer }));
-    const answer = trials.current.hear(id, reading);
+    const answer = trials.current.hear(id, frame.path, reading);
     if (answer === 'refuted') return followAgain(id, frame.path);
     const before = latestFits.current[id];
+    if (before?.height === null && before.path === frame.path) return watchKept(id, frame.path, seen);
     const fit = nextFit(frame.path, before, seen);
-    const tied = fit?.height === null && before?.height !== null;
-    // A page taken for tied by chance before is followed.
-    const wanted = tied && trials.current.hasFailed(id, frame.path) ? followFit(frame.path, before, reading) : fit;
-    if (!wanted) return;
-    if (wanted === fit && tied && seen.ratio !== undefined)
-      trials.current.start(id, { from: reading, ratio: seen.ratio }, () => followAgain(id, frame.path));
-    setFits((all) => ({ ...all, [id]: wanted }));
+    if (fit?.height === null) takeForTied(id, frame.path, seen, before);
+    else if (fit) setFits((all) => ({ ...all, [id]: fit }));
   };
 
   /** A new page load: its first measurement has nothing to be compared with. */

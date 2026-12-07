@@ -2,6 +2,8 @@ import { draftPage } from '../shared/drafts.ts';
 import type { NewScreen } from './addPages.ts';
 import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
+import { cardHeights } from './cardHeights.ts';
+import { duplicateBox } from './duplicateBox.ts';
 import { itemOf } from './duplicates.ts';
 import { noteBox } from './freeSpace.ts';
 import { holdKeys } from './keyHold.ts';
@@ -119,6 +121,10 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       alongside.map((f) => frameBox(f, sizes)),
     );
 
+  /** The screen a copy was made of, with its label: shown beside the copy. */
+  const sourceBoxes = (item: CanvasItem): Box[] =>
+    (board?.frames ?? []).filter((f) => f.id === item.id).map((f) => frameBox(f, sizes));
+
   const selectAndReveal = (frame: FrameModel) => {
     selectItem({ kind: 'frame', id: frame.id });
     reveal(frame);
@@ -145,12 +151,9 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       if (!copy) return;
       selectItem(itemOf(copy));
       // Like anything else added, a copy is brought into view: it may be well away from what is on screen.
-      if (copy.kind === 'frame')
-        reveal(
-          copy.frame,
-          [board?.frames.find((f) => f.id === item.id)].filter((f) => !!f),
-        );
-      else bringIntoView(noteBox(copy.note, NOTE_SIZE.height));
+      const box = duplicateBox(copy, item, board ?? null, sizes, cardHeights.all());
+      if (copy.kind === 'frame') showAdded([copy.frame], [box, ...sourceBoxes(item)]);
+      else bringIntoView(box);
     },
     addSizes: (frameId, devices) => {
       const source = board?.frames.find((f) => f.id === frameId);

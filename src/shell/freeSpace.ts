@@ -1,6 +1,7 @@
 // Finding room on the board for something new beside something that's there, without covering anything else.
 
 import { type Board, FRAME_GAP, NOTE_ANGLE, NOTE_SIZE, type Note, sizeOf } from './board.ts';
+import { MAX_COORD } from './boardParse.ts';
 import type { Size } from './camera.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
@@ -132,8 +133,10 @@ export function nearestFree(
 ): { x: number; y: number } {
   const above = req.above ?? LABEL_SPACE;
   const boxes = itemBoxes(board, sizes, heights);
+  // A spot past the end of the board that a saved one can be read from isn't one: the copy would be refused there.
+  const onBoard = (x: number, y: number) => x + req.width <= MAX_COORD && y + req.height <= MAX_COORD;
   const fits = (x: number, y: number) =>
-    !boxes.some((b) => overlaps({ x, y: y - above, width: req.width, height: req.height + above }, b));
+    onBoard(x, y) && !boxes.some((b) => overlaps({ x, y: y - above, width: req.width, height: req.height + above }, b));
   const rightX = req.from.x + req.from.width + FRAME_GAP;
   const belowY = req.from.y + req.from.height + FRAME_GAP + above;
   if (fits(rightX, req.from.y)) return { x: rightX, y: req.from.y };

@@ -49,38 +49,44 @@ export function tiedToWindow(last: Reading | undefined, next: Reading): boolean 
 }
 
 /**
- * What a screen's readings so far say about its page. `last` is the newest, `before` the one it follows and `earlier` the
- * one before that. `ratio` is set when `last` moved with the window (`tiedToWindow`): how far the content moved for each
- * pixel the window did.
+ * What a screen's readings so far say about its page. `last` is the newest. `anchor` is the last reading made at a window
+ * height other than `last`'s, and `stale` says `last` was made at a new window height with the content as it was at the
+ * anchor: the page hasn't answered to the new window yet, which a slow machine or a page that waits (a debounced
+ * resize handler) shows as a reading of its own. `ratio` is set when `last` moved with the window (`tiedToWindow`): how
+ * far the content moved for each pixel the window did.
  */
 export interface Seen {
   last: Reading;
-  before?: Reading;
-  earlier?: Reading;
+  anchor?: Reading;
+  stale?: boolean;
+  /** `last` was made at a window height other than the one before it. */
+  moved?: boolean;
   ratio?: number;
+}
+
+const unmoved = (a: Reading, b: Reading) => Math.abs(a.height - b.height) <= TOLERANCE;
+
+/** The reading `next` is to be compared with to see whether the content moved with the window. */
+function windowReference(prev: Seen | undefined, next: Reading): Reading | undefined {
+  const last = prev?.last;
+  if (!last) return undefined;
+  if (last.viewport !== next.viewport) return last;
+  // The page answered a window it was shown before, one reading late: the change is against the window it had then.
+  return prev.stale ? prev.anchor : undefined;
 }
 
 /** The evidence after a new reading. */
 export function seeing(prev: Seen | undefined, next: Reading): Seen {
   const last = prev?.last;
+  const reference = windowReference(prev, next);
   const ratio =
-    last && tiedToWindow(last, next) ? (next.height - last.height) / (next.viewport - last.viewport) : undefined;
-  return { last: next, before: last, earlier: prev?.before, ratio };
-}
-
-/**
- * A page marked as sizing itself to the window whose content has since changed with the window standing still, twice
- * running: a change right after the window moved is the page catching up with it, but one that follows another at the
- * same window size is the page changing by itself.
- */
-function contradicted(seen: Seen): boolean {
-  const { earlier, before, last } = seen;
-  if (!before || !earlier) return false;
-  return (
-    earlier.viewport === before.viewport &&
-    before.viewport === last.viewport &&
-    Math.abs(last.height - before.height) > TOLERANCE
-  );
+    reference && tiedToWindow(reference, next)
+      ? (next.height - reference.height) / (next.viewport - reference.viewport)
+      : undefined;
+  const moved = !!last && last.viewport !== next.viewport;
+  const anchor = moved ? last : prev?.anchor;
+  const stale = moved && !!last && unmoved(last, next);
+  return { last: next, anchor, stale, moved, ratio };
 }
 
 /** How a page's height is followed: its own, in limits, ignoring rounding. */
@@ -100,16 +106,20 @@ export function followFit(path: string, fit: Fit | undefined, next: Reading): Fi
  * resized looks the same, and the screen going to the device's height is the test that tells them apart.
  */
 export function nextFit(path: string, fit: Fit | undefined, seen: Seen): Fit | undefined {
-  // Believed to follow the window until the content moves without it; another page on this screen gets its own try.
-  if (fit?.height === null && fit.path === path && !contradicted(seen)) return undefined;
+  // Believed to follow the window; another page on this screen gets its own try. Content changing at a window height that
+  // stands still says nothing about whether the page follows its window, so it doesn't take the verdict back.
+  if (fit?.height === null && fit.path === path) return undefined;
   if (seen.ratio !== undefined) return { path, height: null };
   return followFit(path, fit, seen.last);
 }
 
-/** A page just taken to size itself to the window: the reading that said so, and how far its content moved per pixel. */
+/**
+ * A page just taken to size itself to the window, or one known to that and shown a new window: the reading that said so,
+ * and how far its content moved per pixel (not known for one that was kept from an earlier visit).
+ */
 export interface Trial {
   from: Reading;
-  ratio: number;
+  ratio?: number;
 }
 
 /** How much a trial's ratio may differ from the one that started it, as a share of it. */
@@ -117,13 +127,17 @@ const SAME_RATIO = 0.15;
 
 /**
  * What the first change of the content after the window moved says. A page that sizes itself to the window moves by the
- * same ratio again; one that merely grew moves by whatever it grew, which matches only by chance.
+ * same ratio again; one that merely grew moves by whatever it grew, which matches only by chance. A change too small to
+ * be the page's answer (a status line ticking over) is neither: the trial goes on waiting.
  */
 export function trialResult(trial: Trial, next: Reading): 'waiting' | 'confirmed' | 'refuted' {
   const windowMoved = next.viewport - trial.from.viewport;
   const change = next.height - trial.from.height;
   if (windowMoved === 0 || Math.abs(change) <= TOLERANCE) return 'waiting';
   const ratio = change / windowMoved;
+  if (Math.abs(ratio) < MIN_WINDOW_RATIO) return 'waiting';
+  if (trial.ratio === undefined)
+    return ratio >= MIN_WINDOW_RATIO && ratio <= MAX_WINDOW_RATIO ? 'confirmed' : 'waiting';
   return Math.abs(ratio - trial.ratio) <= SAME_RATIO * Math.abs(trial.ratio) ? 'confirmed' : 'refuted';
 }
 
