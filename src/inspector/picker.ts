@@ -36,6 +36,11 @@ export class Picker {
     private readonly leaveAlone: (e: Event) => boolean = () => false,
     /** Tell the board about a right-click, for the screen's menu; the published viewer has none. */
     private readonly reportMenu = false,
+    /**
+     * Whether an event came from a person. A click, press or right-click the page's own script made (`el.click()`,
+     * `dispatchEvent`) is the page's business: it isn't selected from and it isn't stopped.
+     */
+    private readonly trusted: (e: Event) => boolean = (e) => e.isTrusted,
   ) {
     this.listen();
   }
@@ -101,9 +106,11 @@ export class Picker {
   private listen(): void {
     // Before the blocker below, which stops the event going any further.
     if (this.reportMenu) window.addEventListener('contextmenu', (e) => this.menuAt(e), true);
+    // Not the inspector's to handle: the page's own events, or someone's in Interact or in the text being edited.
+    const passes = (e: Event) => !this.trusted(e) || this.mode() === 'interact' || this.leaveAlone(e);
     // Capture phase on window, so the app's handlers never see clicks meant for selection.
     const block = (e: Event) => {
-      if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+      if (passes(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -111,7 +118,7 @@ export class Picker {
     window.addEventListener(
       'click',
       (e) => {
-        if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+        if (passes(e)) return;
         block(e);
         const el = this.pick(e);
         if (this.mode() === 'comment') this.commentAt(e as MouseEvent, el);
@@ -122,6 +129,7 @@ export class Picker {
     window.addEventListener(
       'pointermove',
       (e) => {
+        if (!this.trusted(e)) return;
         this.hovered = this.mode() === 'interact' ? null : this.pick(e);
         this.reportPointer(true, !!this.selected && e.composedPath().includes(this.selected));
       },
@@ -138,7 +146,7 @@ export class Picker {
 
   /** A right-click while the pointer is the inspector's: the board's menu for this screen opens there. */
   private menuAt(e: MouseEvent): void {
-    if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+    if (!this.trusted(e) || this.mode() === 'interact' || this.leaveAlone(e)) return;
     this.send({ type: 'context-menu', x: e.clientX, y: e.clientY });
   }
 

@@ -29,6 +29,12 @@ const LOOK_WHILE_SHOWN = 50;
 const SETTLE = 150;
 
 /**
+ * The longest a burst of changes holds a measurement back, in ms. A page whose layout changes more often than `SETTLE`
+ * forever would otherwise never be measured.
+ */
+const MAX_SETTLE = 1000;
+
+/**
  * When, after the page loads, the height is looked at again whether or not the browser said anything. A
  * cross-origin frame that's out of view gets few or no ResizeObserver callbacks (none or one, where in view there are
  * two), while its page goes on loading and growing; its timers run at their usual rate, and a forced layout still
@@ -101,10 +107,23 @@ export function watchContentHeight(
     report(height, viewport, state.shown);
   };
 
-  /** The height or window changed: looked at when it settles. */
+  /**
+   * The height or window changed: looked at when it settles, or at the latest `MAX_SETTLE` after the first change held
+   * back (by the clock, so a restart doesn't push it on), since a page that never settles is measured about that often.
+   */
+  let heldSince: number | null = null;
+  let heldAlways = false;
   const measure = (always: boolean) => {
     clearTimeout(settle);
-    settle = setTimeout(() => look(always), SETTLE);
+    heldSince ??= now();
+    heldAlways ||= always;
+    const wait = Math.min(SETTLE, Math.max(0, heldSince + MAX_SETTLE - now()));
+    settle = setTimeout(() => {
+      const every = heldAlways;
+      heldSince = null;
+      heldAlways = false;
+      look(every);
+    }, wait);
   };
   const changed = () => measure(false);
 

@@ -142,7 +142,15 @@ export function boardAdding(opts: AddingOptions): AddingActions {
     },
     duplicate: (item) => {
       const copy = boards.addDuplicate(item);
-      if (copy) selectItem(itemOf(copy));
+      if (!copy) return;
+      selectItem(itemOf(copy));
+      // Like anything else added, a copy is brought into view: it may be well away from what is on screen.
+      if (copy.kind === 'frame')
+        reveal(
+          copy.frame,
+          [board?.frames.find((f) => f.id === item.id)].filter((f) => !!f),
+        );
+      else bringIntoView(noteBox(copy.note, NOTE_SIZE.height));
     },
     addSizes: (frameId, devices) => {
       const source = board?.frames.find((f) => f.id === frameId);

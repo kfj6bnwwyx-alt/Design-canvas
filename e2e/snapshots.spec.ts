@@ -421,3 +421,30 @@ test("a screen whose page is gone has no dialog open: it isn't left as tall as t
   await expect.poll(height).toBeLessThan(400);
   await startSite();
 });
+
+test('a screen showing its snapshot because the app stopped, with no reload, is the page height, and tall again with the live page', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  if (!site) await startSite();
+  const frames = [{ id: 'd0', path: '/dialog', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const height = () => page.locator('.device').evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  await expect.poll(height, { timeout: 20_000 }).toBe(800);
+  await expect
+    .poll(async () => (await listed(request)).some((s) => s.page === '/dialog'), { timeout: 60_000 })
+    .toBe(true);
+
+  // The page isn't reloaded, so it keeps its dialog; what's over it is the snapshot, which is as tall as the page.
+  await stopSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(1, { timeout: 30_000 });
+  await expect.poll(height).toBeLessThan(400);
+
+  // Back: the live page is shown again, with its dialog still open.
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(height, { timeout: 20_000 }).toBe(800);
+});

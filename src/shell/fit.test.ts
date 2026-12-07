@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { layeredScreens, MAX_FOLLOWED_HEIGHT, nextFit, tiedToWindow, withFits } from './fit.ts';
+import {
+  type Fit,
+  layeredScreens,
+  MAX_FOLLOWED_HEIGHT,
+  nextFit,
+  type Reading,
+  type Seen,
+  seeing,
+  tiedToWindow,
+  trialResult,
+  withFits,
+} from './fit.ts';
 
 describe('tiedToWindow', () => {
   it('spots content that grows with the window', () => {
@@ -26,28 +37,82 @@ describe('tiedToWindow', () => {
   });
 });
 
+/** The fit after the readings, one after another, as a screen sees them. */
+function fitAfter(path: string, readings: Reading[], start?: Fit): Fit | undefined {
+  let fit = start;
+  let seen: Seen | undefined;
+  for (const reading of readings) {
+    seen = seeing(seen, reading);
+    fit = nextFit(path, fit, seen) ?? fit;
+  }
+  return fit;
+}
+
+const r = (height: number, viewport: number): Reading => ({ height, viewport });
+
 describe('nextFit', () => {
   it('follows the page, in limits, ignoring rounding', () => {
-    expect(nextFit('/', undefined, undefined, { viewport: 800, height: 469 })).toEqual({ path: '/', height: 469 });
-    expect(nextFit('/', { path: '/', height: 469 }, undefined, { viewport: 469, height: 470 })).toBeUndefined();
-    expect(nextFit('/', undefined, undefined, { viewport: 800, height: 50 })).toEqual({ path: '/', height: 200 });
+    expect(fitAfter('/', [r(469, 800)])).toEqual({ path: '/', height: 469 });
+    expect(fitAfter('/', [r(470, 469)], { path: '/', height: 469 })).toEqual({ path: '/', height: 469 });
+    expect(fitAfter('/', [r(50, 800)])).toEqual({ path: '/', height: 200 });
   });
 
   it('stops following at the limit, remembering how long the page is', () => {
-    const long = { viewport: 800, height: 13_716 };
-    const fit = nextFit('/', undefined, undefined, long);
+    const fit = fitAfter('/', [r(13_716, 800)]);
     expect(fit).toEqual({ path: '/', height: MAX_FOLLOWED_HEIGHT, full: 13_716 });
-    expect(nextFit('/', fit, long, { viewport: MAX_FOLLOWED_HEIGHT, height: 13_716 })).toBeUndefined();
-    expect(nextFit('/', fit, undefined, { viewport: 4000, height: 15_000 })?.full).toBe(15_000);
-    expect(nextFit('/', fit, undefined, { viewport: 4000, height: 900 })).toEqual({ path: '/', height: 900 });
+    expect(fitAfter('/', [r(13_716, MAX_FOLLOWED_HEIGHT)], fit)).toEqual(fit);
+    expect(fitAfter('/', [r(15_000, 4000)], fit)?.full).toBe(15_000);
+    expect(fitAfter('/', [r(900, 4000)], fit)).toEqual({ path: '/', height: 900 });
   });
 
-  it('stops following a page tied to its window, until the screen shows another page', () => {
-    const last = { viewport: 800, height: 1200 };
-    const tied = nextFit('/', { path: '/', height: 1200 }, last, { viewport: 1200, height: 1600 });
-    expect(tied).toEqual({ path: '/', height: null });
-    expect(nextFit('/', tied, undefined, { viewport: 800, height: 1200 })).toBeUndefined();
-    expect(nextFit('/about', tied, undefined, { viewport: 800, height: 600 })).toEqual({ path: '/about', height: 600 });
+  it('takes a page whose content moved with its window for tied to it, to be tried', () => {
+    expect(fitAfter('/', [r(1200, 800), r(1600, 1200)])).toEqual({ path: '/', height: null });
+    expect(seeing(seeing(undefined, r(1200, 800)), r(1600, 1200)).ratio).toBe(1);
+  });
+
+  it('keeps a page tied to its window at the device height, until the screen shows another page', () => {
+    const tied = { path: '/', height: null };
+    expect(fitAfter('/', [r(1144, 844)], tied)).toEqual(tied);
+    expect(fitAfter('/', [r(1144, 844), r(1144, 844)], tied)).toEqual(tied);
+    expect(fitAfter('/about', [r(600, 800)], tied)).toEqual({ path: '/about', height: 600 });
+  });
+
+  it("takes the verdict back when the page changes by itself with the window standing still, but not for its reaction to the window's last move", () => {
+    const tied = { path: '/', height: null };
+    // The page moves with the window: the reading at the new size is stale, then the page catches up.
+    expect(fitAfter('/', [r(2210, 800), r(2210, 844), r(3080, 844)], tied)).toEqual(tied);
+    // Then it changes again by itself.
+    expect(fitAfter('/', [r(2210, 800), r(2210, 844), r(3080, 844), r(3900, 844)], tied)).toEqual({
+      path: '/',
+      height: 3900,
+    });
+  });
+});
+
+describe('trialResult', () => {
+  // The recorded case: /h/grow on a board of 20, a reading with the screen's own resize and the page's next step in it.
+  const grow = seeing(seeing(undefined, r(439, 200)), r(765, 439));
+  it('sees a page that grew as the screen was resized as tied, at first: one reading is no proof', () => {
+    expect(grow.ratio).toBeCloseTo(1.364, 2);
+  });
+
+  it('refutes it once the screen goes to the device height and the page grows by its own step instead', () => {
+    const trial = { from: r(765, 439), ratio: grow.ratio ?? 0 };
+    expect(trialResult(trial, r(765, 844))).toBe('waiting'); // the screen resized; the page hasn't moved yet
+    expect(trialResult(trial, r(1091, 844))).toBe('refuted'); // 326 for 405: 0.8, not 1.36
+  });
+
+  it('confirms a page whose content follows the window again by the same ratio', () => {
+    const tied = seeing(seeing(undefined, r(1340, 470)), r(2210, 1340));
+    const trial = { from: r(2210, 1340), ratio: tied.ratio ?? 0 };
+    expect(trialResult(trial, r(2210, 800))).toBe('waiting');
+    expect(trialResult(trial, r(1670, 800))).toBe('confirmed');
+  });
+
+  it('keeps waiting while the window or the content have not moved', () => {
+    const trial = { from: r(2210, 1340), ratio: 1 };
+    expect(trialResult(trial, r(2210, 1340))).toBe('waiting');
+    expect(trialResult(trial, r(2210, 800))).toBe('waiting');
   });
 });
 

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type DocInfo, docInfo } from '../shared/docs.ts';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, CanvasItem, FrameModel } from './board.ts';
 import { type AddingOptions, boardAdding } from './boardAdding.ts';
 import type { Inspectors } from './bridge.ts';
+import type { Duplicate } from './duplicates.ts';
 import { type ScreenOptions, screenActions } from './screenActions.ts';
 import { DOC_HEIGHT } from './shapes.ts';
 import type { Box, View } from './viewport.ts';
@@ -105,7 +106,7 @@ const adding = (board: Board | null) => {
       addScreen: vi.fn(() => made),
       addScreens: vi.fn((): FrameModel[] => []),
       addVariant: vi.fn(() => made),
-      addDuplicate: vi.fn(() => ({ kind: 'frame' as const, frame: made })),
+      addDuplicate: vi.fn((_item: CanvasItem): Duplicate | null => ({ kind: 'frame', frame: made })),
       addSizes: vi.fn((): { set: string; frames: FrameModel[] } | null => ({ set: 's', frames: [made] })),
     },
     camera: {
@@ -262,6 +263,21 @@ describe('boardAdding', () => {
     a.actions.duplicate({ kind: 'frame', id: 'a' });
     expect(a.boards.addDuplicate).toHaveBeenCalledWith({ kind: 'frame', id: 'a' });
     expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'new' });
+  });
+
+  it('brings a screen duplicate into view with its original, and a note duplicate into view', () => {
+    const a = adding(boardOf(frame('a')));
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.boards.addDuplicate.mockReturnValueOnce({ kind: 'frame', frame: frame('copy', '/', { x: 6000, y: 0 }) });
+    a.actions.duplicate({ kind: 'frame', id: 'a' });
+    const box = a.camera.bringingInto.mock.calls[0][0];
+    expect(box.x).toBe(0);
+    expect(box.x + box.width).toBeGreaterThan(6000);
+    a.boards.addDuplicate.mockReturnValueOnce({ kind: 'note', note: { id: 'n2', x: 900, y: 700, runs: [] } });
+    a.actions.duplicate({ kind: 'note', id: 'n' });
+    const noteBox = a.camera.bringingInto.mock.calls[1][0];
+    expect(noteBox.x).toBeLessThanOrEqual(900);
+    expect(noteBox.x + noteBox.width).toBeGreaterThan(900 + 200);
   });
 
   it('selects nothing when there was nothing to duplicate', () => {

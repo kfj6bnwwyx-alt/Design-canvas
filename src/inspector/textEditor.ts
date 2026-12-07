@@ -34,7 +34,7 @@ export class TextEditor {
     window.addEventListener(
       'dblclick',
       (e) => {
-        if (this.mode() !== 'inspect' || this.owns(e)) return;
+        if (!e.isTrusted || this.mode() !== 'inspect' || this.owns(e)) return;
         const el = textElementAt(e.composedPath().find((n): n is Element => n instanceof Element) ?? null);
         if (el) this.open(el);
       },

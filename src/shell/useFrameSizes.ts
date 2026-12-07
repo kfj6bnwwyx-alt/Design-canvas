@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
 import {
   type Fits,
+  followFit,
   type HeightSource,
   layeredScreens,
   loadFits,
   nextFit,
   type Reading,
+  type Seen,
   saveFits,
+  seeing,
   withFits,
 } from './fit.ts';
+import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
+import { WindowTrials } from './windowTrials.ts';
 
 /** How big each screen is drawn, and what changes it. */
 export interface FrameSizesApi {
@@ -58,13 +63,24 @@ export function useFrameSizes(
   // Which pages have a dialog open over them: the screen shows the device's height meanwhile (fit.ts), and it's no
   // measurement of the page, so it isn't kept.
   const [layers, setLayers] = useState<Record<string, boolean>>({});
-  const readings = useRef(new Map<string, Reading>());
+  const readings = useRef(new Map<string, Seen>());
+  const trials = useRef(new WindowTrials());
+  const latestFits = useLatest(fits);
   const springs = useRef(new Map<string, SizeSpring>());
   const latest = useLatest(frames);
-  const sizes = useMemo(() => withFits(frames ?? [], springSizes, fits, layers), [frames, springSizes, fits, layers]);
+  // A screen showing its last-seen snapshot shows its page's own height: whatever was open in the page under it isn't seen.
+  const covered = useSyncExternalStore(snapshotStore.subscribe, () => snapshotStore.shownKey);
+  const shownLayers = useMemo(() => {
+    const over = new Set(covered ? covered.split('\n') : []);
+    return Object.fromEntries(Object.entries(layers).filter(([id]) => !over.has(id)));
+  }, [layers, covered]);
+  const sizes = useMemo(
+    () => withFits(frames ?? [], springSizes, fits, shownLayers),
+    [frames, springSizes, fits, shownLayers],
+  );
   const pageSizes = useMemo(() => withFits(frames ?? [], springSizes, fits), [frames, springSizes, fits]);
 
-  const layered = useMemo(() => layeredScreens(frames ?? [], fits, layers), [frames, fits, layers]);
+  const layered = useMemo(() => layeredScreens(frames ?? [], fits, shownLayers), [frames, fits, shownLayers]);
 
   useEffect(() => {
     if (target) setFits(loadFits(target));
@@ -77,7 +93,9 @@ export function useFrameSizes(
 
   useEffect(() => {
     const running = springs.current;
+    const on = trials.current;
     return () => {
+      on.stop();
       for (const s of running.values()) s.cancel();
     };
   }, []);
@@ -90,6 +108,7 @@ export function useFrameSizes(
 
   const dropFit = (id: string) => {
     readings.current.delete(id);
+    trials.current.forget(id);
     setFits(({ [id]: _gone, ...rest }) => rest);
   };
 
@@ -124,23 +143,42 @@ export function useFrameSizes(
     changeFrame(id, ({ height: _old, ...rest }) => rest);
   };
 
+  /** A screen's page isn't tied to its window after all: it is followed again, from its latest reading. */
+  const followAgain = (id: string, path: string) => {
+    trials.current.fail(id, path);
+    const seen = readings.current.get(id);
+    if (!seen) return;
+    setFits((all) => {
+      const fit = followFit(path, undefined, seen.last);
+      return fit ? { ...all, [id]: fit } : all;
+    });
+  };
+
   /** What a screen's page measured; a screen with a height of its own ignores it. */
   const pageMeasured = (id: string, reading: Reading) => {
     const frame = latest.current?.find((f) => f.id === id);
     if (!frame || frame.height !== undefined) return;
-    const last = readings.current.get(id);
-    readings.current.set(id, reading);
+    const seen = seeing(readings.current.get(id), reading);
+    readings.current.set(id, seen);
     const layer = !!reading.layer;
     setLayers((all) => (!!all[id] === layer ? all : { ...all, [id]: layer }));
-    setFits((all) => {
-      const fit = nextFit(frame.path, all[id], last, reading);
-      return fit ? { ...all, [id]: fit } : all;
-    });
+    const answer = trials.current.hear(id, reading);
+    if (answer === 'refuted') return followAgain(id, frame.path);
+    const before = latestFits.current[id];
+    const fit = nextFit(frame.path, before, seen);
+    const tied = fit?.height === null && before?.height !== null;
+    // A page taken for tied by chance before is followed.
+    const wanted = tied && trials.current.hasFailed(id, frame.path) ? followFit(frame.path, before, reading) : fit;
+    if (!wanted) return;
+    if (wanted === fit && tied && seen.ratio !== undefined)
+      trials.current.start(id, { from: reading, ratio: seen.ratio }, () => followAgain(id, frame.path));
+    setFits((all) => ({ ...all, [id]: wanted }));
   };
 
   /** A new page load: its first measurement has nothing to be compared with. */
   const pageLoaded = (id: string) => {
     readings.current.delete(id);
+    trials.current.end(id);
     // Nothing is open in a page that has only just loaded.
     setLayers((all) => (all[id] ? { ...all, [id]: false } : all));
   };

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a page that shrinks by itself</title>
+    <style>
+      body { margin: 0; }
+      .blk { height: 300px; border-bottom: 1px solid #ccd; }
+    </style>
+  </head>
+  <body>
+    <!-- Starts with seven 300 px blocks and takes one away each second, six times, from a second and a half in (e2e/fitLoops.spec.ts). -->
+    <div id="m"></div>
+    <script>
+      const m = document.getElementById('m');
+      for (let i = 0; i < 7; i++) m.append(Object.assign(document.createElement('div'), { className: 'blk' }));
+      let n = 0;
+      setTimeout(function step() {
+        m.lastElementChild.remove();
+        if (++n < 6) setTimeout(step, 1000);
+      }, 1500);
+    </script>
+  </body>
+</html>

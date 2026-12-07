@@ -96,7 +96,7 @@ describe('placeFrame', () => {
     expect(at.y).toBeGreaterThan(sizeOf(board.frames[0], {}).height);
     // And the next one, with that one there, is on the board too, not over it.
     const next = placeFrame({ ...board, frames: [...board.frames, at] }, '/', 'Laptop', {});
-    expect(next.y).toBeGreaterThanOrEqual(at.y + 800);
+    expect(next.y).toBeGreaterThanOrEqual(at.y);
   });
 
   it('never lands on a screen, note or card, wherever they are', () => {

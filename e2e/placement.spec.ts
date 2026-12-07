@@ -161,3 +161,48 @@ test('adding a screen beside a scatter of notes and cards keeps it near, and bri
   expect(Math.max(...all.map((b) => b.x))).toBeLessThan(3000);
   expect((await state(page)).covering).toBe(0);
 });
+
+test('a duplicate of a screen in a grid goes near it, not past the whole row, and is brought into view', async ({
+  page,
+}) => {
+  // Two rows of four screens, as Arrange makes.
+  const frames = Array.from({ length: 8 }, (_, i) => ({
+    id: `g${i}`,
+    path: '/',
+    device: 'Laptop',
+    x: (i % 4) * 1360,
+    y: Math.floor(i / 4) * 900,
+    height: 800,
+  }));
+  await saveBoard(page, frames);
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device')).toHaveCount(8);
+  // Zoom in on the first screen, so most of the board is out of view.
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('Shift+2');
+  await page.waitForTimeout(600);
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect(page.locator('.device')).toHaveCount(9);
+  const all = await boxes(page);
+  const copy = all[8];
+  // By the first screen: its column, in the row below, in line with the rest.
+  expect(copy.x).toBe(0);
+  expect(copy.y).toBeGreaterThan(900);
+  expect(copy.y).toBeLessThan(3000);
+  expect((await state(page)).covering).toBe(0);
+  // And in view, wholly in the stage once the camera has settled.
+  const stage = page.locator('main.stage');
+  await expect
+    .poll(async () => {
+      const mine = await page.locator('.device.is-selected').boundingBox();
+      const now = await stage.boundingBox();
+      if (!mine || !now) return false;
+      return (
+        mine.x >= now.x - 2 &&
+        mine.y >= now.y - 2 &&
+        mine.x + mine.width <= now.x + now.width + 2 &&
+        mine.y + mine.height <= now.y + now.height + 2
+      );
+    })
+    .toBe(true);
+});

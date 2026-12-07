@@ -18,6 +18,9 @@ describe('picking a page’s own frame', () => {
       new ElementRegistry(),
       {} as Overlay,
       () => [],
+      undefined,
+      undefined,
+      () => true, // events made by a test aren't from a person
     );
     box.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 50, clientY: 150 }));
     expect(picker.hovered).toBe(frame);

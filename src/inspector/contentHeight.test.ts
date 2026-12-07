@@ -195,4 +195,58 @@ describe('watchContentHeight', () => {
     await vi.advanceTimersByTimeAsync(LATE_LOOKS[0] + 200);
     expect(report).toHaveBeenCalledTimes(1);
   });
+
+  /** A page whose observer tells of each change, with a content height `now()` says. */
+  function restless(report: (height: number) => void) {
+    let fire: () => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          fire = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    document.body.innerHTML = '<div id="d" style="height:10px"></div>';
+    const box = document.getElementById('d') as HTMLElement;
+    let height = 300;
+    box.getBoundingClientRect = () => ({ bottom: height }) as DOMRect;
+    watchContentHeight(
+      (h) => report(h),
+      () => false,
+    );
+    return {
+      change: (to: number) => {
+        height = to;
+        fire();
+      },
+    };
+  }
+
+  it('measures a page whose layout changes more often than the settle time, about once a second', async () => {
+    const report = vi.fn();
+    const { change } = restless(report);
+    for (let i = 1; i <= 30; i++) {
+      change(300 + i);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    // Three seconds of a change every 100 ms: it was measured along the way, not only once it stopped.
+    expect(report.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(report.mock.calls[0][0]).toBeLessThanOrEqual(300 + 12);
+  });
+
+  it('measures a page that has stopped changing once, after the settle time, and not in the middle of a burst', async () => {
+    const report = vi.fn();
+    const { change } = restless(report);
+    change(400);
+    await vi.advanceTimersByTimeAsync(100);
+    change(500);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(report).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0][0]).toBe(500);
+  });
 });

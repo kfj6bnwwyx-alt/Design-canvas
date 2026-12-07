@@ -168,6 +168,7 @@ export class SnapshotStore {
 
   /** A screen was taken off the board: what it had on its way isn't sent, though it comes back (undo). */
   screenGone(frameId: string): void {
+    this.setShowing(frameId, false);
     this.keeping.delete(frameId);
     this.waiting.delete(frameId);
     this.next.delete(frameId);
@@ -344,6 +345,21 @@ export class SnapshotStore {
   private tellKeeping(type: 'stop-snapshots' | 'keep-snapshots'): void {
     for (const [frameId, send] of this.keeping) send(type === 'keep-snapshots' ? this.keepMessage(frameId) : { type });
   }
+
+  /** Screens showing their snapshot over their page now, as each tells it (`SnapshotView`). */
+  private readonly showing = new Set<string>();
+
+  /** A screen says whether it shows its snapshot: its page's own state, a dialog open in it, isn't what's seen then. */
+  setShowing(frameId: string, on: boolean): void {
+    if (this.showing.has(frameId) === on) return;
+    if (on) this.showing.add(frameId);
+    else this.showing.delete(frameId);
+    this.shownKey = [...this.showing].sort().join('\n');
+    this.changed();
+  }
+
+  /** Which screens show a snapshot, as one string that stays the same until the set changes. */
+  shownKey = '';
 
   private changed(): void {
     for (const listener of this.listeners) listener();

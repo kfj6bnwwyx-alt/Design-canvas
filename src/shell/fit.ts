@@ -48,11 +48,43 @@ export function tiedToWindow(last: Reading | undefined, next: Reading): boolean 
   return ratio >= MIN_WINDOW_RATIO && ratio <= MAX_WINDOW_RATIO;
 }
 
-/** The fit after a reading, or undefined when nothing changes. */
-export function nextFit(path: string, fit: Fit | undefined, last: Reading | undefined, next: Reading): Fit | undefined {
-  // Known to follow the window; another page on this screen gets its own try.
-  if (fit?.height === null && fit.path === path) return undefined;
-  if (tiedToWindow(last, next)) return { path, height: null };
+/**
+ * What a screen's readings so far say about its page. `last` is the newest, `before` the one it follows and `earlier` the
+ * one before that. `ratio` is set when `last` moved with the window (`tiedToWindow`): how far the content moved for each
+ * pixel the window did.
+ */
+export interface Seen {
+  last: Reading;
+  before?: Reading;
+  earlier?: Reading;
+  ratio?: number;
+}
+
+/** The evidence after a new reading. */
+export function seeing(prev: Seen | undefined, next: Reading): Seen {
+  const last = prev?.last;
+  const ratio =
+    last && tiedToWindow(last, next) ? (next.height - last.height) / (next.viewport - last.viewport) : undefined;
+  return { last: next, before: last, earlier: prev?.before, ratio };
+}
+
+/**
+ * A page marked as sizing itself to the window whose content has since changed with the window standing still, twice
+ * running: a change right after the window moved is the page catching up with it, but one that follows another at the
+ * same window size is the page changing by itself.
+ */
+function contradicted(seen: Seen): boolean {
+  const { earlier, before, last } = seen;
+  if (!before || !earlier) return false;
+  return (
+    earlier.viewport === before.viewport &&
+    before.viewport === last.viewport &&
+    Math.abs(last.height - before.height) > TOLERANCE
+  );
+}
+
+/** How a page's height is followed: its own, in limits, ignoring rounding. */
+export function followFit(path: string, fit: Fit | undefined, next: Reading): Fit | undefined {
   const whole = clampFrameHeight(next.height);
   const height = Math.min(whole, MAX_FOLLOWED_HEIGHT);
   const full = whole > height ? whole : undefined;
@@ -60,6 +92,39 @@ export function nextFit(path: string, fit: Fit | undefined, last: Reading | unde
   if (typeof fit?.height === 'number' && same(fit.height, height) && !!fit.full === !!full && same(fit.full, full))
     return undefined;
   return { path, height, ...(full && { full }) };
+}
+
+/**
+ * The fit after a reading (`seeing`), or undefined when nothing changes. A page whose content moved with the window gets
+ * the window's height at once, but only as a trial (`Trial`): a page growing by itself at the moment its screen is
+ * resized looks the same, and the screen going to the device's height is the test that tells them apart.
+ */
+export function nextFit(path: string, fit: Fit | undefined, seen: Seen): Fit | undefined {
+  // Believed to follow the window until the content moves without it; another page on this screen gets its own try.
+  if (fit?.height === null && fit.path === path && !contradicted(seen)) return undefined;
+  if (seen.ratio !== undefined) return { path, height: null };
+  return followFit(path, fit, seen.last);
+}
+
+/** A page just taken to size itself to the window: the reading that said so, and how far its content moved per pixel. */
+export interface Trial {
+  from: Reading;
+  ratio: number;
+}
+
+/** How much a trial's ratio may differ from the one that started it, as a share of it. */
+const SAME_RATIO = 0.15;
+
+/**
+ * What the first change of the content after the window moved says. A page that sizes itself to the window moves by the
+ * same ratio again; one that merely grew moves by whatever it grew, which matches only by chance.
+ */
+export function trialResult(trial: Trial, next: Reading): 'waiting' | 'confirmed' | 'refuted' {
+  const windowMoved = next.viewport - trial.from.viewport;
+  const change = next.height - trial.from.height;
+  if (windowMoved === 0 || Math.abs(change) <= TOLERANCE) return 'waiting';
+  const ratio = change / windowMoved;
+  return Math.abs(ratio - trial.ratio) <= SAME_RATIO * Math.abs(trial.ratio) ? 'confirmed' : 'refuted';
 }
 
 /**

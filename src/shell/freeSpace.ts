@@ -47,6 +47,18 @@ function firstFreeX(boxes: Box[], start: number, top: number, width: number, hei
   return x;
 }
 
+/** The top of the first spot, below `start`, where a box this size fits at `left`. */
+function firstFreeY(boxes: Box[], left: number, start: number, width: number, height: number): number {
+  let top = start;
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const spot = { x: left, y: top, width, height };
+    const hit = boxes.filter((b) => overlaps(spot, b));
+    if (!hit.length) return top;
+    top = Math.max(...hit.map((b) => b.y + b.height)) + FRAME_GAP;
+  }
+  return top;
+}
+
 export interface RowRequest {
   /** What the row starts beside: it goes to its right, top-aligned with it. */
   after: Box;
@@ -97,4 +109,36 @@ export function clearOfOthers(
     const at = board.frames.findIndex((f) => f.id === id);
     return at < 0 || boxes.every((b, i) => i === at || !overlaps(boxes[at], b));
   });
+}
+
+export interface NearRequest {
+  /** What the new thing goes beside: its box, as drawn (a screen's without its label). */
+  from: Box;
+  width: number;
+  height: number;
+  /** Room above it, such as a screen's label. Default: a screen's. */
+  above?: number;
+}
+
+/**
+ * The top left of the nearest free place for a new thing by `from`, never over anything: to its right if that is free,
+ * else below it, else the nearer of going on right along that row and down along that column.
+ */
+export function nearestFree(
+  board: Board,
+  sizes: Record<string, Size>,
+  heights: Heights,
+  req: NearRequest,
+): { x: number; y: number } {
+  const above = req.above ?? LABEL_SPACE;
+  const boxes = itemBoxes(board, sizes, heights);
+  const fits = (x: number, y: number) =>
+    !boxes.some((b) => overlaps({ x, y: y - above, width: req.width, height: req.height + above }, b));
+  const rightX = req.from.x + req.from.width + FRAME_GAP;
+  const belowY = req.from.y + req.from.height + FRAME_GAP + above;
+  if (fits(rightX, req.from.y)) return { x: rightX, y: req.from.y };
+  if (fits(req.from.x, belowY)) return { x: req.from.x, y: belowY };
+  const onRight = firstFreeX(boxes, rightX, req.from.y - above, req.width, req.height + above);
+  const down = firstFreeY(boxes, req.from.x, belowY - above, req.width, req.height + above) + above;
+  return onRight - rightX <= down - belowY ? { x: onRight, y: req.from.y } : { x: req.from.x, y: down };
 }

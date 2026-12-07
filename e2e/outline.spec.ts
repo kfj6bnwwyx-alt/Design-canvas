@@ -112,3 +112,73 @@ test('the keyboard: arrows move, Enter picks, Escape closes and returns focus to
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('v');
 });
+
+/** Whether two boxes on the screen cover each other. */
+const covers = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('a press on the board takes the focus from the outline filter, so the board keys work again', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const filter = page.getByRole('searchbox', { name: 'Filter the outline' });
+  await expect(filter).toBeFocused();
+
+  // Empty board: the top right corner of the stage, where nothing is.
+  const stage = await page.locator('main.stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  await page.mouse.click(stage.x + stage.width - 30, stage.y + 30);
+  await expect(filter).not.toBeFocused();
+  await page.keyboard.press('n');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(filter).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  // A screen's label does the same, and ⌘D (a copy) is the board's too.
+  await filter.focus();
+  await page.locator('.device-label').first().click();
+  await expect(filter).not.toBeFocused();
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(filter).toHaveValue('');
+});
+
+test('what is added while the outline is open is brought into view clear of it', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const stage = await page.locator('main.stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  await page.mouse.click(stage.x + stage.width - 30, stage.y + 30);
+  const outline = async () => {
+    const box = await page.locator('.outline').boundingBox();
+    if (!box) throw new Error('no outline');
+    return box;
+  };
+  const clearOfOutline = (selector: string, i: number) =>
+    expect
+      .poll(async () => {
+        const box = await page.locator(selector).nth(i).boundingBox();
+        const now = await page.locator('main.stage').boundingBox();
+        if (!box || !now) return false;
+        const inStage =
+          box.x + box.width <= now.x + now.width + 2 &&
+          box.y >= now.y - 2 &&
+          box.y + box.height <= now.y + now.height + 2;
+        return inStage && !covers(box, await outline());
+      })
+      .toBe(true);
+
+  // Notes made one after another, each to the nearest spot in sight: none comes up under the outline.
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('n');
+    await expect(page.locator('.note')).toHaveCount(i + 1);
+    await clearOfOutline('.note', i);
+    await page.keyboard.press('Escape');
+  }
+  // A new screen, and the one after it.
+  await page.locator('.device-label').first().click();
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('f');
+    await expect(page.locator('.device')).toHaveCount(i + 2);
+    await clearOfOutline('.device.is-selected', 0);
+  }
+});

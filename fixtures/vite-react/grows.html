@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a page that grows by itself</title>
+    <style>
+      body { margin: 0; }
+      .blk { height: 300px; border-bottom: 1px solid #ccd; }
+    </style>
+  </head>
+  <body>
+    <!-- Adds a 300 px block each second, six times, from half a second in: a page whose height changes while its window stands still (e2e/fitLoops.spec.ts). -->
+    <div id="m"></div>
+    <script>
+      const m = document.getElementById('m');
+      m.append(Object.assign(document.createElement('div'), { className: 'blk' }));
+      let n = 0;
+      setTimeout(function step() {
+        m.append(Object.assign(document.createElement('div'), { className: 'blk' }));
+        if (++n < 6) setTimeout(step, 1000);
+      }, 500);
+    </script>
+  </body>
+</html>

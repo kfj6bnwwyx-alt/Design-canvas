@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, FRAME_GAP, type FrameModel } from './board.ts';
+import { type Board, FRAME_GAP, type FrameModel, NOTE_SIZE } from './board.ts';
 import { BOARD_VERSION, MAX_COORD, MAX_NOTES, parseBoard } from './boardParse.ts';
 import { duplicateOf, FULL_BOARD, FULL_NOTES, NO_ROOM, whyNotDuplicated, withDuplicate } from './duplicates.ts';
-import { freeRow, noteBox } from './freeSpace.ts';
+import { boxesOverlap, clearOfOthers, freeRow, itemBoxes, noteBox } from './freeSpace.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, more: Partial<FrameModel> = {}): FrameModel => ({
@@ -140,5 +140,81 @@ describe('duplicateOf', () => {
     expect(duplicateOf(b, { kind: 'doc', id: 'd' }, {})).toBeNull();
     expect(duplicateOf(b, { kind: 'connector', id: 'c' }, {})).toBeNull();
     expect(duplicateOf(b, { kind: 'frame', id: 'gone' }, {})).toBeNull();
+  });
+});
+
+describe('where a duplicate goes', () => {
+  const at = (d: ReturnType<typeof duplicateOf>) => (d?.kind === 'frame' ? d.frame : null);
+
+  it('is at the right of its screen when that is free', () => {
+    const copy = at(duplicateOf(boardOf(frame('a', 0)), { kind: 'frame', id: 'a' }, {}));
+    expect(copy).toMatchObject({ x: 1280 + FRAME_GAP, y: 0 });
+  });
+
+  it('is below it when the right is taken', () => {
+    const b = boardOf(frame('a', 0), frame('b', 1280 + FRAME_GAP));
+    const copy = at(duplicateOf(b, { kind: 'frame', id: 'a' }, {}));
+    expect(copy?.x).toBe(0);
+    expect(copy?.y).toBeGreaterThanOrEqual(800 + FRAME_GAP);
+  });
+
+  it('is near its screen in a grid, not past the end of the whole row', () => {
+    // Two rows of four screens: the right and the below of the first are taken.
+    const grid = Array.from({ length: 8 }, (_, i) =>
+      frame(`g${i}`, (i % 4) * (1280 + FRAME_GAP), { y: Math.floor(i / 4) * (800 + FRAME_GAP + LABEL_SPACE) }),
+    );
+    const copy = at(duplicateOf(boardOf(...grid), { kind: 'frame', id: 'g0' }, {}));
+    expect(copy).not.toBeNull();
+    expect(copy?.x).toBe(0);
+    expect(copy?.y).toBeGreaterThan(grid[4].y);
+    // Not 2,000 px or more away, as going past the row was.
+    expect(Math.hypot(copy?.x ?? 0, copy?.y ?? 0)).toBeLessThan(2 * (800 + FRAME_GAP + LABEL_SPACE) + 400);
+  });
+
+  it('goes the nearer way round what is in the way, never over a note, a card or a screen', () => {
+    let seed = 11;
+    const rnd = (n: number) => {
+      seed = (seed * 16807) % 2147483647;
+      return seed % n;
+    };
+    for (let t = 0; t < 300; t++) {
+      const b: Board = {
+        frames: [
+          frame('a', 0),
+          ...Array.from({ length: t % 5 }, (_, i) => frame(`o${i}`, rnd(6000) - 1000, { y: rnd(4000) - 500 })),
+        ],
+        notes: Array.from({ length: t % 12 }, (_, i) => ({
+          id: `n${i}`,
+          x: rnd(6000) - 500,
+          y: rnd(3000) - 500,
+          runs: [],
+        })),
+        docs: Array.from({ length: t % 4 }, (_, i) => ({
+          id: `d${i}`,
+          x: rnd(6000),
+          y: rnd(3000),
+          slug: 's',
+          width: 400,
+        })),
+        connectors: [],
+      };
+      // A screen that was put over something by hand isn't a case: duplicate a clear one.
+      if (!clearOfOthers(b, ['a'], {})) continue;
+      const copy = at(duplicateOf(b, { kind: 'frame', id: 'a' }, {}));
+      if (!copy) continue;
+      const mine = { x: copy.x, y: copy.y - LABEL_SPACE, width: 1280, height: 800 + LABEL_SPACE };
+      for (const box of itemBoxes(b, {}, {})) expect(boxesOverlap(mine, box)).toBe(false);
+    }
+  });
+
+  it('puts a note by its note the same way: right, else below, never over another', () => {
+    const notes = [
+      { id: 'a', x: 0, y: 0, runs: [] },
+      { id: 'b', x: NOTE_SIZE.width + FRAME_GAP, y: 0, runs: [] },
+    ];
+    const b: Board = { frames: [], notes, connectors: [] };
+    const copy = duplicateOf(b, { kind: 'note', id: 'a' }, {});
+    expect(copy?.kind === 'note' && copy.note.x).toBe(0);
+    expect(copy?.kind === 'note' && copy.note.y).toBeGreaterThan(NOTE_SIZE.height);
   });
 });

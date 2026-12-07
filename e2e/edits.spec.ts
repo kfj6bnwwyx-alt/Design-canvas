@@ -141,3 +141,30 @@ test("a field keeps its unit, and a box that can't be sized says so", async ({ p
   await page.getByRole('button', { name: 'Reset this element' }).click();
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
 });
+
+test("a click the page makes itself isn't selected from, and does what the page meant (Design mode)", async ({
+  page,
+}) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_pop', path: '/popover.html', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  const inner = screen(page, 0);
+  await expect(inner.locator('#open')).toBeVisible();
+  // The page's own script clicks its button, as a carousel does on a timer: the popover opens, nothing is selected.
+  await inner.locator('#open').evaluate((el) => (el as HTMLElement).click());
+  await expect(inner.locator('#sheet')).toBeVisible();
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await inner.locator('#close').evaluate((el) => (el as HTMLElement).click());
+  await expect(inner.locator('#sheet')).toBeHidden();
+
+  // A person's click on the same button is the inspector's: it selects, and the page doesn't get it.
+  await inner.locator('#open').click();
+  await expect(page.locator('.sel-name')).toHaveText('button');
+  await expect(inner.locator('#sheet')).toBeHidden();
+});

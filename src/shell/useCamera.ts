@@ -65,7 +65,11 @@ export function useCamera(
   /** The view that fits `box`, or null before the viewport is laid out. */
   const fitting = (box: Box | null, maxZoom: number, pad = 40): View | null => {
     const r = rect();
-    return r && box ? fitRect(box, r.width, r.height - bottomInset(), pad, maxZoom) : null;
+    if (!r || !box) return null;
+    // In the part of the viewport clear of the outline and the toolbar.
+    const left = leftInset();
+    const fit = fitRect(box, r.width - left, r.height - bottomInset(), pad, maxZoom);
+    return { ...fit, x: fit.x + left };
   };
 
   /** Zoom about the viewport centre. Repeated steps build on where a running animation is heading. */

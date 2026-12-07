@@ -30,7 +30,12 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const id = frame.id;
   useEffect(() => () => snapshotStore.screenGone(id), [id]);
   const now = Date.now();
-  if (!snapshot || !showsSnapshot({ snapshot, path, appUp, upAt, connected, now })) return null;
+  const shown = !!snapshot && showsSnapshot({ snapshot, path, appUp, upAt, connected, now });
+  // Said to the board, whose sizes then leave out a dialog that was open in the page under it.
+  useEffect(() => {
+    snapshotStore.setShowing(id, shown);
+  }, [id, shown]);
+  if (!snapshot || !shown) return null;
   const mark = snapshot.scrollY > 0 ? `#${SCROLL_MARK}` : '';
   const src = `${origins.draft}${snapshotPage(snapshot.id)}?v=${snapshot.takenAt}${mark}`;
   return (

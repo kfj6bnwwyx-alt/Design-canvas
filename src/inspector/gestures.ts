@@ -53,7 +53,7 @@ function forwardMiddleDrag(send: Send): () => void {
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.button !== 1) return;
+      if (e.button !== 1 || !e.isTrusted) return;
       e.preventDefault(); // no autoscroll
       e.stopImmediatePropagation();
       middle = { x: e.screenX, y: e.screenY };
