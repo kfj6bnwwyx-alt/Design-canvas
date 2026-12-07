@@ -12,7 +12,14 @@ export class ShadowWatch {
   constructor(
     private readonly observer: MutationObserver,
     private readonly init: MutationObserverInit,
+    /** Told of each root as it's taken, to watch for more than changes. */
+    private readonly taken: (root: ShadowRoot) => void = () => {},
   ) {}
+
+  /** The roots followed that are still in the page. */
+  open(): ShadowRoot[] {
+    return [...this.roots.alive()].filter((root) => root.host.isConnected);
+  }
 
   /** Watch the roots in `doc` now and those the page makes from now on. */
   start(doc: Document): void {
@@ -28,6 +35,10 @@ export class ShadowWatch {
   }
 
   private watch(roots: ShadowRoot[]): void {
-    for (const root of roots) if (this.roots.add(root)) this.observer.observe(root, this.init);
+    for (const root of roots) {
+      if (!this.roots.add(root)) continue;
+      this.observer.observe(root, this.init);
+      this.taken(root);
+    }
   }
 }

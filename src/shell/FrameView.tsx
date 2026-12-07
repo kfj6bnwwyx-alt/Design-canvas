@@ -31,6 +31,8 @@ interface FrameViewProps {
   connected: boolean;
   selected: boolean;
   linkTarget: boolean;
+  /** It shows a dialog's height, so it's drawn over the screens around it (Stage.css `.is-layered`). */
+  layered?: boolean;
   shield: boolean;
   /** Claude is working on the screen as a whole. */
   working: boolean;
@@ -129,7 +131,7 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
   return (
     <div
       data-canvas-item={`frame:${frame.id}`}
-      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
+      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}${props.layered ? ' is-layered' : ''}`}
       style={{ left: frame.x, top: frame.y, width, height, ...dragged }}
     >
       <FrameLabel frame={frame} width={width} height={height} connected={connected} choice={choice} events={events} />

@@ -37,6 +37,8 @@ interface Props {
   board: Board;
   /** Frame sizes mid-animation. */
   sizes: Record<string, Size>;
+  /** Screens showing a dialog's height: drawn over the screens around them. */
+  layered: Record<string, boolean>;
   /** Screens Claude is working on: the element in each, or null for the whole screen. */
   working: Record<string, string | null>;
   view: View;
@@ -180,6 +182,7 @@ export function Stage(props: Props) {
               frame={f}
               width={width}
               height={height}
+              layered={!!props.layered[f.id]}
               active={f.id === props.activeFrameId}
               connected={!!props.connected[f.id]}
               selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
@@ -193,7 +196,15 @@ export function Stage(props: Props) {
           );
         })}
         {resizable &&
-          board.frames.map((f) => <FrameEdge key={f.id} frame={f} {...sizeOf(f, sizes)} events={frameEvents} />)}
+          board.frames.map((f) => (
+            <FrameEdge
+              key={f.id}
+              frame={f}
+              {...sizeOf(f, sizes)}
+              layered={!!props.layered[f.id]}
+              events={frameEvents}
+            />
+          ))}
         <Connectors
           board={board}
           sizes={sizes}

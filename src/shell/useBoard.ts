@@ -27,7 +27,7 @@ import { tidyUp } from './boardLayout.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { obstaclesFor } from './freeSpace.ts';
-import { freeNoteSpot } from './noteSpot.ts';
+import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
@@ -67,7 +67,7 @@ export interface BoardApi extends FrameSizesApi {
   renameVariant: (id: string, name: string) => void;
   addNote: (x: number, y: number) => Note | null;
   /** A note wanted at x, y, moved to the nearest spot not on top of another note or a card (noteSpot.ts). */
-  addNoteNear: (x: number, y: number) => Note | null;
+  addNoteNear: (x: number, y: number, view?: NoteView) => Note | null;
   /** A card for the document in `slug`, its top left at x, y. */
   addDoc: (x: number, y: number, slug: string) => Doc | null;
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => Connector | null;
@@ -166,9 +166,9 @@ export function useBoard(target: string | null): BoardApi {
       added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }, cardHeights.all()), withFrame),
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),
-    addNoteNear: (x, y) =>
+    addNoteNear: (x, y, view) =>
       added((b) => {
-        const at = freeNoteSpot(b, cardHeights.all(), x, y);
+        const at = freeNoteSpot(b, cardHeights.all(), x, y, view);
         return newNote(at.x, at.y);
       }, withNote),
     addDoc: (x, y, slug) => added(() => newDoc(x, y, slug), withDoc),

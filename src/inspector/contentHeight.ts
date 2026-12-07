@@ -1,4 +1,5 @@
-import { LAYER_DELAY, layerOpen, layerShown } from './pageLayer.ts';
+import { LAYER_DELAY, layerOpen, layerShown, pageEnv } from './pageLayer.ts';
+import { ShadowWatch } from './shadowWatch.ts';
 
 /**
  * How tall the page's content is. Not the document's scrollHeight: that's never less than the frame, so a frame
@@ -18,8 +19,11 @@ export function contentHeight(): number {
   );
 }
 
-/** The most often changes to the page are looked at for a layer, in ms. */
+/** The most often a change to the page is looked at for a layer, in ms. The first look after a quiet time is at once. */
 const LOOK_EVERY = 250;
+
+/** The same while a layer is open, so that it going is seen soon, in ms. */
+const LOOK_WHILE_SHOWN = 50;
 
 /** Time for a burst of layout changes, or the frame's own resize, to settle. */
 const SETTLE = 150;
@@ -40,58 +44,107 @@ export const LATE_LOOKS = [1000, 3000, 7000, 15000, 30000, 60000];
 const LAYER_ATTRIBUTES = ['open', 'hidden', 'class', 'style', 'aria-modal', 'aria-hidden'];
 
 /**
+ * What says a layer may have opened or closed without a change to the page's attributes: a transition or animation
+ * that ended (a drawer slid in), a popover opened or closed by its own button (`toggle`, which a dialog fires too), and a
+ * dialog closed or cancelled. None bubbles, so they're heard in the capture phase, on the document and in each open root.
+ */
+const LAYER_EVENTS = ['transitionend', 'animationend', 'toggle', 'close', 'cancel'];
+
+/**
  * Report the content's height when it or the window changes, and whether a layer is open over it (pageLayer.ts: a
  * modal opening doesn't resize anything). Returns a way to ask for a report regardless.
+ *
+ * A layer is looked for the moment something that can open one happens, not after a wait, and shown once it has been
+ * open `LAYER_DELAY` by the clock. That takes one timer (for the moment it will have stayed long enough), and any look
+ * after that moment says so too, so a screen whose timers Chrome runs once a second still grows within about a second.
+ * Rather than chained waits, each of which would take that long.
  */
 export function watchContentHeight(
   report: (height: number, viewport: number, layer: boolean) => void,
-  layerSeen: () => boolean = layerOpen,
+  layerSeen?: () => boolean,
+  now: () => number = () => performance.now(),
 ): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let last = '';
-  // Since when a layer has been seen open without a break (pageLayer.ts).
+  // Since when a layer has been seen open without a break (pageLayer.ts), by `now`, and the timer for its moment.
   let since: number | null = null;
+  let mark: ReturnType<typeof setTimeout> | undefined;
+  let looked = Number.NEGATIVE_INFINITY;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  let waiting = false;
+  let shown = false;
+  // When the last change came that a look was held back for: a layer found open by a look that was late can't have been opened before it.
+  let triggered: number | null = null;
+
+  const open = (): boolean => (layerSeen ? layerSeen() : layerOpen(pageEnv(() => shadows.open())));
+
+  // A look for a layer says nothing new of the height: that is measured once the page has settled (`measure`), not
+  // in the middle of a change, which can be a height the page never rests at.
+  let reported: number | null = null;
+  const look = (always: boolean, layerOnly = false) => {
+    looked = now();
+    const height = layerOnly && reported !== null ? reported : contentHeight();
+    const viewport = window.innerHeight;
+    const seen = open();
+    const state = layerShown(since ?? (seen ? triggered : null), seen, now(), LAYER_DELAY);
+    triggered = null;
+    since = state.since;
+    shown = state.shown;
+    clearTimeout(mark);
+    if (seen && !state.shown && since !== null)
+      mark = setTimeout(() => look(false, true), Math.max(0, LAYER_DELAY - (now() - since)));
+    // Before the first height has settled there is nothing to say about a layer that is not showing.
+    if (layerOnly && reported === null && !state.shown) return;
+    const key = `${height} ${viewport} ${state.shown}`;
+    if (!always && key === last) return;
+    last = key;
+    reported = height;
+    report(height, viewport, state.shown);
+  };
+
+  /** The height or window changed: looked at when it settles. */
   const measure = (always: boolean) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const height = contentHeight();
-      const viewport = window.innerHeight;
-      const seen = layerSeen();
-      const now0 = Date.now();
-      const state = layerShown(since, seen, now0, LAYER_DELAY);
-      since = state.since;
-      const layer = state.shown;
-      // Looked at again when it has stayed long enough, whether or not anything has changed by then.
-      if (seen && !layer && since !== null) setTimeout(changed, Math.max(0, LAYER_DELAY - (now0 - since)));
-      const now = `${height} ${viewport} ${layer}`;
-      if (!always && now === last) return;
-      last = now;
-      report(height, viewport, layer);
-    }, SETTLE);
+    clearTimeout(settle);
+    settle = setTimeout(() => look(always), SETTLE);
   };
   const changed = () => measure(false);
+
+  /** Something that may open or close a layer: looked at at once, and then not again for `LOOK_EVERY`. */
+  const lookSoon = () => {
+    // While a layer is shown a look is cheap to ask for, so that its going is seen soon.
+    const wait = looked + (shown ? LOOK_WHILE_SHOWN : LOOK_EVERY) - now();
+    if (wait <= 0) return look(false, true);
+    triggered = now();
+    if (waiting) return;
+    waiting = true;
+    setTimeout(() => {
+      waiting = false;
+      look(false, true);
+    }, wait);
+  };
+
+  const events = (target: Document | ShadowRoot) => {
+    for (const type of LAYER_EVENTS) target.addEventListener(type, lookSoon, true);
+  };
+  const mutations = new MutationObserver((records) => {
+    shadows.added(records);
+    lookSoon();
+  });
+  const init: MutationObserverInit = {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: LAYER_ATTRIBUTES,
+  };
+  // A modal in a component's open shadow root is as much the page's: its changes and events are followed there too.
+  const shadows = new ShadowWatch(mutations, init, events);
+
   for (const at of LATE_LOOKS) setTimeout(changed, at);
   const observer = new ResizeObserver(changed);
   observer.observe(document.documentElement);
   if (document.body) observer.observe(document.body);
   window.addEventListener('resize', changed);
-  // Not restarted by each change, or a page that changes all the time would keep this waiting forever.
-  let looking = false;
-  const lookSoon = () => {
-    if (looking) return;
-    looking = true;
-    setTimeout(() => {
-      looking = false;
-      changed();
-    }, LOOK_EVERY);
-  };
-  new MutationObserver(lookSoon).observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: LAYER_ATTRIBUTES,
-  });
-  // A drawer slides in, or a dialog fades in, after the change that opened it, and shows once that's done.
-  for (const end of ['transitionend', 'animationend']) document.addEventListener(end, lookSoon, true);
+  mutations.observe(document.documentElement, init);
+  events(document);
+  shadows.start(document);
   return () => measure(true);
 }

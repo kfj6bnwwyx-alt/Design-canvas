@@ -54,6 +54,57 @@ export interface Box {
   height: number;
 }
 
+/** What floats over the viewport's edges, in screen px: the outline on the left, the toolbar along the bottom. */
+export interface Insets {
+  left: number;
+  bottom: number;
+}
+
+/** The part of the viewport that is clear and comfortable to look at, as a box in world px. */
+export function safeWorld(v: View, vw: number, vh: number, insets: Insets, pad = 40): Box {
+  const left = insets.left + pad;
+  const top = pad;
+  return {
+    x: (left - v.x) / v.z,
+    y: (top - v.y) / v.z,
+    width: Math.max(1, vw - left - pad) / v.z,
+    height: Math.max(1, vh - insets.bottom - top - pad) / v.z,
+  };
+}
+
+/**
+ * The view that has `box` in the clear part of the viewport, moved as little as it can: left as it is when the box is
+ * there already, panned when it isn't, and zoomed out only when it's too big for the space at this zoom.
+ */
+export function bringInto(v: View, box: Box, vw: number, vh: number, insets: Insets, pad = 40): View {
+  const left = insets.left + pad;
+  const right = vw - pad;
+  const top = pad;
+  const bottom = vh - insets.bottom - pad;
+  const z = clamp(
+    Math.min(
+      v.z,
+      Math.max(1, right - left) / Math.max(box.width, 1),
+      Math.max(1, bottom - top) / Math.max(box.height, 1),
+    ),
+  );
+  const x = z < v.z ? (left + right) / 2 - (box.x + box.width / 2) * z : v.x;
+  const y = z < v.z ? (top + bottom) / 2 - (box.y + box.height / 2) * z : v.y;
+  const slide = (at: number, lo: number, hi: number, from: number, size: number) => {
+    const edgeLo = from + at * z;
+    const edgeHi = edgeLo + size * z;
+    if (edgeLo < lo) return from + (lo - edgeLo);
+    if (edgeHi > hi) return from - (edgeHi - hi);
+    return from;
+  };
+  if (z < v.z) return { x, y, z };
+  return {
+    x: slide(box.x, left, right, x, box.width),
+    y: slide(box.y, top, bottom, y, box.height),
+    z,
+  };
+}
+
 /** Centre a world-space box in the viewport, scaled to fit with some margin. */
 export function fitRect(r: Box, vw: number, vh: number, pad = 40, maxZoom = MAX_ZOOM): View {
   const z = clamp(Math.min(maxZoom, (vw - pad * 2) / Math.max(r.width, 1), (vh - pad * 2) / Math.max(r.height, 1)));

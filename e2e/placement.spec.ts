@@ -116,3 +116,48 @@ test('a board opened as it was saved is not laid out again, whatever its pages m
     [0, 988],
   ]);
 });
+
+test('adding a screen beside a scatter of notes and cards keeps it near, and brings it into view', async ({ page }) => {
+  const notes = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, x: 1500 + i * 300, y: 150, runs: [] }));
+  const docs = Array.from({ length: 4 }, (_, i) => ({
+    id: `d${i}`,
+    x: 5300 + i * 500,
+    y: 100,
+    slug: 'nope',
+    width: 400,
+  }));
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 0 }],
+      notes,
+      docs,
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await page.locator('.device').first().locator('.device-label').click();
+  const stage = page.locator('main.stage');
+  for (let press = 1; press <= 3; press++) {
+    await page.keyboard.press('f');
+    await expect(page.locator('.device')).toHaveCount(1 + press);
+    // The new screen is selected, near the others, and wholly in the stage once the camera has settled.
+    await expect
+      .poll(async () => {
+        const mine = await page.locator('.device.is-selected').boundingBox();
+        const now = await stage.boundingBox();
+        if (!mine || !now) return false;
+        return (
+          mine.x >= now.x &&
+          mine.y >= now.y &&
+          mine.x + mine.width <= now.x + now.width &&
+          mine.y + mine.height <= now.y + now.height
+        );
+      })
+      .toBe(true);
+  }
+  const all = await boxes(page);
+  expect(Math.max(...all.map((b) => b.x))).toBeLessThan(3000);
+  expect((await state(page)).covering).toBe(0);
+});

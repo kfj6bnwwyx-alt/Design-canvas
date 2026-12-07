@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a modal in a component's shadow root</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+    </style>
+  </head>
+  <body>
+    <!-- A short page whose modal is inside an open shadow root, as component libraries draw theirs (e2e/layer.spec.ts). -->
+    <x-modal></x-modal>
+    <script>
+      customElements.define('x-modal', class extends HTMLElement {
+        constructor() {
+          super();
+          const root = this.attachShadow({ mode: 'open' });
+          root.innerHTML = `<style>
+            .backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.4); }
+            .backdrop[hidden] { display: none; }
+            .modal { background: #fff; width: 80%; max-width: 500px; max-height: 60vh; overflow: auto; padding: 16px; }
+          </style>
+          <h1>Short page</h1><button type="button" id="open">Open modal</button>
+          <div class="backdrop" hidden><div class="modal" id="modal" aria-modal="true" role="dialog"><h2>Modal heading</h2>
+            ${'<p>Line</p>'.repeat(40)}<button type="button" id="close">Close</button></div></div>`;
+          const backdrop = root.querySelector('.backdrop');
+          root.getElementById('open').onclick = () => (backdrop.hidden = false);
+          root.getElementById('close').onclick = () => (backdrop.hidden = true);
+        }
+      });
+    </script>
+  </body>
+</html>

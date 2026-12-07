@@ -28,6 +28,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   viewport: viewportRef,
   board,
   sizes: {},
+  layered: {},
   working: {},
   view: { x: 0, y: 0, z: 1 },
   setView: () => {},

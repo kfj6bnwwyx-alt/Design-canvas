@@ -12,6 +12,7 @@ import {
   type Note,
   newId,
   nextVariantName,
+  sizeOf,
 } from './board.ts';
 import { placeFrame } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
@@ -155,7 +156,7 @@ export function withoutFrames(b: Board, ids: string[]): Board {
 
 /** A new screen to the right of the others, copying `like`'s page and size. */
 export const copyOfFrame = (b: Board, like: FrameModel, sizes: Sizes, heights: Heights = {}): FrameModel => ({
-  ...placeFrame(b, like.path, like.device, sizes, heights),
+  ...placeFrame(b, like.path, like.device, sizes, heights, { height: sizeOf(like, sizes).height, near: like }),
   ...(like.height && { height: like.height }),
 });
 

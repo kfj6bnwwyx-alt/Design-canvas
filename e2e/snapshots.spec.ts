@@ -28,6 +28,11 @@ const SHADOW = `<!doctype html><title>Lit-like</title><my-app></my-app><script>
 customElements.define('my-app', class extends HTMLElement { constructor() { super();
   this.attachShadow({ mode: 'open' }).innerHTML = '<h1>Orders</h1><p>Shadow content: 12 open orders</p>'; } });
 </script>`;
+/** A short page with a modal open over it, as one with a dialog open when the app goes down. */
+const DIALOG = `<!doctype html><title>Dialog</title><style>
+body { margin: 0; } .backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); }
+.modal { background: #fff; max-height: 60vh; overflow: auto; width: 300px; }</style>
+<h1>Short page</h1><div class="backdrop"><div class="modal">${'<p>Line</p>'.repeat(40)}</div></div>`;
 /** A single-page app: any route gets its shell, unknown ones as a 404; it routes to its orders in the page. */
 const SPA = `<!doctype html><title>App</title><h1 id="route">Not found</h1><script>
 setTimeout(() => { history.pushState(null, '', '/app/orders'); document.getElementById('route').textContent = 'Your orders'; }, 300);
@@ -38,6 +43,7 @@ const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way h
 const files: Record<string, [string, string | Buffer]> = {
   '/': ['text/html; charset=utf-8', PAGE],
   '/shadow': ['text/html; charset=utf-8', SHADOW],
+  '/dialog': ['text/html; charset=utf-8', DIALOG],
   '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
   '/logo.png': ['image/png', PNG],
 };
@@ -386,4 +392,32 @@ test('a page reloaded soon after its snapshot, and a change inside a shadow root
   await page.mouse.move(5, 450);
   await expect.poll(() => saved('/edited'), { timeout: 60_000, intervals: [1000] }).toContain('Second version');
   await expect.poll(() => saved('/shadow'), { timeout: 120_000, intervals: [2000] }).toContain('13 open orders');
+});
+
+test("a screen whose page is gone has no dialog open: it isn't left as tall as the dialog made it, under its snapshot", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  if (!site) await startSite();
+  const frames = [{ id: 'd0', path: '/dialog', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const height = () => page.locator('.device').evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  // Grown for the dialog, once it has stayed a moment.
+  await expect.poll(height, { timeout: 20_000 }).toBe(800);
+  await expect
+    .poll(async () => (await listed(request)).some((s) => s.page === '/dialog'), { timeout: 60_000 })
+    .toBe(true);
+
+  // The app goes down and the screen goes to its page again: a snapshot of the page is shown, and the dialog's height is gone.
+  await stopSite();
+  await page.locator('.device-label').click();
+  const field = page.getByRole('combobox', { name: 'Page path' });
+  await field.fill('/dialog');
+  await field.press('Enter');
+  await expect(page.locator('.device-snapshot')).toHaveCount(1, { timeout: 20_000 });
+  await expect.poll(height).toBeLessThan(400);
+  await startSite();
 });

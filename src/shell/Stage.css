@@ -90,6 +90,14 @@
   overflow-clip-margin: 400px;
 }
 
+/* A screen showing the height of a dialog open in its page can lie over the screen below, and is drawn over it, so the
+   dialog can be reached all the way down; its edge goes with it (drawn after it, so over it), and what is on the board
+   over screens (lines, documents and notes, below) stays over this one. Over the other screens' edges, and no more. */
+.device.is-layered,
+.device-edge.is-layered {
+  z-index: 1;
+}
+
 /* Claude is working on this screen. Elements are marked the same way, by the inspector in their page. */
 .device-working {
   position: absolute;
@@ -257,6 +265,7 @@
   --note: #cdb9ff;
   --note-ink: #1e1436;
   position: absolute;
+  z-index: 2;
   padding: 14px 16px 30px;
   border-radius: 12px;
   background: var(--note);
@@ -331,6 +340,7 @@
 /* Lines between things: over the screens, under the notes. */
 .connectors {
   position: absolute;
+  z-index: 2;
   top: 0;
   left: 0;
   width: 1px;
@@ -406,8 +416,8 @@
 }
 
 /* Beside its screen, not in it (FrameEdge.tsx), and drawn after every screen and before the lines, documents and
-   notes (Stage.tsx): over any screen, under everything else on the board. No z-index, which would lift it over those
-   too. A line along the bottom edge, the handle centred on it. */
+   notes (Stage.tsx): over any screen but one with a dialog open (`.is-layered`), under everything else on the board.
+   It takes none of the z-index those have, which would lift it over them. A line along the bottom edge, the handle centred on it. */
 .device-edge {
   position: absolute;
   height: 0;

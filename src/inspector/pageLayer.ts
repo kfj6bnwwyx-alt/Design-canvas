@@ -28,8 +28,8 @@ export interface LayerEnv {
   win: { width: number; height: number };
   /** The elements matching a selector; none if the browser doesn't know it. */
   query: (selector: string) => Element[];
-  /** What the pointer would hit at a point, topmost first. */
-  hit: (x: number, y: number) => Element[];
+  /** What the pointer would hit at a point, topmost first, as seen from the document or the shadow root `scope`. */
+  hit: (x: number, y: number, scope: Document | ShadowRoot) => Element[];
 }
 
 /** Room for a rounding error, in px. */
@@ -76,6 +76,23 @@ function shownPart(el: Element, win: LayerEnv['win']) {
   return width >= MIN_SIDE && height >= MIN_SIDE ? { left, top, width, height } : null;
 }
 
+const scopeOf = (el: Element): Document | ShadowRoot => {
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root : document;
+};
+
+/** Whether `inner` is `layer` or in it, in the flat tree: through shadow roots, and from a slot's content to its slot. */
+export function within(layer: Element, inner: Element): boolean {
+  let n: Node | null = inner;
+  for (let steps = 0; n && steps < 1000; steps++) {
+    if (n === layer) return true;
+    // What a component holds in its light tree is shown through its slots, in the layer if the layer is in the component.
+    if ((n as Element).shadowRoot?.contains(layer)) return true;
+    n = (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null;
+  }
+  return false;
+}
+
 /** Whether the pointer would hit the element, or what's in it, at most of five points on its shown part. */
 function takesPointer(el: Element, part: { left: number; top: number; width: number; height: number }, env: LayerEnv) {
   const inset = Math.min(16, part.width / 4, part.height / 4);
@@ -88,8 +105,8 @@ function takesPointer(el: Element, part: { left: number; top: number; width: num
     [left + width - inset, top + height - inset],
   ];
   const hits = points.filter(([x, y]) => {
-    const top = env.hit(x, y)[0];
-    return !!top && el.contains(top);
+    const top = env.hit(x, y, scopeOf(el))[0];
+    return !!top && within(el, top);
   });
   return hits.length >= HITS;
 }
@@ -131,18 +148,21 @@ export function layerOpen(env: LayerEnv = pageEnv()): boolean {
   return [...declared(env), ...backdrops(env.win)].slice(0, LOOK_AT).some((el) => showing(el, env));
 }
 
-/** This page as `layerOpen` looks at it. */
-export function pageEnv(): LayerEnv {
+/**
+ * This page as `layerOpen` looks at it: the document and the open shadow roots it's given (a closed one can't be reached
+ * from outside, so a modal in it isn't seen).
+ */
+export function pageEnv(roots: () => ShadowRoot[] = () => []): LayerEnv {
   return {
     win: { width: window.innerWidth, height: window.innerHeight },
     query: (selector) => {
       try {
-        return Array.from(document.querySelectorAll(selector));
+        return [document, ...roots()].flatMap((scope) => Array.from(scope.querySelectorAll(selector)));
       } catch {
         return []; // a browser that doesn't know the selector has no such thing open
       }
     },
-    hit: (x, y) => document.elementsFromPoint(x, y),
+    hit: (x, y, scope) => scope.elementsFromPoint(x, y),
   };
 }
 

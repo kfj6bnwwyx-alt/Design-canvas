@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Box, coversWindow, type LayerEnv, layerOpen, layerShown } from './pageLayer.ts';
+import { type Box, coversWindow, type LayerEnv, layerOpen, layerShown, pageEnv, within } from './pageLayer.ts';
 
 const win = { width: 1280, height: 234 };
 const backdrop: Box = {
@@ -168,5 +168,65 @@ describe('layerShown', () => {
     state = layerShown(state.since, true, 5000, 400);
     expect(state.shown).toBe(true);
     expect(layerShown(state.since, false, 5001, 400)).toEqual({ since: null, shown: false });
+  });
+});
+
+describe('within', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('follows a hit element up to the layer through shadow roots and slots', () => {
+    document.body.innerHTML = '<x-modal id="host"><p id="slotted">in</p></x-modal>';
+    const host = document.getElementById('host') as HTMLElement;
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = '<div id="dialog" aria-modal="true"><div id="panel"><slot></slot></div></div>';
+    const dialog = root.getElementById('dialog') as Element;
+    const slotted = document.getElementById('slotted') as Element;
+    expect(within(dialog, root.getElementById('panel') as Element)).toBe(true);
+    // The page's own content shown in a slot of the dialog is the dialog's (the flat tree), though not its child.
+    expect(within(dialog, slotted)).toBe(true);
+    expect(within(dialog, document.body)).toBe(false);
+  });
+
+  it('is the layer itself too', () => {
+    document.body.innerHTML = '<div id="d"></div>';
+    const d = document.getElementById('d') as Element;
+    expect(within(d, d)).toBe(true);
+  });
+});
+
+describe('a modal in an open shadow root', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it("is found by the page's environment when it's given that root, and asked where the pointer is in that root", () => {
+    document.body.innerHTML = '<x-modal id="host"></x-modal>';
+    const root = (document.getElementById('host') as HTMLElement).attachShadow({ mode: 'open' });
+    root.innerHTML = '<div id="m" aria-modal="true"></div>';
+    const found = pageEnv(() => [root]).query('[aria-modal="true"]');
+    expect(found.map((el) => el.id)).toEqual(['m']);
+    expect(pageEnv(() => []).query('[aria-modal="true"]')).toEqual([]);
+  });
+
+  it('counts as a layer when the pointer hits it in its own root', () => {
+    document.body.innerHTML = '<x-modal id="host"></x-modal>';
+    const root = (document.getElementById('host') as HTMLElement).attachShadow({ mode: 'open' });
+    root.innerHTML = '<div id="m" aria-modal="true"><p id="p"></p></div>';
+    const m = root.getElementById('m') as HTMLElement;
+    m.getBoundingClientRect = () =>
+      ({ left: 100, top: 20, width: 600, height: 200, right: 700, bottom: 220 }) as DOMRect;
+    const scopes: unknown[] = [];
+    const env: LayerEnv = {
+      win,
+      query: (s) => (s === '[aria-modal="true"]' ? [m] : []),
+      hit: (_x, _y, scope) => {
+        scopes.push(scope);
+        return [root.getElementById('p') as Element];
+      },
+    };
+    expect(layerOpen(env)).toBe(true);
+    expect(scopes.every((s) => s === root)).toBe(true);
   });
 });

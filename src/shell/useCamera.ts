@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { CameraSpring } from './camera.ts';
-import { type Box, fitRect, type View, zoomAt } from './viewport.ts';
+import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from './viewport.ts';
 import { ViewStore } from './viewStore.ts';
 
 export interface CameraApi {
@@ -16,6 +16,13 @@ export interface CameraApi {
   zoomTo: (z: (current: number) => number) => void;
   /** The world point at the centre of the viewport. */
   worldCenter: () => { x: number; y: number };
+  /** The clear part of the viewport as a world box, and the zoom it's seen at; null before the viewport is laid out. */
+  safeView: () => { area: Box; z: number } | null;
+  /**
+   * The view that has `box` comfortably in sight, moved as little as it can (panned, and zoomed out only if the box is
+   * too big for the space), or null when it is in sight already. Builds on where a running animation is heading.
+   */
+  bringingInto: (box: Box) => View | null;
 }
 
 /**
@@ -25,7 +32,11 @@ export interface CameraApi {
  * `bottomInset` returns the strip to keep clear at the bottom (under the
  * floating toolbar) when fitting.
  */
-export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: () => number): CameraApi {
+export function useCamera(
+  viewport: RefObject<HTMLElement | null>,
+  bottomInset: () => number,
+  leftInset: () => number = () => 0,
+): CameraApi {
   const store = useMemo(() => new ViewStore({ x: 0, y: 0, z: 1 }), []);
   const spring = useMemo(() => new CameraSpring(store.set), [store]);
   useEffect(() => () => spring.cancel(), [spring]);
@@ -72,7 +83,34 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
     return r ? { x: (r.width / 2 - v.x) / v.z, y: (r.height / 2 - v.y) / v.z } : { x: 0, y: 0 };
   };
 
-  return { store, getView: store.get, setView: userSetView, jumpTo, animateTo, fitting, zoomTo, worldCenter };
+  const insets = (): Insets => ({ left: leftInset(), bottom: bottomInset() });
+
+  const safeView = () => {
+    const r = rect();
+    const v = spring.target ?? store.get();
+    return r ? { area: safeWorld(v, r.width, r.height, insets()), z: v.z } : null;
+  };
+
+  const bringingInto = (box: Box): View | null => {
+    const r = rect();
+    if (!r) return null;
+    const v = spring.target ?? store.get();
+    const to = bringInto(v, box, r.width, r.height, insets());
+    return to.x === v.x && to.y === v.y && to.z === v.z ? null : to;
+  };
+
+  return {
+    store,
+    getView: store.get,
+    setView: userSetView,
+    jumpTo,
+    animateTo,
+    fitting,
+    zoomTo,
+    worldCenter,
+    safeView,
+    bringingInto,
+  };
 }
 
 /** The camera's view, for what's drawn with it. Rendering with this follows every frame of a pan. */

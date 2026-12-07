@@ -42,6 +42,7 @@ import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
+import { useLeftPages } from './useLeftPages.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { useBoardProposals } from './useProposals.ts';
@@ -92,6 +93,7 @@ export function useShell(): ShellView {
   const docs = useDocs(config.projectKey);
   const status = useFrameStatus();
   useEffect(() => frameHearing.onSilent(status.pageLeaving), [status.pageLeaving]);
+  useLeftPages(status.connected, boards.pageLoaded);
   const selection = useSelection(board, inspectors);
   const { active, elementSel } = selection;
   const menu = useContextMenu(selection.selectItem, selection.canvasSel);

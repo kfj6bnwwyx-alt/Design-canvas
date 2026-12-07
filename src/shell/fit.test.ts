@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { MAX_FOLLOWED_HEIGHT, nextFit, tiedToWindow, withFits } from './fit.ts';
+import { layeredScreens, MAX_FOLLOWED_HEIGHT, nextFit, tiedToWindow, withFits } from './fit.ts';
 
 describe('tiedToWindow', () => {
   it('spots content that grows with the window', () => {
@@ -85,5 +85,28 @@ describe('withFits', () => {
   it('leaves a set height, and a page that can not be fitted, alone', () => {
     expect(withFits([frame({ height: 1000 })], {}, { a: { path: '/', height: 469 } })).toEqual({});
     expect(withFits([frame({})], {}, { a: { path: '/', height: null } })).toEqual({});
+  });
+});
+
+describe('layeredScreens', () => {
+  const laptop = (more: Partial<FrameModel> = {}): FrameModel => ({
+    id: 'a',
+    path: '/',
+    device: 'Laptop',
+    x: 0,
+    y: 0,
+    ...more,
+  });
+  const fits = { a: { path: '/', height: 300 } };
+
+  it('names a screen with a dialog open that shows more than its page', () => {
+    expect(layeredScreens([laptop()], fits, { a: true })).toEqual({ a: true });
+  });
+
+  it('leaves out a screen with nothing open, one with a height of its own, and one whose page fills the device', () => {
+    expect(layeredScreens([laptop()], fits, { a: false })).toEqual({});
+    expect(layeredScreens([laptop({ height: 500 })], fits, { a: true })).toEqual({});
+    expect(layeredScreens([laptop()], { a: { path: '/', height: 2000 } }, { a: true })).toEqual({});
+    expect(layeredScreens([laptop()], {}, { a: true })).toEqual({});
   });
 });

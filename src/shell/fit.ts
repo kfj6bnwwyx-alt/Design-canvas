@@ -86,6 +86,24 @@ export function withFits(
   return out;
 }
 
+/**
+ * The screens showing a dialog's height: open over their page, they're taller than the page is. They're drawn over the
+ * screens around them, so the dialog can be reached all the way down.
+ */
+export function layeredScreens(
+  frames: FrameModel[],
+  fits: Fits,
+  layers: Record<string, boolean>,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const frame of frames) {
+    const height = fits[frame.id]?.height;
+    if (!layers[frame.id] || frame.height !== undefined || typeof height !== 'number') continue;
+    if (deviceByName(frame.device).height > height) out[frame.id] = true;
+  }
+  return out;
+}
+
 // v2: heights measured with window units pinned; pages marked unfittable before that deserve another try.
 const storageKey = (target: string) => `canvas:fits:v2:${target}`;
 

@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
-import { type Fits, type HeightSource, loadFits, nextFit, type Reading, saveFits, withFits } from './fit.ts';
+import {
+  type Fits,
+  type HeightSource,
+  layeredScreens,
+  loadFits,
+  nextFit,
+  type Reading,
+  saveFits,
+  withFits,
+} from './fit.ts';
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
 
@@ -14,6 +23,8 @@ export interface FrameSizesApi {
    * open over a page shows the screen taller (`sizes`), which is no change in the page and moves nothing.
    */
   pageSizes: Record<string, Size>;
+  /** The screens showing the height of a dialog open in them: drawn over the screens around them (`.is-layered`). */
+  layered: Record<string, boolean>;
   /** Switch a screen's device, springing its size. Returns the size it's heading to. */
   resizeFrame: (id: string, deviceName: string) => Size | null;
   /** Give a screen a height of its own, which it keeps whatever its page does. */
@@ -52,6 +63,8 @@ export function useFrameSizes(
   const latest = useLatest(frames);
   const sizes = useMemo(() => withFits(frames ?? [], springSizes, fits, layers), [frames, springSizes, fits, layers]);
   const pageSizes = useMemo(() => withFits(frames ?? [], springSizes, fits), [frames, springSizes, fits]);
+
+  const layered = useMemo(() => layeredScreens(frames ?? [], fits, layers), [frames, fits, layers]);
 
   useEffect(() => {
     if (target) setFits(loadFits(target));
@@ -152,6 +165,7 @@ export function useFrameSizes(
   return {
     sizes,
     pageSizes,
+    layered,
     resizeFrame,
     setFrameHeight,
     fitToPage,

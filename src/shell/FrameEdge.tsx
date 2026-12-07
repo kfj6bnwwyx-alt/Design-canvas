@@ -7,6 +7,8 @@ interface FrameEdgeProps {
   frame: FrameModel;
   width: number;
   height: number;
+  /** Its screen is drawn over the others (`.is-layered`), and so is its edge, over the screen. */
+  layered?: boolean;
   events: FrameEvents;
 }
 
@@ -20,7 +22,7 @@ export const FrameEdge = memo(function FrameEdge({ frame, width, events, ...prop
   const dragged = dragStyle(useDragPlace(frame.id), frame.x, frame.y);
   return (
     <div
-      className="device-edge"
+      className={`device-edge${props.layered ? ' is-layered' : ''}`}
       // Its screen's menu on a right-click (contextMenu.ts), though it isn't the screen.
       data-canvas-edge={`frame:${frame.id}`}
       style={{ left: frame.x, top: frame.y + height, width, ...dragged }}

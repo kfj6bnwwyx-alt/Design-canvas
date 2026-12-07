@@ -13,10 +13,13 @@ describe('useFrameSizes', () => {
     act(() => result.current.pageMeasured('a', { height: 300, viewport: 800 }));
     expect(result.current.sizes.a.height).toBe(300);
     expect(result.current.pageSizes.a.height).toBe(300);
+    expect(result.current.layered).toEqual({});
     act(() => result.current.pageMeasured('a', { height: 300, viewport: 800, layer: true }));
     expect(result.current.sizes.a.height).toBe(800);
     expect(result.current.pageSizes.a.height).toBe(300);
+    expect(result.current.layered).toEqual({ a: true });
     act(() => result.current.pageMeasured('a', { height: 300, viewport: 800 }));
     expect(result.current.sizes.a.height).toBe(300);
+    expect(result.current.layered).toEqual({});
   });
 });

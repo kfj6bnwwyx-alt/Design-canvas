@@ -11,6 +11,7 @@ export interface BoardStageProps {
   board: Pick<
     BoardDomain,
     | 'sizes'
+    | 'layered'
     | 'working'
     | 'connected'
     | 'editingNote'
@@ -44,6 +45,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       viewport={view.viewport}
       board={ready.drawn}
       sizes={board.sizes}
+      layered={board.layered}
       working={board.working}
       view={camera}
       setView={view.setView}
