@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an ordinary page where a person opens sections one by one</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px;box-sizing:border-box;height:426px}</style>
+  </head>
+  <body>
+    <!-- A button that opens a section of 426 px under it. A person working in the screen opens one after another, and each
+         must show at once, however many they open (e2e/fitLoops.spec.ts). -->
+    <main id="m">
+      <button id="add" type="button" style="width: 300px; height: 70px">Open the next section</button>
+    </main>
+    <script>
+      const m = document.getElementById('m');
+      window.__opened = 0;
+      document.getElementById('add').onclick = () => {
+        const d = document.createElement('div');
+        d.className = 'blk';
+        d.textContent = `section ${++window.__opened}`;
+        m.append(d);
+      };
+    </script>
+  </body>
+</html>

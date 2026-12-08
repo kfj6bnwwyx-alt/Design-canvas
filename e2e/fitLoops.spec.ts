@@ -190,9 +190,9 @@ test('a window-sized page that answers its window 1.5 s late is held at the devi
     .toMatch(/height\\*":null/);
   await waitFor(2000);
   const seen = await heightsSeen(page);
-  // Its content is its window plus 300 px, so each move of the screen is followed by one of 300 px: two of them are
+  // Its content is its window plus 300 px, so each move of the screen is followed by one of 300 px: three of them are
   // as far as it may climb before it is asked, and never to the 4000 px a screen can be.
-  expect(Math.max(...seen)).toBeLessThanOrEqual(800 + 2 * 300);
+  expect(Math.max(...seen)).toBeLessThanOrEqual(800 + 3 * 300);
   expect(seen.at(-1)).toBe(800);
 });
 
@@ -216,21 +216,22 @@ test('a page someone is working in is not asked about its window, so a menu open
   await expect(screen(page, 0).locator('#menu')).toBeVisible();
 });
 
-test('a page that grows in equal steps every 4 s is followed within a second of each step after the first two', async ({
+test('a page that grows in equal steps every 4 s is followed within a second of each step, the first ones too', async ({
   page,
 }) => {
   test.setTimeout(90_000);
   await oneScreen(page, '/growsteps.html');
   await page.goto('/__canvas/');
+  // The page's own height: its scroll height is a question's 128 px more while its window is made taller.
   const content = () =>
     screen(page, 0)
-      .locator('html')
-      .evaluate((el) => el.scrollHeight);
-  // The first two steps are held for, once, to see whether the page follows its window; the rest are followed as they come.
-  for (const n of [4, 5, 6]) {
+      .locator('main')
+      .evaluate((el) => (el as HTMLElement).offsetHeight);
+  // Nothing is held for a question: each step, the second and third included, shows at its next reading.
+  for (const n of [2, 3, 4, 5, 6]) {
     await expect(screen(page, 0).locator('.blk')).toHaveCount(n, { timeout: 20_000 });
     await expect
-      .poll(async () => (await content()) - (await drawn(page))[0], { timeout: 1500, intervals: [100] })
+      .poll(async () => (await content()) - (await drawn(page))[0], { timeout: 1000, intervals: [100] })
       .toBeLessThanOrEqual(1);
   }
 });
@@ -273,4 +274,118 @@ test('a page kept as window-sized that no longer is, is freed after it loads, wi
     .toMatch(/height\\*":null/);
   await page.reload();
   await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 20_000, intervals: [250] }).toBeGreaterThan(2400);
+});
+
+/** Every height the first screen is drawn at, with the time (ms, by the clock of the page that holds the board). */
+const recordTimed = (page: Page) =>
+  page.addInitScript(() => {
+    const seen: [number, number][] = [];
+    (window as unknown as { __timed: [number, number][] }).__timed = seen;
+    setInterval(() => {
+      const device = document.querySelector('.device') as HTMLElement | null;
+      if (device) seen.push([Date.now(), Number.parseFloat(device.style.height)]);
+    }, 50);
+  });
+
+const timedHeights = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __timed: [number, number][] }).__timed);
+
+/** When the screen first showed `height`, ms by the clock of the board's page; undefined if it never did. */
+const shownAt = (seen: [number, number][], height: number, after = 0) =>
+  seen.find(([at, h]) => at >= after && h >= height)?.[0];
+
+test('a list that arrives while the page is being asked about its window is drawn within a second, not after the question', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await recordTimed(page);
+  await oneScreen(page, '/loadjump.html');
+  await page.goto('/__canvas/');
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [100] }).toBeGreaterThan(3000);
+  const arrived = await screen(page, 0)
+    .locator('html')
+    .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: number }).__arrived);
+  const at = shownAt(await timedHeights(page), 3000);
+  // It came two seconds after the load, in the middle of the first question. It is the next reading that shows it.
+  expect((at ?? Number.POSITIVE_INFINITY) - arrived).toBeLessThanOrEqual(1000);
+});
+
+test('sections a person opens one by one in a screen each show at once, and the page is never asked meanwhile', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __nudged: number };
+    w.__nudged = 0;
+    setInterval(() => {
+      const frame = document.querySelector('.device iframe:not(.device-snapshot iframe)');
+      if (/calc\(100% \+/.test(frame?.getAttribute('style') ?? '')) w.__nudged++;
+    }, 25);
+  });
+  await oneScreen(page, '/sections.html', 'Mobile');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#add')).toBeVisible();
+  await page.keyboard.press('i');
+  const content = () =>
+    screen(page, 0)
+      .locator('html')
+      .evaluate((el) => el.scrollHeight);
+  // Five sections of 426 px, 3.3 s apart, the pointer on the screen all the time.
+  for (let n = 1; n <= 5; n++) {
+    await screen(page, 0).locator('#add').click();
+    await expect(screen(page, 0).locator('.blk')).toHaveCount(n);
+    await expect
+      .poll(async () => (await content()) - (await drawn(page))[0], { timeout: 1000, intervals: [100] })
+      .toBeLessThanOrEqual(1);
+    await waitFor(3300);
+  }
+  expect(await page.evaluate(() => (window as unknown as { __nudged: number }).__nudged)).toBe(0);
+});
+
+test('a window-sized page used from the start never takes its screen far above the device, and goes back when let go', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await recordTimed(page);
+  await oneScreen(page, '/tiedmenu.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#mb')).toBeVisible();
+  // Its staircase is being asked about when someone starts using it.
+  await waitFor(500);
+  await page.keyboard.press('i');
+  // The pointer is on it for a few seconds before the menu is opened.
+  await screen(page, 0).locator('#mb').hover();
+  await waitFor(3000);
+  await screen(page, 0).locator('#mb').click();
+  await waitFor(6000);
+  const inUse = await timedHeights(page);
+  // Its content is its window plus 360 px: three steps of its screen is as far as it climbs while it is used.
+  expect(Math.max(...inUse.map(([, h]) => h))).toBeLessThanOrEqual(800 + 3 * 360);
+  // Let go, it is asked within a second or so, and found to follow its window.
+  await page.mouse.move(2, 2);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 6000, intervals: [100] }).toBe(800);
+});
+
+test('a feed whose lines come 3, 3 and 6 s apart is followed to each line at its next reading, again and again', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await recordTimed(page);
+  await oneScreen(page, '/feedpat.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.blk').first()).toBeVisible();
+  const marks = () =>
+    screen(page, 0)
+      .locator('html')
+      .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __marks?: [number, number][] }).__marks ?? []);
+  await expect
+    .poll(async () => (await marks()).length, { timeout: 60_000, intervals: [500] })
+    .toBeGreaterThanOrEqual(8);
+  const seen = await timedHeights(page);
+  // Each line is on the screen within a second of arriving, whatever it was asked meanwhile.
+  for (const [at, height] of await marks()) {
+    const shown = shownAt(seen, height - 1, at - 100);
+    expect((shown ?? Number.POSITIVE_INFINITY) - at, `line at ${at}`).toBeLessThanOrEqual(1000);
+  }
 });

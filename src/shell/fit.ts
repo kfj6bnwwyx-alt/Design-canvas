@@ -33,24 +33,6 @@ export interface Reading {
 export const MAX_FOLLOWED_HEIGHT = 4000;
 // A change this small is rounding, and doesn't move the screen.
 const TOLERANCE = 1;
-// Content that moves with the window by more or less than this per pixel is taken to be something loading late instead.
-// The lower limit matters for a long jump: a small late change landing in the same reading as it is a tiny share of it.
-const MIN_WINDOW_RATIO = 0.2;
-const MAX_WINDOW_RATIO = 3;
-
-/**
- * Whether content changed in step with the window between two readings. A page that sizes itself to its window does, and
- * following it grows the screen for ever; a page that grew by itself at that moment does too, by chance. So this only
- * makes it worth asking (screenWatch.ts).
- */
-export function tiedToWindow(last: Reading | undefined, next: Reading): boolean {
-  if (!last || last.viewport === next.viewport) return false;
-  const change = next.height - last.height;
-  if (Math.abs(change) <= TOLERANCE) return false;
-  const ratio = change / (next.viewport - last.viewport);
-  return ratio >= MIN_WINDOW_RATIO && ratio <= MAX_WINDOW_RATIO;
-}
-
 /** How a page's height is followed: its own, in limits, ignoring rounding. */
 export function followFit(path: string, fit: Fit | undefined, next: Reading): Fit | undefined {
   const whole = clampFrameHeight(next.height);

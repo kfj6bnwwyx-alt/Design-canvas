@@ -11,21 +11,27 @@ type Page = (window: number, at: number, since?: number) => number;
 /**
  * A screen and its page as the board sees them: the page is measured when its window or its content changes (as the
  * inspector does, after it has settled), and what the watch asks for is done. `shown` is every height the screen was
- * drawn at, and `nudged` how many times its window was made taller.
+ * drawn at, and `nudges` how many times its window was made taller.
  */
 class Board {
   readonly watch = new ScreenWatch();
   fit: number | null | undefined;
   now = 0;
-  nudged = false;
+  /** Whether the page's window is made taller than the screen. */
+  asked = false;
   free = true;
+  held = false;
   inUse = false;
+  /** When someone last pressed in the screen. */
+  inputAt?: number;
   /** When the page's window last changed, as a page that answers late has to know. */
   private since = 0;
   private lastWindow = DEVICE;
   nudges = 0;
   readonly nudgeTimes: number[] = [];
   readonly shown: number[] = [];
+  /** Every height the screen was drawn at, and when. */
+  readonly timeline: { at: number; height: number }[] = [];
   private told?: Reading;
   constructor(
     private page: Page,
@@ -40,34 +46,55 @@ class Board {
   }
 
   get window(): number {
-    return this.drawn + (this.nudged ? NUDGE : 0);
+    return this.drawn + (this.asked ? NUDGE : 0);
+  }
+
+  get nudged(): boolean {
+    return this.asked;
   }
 
   private note() {
-    if (this.shown[this.shown.length - 1] !== this.drawn) this.shown.push(this.drawn);
+    if (this.shown[this.shown.length - 1] !== this.drawn) {
+      this.shown.push(this.drawn);
+      this.timeline.push({ at: this.now, height: this.drawn });
+    }
   }
 
   do(actions: Action[]) {
-    if (process.env.TRACE && actions.length) console.log(this.now, JSON.stringify(actions), this.fit);
+    if (process.env.TRACE && actions.length)
+      process.stderr.write(`${this.now} ${JSON.stringify(actions)} fit=${this.fit}\n`);
     for (const a of actions) {
       if ('nudge' in a) {
         if (a.nudge) {
           this.nudges++;
           this.nudgeTimes.push(this.now);
         }
-        this.nudged = a.nudge;
+        this.asked = a.nudge;
       } else if ('window' in a) this.fit = null;
       else this.fit = Math.min(clampFrameHeight(a.follow.height), MAX_FOLLOWED_HEIGHT);
     }
     this.note();
   }
 
+  /** Someone presses in the screen. */
+  press() {
+    this.inputAt = this.now;
+  }
+
   private context() {
-    return { now: this.now, fit: this.fit, drawn: this.drawn, free: this.free, inUse: this.inUse };
+    return {
+      now: this.now,
+      fit: this.fit,
+      drawn: this.drawn,
+      free: this.free,
+      held: this.held,
+      inUse: this.inUse,
+      inputAt: this.inputAt,
+    };
   }
 
   /** Time passes by `ms`, the page measured whenever it moved, 200 ms apart. */
-  run(ms: number) {
+  run(ms: number, each?: () => void) {
     for (let t = 0; t < ms; t += 200) {
       this.now += 200;
       if (this.window !== this.lastWindow) this.since = this.now;
@@ -78,7 +105,20 @@ class Board {
         this.do(this.watch.hear(reading, this.context()));
       }
       this.do(this.watch.again(this.context()));
+      each?.();
     }
+  }
+
+  /** The longest, in ms, the screen stood below what its page was (never more than the screen can follow). */
+  behindFor(ms: number, from = 0): number {
+    let behind = 0;
+    let longest = 0;
+    this.run(ms, () => {
+      const want = Math.min(this.page(this.window, this.now, this.since), MAX_FOLLOWED_HEIGHT);
+      behind = this.now >= from && this.drawn < want - 1 ? behind + 200 : 0;
+      longest = Math.max(longest, behind);
+    });
+    return longest;
   }
 
   /** The page was loaded again. */
@@ -98,20 +138,36 @@ const tied =
   (extra: number): Page =>
   (window) =>
     window + extra;
+/** A page sized to its window, `extra` below it, that answers `ms` after the last time its window changed (windeb). */
+const debounced = (ms: number, extra = 300): Page => {
+  let shown = DEVICE + extra;
+  return (window, at, since = 0) => {
+    if (at - since >= ms) shown = window + extra;
+    return shown;
+  };
+};
+/** An ordinary page that is `from` px tall until `at`, then `to`. */
+const jumps =
+  (from: number, to: number, at: number): Page =>
+  (_w, now) =>
+    now < at ? from : to;
+/** An ordinary page that grows by `px` every `every` ms from `start`, `n` times. */
+const grows =
+  (px: number, every: number, n: number, start = 1000, base = 1000): Page =>
+  (_w, now) =>
+    base + px * Math.min(n, Math.max(0, Math.floor((now - start) / every) + 1));
 
 describe('a page that sizes itself to its window', () => {
-  it('is held at the device height by its first measurements, without growing', () => {
+  it('is held at the device height, climbing no more than three of its steps first', () => {
     const b = new Board(tied(300));
-    b.run(6000);
+    b.run(8000);
     expect(b.fit).toBeNull();
-    // One step of following before it was seen to move with its window, then back.
-    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 300 + 300);
-    expect(b.shown[b.shown.length - 1]).toBe(DEVICE);
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+    expect(b.shown.at(-1)).toBe(DEVICE);
     expect(b.nudged).toBe(false);
   });
 
   it('is held when it answers a window a reading late (a slow machine)', () => {
-    // The content of the window before: what a screen sees at 5x.
     let before = DEVICE + 300;
     const lagging: Page = (window) => {
       const now = before;
@@ -124,18 +180,13 @@ describe('a page that sizes itself to its window', () => {
     expect(Math.max(...b.shown)).toBeLessThan(MAX_FOLLOWED_HEIGHT);
   });
 
-  it('is held when it answers by a debounce and a transition', () => {
-    const debounced: Page = (window, at) => {
-      // The content follows the window 500 ms after it was set.
-      const history = debounced as unknown as { w: number; t: number; h: number };
-      if (history.w !== window) Object.assign(history, { w: window, t: at });
-      if (at - history.t >= 500) history.h = window + 300;
-      return history.h ?? DEVICE + 300;
-    };
-    const b = new Board(debounced);
-    b.run(12_000);
-    expect(b.fit).toBeNull();
-    expect(b.shown[b.shown.length - 1]).toBe(DEVICE);
+  it('is held when it sizes itself to twice its window, or to half of it and a block', () => {
+    for (const page of [(w: number) => 2 * w, (w: number) => Math.round(w * 0.5 + 600)] as Page[]) {
+      const b = new Board(page);
+      b.run(20_000);
+      expect(b.fit).toBeNull();
+      expect(Math.max(...b.shown)).toBeLessThan(DEVICE + 3 * 1700);
+    }
   });
 
   it('stays held, and is asked again only after a longer and longer while, as a status line beside it changes', () => {
@@ -144,6 +195,7 @@ describe('a page that sizes itself to its window', () => {
     b.run(60_000);
     expect(b.fit).toBeNull();
     expect(b.shown.slice(-1)[0]).toBe(DEVICE);
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
     // Doubling gaps: 2, 4, 8, 16, 32 s. Not a trial a second.
     expect(b.nudges).toBeLessThanOrEqual(7);
   });
@@ -180,7 +232,7 @@ describe('a page that sizes itself to its window', () => {
     expect(b.fit).toBe(2500);
   });
 
-  it('is not held by a dialog, a snapshot or a screen held still', () => {
+  it('is not asked with a dialog or a snapshot over it', () => {
     const b = new Board(tied(300), null);
     b.free = false;
     b.run(4000);
@@ -206,28 +258,7 @@ describe('a page that does not', () => {
     expect(b.shown).toEqual([DEVICE, 1639, 2039, 1639]);
   });
 
-  it('is followed in steps five seconds apart, none of them a collapse', () => {
-    const steps: Page = (_w, at) => 3000 + Math.floor(at / 5000) * 600;
-    const b = new Board(steps);
-    b.run(30_000);
-    const heights = b.shown;
-    expect(heights).toEqual([...heights].sort((x, y) => x - y));
-    expect(heights.slice(-1)[0]).toBe(Math.min(3000 + 6 * 600, MAX_FOLLOWED_HEIGHT));
-  });
-
-  it('keeps up with a feed appending every second, and with a burst every 50 ms', () => {
-    const feed: Page = (_w, at) => 1000 + Math.floor(at / 1000) * 50;
-    const burst: Page = (_w, at) => 1000 + Math.min(100, Math.floor(at / 50)) * 5;
-    for (const page of [feed, burst]) {
-      const b = new Board(page);
-      b.run(20_000);
-      const heights = b.shown;
-      expect(heights).toEqual([...heights].sort((x, y) => x - y));
-      expect(b.fit).toBe(page(0, 20_000));
-    }
-  });
-
-  it('is told apart from one that sizes itself to its window by the window, not by the numbers', () => {
+  it('is told apart from one that sizes itself to its window by what it does with the window, not by the numbers', () => {
     // 439 over 200, then 765 over 439: ratio 1.36 by chance, as recorded on /h/grow in a board of 20.
     const grow: Page = (_w, at) =>
       at < 400 ? 439 : 765 + Math.floor(Math.min(6000, Math.max(0, at - 800)) / 1000) * 326;
@@ -235,6 +266,128 @@ describe('a page that does not', () => {
     b.run(20_000);
     expect(b.fit).not.toBeNull();
     expect(b.fit).toBe(grow(0, 20_000));
+  });
+});
+
+describe('content that arrives a moment after the page loads', () => {
+  for (const at of [1600, 2000, 2400]) {
+    it(`is drawn at the next reading, not after the question, when a list of 2500 px arrives at ${at} ms`, () => {
+      // A spinner of the window's height, asked 1.2 s after it settled, when the list comes.
+      const b = new Board(jumps(908, 3408, at));
+      const behind = b.behindFor(10_000);
+      expect(b.fit).toBe(3408);
+      expect(behind).toBeLessThanOrEqual(200);
+      // The list is on the screen the reading after it came, and the screen never went below its page.
+      expect(b.timeline.find((t) => t.height === 3408)?.at).toBeLessThanOrEqual(at + 200);
+      expect(b.shown).toEqual([...b.shown].sort((x, y) => x - y));
+    });
+  }
+
+  it('is followed at once when it is a small block that arrives, in step with the window or not', () => {
+    for (const px of [20, 60, 128, 300, 600]) {
+      const b = new Board(jumps(908, 908 + px, 2000));
+      b.run(12_000);
+      expect(b.fit, `${px}`).toBe(908 + px);
+    }
+  });
+
+  it('is followed at once when it arrives while the page is asked, and the page is asked again later if it was never found', () => {
+    const b = new Board(jumps(908, 3408, 1800));
+    b.run(1600);
+    expect(b.nudged).toBe(true);
+    b.run(400);
+    expect(b.nudged).toBe(false);
+    expect(b.fit).toBe(3408);
+  });
+});
+
+describe('a page that grows by itself in equal steps', () => {
+  for (const [every, px] of [
+    [50, 40],
+    [1000, 300],
+    [2000, 300],
+    [4000, 300],
+    [5000, 300],
+    [5000, 600],
+    [3000, 1200],
+    [1000, 40],
+    [2000, 60],
+  ]) {
+    it(`is followed within a reading of each step, however often, when it grows by ${px} px every ${every} ms`, () => {
+      const n = every === 50 ? 60 : 12;
+      const b = new Board(grows(px, every, n));
+      const behind = b.behindFor(Math.min(120_000, n * every + 20_000));
+      expect(b.fit).toBe(Math.min(1000 + px * n, MAX_FOLLOWED_HEIGHT));
+      expect(behind).toBeLessThanOrEqual(200);
+      expect(b.shown).toEqual([...b.shown].sort((x, y) => x - y));
+    });
+  }
+
+  it('is asked about its staircase once or twice and then not again until it has climbed a good way (/feed, lines of 36 px)', () => {
+    const feed: Page = (_w, at) => 1000 + Math.floor(at / 5000) * 36;
+    const b = new Board(feed);
+    expect(b.behindFor(120_000)).toBeLessThanOrEqual(200);
+    expect(b.nudges).toBeLessThanOrEqual(3);
+    expect(b.fit).toBe(feed(0, 120_000));
+  });
+
+  it('is not asked again and again when its lines come 3, 3 and 6 s apart (the feed that was held again and again)', () => {
+    const gaps = [3000, 3000, 6000];
+    const times: number[] = [];
+    for (let t = 0, i = 0; times.length < 40; t += gaps[i++ % gaps.length]) times.push(t + 3000);
+    const feed: Page = (_w, at) => 800 + 36 * times.filter((t) => t <= at).length;
+    const b = new Board(feed);
+    expect(b.behindFor(150_000)).toBeLessThanOrEqual(200);
+    expect(b.nudges).toBeLessThanOrEqual(4);
+    expect(b.fit).toBe(feed(0, 150_000));
+  });
+
+  it('is followed to every step by a feed of 36 px lines when the same gap comes between them and the questions', () => {
+    const b = new Board(grows(36, 1500, 40));
+    expect(b.behindFor(80_000)).toBeLessThanOrEqual(200);
+    expect(b.nudges).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('ordinary pages that change in other ways', () => {
+  it('follows a burst of 40 px every 100 ms, a page opened and closed, and steps of every size, each within a reading', () => {
+    const burst: Page = (_w, at) => 1000 + Math.min(60, Math.floor(at / 100)) * 40;
+    const accordion: Page = (_w, at) =>
+      1200 + (at >= 1500 && at < 9000 ? 400 : 0) + (at >= 4500 && at < 9000 ? 400 : 0);
+    const vsteps =
+      (sizes: number[], every: number): Page =>
+      (_w, at) =>
+        1000 + sizes.slice(0, Math.max(0, Math.floor((at - 1000) / every) + 1)).reduce((a, x) => a + x, 0);
+    const pages: [string, Page][] = [
+      ['burst', burst],
+      ['accordion', accordion],
+      ['vsteps 300 350 260 420 300', vsteps([300, 350, 260, 420, 300], 2000)],
+      ['vsteps 300 x3 then 1500', vsteps([300, 300, 300, 1500], 2000)],
+      ['vsteps 300 x3 then 60 x3', vsteps([300, 300, 300, 60, 60, 60], 2000)],
+      ['vsteps of 128 px', vsteps([128, 128, 128, 128, 128, 128], 2000)],
+    ];
+    for (const [name, page] of pages) {
+      const b = new Board(page);
+      // Content that landed in the second of a question that it could be the answer to is seen a second late, once.
+      expect(b.behindFor(30_000), name).toBeLessThanOrEqual(1200);
+      expect(b.fit, name).toBe(Math.min(page(0, 30_000), MAX_FOLLOWED_HEIGHT));
+    }
+  });
+
+  it('follows very tall pages up to the cap, however it comes', () => {
+    for (const page of [ordinary(9000), grows(1500, 1000, 8, 500, 3000)]) {
+      const b = new Board(page);
+      b.run(20_000);
+      expect(b.fit).toBe(MAX_FOLLOWED_HEIGHT);
+    }
+  });
+
+  it('asks a window-sized page that a screen is held still for, as it climbs', () => {
+    const b = new Board(tied(300));
+    b.held = true;
+    b.run(8000);
+    expect(b.fit).toBeNull();
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
   });
 });
 
@@ -275,96 +428,182 @@ describe('a page that becomes sized to its window', () => {
   it('ends held at the device height when a long page does (/h/longwin)', () => {
     const longwin: Page = (window, at) => (at < 2500 ? 3000 : window + 300);
     const b = new Board(longwin);
-    b.run(20_000);
+    b.run(30_000);
     expect(b.fit).toBeNull();
     expect(b.shown.slice(-1)[0]).toBe(DEVICE);
-    expect(Math.max(...b.shown)).toBeLessThan(MAX_FOLLOWED_HEIGHT);
+    // A long page that becomes window-sized climbs its steps from where it stood: three of them to the cap.
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(MAX_FOLLOWED_HEIGHT);
+  });
+
+  it('ends held at the device height when a short page does, however late', () => {
+    const late = debounced(1500);
+    const b = new Board((window, at, since) => (at < 8000 ? 800 : late(window, at, since)));
+    b.run(120_000);
+    expect(b.fit).toBeNull();
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300 + 300);
+  });
+});
+
+describe('a page that answers a window late', () => {
+  for (const ms of [200, 800, 1000, 1500, 2000, 3000, 5000]) {
+    it(`ends held at the device height, climbing no more than three steps, when it answers after ${ms} ms (/h/windeb?ms=${ms})`, () => {
+      const b = new Board(debounced(ms));
+      b.run(120_000);
+      expect(b.fit).toBeNull();
+      expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+      expect(b.shown.slice(-1)[0]).toBe(DEVICE);
+    });
+  }
+
+  it('is not asked, on one late answer, as an ordinary page that grew once (/h/ordacc)', () => {
+    const b = new Board((_window, at) => (at < 3000 ? 1639 : 2039));
+    b.run(20_000);
+    // Asked once when it loaded, as every page that fits its screen is, and not again for growing.
+    expect(b.nudges).toBe(1);
+    expect(b.fit).toBe(2039);
+  });
+});
+
+describe('a page someone is working in', () => {
+  it('is not asked while it is, and is asked once it is let go (/h/tiedmenu)', () => {
+    // Tied to its window; a menu opens at 4 s and adds 240 px, as a page that closes it on a resize would show.
+    const b = new Board((window, at) => window + 300 + (at >= 4000 ? 240 : 0), null);
+    b.inUse = true;
+    b.run(20_000);
+    expect(b.nudges).toBe(0);
+    b.inUse = false;
+    b.run(10_000);
+    expect(b.nudges).toBeGreaterThan(0);
+    expect(b.fit).toBeNull();
+  });
+
+  it('never climbs more than three steps while it is used, whatever its page does, and is asked the moment it is let go', () => {
+    const b = new Board(tied(300));
+    b.inUse = true;
+    b.run(60_000);
+    expect(b.nudges).toBe(0);
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+    // Let go, it is asked within half a second and found to follow its window.
+    b.inUse = false;
+    b.run(600);
+    expect(b.nudges).toBe(1);
+    b.run(8000);
+    expect(b.fit).toBeNull();
+    expect(b.shown.at(-1)).toBe(DEVICE);
+    // The climb the person was spared isn't drawn while the page is asked.
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+  });
+
+  it('is never asked while it is, when it answers late, however its screen climbs', () => {
+    const b = new Board(debounced(1500));
+    b.inUse = true;
+    b.run(60_000);
+    expect(b.nudges).toBe(0);
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+    b.inUse = false;
+    b.run(1500);
+    expect(b.nudges).toBe(1);
+    b.run(10_000);
+    expect(b.fit).toBeNull();
+  });
+
+  it('goes no further than the block a click opens when it is used while its staircase is being asked about (/h/tiedmenu used from load)', () => {
+    // Tied to its window; a click at 800 ms opens a menu of 700 px, as the board's first question is still on its way.
+    let clicked = Number.POSITIVE_INFINITY;
+    const b = new Board((window, at) => window + 300 + (at >= clicked ? 700 : 0));
+    while (b.nudges === 0) b.run(200);
+    b.inUse = true;
+    clicked = b.now + 200;
+    b.press();
+    b.run(30_000);
+    expect(b.nudges).toBe(1);
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300 + 700 + 300);
+  });
+
+  it('stays where it stands when its menu is clicked open after it was left there for a person (the pointer on it for seconds first)', () => {
+    let clicked = Number.POSITIVE_INFINITY;
+    const b = new Board((window, at) => window + 300 + (at >= clicked ? 700 : 0));
+    while (b.nudges === 0) b.run(200);
+    b.inUse = true;
+    b.run(3000);
+    clicked = b.now + 200;
+    b.press();
+    b.run(10_000);
+    expect(b.nudges).toBe(1);
+    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+  });
+
+  it('shows each section a person opens at once, however many, though no one asks it (the sections one by one)', () => {
+    // 426 px a click, 3.3 s apart, with the pointer on the screen all the time.
+    const opened: number[] = [];
+    const page: Page = (_w, at) => 1000 + 426 * opened.filter((t) => t <= at).length;
+    const b = new Board(page);
+    b.inUse = true;
+    b.run(3000);
+    for (let i = 0; i < 6; i++) {
+      opened.push(b.now + 200);
+      b.press();
+      b.run(200);
+      expect(b.drawn, `section ${i + 1}`).toBe(1000 + 426 * (i + 1));
+      b.run(3100);
+    }
+    expect(b.nudges).toBe(0);
+  });
+
+  it('shows what a person opens at once even when it is a big block, and when they open it after a long time', () => {
+    const opened: number[] = [];
+    const page: Page = (_w, at) => 1000 + opened.filter((t) => t <= at).length * 1500;
+    const b = new Board(page);
+    b.inUse = true;
+    b.run(2000);
+    for (let i = 0; i < 2; i++) {
+      opened.push(b.now + 200);
+      b.press();
+      b.run(200);
+      expect(b.drawn).toBe(Math.min(4000, 1000 + 1500 * (i + 1)));
+      b.run(4000);
+    }
+  });
+
+  it('stands still where it is, however far its page grows by itself in steps, until it is let go, and then follows', () => {
+    const b = new Board(grows(300, 1000, 20));
+    b.inUse = true;
+    b.run(15_000);
+    expect(b.nudges).toBe(0);
+    expect(b.drawn).toBeLessThanOrEqual(1000 + 4 * 300);
+    b.inUse = false;
+    b.run(12_000);
+    expect(b.fit).toBe(MAX_FOLLOWED_HEIGHT);
   });
 });
 
 describe('what makes a page worth asking', () => {
   const ctx = (now: number, fit: number | null | undefined, drawn: number, free = true) => ({ now, fit, drawn, free });
 
-  /** Readings of a page that gets 300 px taller after each move of its screen: two stairs, as /h/winclock shows them. */
-  const stair = (w: ScreenWatch, held = false) => {
-    const c = (now: number, drawn: number) => ({ ...ctx(now, drawn, drawn), held });
+  it('follows a page that grew twice running as ever, and asks it at once, with the window as much taller as it is made', () => {
+    const w = new ScreenWatch();
     expect(w.hear({ height: 1144, viewport: 844 }, ctx(0, undefined, 844))).toEqual([
       { follow: { height: 1144, viewport: 844 } },
     ]);
-    expect(w.hear({ height: 1444, viewport: 1144 }, c(200, 1144))).toEqual([
+    expect(w.hear({ height: 1444, viewport: 1144 }, ctx(200, 1144, 1144))).toEqual([
       { follow: { height: 1444, viewport: 1144 } },
     ]);
-    return c;
-  };
-
-  it('leaves a page alone when its screen was moved and it grew twice running, and asks it when it has been quiet', () => {
-    const w = new ScreenWatch();
-    const c = stair(w);
-    // Not followed further and not asked yet: a page that grows by itself carries on, and needs no question.
-    expect(w.hear({ height: 1744, viewport: 1444 }, c(400, 1444))).toEqual([]);
-    // It answered 200 ms after it was moved: given the least a page is, and not a nudge before that.
-    expect(w.wake()).toBe(400 + PROBE_WAIT);
-    expect(w.again(c(400 + PROBE_WAIT - 1, 1444))).toEqual([]);
-    expect(w.again(c(400 + PROBE_WAIT, 1444))).toEqual([{ nudge: true }]);
+    expect(w.hear({ height: 1744, viewport: 1444 }, ctx(400, 1444, 1444))).toEqual([
+      { follow: { height: 1744, viewport: 1444 } },
+      { nudge: true },
+    ]);
+    expect(w.asking).toBe(true);
   });
 
   it('is given as long again as the page took to answer when it answered late, up to a limit', () => {
-    const w = new ScreenWatch();
-    w.hear({ height: 1144, viewport: 844 }, ctx(0, undefined, 844));
-    w.hear({ height: 1444, viewport: 1144 }, ctx(4000, 1144, 1144));
-    expect(w.hear({ height: 1744, viewport: 1444 }, ctx(8000, 1444, 1444))).toEqual([]);
-    // 4 s to answer: 6 s of quiet.
-    expect(w.wake()).toBe(8000 + 6000);
     const slow = new ScreenWatch();
     slow.hear({ height: 1144, viewport: 844 }, ctx(0, undefined, 844));
     slow.hear({ height: 1444, viewport: 1144 }, ctx(8000, 1144, 1144));
     slow.hear({ height: 1744, viewport: 1444 }, ctx(16_000, 1444, 1444));
-    expect(slow.wake()).toBe(16_000 + PROBE_MAX);
-  });
-
-  it('follows a page that grew again by itself while it was left alone, at once, and does not ask it', () => {
-    const w = new ScreenWatch();
-    const c = stair(w);
-    expect(w.hear({ height: 1744, viewport: 1444 }, c(400, 1444))).toEqual([]);
-    // The window is as it was, and the content moved on a second later by as much again: nothing the window did.
-    expect(w.hear({ height: 2044, viewport: 1444 }, c(1500, 1444))).toEqual([
-      { follow: { height: 2044, viewport: 1444 } },
-    ]);
-    expect(w.wake()).toBeUndefined();
-  });
-
-  it('takes a growth soon after the first for the same answer, and a change that is no growth for nothing', () => {
-    const w = new ScreenWatch();
-    const c = stair(w);
-    w.hear({ height: 1744, viewport: 1444 }, c(400, 1444));
-    expect(w.hear({ height: 1774, viewport: 1444 }, c(1700, 1444))).toEqual([]);
-    expect(w.hear({ height: 1744, viewport: 1444 }, c(2700, 1444))).toEqual([]);
-    expect(w.again(c(400 + PROBE_WAIT, 1444))).toEqual([{ nudge: true }]);
-  });
-
-  it('is not held again before its screen has climbed a good way once it was found to grow by itself', () => {
-    // A feed adding a line of 36 px every 5 s, recorded as /feed.
-    const feed: Page = (_w, at) => 1000 + Math.floor(at / 5000) * 36;
-    const b = new Board(feed);
-    b.run(60_000);
-    expect(b.nudges).toBeLessThanOrEqual(1);
-    expect(b.fit).toBe(feed(0, 60_000));
-  });
-
-  it('is never behind its page for longer than the first two of its own steps, then every step is followed at once', () => {
-    const grow: Page = (_w, at) => 1000 + Math.floor(at / 5000) * 250;
-    const b = new Board(grow);
-    let behind = 0;
-    const lags: number[] = [];
-    for (let t = 0; t < 40_000; t += 200) {
-      b.run(200);
-      behind = b.drawn < grow(0, b.now) - 1 ? behind + 200 : 0;
-      lags.push(behind);
-    }
-    expect(b.fit).toBe(grow(0, 40_000));
-    // Two steps 5 s apart: the first is held for, and the second ends the hold.
-    expect(Math.max(...lags)).toBeLessThanOrEqual(10_000 + 400);
-    expect(Math.max(...lags.slice(Math.floor(15_000 / 200)))).toBeLessThanOrEqual(400);
+    // The taller window is reported with the content where it was, 300 ms later; the page took 8 s to answer a move.
+    slow.hear({ height: 1744, viewport: 1744 + NUDGE }, ctx(16_300, 1744, 1744));
+    expect(slow.again(ctx(16_300 + PROBE_MAX - 1, 1744, 1744))).toEqual([]);
+    expect(slow.again(ctx(16_300 + PROBE_MAX, 1744, 1744))[0]).toEqual({ nudge: false });
   });
 
   it('does not ask a page that grew once by itself, as recorded on /h/ordacc: 1639, then 2039 a window later', () => {
@@ -398,248 +637,50 @@ describe('what makes a page worth asking', () => {
     b.run(30_000);
     expect(b.nudges - first).toBeLessThan(first);
   });
-});
 
-describe('a page that can not be asked now', () => {
-  it('is not followed further while it seems to follow its window, or it would grow for ever (/h/winpulse, held still)', () => {
-    const w = new ScreenWatch();
-    const held = (now: number, drawn: number) => ({ now, fit: drawn as number | null, drawn, free: false });
-    // Held still by something open over it, a page that gets 665 more for every 665 the window gets.
-    expect(w.hear({ height: 1509, viewport: 844 }, held(0, 844))).toEqual([
-      { follow: { height: 1509, viewport: 844 } },
+  it('asks a screen held still about a staircase, not for its own sake', () => {
+    const b = new Board(ordinary(900));
+    const held = { now: 0, fit: undefined, drawn: DEVICE, free: true, held: true };
+    expect(b.watch.hear({ height: 900, viewport: DEVICE }, held)).toEqual([
+      { follow: { height: 900, viewport: DEVICE } },
     ]);
-    expect(w.hear({ height: 2174, viewport: 1509 }, held(200, 1509))).toEqual([
-      { follow: { height: 2174, viewport: 1509 } },
-    ]);
-    expect(w.hear({ height: 2839, viewport: 2174 }, held(400, 2174))).toEqual([]);
-    expect(w.hear({ height: 2839, viewport: 2174 }, held(600, 2174))).toEqual([]);
-  });
-
-  it('is held, not asked, when held still, and asked only once it has been quiet (/h/winpulse)', () => {
-    const w = new ScreenWatch();
-    const held = (now: number, drawn: number) => ({ now, fit: drawn as number | null, drawn, free: true, held: true });
-    w.hear({ height: 1509, viewport: 844 }, held(0, 844));
-    w.hear({ height: 2174, viewport: 1509 }, held(200, 1509));
-    expect(w.hear({ height: 2839, viewport: 2174 }, held(400, 2174))).toEqual([]);
-    expect(w.again(held(400 + PROBE_WAIT, 2174))).toEqual([{ nudge: true }]);
-  });
-
-  it('is asked once it can be, and a page that is quiet again is asked after it has been', () => {
-    const b = new Board(ordinary(1200));
-    b.free = false;
-    b.run(3000);
-    expect(b.nudges).toBe(0);
-    b.free = true;
-    b.run(30_000);
-    expect(b.nudges).toBe(1);
+    expect(b.watch.wake()).toBeUndefined();
   });
 });
 
-/** A page sized to its window, `extra` below it, that answers `ms` after the last time its window changed (windeb). */
-const debounced = (ms: number, extra = 300): Page => {
-  let shown = DEVICE + extra;
-  return (window, at, since = 0) => {
-    if (at - since >= ms) shown = window + extra;
-    return shown;
-  };
-};
-
-describe('a page that answers a window late', () => {
-  for (const ms of [800, 1000, 1500, 2000, 3000]) {
-    it(`ends held at the device height, and never climbs far, when it answers after ${ms} ms (/h/windeb?ms=${ms})`, () => {
-      const b = new Board(debounced(ms));
-      b.run(90_000);
-      expect(b.fit).toBeNull();
-      // The first moves look like a page growing by itself: two steps of 300 px at most, never the 4000 px cap.
-      expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 2 * 300);
-    });
-  }
-
-  it('is asked again at once, however long it has been left alone, when it climbs after being taken as ordinary', () => {
-    // An ordinary page of 800 px for 8 s, asked when it loaded and found not to follow its window; then it turns into
-    // one that does, a second and a half late (/h/longwin, but late).
-    const late = debounced(1500);
-    const b = new Board((window, at, since) => (at < 8000 ? 800 : late(window, at, since)));
-    b.run(120_000);
-    expect(b.fit).toBeNull();
-    expect(Math.max(...b.shown)).toBeLessThan(4000);
-    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 2000);
-  });
-
-  it('is not asked, on one late answer, as an ordinary page that grew once (/h/ordacc)', () => {
-    const b = new Board((_window, at) => (at < 3000 ? 1639 : 2039));
-    b.run(20_000);
-    // Asked once when it loaded, as every page that fits its screen is, and not again for growing.
-    expect(b.nudges).toBe(1);
-    expect(b.fit).toBe(2039);
-  });
-});
-
-describe('a page that grows by itself in equal steps', () => {
-  for (const every of [50, 1000, 5000]) {
-    it(`is followed to its content, behind it for no more than the first two steps, when it grows every ${every} ms`, () => {
-      const grow: Page = (_w, at) => 1000 + Math.min(80, Math.floor(at / every)) * 250;
-      const b = new Board(grow);
-      let longest = 0;
-      for (let t = 0; t < 120_000; t += 200) {
-        b.run(200);
-        // The first two steps are held for; after them each is followed within a reading.
-        if (t > 2 * every + 12_000)
-          longest = Math.max(longest, Math.min(grow(0, b.now), MAX_FOLLOWED_HEIGHT) - b.drawn);
-      }
-      expect(b.fit).toBe(Math.min(grow(0, 120_000), MAX_FOLLOWED_HEIGHT));
-      expect(longest).toBeLessThanOrEqual(250 * Math.ceil(200 / every));
-      expect(b.nudges).toBeLessThanOrEqual(2);
-    });
-  }
-});
-
-/**
- * A page sized to its window plus 300 px that, on each change of its window, sets its height after a time of its own and
- * from the window it has then (/h/winvar): every change has a timer, and each timer sets the height from the window as
- * it is when it fires.
- */
-const varying = (lo: number, hi: number, seed = 1): Page => {
-  let state = seed;
-  const random = () => {
-    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return state / 2_147_483_648;
-  };
-  const windows: { at: number; window: number }[] = [];
-  const timers: number[] = [];
-  return (window, at) => {
-    if (windows.length === 0 || windows[windows.length - 1].window !== window) {
-      windows.push({ at, window });
-      timers.push(at + lo + random() * (hi - lo));
-    }
-    // The height was last set by the newest timer that has fired, from the window the page had when it did.
-    const fired = timers.filter((t) => t <= at).sort((x, y) => x - y);
-    const lastFire = fired.length ? fired[fired.length - 1] : undefined;
-    if (lastFire === undefined) return DEVICE + 300;
-    const when = [...windows].reverse().find((w) => w.at <= lastFire);
-    return (when?.window ?? DEVICE) + 300;
-  };
-};
-
-describe('a page tied to its window that answers late', () => {
-  for (const ms of [200, 1200, 3000, 5000]) {
-    it(`ends held at the device height, climbing no more than three steps, when it answers after ${ms} ms`, () => {
-      const b = new Board(debounced(ms));
-      b.run(120_000);
-      expect(b.fit).toBeNull();
-      expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
-      expect(b.shown.slice(-1)[0]).toBe(DEVICE);
-    });
-  }
-
-  it('ends held at the device height when each move is answered after a time of its own, 200 ms to 3 s', () => {
-    for (const seed of (process.env.SEEDS ?? '1,2,3,4,5,6,7,8').split(',').map(Number)) {
-      const b = new Board(varying(200, 3000, seed));
-      b.run(120_000);
-      expect(b.fit, `seed ${seed}`).toBeNull();
-      expect(Math.max(...b.shown), `seed ${seed}`).toBeLessThan(MAX_FOLLOWED_HEIGHT);
-    }
-  });
-
-  it('ends held at the device height when it answers 5 s late and was an ordinary page before', () => {
-    const late = debounced(5000);
-    const b = new Board((window, at, since) => (at < 6000 ? 1500 : late(window, at, since)));
-    b.run(120_000);
-    expect(b.fit).toBeNull();
-    expect(Math.max(...b.shown)).toBeLessThan(MAX_FOLLOWED_HEIGHT);
-  });
-});
-
-describe('a page someone is working in', () => {
-  it('is not asked while it is, and is asked once it is let go (/h/tiedmenu)', () => {
-    // Tied to its window; a menu opens at 4 s and adds 240 px, as a page that closes it on a resize would show.
-    const b = new Board((window, at) => window + 300 + (at >= 4000 ? 240 : 0), null);
-    b.inUse = true;
-    b.run(20_000);
-    expect(b.nudges).toBe(0);
-    b.inUse = false;
-    b.run(10_000);
-    expect(b.nudges).toBeGreaterThan(0);
-    expect(b.fit).toBeNull();
-  });
-
-  it('is never asked while it is, however its screen climbs, and is held meanwhile', () => {
-    const b = new Board(debounced(1500));
-    b.inUse = true;
-    b.run(60_000);
-    expect(b.nudges).toBe(0);
-    expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
-    // Let go, it is asked within a second and a half and found to follow its window.
-    b.inUse = false;
-    b.run(1500);
-    expect(b.nudges).toBe(1);
-    b.run(8000);
-    expect(b.fit).toBeNull();
-  });
-});
-
-describe('a page that changed by itself while it was asked', () => {
-  it('is never held behind its page for longer than a question takes, however it grew meanwhile (/h/grow)', () => {
-    // A block of 326 px a second from the first: its first moves look like a reply to the window by chance, and it is asked.
-    const grow: Page = (_w, at) => 439 + 326 * Math.min(6, Math.floor(at / 1000));
-    const b = new Board(grow);
-    let behindFor = 0;
-    let longest = 0;
-    for (let t = 0; t < 30_000; t += 200) {
-      b.run(200);
-      behindFor = b.drawn < grow(0, b.now) - 1 ? behindFor + 200 : 0;
-      longest = Math.max(longest, behindFor);
-    }
-    expect(b.fit).toBe(439 + 326 * 6);
-    // The question's wait (1 s, and the page's growing seconds) and a second more, not the 4 s of the gap that followed.
-    expect(longest).toBeLessThanOrEqual(2 * PROBE_WAIT + 200);
-  });
-
-  it('is asked again once it has been quiet, not at the end of a long gap', () => {
-    // A page shrinking a step a second until 7 s, as /h/shrink does.
-    const shrink: Page = (_w, at) => Math.max(200, 2100 - 300 * Math.floor(at / 1000));
-    const b = new Board(shrink);
-    b.run(20_000);
-    expect(b.fit).toBe(200);
-    // The last question is put 1.2 s after the page stopped changing, long before the gaps would have run out.
-    expect(b.nudged).toBe(false);
-    const lastNudge = b.nudgeTimes.at(-1) ?? 0;
-    expect(lastNudge).toBeLessThan(12_000);
-  });
-});
-
-describe('a page that has not drawn a frame', () => {
-  const ctx = (now: number) => ({ now, fit: 1200 as number | null, drawn: 1200, free: true });
-
-  it('is not taken to stay put by content nothing was drawn for: no verdict until a frame was drawn after the window grew', () => {
-    const w = new ScreenWatch();
-    w.hear({ height: 1200, viewport: 1200 }, ctx(0));
-    expect(w.again(ctx(1300))).toEqual([{ nudge: true }]);
-    // The page's window grew and nothing was drawn (out of view, where a resize handler waiting for a frame has not run).
-    w.hear({ height: 1200, viewport: 1328, rendered: false }, ctx(1500));
-    expect(w.again(ctx(8000))).toEqual([{ nudge: false }]);
-    expect(w.asking).toBe(false);
-  });
-
-  it('is taken to stay put once a frame has been drawn and it has not moved', () => {
-    const w = new ScreenWatch();
-    w.hear({ height: 1200, viewport: 1200 }, ctx(0));
-    w.again(ctx(1300));
-    w.hear({ height: 1200, viewport: 1328, rendered: false }, ctx(1500));
-    w.hear({ height: 1200, viewport: 1328, rendered: true }, ctx(1700));
-    expect(w.again(ctx(1700 + PROBE_WAIT + 10))).toEqual([
-      { nudge: false },
-      { follow: { height: 1200, viewport: 1328, rendered: true } },
-    ]);
-  });
-});
-
-describe('a question that gets no answer', () => {
-  it('is dropped, the window put back, and asked again later', () => {
-    const b = new Board(ordinary(1200));
+describe('a question', () => {
+  /** An ordinary page of `height` that is asked once it has loaded, its window now `NUDGE` taller. */
+  const asked = (height = 1200) => {
+    const b = new Board(ordinary(height));
     b.run(2000);
     expect(b.nudged).toBe(true);
-    // A dialog opens before the page answers.
+    return b;
+  };
+
+  it('puts the window back and follows a page whose content stayed where it was', () => {
+    const b = asked();
+    b.run(PROBE_WAIT + 400);
+    expect(b.nudged).toBe(false);
+    expect(b.fit).toBe(1200);
+  });
+
+  it('is voided by content that moved by more than the window did, which is followed at once', () => {
+    const b = asked();
+    const before = b.now;
+    b.reload;
+    b.run(0);
+    b.do(
+      b.watch.hear(
+        { height: 1200 + 2 * NUDGE + 400, viewport: b.window },
+        { now: before, fit: b.fit, drawn: b.drawn, free: true },
+      ),
+    );
+    expect(b.nudged).toBe(false);
+    expect(b.fit).toBe(1200 + 2 * NUDGE + 400);
+  });
+
+  it('is dropped, the window put back, and asked again later, when a dialog opens before the page answers', () => {
+    const b = asked();
     b.free = false;
     b.do(
       b.watch.hear(
@@ -647,6 +688,14 @@ describe('a question that gets no answer', () => {
         { now: b.now, fit: b.fit, drawn: b.drawn, free: false },
       ),
     );
+    expect(b.nudged).toBe(false);
+    expect(b.watch.asking).toBe(false);
+  });
+
+  it('is dropped, the window put back, when someone starts using the screen', () => {
+    const b = asked();
+    b.inUse = true;
+    b.run(200);
     expect(b.nudged).toBe(false);
     expect(b.watch.asking).toBe(false);
   });
@@ -659,6 +708,37 @@ describe('a question that gets no answer', () => {
     expect(silent.asking).toBe(true);
     expect(silent.again({ ...ctx, now: 7000 })).toEqual([{ nudge: false }]);
     expect(silent.asking).toBe(false);
-    expect(PROBE_WAIT).toBeGreaterThan(0);
+  });
+
+  it('decides nothing from content that no frame has drawn since the window changed', () => {
+    const ctx = (now: number) => ({ now, fit: 1200 as number | null, drawn: 1200, free: true });
+    const w = new ScreenWatch();
+    w.hear({ height: 1200, viewport: 1200 }, ctx(0));
+    expect(w.again(ctx(1300))).toEqual([{ nudge: true }]);
+    w.hear({ height: 1200, viewport: 1200 + NUDGE, rendered: false }, ctx(1500));
+    expect(w.again(ctx(8000))).toEqual([{ nudge: false }]);
+    expect(w.asking).toBe(false);
+  });
+
+  it('is taken to stay put once a frame has been drawn and it has not moved', () => {
+    const ctx = (now: number) => ({ now, fit: 1200 as number | null, drawn: 1200, free: true });
+    const w = new ScreenWatch();
+    w.hear({ height: 1200, viewport: 1200 }, ctx(0));
+    w.again(ctx(1300));
+    w.hear({ height: 1200, viewport: 1200 + NUDGE, rendered: false }, ctx(1500));
+    w.hear({ height: 1200, viewport: 1200 + NUDGE, rendered: true }, ctx(1700));
+    expect(w.again(ctx(1700 + PROBE_WAIT + 10))).toEqual([
+      { nudge: false },
+      { follow: { height: 1200, viewport: 1200 + NUDGE, rendered: true } },
+    ]);
+  });
+
+  it('is not made to decide by content that moved with the window and stayed there: that is a page growing by itself', () => {
+    const b = new Board((_w, at) => (at < 1700 ? 1200 : 1328));
+    b.run(1600);
+    expect(b.nudged).toBe(true);
+    b.run(6000);
+    expect(b.fit).toBe(1328);
+    expect(b.nudged).toBe(false);
   });
 });

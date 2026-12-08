@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an ordinary page whose list arrives two seconds after it loads</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}#sp{min-height:100vh;padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px;padding:8px;box-sizing:border-box;height:500px}</style>
+  </head>
+  <body>
+    <!-- A spinner as tall as the window, replaced by a list of 3000 px at 2 s, as a page does when its data arrives. It is
+         asked about its window once it has been quiet for 1.2 s, so the list lands while it is being asked: the screen
+         must show it at the next reading, not after the question (e2e/fitLoops.spec.ts). -->
+    <div id="sp">loading…</div>
+    <script>
+      setTimeout(() => {
+        document.getElementById('sp').remove();
+        for (let i = 0; i < 6; i++) {
+          const d = document.createElement('div');
+          d.className = 'blk';
+          d.textContent = `row ${i + 1}`;
+          document.body.append(d);
+        }
+        window.__arrived = Date.now();
+      }, 2000);
+    </script>
+  </body>
+</html>

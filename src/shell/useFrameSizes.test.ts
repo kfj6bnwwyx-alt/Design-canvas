@@ -3,7 +3,7 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from './board.ts';
 import { nudges } from './nudges.ts';
-import { NUDGE, PROBE_WAIT } from './screenWatch.ts';
+import { NUDGE } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { renderHook } from './testRender.ts';
 import { useFrameSizes } from './useFrameSizes.ts';
@@ -65,14 +65,15 @@ describe('useFrameSizes', () => {
       act(() => result.current.pageMeasured('a', { height, viewport }));
     measured(1100, 800);
     measured(1400, 1100);
-    measured(1700, 1400);
-    // Left alone for as long as a page is given to answer, then asked.
+    // The screen followed it each time, and the page grew by as much each time: it is asked at once.
     expect(nudges.get('a')).toBe(0);
-    act(() => vi.advanceTimersByTime(PROBE_WAIT));
+    measured(1700, 1400);
     expect(nudges.get('a')).toBe(NUDGE);
-    measured(1764, 1400 + NUDGE);
+    expect(result.current.sizes.a.height).toBe(1700);
+    // Its content moved with the taller window, the window goes back, and the content goes back with it.
+    measured(2128, 1700 + NUDGE);
     expect(nudges.get('a')).toBe(0);
-    measured(1700, 1400);
+    measured(2000, 1700);
     expect(result.current.heightSource(frames[0])).toBe('window');
     expect(result.current.sizes.a).toBeUndefined();
     vi.useRealTimers();

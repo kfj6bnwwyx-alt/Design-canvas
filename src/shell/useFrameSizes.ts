@@ -13,11 +13,18 @@ import {
 } from './fit.ts';
 import { heldScreens } from './heldScreens.ts';
 import { nudges } from './nudges.ts';
+import { screenPresses } from './screenFocus.ts';
 import { screenUse } from './screenUse.ts';
 import { type Action, type Context, NUDGE, ScreenWatch } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
+
+/** When someone last pressed in a screen, by the clock `Date.now` gives; undefined if they never have. */
+function inputAt(frameId: string): number | undefined {
+  const press = screenPresses.last;
+  return press?.frameId === frameId ? Date.now() - (performance.now() - press.at) : undefined;
+}
 
 /** How big each screen is drawn, and what changes it. */
 export interface FrameSizesApi {
@@ -177,6 +184,7 @@ export function useFrameSizes(
       drawn: sizeOf(frame, latestPageSizes.current).height,
       held: heldScreens.isHeld(frame.id),
       inUse: screenUse.isIn(frame.id),
+      inputAt: inputAt(frame.id),
       free: !latestLayers.current[frame.id] && !snapshotStore.shownKey.split('\n').includes(frame.id),
     };
   };

@@ -1,30 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { followFit, layeredScreens, MAX_FOLLOWED_HEIGHT, type Reading, tiedToWindow, withFits } from './fit.ts';
-
-describe('tiedToWindow', () => {
-  it('spots content that grows with the window', () => {
-    // A 100vh hero with 400px below it.
-    expect(tiedToWindow({ viewport: 800, height: 1200 }, { viewport: 1200, height: 1600 })).toBe(true);
-    // A 50vh section with 100px below it, shrinking.
-    expect(tiedToWindow({ viewport: 800, height: 500 }, { viewport: 500, height: 350 })).toBe(true);
-  });
-
-  it('leaves a page whose content stays put when the window changes', () => {
-    expect(tiedToWindow({ viewport: 800, height: 469 }, { viewport: 469, height: 469 })).toBe(false);
-    expect(tiedToWindow({ viewport: 800, height: 1200 }, { viewport: 1200, height: 1201 })).toBe(false);
-  });
-
-  it("doesn't blame the window for content that changed on its own", () => {
-    expect(tiedToWindow(undefined, { viewport: 800, height: 900 })).toBe(false);
-    expect(tiedToWindow({ viewport: 800, height: 900 }, { viewport: 800, height: 1400 })).toBe(false);
-    // Data loading after the first measure: far more than the window moved, or the other way.
-    expect(tiedToWindow({ viewport: 800, height: 900 }, { viewport: 900, height: 1400 })).toBe(false);
-    expect(tiedToWindow({ viewport: 800, height: 300 }, { viewport: 300, height: 900 })).toBe(false);
-    // An image loading in the same reading as a long page's jump to the limit.
-    expect(tiedToWindow({ viewport: 800, height: 11_722 }, { viewport: 4000, height: 11_808 })).toBe(false);
-  });
-});
+import { followFit, layeredScreens, MAX_FOLLOWED_HEIGHT, type Reading, withFits } from './fit.ts';
 
 const r = (height: number, viewport: number): Reading => ({ height, viewport });
 
