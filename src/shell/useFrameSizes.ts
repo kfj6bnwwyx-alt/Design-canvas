@@ -198,7 +198,7 @@ export function useFrameSizes(
 
   const apply = (id: string, path: string, actions: Action[]) => {
     for (const action of actions) {
-      if ('nudge' in action) nudges.set(id, action.nudge ? NUDGE : 0);
+      if ('nudge' in action) nudges.set(id, action.nudge ? (action.by ?? NUDGE) : 0);
       else if ('window' in action) setFits((all) => ({ ...all, [id]: { path, height: null } }));
       else
         setFits((all) => {
@@ -270,9 +270,8 @@ export function useFrameSizes(
 
   /** A screen left the board. */
   const forget = (id: string) => {
-    springs.current.get(id)?.cancel();
-    springs.current.delete(id);
-    heading.current.delete(id);
+    // Its animated size goes too: a screen brought back by undo is its device's size.
+    dropSpring(id);
     dropFit(id);
     setLayers(({ [id]: _gone, ...rest }) => rest);
   };

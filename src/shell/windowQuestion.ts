@@ -48,6 +48,8 @@ export interface Probe {
   back?: Reading;
   /** The window going back is waited for the longest time there is: a question put again for a doubt, or at the cap. */
   patient?: boolean;
+  /** The screen's motion was held when it was asked: content that stayed is no evidence that the page isn't tied. */
+  heldAsk?: boolean;
   /** The question is put to a screen at the cap with its page beyond it. */
   cap?: boolean;
   /** When a frame was last drawn in it with the content other than before: the page is still answering. */

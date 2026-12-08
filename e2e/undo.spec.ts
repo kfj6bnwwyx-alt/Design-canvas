@@ -296,3 +296,41 @@ test('undoing a change of screen size puts the screen back at its old width, and
   await expect.poll(inner).toBe(1440);
   await expect.poll(hero).toBe(900);
 });
+
+test('a screen deleted and brought back is its device’s width, through undo of an earlier change of size', async ({
+  page,
+}) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [
+        { id: 'f_hero', path: '/vhhero.html', device: 'Mobile', x: 0, y: 0 },
+        { id: 'f_other', path: '/vhhero.html', device: 'Mobile', x: 2000, y: 0 },
+      ],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  const width = () =>
+    page
+      .locator('.device')
+      .first()
+      .evaluate((el) => Math.round(parseFloat(getComputedStyle(el).width)));
+  await expect.poll(width).toBe(390);
+
+  await page.locator('.device-label').first().click();
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Tablet');
+  await expect.poll(width).toBe(768);
+  // Long enough that the delete is a step of its own.
+  await page.waitForTimeout(600);
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.device')).toHaveCount(1);
+
+  await undo(page).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(width).toBe(768);
+  await undo(page).click();
+  await expect.poll(width).toBe(390);
+});

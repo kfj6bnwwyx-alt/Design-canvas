@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clampFrameHeight } from './board.ts';
 import { MAX_FOLLOWED_HEIGHT, type Reading } from './fit.ts';
-import { type Action, NUDGE, PROBE_MAX, PROBE_WAIT, ScreenWatch } from './screenWatch.ts';
+import { type Action, NUDGE, NUDGE_RETRY, PROBE_MAX, PROBE_WAIT, ScreenWatch } from './screenWatch.ts';
 
 const DEVICE = 844;
 
@@ -48,8 +48,13 @@ class Board {
     return typeof this.fit === 'number' ? this.fit : DEVICE;
   }
 
+  /** How much taller than the screen the page's window is made while it is asked. */
+  private nudgeBy = NUDGE;
+  /** How tall a window each question made. */
+  readonly nudgeSizes: number[] = [];
+
   get window(): number {
-    return this.drawn + (this.asked ? NUDGE : 0);
+    return this.drawn + (this.asked ? this.nudgeBy : 0);
   }
 
   get nudged(): boolean {
@@ -73,6 +78,10 @@ class Board {
           this.nudgeTimes.push(this.now);
         }
         this.asked = a.nudge;
+        if (a.nudge) {
+          this.nudgeBy = a.by ?? NUDGE;
+          this.nudgeSizes.push(this.nudgeBy);
+        }
       } else if ('window' in a) this.fit = null;
       else this.fit = Math.min(clampFrameHeight(a.follow.height), MAX_FOLLOWED_HEIGHT);
     }
@@ -672,18 +681,21 @@ const becomesTied =
   (from: number, at: number, extra = 100): Page =>
   (window, now) =>
     now < at ? from : window + extra;
-/** A page sized to its window that answers a window going out after `on` ms and going back after `off` ms (winvar). */
-const slowBack = (on: number, off: number, extra = 300): Page => {
-  let lastWindow = DEVICE;
+/**
+ * A page sized to its window (`ratio` times it, and `extra` below) that answers a window going out after `on` ms and going
+ * back after `off` ms (winvar), from a window of `from`.
+ */
+const slowBack = (on: number, off: number, extra = 300, ratio = 1, from = DEVICE): Page => {
+  let lastWindow = from;
   let delay = on;
-  let shown = DEVICE + extra;
+  let shown = ratio * from + extra;
   return (window, at, since = 0) => {
     if (window !== lastWindow) {
       delay = window > lastWindow ? on : off;
       lastWindow = window;
     }
-    if (at - since >= delay) shown = window + extra;
-    return shown;
+    if (at - since >= delay) shown = ratio * window + extra;
+    return Math.round(shown);
   };
 };
 
@@ -756,6 +768,104 @@ describe('a screen that is never left stuck', () => {
   });
 });
 
+describe('a screen that is asked wherever it stands', () => {
+  it('goes back to the device height when a window-sized view with a spinner was used, let go, and is held still', () => {
+    const b = new Board(becomesTied(900, 5000));
+    b.run(4500);
+    b.inUse = true;
+    b.run(40_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    b.inUse = false;
+    b.held = true;
+    b.run(15_000);
+    expect(b.drawn).toBe(DEVICE);
+    expect(b.asked).toBe(false);
+  });
+
+  it('takes content that stayed where it was, in a held screen, for no answer: it is not found not tied', () => {
+    const b = new Board(ordinary(6000));
+    b.held = true;
+    b.run(120_000);
+    expect(b.nudges).toBeGreaterThan(0);
+    expect(b.nudges).toBeLessThanOrEqual(4);
+    expect(Reflect.get(b.watch, 'capSettled')).toBe(false);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+  });
+
+  it('is waited for on both edges at the cap, up to nine seconds each, where nothing more can be drawn', () => {
+    for (const [on, off] of [
+      [3000, 1500],
+      [3500, 1000],
+      [300, 1800],
+      [2500, 300],
+    ]) {
+      const b = new Board(slowBack(on, off, 300, 1, MAX_FOLLOWED_HEIGHT), MAX_FOLLOWED_HEIGHT);
+      b.run(90_000);
+      expect(b.drawn, `${on}/${off}`).toBe(DEVICE);
+    }
+  });
+
+  it('is asked again at the cap once it was used and let go, however it was found before (a landing just above the cap, then a window-sized view that is not far from it)', () => {
+    const b = new Board((w, now) => (now < 20_000 ? 4400 : w + 300));
+    b.run(15_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    b.inUse = true;
+    b.run(30_000);
+    b.inUse = false;
+    b.run(20_000);
+    expect(b.drawn).toBe(DEVICE);
+  });
+
+  it('is asked again at the cap when its page changes a good deal, even if it is never used', () => {
+    const b = new Board((w, now) => (now < 40_000 ? 6000 : w + 100));
+    b.run(120_000);
+    expect(b.drawn).toBe(DEVICE);
+  });
+
+  it('is asked again at the cap no more than a few times when its page keeps changing a good deal', () => {
+    const b = new Board((_w, now) => 6000 + 1000 * Math.floor(now / 4000));
+    b.run(180_000);
+    expect(b.nudges).toBeLessThanOrEqual(6);
+  });
+});
+
+describe('content that arrives as a question is put after a screen was let go', () => {
+  it('is drawn within a second and a half, and not after the window has been waited for as long as there is', () => {
+    const page: Page = (_w, now) =>
+      900 + 300 * Math.min(4, Math.max(0, Math.floor((now - 3000) / 1500) + 1)) + (now >= 15_300 ? 120 : 0);
+    const b = new Board(page);
+    b.run(2900);
+    b.inUse = true;
+    b.run(12_000);
+    expect(b.drawn).toBe(2100);
+    b.inUse = false;
+    b.run(1700);
+    expect(b.now).toBeGreaterThan(15_300);
+    expect(b.drawn).toBe(2220);
+  });
+});
+
+describe('a question put again after a block was taken for its answer', () => {
+  it('is made with a taller window, so that a second block of the same size is not taken for its answer too', () => {
+    const page: Page = (_w, now) => 1200 + (now >= 2000 ? 128 : 0) + (now >= 7000 ? 128 : 0);
+    const b = new Board(page);
+    b.run(6800);
+    expect(b.nudges).toBe(2);
+    expect(b.nudgeSizes).toEqual([NUDGE, NUDGE_RETRY]);
+    b.run(1600);
+    expect(b.drawn).toBe(1456);
+  });
+
+  it('still tells a page tied by more or less than its window, and one that answers late, with either', () => {
+    for (const ratio of [1, 1.5, 2]) {
+      const b = new Board(slowBack(200, 2500, 300, ratio));
+      b.run(90_000);
+      expect(b.drawn, `ratio ${ratio}`).toBe(DEVICE);
+      expect(b.asked).toBe(false);
+    }
+  });
+});
+
 describe('a question whose window was not given back in time', () => {
   it('is put again with all the time there is, and a block that arrived is not taken for a page that grows by itself', () => {
     const b = new Board(jumps(900, 1020, 2000));
@@ -796,7 +906,7 @@ describe('what makes a page worth asking', () => {
     ]);
     expect(w.hear({ height: 1744, viewport: 1444 }, ctx(400, 1444, 1444))).toEqual([
       { follow: { height: 1744, viewport: 1444 } },
-      { nudge: true },
+      { nudge: true, by: NUDGE },
     ]);
     expect(w.asking).toBe(true);
   });
@@ -826,7 +936,7 @@ describe('what makes a page worth asking', () => {
     w.hear({ height: 900, viewport: 900 }, ctx(0, 900, 900, false));
     expect(w.wake()).toBeDefined();
     expect(w.again(ctx(10_000, 900, 900, false))).toEqual([]);
-    expect(w.again(ctx(100_000, 900, 900, true))).toEqual([{ nudge: true }]);
+    expect(w.again(ctx(100_000, 900, 900, true))).toEqual([{ nudge: true, by: NUDGE }]);
   });
 
   it('asks a page that is not the size of its screen only when it is', () => {
@@ -910,7 +1020,7 @@ describe('a question', () => {
     const silent = new ScreenWatch();
     const ctx = { now: 0, fit: 1200 as number | null, drawn: 1200, free: true };
     silent.hear({ height: 1200, viewport: 1200 }, ctx);
-    expect(silent.again({ ...ctx, now: 1300 })).toEqual([{ nudge: true }]);
+    expect(silent.again({ ...ctx, now: 1300 })).toEqual([{ nudge: true, by: NUDGE }]);
     expect(silent.asking).toBe(true);
     expect(silent.again({ ...ctx, now: 7000 })).toEqual([{ nudge: false }]);
     expect(silent.asking).toBe(false);
@@ -920,7 +1030,7 @@ describe('a question', () => {
     const ctx = (now: number) => ({ now, fit: 1200 as number | null, drawn: 1200, free: true });
     const w = new ScreenWatch();
     w.hear({ height: 1200, viewport: 1200 }, ctx(0));
-    expect(w.again(ctx(1300))).toEqual([{ nudge: true }]);
+    expect(w.again(ctx(1300))).toEqual([{ nudge: true, by: NUDGE }]);
     w.hear({ height: 1200, viewport: 1200 + NUDGE, rendered: false }, ctx(1500));
     expect(w.again(ctx(8000))).toEqual([{ nudge: false }]);
     expect(w.asking).toBe(false);

@@ -358,6 +358,69 @@ test('a page asked at load that routes, while it is used, to a view sized to its
   await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 40_000, intervals: [250] }).toBe(800);
 });
 
+test('a view with a spinner, used and let go, is asked though its screen is held still, and goes back to the device height', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await oneScreen(page, '/spawinspin.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#go')).toBeVisible();
+  await waitFor(4500);
+  await page.keyboard.press('i');
+  const box = await screen(page, 0).locator('#go').boundingBox();
+  if (!box) throw new Error('the link has no box');
+  await page.mouse.move(box.x + 20, box.y - 30, { steps: 6 });
+  await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [100] }).toBeGreaterThan(2500);
+  await waitFor(3000);
+  await page.mouse.move(box.x - 150, box.y + 300, { steps: 12 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 40_000, intervals: [250] }).toBe(800);
+});
+
+test('an item that arrives as the question put on letting a screen go is on is drawn within a second and a half', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await recordTimed(page);
+  await oneScreen(page, '/feedlet.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#in')).toBeVisible();
+  // Asked once at load and found not tied; then used from before the first item, which come every 3 s from 5 s.
+  await waitFor(3500);
+  await page.keyboard.press('i');
+  const box = await screen(page, 0).locator('#in').boundingBox();
+  if (!box) throw new Error('the field has no box');
+  await page.mouse.move(box.x + 20, box.y - 30, { steps: 6 });
+  await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(screen(page, 0).locator('#in')).toBeFocused();
+  const clock = () =>
+    screen(page, 0)
+      .locator('html')
+      .evaluate((el) => el.ownerDocument.defaultView?.performance.now() ?? 0);
+  // Let go after a long use, about a second before the last item, which comes at 23 s.
+  await expect.poll(clock, { timeout: 40_000, intervals: [100] }).toBeGreaterThan(22_000);
+  await page.mouse.move(box.x - 150, box.y + 300, { steps: 12 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => screen(page, 0).locator('.blk').count(), { timeout: 10_000 }).toBe(8);
+  const arrived = await screen(page, 0)
+    .locator('html')
+    .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: [number, number][] }).__arrived);
+  const when = arrived[arrived.length - 1]?.[0] ?? 0;
+  await waitFor(4000);
+  const seen = await timedHeights(page);
+  const before = seen.filter(([t]) => t < when).at(-1)?.[1] ?? 0;
+  // The item is 120 px, and nothing else comes in the next four seconds.
+  const at = shownAt(seen, before + 100, when);
+  expect((at ?? Number.POSITIVE_INFINITY) - when).toBeLessThanOrEqual(1500);
+});
+
 test('a window-sized page that gives its window back later than it answered it is held at the device height, not climbed', async ({
   page,
 }) => {
