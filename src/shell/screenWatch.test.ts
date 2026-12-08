@@ -782,25 +782,58 @@ describe('a screen that is asked wherever it stands', () => {
     expect(b.asked).toBe(false);
   });
 
-  it('takes content that stayed where it was, in a held screen, for no answer: it is not found not tied', () => {
-    const b = new Board(ordinary(6000));
-    b.held = true;
-    b.run(120_000);
-    expect(b.nudges).toBeGreaterThan(0);
-    expect(b.nudges).toBeLessThanOrEqual(4);
-    expect(Reflect.get(b.watch, 'capSettled')).toBe(false);
-    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+  it('takes content that stayed where it was, in a held screen whose frames rendered, for a page that is not tied: one question, then left', () => {
+    for (const held of [false, true]) {
+      const b = new Board(ordinary(6000));
+      b.held = held;
+      let nudgedMs = 0;
+      b.run(300_000, () => {
+        if (b.asked) nudgedMs += 200;
+      });
+      expect(b.nudges, `held ${held}`).toBe(1);
+      expect(nudgedMs, `held ${held}`).toBeLessThanOrEqual(3200);
+      expect(Reflect.get(b.watch, 'capSettled')).toBe(true);
+      expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    }
   });
 
-  it('is waited for on both edges at the cap, up to nine seconds each, where nothing more can be drawn', () => {
+  it('is not asked again at the cap while its page grows in small steps, a feed past the cap (/h/feedbar)', () => {
+    const b = new Board((_w, now) => 5000 + 136 * Math.floor(now / 4000));
+    b.run(300_000);
+    expect(b.nudges).toBe(1);
+  });
+
+  it('is asked again at the cap when its page grows by a good deal in one reading, however slowly it got there', () => {
+    const b = new Board((_w, now) => (now < 100_000 ? 5000 + 136 * Math.floor(now / 4000) : 9500));
+    b.run(160_000);
+    expect(b.nudges).toBe(2);
+  });
+
+  it('is given three seconds at the cap to answer the taller window, and what is slower is not told', () => {
+    for (const [on, answered] of [
+      [2400, true],
+      [3800, false],
+    ] as const) {
+      const b = new Board(slowBack(on, 300, 300, 1, MAX_FOLLOWED_HEIGHT), MAX_FOLLOWED_HEIGHT);
+      let nudgedMs = 0;
+      b.run(20_000, () => {
+        if (b.asked) nudgedMs += 200;
+      });
+      expect(b.drawn, `${on}`).toBe(answered ? DEVICE : MAX_FOLLOWED_HEIGHT);
+      if (!answered) expect(nudgedMs).toBeLessThanOrEqual(3600 + 3600);
+    }
+  });
+
+  it('is waited for at the cap: three seconds for its answer to the taller window, and up to nine for the window going back', () => {
     for (const [on, off] of [
-      [3000, 1500],
-      [3500, 1000],
+      [2500, 1500],
+      [300, 8000],
+      [2400, 8500],
       [300, 1800],
-      [2500, 300],
     ]) {
       const b = new Board(slowBack(on, off, 300, 1, MAX_FOLLOWED_HEIGHT), MAX_FOLLOWED_HEIGHT);
-      b.run(90_000);
+      // Found tied by its first question; what follows is the page asked again, which the simulated lag does not hold for.
+      b.run(Math.max(on + off, 3000) + 2500);
       expect(b.drawn, `${on}/${off}`).toBe(DEVICE);
     }
   });

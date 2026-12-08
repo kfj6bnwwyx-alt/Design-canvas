@@ -362,6 +362,18 @@ test('a view with a spinner, used and let go, is asked though its screen is held
   page,
 }) => {
   test.setTimeout(120_000);
+  // What the screen showed whenever its window was made taller: whether its name bar said Paused.
+  await page.addInitScript(() => {
+    const asked: boolean[] = [];
+    (window as unknown as { __askedPaused: boolean[] }).__askedPaused = asked;
+    let was = false;
+    setInterval(() => {
+      const frame = document.querySelector('.device iframe');
+      const now = /calc\(100% \+/.test(frame?.getAttribute('style') ?? '');
+      if (now && !was) asked.push(!!document.querySelector('.device-held'));
+      was = now;
+    }, 20);
+  });
   await oneScreen(page, '/spawinspin.html');
   await page.goto('/__canvas/');
   await expect(screen(page, 0).locator('#go')).toBeVisible();
@@ -379,9 +391,12 @@ test('a view with a spinner, used and let go, is asked though its screen is held
   await page.mouse.down();
   await page.mouse.up();
   await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 40_000, intervals: [250] }).toBe(800);
+  // The question that sent it back was put with the screen's page held still: Paused was showing when it was asked.
+  const asked = await page.evaluate(() => (window as unknown as { __askedPaused: boolean[] }).__askedPaused);
+  expect(asked.at(-1)).toBe(true);
 });
 
-test('an item that arrives as the question put on letting a screen go is on is drawn within a second and a half', async ({
+test('an item that arrives a second after a screen is let go, as its question is on, is drawn within a second and a half, not nine', async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -418,6 +433,9 @@ test('an item that arrives as the question put on letting a screen go is on is d
   const before = seen.filter(([t]) => t < when).at(-1)?.[1] ?? 0;
   // The item is 120 px, and nothing else comes in the next four seconds.
   const at = shownAt(seen, before + 100, when);
+  // How late depends on when the screen is let go: the window is kept taller for 1.5 times the feed's rhythm, so from
+  // 0.6 s to 3.4 s over let-go moments (docs/gaps.md). This moment, about a second before an item, measures about 1.5 s or
+  // less; the point is that it is drawn then and not nine seconds late.
   expect((at ?? Number.POSITIVE_INFINITY) - when).toBeLessThanOrEqual(1500);
 });
 

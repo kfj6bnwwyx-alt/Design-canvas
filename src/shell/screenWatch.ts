@@ -58,6 +58,9 @@ const GIVE_BACK_MIN = 500;
 const GIVE_BACK_FACTOR = 1.5;
 // The least waited, in ms, from the last frame drawn with the window back and the content on the move (or the first).
 const GIVE_BACK_OFF = 300;
+// How long a page at the cap is given to answer the taller window going out, in ms: past it nothing is told. Once it has
+// answered, the window going back is waited for as long as a question ever is.
+export const CAP_ANSWER = 3000;
 // The wait before a page at the cap is asked again after a question there was voided, in ms; it triples each time.
 const CAP_GAP = 10_000;
 // How far a page found to grow by itself is followed before a staircase is asked about again, in px; doubled each time.
@@ -175,9 +178,9 @@ export class ScreenWatch {
   /** When a question that has had no answer is given up. */
   private due(p: Probe): number {
     if (p.onAt !== undefined) return this.giveBackDue(p, p.onAt);
-    if (p.movedAt !== undefined) return p.movedAt + this.wait(p);
-    // At the cap nothing more can be drawn, so waiting costs nothing: as long as there is.
-    if (p.cap) return (p.heardAt ?? p.at) + PROBE_MAX;
+    if (p.movedAt !== undefined) return this.movedDue(p, p.movedAt);
+    // At the cap a page that does not answer in a while is left alone: it is asked again after a longer wait.
+    if (p.cap) return (p.heardAt ?? p.at) + CAP_ANSWER;
     // A page whose window grew but that has drawn no frame (out of view) isn't waited for as long as one that said nothing.
     return p.heardAt === undefined ? p.at + PROBE_GIVE_UP : p.heardAt + PROBE_UNDRAWN;
   }
@@ -201,6 +204,11 @@ export class ScreenWatch {
   private giveBackWithin(p: Probe, onAt: number): number {
     if (p.patient) return PROBE_MAX;
     return Math.max(GIVE_BACK_MIN, GIVE_BACK_FACTOR * (onAt - (p.heardAt ?? p.at)));
+  }
+
+  /** When content that stayed where it was in a taller window is taken for the page's answer; at the cap, when what it is given is up. */
+  private movedDue(p: Probe, movedAt: number): number {
+    return p.cap ? Math.max(movedAt, p.at + CAP_ANSWER) : movedAt + this.wait(p);
   }
 
   /** How long a page is given after it answered, with what it took to be heard. */
@@ -385,7 +393,7 @@ export class ScreenWatch {
     const last = this.last;
     if (!this.climbedInUse || !last || !this.mayAsk(last, ctx, 0, true)) return undefined;
     this.climbedInUse = false;
-    return this.start(last, ctx, { heldAsk: ctx.held });
+    return this.start(last, ctx);
   }
 
   /**
@@ -401,7 +409,6 @@ export class ScreenWatch {
     return this.start(last, ctx, {
       patient: true,
       cap: true,
-      heldAsk: ctx.held,
       patience: PROBE_MAX,
       range: HELD_RANGE,
     });
@@ -419,8 +426,13 @@ export class ScreenWatch {
     }
     // What was found of a page at the cap is looked at again when it was used and let go, or when it changed a good deal.
     if (letGo) this.reopenCap(0);
-    else if (this.capSettled && last && Math.abs(last.height - this.capSeen) > RESTRUCTURED)
-      this.reopenCap(this.capNot);
+    else if (this.capSettled && last) this.followCap(last.height);
+  }
+
+  /** A page found not tied at the cap is asked again when it changes by a good deal from one reading to the next. */
+  private followCap(height: number): void {
+    if (Math.abs(height - this.capSeen) > RESTRUCTURED) this.reopenCap(this.capNot);
+    this.capSeen = height;
   }
 
   private forgetCap(): void {
@@ -457,7 +469,6 @@ export class ScreenWatch {
     if (ctx.inUse) return this.end({ kind: 'unknown' }, ctx);
     if (ctx.now < this.due(p)) return [];
     // The content stayed where it was, in a window that had been taller: it doesn't follow it.
-    // A screen whose motion is held is not told by that: its page may be one that answers from a frame loop that isn't running.
     if (p.on === undefined && p.movedAt !== undefined) return this.end(this.unchanged(p), ctx);
     // The content moved and didn't come back, or no frame was drawn to say: a page growing by itself, or no answer.
     // A page that answered the window going out and not its going back may be one that was merely slow to: a block of content
@@ -468,7 +479,7 @@ export class ScreenWatch {
 
   /** What a page whose content stayed where it was in a taller window showed. */
   private unchanged(p: Probe): Result {
-    return p.heldAsk ? { kind: 'unknown' } : { kind: 'untied', content: p.moved };
+    return { kind: 'untied', content: p.moved };
   }
 
   private hearProbe(reading: Reading, ctx: Context): Action[] {
