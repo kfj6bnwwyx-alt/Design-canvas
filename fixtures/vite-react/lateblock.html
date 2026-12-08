@@ -18,6 +18,8 @@
         d.textContent = 'late';
         document.getElementById('m').append(d);
         window.__arrived = Date.now();
+        // The window the block lands in, to be compared with the screen's height: 128 px taller while the question is on.
+        window.__windowAtArrival = innerHeight;
       }, 2000);
     </script>
   </body>

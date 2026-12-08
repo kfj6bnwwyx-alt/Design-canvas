@@ -254,7 +254,15 @@ test("a page the screen was sent away from can't move its address back while the
 test('undoing a change of screen size puts the screen back at its old width, and redo at the new one', async ({
   page,
 }) => {
-  await open(page);
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_hero', path: '/vhhero.html', device: 'Mobile', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
   const width = () =>
     page
       .locator('.device')
@@ -264,18 +272,27 @@ test('undoing a change of screen size puts the screen back at its old width, and
     screen(page, 0)
       .locator('html')
       .evaluate(() => window.innerWidth);
-  const before = await width();
+  // A `100vh` hero is as tall as the device, however tall the screen is drawn.
+  const hero = () =>
+    screen(page, 0)
+      .locator('.hero')
+      .evaluate((el) => (el as HTMLElement).offsetHeight);
+  await expect.poll(hero).toBe(844);
+  await expect.poll(width).toBe(390);
 
   await page.locator('.device-label').first().click();
   await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Desktop');
   await expect.poll(width).toBe(1440);
   await expect.poll(inner).toBe(1440);
+  await expect.poll(hero).toBe(900);
 
   await undo(page).click();
-  await expect.poll(width).toBe(before);
-  await expect.poll(inner).toBe(before);
+  await expect.poll(width).toBe(390);
+  await expect.poll(inner).toBe(390);
+  await expect.poll(hero).toBe(844);
 
   await redo(page).click();
   await expect.poll(width).toBe(1440);
   await expect.poll(inner).toBe(1440);
+  await expect.poll(hero).toBe(900);
 });

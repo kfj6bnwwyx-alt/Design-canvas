@@ -322,8 +322,55 @@ test('a block of about the size a taller window would add, arriving as the load 
     .locator('html')
     .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: number }).__arrived);
   const at = shownAt(await timedHeights(page), 1300);
+  // It lands while the question is on: the page's window is 128 px taller than its screen.
+  const window = await screen(page, 0)
+    .locator('html')
+    .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __windowAtArrival: number }).__windowAtArrival);
+  const screenThen = (await timedHeights(page)).filter(([when]) => when <= arrived).at(-1)?.[1];
+  expect(window - (screenThen ?? 0)).toBe(128);
   // Taken for the page's answer to the taller window, it waits for the window going back for about half a second.
   expect((at ?? Number.POSITIVE_INFINITY) - arrived).toBeLessThanOrEqual(1000);
+});
+
+test('a page asked at load that routes, while it is used, to a view sized to its window is back at the device height once let go', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await recordTimed(page);
+  await oneScreen(page, '/spawin.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#go')).toBeVisible();
+  // Asked once at load, after it has been quiet for a moment, and found not tied.
+  await waitFor(4500);
+  await page.keyboard.press('i');
+  const box = await screen(page, 0).locator('#go').boundingBox();
+  if (!box) throw new Error('the link has no box');
+  await page.mouse.move(box.x + 20, box.y - 30, { steps: 6 });
+  await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.down();
+  await page.mouse.up();
+  // It is used for a good while: the view climbs, a step of its own for each of the screen's.
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [100] }).toBeGreaterThan(2500);
+  await waitFor(3000);
+  // Let go, it is asked, found to follow its window, and goes back to the device's height.
+  await page.mouse.move(2, 2);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 40_000, intervals: [250] }).toBe(800);
+});
+
+test('a window-sized page that gives its window back later than it answered it is held at the device height, not climbed', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await recordTimed(page);
+  await oneScreen(page, '/slowback.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#f')).toBeVisible();
+  await waitFor(45_000);
+  const seen = await timedHeights(page);
+  expect(seen.at(-1)?.[1]).toBe(800);
+  // It may climb a step or two while it is being found out, and never to the cap.
+  expect(Math.max(...seen.map(([, h]) => h))).toBeLessThan(3000);
 });
 
 test('rows added with Enter in a page that was asked at load are each drawn within a second while the screen is in use', async ({

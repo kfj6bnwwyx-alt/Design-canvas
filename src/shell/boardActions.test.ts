@@ -64,7 +64,6 @@ describe('screenActions', () => {
     const one = screens(boardOf(frame('a')));
     one.actions.resizeFrame('a', 'Mobile');
     expect(one.camera.animateTo).toHaveBeenCalled();
-    expect(one.inspectors.send).toHaveBeenCalledWith('a', expect.objectContaining({ type: 'pin-window' }));
     const two = screens(boardOf(frame('a'), frame('b')));
     two.actions.resizeFrame('a', 'Mobile');
     expect(two.camera.animateTo).not.toHaveBeenCalled();

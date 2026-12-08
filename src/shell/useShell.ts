@@ -35,6 +35,7 @@ import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useContextMenu } from './useContextMenu.ts';
+import { useDeviceWindows } from './useDeviceWindows.ts';
 import { useDocPlacing } from './useDocPlacing.ts';
 import { useDocs } from './useDocs.ts';
 import { useEditing } from './useEditing.ts';
@@ -130,6 +131,7 @@ export function useShell(): ShellView {
     !ui.allMotion,
   );
   const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
+  useDeviceWindows(inspectors, board?.frames);
   const sendSettings = (frameId: string) => {
     sendInspectorSettings(frameId);
     sendFocus(frameId);

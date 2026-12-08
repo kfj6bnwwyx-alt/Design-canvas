@@ -409,18 +409,20 @@ describe('ordinary pages that change in other ways', () => {
       (sizes: number[], every: number): Page =>
       (_w, at) =>
         1000 + sizes.slice(0, Math.max(0, Math.floor((at - 1000) / every) + 1)).reduce((a, x) => a + x, 0);
-    const pages: [string, Page][] = [
+    const pages: [string, Page, number?][] = [
       ['burst', burst],
       ['accordion', accordion],
       ['vsteps 300 350 260 420 300', vsteps([300, 350, 260, 420, 300], 2000)],
       ['vsteps 300 x3 then 1500', vsteps([300, 300, 300, 1500], 2000)],
       ['vsteps 300 x3 then 60 x3', vsteps([300, 300, 300, 60, 60, 60], 2000)],
-      ['vsteps of 128 px', vsteps([128, 128, 128, 128, 128, 128], 2000)],
+      // A block of this size that lands in the question put again, which waits for a window given back as long as there
+      // is, is drawn when the next block lands: the limit named in SPEC.md (a page of such blocks, two seconds apart).
+      ['vsteps of 128 px', vsteps([128, 128, 128, 128, 128, 128], 2000), 2200],
     ];
-    for (const [name, page] of pages) {
+    for (const [name, page, bound = 1200] of pages) {
       const b = new Board(page);
       // Content that landed in the second of a question that it could be the answer to is seen a second late, once.
-      expect(b.behindFor(30_000), name).toBeLessThanOrEqual(1200);
+      expect(b.behindFor(30_000), name).toBeLessThanOrEqual(bound);
       expect(b.fit, name).toBe(Math.min(page(0, 30_000), MAX_FOLLOWED_HEIGHT));
     }
   });
@@ -662,6 +664,122 @@ describe('a page someone is working in', () => {
     b.inUse = false;
     b.run(12_000);
     expect(b.fit).toBe(MAX_FOLLOWED_HEIGHT);
+  });
+});
+
+/** A page that is `from` px tall, and from `at` on is sized to its window plus `extra` (an SPA route to a window-sized view). */
+const becomesTied =
+  (from: number, at: number, extra = 100): Page =>
+  (window, now) =>
+    now < at ? from : window + extra;
+/** A page sized to its window that answers a window going out after `on` ms and going back after `off` ms (winvar). */
+const slowBack = (on: number, off: number, extra = 300): Page => {
+  let lastWindow = DEVICE;
+  let delay = on;
+  let shown = DEVICE + extra;
+  return (window, at, since = 0) => {
+    if (window !== lastWindow) {
+      delay = window > lastWindow ? on : off;
+      lastWindow = window;
+    }
+    if (at - since >= delay) shown = window + extra;
+    return shown;
+  };
+};
+
+describe('a screen that is never left stuck', () => {
+  it('goes back to the device height when a window-sized page was used, and let go, after it ran to the cap (an SPA route)', () => {
+    const b = new Board(becomesTied(900, 5000));
+    b.run(4500);
+    b.inUse = true;
+    b.run(40_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    b.inUse = false;
+    b.run(15_000);
+    expect(b.drawn).toBe(DEVICE);
+    expect(b.asked).toBe(false);
+  });
+
+  it('asks a screen found at the cap as soon as it is not used, whatever else is known of it', () => {
+    const b = new Board(becomesTied(900, 5000));
+    b.run(4500);
+    b.inUse = true;
+    b.run(40_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    const before = b.nudges;
+    b.inUse = false;
+    b.run(1000);
+    expect(b.nudges).toBe(before + 1);
+  });
+
+  it('is asked once and left at the cap when a page there is not tied, until it shrinks below it', () => {
+    const b = new Board(ordinary(6000));
+    b.run(120_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    expect(b.nudges).toBeLessThanOrEqual(2);
+  });
+
+  it('is asked again only after a longer and longer wait when its page at the cap grows by itself while asked', () => {
+    const b = new Board(grows(400, 400, 1000, 1000, 1000));
+    b.run(180_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    expect(b.nudges).toBeLessThanOrEqual(6);
+  });
+
+  it('is asked when it is let go after it climbed a staircase while it was used, though it was asked at load', () => {
+    const page = grows(300, 1500, 4, 3000, 900);
+    const b = new Board(page);
+    b.run(2900);
+    expect(b.nudges).toBe(1);
+    b.inUse = true;
+    b.run(12_000);
+    expect(b.nudges).toBe(1);
+    expect(b.drawn).toBe(page(b.window, b.now));
+    b.inUse = false;
+    b.run(1500);
+    expect(b.nudges).toBe(2);
+  });
+
+  it('is not asked on being let go when it only had one of its rows typed in', () => {
+    const page = grows(40, 2400, 6, 3100, 900);
+    const b = new Board(page);
+    b.run(2900);
+    b.inUse = true;
+    // Each row comes just after a key.
+    for (let i = 0; i < 6; i++) {
+      b.press();
+      b.run(2400);
+    }
+    b.inUse = false;
+    b.run(3000);
+    expect(b.nudges).toBe(1);
+  });
+});
+
+describe('a question whose window was not given back in time', () => {
+  it('is put again with all the time there is, and a block that arrived is not taken for a page that grows by itself', () => {
+    const b = new Board(jumps(900, 1020, 2000));
+    b.run(2000);
+    expect(b.nudges).toBe(1);
+    b.run(6000);
+    expect(b.nudges).toBe(2);
+    expect(b.drawn).toBe(1020);
+    expect(b.watch.stairs.count).toBe(0);
+  });
+
+  it('finds a tied page whose window is given back much later than it was answered (winvar)', () => {
+    for (const [on, off] of [
+      [200, 2500],
+      [400, 3000],
+      [200, 1600],
+      [2500, 200],
+    ]) {
+      const b = new Board(slowBack(on, off));
+      b.run(60_000);
+      expect(Math.max(...b.shown), `${on}/${off} climbed`).toBeLessThan(MAX_FOLLOWED_HEIGHT);
+      expect(b.drawn, `${on}/${off}`).toBe(DEVICE);
+      expect(b.asked).toBe(false);
+    }
   });
 });
 

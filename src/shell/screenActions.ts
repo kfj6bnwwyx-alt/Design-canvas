@@ -5,7 +5,7 @@ import { frameOfSelection } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { deviceByName, LABEL_SPACE } from './viewport.ts';
+import { LABEL_SPACE } from './viewport.ts';
 
 export interface ScreenOptions {
   boards: Pick<BoardApi, 'board' | 'fitToPage' | 'removeFrames' | 'renameVariant' | 'resizeFrame' | 'updateFrame'>;
@@ -56,7 +56,6 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
     resizeFrame: (frameId, device) => {
       const frame = find(frameId);
       const to = boards.resizeFrame(frameId, device);
-      inspectors.send(frameId, { type: 'pin-window', height: deviceByName(device).height });
       // With one screen the camera follows it; with several it stays put, as in Figma.
       if (!frame || !to || board?.frames.length !== 1) return;
       const box = { x: frame.x, y: frame.y - LABEL_SPACE, width: to.width, height: to.height + LABEL_SPACE };

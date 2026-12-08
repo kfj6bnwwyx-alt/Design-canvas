@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a hero as tall as the window</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+      .hero { height: 100vh; background: #dfe; }
+      .rest { height: 300px; background: #eef; }
+    </style>
+  </head>
+  <body>
+    <!-- A hero of 100vh over 300 px more: the hero is as tall as the screen's device, whatever the screen's height, and
+         again after a change of device is undone (e2e/undo.spec.ts). -->
+    <div class="hero">Hero</div>
+    <div class="rest">Rest</div>
+  </body>
+</html>

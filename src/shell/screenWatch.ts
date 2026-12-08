@@ -40,6 +40,9 @@ export const MAX_GAP = 5 * 60 * 1000;
 const GAP_GROWTH = 3;
 // How long a page that has been measured is left alone before it is asked, in ms.
 const QUIET = 1200;
+// How long a page whose window was not given back in time is left to give it back before it is asked again, in ms: the
+// answer may be on its way, and a question put now would be answered by that.
+const SUSPECT_QUIET = 3500;
 // A page that grew again after each of this many of the screen's own moves is climbing a staircase and is asked; one that
 // someone is using is held where it stands after this many.
 const STAIRS = 2;
@@ -53,6 +56,8 @@ const GIVE_BACK_MIN = 500;
 const GIVE_BACK_FACTOR = 1.5;
 // The least waited, in ms, from the last frame drawn with the window back and the content on the move (or the first).
 const GIVE_BACK_OFF = 300;
+// The wait before a page at the cap is asked again after a question there was voided, in ms; it triples each time.
+const CAP_GAP = 10_000;
 // How far a page found to grow by itself is followed before a staircase is asked about again, in px; doubled each time.
 const CLIMB_FIRST = 2000;
 // How much shorter a page has to come to be forgotten as one that grows by itself, in px.
@@ -93,7 +98,7 @@ type Result =
   | { kind: 'tied' }
   | { kind: 'untied'; content?: Reading }
   /** The page changed by itself, or didn't give back what it grew by: no answer to the window, and followed. */
-  | { kind: 'void'; content?: Reading }
+  | { kind: 'void'; content?: Reading; suspect?: boolean }
   | { kind: 'unknown' };
 
 /** How tall a screen is drawn for a page this tall. */
@@ -124,6 +129,16 @@ export class ScreenWatch {
   private climbStep = 0;
   /** How many questions in a row were voided: the page changed by itself each time. */
   private voids = 0;
+  /** A screen that was used climbed a staircase while it was followed: it is asked once it is let go. */
+  private climbedInUse = false;
+  /** The next question waits the whole of the longest time for the window to be given back. */
+  private patientNext = false;
+  /** The screen stands at the cap with its page's content beyond it. */
+  private atCap = false;
+  /** Not before this is a page at the cap asked, and how long it is put off again by a void; settled when found not tied. */
+  private capNot = 0;
+  private capGap = CAP_GAP;
+  private capSettled = false;
   /** The newest time the board said, for what a wake-up is owed before anyone says more. */
   private seen = 0;
 
@@ -136,7 +151,19 @@ export class ScreenWatch {
   wake(): number | undefined {
     const p = this.probe;
     if (p) return Math.min(this.due(p), this.seen + IN_USE_POLL);
-    return this.holding ? this.seen + IN_USE_POLL : this.owed?.at;
+    const waits = [
+      this.owed?.at,
+      this.holding || this.climbedInUse ? this.seen + IN_USE_POLL : undefined,
+      this.capWake(),
+    ];
+    const times = waits.filter((t): t is number => t !== undefined);
+    return times.length ? Math.min(...times) : undefined;
+  }
+
+  /** When a page at the cap is looked at for being asked. */
+  private capWake(): number | undefined {
+    if (!this.atCap || this.capSettled) return undefined;
+    return this.seen >= this.capNot ? this.seen + IN_USE_POLL : this.capNot;
   }
 
   /** When a question that has had no answer is given up. */
@@ -164,6 +191,7 @@ export class ScreenWatch {
    * that from the first report of the taller window, and a bit more, since a page that grew by itself by about the same gives nothing back and is followed then.
    */
   private giveBackWithin(p: Probe, onAt: number): number {
+    if (p.patient) return PROBE_MAX;
     return Math.max(GIVE_BACK_MIN, GIVE_BACK_FACTOR * (onAt - (p.heardAt ?? p.at)));
   }
 
@@ -186,6 +214,12 @@ export class ScreenWatch {
     this.gap = FIRST_GAP;
     this.verdict = undefined;
     this.answered = false;
+    this.climbedInUse = false;
+    this.patientNext = false;
+    this.atCap = false;
+    this.capNot = 0;
+    this.capGap = CAP_GAP;
+    this.capSettled = false;
     this.not = undefined;
     this.owed = undefined;
     this.climb = undefined;
@@ -212,6 +246,7 @@ export class ScreenWatch {
     this.stairs.measure(prev, reading, ctx.now);
     this.stairs.read(prev, reading, { ...ctx, holding: this.holding });
     this.schedule(prev, reading, ctx);
+    this.watchCap(ctx);
     if (ctx.fit === null) return [];
     return this.decide(reading, ctx);
   }
@@ -224,6 +259,7 @@ export class ScreenWatch {
       return wasHolding ? this.askHeld(reading, ctx) : this.askStairs(reading, ctx);
     }
     this.holding = this.standsStill(reading, ctx);
+    if (ctx.inUse && this.stairs.count >= STAIRS_IN_USE) this.climbedInUse = true;
     return this.holding ? [] : this.follow(reading, ctx);
   }
 
@@ -300,6 +336,8 @@ export class ScreenWatch {
   /** The window is made taller. */
   private begin(probe: Probe, ctx: Context): void {
     this.probe = probe;
+    probe.patient ||= this.patientNext;
+    this.patientNext = false;
     this.keptAsk = this.unasked && ctx.fit === null;
     this.unasked = false;
     this.owed = undefined;
@@ -307,10 +345,10 @@ export class ScreenWatch {
     this.stairs.clear();
   }
 
-  private start(base: Reading, ctx: Context): Action[] {
+  private start(base: Reading, ctx: Context, extra: Partial<Probe> = {}): Action[] {
     const window = ctx.drawn + NUDGE;
     const range = ctx.fit === null ? HELD_RANGE : FOLLOWED_RANGE;
-    this.begin({ base, window, at: ctx.now, patience: this.patience(), range }, ctx);
+    this.begin({ base, window, at: ctx.now, patience: this.patience(), range, ...extra }, ctx);
     return [{ nudge: true }];
   }
 
@@ -320,7 +358,46 @@ export class ScreenWatch {
     const p = this.probe;
     if (p) return this.againProbe(p, ctx);
     if (this.holding) return this.holdOver(ctx);
-    return this.askOwed(ctx);
+    this.watchCap(ctx);
+    return this.askAfterUse(ctx) ?? this.askAtCap(ctx) ?? this.askOwed(ctx);
+  }
+
+  /** A screen that climbed a staircase while it was used is asked as soon as it is let go: it may follow its window. */
+  private askAfterUse(ctx: Context): Action[] | undefined {
+    const last = this.last;
+    if (!this.climbedInUse || !last || !this.mayAsk(last, ctx, 0)) return undefined;
+    this.climbedInUse = false;
+    return this.start(last, ctx, { patient: true });
+  }
+
+  /**
+   * A screen at the cap with its page beyond it is asked, whatever else is known of the page: stuck there it never
+   * shows a staircase to ask about. A page found not to be tied stays, and is not asked again until it shrinks below the
+   * cap; one whose question was voided is asked again after a wait that triples.
+   */
+  private askAtCap(ctx: Context): Action[] | undefined {
+    const last = this.last;
+    if (!this.atCap || this.capSettled || ctx.now < this.capNot || !last || !this.mayAsk(last, ctx, 0))
+      return undefined;
+    return this.start(last, ctx, { patient: true, cap: true });
+  }
+
+  /** Whether the screen stands at the cap with its page beyond it; when it doesn't, what was learned there is forgotten. */
+  private watchCap(ctx: Context): void {
+    const last = this.last;
+    this.atCap = !!last && ctx.fit !== null && ctx.drawn >= MAX_FOLLOWED_HEIGHT && last.height > ctx.drawn + TOLERANCE;
+    if (this.atCap) return;
+    this.capSettled = false;
+    this.capNot = 0;
+    this.capGap = CAP_GAP;
+  }
+
+  /** What a question at the cap showed, for when it is asked again. */
+  private capEnded(result: Result, ctx: Context): void {
+    if (result.kind === 'untied') this.capSettled = true;
+    if (result.kind !== 'void') return;
+    this.capNot = ctx.now + this.capGap;
+    this.capGap = Math.min(this.capGap * GAP_GROWTH, MAX_GAP);
   }
 
   /** A page left where it stood for a person is asked as soon as the person lets go. */
@@ -336,7 +413,9 @@ export class ScreenWatch {
     // The content stayed where it was, in a window that had been taller: it doesn't follow it.
     if (p.on === undefined && p.movedAt !== undefined) return this.end({ kind: 'untied', content: p.moved }, ctx);
     // The content moved and didn't come back, or no frame was drawn to say: a page growing by itself, or no answer.
-    if (p.on !== undefined) return this.end({ kind: 'void', content: p.back ?? p.on }, ctx);
+    // A page that answered the window going out and not its going back may be one that was merely slow to: a block of content
+    // that arrived meanwhile is no different. That is not evidence of anything until it has been given all the time.
+    if (p.on !== undefined) return this.end({ kind: 'void', content: p.back ?? p.on, suspect: !p.patient }, ctx);
     return this.end({ kind: 'unknown' }, ctx);
   }
 
@@ -397,6 +476,7 @@ export class ScreenWatch {
     // by something else than the window did, twice running) is followed up a good way before a staircase is asked about
     // again. A question put to a page that hadn't climbed shows nothing of that: a late answer looks like no answer.
     if (result.kind === 'unknown' || p?.expect === undefined) return;
+    if (result.kind === 'void' && result.suspect) return;
     this.voids = result.kind === 'void' ? this.voids + 1 : 0;
     if (result.kind === 'untied' || this.voids >= 2) this.growsByItself(result.content ?? p?.base, ctx);
   }
@@ -412,10 +492,12 @@ export class ScreenWatch {
     const p = this.probe;
     this.probe = undefined;
     if (result.kind !== 'unknown') this.answered = true;
+    if (result.kind === 'void' && result.suspect) this.patientNext = true;
     this.learn(result, ctx, p);
     if (p) this.last = p.back ?? p.moved ?? p.base;
     if (result.kind === 'unknown' && ctx.inUse && p?.expect !== undefined) this.stairs.carry(this.askedAt);
-    if (result.kind === 'void') this.quietThenAsk(ctx);
+    if (p?.cap) this.capEnded(result, ctx);
+    if (result.kind === 'void') this.quietThenAsk(ctx, !!result.suspect);
     else this.remember(result.kind, ctx);
     return [{ nudge: false }, ...this.after(result, ctx)];
   }
@@ -438,9 +520,10 @@ export class ScreenWatch {
    * long gap, if it is held as tied: whatever it does now shows when it is left alone. A page that is followed has shown
    * its content already, and is asked again when it climbs.
    */
-  private quietThenAsk(ctx: Context): void {
-    this.not = ctx.now + QUIET;
-    if (ctx.fit === null) this.owed = { at: this.not, wait: QUIET, look: true, quiet: true };
+  private quietThenAsk(ctx: Context, suspect: boolean): void {
+    const wait = suspect ? SUSPECT_QUIET : QUIET;
+    this.not = ctx.now + wait;
+    if (ctx.fit === null || suspect) this.owed = { at: this.not, wait, look: true, quiet: true };
   }
 
   /** The page is asked again after a gap that grows while the answer is the same, and a page just found tied is looked at once more. */
@@ -474,7 +557,7 @@ export class ScreenWatch {
   /** A question put off until the page is quiet is put off again by every reading. */
   private stayQuiet(ctx: Context): void {
     if (!this.owed?.quiet) return;
-    const at = ctx.now + Math.max(QUIET, 2 * this.stairs.latency);
+    const at = ctx.now + Math.max(QUIET, this.owed.wait, 2 * this.stairs.latency);
     this.owed = { ...this.owed, at };
     this.not = at;
   }
@@ -501,9 +584,9 @@ export class ScreenWatch {
   }
 
   /** Whether a question may be put to the page now: it isn't being used, which a question's window would disturb. */
-  private mayAsk(next: Reading, ctx: Context): boolean {
+  private mayAsk(next: Reading, ctx: Context, until = this.not): boolean {
     if (ctx.inUse || !ctx.free || ctx.held || !same(next.viewport, ctx.drawn)) return false;
-    return this.not === undefined || ctx.now >= this.not;
+    return until === undefined || ctx.now >= until;
   }
 
   /** When to try again: after the gap that has to pass, or a little later each time something else was in the way. */

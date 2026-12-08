@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a window-sized page that answers a taller window in 0.2 s and a smaller one in 2.2 s</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}.blk{background:#fff;border:1px solid #ccd;box-sizing:border-box}</style>
+  </head>
+  <body>
+    <!-- A block as tall as its window plus 300 px that is resized from a timer: quickly when the window grew, and slowly
+         when it went back. The window going back is answered later than it was answered going out, so a question that
+         waits for it only as long as the first answer took sees none, and must be put again, with time (the winvar family;
+         e2e/fitLoops.spec.ts). -->
+    <div class="blk" id="f">sized to the window</div>
+    <script>
+      const f = document.getElementById('f');
+      let last = innerHeight;
+      const size = () => {
+        f.style.height = `${innerHeight + 300}px`;
+      };
+      size();
+      addEventListener('resize', () => {
+        const delay = innerHeight > last ? 200 : 2200;
+        last = innerHeight;
+        setTimeout(size, delay);
+      });
+    </script>
+  </body>
+</html>
