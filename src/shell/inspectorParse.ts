@@ -103,6 +103,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
   'wheel-kept': {},
   pressed: {},
+  keyed: {},
   escaped: {},
   shortcut: { action },
   'pan-by': { dx: num, dy: num },

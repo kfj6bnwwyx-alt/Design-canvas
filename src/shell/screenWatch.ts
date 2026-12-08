@@ -17,7 +17,8 @@
 //
 // A page is worth asking after it loads, when it climbs a staircase (stairs.ts), and when a page found tied changes while
 // its window stands still. A screen someone is using is never asked, since a window change closes a menu: it follows its
-// page as ever, and is held where it stands only when it climbs a staircase with no one pressing anything, until it is let go.
+// page as ever, and is held where it stands only when it has never been asked and climbs a staircase with no one
+// pressing a key or a button, until it is let go.
 
 import { clampFrameHeight } from './board.ts';
 import { MAX_FOLLOWED_HEIGHT, type Reading } from './fit.ts';
@@ -46,6 +47,12 @@ const STAIRS_IN_USE = 3;
 // The longest a question waits for an answer, in ms, and how many times the period of the staircase it waits.
 export const PROBE_MAX = 9000;
 const WAIT_FACTOR = 1.5;
+// The least the window going back is waited for after the page answered it going out, in ms, and how many times as long
+// as that answer took.
+const GIVE_BACK_MIN = 500;
+const GIVE_BACK_FACTOR = 1.5;
+// The least waited, in ms, from the last frame drawn with the window back and the content on the move (or the first).
+const GIVE_BACK_OFF = 300;
 // How far a page found to grow by itself is followed before a staircase is asked about again, in px; doubled each time.
 const CLIMB_FIRST = 2000;
 // How much shorter a page has to come to be forgotten as one that grows by itself, in px.
@@ -110,6 +117,8 @@ export class ScreenWatch {
   private owed?: { at: number; wait: number; look?: boolean; quiet?: boolean };
   /** A page someone is using climbs a staircase: its screen stands where it is until it is let go. */
   private holding = false;
+  /** A question has ended with an answer of some kind since the page loaded: tied, not tied, or voided by the page. */
+  private answered = false;
   /** The page grows by itself: not asked about a staircase before the screen has climbed this far from where it was. */
   private climb?: { from: number; step: number };
   private climbStep = 0;
@@ -132,10 +141,30 @@ export class ScreenWatch {
 
   /** When a question that has had no answer is given up. */
   private due(p: Probe): number {
-    if (p.onAt !== undefined) return p.onAt + this.wait(p);
+    if (p.onAt !== undefined) return this.giveBackDue(p, p.onAt);
     if (p.movedAt !== undefined) return p.movedAt + this.wait(p);
     // A page whose window grew but that has drawn no frame (out of view) isn't waited for as long as one that said nothing.
     return p.heardAt === undefined ? p.at + PROBE_GIVE_UP : p.heardAt + PROBE_UNDRAWN;
+  }
+
+  /**
+   * When the window going back is given up on: the wait from the answer going out, or the least wait from the page last
+   * showing the window back and its content on the move, whichever is later, so a page that is slow to draw, or eases
+   * to its size, isn't let go for the time its frames took. Until a frame has shown the window back, as long as a taller
+   * window is waited for to be reported at all: the machine may be too slow to have drawn one.
+   */
+  private giveBackDue(p: Probe, onAt: number): number {
+    const own = onAt + this.giveBackWithin(p, onAt);
+    if (p.offAt === undefined) return Math.max(own, onAt + PROBE_GIVE_UP);
+    return Math.max(own, p.offAt + Math.max(GIVE_BACK_OFF, onAt - (p.heardAt ?? p.at)));
+  }
+
+  /**
+   * How long the window going back is waited for once the page has answered it going out: as long as it took to answer
+   * that from the first report of the taller window, and a bit more, since a page that grew by itself by about the same gives nothing back and is followed then.
+   */
+  private giveBackWithin(p: Probe, onAt: number): number {
+    return Math.max(GIVE_BACK_MIN, GIVE_BACK_FACTOR * (onAt - (p.heardAt ?? p.at)));
   }
 
   /** How long a page is given after it answered, with what it took to be heard. */
@@ -156,6 +185,7 @@ export class ScreenWatch {
     this.keptAsk = false;
     this.gap = FIRST_GAP;
     this.verdict = undefined;
+    this.answered = false;
     this.not = undefined;
     this.owed = undefined;
     this.climb = undefined;
@@ -209,9 +239,12 @@ export class ScreenWatch {
     return same(reading.viewport, ctx.drawn);
   }
 
-  /** A page someone is using that climbs a staircase on its own is left where it stands until it is let go. */
+  /**
+   * A page someone is using that climbs a staircase on its own is left where it stands until it is let go, if it has
+   * never been asked: a page that has been is followed (or held at the device's height, if it is tied).
+   */
   private standsStill(reading: Reading, ctx: Context): boolean {
-    return !!ctx.inUse && this.stairs.count >= STAIRS_IN_USE && this.staircase(reading);
+    return !!ctx.inUse && !this.answered && this.stairs.count >= STAIRS_IN_USE && this.staircase(reading);
   }
 
   private follow(reading: Reading, ctx: Context): Action[] {
@@ -344,6 +377,7 @@ export class ScreenWatch {
     if (same(reading.viewport, p.window)) return [];
     if (p.offWindow === undefined || !same(reading.viewport, p.offWindow)) return this.end({ kind: 'unknown' }, ctx);
     if (reading.rendered === false) return [];
+    if (p.back === undefined || Math.abs(reading.height - p.back.height) > TOLERANCE) p.offAt = ctx.now;
     p.back = reading;
     if (givenBack(p, reading.height)) return this.end({ kind: 'tied' }, ctx);
     // Content that went on growing past where the window had taken it isn't the window's doing.
@@ -377,6 +411,7 @@ export class ScreenWatch {
   private end(result: Result, ctx: Context): Action[] {
     const p = this.probe;
     this.probe = undefined;
+    if (result.kind !== 'unknown') this.answered = true;
     this.learn(result, ctx, p);
     if (p) this.last = p.back ?? p.moved ?? p.base;
     if (result.kind === 'unknown' && ctx.inUse && p?.expect !== undefined) this.stairs.carry(this.askedAt);

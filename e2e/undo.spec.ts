@@ -250,3 +250,32 @@ test("a page the screen was sent away from can't move its address back while the
   await expect(screen(page, 0).locator('.long')).toBeVisible({ timeout: 10_000 });
   expect(await saved()).toBe('/tall.html');
 });
+
+test('undoing a change of screen size puts the screen back at its old width, and redo at the new one', async ({
+  page,
+}) => {
+  await open(page);
+  const width = () =>
+    page
+      .locator('.device')
+      .first()
+      .evaluate((el) => Math.round(parseFloat(getComputedStyle(el).width)));
+  const inner = () =>
+    screen(page, 0)
+      .locator('html')
+      .evaluate(() => window.innerWidth);
+  const before = await width();
+
+  await page.locator('.device-label').first().click();
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Desktop');
+  await expect.poll(width).toBe(1440);
+  await expect.poll(inner).toBe(1440);
+
+  await undo(page).click();
+  await expect.poll(width).toBe(before);
+  await expect.poll(inner).toBe(before);
+
+  await redo(page).click();
+  await expect.poll(width).toBe(1440);
+  await expect.poll(inner).toBe(1440);
+});

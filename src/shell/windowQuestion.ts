@@ -46,6 +46,8 @@ export interface Probe {
   offWindow?: number;
   /** The newest reading made in it. */
   back?: Reading;
+  /** When a frame was last drawn in it with the content other than before: the page is still answering. */
+  offAt?: number;
 }
 
 /** How much taller than before the window was made, in px. */

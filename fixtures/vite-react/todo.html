@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a todo list, a row of 40 px added with Enter</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px;box-sizing:border-box}li{list-style:none;height:40px;box-sizing:border-box;border-bottom:1px solid #ccd}</style>
+  </head>
+  <body>
+    <!-- An ordinary page whose rows come from typing, at about one a few seconds: equal steps by shape, though the window
+         has nothing to do with them. A screen that is used must follow every one (e2e/fitLoops.spec.ts). -->
+    <main id="m">
+      <div class="blk" style="height: 900px">intro</div>
+      <input id="in" type="text" placeholder="a thing to do" style="width: 100%; height: 40px; box-sizing: border-box" />
+      <ul id="l" style="padding: 0; margin: 0"></ul>
+    </main>
+    <script>
+      const input = document.getElementById('in');
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const li = document.createElement('li');
+        li.textContent = input.value || 'thing';
+        document.getElementById('l').append(li);
+      });
+    </script>
+  </body>
+</html>

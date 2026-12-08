@@ -172,4 +172,18 @@ describe('what the board is told', () => {
     $('plain').dispatchEvent(made);
     expect(sent.filter((m) => m.type === 'pressed')).toHaveLength(1);
   });
+
+  it('that a key was pressed, for a real key only, and at most every 100 ms, with nothing of the key in it', () => {
+    const key = () => $('plain').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a' }));
+    key();
+    clock += 50;
+    key();
+    clock += 100;
+    key();
+    const made = new KeyboardEvent('keydown', { bubbles: true, key: 'b' });
+    forged.add(made);
+    clock += 200;
+    $('plain').dispatchEvent(made);
+    expect(sent.filter((m) => m.type === 'keyed')).toEqual([{ type: 'keyed' }, { type: 'keyed' }]);
+  });
 });

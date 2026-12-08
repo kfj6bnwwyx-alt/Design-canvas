@@ -24,6 +24,9 @@ class Board {
   inUse = false;
   /** When someone last pressed in the screen. */
   inputAt?: number;
+  /** How late, in ms, the readings come once the window went back to the screen's height. */
+  offLag = 0;
+  private holdUntil = 0;
   /** When the page's window last changed, as a page that answers late has to know. */
   private since = 0;
   private lastWindow = DEVICE;
@@ -98,7 +101,13 @@ class Board {
     for (let t = 0; t < ms; t += 200) {
       this.now += 200;
       if (this.window !== this.lastWindow) this.since = this.now;
+      if (this.window < this.lastWindow) this.holdUntil = this.now + this.offLag;
       this.lastWindow = this.window;
+      if (this.now < this.holdUntil) {
+        this.do(this.watch.again(this.context()));
+        each?.();
+        continue;
+      }
       const reading = { height: this.page(this.window, this.now, this.since), viewport: this.window };
       if (!this.told || this.told.height !== reading.height || this.told.viewport !== reading.viewport) {
         this.told = reading;
@@ -240,6 +249,25 @@ describe('a page that sizes itself to its window', () => {
   });
 });
 
+describe('a page whose frames come late once its window goes back (a slow machine, a page that eases)', () => {
+  for (const lag of [600, 1000, 2500, 4000]) {
+    it(`is held at the device height when the first frame comes ${lag} ms late`, () => {
+      const b = new Board(debounced(600));
+      b.offLag = lag;
+      b.run(30000);
+      expect(b.drawn).toBe(DEVICE);
+      expect(b.asked).toBe(false);
+    });
+  }
+
+  it('is still followed within a second when the content that arrived is no answer and the frames are not late', () => {
+    const b = new Board(jumps(900, 1010, 2000));
+    b.run(2000);
+    b.run(1000);
+    expect(b.drawn).toBe(1010);
+  });
+});
+
 describe('a page that does not', () => {
   it('is followed, without a flicker, and asked once', () => {
     const b = new Board(ordinary(1639));
@@ -298,6 +326,29 @@ describe('content that arrives a moment after the page loads', () => {
     b.run(400);
     expect(b.nudged).toBe(false);
     expect(b.fit).toBe(3408);
+  });
+});
+
+describe('content that arrives as the load question is on', () => {
+  for (const px of [100, 110, 120, 125, 128, 150, 300]) {
+    it(`is drawn within 600 ms when it is ${px} px, whether it fits what a window the question makes taller would add or not`, () => {
+      const b = new Board(jumps(900, 900 + px, 2000));
+      b.run(1800);
+      expect(b.nudges).toBe(1);
+      b.run(200);
+      const arrived = b.now;
+      b.run(600);
+      const drawnAt = b.timeline.find((t) => t.height === 900 + px)?.at ?? Number.POSITIVE_INFINITY;
+      expect(drawnAt - arrived, `${px} px`).toBeLessThanOrEqual(600);
+      b.run(6000);
+      expect(b.drawn).toBe(900 + px);
+    });
+  }
+
+  it('is voided, with the window put back at once, when a page that answered the taller window gives none of it back', () => {
+    const b = new Board(jumps(900, 1010, 2000));
+    b.run(2300);
+    expect(b.asked).toBe(false);
   });
 });
 
@@ -531,6 +582,43 @@ describe('a page someone is working in', () => {
     b.run(10_000);
     expect(b.nudges).toBe(1);
     expect(Math.max(...b.shown)).toBeLessThanOrEqual(DEVICE + 3 * 300);
+  });
+
+  it('follows every step of a page that was asked at load and found not tied, however long it is used (rows added with Enter, a feed read)', () => {
+    const page = grows(40, 2300, 20, 3000, 900);
+    const b = new Board(page);
+    b.run(2900);
+    expect(b.nudges).toBe(1);
+    b.inUse = true;
+    for (let i = 0; i < 12; i++) {
+      b.run(2300);
+      expect(b.drawn, `step ${i}`).toBe(page(b.window, b.now));
+    }
+    expect(b.nudges).toBe(1);
+  });
+
+  it('follows rows a person types in, one at a time, though the page has never been asked (a key counts as a press)', () => {
+    const step = 2400;
+    const page: Page = (_w, at) => 900 + 40 * Math.max(0, Math.floor((at - 800) / step) + 1);
+    const b = new Board(page);
+    b.inUse = true;
+    b.run(600);
+    for (let i = 0; i < 10; i++) {
+      // The key comes just before the row does.
+      b.run(step - 400);
+      b.press();
+      b.run(400);
+      expect(b.drawn, `row ${i}`).toBe(page(b.window, b.now));
+    }
+    expect(b.nudges).toBe(0);
+  });
+
+  it('is still held when it was never asked and climbs by itself while it is used, with no one pressing anything', () => {
+    const b = new Board(grows(300, 1000, 20));
+    b.inUse = true;
+    b.run(15_000);
+    expect(b.nudges).toBe(0);
+    expect(b.drawn).toBeLessThanOrEqual(1000 + 4 * 300);
   });
 
   it('shows each section a person opens at once, however many, though no one asks it (the sections one by one)', () => {

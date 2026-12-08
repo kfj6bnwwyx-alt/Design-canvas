@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an ordinary page that gains a block of 115 px two seconds after it loads</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px;box-sizing:border-box}</style>
+  </head>
+  <body>
+    <!-- 115 px is about what a window made 128 px taller would add to a page that sizes itself to it, so the content lands
+         as the load question is on and looks like its answer: it must still show at the next reading (e2e/fitLoops.spec.ts). -->
+    <main id="m"><div class="blk" style="height: 1200px">page</div></main>
+    <script>
+      setTimeout(() => {
+        const d = document.createElement('div');
+        d.className = 'blk';
+        d.style.height = '115px';
+        d.textContent = 'late';
+        document.getElementById('m').append(d);
+        window.__arrived = Date.now();
+      }, 2000);
+    </script>
+  </body>
+</html>

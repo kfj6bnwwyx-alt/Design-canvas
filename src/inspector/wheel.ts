@@ -24,6 +24,9 @@ function canScrollAt(target: EventTarget | null, w: Wheel): boolean {
   return !!doc && pageCanScroll(doc, w.dx, w.dy);
 }
 
+/** How often, at most, a key is told to the board, in ms. */
+export const KEY_TOLD_MS = 100;
+
 export interface PageWheelOptions {
   now?: () => number;
   /** Whether an event came from the person, not the page's own script. */
@@ -91,12 +94,26 @@ export class PageWheel implements WheelFocus {
     if (this.trusted(e)) this.send({ type: 'pressed' });
   };
 
+  /** The newest time a key was told to the board, in ms. */
+  private keyedAt = Number.NEGATIVE_INFINITY;
+
+  /** A real key, told to the board as the time only, at most every `KEY_TOLD_MS`: someone is typing in the page. */
+  key = (e: KeyboardEvent) => {
+    if (!this.trusted(e)) return;
+    const now = this.now();
+    if (now - this.keyedAt < KEY_TOLD_MS) return;
+    this.keyedAt = now;
+    this.send({ type: 'keyed' });
+  };
+
   /** Listen on the page's window; returns how to stop. */
   install(win: Window = window): () => void {
     win.addEventListener('wheel', this.capture, { passive: false, capture: true });
     win.addEventListener('wheel', this.bubble, { passive: false });
     win.addEventListener('pointerdown', this.press, { capture: true });
+    win.addEventListener('keydown', this.key, { capture: true });
     return () => {
+      win.removeEventListener('keydown', this.key, { capture: true });
       win.removeEventListener('wheel', this.capture, { capture: true });
       win.removeEventListener('wheel', this.bubble);
       win.removeEventListener('pointerdown', this.press, { capture: true });

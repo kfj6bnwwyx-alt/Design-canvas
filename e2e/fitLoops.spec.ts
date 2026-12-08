@@ -310,6 +310,54 @@ test('a list that arrives while the page is being asked about its window is draw
   expect((at ?? Number.POSITIVE_INFINITY) - arrived).toBeLessThanOrEqual(1000);
 });
 
+test('a block of about the size a taller window would add, arriving as the load question is on, is drawn at the next reading', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await recordTimed(page);
+  await oneScreen(page, '/lateblock.html');
+  await page.goto('/__canvas/');
+  await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 30_000, intervals: [100] }).toBeGreaterThan(1300);
+  const arrived = await screen(page, 0)
+    .locator('html')
+    .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: number }).__arrived);
+  const at = shownAt(await timedHeights(page), 1300);
+  // Taken for the page's answer to the taller window, it waits for the window going back for about half a second.
+  expect((at ?? Number.POSITIVE_INFINITY) - arrived).toBeLessThanOrEqual(1000);
+});
+
+test('rows added with Enter in a page that was asked at load are each drawn within a second while the screen is in use', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await oneScreen(page, '/todo.html');
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#in')).toBeVisible();
+  // Asked once, after it has been quiet for a moment, and found not tied.
+  await waitFor(4500);
+  await page.keyboard.press('i');
+  // A person's click into the field, the pointer left resting on it.
+  const box = await screen(page, 0).locator('#in').boundingBox();
+  if (!box) throw new Error('the field has no box');
+  await page.mouse.move(box.x + 20, box.y - 30, { steps: 6 });
+  await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(screen(page, 0).locator('#in')).toBeFocused();
+  const content = () =>
+    screen(page, 0)
+      .locator('main')
+      .evaluate((el) => (el as HTMLElement).offsetHeight);
+  for (let row = 1; row <= 8; row++) {
+    await waitFor(2300);
+    await page.keyboard.press('Enter');
+    await expect(screen(page, 0).locator('li')).toHaveCount(row);
+    await expect
+      .poll(async () => (await content()) - (await drawn(page))[0], { timeout: 1000, intervals: [100] })
+      .toBeLessThanOrEqual(1);
+  }
+});
+
 test('sections a person opens one by one in a screen each show at once, and the page is never asked meanwhile', async ({
   page,
 }) => {

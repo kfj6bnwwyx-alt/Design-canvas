@@ -13,17 +13,20 @@ import {
 } from './fit.ts';
 import { heldScreens } from './heldScreens.ts';
 import { nudges } from './nudges.ts';
-import { screenPresses } from './screenFocus.ts';
+import { screenKeys, screenPresses } from './screenFocus.ts';
 import { screenUse } from './screenUse.ts';
 import { type Action, type Context, NUDGE, ScreenWatch } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
+import { outdatedSprings } from './springDevices.ts';
 import { useLatest } from './useLatest.ts';
 import { deviceByName } from './viewport.ts';
 
 /** When someone last pressed in a screen, by the clock `Date.now` gives; undefined if they never have. */
 function inputAt(frameId: string): number | undefined {
   const press = screenPresses.last;
-  return press?.frameId === frameId ? Date.now() - (performance.now() - press.at) : undefined;
+  const pressed = press?.frameId === frameId ? press.at : undefined;
+  const at = Math.max(pressed ?? Number.NEGATIVE_INFINITY, screenKeys.last(frameId) ?? Number.NEGATIVE_INFINITY);
+  return Number.isFinite(at) ? Date.now() - (performance.now() - at) : undefined;
 }
 
 /** How big each screen is drawn, and what changes it. */
@@ -75,6 +78,8 @@ export function useFrameSizes(
   const watches = useRef(new Map<string, { watch: ScreenWatch; timer?: ReturnType<typeof setTimeout> }>());
   const latestFits = useLatest(fits);
   const springs = useRef(new Map<string, SizeSpring>());
+  // The device each screen's animated size was started for: one for another device is dropped (springDevices.ts).
+  const heading = useRef(new Map<string, string>());
   const latest = useLatest(frames);
   // A screen showing its last-seen snapshot shows its page's own height: whatever was open in the page under it isn't seen.
   const covered = useSyncExternalStore(snapshotStore.subscribe, () => snapshotStore.shownKey);
@@ -118,6 +123,7 @@ export function useFrameSizes(
   const dropSpring = (id: string) => {
     springs.current.get(id)?.cancel();
     springs.current.delete(id);
+    heading.current.delete(id);
     setSizes(({ [id]: _gone, ...rest }) => rest);
   };
 
@@ -148,6 +154,7 @@ export function useFrameSizes(
       spring = new SizeSpring((size) => setSizes((s) => ({ ...s, [id]: size })));
       springs.current.set(id, spring);
     }
+    heading.current.set(id, device.name);
     spring.animate(sizeOf(frame, sizes), to);
     changeFrame(id, (f) => ({ ...f, device: device.name }));
     return to;
@@ -243,6 +250,15 @@ export function useFrameSizes(
     setLayers((all) => (all[id] ? { ...all, [id]: false } : all));
   };
 
+  // A device put back by undo, or changed from elsewhere: the size animated for the other one is no longer the screen's.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: goes by the screens alone; the rest is refs and setters.
+  useEffect(() => {
+    for (const id of outdatedSprings(frames ?? [], heading.current)) {
+      dropSpring(id);
+      resetWatch(id);
+    }
+  }, [frames]);
+
   /** Where a screen's height comes from. */
   const heightSource = (frame: FrameModel): HeightSource => {
     if (frame.height !== undefined) return 'set';
@@ -256,6 +272,7 @@ export function useFrameSizes(
   const forget = (id: string) => {
     springs.current.get(id)?.cancel();
     springs.current.delete(id);
+    heading.current.delete(id);
     dropFit(id);
     setLayers(({ [id]: _gone, ...rest }) => rest);
   };

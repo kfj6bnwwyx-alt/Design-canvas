@@ -10,7 +10,7 @@ import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
-import { letGoOnEscape, screenPresses } from './screenFocus.ts';
+import { letGoOnEscape, screenKeys, screenPresses } from './screenFocus.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -207,6 +207,9 @@ export function handleInspectorMessage(
       break;
     case 'pressed':
       screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now());
+      break;
+    case 'keyed':
+      screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now());
       break;
     case 'escaped':
       letGoOnEscape(inspectors.iframe(frameId), ctx.run);

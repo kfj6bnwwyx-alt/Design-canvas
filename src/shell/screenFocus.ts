@@ -106,5 +106,32 @@ export function letGoOnEscape(
   run('deselect');
 }
 
+/**
+ * When a key was last pressed in each screen, as its inspector says (the time only, taken here), believed only while
+ * focus is in that screen's iframe, so a page can't say it was typed in when it wasn't. One entry per screen at most.
+ */
+export class ScreenKeys {
+  private at = new Map<string, number>();
+
+  constructor(
+    private readonly focused: (iframe: Element | undefined) => boolean = (i) => !!i && document.activeElement === i,
+  ) {}
+
+  keyed(frameId: string, iframe: Element | undefined, now: number): void {
+    if (iframe && this.focused(iframe)) this.at.set(frameId, now);
+  }
+
+  last(frameId: string): number | undefined {
+    return this.at.get(frameId);
+  }
+
+  forget(frameId: string): void {
+    this.at.delete(frameId);
+  }
+}
+
+/** The one the shell keeps. */
+export const screenKeys = new ScreenKeys();
+
 /** The one the shell keeps. */
 export const screenPresses = new ScreenPresses(pointerOnScreen);
