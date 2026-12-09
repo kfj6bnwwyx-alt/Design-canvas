@@ -6,7 +6,7 @@
 //
 // It stands between the idle hold (idleMotion.ts) and the page's frame controls, which it holds and lets go as asked,
 // and lets go itself for a window while held. Through the first `LONG_WINDOW_MS` of a window, and until the loop is
-// kept again just after, it still says frames are held, so the *Paused* mark doesn't blink for a window too short to
+// kept again just after, it still says frames are held, so the *Loops paused* mark doesn't blink for a window too short to
 // see the loop move. A window that runs longer lets the mark go, since the loop is visibly running, and it's shown
 // again once the loop is kept. It goes too when the screen is in use, or when nothing is kept once a window is over.
 //

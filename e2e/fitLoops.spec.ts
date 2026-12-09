@@ -362,7 +362,7 @@ test('a view with a spinner, used and let go, is asked though its screen is held
   page,
 }) => {
   test.setTimeout(120_000);
-  // What the screen showed whenever its window was made taller: whether its name bar said Paused.
+  // What the screen showed whenever its window was made taller: whether its name bar said Loops paused.
   await page.addInitScript(() => {
     const asked: boolean[] = [];
     (window as unknown as { __askedPaused: boolean[] }).__askedPaused = asked;
@@ -391,7 +391,7 @@ test('a view with a spinner, used and let go, is asked though its screen is held
   await page.mouse.down();
   await page.mouse.up();
   await expect.poll(() => drawn(page).then((h) => h[0]), { timeout: 40_000, intervals: [250] }).toBe(800);
-  // The question that sent it back was put with the screen's page held still: Paused was showing when it was asked.
+  // The question that sent it back was put with the screen's page held still: Loops paused was showing when it was asked.
   const asked = await page.evaluate(() => (window as unknown as { __askedPaused: boolean[] }).__askedPaused);
   expect(asked.at(-1)).toBe(true);
 });
