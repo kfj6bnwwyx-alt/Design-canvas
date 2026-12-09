@@ -145,6 +145,14 @@ test('keeps typing when the file changes underneath, and offers the new version'
   await reader.getByRole('button', { name: 'Load the new version' }).click();
   await expect(text).toHaveValue('Theirs');
   await expect(reader.getByRole('alert')).toHaveCount(0);
+
+  // The button that was clicked is gone with the focus: keys still stay in the document, and Esc closes it.
+  await page.keyboard.press('n');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.doc-card')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
   await client.close();
 });
 

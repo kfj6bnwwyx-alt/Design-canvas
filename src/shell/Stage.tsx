@@ -16,7 +16,7 @@ import { menuTarget } from './contextMenu.ts';
 import { DocCard, type DocEvents } from './DocCard.tsx';
 import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
-import { letGoOfField } from './fieldFocus.ts';
+import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
 import { StageGrid } from './StageGrid.tsx';
@@ -165,6 +165,7 @@ export function Stage(props: Props) {
       onPointerDownCapture={(e) => {
         // A field outside the board that has the focus lets go of it (fieldFocus.ts).
         letGoOfField(e.target, document.activeElement);
+        letGoOfButton(e.target, document.activeElement);
         onConnectPress(e);
       }}
       {...handlers}

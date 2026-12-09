@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, dragTo, open, screen } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, dragTo, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -362,4 +362,32 @@ test("a page that sizes itself to the window from script can't be fitted: its sc
   await page.locator('.device-label').first().click();
   await expect(page.getByText('This page sizes itself to the window')).toBeVisible();
   await expect.poll(tall).toBe('800px');
+});
+
+test('↵ after a toolbar button was clicked moves the selection, and does not press the button again', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add a screen' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+
+  // The board moves to show the new screen: a click lands where it's aimed once that is over.
+  let was = '';
+  await expect
+    .poll(async () => {
+      const now = await view(page);
+      const still = now === was;
+      was = now;
+      return still;
+    })
+    .toBe(true);
+  // Picking an element in a page doesn't move the focus by itself: the button lets go of it.
+  await screen(page, 0).locator('.card-header').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  // ⇧↵ goes to the parent, ↵ back to its first child.
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.locator('.sel-name')).toHaveText('section.card');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.sel-name')).not.toHaveText('section.card');
+  await expect(page.locator('.device')).toHaveCount(2);
 });

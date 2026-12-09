@@ -797,7 +797,7 @@ describe('a screen that is asked wherever it stands', () => {
     }
   });
 
-  it('is not asked again at the cap while its page grows in small steps, a feed past the cap (/h/feedbar)', () => {
+  it('is not asked again at the cap while its page grows in small steps, a feed past the cap whose items come after its question', () => {
     const b = new Board((_w, now) => 5000 + 136 * Math.floor(now / 4000));
     b.run(300_000);
     expect(b.nudges).toBe(1);

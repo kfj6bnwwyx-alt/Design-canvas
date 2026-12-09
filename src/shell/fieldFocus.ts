@@ -28,5 +28,18 @@ export function letGoOfField(target: EventTarget | null, active: Element | null)
  * of it (screenFocus.ts) stands in. A shell field outside the screen lets go as it would for a press on the board.
  */
 export function letGoOfFieldOnScreenPress(iframe: Element | null, active: Element | null): void {
-  if (iframe) letGoOfField(iframe, active);
+  if (!iframe) return;
+  letGoOfField(iframe, active);
+  letGoOfButton(iframe, active);
+}
+
+/**
+ * Take the focus from a button that has it, when the press is elsewhere: the board's and the pages' presses don't move
+ * the focus themselves, so the last button clicked (Undo, Tidy up) kept it, and ↵, which moves the selection, pressed
+ * that button again.
+ */
+export function letGoOfButton(target: EventTarget | null, active: Element | null): void {
+  if (!(active instanceof HTMLElement) || !active.matches('button, [role="button"], summary')) return;
+  if (!(target instanceof Node) || active.contains(target)) return;
+  active.blur();
 }

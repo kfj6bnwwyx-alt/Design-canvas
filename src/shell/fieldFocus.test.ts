@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { letGoOfField, letGoOfFieldOnScreenPress } from './fieldFocus.ts';
+import { letGoOfButton, letGoOfField, letGoOfFieldOnScreenPress } from './fieldFocus.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -95,5 +95,32 @@ describe('letGoOfFieldOnScreenPress', () => {
     screen.focus();
     letGoOfFieldOnScreenPress(screen, document.activeElement);
     expect(document.activeElement).toBe(screen);
+  });
+});
+
+describe('letGoOfButton', () => {
+  const page = () => {
+    document.body.innerHTML = '<button id="undo">Undo</button><main><iframe></iframe></main>';
+    const undo = document.getElementById('undo') as HTMLButtonElement;
+    undo.focus();
+    return { undo, main: document.querySelector('main') as HTMLElement, iframe: document.querySelector('iframe') };
+  };
+
+  it('takes the focus from the last button clicked when the press is elsewhere', () => {
+    const p = page();
+    letGoOfButton(p.main, document.activeElement);
+    expect(document.activeElement).not.toBe(p.undo);
+  });
+
+  it('leaves it on a press on the button itself', () => {
+    const p = page();
+    letGoOfButton(p.undo, document.activeElement);
+    expect(document.activeElement).toBe(p.undo);
+  });
+
+  it('lets go on a press in a screen too', () => {
+    const p = page();
+    letGoOfFieldOnScreenPress(p.iframe, document.activeElement);
+    expect(document.activeElement).not.toBe(p.undo);
   });
 });

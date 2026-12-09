@@ -199,8 +199,11 @@ export function useFrameSizes(
   const apply = (id: string, path: string, actions: Action[]) => {
     for (const action of actions) {
       if ('nudge' in action) nudges.set(id, action.nudge ? (action.by ?? NUDGE) : 0);
-      else if ('window' in action) setFits((all) => ({ ...all, [id]: { path, height: null } }));
-      else
+      else if ('window' in action) {
+        // A size a change of device was animated to kept the height the screen then followed: it isn't the screen's now.
+        dropSpring(id);
+        setFits((all) => ({ ...all, [id]: { path, height: null } }));
+      } else
         setFits((all) => {
           const fit = followFit(path, all[id]?.path === path ? all[id] : undefined, action.follow);
           return fit ? { ...all, [id]: fit } : all;

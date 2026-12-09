@@ -396,7 +396,7 @@ test('a view with a spinner, used and let go, is asked though its screen is held
   expect(asked.at(-1)).toBe(true);
 });
 
-test('an item that arrives a second after a screen is let go, as its question is on, is drawn within a second and a half, not nine', async ({
+test('an item that arrives a second after a screen is let go is drawn within a second and a half, not nine', async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -564,4 +564,26 @@ test('a feed whose lines come 3, 3 and 6 s apart is followed to each line at its
     const shown = shownAt(seen, height - 1, at - 100);
     expect((shown ?? Number.POSITIVE_INFINITY) - at, `line at ${at}`).toBeLessThanOrEqual(1000);
   }
+});
+
+test('a page found window-sized after its screen changed device is drawn at the new device’s height', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await oneScreen(page, '/windeb.html', 'Mobile');
+  await page.goto('/__canvas/');
+  const drawn = () =>
+    page
+      .locator('.device')
+      .first()
+      .evaluate((el) => Math.round(parseFloat(getComputedStyle(el).height)));
+  // Still followed, taller than its device, when the device is changed.
+  await expect.poll(drawn, { intervals: [50] }).toBeGreaterThan(844);
+  await page.locator('.device-label').first().click();
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Desktop');
+  // Found to size itself to its window: the screen is Desktop's 900 px, not the height it had on the way.
+  await expect
+    .poll(async () => JSON.stringify(await savedFits(page)), { timeout: 60_000, intervals: [250] })
+    .toMatch(/height\\*":null/);
+  await expect.poll(drawn, { timeout: 10_000 }).toBe(900);
 });
