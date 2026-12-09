@@ -24,6 +24,7 @@ import { api, at } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
 import type { SnapshotFiles } from './snapshots.ts';
+import type { TrackedEditsFile } from './trackedEdits.ts';
 
 export interface RouteOptions {
   config: () => unknown;
@@ -32,6 +33,7 @@ export interface RouteOptions {
   runs: ClaudeRuns;
   devServer: DevServer;
   savedBoard: BoardFile;
+  trackedEdits: TrackedEditsFile;
   drafts: DraftFiles;
   snapshots: SnapshotFiles;
   docs: DocFiles;

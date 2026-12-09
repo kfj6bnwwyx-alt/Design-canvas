@@ -8,17 +8,19 @@ import type { DraftFiles } from '../drafts.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { keepSavedHidden } from '../savedBoardKeep.ts';
+import type { TrackedEditsFile } from '../trackedEdits.ts';
 import { answer, api, at, fromBody, type Handler, type Route } from './route.ts';
 
 /** A whole draft as JSON: every quote and line in it can take two bytes. */
 const MAX_DRAFT_BODY = MAX_DRAFT * 2 + 1000;
 
-/** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. */
-function savedBoardRoute(savedBoard: BoardFile): Handler {
+/** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. Deleting it takes the edits made on it too. */
+function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile): Handler {
   return (req, res) => {
     if (req.method === 'GET') return json(res, savedBoard.get());
     if (req.method === 'DELETE') {
-      return savedBoard.clear().then(
+      // The edits made on a board's screens go with it: they name screens that are no more.
+      return Promise.all([savedBoard.clear(), trackedEdits.clear()]).then(
         () => json(res, { ok: true }),
         (err: Error) => json(res, { error: err.message }, 500),
       );
@@ -90,7 +92,7 @@ export function boardRoutes(o: RouteOptions): Route[] {
       'POST',
     ),
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
-    at(api('board/saved'), savedBoardRoute(o.savedBoard)),
+    at(api('board/saved'), savedBoardRoute(o.savedBoard, o.trackedEdits)),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
     { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },
   ];

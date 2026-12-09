@@ -1,13 +1,38 @@
 import type http from 'node:http';
 import { EDIT_STATUSES, type EditStatus } from '../../src/shared/edit.ts';
+import { isObject } from '../../src/shared/guards.ts';
 import { CANVAS } from '../activity.ts';
 import { parseEdits } from '../edits.ts';
-import { json } from '../http.ts';
+import { json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { api, at, onBody, type Route } from './route.ts';
+import { MAX_TRACKED, type TrackedEditsFile } from '../trackedEdits.ts';
+import { api, at, type Handler, onBody, type Route } from './route.ts';
+
+/**
+ * The edits made on the canvas, as the shell keeps them: `GET`, `PUT` and `DELETE` of `.canvas/tracked-edits.json`.
+ * Stored as sent; the shell checks every one it reads back.
+ */
+function trackedRoute(tracked: TrackedEditsFile): Handler {
+  const done = (res: http.ServerResponse, work: Promise<void>) =>
+    work.then(
+      () => json(res, { ok: true }),
+      (err: Error) => json(res, { error: err.message }, 500),
+    );
+  return (req, res) => {
+    if (req.method === 'GET') return json(res, tracked.get());
+    if (req.method === 'DELETE') return done(res, tracked.clear());
+    if (req.method !== 'PUT') return json(res, { error: 'method not allowed' }, 405);
+    return readJson(req, MAX_TRACKED)
+      .then((body) => {
+        if (!isObject(body) || !Array.isArray(body.edits)) return json(res, { error: 'expected edits' }, 400);
+        return done(res, tracked.set(body));
+      })
+      .catch((err: Error) => refuse(res, err));
+  };
+}
 
 /** The shell's side of the edit store: list, send, record a verification result, and take back what was discarded. */
-export function editRoutes({ edits, person }: RouteOptions): Route[] {
+export function editRoutes({ edits, person, trackedEdits }: RouteOptions): Route[] {
   const list = (res: http.ServerResponse) => json(res, edits.list());
 
   const recordStatus = onBody((body, res) => {
@@ -28,6 +53,7 @@ export function editRoutes({ edits, person }: RouteOptions): Route[] {
   });
 
   return [
+    at(api('edits/tracked'), trackedRoute(trackedEdits)),
     at(api('edits'), (_req, res) => list(res), 'GET'),
     at(
       api('edits'),

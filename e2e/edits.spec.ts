@@ -45,6 +45,34 @@ test('edits survive a reload, previewed again and with their status', async ({ p
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
 });
 
+test('an edit not sent yet is in the project, so another browser opens the board with it', async ({
+  page,
+  browser,
+}) => {
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  await expect
+    .poll(() => page.request.get('/__canvas/api/edits/tracked').then((r) => r.json()))
+    .toMatchObject({ edits: [{ edit: { changes: [{ prop: 'font-size', to: '24px' }] } }] });
+
+  // Another browser: nothing of the first one's storage.
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await open(second);
+  await expect(second.locator('.edit-list > li')).toHaveCount(1);
+  await expect(second.locator('.edit-state')).toHaveText('Not sent');
+  await expect(screen(second, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+
+  // Discarded there, it is gone from the project, and from the first browser when it loads again.
+  await second.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits/tracked').then((r) => r.json())).toBeNull();
+  await other.close();
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});
+
 test('the activity log shows who sent, applied and withdrew an edit', async ({ page }) => {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
