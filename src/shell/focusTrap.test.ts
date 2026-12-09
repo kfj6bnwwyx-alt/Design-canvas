@@ -1,0 +1,42 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import { tabTarget } from './focusTrap.ts';
+
+const stops = () => {
+  document.body.innerHTML =
+    '<button id="out">Out</button><div><button id="a">A</button><p contenteditable="true" id="b"><em id="in">x</em></p><button id="c">C</button></div>';
+  const get = (id: string) => document.getElementById(id) as HTMLElement;
+  return {
+    out: get('out'),
+    a: get('a'),
+    b: get('b'),
+    inner: get('in'),
+    c: get('c'),
+    all: [get('a'), get('b'), get('c')],
+  };
+};
+
+describe('tabTarget', () => {
+  it('goes round from the last stop to the first, and back with Shift', () => {
+    const s = stops();
+    expect(tabTarget(s.all, s.c, false)).toBe(s.a);
+    expect(tabTarget(s.all, s.a, true)).toBe(s.c);
+  });
+
+  it('leaves the browser to move between stops', () => {
+    const s = stops();
+    expect(tabTarget(s.all, s.a, false)).toBeNull();
+    expect(tabTarget(s.all, s.inner, false)).toBeNull();
+    expect(tabTarget(s.all, s.c, true)).toBeNull();
+  });
+
+  it('brings the focus in from outside, or from the dialog itself', () => {
+    const s = stops();
+    expect(tabTarget(s.all, s.out, false)).toBe(s.a);
+    expect(tabTarget(s.all, document.body, true)).toBe(s.c);
+  });
+
+  it('has nowhere to go with no stops', () => {
+    expect(tabTarget([], document.body, false)).toBeNull();
+  });
+});

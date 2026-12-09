@@ -163,6 +163,20 @@ export function keyBelongsToTarget(target: EventTarget | null, e: KeyLike): bool
   return target instanceof HTMLElement && target.tagName === 'BUTTON' && (e.code === 'Space' || e.key === 'Enter');
 }
 
+/** What keeps its own keys whatever put the focus on a button in it: a menu, a dialog, a list of choices. */
+const OWN_KEYS = '[role="menu"], [role="dialog"], [role="listbox"], form';
+
+/**
+ * Whether Enter on a focused button is the board's and not the button's: the button is one of the canvas's own that was
+ * clicked with the pointer (`clicked`), which leaves the focus on it, and Enter then moves the selection instead of
+ * pressing that button a second time. A button reached with the keyboard, or one in a menu or dialog, keeps its
+ * Enter. For the canvas's own page only: a button in someone's app is theirs.
+ */
+export function enterAfterClick(target: EventTarget | null, e: KeyLike, clicked: boolean): boolean {
+  if (!clicked || e.key !== 'Enter') return false;
+  return target instanceof HTMLElement && target.tagName === 'BUTTON' && !target.closest(OWN_KEYS);
+}
+
 export interface Wheel {
   dx: number;
   dy: number;

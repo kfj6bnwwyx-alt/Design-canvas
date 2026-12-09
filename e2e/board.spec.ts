@@ -390,4 +390,37 @@ test('↵ after a toolbar button was clicked moves the selection, and does not p
   await page.keyboard.press('Enter');
   await expect(page.locator('.sel-name')).not.toHaveText('section.card');
   await expect(page.locator('.device')).toHaveCount(2);
+
+  // A button clicked after the selection was made keeps the focus: ↵ is still the selection's, not a second press.
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.locator('.sel-name')).toHaveText('section.card');
+  await page.getByRole('button', { name: 'Add a screen' }).click();
+  await expect(page.locator('.device')).toHaveCount(3);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.sel-name')).not.toHaveText('section.card');
+  await expect(page.locator('.device')).toHaveCount(3);
+  // Reached with the keyboard, the button is what ↵ presses.
+  await page.getByRole('button', { name: 'Add a screen' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.device')).toHaveCount(4);
+});
+
+test('a toolbar menu closes on a press on a screen’s name, on a note, and inside a screen', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  const menu = page.getByRole('button', { name: 'Show or hide' });
+  const spots = [
+    page.locator('.device-label').first(),
+    page.locator('.note').first(),
+    screen(page, 0).locator('h1').first(),
+  ];
+  for (const spot of spots) {
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await spot.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  }
 });

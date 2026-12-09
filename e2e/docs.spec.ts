@@ -151,6 +151,16 @@ test('keeps typing when the file changes underneath, and offers the new version'
   await page.keyboard.press('Backspace');
   await expect(page.locator('.note')).toHaveCount(0);
   await expect(page.locator('.doc-card')).toHaveCount(1);
+
+  // Tab goes round inside the document and never out to the board's controls, where its keys would act.
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    expect(await reader.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await reader.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
   await client.close();
