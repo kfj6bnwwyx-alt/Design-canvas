@@ -17,11 +17,9 @@ can be picked up in a new session without the history.
 
 ## Now (locked scope)
 
-1. Let the round 27 height reviewer finish. It reviews `0f370bb`; its standing sets have matched earlier rounds so far.
-2. Fix only what it **confirms** in the browser, or doc sentences it shows to be untrue. No new features, no
-   refactors, no fixes for things marked "seen, not counted".
-3. Run the four checks, commit, push.
-4. Stop. No round 28 without a go-ahead.
+Done. The round 27 height reviewer found the commit clean on its side: the device-switch fix holds, and nothing
+measured is worse. It confirmed one untrue doc sentence (corrected) and one older behaviour at the cap, which is now
+written down as a limit and listed below rather than fixed. Nothing is running. No round 28 without a go-ahead.
 
 ## Later (not started)
 
@@ -36,6 +34,9 @@ In the order I'd do them:
    - `package.json` says Node 20 or later; vitest needs 22.12.
    - Esc doesn't close *Add pages* while focus is on its own button.
    - ⌫ in the outline list deletes the picked note but not a picked screen.
+   - A screen that climbed to the 4000 px cap while out of view stays there for 30 s or more once back in view (up
+     to 5 minutes): its cap question should be put again when it comes into view. Now a documented limit.
+   - A one-frame width flash on a device switch about 0.5 s after load (seen in style samples only).
    - Typing straight after clicking Edit, before the formatted editor has loaded, loses the keys.
 3. **Never verified by any reviewer:** comment pins during a height question; `screenshot_page` or a snapshot taken
    mid-question on a page whose content depends on its window; the theme menu and the ask box's send button under the
