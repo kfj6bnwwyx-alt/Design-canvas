@@ -1,8 +1,12 @@
 import { draftPage } from '../shared/drafts.ts';
+import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
 import type { NewScreen } from './addPages.ts';
-import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE } from './board.ts';
+import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
+import { cardHeights } from './cardHeights.ts';
+import { duplicateBox } from './duplicateBox.ts';
 import { itemOf } from './duplicates.ts';
+import { noteBox } from './freeSpace.ts';
 import { holdKeys } from './keyHold.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
@@ -14,7 +18,7 @@ import type { EditSendingApi } from './useEditSending.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { OpenDoc } from './useUiState.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
+import { type Box, DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 export interface AddingOptions {
   boards: Pick<
@@ -23,7 +27,7 @@ export interface AddingOptions {
     | 'addDoc'
     | 'addDuplicate'
     | 'addFrame'
-    | 'addNote'
+    | 'addNoteNear'
     | 'addScreen'
     | 'addScreens'
     | 'addSizes'
@@ -32,7 +36,7 @@ export interface AddingOptions {
     | 'sizes'
   >;
   docs: Pick<DocsApi, 'create'>;
-  camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'worldCenter'>;
+  camera: Pick<CameraApi, 'animateTo' | 'bringingInto' | 'fitting' | 'safeView' | 'worldCenter'>;
   selection: Pick<SelectionApi, 'active' | 'selectItem'>;
   edits: Pick<EditsApi, 'fork'>;
   sending: Pick<EditSendingApi, 'inSource'>;
@@ -47,8 +51,8 @@ export interface AddingOptions {
 }
 
 export interface AddingActions {
-  /** Fit the board with a screen just added, which it may not have drawn yet. */
-  reveal: (frame: FrameModel) => void;
+  /** Bring a screen just added into view, which the board may not have drawn yet: panned as little as it can be. */
+  reveal: (frame: FrameModel, alongside?: FrameModel[]) => void;
   addFrame: () => void;
   /** Several screens at once, all brought into view with the rest of the board. */
   addScreens: (screens: NewScreen[]) => void;
@@ -67,17 +71,54 @@ export interface AddingActions {
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => void;
 }
 
+/** The least zoom a whole board is fitted at when something is added: below it, only what was added is brought into view. */
+const READABLE_ZOOM = 0.3;
+
+const frameBox = (f: FrameModel, sizes: BoardApi['sizes']): Box => ({
+  x: f.x,
+  y: f.y - LABEL_SPACE,
+  width: sizeOf(f, sizes).width,
+  height: sizeOf(f, sizes).height + LABEL_SPACE,
+});
+
 /** Adding to the board, with what has to follow: selecting what's new, and bringing it into view. */
 export function boardAdding(opts: AddingOptions): AddingActions {
   const { boards, camera, selection, edits, sending } = opts;
   const { board, sizes } = boards;
   const { active, selectItem } = selection;
 
-  const reveal = (frame: FrameModel) => {
-    if (!board) return;
-    const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, frame] }, sizes), 1);
+  /** Pan, and zoom out if it has to, so that this is in view: no more than that. */
+  const bringIntoView = (box: Box) => {
+    const v = camera.bringingInto(box);
     if (v) camera.animateTo(v);
   };
+
+  /**
+   * What was just added, in view. A board small enough that all of it can be seen at a zoom still worth reading is
+   * fitted, as it always was (the first screen is centred this way). A larger one isn't zoomed out to its edges for one
+   * addition: the addition is brought into view, and no more than that moves.
+   */
+  const showAdded = (frames: FrameModel[], more: Box[] = []) => {
+    if (!board || !frames.length) return;
+    // What each takes: the height its page is known to have, not the device's it would be counted at.
+    const taken = [...frames.map((f) => placedBox(board, f, sizes)), ...more];
+    const whole = camera.fitting(
+      boundsWith(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), taken),
+      1,
+    );
+    if (whole && (!board.frames.length || whole.z >= READABLE_ZOOM)) camera.animateTo(whole);
+    else bringIntoView(unionBoxes([...frames.map((f) => frameBox(f, sizes)), ...taken]));
+  };
+
+  const reveal = (frame: FrameModel, alongside: FrameModel[] = []) =>
+    showAdded(
+      [frame],
+      alongside.map((f) => frameBox(f, sizes)),
+    );
+
+  /** The screen a copy was made of, with its label: shown beside the copy. */
+  const sourceBoxes = (item: CanvasItem): Box[] =>
+    (board?.frames ?? []).filter((f) => f.id === item.id).map((f) => frameBox(f, sizes));
 
   const selectAndReveal = (frame: FrameModel) => {
     selectItem({ kind: 'frame', id: frame.id });
@@ -90,12 +131,7 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       const frame = active && boards.addFrame(active);
       if (frame) selectAndReveal(frame);
     },
-    addScreens: (screens) => {
-      const frames = boards.addScreens(screens);
-      if (!board || !frames.length) return;
-      const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), 1);
-      if (v) camera.animateTo(v);
-    },
+    addScreens: (screens) => showAdded(boards.addScreens(screens)),
     addDraft: async () => {
       const res = await fetch('/__canvas/api/drafts', { method: 'POST' });
       if (!res.ok) return;
@@ -107,14 +143,18 @@ export function boardAdding(opts: AddingOptions): AddingActions {
     },
     duplicate: (item) => {
       const copy = boards.addDuplicate(item);
-      if (copy) selectItem(itemOf(copy));
+      if (!copy) return;
+      selectItem(itemOf(copy));
+      // Like anything else added, a copy is brought into view: it may be well away from what is on screen.
+      const box = duplicateBox(copy, item, board ?? null, sizes, cardHeights.all());
+      if (copy.kind === 'frame') showAdded([copy.frame], [box, ...sourceBoxes(item)]);
+      else bringIntoView(box);
     },
     addSizes: (frameId, devices) => {
       const source = board?.frames.find((f) => f.id === frameId);
       const row = source && boards.addSizes(source, devices);
-      if (!board || !row?.frames.length) return;
-      const v = camera.fitting(boundsOf({ ...board, frames: [...board.frames, ...row.frames] }, sizes), 1);
-      if (v) camera.animateTo(v);
+      // The row, with the screen it is beside.
+      if (source && row) showAdded(row.frames, [frameBox(source, sizes)]);
     },
     duplicateAsVariant: (frameId) => {
       const source = board?.frames.find((f) => f.id === frameId);
@@ -126,10 +166,16 @@ export function boardAdding(opts: AddingOptions): AddingActions {
     addNote: () => {
       opts.show('notes');
       const c = camera.worldCenter();
-      const note = boards.addNote(c.x - NOTE_SIZE.width / 2, c.y - NOTE_SIZE.height / 2);
+      // Spots in sight first (noteSpot.ts); one that's out of it is brought in, since it takes the typing.
+      const note = boards.addNoteNear(
+        c.x - NOTE_SIZE.width / 2,
+        c.y - NOTE_SIZE.height / 2,
+        camera.safeView() ?? undefined,
+      );
       if (!note) return;
       selectItem({ kind: 'note', id: note.id });
       opts.setEditingNote(note.id);
+      bringIntoView(noteBox(note, NOTE_SIZE.height));
     },
     addDoc: async () => {
       // Typing a title can start before the server has made the file: until its field has focus, keys aren't shortcuts.

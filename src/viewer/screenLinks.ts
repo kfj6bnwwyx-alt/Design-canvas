@@ -17,6 +17,7 @@ const HEARD: ReadonlySet<InspectorMessage['type']> = new Set<InspectorMessage['t
   'comment-at',
   'pin-rects',
   'wheel',
+  'wheel-kept',
   'pan-by',
   'pan-key',
   'shortcut',
@@ -47,6 +48,18 @@ export const linked = (links: Links, screen: string, url: string): Links =>
 export function unlinked(links: Links, screen: string): Links {
   if (!(screen in links)) return links;
   const { [screen]: _, ...rest } = links;
+  return rest;
+}
+
+/** Screens whose page finished loading and had no inspector to say hello: what's not linked there is not coming. */
+export type Bare = ReadonlySet<string>;
+
+export const withBare = (bare: Bare, screen: string): Bare => (bare.has(screen) ? bare : new Set(bare).add(screen));
+
+export function withoutBare(bare: Bare, screen: string): Bare {
+  if (!bare.has(screen)) return bare;
+  const rest = new Set(bare);
+  rest.delete(screen);
   return rest;
 }
 

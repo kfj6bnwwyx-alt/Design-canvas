@@ -11,7 +11,13 @@ export interface Inspectors {
   iframe: (frameId: string) => HTMLIFrameElement | undefined;
   /** Switch a frame's inspector on, e.g. when its page loads (it also asks with `hello`). */
   welcome: (frameId: string) => void;
+  /** The screen was sent to another page: what the page it's leaving says is stale, until the new one says hello. */
+  leaving: (frameId: string) => void;
 }
+
+/** How long a screen sent elsewhere ignores its old page, in ms: a page that never arrives (a download) mustn't mute it. */
+const LEAVING = 15_000;
+const isStale = (since: number | undefined) => since !== undefined && Date.now() - since < LEAVING;
 
 /** Which frame a message came from. */
 function frameOf(frames: Map<string, HTMLIFrameElement>, source: MessageEventSource | null): string | undefined {
@@ -34,11 +40,17 @@ export function useInspectors(
   const handler = useLatest(onMessage);
   // What each frame last said hello from: a screen can move between the app and a draft.
   const shown = useRef(new Map<string, string>());
+  // Screens sent elsewhere, and when: the page they're leaving can go on talking (a timer that moves its address).
+  const sentAway = useRef(new Map<string, number>());
 
   const send = useCallback((frameId: string, msg: ShellMessage) => {
     const el = frames.current.get(frameId);
     if (!el) return;
-    const target = shown.current.get(frameId) ?? new URL(el.src).origin;
+    // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
+    // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
+    // for a load goes ahead of that, to where the screen was sent.
+    const target = shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined);
+    if (!target) return;
     el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
   }, []);
 
@@ -49,9 +61,10 @@ export function useInspectors(
       const id = msg && frameOf(frames.current, e.source);
       if (!msg || !id) return;
       if (msg.type === 'hello') {
+        sentAway.current.delete(id);
         shown.current.set(id, e.origin);
         send(id, { type: 'welcome' });
-      } else handler.current(id, msg, e.origin);
+      } else if (!isStale(sentAway.current.get(id))) handler.current(id, msg, e.origin);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
@@ -66,8 +79,9 @@ export function useInspectors(
   }, []);
 
   const iframe = useCallback((frameId: string) => frames.current.get(frameId), []);
+  const leaving = useCallback((frameId: string) => void sentAway.current.set(frameId, Date.now()), []);
   const welcome = useCallback((frameId: string) => send(frameId, { type: 'welcome' }), [send]);
 
   // One object for the shell's lifetime: effects that depend on it must not re-run every render.
-  return useMemo(() => ({ register, send, iframe, welcome }), [register, send, iframe, welcome]);
+  return useMemo(() => ({ register, send, iframe, welcome, leaving }), [register, send, iframe, welcome, leaving]);
 }

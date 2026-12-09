@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { bumpHeaderFont, clearBoardBeforeEach, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, dragTo, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -128,4 +128,209 @@ test('undo puts a draft text change back, in the file and on the screen', async 
   await redo(page).click();
   await expect.poll(() => fs.readFile(file, 'utf8')).toContain('<h1>Pricing</h1>');
   await expect(heading).toHaveText('Pricing');
+});
+
+test("a page that moves itself isn't a step: undo isn't trapped and doesn't load it again", async ({
+  page,
+  request,
+}) => {
+  const loads: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/redirect.html')) loads.push(r.url());
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Add a screen' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+
+  // One step: a drag of the first screen.
+  // Where the first screen is on the board, as the server has it (the camera may still be gliding to show both).
+  const api = '/__canvas/api/board/saved';
+  const firstY = async () => (await (await request.get(api)).json())?.frames[0]?.y;
+  await expect.poll(firstY).toBeDefined();
+  const origin = await firstY();
+  const label = await page.locator('.device-label').nth(0).boundingBox();
+  if (!label) throw new Error('no screen');
+  await dragTo(page, { x: label.x + 4, y: label.y + label.height / 2 }, { x: label.x + 4, y: label.y + 120 });
+  await expect.poll(firstY).not.toBe(origin);
+
+  // Another: the second screen's Page set to a page that redirects itself after a moment.
+  await page.locator('.device-label').nth(1).click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/redirect.html');
+  await path.press('Enter');
+  await expect(path).toHaveValue('/tall.html?n=1', { timeout: 10_000 });
+  expect(loads).toHaveLength(1);
+
+  // Three presses undo the three steps a person made (adding the screen, the drag, the Page); the page's own move
+  // was no step, and nothing loads it again.
+  await page.keyboard.press('Escape');
+  await undo(page).click();
+  await expect(redo(page)).toBeEnabled();
+  await expect(undo(page)).toBeEnabled();
+  await page.locator('.device-label').nth(1).click();
+  await expect(path).toHaveValue('/');
+  await undo(page).click();
+  await expect.poll(firstY).toBe(origin);
+  await undo(page).click();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+
+  // Redo goes forward through the same steps, to where the page ended up, not to the page that moved on.
+  for (let i = 0; i < 3; i++) await redo(page).click();
+  await expect(redo(page)).toBeDisabled();
+  await page.locator('.device-label').nth(1).click();
+  await expect(path).toHaveValue('/tall.html?n=1');
+  expect(loads).toHaveLength(1);
+});
+
+test('undoing a Page change goes back to the address before it, whatever the page was browsed to in Interact', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.device-label').click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/tall.html');
+  await path.press('Enter');
+  await expect(screen(page, 0).locator('.long')).toBeVisible();
+
+  // Follow One, then Two, in the page.
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  await screen(page, 0).getByRole('link', { name: 'One' }).click();
+  await expect
+    .poll(() =>
+      screen(page, 0)
+        .locator('body')
+        .evaluate(() => location.search),
+    )
+    .toBe('?n=1');
+  await screen(page, 0).getByRole('link', { name: 'Two' }).click();
+  await expect
+    .poll(() =>
+      screen(page, 0)
+        .locator('body')
+        .evaluate(() => location.search),
+    )
+    .toBe('?n=2');
+  await page.getByRole('radio', { name: 'Inspect' }).click();
+  await page.locator('.device-label').click();
+  await expect(path).toHaveValue('/tall.html?n=2');
+
+  // One step was made, and undoing it goes to the page the screen was on, not a press that does nothing.
+  await undo(page).click();
+  await expect(path).toHaveValue('/');
+  await expect(undo(page)).toBeDisabled();
+  await redo(page).click();
+  await expect(path).toHaveValue('/tall.html?n=2');
+});
+
+test("a page the screen was sent away from can't move its address back while the new one loads", async ({ page }) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_ticker', path: '/ticker.html', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  // The next page is slow to arrive; the ticker goes on meanwhile.
+  await page.route('**/tall.html', async (route) => {
+    await new Promise((done) => setTimeout(done, 2500));
+    await route.continue();
+  });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('h1')).toHaveText('Ticker');
+  await page.locator('.device-label').click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/tall.html');
+  await path.press('Enter');
+  // A few of the ticker's turns (every 700 ms) go by; none of them is where the screen is.
+  await page.waitForTimeout(1800);
+  const saved = async () => (await (await page.request.get('/__canvas/api/board/saved')).json()).frames[0].path;
+  expect(await saved()).toBe('/tall.html');
+  await expect(screen(page, 0).locator('.long')).toBeVisible({ timeout: 10_000 });
+  expect(await saved()).toBe('/tall.html');
+});
+
+test('undoing a change of screen size puts the screen back at its old width, and redo at the new one', async ({
+  page,
+}) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_hero', path: '/vhhero.html', device: 'Mobile', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  const width = () =>
+    page
+      .locator('.device')
+      .first()
+      .evaluate((el) => Math.round(parseFloat(getComputedStyle(el).width)));
+  const inner = () =>
+    screen(page, 0)
+      .locator('html')
+      .evaluate(() => window.innerWidth);
+  // A `100vh` hero is as tall as the device, however tall the screen is drawn.
+  const hero = () =>
+    screen(page, 0)
+      .locator('.hero')
+      .evaluate((el) => (el as HTMLElement).offsetHeight);
+  await expect.poll(hero).toBe(844);
+  await expect.poll(width).toBe(390);
+
+  await page.locator('.device-label').first().click();
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Desktop');
+  await expect.poll(width).toBe(1440);
+  await expect.poll(inner).toBe(1440);
+  await expect.poll(hero).toBe(900);
+
+  await undo(page).click();
+  await expect.poll(width).toBe(390);
+  await expect.poll(inner).toBe(390);
+  await expect.poll(hero).toBe(844);
+
+  await redo(page).click();
+  await expect.poll(width).toBe(1440);
+  await expect.poll(inner).toBe(1440);
+  await expect.poll(hero).toBe(900);
+});
+
+test('a screen deleted and brought back is its device’s width, through undo of an earlier change of size', async ({
+  page,
+}) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [
+        { id: 'f_hero', path: '/vhhero.html', device: 'Mobile', x: 0, y: 0 },
+        { id: 'f_other', path: '/vhhero.html', device: 'Mobile', x: 2000, y: 0 },
+      ],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  const width = () =>
+    page
+      .locator('.device')
+      .first()
+      .evaluate((el) => Math.round(parseFloat(getComputedStyle(el).width)));
+  await expect.poll(width).toBe(390);
+
+  await page.locator('.device-label').first().click();
+  await page.getByRole('combobox', { name: 'Screen size' }).selectOption('Tablet');
+  await expect.poll(width).toBe(768);
+  // Long enough that the delete is a step of its own.
+  await page.waitForTimeout(600);
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.device')).toHaveCount(1);
+
+  await undo(page).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(width).toBe(768);
+  await undo(page).click();
+  await expect.poll(width).toBe(390);
 });

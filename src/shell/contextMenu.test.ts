@@ -290,6 +290,7 @@ describe('what a right-click was on', () => {
       <main class="stage">
         <div class="world">
           <div class="device" data-canvas-item="frame:f_a"><div class="device-label"><span>Home</span></div><input></div>
+          <div class="device-edge" data-canvas-edge="frame:f_a"><div class="device-height"></div></div>
           <div class="note" data-canvas-item="note:n_a"><p>hi</p></div>
           <svg><g data-connector="c_a"><path class="connector-hit"></path></g><g data-connector=""><path id="draft"></path></g></svg>
         </div>
@@ -302,6 +303,7 @@ describe('what a right-click was on', () => {
     const s = stage();
     const q = (sel: string) => s.querySelector(sel);
     expect(menuTarget(q('.device-label span'), s)).toEqual({ kind: 'frame', id: 'f_a' });
+    expect(menuTarget(q('.device-height'), s)).toEqual({ kind: 'frame', id: 'f_a' });
     expect(menuTarget(q('.note p'), s)).toEqual({ kind: 'note', id: 'n_a' });
     expect(menuTarget(q('.connector-hit'), s)).toEqual({ kind: 'connector', id: 'c_a' });
     expect(menuTarget(s, s)).toBeNull();

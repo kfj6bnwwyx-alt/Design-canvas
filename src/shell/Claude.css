@@ -129,8 +129,8 @@
 
 /* Choosing between options, on a screen's label */
 .device-option {
-  padding: 0 calc(4px / var(--z));
-  border-radius: calc(3px / var(--z));
+  padding: 0 4px;
+  border-radius: 3px;
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -138,9 +138,9 @@
 .device-pick {
   flex: none;
   margin-left: auto;
-  padding: 0 calc(6px / var(--z));
+  padding: 0 6px;
   border: 0;
-  border-radius: calc(3px / var(--z));
+  border-radius: 3px;
   background: var(--accent);
   color: #fff;
   font: inherit;

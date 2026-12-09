@@ -222,6 +222,11 @@ describe('separate origins for the canvas and the app', () => {
     const html = await (await fetch(`${app}/`, { headers: page })).text();
     expect(html).toContain(`data-shell-port="${shellPort}"`);
     expect((await fetch(`${app}/__canvas/inspector.js`)).status).toBe(200);
+    // And the script that runs before the page's own, first in its head.
+    expect(html).toContain(
+      '<script src="/__canvas/early.js" data-canvas-early></script><script src="/__canvas/inspector.js"',
+    );
+    expect((await fetch(`${app}/__canvas/early.js`)).status).toBe(200);
     // The canvas's port sends anything that isn't the canvas back to it.
     const res = await fetch(`${shell}/orders`, { redirect: 'manual' });
     expect(res.status).toBe(302);

@@ -2,6 +2,7 @@ import { type PointerEvent, type RefObject, useEffect, useRef, useState } from '
 import { normalizeWheel } from '../shared/input.ts';
 import { applyWheel, type View } from '../shell/viewport.ts';
 import { isDrag } from './panGesture.ts';
+import { viewerWheel } from './viewerWheel.ts';
 
 interface Press {
   id: number;
@@ -27,8 +28,13 @@ export function useViewerPan(viewport: RefObject<HTMLElement | null>, setView: (
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      const w = normalizeWheel(e);
+      const now = performance.now();
+      // A scroll that began in the open screen holds the board still until the wheel has been quiet.
+      if (viewerWheel.onBoard(e.target, w, now) === 'hold') return;
       const r = el.getBoundingClientRect();
-      setView((v) => applyWheel(v, normalizeWheel(e), e.clientX - r.left, e.clientY - r.top));
+      setView((v) => applyWheel(v, w, e.clientX - r.left, e.clientY - r.top));
+      viewerWheel.moved(now);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an ordinary 1500 px page that grows by 400 px at 3 s and gives it back at 8 s (an accordion); the same page as the probes' /h/ordacc</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px}</style><style>.pn{display:none;background:#eef}.pn.on{display:block}</style>
+  </head>
+  <body>
+    <main id="m"><h1>OrdAcc</h1><div class="blk" style="height:1500px">fixed</div><div class="pn" id="pn" style="height:400px">panel</div></main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      setTimeout(() => $('#pn').classList.add('on'), 3000);
+      setTimeout(() => $('#pn').classList.remove('on'), 8000);
+    </script>
+  </body>
+</html>

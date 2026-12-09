@@ -104,6 +104,18 @@ ${doctype}
   await expect.poll(() => fs.readFile(file, 'utf8')).toBe(original);
 });
 
+test("a new draft isn't sent messages before its page is there to hear them", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', (m) => {
+    if (m.text().includes("Failed to execute 'postMessage'")) warnings.push(m.text());
+  });
+  await open(page);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Add a draft' }).click();
+  await expect(page.locator('.device')).toHaveCount(4);
+  await expect(screen(page, 3).locator('h1')).toHaveText(/^New draft/);
+  expect(warnings).toEqual([]);
+});
+
 test('with no app at all, a canvas still works: draft a screen from the toolbar', async ({ page }) => {
   await fs.rm('fixtures/no-app/.canvas', { recursive: true, force: true });
   await page.request.delete('http://localhost:4413/__canvas/api/board/saved', {

@@ -49,6 +49,12 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5177 --port 4412 --app-port 4422 --draft-port 4432 --project fixtures/dev-script',
       url: 'http://localhost:4412/__canvas/',
     },
+    // The same, with a dev script that comes up on another port than --target's (e2e/devserver.spec.ts).
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5178 --port 4483 --app-port 4484 --draft-port 4485 --project fixtures/dev-script-moved',
+      url: 'http://localhost:4483/__canvas/',
+    },
     // No app at all: only drafts (e2e/drafts.spec.ts).
     {
       command: 'node bin/canvas.js --no-app --port 4413 --app-port 4423 --draft-port 4433 --project fixtures/no-app',

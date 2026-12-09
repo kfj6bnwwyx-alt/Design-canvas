@@ -22,6 +22,7 @@ export type BoardName = 'board' | 'pictures' | 'same';
 
 /** Opens a published board from its sub-path and waits for its screens. */
 export async function openBoard(page: Page, name: BoardName): Promise<void> {
+  await page.addInitScript(rememberModes);
   await page.goto(`${BOARDS}/${name}/`);
   await expect(page.locator('[data-screen-id]').first()).toBeVisible();
 }
@@ -56,16 +57,43 @@ export async function waitForInspector(page: Page, screen: string): Promise<void
 }
 
 /**
- * Clicks an element in a screen's page with Inspect in hand and waits for the panel to name it. The shield goes as
- * soon as the tool changes, a moment before the page's inspector has heard the new mode, so a click that lands in
- * that moment is the page's own: it's tried again.
+ * Runs in every page of the board, framed screens included, before their own scripts: keeps the last mode the board
+ * told this page's inspector. Its listener comes before the inspector's, in the same dispatch, so a mode seen here
+ * has been handled by the inspector by the time anything else can run in that page.
  */
+function rememberModes(): void {
+  if (window.parent === window) return;
+  addEventListener('message', (e) => {
+    if (e.data?.type === 'set-mode') (window as unknown as { lastMode?: string }).lastMode = e.data.mode;
+  });
+}
+
+/**
+ * Waits until the page in a screen has been told the tool's mode, which is a message to another process and comes a
+ * moment after the screen's shield goes.
+ */
+export async function waitForMode(page: Page, screen: string, mode: 'inspect' | 'comment'): Promise<void> {
+  const frame = await frameOf(page, screen);
+  await expect.poll(() => frame.evaluate(() => (window as unknown as { lastMode?: string }).lastMode)).toBe(mode);
+}
+
+/**
+ * Clicks at a point on the board as a person does: the pointer moves there over a few steps. A click that jumps there
+ * in one move, into a screen just shown, is sent by the browser to the frame's own element on the board and never into
+ * its page (measured, 40 runs of the comment flow: 15 passed with a jump and 40 with the pointer moved in steps,
+ * with nothing else waited for).
+ */
+export async function clickAt(page: Page, at: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(at.x - 40, at.y - 20);
+  await page.mouse.move(at.x, at.y, { steps: 8 });
+  await page.mouse.click(at.x, at.y);
+}
+
+/** Clicks an element in a screen's page with Inspect in hand and waits for the panel to name it. */
 export async function inspectIn(page: Page, screen: string, selector: string, label: string): Promise<void> {
-  await expect(async () => {
-    const at = await pointIn(page, screen, selector);
-    await page.mouse.click(at.x, at.y);
-    await expect(page.locator('.ep-label')).toHaveText(label, { timeout: 1000 });
-  }).toPass();
+  await waitForMode(page, screen, 'inspect');
+  await clickAt(page, await pointIn(page, screen, selector));
+  await expect(page.locator('.ep-label')).toHaveText(label);
 }
 
 /** Picks a tool from the bar. */

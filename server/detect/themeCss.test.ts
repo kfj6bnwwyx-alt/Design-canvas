@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../../scripts/cpuTime.ts';
 import { parseThemeCss, stripComments } from './themeCss.ts';
 
 describe('stripComments', () => {
   it('removes comments in one pass, including an unterminated one', () => {
     expect(stripComments('a/* x */b/*/c*/d')).toBe('abd');
     expect(stripComments('a /* never closed')).toBe('a ');
-    const t = Date.now();
-    stripComments('/*'.repeat(100_000));
-    expect(Date.now() - t).toBeLessThan(200);
+    expect(cpuTime(() => stripComments('/*'.repeat(100_000)))).toBeLessThan(200);
   });
 });
 

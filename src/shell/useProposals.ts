@@ -33,7 +33,8 @@ interface Options {
     scope: Scope | null,
   ) => void;
   /** Bring the new variant into view. */
-  reveal: (frame: FrameModel) => void;
+  /** `alongside`: what it is to be seen with, such as the screen a variant or an option is of. */
+  reveal: (frame: FrameModel, alongside?: FrameModel[]) => void;
   addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
   /** Mark a screen shown again as an option for this one. */
   tagOption: (frame: FrameModel, optionOf: string) => void;
@@ -51,6 +52,10 @@ interface Options {
     thread: string,
   ) => void;
 }
+
+/** The screen a choice is about, with the options already offered for it: what a new option is seen with. */
+const withOptions = (frames: FrameModel[], source: FrameModel | undefined): FrameModel[] =>
+  source ? [source, ...frames.filter((f) => f.optionOf === source.id)] : [];
 
 /**
  * What Claude proposes over MCP. Variants (propose_variant): a named variant of
@@ -71,7 +76,7 @@ export function useProposals(opts: Options): (msg: Described) => void {
     const variant = o.addVariant(source, p.name);
     if (!variant) return { error: 'The board has no room for another variant.' };
     o.fork(source, variant);
-    o.reveal(variant);
+    o.reveal(variant, [source]);
     const sourceGroup = o.groupOf(source.id);
     const skipped: string[] = [];
     for (const c of p.changes) {
@@ -96,7 +101,7 @@ export function useProposals(opts: Options): (msg: Described) => void {
     if (source && shown.id !== source.id) o.tagOption(shown, source.id);
     if (r.name) o.rename(shown, r.name);
     o.reload(shown);
-    o.reveal(shown);
+    o.reveal(shown, withOptions(o.frames, source));
   };
 
   const addScreen = (r: ScreenRequest) => {
@@ -111,7 +116,7 @@ export function useProposals(opts: Options): (msg: Described) => void {
       return;
     }
     const frame = o.addScreen(r.page, device, r.name, source?.id);
-    if (frame) o.reveal(frame);
+    if (frame) o.reveal(frame, withOptions(o.frames, source));
   };
 
   useServerEvent('add-screen', (data) => {

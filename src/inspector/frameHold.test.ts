@@ -1,0 +1,474 @@
+import { describe, expect, it, vi } from 'vitest';
+import { FrameHold, LOOP_FRAMES, LOOP_MS, MAX_KEPT } from './frameHold.ts';
+
+/** The browser's own animation frames, run by hand with a clock: ids count up, as Chrome's do. */
+function browserFrames() {
+  let next = 1;
+  let waiting = new Map<number, FrameRequestCallback>();
+  let clock = 0;
+  return {
+    request: (cb: FrameRequestCallback) => {
+      const id = next++;
+      waiting.set(id, cb);
+      return id;
+    },
+    cancel: (id: number) => {
+      waiting.delete(id);
+    },
+    /** One frame, `ms` after the last: everything asked for before it runs, with its time. */
+    frame(ms = 16) {
+      clock += ms;
+      const now = waiting;
+      waiting = new Map();
+      for (const cb of now.values()) cb(clock);
+    },
+    /** Time passing with no frame, as between timer ticks. */
+    wait(ms: number) {
+      clock += ms;
+    },
+    get pending() {
+      return waiting.size;
+    },
+    /** The last id handed out. */
+    get last() {
+      return next - 1;
+    },
+    get clock() {
+      return clock;
+    },
+  };
+}
+
+function setUp() {
+  const browser = browserFrames();
+  const report = vi.fn();
+  const hold = new FrameHold(browser.request, browser.cancel, report, () => browser.clock);
+  return { browser, hold, report };
+}
+
+/** A page that redraws every frame, counting them. */
+function startLoop(hold: FrameHold) {
+  const times: number[] = [];
+  const tick = (t: number) => {
+    times.push(t);
+    hold.request(tick);
+  };
+  hold.request(tick);
+  return times;
+}
+
+/** Frames until a loop has run long enough to count as one. */
+const ESTABLISHED = Math.max(LOOP_FRAMES, Math.ceil(LOOP_MS / 16)) + 2;
+
+function run(browser: ReturnType<typeof browserFrames>, frames: number) {
+  for (let i = 0; i < frames; i++) browser.frame();
+}
+
+describe('FrameHold', () => {
+  it('passes frames straight through while not held', () => {
+    const { browser, hold } = setUp();
+    const cb = vi.fn();
+    hold.request(cb);
+    browser.frame();
+    expect(cb).toHaveBeenCalledWith(16);
+  });
+
+  it('stops a page that has redrawn every frame for a second, and lets it carry on when released', () => {
+    const { browser, hold } = setUp();
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    // The frame already asked for arrives, and is kept rather than run; nothing more is asked of the browser.
+    browser.frame();
+    const ran = times.length;
+    expect(browser.pending).toBe(0);
+    for (let i = 0; i < 10; i++) browser.frame(1000);
+    expect(times).toHaveLength(ran);
+    expect(hold.held).toBe(true);
+
+    hold.release();
+    browser.frame();
+    // It runs on the next real frame, with that frame's time, as after a tab in the background.
+    expect(times.at(-1)).toBe(browser.clock);
+    browser.frame();
+    expect(times).toHaveLength(ran + 2);
+    expect(hold.held).toBe(false);
+  });
+
+  it('lets a loop that started while held run its first second, then holds it', () => {
+    const { browser, hold } = setUp();
+    hold.hold();
+    const times = startLoop(hold);
+    run(browser, 10);
+    expect(times).toHaveLength(10);
+    run(browser, ESTABLISHED);
+    const ran = times.length;
+    run(browser, 20);
+    expect(times).toHaveLength(ran);
+    expect(ran).toBeLessThan(ESTABLISHED + 10);
+  });
+
+  it('runs a one-off frame, and a frame asked for from a timer, while held', () => {
+    const { browser, hold } = setUp();
+    hold.hold();
+    const once = vi.fn();
+    hold.request(once);
+    browser.frame();
+    expect(once).toHaveBeenCalledOnce();
+    // A timer asking for a frame every tick: each is a chain of its own, never a loop.
+    let n = 0;
+    for (let i = 0; i < 200; i++) {
+      browser.wait(16);
+      hold.request(() => n++);
+      browser.frame(0);
+    }
+    expect(n).toBe(200);
+    expect(hold.held).toBe(false);
+  });
+
+  it('runs the two frames of an enter or leave transition while held', () => {
+    const { browser, hold } = setUp();
+    hold.hold();
+    const steps: string[] = [];
+    hold.request(() => {
+      steps.push('from');
+      hold.request(() => steps.push('to'));
+    });
+    browser.frame();
+    browser.frame();
+    expect(steps).toEqual(['from', 'to']);
+  });
+
+  it('resolves `await new Promise(requestAnimationFrame)` while held', async () => {
+    const { browser, hold } = setUp();
+    hold.hold();
+    const waited = new Promise((resolve) => hold.request(resolve));
+    browser.frame();
+    await expect(waited).resolves.toBe(16);
+  });
+
+  it('lets an animation shorter than a second finish while held', () => {
+    const { browser, hold } = setUp();
+    hold.hold();
+    let frames = 0;
+    const step = () => {
+      frames++;
+      if (frames < 20) hold.request(step);
+    };
+    hold.request(step);
+    run(browser, 30);
+    expect(frames).toBe(20);
+  });
+
+  it('counts each chain apart, so a one-off beside a held loop still runs', () => {
+    const { browser, hold } = setUp();
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    const ran = times.length;
+    const once = vi.fn();
+    hold.request(once);
+    browser.frame();
+    expect(once).toHaveBeenCalledOnce();
+    expect(times).toHaveLength(ran);
+  });
+
+  it('holds a loop again at once after the pointer only brushed past, and lets it run while in use', () => {
+    const { browser, hold } = setUp();
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    hold.release();
+    browser.frame();
+    hold.hold();
+    const ran = times.length;
+    run(browser, 5);
+    expect(times).toHaveLength(ran);
+    hold.release();
+    run(browser, 50);
+    expect(times).toHaveLength(ran + 50);
+  });
+
+  it('gives every frame its own id, never one the browser gives too', () => {
+    const { browser, hold } = setUp();
+    const ids: number[] = [];
+    const tick = () => ids.push(hold.request(tick));
+    ids.push(hold.request(tick));
+    run(browser, ESTABLISHED);
+    hold.hold();
+    run(browser, 3);
+    hold.release();
+    run(browser, 3);
+    ids.push(hold.request(() => {}));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('cancels a kept frame by the id the page was given', () => {
+    const { browser, hold } = setUp();
+    let id = 0;
+    let n = 0;
+    const tick = () => {
+      n++;
+      id = hold.request(tick);
+    };
+    id = hold.request(tick);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    expect(hold.held).toBe(true);
+    hold.cancel(String(id));
+    expect(hold.held).toBe(false);
+    const ran = n;
+    hold.release();
+    run(browser, 3);
+    expect(n).toBe(ran);
+  });
+
+  it('runs what was kept in the order it was asked for, with the frame’s time', () => {
+    const { browser, hold } = setUp();
+    const order: string[] = [];
+    const loop = (name: string) => {
+      const tick = (t: number) => {
+        if (t > 5000) order.push(name);
+        hold.request(tick);
+      };
+      hold.request(tick);
+    };
+    loop('a');
+    loop('b');
+    loop('c');
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    browser.wait(5000);
+    hold.release();
+    browser.frame();
+    expect(order).toEqual(['a', 'b', 'c']);
+  });
+
+  it('lets a released frame cancel one after it in the same batch, as the browser does', () => {
+    const { browser, hold } = setUp();
+    let secondId = 0;
+    const second = vi.fn();
+    let n = 0;
+    const first = () => {
+      n++;
+      if (n === ESTABLISHED + 1) hold.cancel(secondId);
+      hold.request(first);
+    };
+    const other = () => {
+      second();
+      secondId = hold.request(other);
+    };
+    hold.request(first);
+    secondId = hold.request(other);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    second.mockClear();
+    hold.release();
+    browser.frame();
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('keeps everything if it is held again before the released frame comes', () => {
+    const { browser, hold } = setUp();
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    const ran = times.length;
+    hold.release();
+    hold.hold();
+    browser.frame();
+    expect(times).toHaveLength(ran);
+    expect(hold.held).toBe(true);
+    hold.release();
+    browser.frame();
+    expect(times).toHaveLength(ran + 1);
+  });
+
+  it('asks for one frame however often it is released', () => {
+    const { browser, hold } = setUp();
+    startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    hold.release();
+    hold.release();
+    expect(browser.pending).toBe(1);
+  });
+
+  it('reports a kept callback that throws without stopping the rest', () => {
+    const { browser, hold, report } = setUp();
+    const error = new Error('page bug');
+    let n = 0;
+    const bad = () => {
+      n++;
+      hold.request(bad);
+      if (n === ESTABLISHED + 1) throw error;
+    };
+    hold.request(bad);
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    const ran = times.length;
+    hold.release();
+    browser.frame();
+    expect(report).toHaveBeenCalledWith(error);
+    expect(times).toHaveLength(ran + 1);
+  });
+
+  it('calls back with no `this` and only the time, as the browser does', () => {
+    const { browser, hold } = setUp();
+    let seen: unknown[] = [];
+    let self: unknown = 'unset';
+    hold.request(function (this: unknown, ...args: unknown[]) {
+      self = this;
+      seen = args;
+    });
+    browser.frame();
+    expect(self).toBeUndefined();
+    expect(seen).toEqual([16]);
+  });
+
+  it('says when something starts and stops being held', () => {
+    const { browser, hold } = setUp();
+    const changes: boolean[] = [];
+    hold.onChange = (held) => changes.push(held);
+    startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    hold.release();
+    browser.frame();
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('keeps no more than a few hundred frames, letting the oldest run instead', () => {
+    const { browser, hold } = setUp();
+    let ran = 0;
+    // Many loops at once, all held.
+    for (let i = 0; i < MAX_KEPT + 50; i++) {
+      const tick = () => {
+        ran++;
+        hold.request(tick);
+      };
+      hold.request(tick);
+    }
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    ran = 0;
+    browser.frame();
+    expect(hold.held).toBe(true);
+    // The 50 over the cap were passed to the browser rather than kept, and ran on its next frame.
+    expect(ran).toBe(50);
+  });
+
+  it('runs what was kept even if the page cancels the released frame’s id, which it was never given', () => {
+    const { browser, hold } = setUp();
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    hold.release();
+    // A page clearing every id below one it was just given: the release's own frame among them.
+    hold.cancel(browser.last);
+    browser.frame();
+    const ran = times.length;
+    browser.frame();
+    expect(times.length).toBe(ran + 1);
+    expect(hold.held).toBe(false);
+  });
+
+  it('asks again on the next release if the released frame never came', () => {
+    const { browser, hold } = setUp();
+    const times = startLoop(hold);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    hold.release();
+    // Cancelled behind the hold's back, through a cancelAnimationFrame it doesn't stand in for.
+    browser.cancel(browser.last);
+    browser.frame();
+    hold.hold();
+    hold.release();
+    const ran = times.length;
+    browser.frame();
+    expect(times.length).toBe(ran + 1);
+    expect(hold.held).toBe(false);
+  });
+
+  it('runs a frame let past the cap even if the page cancels the id it runs under', () => {
+    const { browser, hold } = setUp();
+    let ran = 0;
+    for (let i = 0; i < MAX_KEPT + 1; i++) {
+      const tick = () => {
+        ran++;
+        hold.request(tick);
+      };
+      hold.request(tick);
+    }
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    ran = 0;
+    // The one over the cap went to the browser under an id the page never had.
+    hold.cancel(browser.last);
+    browser.frame();
+    expect(ran).toBe(1);
+  });
+
+  it('says when a chain starts outside any frame, and after each frame whether it was a loop’s', () => {
+    const { browser, hold } = setUp();
+    const heard: string[] = [];
+    hold.onFrame = (kind) => heard.push(kind);
+    const times = startLoop(hold);
+    expect(heard).toEqual(['start']);
+    browser.frame();
+    expect(heard).toEqual(['start', 'other']);
+    run(browser, ESTABLISHED);
+    expect(heard.at(-1)).toBe('loop');
+    expect(heard.filter((k) => k === 'start')).toHaveLength(1);
+    expect(times.length).toBe(ESTABLISHED + 1);
+  });
+
+  it('runs frames on when what hears about them throws', () => {
+    const { browser, hold, report } = setUp();
+    hold.onFrame = () => {
+      throw new Error('ours');
+    };
+    const cb = vi.fn();
+    hold.request(cb);
+    browser.frame();
+    expect(cb).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('says whether a loop’s frame is running now, and passes on that a page timer ran', () => {
+    const { browser, hold } = setUp();
+    const inside: boolean[] = [];
+    const tick = () => {
+      inside.push(hold.inLoop);
+      hold.request(tick);
+    };
+    hold.request(tick);
+    run(browser, ESTABLISHED);
+    expect(inside[0]).toBe(false);
+    expect(inside.at(-1)).toBe(true);
+    expect(hold.inLoop).toBe(false);
+    const heard: [string, unknown][] = [];
+    hold.onFrame = (kind, source) => heard.push([kind, source]);
+    hold.timerRan('s1@2500');
+    const first = () => {};
+    hold.request(first);
+    expect(heard).toEqual([
+      ['timer', 's1@2500'],
+      ['start', first],
+    ]);
+  });
+});

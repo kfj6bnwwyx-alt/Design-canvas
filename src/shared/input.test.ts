@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { type KeyLike, keyBelongsToTarget, matchShortcut, normalizeWheel, runsOnRepeat } from './input.ts';
+import {
+  enterAfterClick,
+  type KeyLike,
+  keyBelongsToTarget,
+  matchShortcut,
+  normalizeWheel,
+  runsOnRepeat,
+} from './input.ts';
 
 const key = (key: string, code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
   key,
@@ -68,5 +75,31 @@ describe('normalizeWheel', () => {
   });
   it('converts line deltas to px and flags pinch as zoom', () => {
     expect(normalizeWheel({ ...base, deltaY: 3, deltaMode: 1, ctrlKey: true })).toEqual({ dx: 0, dy: 48, zoom: true });
+  });
+});
+
+describe('enterAfterClick', () => {
+  const enter = { key: 'Enter', code: 'Enter' } as KeyLike;
+  const button = (html: string) => {
+    document.body.innerHTML = html;
+    return document.querySelector('button') as HTMLButtonElement;
+  };
+
+  it('is the board’s on a button of the canvas that the pointer clicked', () => {
+    expect(enterAfterClick(button('<button>Undo</button>'), enter, true)).toBe(true);
+  });
+
+  it('is the button’s when the keyboard reached it', () => {
+    expect(enterAfterClick(button('<button>Undo</button>'), enter, false)).toBe(false);
+  });
+
+  it('is the button’s in a menu or a dialog, however it was focused', () => {
+    expect(enterAfterClick(button('<div role="menu"><button>Delete</button></div>'), enter, true)).toBe(false);
+  });
+
+  it('is nothing of the board’s for another key or another element', () => {
+    const b = button('<button>Undo</button>');
+    expect(enterAfterClick(b, { key: ' ', code: 'Space' } as KeyLike, true)).toBe(false);
+    expect(enterAfterClick(document.body, enter, true)).toBe(false);
   });
 });

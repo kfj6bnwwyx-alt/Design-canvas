@@ -154,9 +154,36 @@ export type InspectorMessage =
    */
   | { type: 'comment-at'; x: number; y: number; element: ElementSnapshot | null }
   /** How tall the page's content is, in page px, and its window: sent when either changes, or on `fit-height`. */
-  | { type: 'page-height'; height: number; viewport: number }
+  /** `layer`: a dialog is open over the page, laid out against the window, so the screen shows the device's height. */
+  /** `rendered`: the page has drawn a frame since its window last changed, so what it did about it is in `height`. */
+  | { type: 'page-height'; height: number; viewport: number; layer?: boolean; rendered?: boolean }
   /** Where each followed pin's element is, sent whenever one moves; null when it can't be found. */
-  | { type: 'pin-rects'; rects: Record<string, PinRect | null> };
+  | { type: 'pin-rects'; rects: Record<string, PinRect | null> }
+  /**
+   * A focused screen kept a wheel to scroll in (at most every 50 ms): the board holds still for the rest of that
+   * gesture if the pointer drifts off the screen. Taken only while the board sees the pointer on the screen.
+   */
+  | { type: 'wheel-kept' }
+  /** A real press in the page: with focus moving into the screen, it's how a click in Interact chooses it. */
+  | { type: 'pressed' }
+  /** A real key in the page (the time is the board's own, nothing of the key is said): someone is typing in it. */
+  | { type: 'keyed' }
+  /**
+   * A real Escape in Interact that the page didn't use (escapeKey.ts): the board lets go of the screen, as Esc on the
+   * board does. Taken only from the screen whose iframe has focus.
+   */
+  | { type: 'escaped' }
+  /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
+  | { type: 'motion-held'; held: boolean }
+  /** The page as it shows now, written out with no scripts, for the screen's last-seen snapshot (pageSnapshots.ts). */
+  | {
+      type: 'page-snapshot';
+      url: string;
+      html: string;
+      scrollY: number;
+      /** The HTTP status the page's own load got, as the page says; the server takes the worse of it and its own. */
+      status?: number | null;
+    };
 
 export type ShellMessage =
   /** The canvas answering an inspector's hello, from the shell's origin. */
@@ -216,6 +243,21 @@ export type ShellMessage =
   | { type: 'set-motion'; hold: boolean }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
+  /**
+   * Whether this screen is the one the person chose (selected on the board, or clicked into to interact): only then
+   * does a plain wheel scroll in it rather than pan the board (src/inspector/wheel.ts). Off until told.
+   */
+  | { type: 'set-focus'; focused: boolean }
+  /** The board is being panned or zoomed by a wheel just now: a wheel that comes onto this screen carries that on. */
+  | { type: 'board-wheel' }
+  /** This board keeps last-seen snapshots: take them of this page from now on (pageSnapshots.ts). */
+  | {
+      type: 'keep-snapshots';
+      /** How long to put each off once the page is still, the same for this screen on every load (snapshotDelay.ts). */
+      delay?: number;
+    }
+  /** The app is down: take no more of this page until told to keep them again. */
+  | { type: 'stop-snapshots' }
   /**
    * Show the page in one of the app's own themes by setting its class or
    * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.

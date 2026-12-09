@@ -3,14 +3,52 @@
 import { samePage } from '../shared/paths.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { freeRow } from './freeSpace.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, deviceByName, LABEL_SPACE } from './viewport.ts';
 
-/** A new frame to the right of everything, top-aligned with the frames. */
-export function placeFrame(board: Board, path: string, device: string, sizes: Record<string, Size>): FrameModel {
-  const right = Math.max(...board.frames.map((f) => f.x + sizeOf(f, sizes).width), 0);
-  const top = board.frames.length ? Math.min(...board.frames.map((f) => f.y)) : 0;
-  return { id: newId('f'), path, device, x: board.frames.length ? right + FRAME_GAP : 0, y: top };
+/**
+ * How tall a new screen on `path` at `device` will be: as tall as a screen already on that page at that width, whose
+ * height is known, else its device's.
+ */
+export function knownHeight(board: Board, path: string, device: string, sizes: Record<string, Size>): number {
+  const { width, height } = deviceByName(device);
+  const same = board.frames.find((f) => samePage(f.path, path) && deviceByName(f.device).width === width);
+  return same ? sizeOf(same, sizes).height : height;
+}
+
+/**
+ * A new frame to the right of everything, top-aligned with the frames, and clear of notes and cards as they're drawn
+ * (`heights`, where known), by the height it will have (`height`, or what a screen on that page is). Where something is
+ * in the way there, it goes further right, or in a row of its own below the screens, whichever is the shorter way from
+ * the first place (`near` is the screen it's for, which the row below starts under): never over anything.
+ */
+export function placeFrame(
+  board: Board,
+  path: string,
+  device: string,
+  sizes: Record<string, Size>,
+  heights: Heights = {},
+  more: { height?: number; near?: FrameModel } = {},
+): FrameModel {
+  const made = (x: number, y: number) => ({ id: newId('f'), path, device, x, y });
+  if (!board.frames.length) return made(0, 0);
+  const rights = board.frames.map((f) => f.x + sizeOf(f, sizes).width);
+  const right = Math.max(...rights);
+  const top = Math.min(...board.frames.map((f) => f.y));
+  const { width } = deviceByName(device);
+  const height = more.height ?? knownHeight(board, path, device, sizes);
+  const row = (after: { x: number; y: number }) =>
+    freeRow(board, sizes, heights, { after: { ...after, width: 0, height: 0 }, widths: [width], height })[0];
+  const beside = row({ x: right, y: top });
+  const first = right + FRAME_GAP;
+  if (beside === first) return made(beside, top);
+  const near = more.near ?? board.frames[rights.indexOf(right)];
+  const below = Math.max(...board.frames.map((f) => f.y + sizeOf(f, sizes).height)) + FRAME_GAP + LABEL_SPACE;
+  const underX = row({ x: near.x - FRAME_GAP, y: below });
+  // The row below is the shorter way when it's nearer the first place than going further right is.
+  const shorter = Math.hypot(underX - first, below - top) < beside - first;
+  return shorter ? made(underX, below) : made(beside, top);
 }
 
 /** Line frames up left to right in their current order, top-aligned, evenly spaced. */

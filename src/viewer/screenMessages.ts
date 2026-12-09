@@ -20,6 +20,8 @@ export interface ScreenHandlers {
   pinRects: (screen: string, rects: Record<string, PinRect | null>) => void;
   /** A wheel over the page, at page client `x`/`y`. */
   wheel: (screen: string, wheel: Wheel, x: number, y: number) => void;
+  /** The open screen kept a wheel to scroll in: the board holds still for the rest of the gesture. */
+  wheelKept: (screen: string) => void;
   panBy: (dx: number, dy: number) => void;
   panKey: (down: boolean) => void;
   key: (key: ViewerKey) => void;
@@ -49,6 +51,9 @@ export function handleScreenMessage(screen: string, msg: InspectorMessage, on: S
       break;
     case 'wheel':
       on.wheel(screen, msg.wheel, msg.x, msg.y);
+      break;
+    case 'wheel-kept':
+      on.wheelKept(screen);
       break;
     case 'pan-by':
       on.panBy(msg.dx, msg.dy);

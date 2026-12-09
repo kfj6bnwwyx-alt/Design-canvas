@@ -88,7 +88,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const overlay = new Overlay();
   const registry = new ElementRegistry();
   // Before the picker, which swallows what it listens for.
-  forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action));
+  // Unchosen until the board says so (`set-focus`): Inspect and Comment hand every linked screen the pointer.
+  const wheel = forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action));
   const picker = new Picker(send, currentMode, registry, overlay, () => []);
   const pins = new PinTracker(send);
   const parts: InspectorParts = {
@@ -104,7 +105,10 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     working: { set: ignore },
     holdMotion,
     windowUnits: { pin: ignore },
-    measureHeight: watchContentHeight((height, viewport) => send({ type: 'page-height', height, viewport })),
+    measureHeight: watchContentHeight((height, viewport, layer, rendered) =>
+      send({ type: 'page-height', height, viewport, layer, rendered }),
+    ),
+    wheel,
   };
   return { parts, overlay, picker, pins };
 }

@@ -1,11 +1,13 @@
 import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
-import zlib from 'node:zlib';
+import { AppAddress } from './appAddress.ts';
 import { CookieJar } from './cookieJar.ts';
 import { escapeHtml, isThisMachine, sameOrigin } from './http.ts';
-import { injectInspector, localizeLinks, wantsInjection } from './inject.ts';
+import { wantsInjection } from './inject.ts';
+import { PageStatuses, screenLoad } from './pageStatuses.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
+import { streamPage } from './streamPage.ts';
 
 type Headers = http.IncomingHttpHeaders;
 
@@ -27,10 +29,17 @@ export interface ReviewOptions {
  */
 export class TargetProxy {
   readonly target: URL;
+  /** Where requests go: the target, or the port its dev server came up on instead (see appAddress.ts). */
+  readonly address: AppAddress;
   readonly safe: SafeMode | null;
   private readonly agent: typeof http | typeof https;
-  /** The site's cookies stay here rather than in the browser, which would share them with every app on `localhost`. */
-  private readonly keepsCookies: boolean;
+  /**
+   * The site's cookies stay here rather than in the browser, which would share them with every app on `localhost`. A
+   * deployed site, reviewed or not: no last-seen snapshots of it are kept either (server/snapshots.ts).
+   */
+  readonly keepsCookies: boolean;
+  /** The status each page a screen loaded was last served with, for its snapshot (pageStatuses.ts). */
+  readonly pages = new PageStatuses();
 
   /** The canvas's port, written into the inspector tag so only the canvas can switch the inspector on. */
   shellPort: number | undefined;
@@ -42,7 +51,8 @@ export class TargetProxy {
     private readonly review?: ReviewOptions,
     private readonly jar = new CookieJar(),
   ) {
-    this.target = new URL(target);
+    this.address = new AppAddress(target);
+    this.target = this.address.named;
     this.safe = safe;
     this.shellPort = shellPort;
     this.agent = this.target.protocol === 'https:' ? https : http;
@@ -52,12 +62,13 @@ export class TargetProxy {
   /** Rewrite headers so the target sees requests as if made to it directly. */
   private upstreamHeaders(req: http.IncomingMessage, inject: boolean): Headers {
     const proxyOrigin = `http://${req.headers.host}`;
-    const headers: Headers = { ...req.headers, host: this.target.host };
+    const live = this.address.live;
+    const headers: Headers = { ...req.headers, host: live.host };
     if (this.keepsCookies) this.forAnotherMachine(headers);
     for (const name of ['origin', 'referer'] as const) {
       const value = headers[name];
       if (typeof value === 'string' && value.startsWith(proxyOrigin)) {
-        headers[name] = this.target.origin + value.slice(proxyOrigin.length);
+        headers[name] = live.origin + value.slice(proxyOrigin.length);
       }
     }
     // We need to read and rewrite HTML bodies, so ask for them uncompressed.
@@ -83,9 +94,8 @@ export class TargetProxy {
     const out: Headers = { ...headers };
     for (const name of BLOCKING_HEADERS) delete out[name];
     const location = out.location;
-    if (typeof location === 'string' && location.startsWith(this.target.origin)) {
-      out.location = location.slice(this.target.origin.length) || '/';
-    }
+    const path = typeof location === 'string' ? this.address.pathOf(location) : null;
+    if (path !== null) out.location = path;
     if (this.keepsCookies && out['set-cookie']) {
       this.jar.take(out['set-cookie']);
       delete out['set-cookie'];
@@ -102,41 +112,15 @@ export class TargetProxy {
       up.pipe(res);
       return;
     }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    up.on('data', (c: Buffer) => {
-      size += c.length;
-      if (size > MAX_PAGE) res.destroy();
-      else chunks.push(c);
+    // Sent on as it comes: a page the server streams shows before it's done.
+    const head = { status: statusOf(up), message: up.statusMessage, headers };
+    streamPage(up, res, head, {
+      shellPort: this.shellPort,
+      // Frames are held only in the person's own app on this machine: a site elsewhere, or under review, isn't theirs to change.
+      early: !this.keepsCookies,
+      localizeFrom: this.review ? this.target.origin : undefined,
+      status: head.status,
     });
-    up.on('end', () => {
-      try {
-        this.sendPage(up, res, headers, Buffer.concat(chunks));
-      } catch {
-        res.destroy();
-      }
-    });
-  }
-
-  private sendPage(up: http.IncomingMessage, res: http.ServerResponse, headers: Headers, raw: Buffer): void {
-    let body: Buffer;
-    try {
-      body = decode(raw, up.headers['content-encoding']);
-    } catch {
-      // Undecodable: pass the original bytes through untouched.
-      res.writeHead(statusOf(up), up.statusMessage, headers);
-      res.end(raw);
-      return;
-    }
-    // One character per byte, so a page in any encoding that keeps ASCII as it is comes through unchanged.
-    const page = body.toString('latin1');
-    const local = this.review ? localizeLinks(page, this.target.origin) : page;
-    const out = Buffer.from(injectInspector(local, this.shellPort), 'latin1');
-    delete headers['content-encoding'];
-    delete headers['transfer-encoding'];
-    headers['content-length'] = String(out.length);
-    res.writeHead(statusOf(up), up.statusMessage, headers);
-    res.end(out);
   }
 
   web(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -157,9 +141,7 @@ export class TargetProxy {
     const inject = wantsInjection(req.headers);
     const upstream = this.agent.request(
       {
-        protocol: this.target.protocol,
-        hostname: this.target.hostname,
-        port: this.target.port,
+        ...this.address.connection(),
         method: req.method,
         path: req.url,
         headers: this.upstreamHeaders(req, inject),
@@ -167,6 +149,8 @@ export class TargetProxy {
       (up) => {
         // Whatever comes back is the target's to get wrong, and it mustn't take the canvas down with it.
         try {
+          if (screenLoad(req.headers) && String(up.headers['content-type'] ?? '').includes('text/html'))
+            this.pages.record(req.url ?? '/', statusOf(up));
           this.answer(up, res, inject);
         } catch {
           res.destroy();
@@ -181,7 +165,7 @@ export class TargetProxy {
     upstream.on('error', (err) => {
       if (res.headersSent) return res.destroy();
       res.writeHead(502, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(unreachablePage(this.target.href, err.message));
+      res.end(unreachablePage(this.address.live.href, err.message));
     });
     // A client that leaves takes its side with it: an event stream to the app would otherwise stay open for good.
     res.once('close', () => upstream.destroy());
@@ -207,9 +191,7 @@ export class TargetProxy {
       return;
     }
     const upstream = this.agent.request({
-      protocol: this.target.protocol,
-      hostname: this.target.hostname,
-      port: this.target.port,
+      ...this.address.connection(),
       method: req.method,
       path: req.url,
       headers: this.upstreamHeaders(req, false),
@@ -232,29 +214,9 @@ export class TargetProxy {
   }
 }
 
-/** A page bigger than this isn't a page: a small response could otherwise fill the memory. */
-const MAX_PAGE = 64 * 1024 * 1024;
-const UNPACKING = { maxOutputLength: MAX_PAGE };
-
 /** Sending on a status outside this throws, and any server can answer with one. */
 const statusOf = ({ statusCode = 502 }: http.IncomingMessage) =>
   statusCode >= 200 && statusCode <= 999 ? statusCode : 502;
-
-function decode(body: Buffer, encoding: string | undefined): Buffer {
-  switch (encoding) {
-    case 'gzip':
-      return zlib.gunzipSync(body, UNPACKING);
-    case 'br':
-      return zlib.brotliDecompressSync(body, UNPACKING);
-    case 'deflate':
-      return zlib.inflateSync(body, UNPACKING);
-    case undefined:
-    case 'identity':
-      return body;
-    default:
-      throw new Error(`unsupported content-encoding ${encoding}`);
-  }
-}
 
 function statusLine(res: http.IncomingMessage): string {
   return `HTTP/1.1 ${res.statusCode} ${res.statusMessage}\r\n`;

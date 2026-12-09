@@ -11,6 +11,8 @@ interface Options {
   state: ViewerStateApi;
   notice: ReturnType<typeof useNotice>;
   pictures: Pick<ReturnType<typeof usePictureTool>, 'pick' | 'recorded'>;
+  /** Whether a screen's page loaded and has no inspector, so there's none to wait for. */
+  noInspector: (screen: string) => boolean;
   askToOpen: (screen: string) => void;
   clearElement: () => void;
   showComments: () => void;
@@ -18,7 +20,7 @@ interface Options {
 
 /** What a click on the board does: on a screen's shield, on the board itself, and on a pin. */
 export function useBoardClicks(o: Options) {
-  const { published, state, notice, pictures, askToOpen, clearElement, showComments } = o;
+  const { published, state, notice, pictures, noInspector, askToOpen, clearElement, showComments } = o;
   const { setDraft, selectThread } = state;
 
   const onShield = useCallback(
@@ -26,11 +28,12 @@ export function useBoardClicks(o: Options) {
       const frame = published.board.frames.find((f) => f.id === id);
       const source = published.sources[id];
       if (kind === 'open') askToOpen(id);
-      else if (kind === 'why') notice.show(id, whyNotInspectable(source, pictures.recorded(id)));
+      else if (kind === 'why')
+        notice.show(id, whyNotInspectable(source, pictures.recorded(id), !noInspector(id)), source?.kind === 'live');
       else if (kind === 'pick' || kind === 'pick-comment') void pictures.pick(id, kind, at);
       else if (frame) setDraft(draftOnScreen(frame, source, frame.path, at, null));
     },
-    [published, askToOpen, notice, setDraft, pictures],
+    [published, askToOpen, notice, setDraft, pictures, noInspector],
   );
 
   const onBackgroundClick = (at: { x: number; y: number }) => {

@@ -39,8 +39,10 @@ vi.mock('node:fs', async (original) => {
 let root: string;
 let heard: number;
 let stop: () => void = () => {};
-/** macOS's file events can miss what happens the moment watching starts. */
-const settle = () => new Promise((r) => setTimeout(r, 100));
+/** macOS's file events can miss what happens the moment watching starts, and a busy machine starts them later. */
+const settle = () => new Promise((r) => setTimeout(r, 300));
+/** Long enough for what's heard to come on a busy machine; a poll that's met returns at once. */
+const HEARD = { timeout: 10_000 };
 const hear = () => {
   heard++;
 };
@@ -57,25 +59,26 @@ afterEach(async () => {
 
 describe('watchFolder', () => {
   it('hears a burst of changes once', async () => {
-    stop = watchFolder(root, hear, 50);
+    // The writes can be spread out on a busy machine: the wait for more is long enough that they're still a burst.
+    stop = watchFolder(root, hear, 400);
     await settle();
     const before = heard;
     await Promise.all(['a', 'b', 'c'].map((n) => fs.writeFile(path.join(root, n), n)));
-    await expect.poll(() => heard, { timeout: 2000 }).toBe(before + 1);
-    await new Promise((r) => setTimeout(r, 150));
+    await expect.poll(() => heard, HEARD).toBe(before + 1);
+    await new Promise((r) => setTimeout(r, 800));
     expect(heard).toBe(before + 1);
-  });
+  }, 20_000);
 
   it('waits for a folder that is not there yet, and hears it made', async () => {
     const dir = path.join(root, 'later');
     stop = watchFolder(dir, hear, 20);
     await fs.mkdir(dir);
-    await expect.poll(() => heard, { timeout: 4000 }).toBeGreaterThan(0);
+    await expect.poll(() => heard, HEARD).toBeGreaterThan(0);
     await settle();
     const before = heard;
     await fs.writeFile(path.join(dir, 'x'), 'x');
-    await expect.poll(() => heard, { timeout: 2000 }).toBeGreaterThan(before);
-  });
+    await expect.poll(() => heard, HEARD).toBeGreaterThan(before);
+  }, 30_000);
 
   it('hears nothing once stopped', async () => {
     stop = watchFolder(root, hear, 20);
@@ -115,6 +118,6 @@ describe('watchFolder after its watcher fails', () => {
     await settle();
     const before = heard;
     await fs.writeFile(path.join(root, 'x'), 'x');
-    await expect.poll(() => heard, { timeout: 2000 }).toBeGreaterThan(before);
-  });
+    await expect.poll(() => heard, HEARD).toBeGreaterThan(before);
+  }, 20_000);
 });

@@ -15,11 +15,13 @@ import { contextCache } from './context.ts';
 import { detectProject } from './detect.ts';
 import { DevServer } from './devServer.ts';
 import { DraftFiles } from './drafts.ts';
+import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
+import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
 
 export interface CanvasOptions {
   target: string;
@@ -81,6 +83,8 @@ export const projectKey = (root: string): string => createHash('sha256').update(
 export interface CanvasServer extends http.Server {
   app: http.Server;
   draftsServer: http.Server;
+  /** Drafts set aside as it started, for it to say which (draftTidy.ts). */
+  tidiedDrafts: string[];
 }
 
 /** Where the project's `.canvas/` goes. */
@@ -198,7 +202,10 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const context = contextCache(opts.project);
   const drafts = new DraftFiles(root);
   // The project's dev server, if someone asks the canvas to start it.
-  const devServer = new DevServer(root, proxy.target.href, !!opts.noApp);
+  // It reaches the app through the proxy's address, so if the script comes up on another port, the proxy follows.
+  const devServer = new DevServer(root, proxy.address, !!opts.noApp, {
+    ownPorts: () => [shellPort ?? 0, config.appPort, config.draftPort],
+  });
   // Whatever way the canvas goes, what it started goes with it.
   const stopStarted = () => {
     runs.close();
@@ -215,13 +222,25 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     drafts,
     claude,
     person,
-    target: proxy.target,
+    target: proxy.address,
     noApp: opts.noApp,
   });
-  const { shell, inspector } = await shellAssets(opts.dev);
+  const { shell, inspector, early } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
-  const app = appServer({ proxy, inspector, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
-  const draftsServer = draftServer({ drafts, inspector, appPort, shellPort: () => shellPort });
+  const app = appServer({ proxy, inspector, early, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
+  // Last-seen snapshots of screens, for a board opened with the app down: not of a deployed site, whose logged-in pages
+  // have no business on disk, and only while the app answers.
+  const snapshots = new SnapshotFiles(root, {
+    on: !proxy.keepsCookies && !opts.noApp,
+    appUp: () => devServer.status().then((s) => s.up),
+    pageStatus: (page) => proxy.pages.of(page),
+  });
+  const kept = snapshotsOn(stores.savedBoard.get());
+  // Drafts whose files are unchanged for 14 days and that are on no screen (nor linked to from a draft that is) are
+  // set aside, and the canvas says which (draftTidy.ts).
+  const tidiedDrafts = await tidyDrafts(root, stores.savedBoard.get()).catch(() => []);
+  if (kept && snapshots.on) void snapshots.prune(kept).catch(() => {});
+  const draftsServer = draftServer({ drafts, snapshots, inspector, appPort, shellPort: () => shellPort });
   const server = shellServer(
     canvasRoutes({
       config: () => config,
@@ -231,6 +250,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       devServer,
       savedBoard: stores.savedBoard,
       drafts,
+      snapshots,
       docs: stores.docs,
       activity: stores.activity,
       context,
@@ -256,5 +276,5 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     stopStarted();
     process.off('exit', stopStarted);
   });
-  return Object.assign(server, { app, draftsServer });
+  return Object.assign(server, { app, draftsServer, tidiedDrafts });
 }

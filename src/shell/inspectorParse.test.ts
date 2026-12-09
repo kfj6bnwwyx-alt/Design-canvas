@@ -31,6 +31,10 @@ describe('parseInspectorMessage', () => {
     [{ type: 'measured', requestId: 'r', found: false, styles: {}, wanted: {} }],
     [{ type: 'measured', requestId: 'r', found: true, styles: { gap: '1px' }, wanted: { gap: { computed: '1px' } } }],
     [{ type: 'pin-rects', rects: { t1: null, t2: { rect: element.rect, moved: true } } }],
+    [{ type: 'motion-held', held: true }],
+    [{ type: 'page-snapshot', url: 'http://localhost:1/a', html: '<p>a</p>', scrollY: 0 }],
+    [{ type: 'page-snapshot', url: 'http://localhost:1/a', html: '<p>a</p>', scrollY: 0, status: 401 }],
+    [{ type: 'page-snapshot', url: 'http://localhost:1/a', html: '<p>a</p>', scrollY: 0, status: null }],
   ])('takes %j', (msg) => {
     expect(parse({ ...msg, channel: 'canvas' })).toEqual({ ...msg, channel: 'canvas' });
   });
@@ -57,6 +61,15 @@ describe('parseInspectorMessage', () => {
       { type: 'measured', requestId: 'r', found: true, styles: { zoom: '1' }, wanted: {} },
     ],
     ['pins that are not rects', { type: 'pin-rects', rects: { t1: { rect: 1, moved: true } } }],
+    ['held that is not a yes or no', { type: 'motion-held', held: 'yes' }],
+    [
+      'a snapshot whose status is no HTTP status',
+      { type: 'page-snapshot', url: 'http://localhost:1/a', html: '<p>a</p>', scrollY: 0, status: 1e9 },
+    ],
+    [
+      'a snapshot whose status is a string',
+      { type: 'page-snapshot', url: 'http://localhost:1/a', html: '<p>a</p>', scrollY: 0, status: '200' },
+    ],
   ])('drops %s', (_why, msg) => {
     expect(parse(msg)).toBeNull();
   });

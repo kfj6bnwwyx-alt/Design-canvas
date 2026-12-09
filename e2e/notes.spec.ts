@@ -184,3 +184,61 @@ test('attaches a line to the middle of the side of a screen it was let go near',
   expect(Math.abs(point.x - (device.x + device.width / 2))).toBeLessThan(2);
   expect(Math.abs(point.y - device.y)).toBeLessThan(2);
 });
+
+test('a note made while zoomed in is in view, the one after it too, and none lands on another', async ({ page }) => {
+  await open(page);
+  // Zoom in to about 3x on the middle of the stage.
+  const stage = page.locator('main.stage');
+  const area = await stage.boundingBox();
+  if (!area) throw new Error('no stage');
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+  await page.keyboard.down('ControlOrMeta');
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -60);
+  await page.keyboard.up('ControlOrMeta');
+  await expect
+    .poll(async () =>
+      Number.parseFloat(
+        (await page.locator('.world').evaluate((el) => (el as HTMLElement).style.transform)).split('scale(')[1],
+      ),
+    )
+    .toBeGreaterThan(2.5);
+
+  const notes = page.locator('.note');
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('n');
+    await expect(notes).toHaveCount(i + 1);
+    // Once the camera has settled, the whole note is in the stage.
+    await expect
+      .poll(async () => {
+        const note = await notes.nth(i).boundingBox();
+        const now = await stage.boundingBox();
+        if (!note || !now) return false;
+        return (
+          note.x >= now.x &&
+          note.y >= now.y &&
+          note.x + note.width <= now.x + now.width &&
+          note.y + note.height <= now.y + now.height
+        );
+      })
+      .toBe(true);
+    await page.keyboard.press('Escape');
+  }
+  const places = await notes.evaluateAll((els) =>
+    els.map((el) => `${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`),
+  );
+  expect(new Set(places).size).toBe(5);
+});
+
+test('dragging inside a note being written selects the text between', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('n');
+  await page.keyboard.type('alpha beta gamma delta');
+  const box = await page.locator('.note-editor').boundingBox();
+  if (!box) throw new Error('no editor');
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 12, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 12, y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString().length ?? 0)).toBeGreaterThan(8);
+});

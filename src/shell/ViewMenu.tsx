@@ -49,7 +49,7 @@ export function ViewMenu({ layers, onToggle, allMotion, onToggleAllMotion }: Vie
             type="button"
             role="menuitemcheckbox"
             aria-checked={allMotion}
-            title="Off: looping animations and silent looping video stop in a screen until you point at it or select something in it"
+            title="Off: endless animations, silent looping video and pages that redraw themselves pause in a screen until you point at it or select something in it, and its name shows Paused"
             onClick={onToggleAllMotion}
           >
             <span>Motion in every screen</span>

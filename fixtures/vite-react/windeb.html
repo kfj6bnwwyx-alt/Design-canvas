@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a window-sized page that answers a window 1.5 s late</title>
+    <style>
+      body { margin: 0; }
+      #f { background: #eef; }
+    </style>
+  </head>
+  <body>
+    <!-- A block as tall as its window plus 300 px, set 1.5 s after the last time the window changed (a debounced resize
+         handler). Following it grows its screen by 300 px every 1.5 s or so; it has to be taken for what it is, and the
+         screen held at the device's height (e2e/fitLoops.spec.ts). -->
+    <div id="f">sized to the window, late</div>
+    <script>
+      const f = document.getElementById('f');
+      const size = () => {
+        f.style.height = `${innerHeight + 300}px`;
+      };
+      size();
+      let timer;
+      addEventListener('resize', () => {
+        clearTimeout(timer);
+        timer = setTimeout(size, 1500);
+      });
+    </script>
+  </body>
+</html>

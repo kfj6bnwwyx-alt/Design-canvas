@@ -1,0 +1,7 @@
+/* A screen whose motion is held still while nobody is using it */
+.device-held {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  color: var(--muted);
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an ordinary page that gains a block of 250 px every 4 s, six times</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}main{padding:16px}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px;box-sizing:border-box}</style>
+  </head>
+  <body>
+    <main id="m"><h1>Steps</h1></main>
+    <script>
+      // Equal steps at a period of seconds: a staircase by shape, though the window has nothing to do with it.
+      const m = document.getElementById('m');
+      let i = 0;
+      setTimeout(function t() {
+        const d = document.createElement('div');
+        d.className = 'blk';
+        d.style.height = '250px';
+        d.textContent = `block ${++i}`;
+        m.append(d);
+        if (i < 6) setTimeout(t, 4000);
+      }, 1000);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,329 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EVERY, JITTER, MOST_WAIT, PageSnapshots, QUIET, RECOVER } from './pageSnapshots.ts';
+
+afterEach(() => vi.useRealTimers());
+
+async function run(markup: string) {
+  vi.useFakeTimers({ now: 0 });
+  document.body.innerHTML = markup;
+  const send = vi.fn();
+  const snaps = new PageSnapshots(send, () => false, {});
+  snaps.start();
+  await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+  return { send, snaps };
+}
+
+describe('PageSnapshots', () => {
+  it('takes a settled page', async () => {
+    const { send } = await run('<h1>Good app</h1>');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].html).toContain('Good app');
+  });
+
+  it('writes the page out when the browser has a moment to spare, not in the middle of its work', async () => {
+    const idle: (() => void)[] = [];
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => idle.push(fn));
+    try {
+      vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+      document.body.innerHTML = '<h1>Good app</h1>';
+      const send = vi.fn();
+      new PageSnapshots(send, () => false, {}).start();
+      await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+      expect(send).not.toHaveBeenCalled();
+      expect(idle.length).toBe(1);
+      idle[0]();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('says the status its own load got, so the server judges it by that load: a success where nothing says otherwise', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 401 }] as never);
+    document.body.innerHTML = '<h1>Please sign in</h1>';
+    const send = vi.fn();
+    new PageSnapshots(send, () => false, {}).start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    status.mockRestore();
+    expect(send.mock.calls[0][0]).toMatchObject({ type: 'page-snapshot', status: 401 });
+    const { send: plain } = await run('<h1>Good app</h1>');
+    expect(plain.mock.calls[0][0].status).toBe(200);
+  });
+
+  describe('when, by the delay the board gives the screen', () => {
+    /** A still page whose own nodes last changed `changedAt` ms after it was started with `delay`. */
+    async function stillPage(delay: number, changedAt = 0) {
+      vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+      vi.spyOn(Math, 'random').mockReturnValue(0.99);
+      document.body.innerHTML = '<h1>Good app</h1>';
+      const send = vi.fn();
+      new PageSnapshots(send, () => false, {}).start(delay);
+      if (changedAt) {
+        await vi.advanceTimersByTimeAsync(changedAt);
+        (document.querySelector('h1') as HTMLElement).textContent = 'Good app, loaded';
+      }
+      return send;
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("puts it off by the screen's own delay, the same on every load, not one picked anew", async () => {
+      const send = await stillPage(300);
+      await vi.advanceTimersByTimeAsync(QUIET + 300 - 50);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(150);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes it as soon as it is due, not at the next look, so a page that reloads every few seconds is taken', async () => {
+      const send = await stillPage(0, 500);
+      await vi.advanceTimersByTimeAsync(QUIET - 100);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds a delay to the spread, whatever it is told', async () => {
+      const send = await stillPage(1e9);
+      await vi.advanceTimersByTimeAsync(QUIET + JITTER - 100);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(send).toHaveBeenCalledTimes(1);
+      const unsaid = await stillPage(Number.NaN);
+      await vi.advanceTimersByTimeAsync(QUIET + 100);
+      expect(unsaid).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("takes none while a dev server's error overlay is up", async () => {
+    const { send } = await run('<h1>Good app</h1><vite-error-overlay></vite-error-overlay>');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('takes none once told to stop', async () => {
+    vi.useFakeTimers({ now: 0 });
+    document.body.innerHTML = '<h1>Good app</h1>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(send, () => false, {});
+    snaps.start();
+    snaps.stop();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('PageSnapshots of a broken page', () => {
+  it('takes nothing of a page whose own load was an error, though the server answers', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 500 }] as never);
+    document.body.innerHTML = '<h1>Internal Server Error</h1>';
+    const send = vi.fn();
+    new PageSnapshots(send, () => false, {}).start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    status.mockRestore();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('nor of a blank document', async () => {
+    const { send } = await run('<script>1</script>');
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('PageSnapshots looking at a page it declines', () => {
+  /** Count the walks of the page (each reads the body's children once) until the returned stop is called. */
+  function countWalks() {
+    let proto: object | null = document.body;
+    while (proto && !Object.hasOwn(proto, 'childNodes')) proto = Object.getPrototypeOf(proto);
+    const owner = proto as object;
+    const read = Object.getOwnPropertyDescriptor(owner, 'childNodes') as PropertyDescriptor;
+    const count = { walks: 0 };
+    Object.defineProperty(owner, 'childNodes', {
+      ...read,
+      get(this: Node) {
+        if (this === document.body) count.walks++;
+        return read.get?.call(this);
+      },
+    });
+    return { count, restore: () => Object.defineProperty(owner, 'childNodes', read) };
+  }
+
+  /** 60 s of a page it declines to take, from 30 s in: how many looks and walks. */
+  async function declined(markup: string, inUse = () => false, start = (s: PageSnapshots) => s.start(0)) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    document.body.innerHTML = markup;
+    const snaps = new PageSnapshots(vi.fn(), inUse, {});
+    start(snaps);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const looks = vi.spyOn(globalThis, 'setTimeout');
+    const { count, restore } = countWalks();
+    await vi.advanceTimersByTimeAsync(60_000);
+    restore();
+    return { looks: looks.mock.calls.length, walks: count.walks };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('looks at a page whose own load was a server error once in 2 s at most, never walking it for that', async () => {
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 500, name: location.href }] as never);
+    const { looks, walks } = await declined('<h1>Internal Server Error</h1>');
+    expect(looks).toBeLessThanOrEqual(31);
+    expect(walks).toBe(0);
+  });
+
+  it("looks at a dev server's error overlay once in 2 s at most, never walking the page for that", async () => {
+    const { looks, walks } = await declined('<h1>App</h1><vite-error-overlay></vite-error-overlay>');
+    expect(looks).toBeLessThanOrEqual(31);
+    expect(walks).toBe(0);
+  });
+
+  it('looks at a blank document, and walks it, once in 2 s at most', async () => {
+    const { looks, walks } = await declined('<script>1</script>');
+    expect(looks).toBeLessThanOrEqual(31);
+    expect(walks).toBeLessThanOrEqual(31);
+  });
+
+  it('looks at a screen in use once in 2 s at most', async () => {
+    const { looks } = await declined('<h1>Good app</h1>', () => true);
+    expect(looks).toBeLessThanOrEqual(31);
+  });
+
+  it('looks once in 2 s at most while the browser has no moment to spare for writing it out', async () => {
+    vi.stubGlobal('requestIdleCallback', () => 0);
+    try {
+      const { looks } = await declined('<h1>Good app</h1>');
+      expect(looks).toBeLessThanOrEqual(31);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('looks at a page left showing what broke in an outage, and walks it, once in 2 s at most', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    document.body.innerHTML = '<h1>Good app</h1><p>With plenty of words on it, as a page has.</p>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(send, () => false, {});
+    snaps.start(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    snaps.stop();
+    document.body.innerHTML = '<h1>Something went wrong</h1>';
+    await vi.advanceTimersByTimeAsync(100);
+    snaps.start(0);
+    // Past the minute after which it asks whether the page has come right again, which it hasn't.
+    await vi.advanceTimersByTimeAsync(70_000);
+    const looks = vi.spyOn(globalThis, 'setTimeout');
+    const { count, restore } = countWalks();
+    await vi.advanceTimersByTimeAsync(60_000);
+    restore();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(looks.mock.calls.length).toBeLessThanOrEqual(31);
+    expect(count.walks).toBeLessThanOrEqual(31);
+  });
+});
+
+describe('PageSnapshots after an outage', () => {
+  const skip = (el: Element) => el.localName.startsWith('canvas-inspector');
+
+  async function outage(change: () => void, before: () => void = () => {}, gap = 1000) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    history.replaceState(null, '', '/shop');
+    document.body.innerHTML = '<h1 id="s">Good app</h1><canvas-inspector-box></canvas-inspector-box>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(send, () => false, { skip });
+    // The screen's delay as the board gives it: the whole spread, so the next is due well after the stop.
+    snaps.start(JITTER);
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    expect(send).toHaveBeenCalledTimes(1);
+    before();
+    await vi.advanceTimersByTimeAsync(gap);
+    snaps.stop();
+    change();
+    await vi.advanceTimersByTimeAsync(100);
+    snaps.start();
+    return { send, snaps };
+  }
+
+  const later = async (text: string) => {
+    (document.getElementById('s') as HTMLElement).textContent = text;
+    await vi.advanceTimersByTimeAsync(EVERY * 3 + JITTER);
+  };
+
+  it('takes no more of a page left showing what broke while the app was down', async () => {
+    const { send } = await outage(() => {
+      (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+    });
+    await later('Something went wrong');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a change in the seconds before it was told to stop, as the board learns of an outage late', async () => {
+    const { send } = await outage(
+      () => {},
+      () => {
+        (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+      },
+    );
+    await later('Something went wrong');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('nor of one showing an error of the same size as what it had', async () => {
+    const { send } = await outage(() => {
+      (document.getElementById('s') as HTMLElement).textContent = 'Failed to fetch';
+    });
+    await later('Failed to fetch');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes again once the app has been up a minute and the page looks like its last good one (a clock)', async () => {
+    const tick = (t: string) => {
+      (document.getElementById('s') as HTMLElement).textContent = `Good app ${t}`;
+    };
+    const { send } = await outage(
+      () => tick('12:00:09'),
+      () => tick('12:00:01'),
+    );
+    tick('12:00:40');
+    await vi.advanceTimersByTimeAsync(RECOVER - 10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    await later('Good app 12:03:00');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries on when the last change came well before it was told to stop', async () => {
+    const { send } = await outage(
+      () => {},
+      () => {
+        (document.getElementById('s') as HTMLElement).textContent = 'An ordinary change';
+      },
+      30_000,
+    );
+    await later('Changed after');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries on at once when nothing on the page changed while the app was down', async () => {
+    const { send } = await outage(() => {});
+    await later('Changed after');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't count the canvas's own nodes changing as the page changing", async () => {
+    const { send } = await outage(() => {
+      document.querySelector('canvas-inspector-box')?.setAttribute('style', 'left:4px');
+    });
+    await later('Changed after');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries on once the page goes to another address', async () => {
+    const { send } = await outage(() => {
+      (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+    });
+    history.pushState(null, '', '/shop/2');
+    await later('Page two');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});

@@ -2,6 +2,7 @@ import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import { describe, expect, it } from 'vitest';
 import { disarmedDraft } from './draftHtml.ts';
 import { atHead, injectInspector, localizeLinks, wantsInjection } from './inject.ts';
+import { PageRewriter } from './pageRewrite.ts';
 
 const TAG = '<script src="/__canvas/inspector.js" data-canvas-inspector defer></script>';
 
@@ -52,6 +53,16 @@ describe('the shell port', () => {
   });
 });
 
+describe('the page status', () => {
+  it("marks an error page's status on the tag, so no snapshot is taken of it where the browser can't say", () => {
+    expect(injectInspector('<head></head>', 4400, { status: 500 })).toBe(
+      '<head><script src="/__canvas/inspector.js" data-canvas-inspector data-shell-port="4400" data-page-status="500" defer></script></head>',
+    );
+    expect(injectInspector('<head></head>', 4400, { status: 200 })).not.toContain('data-page-status');
+    expect(new PageRewriter({ early: false, status: 503 }).end()).toContain('data-page-status="503"');
+  });
+});
+
 describe('localizeLinks', () => {
   const origin = 'https://site.example';
   it("keeps a site's links to itself in the canvas", () => {
@@ -85,6 +96,11 @@ describe('finding where the inspector goes', () => {
   it("doesn't add it twice", () => {
     const once = injectInspector('<head></head>');
     expect(injectInspector(once)).toBe(once);
+  });
+
+  it("adds it to a page that has the canvas's scripts only somewhere else, as a page coming in can be checked", () => {
+    const page = '<head></head><body><script src="/__canvas/inspector.js" data-canvas-inspector defer></script>';
+    expect(injectInspector(page)).toBe(`<head>${TAG}${page.slice(6)}`);
   });
 });
 
@@ -124,4 +140,58 @@ describe('a <head> written where it is not a tag', () => {
 
 it('takes everything after <plaintext> for text', () => {
   expect(atHead('<plaintext><head></plaintext><head>', '<meta>')).toBe('<meta><plaintext><head></plaintext><head>');
+});
+
+describe('the early script', () => {
+  it('goes first, before the inspector and any script of the page’s, and runs at once', () => {
+    const out = injectInspector('<html><head><script src="/app.js"></script></head></html>', 4400, { early: true });
+    expect(out).toBe(
+      '<html><head><script src="/__canvas/early.js" data-canvas-early></script>' +
+        '<script src="/__canvas/inspector.js" data-canvas-inspector data-shell-port="4400" defer></script>' +
+        '<script src="/app.js"></script></head></html>',
+    );
+  });
+  it('is left out unless asked for, as in a draft', () => {
+    expect(injectInspector('<head></head>')).not.toContain('early');
+  });
+  it('is put in once', () => {
+    const once = injectInspector('<head></head>', 4400, { early: true });
+    expect(injectInspector(once, 4400, { early: true })).toBe(once);
+  });
+});
+
+describe('only the document’s own head', () => {
+  const M = '<meta>';
+  it('goes after <html> when a script comes before the head, so it still runs first', () => {
+    const page = '<!doctype html><html><script>grab()</script><head><title>x</title></head></html>';
+    expect(atHead(page, M)).toBe(
+      `<!doctype html><html>${M}<script>grab()</script><head><title>x</title></head></html>`,
+    );
+  });
+  it('passes over a <head> in the body, as in an SVG', () => {
+    const page = '<!doctype html><html><body><script>a</script><svg><head></head></svg></body></html>';
+    expect(atHead(page, M)).toBe(page.replace('<html>', `<html>${M}`));
+  });
+  it('goes after the doctype with no html or head, so the page keeps its mode', () => {
+    expect(atHead('<!doctype html><title>x</title><script>1</script>', M)).toBe(
+      `<!doctype html>${M}<title>x</title><script>1</script>`,
+    );
+    expect(atHead('<!-- hi --><!DOCTYPE html>\n<p>x', M)).toBe(`<!-- hi --><!DOCTYPE html>${M}\n<p>x`);
+  });
+  it('keeps a byte-order mark first', () => {
+    expect(atHead('\xEF\xBB\xBF<!doctype html><p>x', M)).toBe(`\xEF\xBB\xBF<!doctype html>${M}<p>x`);
+    expect(atHead('﻿<p>x', M)).toBe(`﻿${M}<p>x`);
+  });
+  it('stops at text before any head', () => {
+    expect(atHead('<!doctype html>Hello<head></head>', M)).toBe(`<!doctype html>${M}Hello<head></head>`);
+  });
+  it('passes over `</` with no tag name, as the browser does, so the doctype still comes first', () => {
+    for (const odd of ['</>', '</ x>', '</"a">', '</1>']) {
+      expect(atHead(`${odd}<!doctype html><p>x`, M)).toBe(`${odd}<!doctype html>${M}<p>x`);
+    }
+  });
+  it('finds the head after a second <html>', () => {
+    const page = '<!doctype html><html lang="en"><html class="x"><head><title>t</title></head>';
+    expect(atHead(page, M)).toBe(page.replace('<head>', `<head>${M}`));
+  });
 });

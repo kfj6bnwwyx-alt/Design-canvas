@@ -60,4 +60,50 @@ describe('useInspectors', () => {
     expect(onMessage).not.toHaveBeenCalled();
     unmount();
   });
+
+  it("sends nothing to a screen that hasn't said hello, which may not have reached its page yet", () => {
+    // A new screen's window is still the blank one, in the canvas's own origin, and the browser says so in the console.
+    const { source, unmount } = setUp();
+    const view = renderHook(() => useInspectors(origins, vi.fn()));
+    view.result.current.register('f2', {
+      contentWindow: source,
+      src: `${origins.draft}/x`,
+    } as unknown as HTMLIFrameElement);
+    view.result.current.send('f2', { type: 'fit-height' });
+    expect(source.postMessage).not.toHaveBeenCalled();
+    // Asked to welcome it once it has loaded, it goes to where the screen was sent.
+    view.result.current.welcome('f2');
+    expect(source.postMessage).toHaveBeenCalledExactlyOnceWith({ channel: 'canvas', type: 'welcome' }, origins.draft);
+    // After its hello it hears the rest, on the origin it came from.
+    source.postMessage.mockClear();
+    deliver(origins.draft, source, { channel: 'canvas', type: 'hello' });
+    source.postMessage.mockClear();
+    view.result.current.send('f2', { type: 'fit-height' });
+    expect(source.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { channel: 'canvas', type: 'fit-height' },
+      origins.draft,
+    );
+    view.unmount();
+    unmount();
+  });
+
+  it('hears nothing from the page a screen was sent away from, until the new page says hello', () => {
+    // A page that moves its own address every moment would otherwise undo the shell's sending it elsewhere.
+    const { source, unmount } = setUp();
+    const onMessage = vi.fn();
+    const view = renderHook(() => useInspectors(origins, onMessage));
+    view.result.current.register('f1', {
+      contentWindow: source,
+      src: `${origins.app}/`,
+    } as unknown as HTMLIFrameElement);
+    const navigated = { channel: 'canvas', type: 'navigated', url: `${origins.app}/ticker?n=3`, title: '' };
+    view.result.current.leaving('f1');
+    deliver(origins.app, source, navigated);
+    expect(onMessage).not.toHaveBeenCalled();
+    deliver(origins.app, source, { channel: 'canvas', type: 'hello' });
+    deliver(origins.app, source, navigated);
+    expect(onMessage).toHaveBeenCalledTimes(1);
+    view.unmount();
+    unmount();
+  });
 });

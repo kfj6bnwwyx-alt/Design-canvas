@@ -1,4 +1,6 @@
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import { embedUnder } from './embedShield.ts';
+import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
 import type { ElementRegistry } from './registry.ts';
 import { parentOf, snapshot } from './snapshot.ts';
@@ -34,6 +36,11 @@ export class Picker {
     private readonly leaveAlone: (e: Event) => boolean = () => false,
     /** Tell the board about a right-click, for the screen's menu; the published viewer has none. */
     private readonly reportMenu = false,
+    /**
+     * Whether an event came from a person. A click, press or right-click the page's own script made (`el.click()`,
+     * `dispatchEvent`) is the page's business: it isn't selected from and it isn't stopped.
+     */
+    private readonly trusted: (e: Event) => boolean = (e) => e.isTrusted,
   ) {
     this.listen();
   }
@@ -89,19 +96,21 @@ export class Picker {
     return !!this.hovered || !!this.selected;
   }
 
-  /** Per animation frame: drop elements the app removed, then redraw the boxes. */
-  draw(): void {
+  /** Per animation frame: drop elements the app removed, then redraw the boxes, saying whether any moved. */
+  draw(): boolean {
     if (this.selected && !this.selected.isConnected) this.select(null);
     if (this.hovered && !this.hovered.isConnected) this.hovered = null;
-    this.overlay.draw(this.hovered, this.selected);
+    return this.overlay.draw(this.hovered, this.selected);
   }
 
   private listen(): void {
     // Before the blocker below, which stops the event going any further.
     if (this.reportMenu) window.addEventListener('contextmenu', (e) => this.menuAt(e), true);
+    // Not the inspector's to handle: the page's own events, or someone's in Interact or in the text being edited.
+    const passes = (e: Event) => !this.trusted(e) || this.mode() === 'interact' || this.leaveAlone(e);
     // Capture phase on window, so the app's handlers never see clicks meant for selection.
     const block = (e: Event) => {
-      if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+      if (passes(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -109,7 +118,7 @@ export class Picker {
     window.addEventListener(
       'click',
       (e) => {
-        if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+        if (passes(e)) return;
         block(e);
         const el = this.pick(e);
         if (this.mode() === 'comment') this.commentAt(e as MouseEvent, el);
@@ -120,20 +129,24 @@ export class Picker {
     window.addEventListener(
       'pointermove',
       (e) => {
+        if (!this.trusted(e)) return;
         this.hovered = this.mode() === 'interact' ? null : this.pick(e);
         this.reportPointer(true, !!this.selected && e.composedPath().includes(this.selected));
       },
       true,
     );
-    document.addEventListener('pointerleave', () => {
+    const left = () => {
       this.clearHover();
       this.reportPointer(false, false);
-    });
+    };
+    document.addEventListener('pointerleave', left);
+    // A framed page doesn't always hear that one (leftWindow.ts).
+    window.addEventListener('pointerout', (e) => leftWindow(e) && left(), true);
   }
 
   /** A right-click while the pointer is the inspector's: the board's menu for this screen opens there. */
   private menuAt(e: MouseEvent): void {
-    if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+    if (!this.trusted(e) || this.mode() === 'interact' || this.leaveAlone(e)) return;
     this.send({ type: 'context-menu', x: e.clientX, y: e.clientY });
   }
 
@@ -144,11 +157,11 @@ export class Picker {
     this.send({ type: 'comment-at', x: e.clientX, y: e.clientY, element });
   }
 
-  /** The deepest element under the pointer, piercing open shadow roots. */
+  /** The deepest element under the pointer, piercing open shadow roots, or a frame of the page's there. */
   private pick(e: Event): Element | null {
     const el = e.composedPath().find((n): n is Element => n instanceof Element) ?? null;
     const ours = el === this.overlay.host || el?.tagName === 'CANVAS-INSPECTOR-OVERLAY';
     if (!el || ours || el === document.documentElement) return null;
-    return el;
+    return e instanceof MouseEvent ? embedUnder(el, e.clientX, e.clientY) : el;
   }
 }

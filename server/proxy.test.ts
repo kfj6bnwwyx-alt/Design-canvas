@@ -3,6 +3,7 @@ import net, { type AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TargetProxy } from './proxy.ts';
+import { MAX_PAGE } from './streamPage.ts';
 
 const PAGE = '<!doctype html><html><head><title>t</title></head><body>hi</body></html>';
 
@@ -130,7 +131,7 @@ describe('a target that answers badly', () => {
     expect(bytes.includes(Buffer.from('café', 'latin1'))).toBe(true);
   });
 
-  it("doesn't unpack without limit: a bomb goes through as it came", async () => {
+  it("doesn't unpack without limit: a bomb breaks off at the bound", async () => {
     const bomb = zlib.gzipSync(Buffer.alloc(65 * 1024 * 1024));
     const upstream = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' }).end(bomb);
@@ -145,14 +146,15 @@ describe('a target that answers badly', () => {
             res.on('data', (d) => {
               size += d.length;
             });
-            res.on('end', () => resolve(size));
+            res.on('close', () => resolve(res.complete ? -1 : size));
           })
           .on('error', reject);
       });
     });
     upstream.close();
     front.close();
-    expect(out).toBe(bomb.length);
+    expect(out).toBeGreaterThan(0);
+    expect(out).toBeLessThanOrEqual(MAX_PAGE + 64 * 1024);
   });
 });
 
@@ -173,10 +175,14 @@ describe('TargetProxy', () => {
   it('injects the inspector into page loads and strips frame-blocking headers', async () => {
     const res = await fetch(`${proxyUrl}/page`, { headers: document });
     const body = await res.text();
-    expect(body).toContain('<head><script src="/__canvas/inspector.js" data-canvas-inspector defer></script>');
+    expect(body).toContain(
+      '<head><script src="/__canvas/early.js" data-canvas-early></script>' +
+        '<script src="/__canvas/inspector.js" data-canvas-inspector defer></script>',
+    );
     expect(res.headers.get('x-frame-options')).toBeNull();
     expect(res.headers.get('content-security-policy')).toBeNull();
-    expect(Number(res.headers.get('content-length'))).toBe(Buffer.byteLength(body));
+    // Sent on as it comes, so with no length, rather than a wrong one.
+    expect(res.headers.get('content-length')).toBeNull();
   });
 
   it("leaves HTML fetched by the app's own code alone", async () => {
@@ -233,5 +239,28 @@ describe('TargetProxy', () => {
     server.close();
     expect(res.status).toBe(502);
     expect(await res.text()).toContain("Canvas can't reach");
+  });
+});
+
+describe('the status each page was served with', () => {
+  it("is remembered for the pages a screen loads, by path and query, not for the app's own fetches nor a headless browser's own loads", async () => {
+    const app = http.createServer((req, res) => {
+      const broken = req.url?.startsWith('/broken');
+      res.writeHead(broken ? 500 : 200, { 'content-type': 'text/html' }).end('<h1>x</h1>');
+    });
+    const proxy = new TargetProxy(`http://127.0.0.1:${await listen(app)}`);
+    const front = http.createServer((req, res) => proxy.web(req, res));
+    const url = `http://127.0.0.1:${await listen(front)}`;
+    const screen = { 'sec-fetch-dest': 'iframe', accept: 'text/html' };
+    await (await fetch(`${url}/broken?x=1`, { headers: screen })).text();
+    await (await fetch(`${url}/fine`, { headers: screen })).text();
+    await (await fetch(`${url}/broken/api`, { headers: { 'sec-fetch-dest': 'empty', accept: 'text/html' } })).text();
+    // screenshot_page and canvas publish load a page at the top of a browser of their own, with no cookies.
+    await (await fetch(`${url}/fine`, { headers: document })).text();
+    await (await fetch(`${url}/headless`, { headers: document })).text();
+    app.close();
+    front.close();
+    const seen = ['/broken?x=1', '/fine', '/broken/api', '/headless'].map((p) => proxy.pages.of(p));
+    expect(seen).toEqual([500, 200, null, null]);
   });
 });

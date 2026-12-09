@@ -1,4 +1,5 @@
-// Duplicating a screen or a note: a copy placed beside the original, clear of everything else.
+// Duplicating a screen or a note: a copy placed at the nearest free place by the original: to its right, else below it,
+// else the nearer way round what's in the way, and never over anything.
 //
 // A document card isn't duplicated: a board shows each document once (`parseDocCard` drops a second card for the same
 // file), and a copy of the file is a new document that would then go its own way, which belongs to the document
@@ -8,7 +9,7 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, type CanvasItem, type FrameModel, NOTE_SIZE, type Note, newId, sizeOf } from './board.ts';
 import { MAX_COORD, MAX_NOTES } from './boardParse.ts';
 import type { Size } from './camera.ts';
-import { freeRow } from './freeSpace.ts';
+import { nearestFree } from './freeSpace.ts';
 import type { Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
@@ -20,7 +21,7 @@ export type Duplicate = { kind: 'frame'; frame: FrameModel } | { kind: 'note'; n
 export const FULL_BOARD = `The board holds at most ${MAX_SCREENS} screens`;
 export const FULL_NOTES = `The board holds at most ${MAX_NOTES} notes`;
 /** Why nothing more goes to the right of it: the board ends there, as far as a saved one can be read. */
-export const NO_ROOM = 'No room to the right of it: the board ends there';
+export const NO_ROOM = 'No room by it: the board ends there';
 
 /** Whether a thing `width` wide fits at x, inside where a saved board can be read. */
 export const fitsAt = (x: number, width: number): boolean => x + width <= MAX_COORD;
@@ -34,20 +35,20 @@ export const canDuplicate = (kind: CanvasItem['kind']): boolean => kind === 'fra
  */
 function frameCopy(b: Board, frame: FrameModel, sizes: Sizes, heights: Heights): FrameModel | null {
   const size = sizeOf(frame, sizes);
-  const [x] = freeRow(b, sizes, heights, {
-    after: { x: frame.x, y: frame.y, width: size.width, height: size.height },
-    widths: [size.width],
+  const at = nearestFree(b, sizes, heights, {
+    from: { x: frame.x, y: frame.y, width: size.width, height: size.height },
+    width: size.width,
     height: size.height,
   });
-  if (!fitsAt(x, size.width)) return null;
+  if (!fitsAt(at.x, size.width) || !fitsAt(at.y, size.height)) return null;
   // A variant's edits stay with it, so its copy is the plain page under the screen's own name, not the variant's.
   const { name } = frame;
   return {
     id: newId('f'),
     path: frame.path,
     device: frame.device,
-    x,
-    y: frame.y,
+    x: at.x,
+    y: at.y,
     ...(frame.height && { height: frame.height }),
     ...(name && { name }),
   };
@@ -55,17 +56,17 @@ function frameCopy(b: Board, frame: FrameModel, sizes: Sizes, heights: Heights):
 
 function noteCopy(b: Board, note: Note, sizes: Sizes, heights: Heights): Note | null {
   const height = heights[note.id] ?? NOTE_SIZE.height;
-  const [x] = freeRow(b, sizes, heights, {
-    after: { x: note.x, y: note.y, width: NOTE_SIZE.width, height },
-    widths: [NOTE_SIZE.width],
+  const at = nearestFree(b, sizes, heights, {
+    from: { x: note.x, y: note.y, width: NOTE_SIZE.width, height },
+    width: NOTE_SIZE.width,
     height,
     above: 0,
   });
-  if (!fitsAt(x, NOTE_SIZE.width)) return null;
+  if (!fitsAt(at.x, NOTE_SIZE.width) || !fitsAt(at.y, height)) return null;
   return {
     id: newId('n'),
-    x,
-    y: note.y,
+    x: at.x,
+    y: at.y,
     runs: note.runs.map((r) => ({ ...r })),
     ...(note.hiddenFromAI && { hiddenFromAI: true }),
   };

@@ -2,6 +2,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import type { AppAddress } from '../appAddress.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
@@ -16,7 +17,8 @@ interface PromoteWiring {
   claude: ClaudeOnCanvas;
   comments: CommentStore;
   person: Actor;
-  target: URL;
+  /** The app, checked where it's reached now: another port, if its dev server came up there. */
+  target: AppAddress;
   noApp?: boolean;
 }
 
@@ -28,7 +30,7 @@ const promoter =
       {
         drafts,
         canvasOpen: claude.canvasOpen,
-        pageServed: async (p) => !noApp && (await pageServed(target, p)),
+        pageServed: async (p) => !noApp && (await pageServed(target.live, p)),
         moveThreads: (from, to) => comments.movePage(from, to, person),
         swapPage: claude.swapPage,
       },
@@ -66,7 +68,7 @@ export function mcpEndpoint({ stores, context, runs, token, appPort, draftPort, 
       addScreen: claude.addScreen,
       removeScreens: claude.removeScreens,
       arrangeScreens: claude.arrangeScreens,
-      pageExists: async (page) => !promote.noApp && pageServed(promote.target, page),
+      pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
       boardNotes: claude.boardNotes,
       propose: claude.propose,
       suggest: claude.suggest,

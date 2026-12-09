@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: frames with odd media</title>
+  </head>
+  <body>
+    <!-- A page that redraws every frame beside two silent looping videos, whose own code gets in the way of holding
+         them: a `play` wrapper that returns nothing, as old browsers' did, and a `pause` that throws
+         (e2e/frames.spec.ts). -->
+    <p id="count">0</p>
+    <canvas id="source" width="40" height="40"></canvas>
+    <video id="quiet" width="80" height="40"><track kind="captions" /></video>
+    <video id="stuck" width="80" height="40"><track kind="captions" /></video>
+    <script>
+      window.frameCount = 0;
+      const tick = () => {
+        window.frameCount++;
+        document.getElementById('count').textContent = String(window.frameCount);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+
+      const source = document.getElementById('source');
+      const draw = source.getContext('2d');
+      setInterval(() => {
+        draw.fillStyle = `hsl(${Math.floor(Math.random() * 360)} 70% 50%)`;
+        draw.fillRect(0, 0, 40, 40);
+      }, 100);
+      for (const id of ['quiet', 'stuck']) {
+        const video = document.getElementById(id);
+        video.srcObject = source.captureStream();
+        video.muted = true;
+        video.loop = true;
+        video.play().catch(() => {});
+      }
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        play.call(this);
+      };
+      document.getElementById('stuck').pause = () => {
+        throw new Error('not now');
+      };
+    </script>
+  </body>
+</html>

@@ -11,6 +11,8 @@ export interface Snapshot {
   edits: TrackedEdit[];
   /** The text of drafts changed on the canvas, by draft. */
   drafts: Record<string, string>;
+  /** Screens whose address a page moved by itself from this step on (pageMoves.ts). */
+  runStarts?: string[];
 }
 
 /** A pause this long ends a step, so a burst of changes (arrowing a value, typing a note) undoes as one. */
@@ -28,6 +30,8 @@ export interface UndoApi {
   canRedo: boolean;
   /** Change every step the same way, for something undo can't take back (a document's file renamed). */
   rewrite: (change: (s: Snapshot) => Snapshot) => void;
+  /** Change the history as a whole, for something that touches some steps and not others. */
+  reshape: (change: (h: History<Snapshot>) => History<Snapshot>) => void;
 }
 
 /**
@@ -108,6 +112,9 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     canRedo: steps.forward > 0,
     rewrite: (change) => {
       if (history.current) show(rewrite(history.current, change));
+    },
+    reshape: (change) => {
+      if (history.current) show(change(history.current));
     },
   };
 }

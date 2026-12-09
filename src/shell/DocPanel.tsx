@@ -1,6 +1,7 @@
 import { type DocInfo, docFile } from '../shared/docs.ts';
 import { clampDocWidth, type Doc } from './board.ts';
 import { NumberField } from './NumberField.tsx';
+import { useDragSize } from './useItemDragView.ts';
 
 interface DocProps {
   doc: Doc;
@@ -12,6 +13,8 @@ interface DocProps {
 
 /** Properties of the selected document's card. */
 export function DocPanel({ doc, info, onOpen, onWidth, onDelete }: DocProps) {
+  // While its edge is dragged, the width it's dragged to.
+  const width = useDragSize(doc.id) ?? doc.width;
   return (
     <section className="selection">
       <header className="sel-head">
@@ -27,7 +30,7 @@ export function DocPanel({ doc, info, onOpen, onWidth, onDelete }: DocProps) {
         <NumberField
           label="W"
           title="The card’s width on the board"
-          value={`${doc.width}px`}
+          value={`${width}px`}
           step={(value, steps) => value + steps}
           onChange={(css) => {
             const width = Number.parseFloat(css);

@@ -1,0 +1,47 @@
+// Whether each screen's page has an inspector answering. The shell sends a screen elsewhere itself, and then knows
+// it's gone quiet; but a page can navigate itself, to a text file, a PDF or an image, where no inspector starts, and
+// then nothing says so. So every load of a screen's iframe expects the inspector's `ready` for it, before the load
+// event (a page's inspector starts when the page is parsed, ahead of its images) or soon after: a load that hears
+// nothing makes the screen silent, as if it had left, and the board takes the pointer from it (`is-unheard`).
+
+/** How long after a load the inspector may still be heard from, on a slow page or a slow machine. */
+export const HEAR_WITHIN_MS = 1500;
+
+export class FrameHearing {
+  /** Screens whose inspector answered since their last load, for the next. */
+  private answered = new Set<string>();
+  private waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  private silent: (frameId: string) => void = () => {};
+
+  onSilent(listener: (frameId: string) => void): void {
+    this.silent = listener;
+  }
+
+  /** The screen's inspector said it's ready. */
+  heard(frameId: string): void {
+    const timer = this.waiting.get(frameId);
+    // Late, for the load already waiting on it.
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.waiting.delete(frameId);
+      return;
+    }
+    this.answered.add(frameId);
+  }
+
+  /** The screen's iframe loaded a document. */
+  loaded(frameId: string): void {
+    if (this.answered.delete(frameId)) return;
+    clearTimeout(this.waiting.get(frameId));
+    this.waiting.set(
+      frameId,
+      setTimeout(() => {
+        this.waiting.delete(frameId);
+        this.silent(frameId);
+      }, HEAR_WITHIN_MS),
+    );
+  }
+}
+
+/** The one the shell keeps. */
+export const frameHearing = new FrameHearing();

@@ -21,7 +21,9 @@ import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { api, at } from './routes/route.ts';
+import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
+import type { SnapshotFiles } from './snapshots.ts';
 
 export interface RouteOptions {
   config: () => unknown;
@@ -31,6 +33,7 @@ export interface RouteOptions {
   devServer: DevServer;
   savedBoard: BoardFile;
   drafts: DraftFiles;
+  snapshots: SnapshotFiles;
   docs: DocFiles;
   activity: ActivityLog;
   context: () => Promise<ProjectContext>;
@@ -55,6 +58,7 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...projectRoutes(o),
     ...commentRoutes(o),
     ...editRoutes(o),
+    ...snapshotRoutes(o),
     ...mcpRoutes(o),
   ];
   return safely((req, res) => {

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a page that keeps moving its own address</title>
+  </head>
+  <body>
+    <!-- Every 700 ms it puts a new query on its own address, as a page that tracks its state in the URL does. A screen
+         sent elsewhere mustn't take what this says as where it is (e2e/undo.spec.ts). -->
+    <h1>Ticker</h1>
+    <script>
+      let n = 0;
+      setInterval(() => history.replaceState(null, '', `/ticker.html?n=${++n}`), 700);
+    </script>
+  </body>
+</html>

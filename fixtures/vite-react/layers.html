@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: things that look like dialogs and aren't</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+      .content { position: relative; padding: 16px; }
+      /* A hero background behind the page's content: fixed and as big as the window, but under what it's behind. */
+      #bg { position: fixed; inset: 0; background: linear-gradient(#eef, #fee); }
+      /* A drawer that is closed but kept in the page, out of sight. */
+      #drawer { position: fixed; top: 0; left: 0; width: 320px; height: 100%; background: #fff; transform: translateX(-100%); }
+      /* A loading overlay, up for a moment on a route change. */
+      #loading { position: fixed; inset: 0; background: rgba(255, 255, 255, 0.8); }
+      #loading[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <!-- Short, with four things that must not make its screen as tall as the device (e2e/layer.spec.ts). -->
+    <div id="bg"></div>
+    <div id="drawer" aria-modal="true" role="dialog"><p>Menu</p></div>
+    <div id="tip" popover="manual">A tooltip</div>
+    <div id="loading" hidden>Loading</div>
+    <div class="content">
+      <h1>Not dialogs</h1>
+      <button type="button" id="tipper">Show tip</button>
+      <button type="button" id="load">Load</button>
+    </div>
+    <script>
+      document.getElementById('tipper').onclick = () => document.getElementById('tip').showPopover();
+      document.getElementById('load').onclick = () => {
+        const loading = document.getElementById('loading');
+        loading.hidden = false;
+        setTimeout(() => (loading.hidden = true), 300);
+      };
+    </script>
+  </body>
+</html>

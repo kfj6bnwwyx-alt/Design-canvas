@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type DocInfo, docInfo } from '../shared/docs.ts';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, CanvasItem, FrameModel } from './board.ts';
 import { type AddingOptions, boardAdding } from './boardAdding.ts';
 import type { Inspectors } from './bridge.ts';
+import type { Duplicate } from './duplicates.ts';
 import { type ScreenOptions, screenActions } from './screenActions.ts';
 import { DOC_HEIGHT } from './shapes.ts';
+import type { Box, View } from './viewport.ts';
 
 const frame = (id: string, path = '/', more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -20,6 +22,7 @@ const fakeInspectors = (): Inspectors => ({
   send: vi.fn(),
   iframe: vi.fn(() => undefined),
   welcome: vi.fn(),
+  leaving: vi.fn(),
 });
 
 const screens = (board: Board, selected: ScreenOptions['selection']['selection'] = null) => {
@@ -61,7 +64,6 @@ describe('screenActions', () => {
     const one = screens(boardOf(frame('a')));
     one.actions.resizeFrame('a', 'Mobile');
     expect(one.camera.animateTo).toHaveBeenCalled();
-    expect(one.inspectors.send).toHaveBeenCalledWith('a', expect.objectContaining({ type: 'pin-window' }));
     const two = screens(boardOf(frame('a'), frame('b')));
     two.actions.resizeFrame('a', 'Mobile');
     expect(two.camera.animateTo).not.toHaveBeenCalled();
@@ -98,18 +100,20 @@ const adding = (board: Board | null) => {
         dash: false,
       })),
       addFrame: vi.fn(() => made),
-      addNote: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
+      addNoteNear: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
       addDoc: vi.fn(() => ({ id: 'd', x: 0, y: 0, slug: 'untitled', width: 360 })),
       addScreen: vi.fn(() => made),
-      addScreens: vi.fn(() => []),
+      addScreens: vi.fn((): FrameModel[] => []),
       addVariant: vi.fn(() => made),
-      addDuplicate: vi.fn(() => ({ kind: 'frame' as const, frame: made })),
-      addSizes: vi.fn(() => ({ set: 's', frames: [made] })),
+      addDuplicate: vi.fn((_item: CanvasItem): Duplicate | null => ({ kind: 'frame', frame: made })),
+      addSizes: vi.fn((): { set: string; frames: FrameModel[] } | null => ({ set: 's', frames: [made] })),
     },
     camera: {
       animateTo: vi.fn(),
-      fitting: vi.fn(() => ({ x: 0, y: 0, z: 1 })),
+      fitting: vi.fn((): View | null => ({ x: 0, y: 0, z: 1 })),
       worldCenter: () => ({ x: 500, y: 300 }),
+      safeView: vi.fn((): { area: Box; z: number } | null => null),
+      bringingInto: vi.fn((_box: Box): View | null => null),
     },
     selection: { active: board?.frames[0], selectItem: vi.fn() },
     edits: { fork: vi.fn() },
@@ -128,9 +132,11 @@ const adding = (board: Board | null) => {
 describe('boardAdding', () => {
   it('selects a new screen and brings it into view', () => {
     const a = adding(boardOf(frame('a')));
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.camera.bringingInto.mockReturnValue({ x: 5, y: 5, z: 1 });
     a.actions.addFrame();
     expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'new' });
-    expect(a.camera.animateTo).toHaveBeenCalled();
+    expect(a.camera.animateTo).toHaveBeenCalledWith({ x: 5, y: 5, z: 1 });
   });
 
   it('adds nothing with no screen to copy', () => {
@@ -155,8 +161,80 @@ describe('boardAdding', () => {
     const a = adding(boardOf(frame('a')));
     a.actions.addNote();
     expect(a.show).toHaveBeenCalledWith('notes');
-    expect(a.boards.addNote).toHaveBeenCalledWith(380, 240);
+    expect(a.boards.addNoteNear).toHaveBeenCalledWith(380, 240, undefined);
     expect(a.setEditingNote).toHaveBeenCalledWith('n');
+  });
+
+  it('gives the spot search the view, and brings a note it put out of sight into view', () => {
+    const a = adding(boardOf(frame('a')));
+    const view = { area: { x: 0, y: 0, width: 800, height: 600 }, z: 2 };
+    a.camera.safeView.mockReturnValue(view);
+    a.boards.addNoteNear.mockReturnValue({ id: 'n', x: 900, y: 700, runs: [] });
+    const to = { x: -100, y: -50, z: 2 };
+    a.camera.bringingInto.mockReturnValue(to);
+    a.actions.addNote();
+    expect(a.boards.addNoteNear).toHaveBeenCalledWith(380, 240, view);
+    const box = a.camera.bringingInto.mock.calls[0][0];
+    expect(box.x).toBeLessThanOrEqual(900);
+    expect(box.x + box.width).toBeGreaterThanOrEqual(900 + 240);
+    expect(a.camera.animateTo).toHaveBeenCalledWith(to);
+  });
+
+  it('leaves the camera alone for a note that is in sight already', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.addNote();
+    expect(a.camera.bringingInto).toHaveBeenCalled();
+    expect(a.camera.animateTo).not.toHaveBeenCalled();
+  });
+
+  it('fits a small board with a screen added, as it always has', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.addFrame();
+    expect(a.camera.animateTo).toHaveBeenCalledWith({ x: 0, y: 0, z: 1 });
+    expect(a.camera.bringingInto).not.toHaveBeenCalled();
+  });
+
+  it('brings a screen added to a large board into view, not the whole board', () => {
+    const a = adding(boardOf(frame('a')));
+    // The whole board would only fit at the least zoom.
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.actions.addFrame();
+    expect(a.camera.animateTo).not.toHaveBeenCalledWith({ x: 0, y: 0, z: 0.1 });
+    const box = a.camera.bringingInto.mock.calls[0][0];
+    // The new screen's box, label above it: not a box round the board.
+    expect(box.y).toBe(-28);
+  });
+
+  it('brings a new option into view with the screen it is an option of', () => {
+    const source = frame('src', '/', { x: 0, y: 0 });
+    const a = adding(boardOf(source));
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.actions.reveal(frame('opt', '/', { x: 4000, y: 0 }), [source]);
+    const box = a.camera.bringingInto.mock.calls[0][0];
+    expect(box.x).toBe(0);
+    expect(box.x + box.width).toBeGreaterThan(4000);
+  });
+
+  it('centres the first screen on an empty board, as before', () => {
+    const a = adding(boardOf());
+    a.actions.reveal(frame('new'));
+    expect(a.camera.fitting).toHaveBeenCalled();
+    expect(a.camera.bringingInto).not.toHaveBeenCalled();
+  });
+
+  it('brings a batch of pages into view as the batch, and a row of sizes with its screen', () => {
+    const a = adding(boardOf(frame('a')));
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.boards.addScreens.mockReturnValue([frame('b', '/b', { x: 2000, y: 100 }), frame('c', '/c', { x: 3000, y: 100 })]);
+    a.actions.addScreens([]);
+    const batch = a.camera.bringingInto.mock.calls[0][0];
+    expect(batch.x).toBe(2000);
+    expect(batch.x + batch.width).toBeGreaterThan(3000);
+    a.boards.addSizes.mockReturnValue({ set: 's', frames: [frame('d', '/', { x: 500, y: 0 })] });
+    a.actions.addSizes('a', ['Tablet']);
+    const row = a.camera.bringingInto.mock.calls[1][0];
+    expect(row.x).toBe(0);
+    expect(row.x + row.width).toBeGreaterThan(500);
   });
 
   it('makes a document’s file, then its card where a note would go, selected and open for writing', async () => {
@@ -186,6 +264,21 @@ describe('boardAdding', () => {
     expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'new' });
   });
 
+  it('brings a screen duplicate into view with its original, and a note duplicate into view', () => {
+    const a = adding(boardOf(frame('a')));
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.boards.addDuplicate.mockReturnValueOnce({ kind: 'frame', frame: frame('copy', '/', { x: 6000, y: 0 }) });
+    a.actions.duplicate({ kind: 'frame', id: 'a' });
+    const box = a.camera.bringingInto.mock.calls[0][0];
+    expect(box.x).toBe(0);
+    expect(box.x + box.width).toBeGreaterThan(6000);
+    a.boards.addDuplicate.mockReturnValueOnce({ kind: 'note', note: { id: 'n2', x: 900, y: 700, runs: [] } });
+    a.actions.duplicate({ kind: 'note', id: 'n' });
+    const noteBox = a.camera.bringingInto.mock.calls[1][0];
+    expect(noteBox.x).toBeLessThanOrEqual(900);
+    expect(noteBox.x + noteBox.width).toBeGreaterThan(900 + 200);
+  });
+
   it('selects nothing when there was nothing to duplicate', () => {
     const a = adding(boardOf(frame('a')));
     a.boards.addDuplicate.mockReturnValueOnce(null as never);
@@ -195,6 +288,8 @@ describe('boardAdding', () => {
 
   it('adds sizes beside their screen and brings them into view', () => {
     const a = adding(boardOf(frame('a')));
+    a.camera.fitting.mockReturnValue({ x: 0, y: 0, z: 0.1 });
+    a.camera.bringingInto.mockReturnValue({ x: 5, y: 5, z: 1 });
     a.actions.addSizes('a', ['Mobile']);
     expect(a.boards.addSizes).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), ['Mobile']);
     expect(a.camera.animateTo).toHaveBeenCalled();

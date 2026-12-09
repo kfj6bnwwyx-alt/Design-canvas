@@ -64,6 +64,12 @@ describe('a proxy to a site on another machine, not under review', () => {
     expect((await get({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
   });
 
+  it('holds none of its frames: no early script, as it isn’t the person’s own app', async () => {
+    const page = await (await get()).text();
+    expect(page).toContain('/__canvas/inspector.js');
+    expect(page).not.toContain('early.js');
+  });
+
   it("isn't a review: its links stay as they are", async () => {
     expect(await (await get()).text()).toContain(`<a href="${origin}/about">`);
   });

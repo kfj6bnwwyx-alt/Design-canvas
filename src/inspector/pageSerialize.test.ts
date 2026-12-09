@@ -1,0 +1,202 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Overrides } from './overrides.ts';
+import { serializePage } from './pageSerialize.ts';
+
+const html = (o: Parameters<typeof serializePage>[1] = {}) => {
+  const out = serializePage(document, o);
+  if ('tooMany' in out) throw new Error('too many');
+  return out.html;
+};
+
+beforeEach(() => {
+  document.head.innerHTML = '<title>Shop</title>';
+  document.body.innerHTML = '';
+  document.body.removeAttribute('style');
+});
+
+describe('serializePage', () => {
+  it('leaves out scripts, handlers and javascript: addresses', () => {
+    document.body.innerHTML = `
+      <script>alert(1)</script><noscript>Turn on JavaScript</noscript>
+      <button onclick="steal()">Buy</button>
+      <a href="javascript:alert(1)">x</a>
+      <a href=" JaVa\tscript:alert(1)">y</a>
+      <img src="/a.png" onerror="steal()">`;
+    const out = html();
+    expect(out).not.toMatch(/alert|steal|<script|<noscript|onclick|onerror/i);
+    expect(out).toContain('<button>Buy</button>');
+  });
+
+  it('makes addresses whole, against the page, so they still point at the app', () => {
+    document.body.innerHTML = '<a href="/shop">Shop</a><img src="logo.png" srcset="a.png 1x, /b.png 2x">';
+    const out = html();
+    const origin = location.origin;
+    expect(out).toContain(`href="${origin}/shop"`);
+    expect(out).toContain(`srcset="${new URL('a.png', location.href).href} 1x, ${origin}/b.png 2x"`);
+  });
+
+  it('drops what fetches or navigates by itself, and keeps stylesheet and icon links', () => {
+    document.head.innerHTML = `
+      <base href="https://elsewhere.example/">
+      <meta http-equiv="refresh" content="0;url=https://elsewhere.example">
+      <link rel="prefetch" href="/next"><link rel="icon" href="/favicon.ico">`;
+    const out = html();
+    expect(out).not.toMatch(/<base|http-equiv|prefetch/);
+    expect(out).toContain('rel="icon"');
+  });
+
+  it('writes every field empty: nothing typed is kept, even what a framework mirrors into the markup', () => {
+    document.body.innerHTML = `
+      <input id="q" value="typed0" placeholder="Search"><textarea id="t" placeholder="Note">typed2</textarea>
+      <input type="submit" value="Buy"><input type="button" value="Go"><input type="reset" value="Clear">
+      <input type="image" value="Pay" src="/pay.png">
+      <div id="e" contenteditable="true"><p>typed3</p></div><div contenteditable>typed4</div>
+      <div contenteditable="plaintext-only">typed5</div><div contenteditable="false">shown</div>
+      <div role="textbox">typed6</div>`;
+    const q = document.getElementById('q') as HTMLInputElement;
+    // React keeps a controlled input's value attribute in step with what's typed.
+    q.setAttribute('value', 'typed1');
+    q.value = 'typed1';
+    const out = html();
+    expect(out).not.toMatch(/typed\d/);
+    expect(out).toContain('<input id="q" placeholder="Search">');
+    expect(out).toContain('<textarea id="t" placeholder="Note"></textarea>');
+    expect(out).toContain(
+      '<input type="submit" value="Buy"><input type="button" value="Go"><input type="reset" value="Clear">',
+    );
+    expect(out).toMatch(/<input type="image" value="Pay"/);
+    expect(out).toContain('<div id="e" contenteditable="true"></div>');
+    expect(out).toContain('<div contenteditable="false">shown</div>');
+    expect(out).toContain('<div role="textbox"></div>');
+  });
+
+  it('keeps what checkboxes, radios and selects show now', () => {
+    document.body.innerHTML = `
+      <input id="c" type="checkbox"><input id="u" type="checkbox" checked><input id="r" type="radio" name="x">
+      <select id="s"><option>a</option><option>b</option></select>`;
+    (document.getElementById('c') as HTMLInputElement).checked = true;
+    (document.getElementById('u') as HTMLInputElement).checked = false;
+    (document.getElementById('r') as HTMLInputElement).checked = true;
+    (document.getElementById('s') as HTMLSelectElement).selectedIndex = 1;
+    const out = html();
+    expect(out).toContain('<input id="c" type="checkbox" checked>');
+    expect(out).toContain('<input id="u" type="checkbox">');
+    expect(out).toContain('<input id="r" type="radio" name="x" checked>');
+    expect(out).toContain('<option>a</option><option selected>b</option>');
+  });
+
+  it("never keeps a secret's value, even one the page wrote into its markup", () => {
+    document.head.innerHTML =
+      '<meta name="csrf-token" content="tok1"><meta name="csrf-param" content="tok6"><meta name="description" content="Shop">';
+    document.body.innerHTML = `
+      <input type="password" value="pw1"><input type="hidden" name="next" value="hid1">
+      <input autocomplete="cc-number" value="4111"><input name="api_token" value="tok2"><textarea name="secret">tok3</textarea>
+      <div data-csrf="tok4" data-auth-token="tok5" data-api-key="tok7" data-apikey="tok8" data-session-id="tok9" data-kind="card">x</div>`;
+    const out = html();
+    expect(out).not.toMatch(/tok\d|pw\d|hid1|4111/);
+    expect(out).toContain('<meta name="description" content="Shop">');
+    // The attribute stays, so a selector on it still matches; only its value goes.
+    expect(out).toContain('<div data-csrf data-auth-token data-api-key data-apikey data-session-id data-kind="card">');
+  });
+
+  it("keeps no page state, a button's hidden value, or the query of an address in a <meta>", () => {
+    document.head.innerHTML =
+      '<meta property="og:image" content="https://cdn.example.com/a.png?X-Amz-Signature=sig1&x=1"><meta name="robots" content="index">';
+    document.body.innerHTML = `
+      <div id="app" data-page='{"component":"Shop","props":{"user":{"email":"ann@example.com"}}}'><h1>Shop</h1></div>
+      <button name="intent" value="delete-42-tok">Delete</button>`;
+    const out = html();
+    expect(out).not.toMatch(/ann@example|sig1|delete-42/);
+    expect(out).toContain('<meta property="og:image" content="https://cdn.example.com/a.png">');
+    expect(out).toContain('<meta name="robots" content="index">');
+    expect(out).toContain('<div id="app" data-page><h1>Shop</h1></div>');
+    expect(out).toContain('<button name="intent">Delete</button>');
+  });
+
+  it("keeps attributes that only look like a secret's name inside another word", () => {
+    document.body.innerHTML =
+      '<div data-author="ann" data-footprint="big" data-authority="x" data-sessions="3">x</div>';
+    expect(html()).toContain('<div data-author="ann" data-footprint="big" data-authority="x" data-sessions="3">');
+  });
+
+  it('leaves out <noscript>, which shows as markup where scripts are off', () => {
+    document.body.innerHTML = '<noscript><p>Turn on JavaScript</p></noscript><p>ok</p>';
+    expect(html()).not.toContain('JavaScript');
+  });
+
+  it("takes the canvas's previews out of inline styles, and leaves out its own nodes", () => {
+    document.body.innerHTML = '<h1 style="color: red;">Hi</h1>';
+    const h1 = document.querySelector('h1') as HTMLElement;
+    const overrides = new Overrides();
+    overrides.set(h1, 'font-size', '40px');
+    overrides.set(h1, 'color', 'blue');
+    document.documentElement.appendChild(document.createElement('canvas-inspector-overlay'));
+    const out = html({ styleOf: (el) => overrides.pageStyle(el), skip: (el) => el.localName.startsWith('canvas-') });
+    expect(h1.getAttribute('style')).toContain('40px'); // The page itself is left as it was.
+    expect(out).toContain('<h1 style="color: red;">Hi</h1>');
+    expect(out).not.toContain('canvas-inspector-overlay');
+  });
+
+  it('writes stylesheets as their rules, with their addresses made whole', () => {
+    document.head.innerHTML = '<style>.hero { background: url(/hero.png) } </style>';
+    const style = document.querySelector('style') as HTMLStyleElement;
+    style.sheet?.insertRule('.added { color: green; }', 1);
+    const out = html();
+    expect(out).toContain(`url("${location.origin}/hero.png")`);
+    expect(out).toContain('.added');
+  });
+
+  it("writes another site's stylesheet as the text it was fetched as, keeping its media", () => {
+    document.head.innerHTML = '<link rel="stylesheet" media="screen" href="https://cdn.example.com/b.css">';
+    const link = document.querySelector('link') as HTMLLinkElement;
+    Object.defineProperty(link, 'sheet', {
+      value: {
+        get cssRules(): never {
+          throw new DOMException('cross-origin', 'SecurityError');
+        },
+      },
+    });
+    const out = html({ sheets: new Map([[link, '.btn{color:red}']]) });
+    expect(out).toContain('<style media="screen">.btn{color:red}</style>');
+    expect(out).not.toContain('cdn.example.com');
+  });
+
+  it('keeps an open shadow root as a declarative one', () => {
+    document.body.innerHTML = '<x-card></x-card>';
+    const host = document.querySelector('x-card') as HTMLElement;
+    host.attachShadow({ mode: 'open' }).innerHTML = '<p>Inside</p><script>1</script>';
+    const out = html();
+    expect(out).toContain('<x-card><template shadowrootmode="open"><p>Inside</p></template></x-card>');
+  });
+
+  it('shows inlined pictures as data, in place of every source', () => {
+    document.body.innerHTML = '<picture><source srcset="/a.webp"><img src="/a.png" srcset="/a2.png 2x"></picture>';
+    const img = document.querySelector('img') as HTMLImageElement;
+    const out = html({ images: new Map([[img, 'data:image/png;base64,AAAA']]) });
+    expect(out).toContain('<picture><img src="data:image/png;base64,AAAA"></picture>');
+  });
+
+  it('keeps a frame as an empty box', () => {
+    document.body.innerHTML = '<iframe src="https://elsewhere.example/" srcdoc="<script>1</script>"></iframe>';
+    const out = html();
+    expect(out).not.toMatch(/elsewhere|srcdoc|<iframe/);
+    expect(out).toMatch(/<div style="width:\d+px;height:\d+px"><\/div>/);
+  });
+
+  it('marks where the page was scrolled to', () => {
+    expect(html({ scrollY: 420 })).toMatch(/<div id="canvas-last-seen" style="[^"]*top:420px/);
+    expect(html({ scrollY: 0 })).not.toContain('canvas-last-seen');
+  });
+
+  it('gives up on a page with too many elements, and says how many', () => {
+    document.body.innerHTML = '<p>a</p>'.repeat(50);
+    expect(serializePage(document, { maxElements: 20 })).toEqual({ tooMany: expect.any(Number) });
+  });
+
+  it('keeps text that looks like markup as text', () => {
+    document.body.innerHTML = '<p></p>';
+    (document.querySelector('p') as HTMLElement).textContent = '<img src=x onerror=alert(1)>';
+    expect(html()).toContain('<p>&#60;img src=x onerror=alert(1)&#62;</p>');
+  });
+});

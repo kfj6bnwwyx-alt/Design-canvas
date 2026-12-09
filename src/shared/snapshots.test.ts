@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_SNAPSHOT, parseSnapshotUpload, snapshotId } from './snapshots.ts';
+
+it('takes a snapshot only as the shell would send it', () => {
+  const ok = { page: '/shop?x=1#y', width: 390, html: '<p>hi</p>', scrollY: 12.4 };
+  expect(parseSnapshotUpload(ok)).toEqual({ ...ok, page: '/shop?x=1', scrollY: 12 });
+  for (const bad of [
+    { ...ok, page: '//elsewhere.example/' },
+    { ...ok, page: 'https://elsewhere.example/' },
+    { ...ok, html: '' },
+    { ...ok, html: 'x'.repeat(MAX_SNAPSHOT + 1) },
+    { ...ok, scrollY: -1 },
+    { ...ok, scrollY: Number.NaN },
+    { ...ok, width: 12.5 },
+    { ...ok, width: 50 },
+    null,
+    'html',
+  ])
+    expect(parseSnapshotUpload(bad)).toBeNull();
+});
+
+it('takes the status a screen says its page was loaded with only as an HTTP status, and drops anything else', () => {
+  const ok = { page: '/shop', width: 390, html: '<p>hi</p>', scrollY: 0 };
+  expect(parseSnapshotUpload({ ...ok, status: 401 })).toEqual({ ...ok, status: 401 });
+  for (const status of [null, 99, 600, 200.5, '401', Number.NaN, 1e9])
+    expect(parseSnapshotUpload({ ...ok, status })).toEqual(ok);
+});
+
+it('reads the screen from a snapshot address, and nothing that could be a path', () => {
+  expect(snapshotId('/__canvas-snapshot/f_12?v=3#canvas-last-seen')).toBe('f_12');
+  expect(snapshotId('/__canvas-snapshot/../board')).toBeNull();
+  expect(snapshotId('/__canvas-draft/f_12')).toBeNull();
+});
+
+describe('the size cap', () => {
+  it('counts bytes, not characters, so a file on disk is never past it', () => {
+    const wide = 'é'.repeat(MAX_SNAPSHOT / 2 + 1);
+    expect(wide.length).toBeLessThan(MAX_SNAPSHOT);
+    expect(parseSnapshotUpload({ page: '/a', width: 1280, html: wide, scrollY: 0 })).toBeNull();
+    expect(parseSnapshotUpload({ page: '/a', width: 1280, html: 'é'.repeat(1000), scrollY: 0 })).not.toBeNull();
+  });
+});

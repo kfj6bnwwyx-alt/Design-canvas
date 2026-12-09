@@ -1,0 +1,7 @@
+{
+  "name": "canvas-fixture-dev-script-moved",
+  "private": true,
+  "scripts": {
+    "dev": "node dev.mjs"
+  }
+}

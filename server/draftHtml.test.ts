@@ -1,5 +1,6 @@
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../scripts/cpuTime.ts';
 import { disarmedDraft, runsScript } from './draftHtml.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -41,15 +42,19 @@ describe('disarmedDraft', () => {
   });
 
   it('refuses a draft with so many tags that parsing it would hold everything up', () => {
-    const start = Date.now();
-    const out = disarmedDraft('<div>'.repeat(300_000));
+    let out = '';
+    const ms = cpuTime(() => {
+      out = disarmedDraft('<div>'.repeat(300_000));
+    });
     expect(out).toContain('too many tags');
-    expect(Date.now() - start).toBeLessThan(500);
-  });
+    expect(ms).toBeLessThan(500);
+    // The CPU time is the guard; the timeout by the clock is only a backstop on a busy machine.
+  }, 60_000);
 
   it('shows a draft too deep to write back as a refusal, rather than breaking mid-answer', () => {
     expect(() => disarmedDraft('<div>'.repeat(20_000))).not.toThrow();
-  });
+    // Not about speed: the default 5 s by the clock is too short on a busy machine.
+  }, 60_000);
 
   it('leaves what a draft needs for its look', () => {
     const out = disarmedDraft(

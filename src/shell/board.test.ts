@@ -9,9 +9,11 @@ import {
   MIN_FRAME_HEIGHT,
   sizeOf,
 } from './board.ts';
-import { boundsOf, placeFrame, planSwap, tidyUp } from './boardLayout.ts';
+import { copyOfFrame, screenOnPage, variantOfFrame } from './boardChanges.ts';
+import { boundsOf, knownHeight, placeFrame, planSwap, tidyUp } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
 import { heldBoardWins } from './boardStore.ts';
+import { boxesOverlap, itemBoxes, noteBox } from './freeSpace.ts';
 import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, device = 'Mobile'): FrameModel => ({ id, path: '/', device, x, y });
@@ -62,6 +64,91 @@ describe('placeFrame', () => {
   it('uses the animated size while a frame is resizing', () => {
     const board: Board = { frames: [frame('a', 0, 0)], notes: [], connectors: [] };
     expect(placeFrame(board, '/', 'Mobile', { a: { width: 1000, height: 800 } }).x).toBe(1000 + FRAME_GAP);
+  });
+  it('goes past a note or a card where it would land on one, by its drawn height', () => {
+    // A tall screen: the row below is further off than going on right.
+    const board: Board = {
+      frames: [frame('a', 0, 0)],
+      notes: [{ id: 'n', x: 400, y: 200, runs: [] }],
+      docs: [{ id: 'd', x: 800, y: 100, slug: 's', width: 400 }],
+      connectors: [],
+    };
+    const at = placeFrame(board, '/', 'Laptop', { a: { width: 390, height: 6000 } }, { n: 884, d: 600 });
+    const note = noteBox(board.notes[0], 884);
+    expect(at.y).toBe(0);
+    expect(at.x).toBeGreaterThanOrEqual(note.x + note.width + FRAME_GAP);
+    expect(at.x).toBeGreaterThanOrEqual(800 + 400 + FRAME_GAP);
+  });
+
+  it('takes a row of its own below the screens when going right would be a long way', () => {
+    // Twelve notes and four cards in a line to the right of the one screen.
+    const notes = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, x: 500 + i * 300, y: 100, runs: [] }));
+    const docs = Array.from({ length: 4 }, (_, i) => ({
+      id: `d${i}`,
+      x: 4200 + i * 500,
+      y: 100,
+      slug: 's',
+      width: 400,
+    }));
+    const board: Board = { frames: [frame('a', 0, 0)], notes, docs, connectors: [] };
+    const at = placeFrame(board, '/', 'Laptop', {});
+    expect(at.x).toBe(0);
+    expect(at.y).toBeGreaterThan(sizeOf(board.frames[0], {}).height);
+    // And the next one, with that one there, is on the board too, not over it.
+    const next = placeFrame({ ...board, frames: [...board.frames, at] }, '/', 'Laptop', {});
+    expect(next.y).toBeGreaterThanOrEqual(at.y);
+  });
+
+  it('never lands on a screen, note or card, wherever they are', () => {
+    let seed = 7;
+    const rnd = (n: number) => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed % n) - n / 4;
+    };
+    for (let t = 0; t < 300; t++) {
+      const board: Board = {
+        frames: [frame('a', rnd(400), rnd(400)), frame('b', rnd(3000), rnd(3000))],
+        notes: Array.from({ length: t % 15 }, (_, i) => ({ id: `n${i}`, x: rnd(6000), y: rnd(4000), runs: [] })),
+        docs: Array.from({ length: t % 5 }, (_, i) => ({
+          id: `d${i}`,
+          x: rnd(6000),
+          y: rnd(4000),
+          slug: 's',
+          width: 400,
+        })),
+        connectors: [],
+      };
+      const heights = Object.fromEntries(board.notes.map((n) => [n.id, 120 + (rnd(1200) + 300)]));
+      const at = placeFrame(board, '/x', 'Laptop', {}, heights, { height: 2192 });
+      const mine = { x: at.x, y: at.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
+      for (const box of itemBoxes(board, {}, heights)) expect(boxesOverlap(mine, box)).toBe(false);
+    }
+  });
+
+  it('is as tall as the screens already on the page, not the device, when it looks for room', () => {
+    // A note and a card below the device's height, under where the new screen would go.
+    const f0 = { id: 'f0', path: '/tall', device: 'Laptop', x: 0, y: 0 };
+    const board: Board = {
+      frames: [f0],
+      notes: [{ id: 'n', x: 1500, y: 1300, runs: [] }],
+      docs: [{ id: 'd', x: 1450, y: 1700, slug: 's', width: 400 }],
+      connectors: [],
+    };
+    const sizes = { f0: { width: 1280, height: 2192 } };
+    expect(knownHeight(board, '/tall', 'Laptop', sizes)).toBe(2192);
+    expect(knownHeight(board, '/other', 'Laptop', sizes)).toBe(800);
+    expect(knownHeight(board, '/tall', 'Tablet', sizes)).toBe(1024);
+    const at = placeFrame(board, '/tall', 'Laptop', sizes, {}, { height: 2192, near: f0 });
+    const mine = { x: at.x, y: at.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
+    for (const box of itemBoxes(board, sizes, {})) expect(boxesOverlap(mine, box)).toBe(false);
+    // Through a copy and a variant, which know the page's height themselves.
+    for (const made of [copyOfFrame(board, f0, sizes), variantOfFrame(board, f0, sizes)]) {
+      const m = { x: made.x, y: made.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
+      for (const box of itemBoxes(board, sizes, {})) expect(boxesOverlap(m, box)).toBe(false);
+    }
+    const draft = screenOnPage(board, sizes, { path: '/tall', device: 'Laptop' });
+    const d = { x: draft.x, y: draft.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
+    for (const box of itemBoxes(board, sizes, {})) expect(boxesOverlap(d, box)).toBe(false);
   });
 });
 

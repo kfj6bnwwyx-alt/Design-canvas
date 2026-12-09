@@ -1,0 +1,450 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+
+// Last-seen snapshots (SPEC.md): a canvas of its own, in front of a small site this file serves and stops, with its
+// .canvas/ in a folder of its own. The site's page has a stylesheet, a picture, a field and a script that adds to it.
+
+const SITE_PORT = 5262;
+const CANVAS = 4562;
+const DRAFTS = `http://localhost:${CANVAS + 2}`;
+const LEAK_PORT = 5263;
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const PAGE = `<!doctype html><html><head><title>Snap</title><link rel="stylesheet" href="/style.css"></head>
+<body><h1 class="title">Last seen fixture</h1><img id="logo" src="/logo.png" width="40" height="40">
+<input id="q" value="shoes" placeholder="Search"><input id="pw" type="password" value="hunter2">
+<input id="go" type="submit" value="Search now"><p id="by" data-author="ann">By Ann</p><script>document.body.insertAdjacentHTML('beforeend', '<p id="made">Made by a script</p>');</script>
+</body></html>`;
+
+/** A component's page: everything it shows is in an open shadow root. */
+const SHADOW = `<!doctype html><title>Lit-like</title><my-app></my-app><script>
+customElements.define('my-app', class extends HTMLElement { constructor() { super();
+  this.attachShadow({ mode: 'open' }).innerHTML = '<h1>Orders</h1><p>Shadow content: 12 open orders</p>'; } });
+</script>`;
+/** A short page with a modal open over it, as one with a dialog open when the app goes down. */
+const DIALOG = `<!doctype html><title>Dialog</title><style>
+body { margin: 0; } .backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); }
+.modal { background: #fff; max-height: 60vh; overflow: auto; width: 300px; }</style>
+<h1>Short page</h1><div class="backdrop"><div class="modal">${'<p>Line</p>'.repeat(40)}</div></div>`;
+/** A single-page app: any route gets its shell, unknown ones as a 404; it routes to its orders in the page. */
+const SPA = `<!doctype html><title>App</title><h1 id="route">Not found</h1><script>
+setTimeout(() => { history.pushState(null, '', '/app/orders'); document.getElementById('route').textContent = 'Your orders'; }, 300);
+</script>`;
+/** A not-found page someone designed, served as the 404 it is. */
+const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
+
+const files: Record<string, [string, string | Buffer]> = {
+  '/': ['text/html; charset=utf-8', PAGE],
+  '/shadow': ['text/html; charset=utf-8', SHADOW],
+  '/dialog': ['text/html; charset=utf-8', DIALOG],
+  '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
+  '/logo.png': ['image/png', PNG],
+};
+
+let site: http.Server | null = null;
+/** What `/edited` shows: changed in its source, then reloaded, as someone editing does. */
+let edited = 'First version';
+/** The site answers its page with a server error, as one whose code broke while it's still up. */
+let failing = false;
+let leaks: string[] = [];
+let leakServer: http.Server;
+let canvas: ChildProcess;
+let project: string;
+
+function startSite(): Promise<void> {
+  site = http.createServer((req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+    const file = files[pathname];
+    if (pathname === '/edited')
+      return res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><h1>${edited}</h1>`);
+    if (pathname === '/nope') return res.writeHead(404, { 'content-type': 'text/html' }).end(NOT_FOUND);
+    if (pathname.startsWith('/app/')) return res.writeHead(404, { 'content-type': 'text/html' }).end(SPA);
+    if (!file) return res.writeHead(404).end();
+    if (failing && req.url === '/')
+      return res.writeHead(500, { 'content-type': 'text/html' }).end('<h1>Internal Server Error</h1>');
+    res.writeHead(200, { 'content-type': file[0] }).end(file[1]);
+  });
+  return new Promise((resolve) => site?.listen(SITE_PORT, '127.0.0.1', resolve));
+}
+
+function stopSite(): Promise<void> {
+  const s = site;
+  site = null;
+  if (!s) return Promise.resolve();
+  s.closeAllConnections();
+  return new Promise((resolve) => s.close(() => resolve()));
+}
+
+async function waitFor(url: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${url} never came up`);
+}
+
+test.describe.configure({ mode: 'serial' });
+test.use({ baseURL: `http://localhost:${CANVAS}` });
+
+test.beforeAll(async () => {
+  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-snapshots-'));
+  await fs.writeFile(path.join(project, 'package.json'), '{}');
+  leakServer = http.createServer((req, res) => {
+    leaks.push(req.url ?? '');
+    res.end();
+  });
+  await new Promise<void>((resolve) => leakServer.listen(LEAK_PORT, '127.0.0.1', resolve));
+  await startSite();
+  const args = ['bin/canvas.js', '--target', `http://localhost:${SITE_PORT}`, '--port', String(CANVAS)];
+  args.push('--app-port', String(CANVAS + 1), '--draft-port', String(CANVAS + 2), '--project', project);
+  canvas = spawn('node', args, { stdio: 'ignore' });
+  await waitFor(`http://localhost:${CANVAS}/__canvas/`);
+});
+
+test.afterAll(async () => {
+  canvas?.kill();
+  await stopSite();
+  leakServer?.close();
+  await fs.rm(project, { recursive: true, force: true });
+});
+
+const listed = async (request: import('@playwright/test').APIRequestContext) =>
+  (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as {
+    id: string;
+    page: string;
+    width: number;
+    takenAt: number;
+  }[];
+
+test('a board opened with the app down shows each screen as last seen, and goes live when the app is back', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/__canvas/');
+  const screens = page.locator('.device');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await live.locator('#q').fill('red shoes');
+  // Off the screen, so it isn't in use.
+  await page.mouse.move(5, 450);
+  const count = await screens.count();
+  await expect.poll(async () => (await listed(request)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(await fs.readFile(path.join(project, '.canvas/.gitignore'), 'utf8')).toMatch(/^snapshots\/$/m);
+
+  await stopSite();
+  await page.reload();
+  const shots = page.locator('.device-snapshot');
+  await expect(shots).toHaveCount(count);
+  await expect(shots.first().locator('.device-snapshot-tag')).toHaveText(/^Last seen .*, app not running$/);
+  const shot = shots.first().locator('iframe').contentFrame();
+  await expect(shot.locator('h1')).toHaveText('Last seen fixture');
+  await expect(shot.locator('h1')).toHaveCSS('color', 'rgb(200, 0, 0)');
+  await expect(shot.locator('#made')).toHaveText('Made by a script');
+  // Fields are empty, whatever the markup or the person put in them; a button keeps its label.
+  await expect(shot.locator('#q')).toHaveValue('');
+  await expect(shot.locator('#q')).toHaveAttribute('placeholder', 'Search');
+  await expect(shot.locator('#pw')).toHaveValue('');
+  await expect(shot.locator('#go')).toHaveValue('Search now');
+  await expect(shot.locator('[data-author="ann"]')).toHaveText('By Ann');
+  await expect(shot.locator('#logo')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  // The script that made #made didn't run again: one paragraph, not two.
+  await expect(shot.locator('p#made')).toHaveCount(1);
+  await expect(page.locator('.app-down')).toBeVisible();
+
+  await startSite();
+  await expect(shots).toHaveCount(0, { timeout: 15_000 });
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+});
+
+test('a page left open while the app was down keeps being kept once the app is back, without reloading', async ({
+  page,
+  request,
+}) => {
+  // The first snapshot of a page, then the next at least a minute later.
+  test.setTimeout(150_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  const takenAt = async () => Math.max(0, ...(await listed(request)).map((s) => s.takenAt));
+  await expect.poll(takenAt, { timeout: 20_000 }).toBeGreaterThan(0);
+  // Marks this page, so a reload would show: in a script's variable, since a change to the page itself just before the
+  // app goes down would rightly count as what the outage did.
+  await live.locator('body').evaluate(() => {
+    (window as unknown as { samePage: boolean }).samePage = true;
+  });
+
+  // The snapshot over the screen says the board saw the app go down, and so told the screen to stop.
+  await stopSite();
+  await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
+  expect(await live.locator('body').evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
+
+  await live.locator('h1').evaluate((h) => {
+    h.textContent = 'Changed after the app came back';
+  });
+  await page.mouse.move(5, 450);
+  // Other screens' snapshots come and go too: what counts is that this change was kept.
+  const kept = async () => {
+    const dir = path.join(project, '.canvas/snapshots');
+    const files = (await fs.readdir(dir)).filter((n) => n.endsWith('.html'));
+    const pages = await Promise.all(files.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')));
+    return pages.some((p) => p.includes('Changed after the app came back'));
+  };
+  await expect.poll(kept, { timeout: 110_000, intervals: [2000] }).toBe(true);
+});
+
+test('what a page shows because the app went down never replaces its good snapshot, even once the app is back', async ({
+  page,
+}) => {
+  // Waits for a good snapshot, then longer than a snapshot's interval once the app is back.
+  test.setTimeout(260_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  const snapshotTexts = async () => {
+    const dir = path.join(project, '.canvas/snapshots');
+    const files = (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.html'));
+    return (await Promise.all(files.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')))).join('\n');
+  };
+  // This page's own good snapshot, not one an earlier test left behind.
+  await expect.poll(snapshotTexts, { timeout: 110_000, intervals: [2000] }).toContain('Last seen fixture');
+
+  // The page shows its error at once, before the board can have seen the app go down, and still once it's back.
+  await stopSite();
+  await live.locator('h1').evaluate((h) => {
+    h.textContent = 'Something went wrong';
+  });
+  await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
+  await page.mouse.move(5, 450);
+  await page.waitForTimeout(75_000);
+  const kept = await snapshotTexts();
+  expect(kept).not.toContain('Something went wrong');
+  expect(kept).toContain('Last seen fixture');
+});
+
+test('a page the app answers with a server error, though up, never replaces its good snapshot', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  const snapshotTexts = async () => {
+    const dir = path.join(project, '.canvas/snapshots');
+    const names = (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.html'));
+    return (await Promise.all(names.map((f) => fs.readFile(path.join(dir, f), 'utf8').catch(() => '')))).join('\n');
+  };
+  await expect.poll(snapshotTexts, { timeout: 110_000, intervals: [2000] }).toContain('Last seen fixture');
+  // Past the board's once a minute for a screen, so the error page would be sent on.
+  await page.waitForTimeout(65_000);
+  failing = true;
+  try {
+    await live.locator('h1').evaluate(() => location.reload());
+    await expect(live.locator('h1')).toHaveText('Internal Server Error');
+    await page.mouse.move(5, 450);
+    await page.waitForTimeout(45_000);
+    const kept = await snapshotTexts();
+    expect(kept).not.toContain('Internal Server Error');
+    expect(kept).toContain('Last seen fixture');
+  } finally {
+    failing = false;
+  }
+  // Fixed and reloaded, the page is served well again, and its snapshots go on.
+  await live.locator('h1').evaluate(() => location.reload());
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+});
+
+test('a hostile snapshot runs nothing and reaches nothing beyond the drafts’ origin', async ({ page, request }) => {
+  const [first] = await listed(request);
+  const leak = `http://localhost:${LEAK_PORT}`;
+  const hostile = `<!doctype html><html><head>
+    <base href="${leak}/base/">
+    <meta http-equiv="refresh" content="0;url=${leak}/refresh">
+    <link rel="prefetch" href="${leak}/prefetch"><link rel="stylesheet" href="${leak}/style.css">
+    <script>document.title = 'ran'; fetch('${leak}/script')</script></head>
+    <body onload="document.title = 'ran'"><h1>Hostile</h1>
+    <img src="${leak}/img.png"><img src="missing.png" onerror="fetch('${leak}/onerror')">
+    <a id="js" href="javascript:fetch('${leak}/js')">js</a><a id="out" href="${leak}/out">out</a>
+    <iframe srcdoc="<script>parent.document.title='ran'</script>"></iframe>
+    <svg><image href="${leak}/svg.png"/></svg>
+    <div style="background:url(${leak}/bg.png)">bg</div>
+    <p>${'x'.repeat(200_000)}</p>
+    </body></html>`;
+  const put = await request.put('/__canvas/api/snapshots', {
+    headers: { origin: `http://localhost:${CANVAS}` },
+    data: { page: first.page, width: first.width, html: hostile, scrollY: 0 },
+  });
+  expect(put.ok()).toBe(true);
+  // Only while the app answers: once it's down, nothing more is kept.
+  await stopSite();
+  const late = await request.put('/__canvas/api/snapshots', {
+    headers: { origin: `http://localhost:${CANVAS}` },
+    data: { page: first.page, width: first.width, html: '<p>broken</p>', scrollY: 0 },
+  });
+  expect(late.ok()).toBe(false);
+
+  const elsewhere: string[] = [];
+  // The browser tries what the policy then blocks, so what counts is what was answered.
+  page.on('response', (r) => {
+    const { origin } = new URL(r.url());
+    if (
+      ![`http://localhost:${CANVAS}`, DRAFTS, `http://localhost:${CANVAS + 1}`].includes(origin) &&
+      !r.url().startsWith('data:')
+    )
+      elsewhere.push(r.url());
+  });
+  leaks = [];
+  await page.goto('/__canvas/');
+  const shot = page.locator('.device-snapshot iframe').first().contentFrame();
+  await expect(shot.locator('h1')).toHaveText('Hostile');
+  await shot
+    .locator('#out')
+    .click({ force: true })
+    .catch(() => {});
+  await page.waitForTimeout(1500);
+  expect(await shot.locator('html').evaluate(() => document.title)).not.toBe('ran');
+  expect(await page.title()).not.toBe('ran');
+  await expect(shot.locator('h1')).toHaveText('Hostile'); // still there: nothing navigated it away
+  expect(leaks).toEqual([]);
+  expect(elsewhere).toEqual([]);
+});
+
+test("a component's page, a designed not-found page, and a page routed to from a 404 each get their snapshot", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  if (!site) await startSite();
+  const frames = ['/shadow', '/nope', '/app/nope'].map((p, i) => ({
+    id: `s${i}`,
+    path: p,
+    device: 'Laptop',
+    x: i * 1500,
+    y: 0,
+  }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const pages = async () => (await listed(request)).map((s) => s.page).sort();
+  await expect
+    .poll(pages, { timeout: 110_000, intervals: [2000] })
+    .toEqual(expect.arrayContaining(['/app/orders', '/nope', '/shadow']));
+  const all = await listed(request);
+  const html = async (p: string) =>
+    fs.readFile(path.join(project, '.canvas/snapshots', `${all.find((s) => s.page === p)?.id}.html`), 'utf8');
+  expect(await html('/shadow')).toContain('Shadow content: 12 open orders');
+  expect(await html('/app/orders')).toContain('Your orders');
+  expect(all.find((s) => s.page === '/nope')).toMatchObject({ status: 404 });
+});
+
+test('a page reloaded soon after its snapshot, and a change inside a shadow root, each end up saved', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  if (!site) await startSite();
+  const frames = ['/edited', '/shadow'].map((p, i) => ({ id: `r${i}`, path: p, device: 'Laptop', x: i * 1500, y: 0 }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const saved = async (p: string) => {
+    const one = (await listed(request)).find((s) => s.page === p);
+    return one ? fs.readFile(path.join(project, '.canvas/snapshots', `${one.id}.html`), 'utf8') : '';
+  };
+  await expect.poll(() => saved('/edited'), { timeout: 60_000, intervals: [1000] }).toContain('First version');
+  await expect.poll(() => saved('/shadow'), { timeout: 60_000, intervals: [1000] }).toContain('12 open orders');
+  // Edited and reloaded within the board's 20 s for a screen: sent once they've passed, not dropped.
+  edited = 'Second version';
+  const screens = page.locator('.device > iframe');
+  await screens
+    .nth(0)
+    .contentFrame()
+    .locator('h1')
+    .evaluate(() => location.reload());
+  await expect(screens.nth(0).contentFrame().locator('h1')).toHaveText('Second version');
+  // A component's data arriving after the first snapshot.
+  await screens
+    .nth(1)
+    .contentFrame()
+    .locator('my-app')
+    .evaluate((app) => {
+      const p = app.shadowRoot?.querySelector('p');
+      if (p) p.textContent = 'Shadow content: 13 open orders';
+    });
+  await page.mouse.move(5, 450);
+  await expect.poll(() => saved('/edited'), { timeout: 60_000, intervals: [1000] }).toContain('Second version');
+  await expect.poll(() => saved('/shadow'), { timeout: 120_000, intervals: [2000] }).toContain('13 open orders');
+});
+
+test("a screen whose page is gone has no dialog open: it isn't left as tall as the dialog made it, under its snapshot", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  if (!site) await startSite();
+  const frames = [{ id: 'd0', path: '/dialog', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const height = () => page.locator('.device').evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  // Grown for the dialog, once it has stayed a moment.
+  await expect.poll(height, { timeout: 20_000 }).toBe(800);
+  await expect
+    .poll(async () => (await listed(request)).some((s) => s.page === '/dialog'), { timeout: 60_000 })
+    .toBe(true);
+
+  // The app goes down and the screen goes to its page again: a snapshot of the page is shown, and the dialog's height is gone.
+  await stopSite();
+  await page.locator('.device-label').click();
+  const field = page.getByRole('combobox', { name: 'Page path' });
+  await field.fill('/dialog');
+  await field.press('Enter');
+  await expect(page.locator('.device-snapshot')).toHaveCount(1, { timeout: 20_000 });
+  await expect.poll(height).toBeLessThan(400);
+  await startSite();
+});
+
+test('a screen showing its snapshot because the app stopped, with no reload, is the page height, and tall again with the live page', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  if (!site) await startSite();
+  const frames = [{ id: 'd0', path: '/dialog', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const height = () => page.locator('.device').evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  await expect.poll(height, { timeout: 20_000 }).toBe(800);
+  await expect
+    .poll(async () => (await listed(request)).some((s) => s.page === '/dialog'), { timeout: 60_000 })
+    .toBe(true);
+
+  // The page isn't reloaded, so it keeps its dialog; what's over it is the snapshot, which is as tall as the page.
+  await stopSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(1, { timeout: 30_000 });
+  await expect.poll(height).toBeLessThan(400);
+
+  // Back: the live page is shown again, with its dialog still open.
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(height, { timeout: 20_000 }).toBe(800);
+});

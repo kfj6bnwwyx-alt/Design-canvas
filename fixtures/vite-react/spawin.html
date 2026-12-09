@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a landing that is not tied, and a route (no new load) to a view sized to its window</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0;background:#f4f4f6}.blk{background:#fff;border:1px solid #ccd;margin:8px 0;padding:8px;box-sizing:border-box}#go{display:block;width:300px;height:70px;font-size:20px}</style>
+  </head>
+  <body>
+    <!-- A single-page app: the landing is an ordinary page, which is asked at load and found not tied. A click in it
+         routes (pushState: the page is not loaded again) to a view as tall as its window plus 100 px. Used in Interact the
+         view climbs to the cap; once let go the screen must come back to the device's height (e2e/fitLoops.spec.ts). -->
+    <a id="go" href="?v=app">Open the app view</a>
+    <div id="r"></div>
+    <script>
+      let app = false;
+      const size = () => {
+        if (app) document.getElementById('f').style.height = `${innerHeight + 100}px`;
+      };
+      const route = () => {
+        app = location.search.includes('app');
+        document.getElementById('r').innerHTML = app
+          ? '<div class="blk" id="f">the app view, sized to its window</div>'
+          : '<div class="blk" style="height: 1500px">landing</div>';
+        size();
+      };
+      addEventListener('resize', size);
+      addEventListener('popstate', route);
+      document.getElementById('go').addEventListener('click', (e) => {
+        e.preventDefault();
+        history.pushState(null, '', '?v=app');
+        route();
+      });
+      route();
+    </script>
+  </body>
+</html>

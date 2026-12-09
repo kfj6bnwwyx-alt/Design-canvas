@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a page whose layout never rests</title>
+    <style>
+      body { margin: 0; }
+      .blk { height: 300px; border-bottom: 1px solid #ccd; }
+    </style>
+  </head>
+  <body>
+    <!-- A block that is 1 px taller every 100 ms for a few seconds, so no 150 ms goes by without a change: it is still measured (e2e/fitLoops.spec.ts). -->
+    <div id="m"></div>
+    <script>
+      const m = document.getElementById('m');
+      const box = Object.assign(document.createElement('div'), { id: 'box' });
+      box.style.height = '300px';
+      m.append(box);
+      let h = 300;
+      setInterval(() => {
+        if (h < 700) box.style.height = `${++h}px`;
+      }, 100);
+    </script>
+  </body>
+</html>

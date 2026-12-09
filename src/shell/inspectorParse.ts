@@ -4,6 +4,7 @@
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
+import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 
 type Check = (v: unknown) => boolean;
 
@@ -19,6 +20,7 @@ const optional =
   (check: Check): Check =>
   (v) =>
     v === undefined || check(v);
+const httpStatus: Check = (v) => Number.isInteger(v) && (v as number) >= 100 && (v as number) < 600;
 const listOf =
   (check: Check): Check =>
   (v) =>
@@ -99,6 +101,10 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'context-menu': { x: num, y: num },
   deselected: {},
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
+  'wheel-kept': {},
+  pressed: {},
+  keyed: {},
+  escaped: {},
   shortcut: { action },
   'pan-by': { dx: num, dy: num },
   'pan-key': { down: bool },
@@ -107,8 +113,15 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   described: { requestId: str, element: nullOr(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
-  'page-height': { height: num, viewport: num },
+  'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
+  'motion-held': { held: bool },
+  'page-snapshot': {
+    url,
+    html: (v) => str(v) && (v as string).length <= MAX_SNAPSHOT,
+    scrollY: num,
+    status: optional(nullOr(httpStatus)),
+  },
 };
 
 /** A message as the inspector would send it, or null for anything else. */

@@ -5,6 +5,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { describe, expect, it, vi } from 'vitest';
+import { cpuTime } from '../../scripts/cpuTime.ts';
 import { MAX_DOC } from './docs.ts';
 import {
   blocksOfTree,
@@ -66,13 +67,6 @@ const blockWords = (b: MdBlock): string[] => {
 /** The words of a parsed document on one line, cut at `max`, to compare what came out. */
 const plainText = (blocks: MdBlock[], max: number) =>
   blocks.flatMap(blockWords).join(' ').replace(/\s+/g, ' ').trim().slice(0, max);
-
-/** How long `run` takes, in milliseconds. */
-const timed = (run: () => void) => {
-  const start = performance.now();
-  run();
-  return performance.now() - start;
-};
 
 describe('parseMarkdown', () => {
   it('reads headings, paragraphs and marks', () => {
@@ -346,15 +340,15 @@ describe('bounding hostile Markdown', () => {
   for (const [name, text] of hostile) {
     it(`parses ${name} without throwing, within the time budget`, () => {
       let blocks: MdBlock[] = [];
-      const ms = timed(() => {
+      const ms = cpuTime(() => {
         blocks = parseMarkdown(text);
       });
       // The block passes stop at the budget; the parse after them and the inline text take the rest: about 0.4 s alone.
-      // The allowance is wider than that because the suite runs in parallel, and a busy machine stretches the clock. What
-      // this guards against took 40 s and more.
+      // What this guards against took 40 s and more.
       expect(ms).toBeLessThan(PARSE_BUDGET + 2500);
       expect(blocks.length).toBeGreaterThan(0);
-    });
+      // The CPU time is the guard; the timeout by the clock is only a backstop, as a busy machine is slow by the clock.
+    }, 120_000);
   }
 
   it('leaves an ordinary document exactly as it was', () => {
@@ -369,9 +363,11 @@ describe('bounding hostile Markdown', () => {
         extensions: [gfm()],
         mdastExtensions: [gfmFromMarkdown()],
       });
-      expect(parseMarkdown(text), name).toEqual(blocksOfTree(plain));
+      // With no time limit: this is about the tree, and a busy machine would spend a large one's budget.
+      expect(parseMarkdown(text, Number.POSITIVE_INFINITY), name).toEqual(blocksOfTree(plain));
     }
-  }, 60_000);
+    // About 10 s on a quiet machine, and several times that beside other work.
+  }, 300_000);
 
   it('keeps a long paragraph of punctuated prose as one paragraph', () => {
     const line = 'Well, it’s (mostly) done: the “first” part; the second — maybe? Yes! #3, 50% & $4 / 2 = 2.';
@@ -414,9 +410,10 @@ describe('bounding hostile Markdown', () => {
   it('opens a 200 KB document of ordinary prose quickly', () => {
     const para = `${'An ordinary sentence with a **bold** word, a [link](https://x.test) and `code`. '.repeat(8)}\n\n`;
     const doc = para.repeat(Math.ceil(MAX_DOC / para.length)).slice(0, MAX_DOC);
-    expect(boundMarkdown(doc)).toBe(doc);
-    expect(timed(() => parseMarkdown(doc))).toBeLessThan(1500);
-  });
+    // Bounding leaves it alone however long it takes: a busy machine would spend the time limit before the end.
+    expect(boundMarkdown(doc, Number.POSITIVE_INFINITY)).toBe(doc);
+    expect(cpuTime(() => parseMarkdown(doc))).toBeLessThan(1500);
+  }, 60_000);
 
   it('shows a code block verbatim, even past the bounds', () => {
     const code = `${'*a[b] '.repeat(400)}\n${'>'.repeat(30)} x`;
@@ -431,7 +428,9 @@ describe('bounding hostile Markdown', () => {
   });
 
   it('cuts a paragraph too costly to parse into pieces, and leaves the rest of the document alone', () => {
-    const blocks = parseMarkdown(`# Title\n\n${'*a* '.repeat(50_000)}`);
+    // With no time limit: the cutting is bounded by its own budget of characters, not by time, so this is the same on any
+    // machine, where with the default a busy one would run out of time first and show most of it as written.
+    const blocks = parseMarkdown(`# Title\n\n${'*a* '.repeat(50_000)}`, Number.POSITIVE_INFINITY);
     expect(blocks[0]).toMatchObject({ t: 'heading', depth: 1 });
     expect(blocks.length).toBeGreaterThan(100);
     expect(blocks.slice(1).every((b) => b.t === 'paragraph')).toBe(true);
@@ -498,12 +497,12 @@ describe('bounding hostile Markdown', () => {
               .join('')
               .repeat(Math.ceil(size / unit.join('').length))
               .slice(0, size);
-      const ms = timed(() => parseMarkdown(text));
+      const ms = cpuTime(() => parseMarkdown(text));
       slowest = Math.max(slowest, ms);
       expect(ms, JSON.stringify(text.slice(0, 80))).toBeLessThan(1500);
     }
     console.info(`slowest of 300 generated inputs: ${slowest.toFixed(0)} ms`);
-  }, 120_000);
+  }, 300_000);
 
   it('never stalls on a document of container lines repeated to 200 KB', () => {
     let seed = 0x1b873593;
@@ -524,12 +523,12 @@ describe('bounding hostile Markdown', () => {
       const unit = `${Array.from({ length: 1 + Math.floor(random() * 3) }, line).join('\n')}\n${random() < 0.3 ? '\n' : ''}`;
       const size = 150_000 + Math.floor(random() * 50_000);
       const text = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-      const ms = timed(() => parseMarkdown(text));
+      const ms = cpuTime(() => parseMarkdown(text));
       slowest = Math.max(slowest, ms);
       expect(ms, JSON.stringify(unit)).toBeLessThan(PARSE_BUDGET + 1000);
     }
     console.info(`slowest of 24 container documents: ${slowest.toFixed(0)} ms`);
-  }, 120_000);
+  }, 300_000);
 });
 
 describe('parseMarkdownSpans: the blocks with where each is in the source', () => {

@@ -22,6 +22,10 @@ export type HeightSource = 'set' | 'page' | 'window';
 export interface Reading {
   height: number;
   viewport: number;
+  /** A dialog is open over the page, laid out against the window (inspector/pageLayer.ts). */
+  layer?: boolean;
+  /** The page had drawn a frame since its window changed, so its height says what it did about the window. */
+  rendered?: boolean;
 }
 
 // A screen follows its page this far, and the page scrolls inside it after that: a long page would otherwise leave a
@@ -29,28 +33,8 @@ export interface Reading {
 export const MAX_FOLLOWED_HEIGHT = 4000;
 // A change this small is rounding, and doesn't move the screen.
 const TOLERANCE = 1;
-// Content that moves with the window by more or less than this per pixel is taken to be something loading late instead.
-// The lower limit matters for a long jump: a small late change landing in the same reading as it is a tiny share of it.
-const MIN_WINDOW_RATIO = 0.2;
-const MAX_WINDOW_RATIO = 3;
-
-/**
- * Whether content changed because the window did: a `100vh` hero with content below it is always taller than its
- * window, so following it would grow the screen forever.
- */
-export function tiedToWindow(last: Reading | undefined, next: Reading): boolean {
-  if (!last || last.viewport === next.viewport) return false;
-  const change = next.height - last.height;
-  if (Math.abs(change) <= TOLERANCE) return false;
-  const ratio = change / (next.viewport - last.viewport);
-  return ratio >= MIN_WINDOW_RATIO && ratio <= MAX_WINDOW_RATIO;
-}
-
-/** The fit after a reading, or undefined when nothing changes. */
-export function nextFit(path: string, fit: Fit | undefined, last: Reading | undefined, next: Reading): Fit | undefined {
-  // Known to follow the window; another page on this screen gets its own try.
-  if (fit?.height === null && fit.path === path) return undefined;
-  if (tiedToWindow(last, next)) return { path, height: null };
+/** How a page's height is followed: its own, in limits, ignoring rounding. */
+export function followFit(path: string, fit: Fit | undefined, next: Reading): Fit | undefined {
   const whole = clampFrameHeight(next.height);
   const height = Math.min(whole, MAX_FOLLOWED_HEIGHT);
   const full = whole > height ? whole : undefined;
@@ -60,13 +44,44 @@ export function nextFit(path: string, fit: Fit | undefined, last: Reading | unde
   return { path, height, ...(full && { full }) };
 }
 
-/** Sizes with fitted heights over them: a resize still animates the width, and the page decides the height. */
-export function withFits(frames: FrameModel[], sizes: Record<string, Size>, fits: Fits): Record<string, Size> {
+/**
+ * Sizes with fitted heights over them: a resize still animates the width, and the page decides the height. While a
+ * `layers` entry is true, a dialog is open over the page, whose window units are the device's, so the screen shows the
+ * device's height (more if the page is longer) and goes back to its page's when the dialog closes.
+ */
+export function withFits(
+  frames: FrameModel[],
+  sizes: Record<string, Size>,
+  fits: Fits,
+  layers: Record<string, boolean> = {},
+): Record<string, Size> {
   const out = { ...sizes };
   for (const frame of frames) {
     const height = fits[frame.id]?.height;
     if (frame.height !== undefined || typeof height !== 'number') continue;
-    out[frame.id] = { width: sizes[frame.id]?.width ?? deviceByName(frame.device).width, height };
+    const device = deviceByName(frame.device);
+    out[frame.id] = {
+      width: sizes[frame.id]?.width ?? device.width,
+      height: layers[frame.id] ? Math.max(height, device.height) : height,
+    };
+  }
+  return out;
+}
+
+/**
+ * The screens showing a dialog's height: open over their page, they're taller than the page is. They're drawn over the
+ * screens around them, so the dialog can be reached all the way down.
+ */
+export function layeredScreens(
+  frames: FrameModel[],
+  fits: Fits,
+  layers: Record<string, boolean>,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const frame of frames) {
+    const height = fits[frame.id]?.height;
+    if (!layers[frame.id] || frame.height !== undefined || typeof height !== 'number') continue;
+    if (deviceByName(frame.device).height > height) out[frame.id] = true;
   }
   return out;
 }

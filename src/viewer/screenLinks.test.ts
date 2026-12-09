@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LoadWatch, linked, readScreenMessage, unlinked } from './screenLinks.ts';
+import { LoadWatch, linked, readScreenMessage, unlinked, withBare, withoutBare } from './screenLinks.ts';
 
 const win = {} as Window;
 const screenOf = (w: MessageEventSource | null) => (w === win ? 'f_a' : null);
@@ -98,5 +98,17 @@ describe('LoadWatch', () => {
     w.loaded('f_a');
     vi.advanceTimersByTime(1000);
     expect(gone).toEqual(['f_a']);
+  });
+});
+
+describe('screens loaded with no inspector', () => {
+  it('adds and removes a screen, handing back the same set when nothing changes', () => {
+    const none = new Set<string>();
+    const one = withBare(none, 'a');
+    expect([...one]).toEqual(['a']);
+    expect(withBare(one, 'a')).toBe(one);
+    expect(none.size).toBe(0);
+    expect(withoutBare(one, 'b')).toBe(one);
+    expect(withoutBare(one, 'a').size).toBe(0);
   });
 });

@@ -7,7 +7,12 @@ const read = (file: string) => fs.readFileSync(`docs/${file}`, 'utf8');
 describe('publishing the docs', () => {
   it('leaves out the plans and the list of gaps, and nothing else', () => {
     const files = fs.readdirSync('docs');
-    expect(files.filter(isInternal).sort()).toEqual(['gaps.md', 'plan-comments.md', 'plan-hosting.md']);
+    expect(files.filter(isInternal).sort()).toEqual([
+      'gaps.md',
+      'plan-comments.md',
+      'plan-hosting.md',
+      'plan-review-loop.md',
+    ]);
   });
 
   it.each(['index.html', 'ai-tooling.html'])('%s has no link of its own to what is left out', (file) => {

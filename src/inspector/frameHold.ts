@@ -1,0 +1,260 @@
+// Holding a page's animation loops while its screen isn't in use. A page that redraws from `requestAnimationFrame`
+// keeps the browser drawing every screen. Only real loops are held: every frame a page asks for belongs to a chain,
+// started by a request made outside any frame callback (depth 0) and carried on by a request made inside one of its
+// own frames (depth + 1). A chain that has gone on, frame after frame, for at least `LOOP_MS` and `LOOP_FRAMES` is a
+// loop, and only its frames are kept while held. Everything else runs as it would: a one-off frame, the two frames
+// of an enter or leave transition, `await new Promise(requestAnimationFrame)` in the app's logic, an animation that
+// finishes within the second. The page is visible and someone is looking at the board, so what the app does must not
+// change; only a loop that would never stop by itself is held.
+//
+// Released, everything kept runs on the next real frame, with that frame's time, in the order it was asked for, as
+// after a tab in the background. A chain keeps its depth across a release, so a loop is held again at once when the
+// pointer only brushes past, and runs freely while the screen is in use.
+//
+// The page is given the browser's own ids, so a frame stays cancellable whether it's kept or not, and no id is ever
+// given twice. Not touched: timers, `performance.now`. Everything it uses from the page's realm was taken when the
+// early script loaded (realm.ts), so a page replacing built-ins can't stop its frames or keep them held.
+
+import { callWith, finite, numberOf, SafeMap, SafeSet, trunc } from './realm.ts';
+
+type Request = (cb: FrameRequestCallback) => number;
+type Cancel = (handle: number) => void;
+
+/**
+ * How long a chain must have run to count as a loop. A second: enter and leave transitions, and most UI animations,
+ * finish well within it (they're usually under half a second), while a spinner, a chart or a game loop is still going.
+ */
+export const LOOP_MS = 1000;
+/** And how many frames: a short chain stretched out by slow frames (a tab in the background) isn't a loop. */
+export const LOOP_FRAMES = 30;
+/** At most this many frames kept; past it, the oldest is let run, so a page asking without end can't grow the set. */
+export const MAX_KEPT = 300;
+
+/**
+ * What the inspector hears of the page's frames, to tell a change from outside a loop from one the loop made
+ * (lateFrames.ts): a chain started outside any frame, just after each callback whether it was a loop's, and a page
+ * timer having run (timerWrap.ts).
+ */
+export type FrameEvent = 'start' | 'loop' | 'other' | 'timer';
+
+/** One frame asked for: its callback and the chain it belongs to. */
+interface Asked {
+  cb: FrameRequestCallback;
+  depth: number;
+  /** When the chain's first frame was asked for. */
+  since: number;
+}
+
+/**
+ * An id as the browser reads it (WebIDL `unsigned long`), so a page cancelling with `'5'` cancels 5 here too; null for
+ * what can't be read as a number (a symbol), which the browser throws at.
+ */
+function handleOf(value: unknown): number | null {
+  const n = numberOf(value);
+  if (n === null) return null;
+  if (!finite(n)) return 0;
+  return trunc(n) >>> 0;
+}
+
+const nothing = () => {};
+
+export class FrameHold {
+  private on = false;
+  /** Loop frames kept while held, by the id the page was given, in the order they were asked for. */
+  private readonly kept = new SafeMap<number, Asked>();
+  /** Kept frames let run past the cap: the id the page has, to the browser's id they run under. */
+  private readonly passed = new SafeMap<number, number>();
+  /** The real frame asked for to run what was kept, once released. */
+  private flushing: number | null = null;
+  /**
+   * The browser's ids for frames of the hold's own (the release's, those let past the cap), which the page was never
+   * given: a page cancelling every id it can count to mustn't cancel these, or what's kept would never run.
+   */
+  private readonly inner = new SafeSet<number>();
+  /** The chain whose callback is running now, if any. */
+  private running: Asked | null = null;
+  private told = false;
+  /** Told when something starts or stops being held. */
+  onChange: (held: boolean) => void = nothing;
+  /** Told of each chain started and each callback run; what it throws is ignored. */
+  onFrame: (event: FrameEvent, source?: object | string) => void = nothing;
+
+  constructor(
+    private readonly browserRequest: Request,
+    private readonly browserCancel: Cancel,
+    /** A callback threw while running what was kept: reported as the browser would, and the rest still run. */
+    private readonly report: (error: unknown) => void,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
+
+  /** Whether frames are being held now. */
+  get holding(): boolean {
+    return this.on;
+  }
+
+  /** Whether any frame the page asked for is being kept. */
+  get held(): boolean {
+    return this.kept.size > 0;
+  }
+
+  /** The page's `requestAnimationFrame`, given a function. */
+  request(cb: FrameRequestCallback): number {
+    const parent = this.running;
+    const asked: Asked = parent
+      ? { cb, depth: parent.depth + 1, since: parent.since }
+      : { cb, depth: 0, since: this.now() };
+    if (!parent) this.hear('start', cb);
+    if (this.on && this.isLoop(asked, this.now())) {
+      // An id from the browser, for a frame it's then told it needn't draw.
+      const id = this.browserRequest(nothing);
+      this.browserCancel(id);
+      this.keep(id, asked);
+      return id;
+    }
+    const id = this.browserRequest((time) => this.arrive(id, asked, time));
+    return id;
+  }
+
+  /** The page's `cancelAnimationFrame`: the browser takes the handle first, and throws at a bad one as it would. */
+  cancel(handle: unknown): void {
+    const id = handleOf(handle);
+    if (id === null || !this.inner.has(id)) this.browserCancel(handle as number);
+    if (id === null) return;
+    this.cancelPassed(id);
+    if (!this.kept.delete(id)) return;
+    if (!this.kept.size) this.stopFlush();
+    this.tell();
+  }
+
+  hold(): void {
+    this.on = true;
+  }
+
+  /** Whether a loop's frame is running now: a timer it sets is the loop's own doing. */
+  get inLoop(): boolean {
+    return this.running !== null && this.isLoop(this.running, this.now());
+  }
+
+  /** A page timer set outside any loop's frame has run (timerWrap.ts): `key`, which timer it was (timerKeys.ts). */
+  timerRan(key: string): void {
+    this.hear('timer', key);
+  }
+
+  /**
+   * Run what's kept on the next frame. A frame asked for at an earlier release is asked for again: it may never come
+   * (cancelled through a `cancelAnimationFrame` the hold doesn't stand in for), and there's never more than one.
+   */
+  release(): void {
+    this.on = false;
+    if (!this.kept.size) return;
+    this.stopFlush();
+    const id = this.browserRequest((time) => this.flush(id, time));
+    this.flushing = id;
+    this.inner.add(id);
+  }
+
+  private stopFlush(): void {
+    if (this.flushing === null) return;
+    this.browserCancel(this.flushing);
+    this.inner.delete(this.flushing);
+    this.flushing = null;
+  }
+
+  private cancelPassed(id: number): void {
+    const as = this.passed.get(id);
+    if (as === undefined) return;
+    this.passed.delete(id);
+    this.inner.delete(as);
+    this.browserCancel(as);
+  }
+
+  private isLoop(asked: Asked, time: number): boolean {
+    return asked.depth >= LOOP_FRAMES && time - asked.since >= LOOP_MS;
+  }
+
+  private arrive(id: number, asked: Asked, time: number): void {
+    if (this.on && this.isLoop(asked, time)) this.keep(id, asked);
+    else this.run(asked, time);
+  }
+
+  /** Run a callback as the browser would, as part of its chain: frames it asks for carry the chain on. */
+  private run(asked: Asked, time: number): void {
+    this.running = asked;
+    try {
+      callWith(asked.cb, undefined, [time]);
+    } finally {
+      this.running = null;
+      this.hear(this.isLoop(asked, time) ? 'loop' : 'other');
+    }
+  }
+
+  private hear(event: FrameEvent, source?: object | string): void {
+    try {
+      this.onFrame(event, source);
+    } catch {
+      // The inspector's own: not the page's error to report.
+    }
+  }
+
+  private keep(id: number, asked: Asked): void {
+    this.kept.set(id, asked);
+    if (this.kept.size > MAX_KEPT) this.passOldest();
+    this.tell();
+  }
+
+  /** Past the cap: the oldest kept frame goes to the browser, to run on its next frame, still cancellable. */
+  private passOldest(): void {
+    const oldest = this.kept.firstKey() as number;
+    const asked = this.kept.get(oldest) as Asked;
+    this.kept.delete(oldest);
+    const as = this.browserRequest((time) => {
+      this.passed.delete(oldest);
+      this.inner.delete(as);
+      this.runReporting(asked, time);
+    });
+    this.passed.set(oldest, as);
+    this.inner.add(as);
+  }
+
+  /**
+   * Frames let past the cap before the release's frame was asked for (the browser's ids count up) ran before it, or
+   * never will: cancelled behind the hold's back. Forgotten, so they can't pile up.
+   */
+  private forgetPassed(before: number): void {
+    this.passed.forEach((as, id) => {
+      if (as > before) return;
+      this.passed.delete(id);
+      this.inner.delete(as);
+    });
+  }
+
+  private runReporting(asked: Asked, time: number): void {
+    try {
+      this.run(asked, time);
+    } catch (error) {
+      this.report(error);
+    }
+  }
+
+  /** Everything kept, on one real frame. A frame asked for meanwhile goes to the next one, as in the browser. */
+  private flush(id: number, time: number): void {
+    this.inner.delete(id);
+    if (id !== this.flushing) return;
+    this.flushing = null;
+    this.forgetPassed(id);
+    // Visits each entry still there when it's reached: one cancelled by a frame before it in this batch isn't run.
+    this.kept.forEach((asked, kept) => {
+      if (this.on) return;
+      this.kept.delete(kept);
+      this.runReporting(asked, time);
+    });
+    this.tell();
+  }
+
+  private tell(): void {
+    const held = this.held;
+    if (held === this.told) return;
+    this.told = held;
+    this.onChange(held);
+  }
+}

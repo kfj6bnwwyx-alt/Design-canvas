@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A page that fades in</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+      main { padding: 40px 24px; }
+      /* A route entrance: the card fades in and slides up over 1.2 s, to rest at the top of the page's content. */
+      #card { height: 120px; background: rgb(29, 78, 216); color: #fff; padding: 12px; animation: enter 1.2s ease-out both; }
+      @keyframes enter { from { opacity: 0.1; transform: translateY(30px); } to { opacity: 1; transform: none; } }
+      /* Something that never comes to rest, which the picture mustn't wait for. */
+      #spin { width: 10px; height: 10px; background: #888; animation: spin 1s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <!-- For the published board's pictures (e2e/publish.spec.ts): they are taken when the page is at rest, not a
+         moment after it loads. The text arrives a second in, while the card is still fading. -->
+    <main>
+      <div id="card"><span id="early">Arrived</span> <span id="late"></span></div>
+      <div id="spin"></div>
+    </main>
+    <script>
+      setTimeout(() => {
+        document.getElementById('late').textContent = 'Late text';
+      }, 1000);
+    </script>
+  </body>
+</html>

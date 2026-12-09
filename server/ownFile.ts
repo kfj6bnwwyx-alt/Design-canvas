@@ -92,7 +92,7 @@ export async function listOwnFolder(root: string, dir: string): Promise<string[]
 }
 
 /** Make a folder of the project, a step at a time: going through a link would make folders wherever it leads. */
-async function makeOwnFolder(root: string, dir: string): Promise<void> {
+export async function makeOwnFolder(root: string, dir: string): Promise<void> {
   let at = root;
   for (const part of path.relative(root, dir).split(path.sep).filter(Boolean)) {
     at = path.join(at, part);
@@ -164,7 +164,7 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
 }
 
 /** What's in `.canvas/` that's one person's rather than the project's. */
-const LOCAL_FILES = ['claude.json*', 'edits.json', '*.unreadable', '*.damaged'];
+const LOCAL_FILES = ['claude.json*', 'edits.json', '*.unreadable', '*.damaged', 'snapshots/'];
 
 /** The rest of `.canvas/` is shared through git; these aren't. Adds to a `.gitignore` that's already there. */
 export async function keepLocalFilesOutOfGit(root: string): Promise<void> {

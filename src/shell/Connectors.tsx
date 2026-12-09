@@ -4,6 +4,7 @@ import type { Size } from './camera.ts';
 import { arrowHead, connectorRoute, middleOf, roundedPath } from './connectorRoute.ts';
 import { connectorLine, type LineEnds } from './connectors.ts';
 import { type Heights, type Point, type Shape, shapeOf, sidePoint } from './shapes.ts';
+import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 
 /** Which end of a connector. */
 export type EndName = 'from' | 'to';
@@ -135,7 +136,19 @@ function SidePorts({ shape, on, z }: { shape: Shape; on: Side | undefined; z: nu
 }
 
 /** The board's connector lines, drawn in world px over the screens and under the notes. */
-export function Connectors({ board, sizes, heights, z, selectedId, draft, target, ...handlers }: Props) {
+export function Connectors({
+  board: saved,
+  sizes: savedSizes,
+  heights,
+  z,
+  selectedId,
+  draft,
+  target,
+  ...handlers
+}: Props) {
+  // Lines follow what's being dragged.
+  const board = useShownBoard(saved);
+  const sizes = useShownSizes(savedSizes);
   const shown: Shown[] = board.connectors.map((c) =>
     draft?.id === c.id ? { ...c, from: draft.from, to: draft.to } : c,
   );

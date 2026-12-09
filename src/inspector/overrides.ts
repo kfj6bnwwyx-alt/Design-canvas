@@ -51,6 +51,19 @@ export class Overrides {
     return [...(this.entries.get(el)?.keys() ?? [])];
   }
 
+  /**
+   * The element's inline style as the page has it, with these overrides taken back out; undefined when none are on it.
+   * Worked out on a detached copy, so the page itself never changes.
+   */
+  pageStyle(el: Element): string | null | undefined {
+    const props = this.entries.get(el);
+    if (!props) return undefined;
+    const copy = document.createElement('div');
+    copy.setAttribute('style', el.getAttribute('style') ?? '');
+    for (const [prop, entry] of props) restore(copy, prop, entry.original);
+    return copy.getAttribute('style');
+  }
+
   /** Re-resolve scoped overrides against the current frame size. */
   refresh(): void {
     for (const [el, props] of this.entries) {

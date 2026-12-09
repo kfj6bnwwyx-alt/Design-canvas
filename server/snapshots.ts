@@ -1,0 +1,338 @@
+// Last-seen snapshots of a board's screens (SPEC.md, "Last-seen snapshots"), as files in `.canvas/snapshots/`: the
+// page as `<key>.html` and what's known of it as `<key>.json`, one per page and width (`snapshotKey`). They're one
+// person's (large, changing all the time, and holding whatever a logged-in page showed), so they stay out of git (`keepLocalFilesOutOfGit`). What comes in is
+// a page's own markup, so it's only bounded here; it's made harmless where it's served (`serveSnapshot`).
+
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import type http from 'node:http';
+import path from 'node:path';
+import { deviceByName } from '../src/shared/devices.ts';
+import { isId } from '../src/shared/ids.ts';
+import { withoutHash } from '../src/shared/paths.ts';
+import {
+  MAX_SNAPSHOT,
+  MAX_SNAPSHOTS_COUNT,
+  MAX_SNAPSHOTS_TOTAL,
+  parseSnapshotInfo,
+  SNAPSHOT_FOLDER,
+  type SnapshotInfo,
+  type SnapshotUpload,
+  snapshotId,
+  snapshotMatch,
+} from '../src/shared/snapshots.ts';
+import { disarmedDraft } from './draftHtml.ts';
+import {
+  keepLocalFilesOutOfGit,
+  listOwnFolder,
+  OwnFileTooLarge,
+  readOwnFile,
+  removeOwnFile,
+  writeOwnFile,
+} from './ownFile.ts';
+import { mayKeep } from './pageStatuses.ts';
+
+/** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
+const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
+/** What a snapshot's notes can take: a path and two numbers. */
+const MAX_INFO_FILE = 8 * 1024;
+/** Tags a snapshot may have when served: a page has more than a draft, and a flat one parses quickly. */
+const MAX_SNAPSHOT_TAGS = 40_000;
+/** How many files are read at once when the folder is first looked at. */
+const READ_AT_ONCE = 16;
+
+export interface SnapshotOptions {
+  /** Whether this canvas keeps them: not for a deployed site (under `--review` or not), nor with no app. */
+  on: boolean;
+  now?: () => number;
+  maxTotal?: number;
+  maxCount?: number;
+  /** Whether the app answers now: a page still open after it stopped shows its broken state, which mustn't be kept. */
+  appUp?: () => Promise<boolean>;
+  /** The status the proxy last served this page (its path and query) with, or null (pageStatuses.ts). */
+  pageStatus?: (page: string) => number | null;
+}
+
+/** What's known of one snapshot on disk: its notes, if they read right, and its page's size. */
+interface Entry {
+  info: SnapshotInfo | null;
+  size: number;
+}
+
+/** The worse of two statuses, the higher; null when neither says. */
+export const worseStatus = (a: number | null, b: number | null): number | null =>
+  a === null ? b : b === null ? a : Math.max(a, b);
+
+/** Run `use` on each, a few at a time. */
+async function inBatches<T, R>(items: T[], use: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += READ_AT_ONCE)
+    out.push(...(await Promise.all(items.slice(i, i + READ_AT_ONCE).map(use))));
+  return out;
+}
+
+export class SnapshotFiles {
+  readonly on: boolean;
+  private writing: Promise<unknown> = Promise.resolve();
+  /**
+   * What's in the folder, kept up to date here so a write doesn't read every file again, and read again when the folder
+   * has changed since (`at`, its modified time): another canvas on the project, or someone deleting by hand.
+   */
+  private cache: { at: number | null; index: Promise<Map<string, Entry>> } | null = null;
+  private readonly now: () => number;
+  private readonly maxTotal: number;
+  private readonly maxCount: number;
+  private readonly appUp: () => Promise<boolean>;
+  private readonly pageStatus: (page: string) => number | null;
+
+  constructor(
+    private readonly root: string,
+    o: SnapshotOptions,
+  ) {
+    this.on = o.on;
+    this.now = o.now ?? Date.now;
+    this.maxTotal = o.maxTotal ?? MAX_SNAPSHOTS_TOTAL;
+    this.maxCount = o.maxCount ?? MAX_SNAPSHOTS_COUNT;
+    this.appUp = o.appUp ?? (async () => true);
+    this.pageStatus = o.pageStatus ?? (() => null);
+  }
+
+  private folder(): string {
+    return path.join(this.root, SNAPSHOT_FOLDER);
+  }
+
+  private file(id: string, ext: 'html' | 'json'): string {
+    if (!isId(id)) throw new Error('not a snapshot');
+    return path.join(this.folder(), `${id}.${ext}`);
+  }
+
+  /**
+   * The error status `page` was served with, when it may still be kept (`mayKeep`); throws when it may not: a server
+   * error, or a 4xx over a snapshot of the page working. The worse of what the proxy last served it with and what the
+   * screen says its own load got (`said`): another screen's later load of the page mustn't vouch for this one's, and
+   * a page saying it got a 200 can't make the proxy's record better.
+   */
+  private servedError(page: string, said: number | undefined, last: Entry | undefined): { status?: number } {
+    const status = worseStatus(this.pageStatus(page), said ?? null);
+    const replacesGood = !!last?.info && last.info.status === undefined;
+    if (!mayKeep(status, replacesGood))
+      throw new Error(
+        status !== null && status >= 500
+          ? 'The app served this page with an error, so what it shows isn’t kept.'
+          : 'The app served this page with an error, so it isn’t kept over a good snapshot of it.',
+      );
+    return status !== null && status >= 400 ? { status } : {};
+  }
+
+  /** Keep a page's snapshot, replacing the last; the oldest others go if there would be too many or they'd take too much room. */
+  write(upload: SnapshotUpload): Promise<SnapshotInfo> {
+    const done = this.writing.then(() => this.writeNow(upload));
+    this.writing = done.catch(() => {});
+    return done;
+  }
+
+  private async writeNow(upload: SnapshotUpload): Promise<SnapshotInfo> {
+    if (!this.on) throw new Error('This canvas keeps no snapshots.');
+    if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
+    const { width, scrollY } = upload;
+    const page = withoutHash(upload.page);
+    const id = snapshotKey(page, width);
+    const index = await this.entries();
+    const info: SnapshotInfo = {
+      id,
+      page,
+      width,
+      takenAt: this.now(),
+      scrollY,
+      ...this.servedError(page, upload.status, index.get(id)),
+    };
+    await keepLocalFilesOutOfGit(this.root);
+    await writeOwnFile(this.root, this.file(id, 'html'), upload.html);
+    await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify(info)}\n`);
+    index.set(id, { info, size: Buffer.byteLength(upload.html) });
+    await this.ownChange();
+    await this.trim(index, id);
+    return info;
+  }
+
+  /** What's kept, newest first; nothing on a canvas that keeps none. */
+  async list(): Promise<SnapshotInfo[]> {
+    if (!this.on) return [];
+    const infos = [...(await this.entries()).values()].map((e) => e.info);
+    return infos.filter((i): i is SnapshotInfo => i !== null).sort((a, b) => b.takenAt - a.takenAt);
+  }
+
+  /** The folder as it is; a snapshot whose notes or page don't read right, or are missing, is removed. */
+  private async entries(): Promise<Map<string, Entry>> {
+    const at = await this.folderTime();
+    if (this.cache?.at === at) return this.cache.index;
+    const index = this.readFolder();
+    this.cache = { at, index };
+    await index;
+    // Taking out what didn't read right changed the folder: what it is now is what was read.
+    if (this.cache?.index === index) await this.ownChange();
+    return index;
+  }
+
+  /** The folder was changed here, and the index with it. */
+  private async ownChange(): Promise<void> {
+    const cache = this.cache;
+    const at = await this.folderTime();
+    if (cache && this.cache === cache) cache.at = at;
+  }
+
+  private async folderTime(): Promise<number | null> {
+    try {
+      return (await fs.stat(this.folder())).mtimeMs;
+    } catch {
+      return null;
+    }
+  }
+
+  private async readFolder(): Promise<Map<string, Entry>> {
+    const names = await listOwnFolder(this.root, this.folder());
+    const ids = [...new Set(names.map((n) => n.replace(/\.(html|json)$/, '')).filter(isId))];
+    const read = await inBatches(ids, async (id) => ({ id, info: await this.info(id), size: await this.size(id) }));
+    const index = new Map<string, Entry>();
+    for (const { id, info, size } of read) {
+      if (info && size > 0) index.set(id, { info, size });
+      else await this.removeFiles(id);
+    }
+    return index;
+  }
+
+  private async info(id: string): Promise<SnapshotInfo | null> {
+    try {
+      const text = await readOwnFile(this.root, this.file(id, 'json'), MAX_INFO_FILE);
+      const info = text === null ? null : parseSnapshotInfo(JSON.parse(text));
+      return info?.id === id && snapshotKey(info.page, info.width) === id ? info : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A snapshot's page, or null if there's none (or this canvas keeps none). Throws `OwnFileTooLarge` for one too large to read. */
+  async read(id: string): Promise<string | null> {
+    const file = this.file(id, 'html');
+    return this.on ? readOwnFile(this.root, file, MAX_SNAPSHOT_FILE) : null;
+  }
+
+  async remove(id: string): Promise<void> {
+    (await this.entries()).delete(id);
+    await this.removeFiles(id);
+    await this.ownChange();
+  }
+
+  private async removeFiles(id: string): Promise<void> {
+    await removeOwnFile(this.root, this.file(id, 'json'));
+    await removeOwnFile(this.root, this.file(id, 'html'));
+  }
+
+  /**
+   * Drop the snapshots no screen on the board would show. Run as the canvas starts, never as a screen is removed: undo
+   * can bring a screen back within a session, but not across one.
+   */
+  async prune(keys: ReadonlySet<string>): Promise<void> {
+    if (!this.on) return;
+    for (const id of [...(await this.entries()).keys()]) if (!keys.has(id)) await this.remove(id);
+  }
+
+  /** The oldest go, other than `keep`, until there are few enough and they fit. */
+  private async trim(index: Map<string, Entry>, keep: string): Promise<void> {
+    const oldestFirst = [...index].sort(([, a], [, b]) => (a.info?.takenAt ?? 0) - (b.info?.takenAt ?? 0));
+    let total = oldestFirst.reduce((sum, [, e]) => sum + e.size, 0);
+    let count = oldestFirst.length;
+    for (const [id, entry] of oldestFirst) {
+      if (total <= this.maxTotal && count <= this.maxCount) break;
+      if (id === keep) continue;
+      await this.remove(id);
+      total -= entry.size;
+      count--;
+    }
+  }
+
+  private async size(id: string): Promise<number> {
+    try {
+      return (await fs.lstat(this.file(id, 'html'))).size;
+    } catch {
+      return 0;
+    }
+  }
+}
+
+/** A snapshot's name on disk: its page and width, hashed, so any page makes a plain file name. */
+export const snapshotKey = (page: string, width: number): string =>
+  `s${createHash('sha256').update(snapshotMatch(page, width)).digest('hex').slice(0, 32)}`;
+
+/** The snapshots a saved board's screens would show, by key; null when there's no board to go by, so nothing is pruned. */
+export function snapshotsOn(board: unknown): Set<string> | null {
+  const frames = (board as { frames?: unknown } | null)?.frames;
+  if (!Array.isArray(frames)) return null;
+  const keys = new Set<string>();
+  for (const f of frames as { path?: unknown; device?: unknown }[]) {
+    if (typeof f?.path !== 'string') continue;
+    keys.add(snapshotKey(f.path, deviceByName(typeof f.device === 'string' ? f.device : undefined).width));
+  }
+  return keys;
+}
+
+/**
+ * Nothing in a snapshot may run or fetch on its own: no script at all, not even the inspector's (`script-src 'none'`),
+ * and a sandbox with no flags, so it's an origin of its own that can't navigate anything. Its look may come from the
+ * app's origin, as a draft's does, where pictures too big to inline still are, and from Google Fonts, which only sees
+ * which fonts are asked for. Another site's stylesheets are inlined as the snapshot is taken (`remoteSheets`). Its links are taken out when it's
+ * served, so a click goes nowhere.
+ */
+export const snapshotCsp = (appOrigin: string) =>
+  [
+    "default-src 'none'",
+    "script-src 'none'",
+    `style-src 'unsafe-inline' ${appOrigin} https://fonts.googleapis.com`,
+    `font-src data: ${appOrigin} https://fonts.gstatic.com`,
+    `img-src data: ${appOrigin}`,
+    "frame-src 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "base-uri 'none'",
+    'sandbox',
+  ].join('; ');
+
+const NOT_KEPT = (why: string) =>
+  `<!doctype html><meta charset="utf-8"><title>No snapshot</title><body style="font:14px/1.5 system-ui;padding:32px;color:#333"><p>${why}</p>`;
+
+async function snapshotToShow(files: SnapshotFiles, url: string): Promise<{ status: number; body: string }> {
+  const id = snapshotId(url);
+  try {
+    const body = id && (await files.read(id));
+    if (body) return { status: 200, body: disarmedSnapshot(body) };
+  } catch (err) {
+    if (!(err instanceof OwnFileTooLarge)) throw err;
+    return { status: 413, body: NOT_KEPT('This snapshot is too large to show.') };
+  }
+  return { status: 404, body: NOT_KEPT('There is no snapshot of this screen.') };
+}
+
+/** A snapshot as it's served: scripts, handlers, `javascript:` addresses, frames and refreshes out, as for a draft, and `<noscript>` too, with links that go nowhere. */
+export function disarmedSnapshot(html: string): string {
+  return disarmedDraft(html, { scripts: true, maxTags: MAX_SNAPSHOT_TAGS, snapshot: true });
+}
+
+/** Answer a request on the drafts' origin for a snapshot. */
+export async function serveSnapshot(
+  files: SnapshotFiles,
+  url: string,
+  res: http.ServerResponse,
+  appOrigin: string,
+): Promise<void> {
+  const { status, body } = await snapshotToShow(files, url);
+  res
+    .writeHead(status, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': snapshotCsp(appOrigin),
+      'x-content-type-options': 'nosniff',
+      'x-dns-prefetch-control': 'off',
+      'referrer-policy': 'no-referrer',
+    })
+    .end(body);
+}

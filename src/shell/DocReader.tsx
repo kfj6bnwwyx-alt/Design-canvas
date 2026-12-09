@@ -5,7 +5,9 @@ import { withoutTitleHeading } from './docCards.ts';
 import type { RenameDoc } from './docRenaming.ts';
 import { DocWriter } from './editor/DocWriter.tsx';
 import { STUCK_CONFIRM } from './editor/notices.ts';
+import { keepTabIn } from './focusTrap.ts';
 import { CloseIcon } from './icons.tsx';
+import { useKeepFocus } from './keepFocus.ts';
 import { Markdown } from './Markdown.tsx';
 import { type DocEditorApi, type SaveState, useDocEditor } from './useDocEditor.ts';
 import type { DocsApi } from './useDocs.ts';
@@ -86,6 +88,7 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, onEdit,
   const dialog = useRef<HTMLElement>(null);
   const conflict = useRef<HTMLDivElement>(null);
   useReturnFocus();
+  useKeepFocus(dialog);
   useEffect(() => {
     if (!edit) dialog.current?.focus();
   }, [edit]);
@@ -109,6 +112,8 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, onEdit,
       e.preventDefault();
       close();
     }
+    // Tab goes round inside the document, never to the board's controls behind it (focusTrap.ts).
+    if (dialog.current && keepTabIn(dialog.current, e)) e.preventDefault();
   };
   const title = editor.draft?.title || info?.title || slug;
 

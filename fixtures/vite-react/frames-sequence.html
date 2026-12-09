@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a sequence with gaps on a ticker</title>
+  </head>
+  <body>
+    <!-- A page whose one loop runs every tween, as GSAP's ticker does, and changes nothing while none is running. Asked,
+         it starts a sequence from a timer: steps of 150 ms with 450 ms between them, so the page stands still between them
+         while the ticker keeps going (e2e/frames.spec.ts). -->
+    <h1 id="title">A sequence on the ticker</h1>
+    <div id="steps"></div>
+    <script>
+      window.frameCount = 0;
+      const tweens = [];
+      const tick = (now) => {
+        window.frameCount++;
+        for (const tween of tweens.splice(0)) {
+          tween.start ??= now + tween.delay;
+          if (now >= tween.start) {
+            const done = Math.min(1, (now - tween.start) / tween.ms);
+            tween.el.style.opacity = String(done);
+            if (done < 1) tweens.push(tween);
+          } else tweens.push(tween);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+
+      window.sequence = () =>
+        setTimeout(() => {
+          for (let i = 0; i < 4; i++) {
+            const el = document.createElement('div');
+            el.textContent = `step ${i}`;
+            el.style.opacity = '0';
+            document.getElementById('steps').append(el);
+            tweens.push({ el, ms: 150, delay: i * 600 });
+          }
+        }, 50);
+    </script>
+  </body>
+</html>

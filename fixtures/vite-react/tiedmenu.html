@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a window-sized page whose menu closes when its window changes</title>
+    <style>
+      body { margin: 0; }
+      #menu { display: none; height: 240px; background: #ffd; }
+      #menu.on { display: block; }
+      #f { background: #eef; }
+    </style>
+  </head>
+  <body>
+    <!-- A block as tall as its window plus 300 px, and a menu that opens on a click and closes when the window changes
+         (a page that sizes itself to its window does this on a resize). Someone working in it must not have the menu
+         closed by the board asking the page about its window (e2e/fitLoops.spec.ts). -->
+    <button id="mb" type="button" style="width: 200px; height: 60px">Menu</button>
+    <div id="menu">menu items</div>
+    <div id="f">sized to the window</div>
+    <script>
+      const f = document.getElementById('f');
+      const menu = document.getElementById('menu');
+      const size = () => {
+        f.style.height = `${innerHeight + 300}px`;
+      };
+      size();
+      window.__closed = 0;
+      addEventListener('resize', () => {
+        size();
+        if (menu.classList.contains('on')) {
+          menu.classList.remove('on');
+          window.__closed++;
+        }
+      });
+      document.getElementById('mb').onclick = () => menu.classList.toggle('on');
+    </script>
+  </body>
+</html>

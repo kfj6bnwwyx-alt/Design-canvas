@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyWheel, fitRect, LABEL_SPACE, stepZoom, zoomAt } from './viewport.ts';
+import { applyWheel, bringInto, fitRect, LABEL_SPACE, safeWorld, stepZoom, zoomAt } from './viewport.ts';
 
 describe('zoomAt', () => {
   it('keeps the point under the cursor fixed', () => {
@@ -46,5 +46,47 @@ describe('applyWheel', () => {
   it('pans on scroll and zooms on pinch', () => {
     expect(applyWheel({ x: 0, y: 0, z: 1 }, { dx: 10, dy: 20, zoom: false }, 0, 0)).toEqual({ x: -10, y: -20, z: 1 });
     expect(applyWheel({ x: 0, y: 0, z: 1 }, { dx: 0, dy: -10, zoom: true }, 0, 0).z).toBeGreaterThan(1);
+  });
+});
+
+describe('bringInto', () => {
+  const insets = { left: 0, bottom: 0 };
+  const v = { x: 0, y: 0, z: 1 };
+
+  it('leaves the view alone for a box already in the clear part of it', () => {
+    expect(bringInto(v, { x: 100, y: 100, width: 200, height: 100 }, 1000, 800, insets)).toEqual(v);
+  });
+
+  it('pans the least it can, and does not zoom, for a box that fits at this zoom', () => {
+    const out = bringInto({ x: 0, y: 0, z: 2 }, { x: 600, y: 100, width: 200, height: 100 }, 1000, 800, insets);
+    expect(out.z).toBe(2);
+    // Its right edge ends 40px (the margin) in from the viewport's: 800 * 2 + x = 960.
+    expect(out.x).toBe(960 - 1600);
+    expect(out.y).toBe(0);
+  });
+
+  it('zooms out only as far as the box needs', () => {
+    const out = bringInto({ x: 0, y: 0, z: 1 }, { x: 0, y: 0, width: 1920, height: 100 }, 1000, 800, insets);
+    expect(out.z).toBeCloseTo((1000 - 80) / 1920);
+    // The box is in the clear part, not past the edges.
+    expect(out.x + 1920 * out.z).toBeLessThanOrEqual(960 + 1e-6);
+    expect(out.x).toBeGreaterThanOrEqual(40 - 1e-6);
+  });
+
+  it('keeps a box out from under the outline on the left and the toolbar at the bottom', () => {
+    const out = bringInto(v, { x: 10, y: 700, width: 100, height: 100 }, 1000, 800, { left: 270, bottom: 60 });
+    expect(out.x + 10).toBeGreaterThanOrEqual(310 - 1e-6);
+    expect(out.y + 800).toBeLessThanOrEqual(800 - 60 - 40 + 1e-6);
+  });
+});
+
+describe('safeWorld', () => {
+  it('is the part of the viewport inside the margins and the insets, in world px', () => {
+    expect(safeWorld({ x: 100, y: 50, z: 2 }, 1000, 800, { left: 200, bottom: 60 }, 40)).toEqual({
+      x: (240 - 100) / 2,
+      y: (40 - 50) / 2,
+      width: (1000 - 240 - 40) / 2,
+      height: (800 - 60 - 40 - 40) / 2,
+    });
   });
 });

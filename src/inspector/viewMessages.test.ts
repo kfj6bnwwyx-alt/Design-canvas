@@ -6,7 +6,7 @@ import { isReadingMessage } from './viewMessages.ts';
 const msg = (type: string) => ({ type }) as unknown as ShellMessage;
 
 describe('isReadingMessage', () => {
-  it('takes pointing, selecting, pins, sizing and motion', () => {
+  it('takes pointing, selecting, pins, sizing, motion, the board being wheeled and its choice of the screen', () => {
     for (const type of [
       'set-mode',
       'select',
@@ -16,6 +16,8 @@ describe('isReadingMessage', () => {
       'track-pins',
       'fit-height',
       'set-motion',
+      'board-wheel',
+      'set-focus',
     ]) {
       expect(isReadingMessage(msg(type)), type).toBe(true);
     }

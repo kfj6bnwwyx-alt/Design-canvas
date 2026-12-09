@@ -19,6 +19,7 @@ describe('a right-click in a screen', () => {
       () => [],
       () => editing.on,
       true,
+      () => true, // events made by a test aren't from a person
     );
     const pageSaw = vi.fn();
     document.getElementById('b')?.addEventListener('contextmenu', pageSaw);

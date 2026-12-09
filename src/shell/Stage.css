@@ -42,8 +42,20 @@
   min-width: 0;
   overflow: hidden;
   background-color: #141517;
-  background-image: radial-gradient(circle, #2a2d33 1px, transparent 1.2px);
   touch-action: none;
+}
+
+/* The dot grid: one layer, moved by a transform on a pan (StageGrid.tsx). It reaches a tile past the board at the
+   most zoom, so it covers it wherever it's put. */
+.stage-grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  background-image: radial-gradient(circle, var(--stage-dot, #2a2d33) 1px, transparent 1.2px);
+  pointer-events: none;
+  will-change: transform;
 }
 
 .stage.can-pan {
@@ -64,9 +76,26 @@
 
 .device {
   position: absolute;
+  /* The ring round it is as wide on screen at any zoom (zoomStyle.ts). A spread shadow, not an outline: Chrome rounds
+     an outline's width to whole px, so a 1px ring at 4x zoom would be 4px wide. */
+  --device-line: #2e3137;
+  --device-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
   box-shadow:
-    0 0 0 calc(1px / var(--z)) #2e3137,
-    0 12px 40px rgba(0, 0, 0, 0.45);
+    0 0 0 1px var(--device-line),
+    var(--device-shadow);
+  /* Its page and what's on it are painted apart from the board, so a pan or a zoom, which only moves them, doesn't
+     paint every screen and its page again. Its name above it, its edge and the ring astride it lie within the margin:
+     no more than 21px on screen at the least zoom (0.1). */
+  contain: layout style paint;
+  overflow-clip-margin: 400px;
+}
+
+/* A screen showing the height of a dialog open in its page can lie over the screen below, and is drawn over it, so the
+   dialog can be reached all the way down; its edge goes with it (drawn after it, so over it), and what is on the board
+   over screens (lines, documents and notes, below) stays over this one. Over the other screens' edges, and no more. */
+.device.is-layered,
+.device-edge.is-layered {
+  z-index: 1;
 }
 
 /* Claude is working on this screen. Elements are marked the same way, by the inspector in their page. */
@@ -111,22 +140,22 @@
 }
 
 .device.is-selected {
-  box-shadow:
-    0 0 0 calc(2px / var(--z)) var(--accent),
-    0 12px 40px rgba(0, 0, 0, 0.45);
+  --device-line: var(--accent);
 }
 
-/* Frame names stay the same size on screen at any zoom, as in Figma. */
+/* Frame names stay the same size on screen at any zoom, as in Figma: drawn at their own size and scaled back by the
+   zoom from their bottom left corner, no wider on screen than the screen (zoomStyle.ts). */
 .device-label {
   position: absolute;
   bottom: 100%;
   left: 0;
   display: flex;
-  gap: calc(6px / var(--z));
+  gap: 6px;
   max-width: 100%;
-  padding-bottom: calc(6px / var(--z));
+  padding-bottom: 6px;
   color: var(--muted);
-  font-size: calc(11px / var(--z));
+  font-size: 11px;
+  transform-origin: 0 100%;
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -149,14 +178,14 @@
 
 .device-label .dot {
   align-self: center;
-  width: calc(6px / var(--z));
-  height: calc(6px / var(--z));
+  width: 6px;
+  height: 6px;
 }
 
 /* A variant's name, ahead of the device: the thing being compared. */
 .variant-name {
-  padding: 0 calc(4px / var(--z));
-  border-radius: calc(3px / var(--z));
+  padding: 0 4px;
+  border-radius: 3px;
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
@@ -169,12 +198,12 @@
 }
 
 .device-name-input {
-  min-width: calc(80px / var(--z));
+  min-width: 80px;
   max-width: 100%;
-  padding: 0 calc(3px / var(--z));
+  padding: 0 3px;
   border: 0;
-  border-radius: calc(3px / var(--z));
-  outline: calc(1px / var(--z)) solid var(--accent);
+  border-radius: 3px;
+  outline: 1px solid var(--accent);
   background: var(--bg-input);
   color: var(--text);
   font: inherit;
@@ -189,6 +218,43 @@
   background: #fff;
 }
 
+/* A page whose inspector hasn't answered (still loading, the app down, not a page) would keep the wheel and the
+   pointer from the board, with nothing to forward them: the board takes them until it answers. */
+.device iframe.is-unheard {
+  pointer-events: none;
+}
+
+/* The edge of a screen is the board's. Zoomed, a screen's edge falls between pixels, and on the last pixel before it
+   the board's hit test, which snaps the page outward, gives a wheel to the page while the page's own puts it outside
+   the page: nobody gets it, the board doesn't move, and a pan under a still pointer stops there for good. That spot
+   is outside the page's box on the left and top, and up to a tenth of a pixel inside it on the right and bottom (the
+   page's own rounding). A ring 2px wide on screen just outside the edge, under the board's own handles, reaching half
+   a pixel in at the right and bottom, takes the pointer there instead; the rest of the page's edge is the page's. */
+.device::before {
+  /* 2px out and half a pixel in on screen, at any zoom (zoomStyle.ts). The hole starts a hair outside the page on the
+     left and top, so a page whose edge falls on a whole pixel keeps that pixel: the hole's own edge counts as ring. */
+  --edge: 2px;
+  --in: 0.5px;
+  --hair: 0.01px;
+
+  position: absolute;
+  inset: calc(-1 * var(--edge));
+  content: "";
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    calc(var(--edge) - var(--hair)) calc(var(--edge) - var(--hair)),
+    calc(var(--edge) - var(--hair)) calc(100% - var(--edge) - var(--in)),
+    calc(100% - var(--edge) - var(--in)) calc(100% - var(--edge) - var(--in)),
+    calc(100% - var(--edge) - var(--in)) calc(var(--edge) - var(--hair)),
+    calc(var(--edge) - var(--hair)) calc(var(--edge) - var(--hair))
+  );
+}
+
 .shield {
   position: absolute;
   inset: 0;
@@ -199,6 +265,7 @@
   --note: #cdb9ff;
   --note-ink: #1e1436;
   position: absolute;
+  z-index: 2;
   padding: 14px 16px 30px;
   border-radius: 12px;
   background: var(--note);
@@ -256,25 +323,24 @@
 }
 
 .note.is-selected {
-  outline: calc(2px / var(--z)) solid var(--accent);
-  outline-offset: calc(2px / var(--z));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Where a line being dragged would attach. */
 .note.is-link-target {
-  outline: calc(2px / var(--z)) solid var(--accent);
-  outline-offset: calc(2px / var(--z));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .device.is-link-target {
-  box-shadow:
-    0 0 0 calc(2px / var(--z)) var(--accent),
-    0 12px 40px rgba(0, 0, 0, 0.45);
+  --device-line: var(--accent);
 }
 
 /* Lines between things: over the screens, under the notes. */
 .connectors {
   position: absolute;
+  z-index: 2;
   top: 0;
   left: 0;
   width: 1px;
@@ -286,12 +352,12 @@
 .connector-line {
   fill: none;
   stroke: #aeb3bc;
-  stroke-width: calc(2px / var(--z));
+  stroke-width: 2px;
   stroke-linecap: round;
 }
 
 .connector-line.is-dashed {
-  stroke-dasharray: calc(7px / var(--z)) calc(6px / var(--z));
+  stroke-dasharray: 7px 6px;
 }
 
 .connector-arrow {
@@ -312,16 +378,16 @@
 .connector-hit {
   fill: none;
   stroke: transparent;
-  stroke-width: calc(12px / var(--z));
+  stroke-width: 12px;
   pointer-events: stroke;
 }
 
 .connector-label {
   fill: #e6e7ea;
   stroke: #141517;
-  stroke-width: calc(4px / var(--z));
+  stroke-width: 4px;
   paint-order: stroke;
-  font-size: calc(12px / var(--z));
+  font-size: 12px;
   font-weight: 500;
   text-anchor: middle;
   dominant-baseline: central;
@@ -334,7 +400,7 @@
 .connector-port {
   fill: #fff;
   stroke: var(--accent);
-  stroke-width: calc(2px / var(--z));
+  stroke-width: 2px;
 }
 
 .connector-port.is-on {
@@ -344,20 +410,30 @@
 .connector-handle {
   fill: #fff;
   stroke: var(--accent);
-  stroke-width: calc(2px / var(--z));
+  stroke-width: 2px;
   cursor: move;
   pointer-events: all;
 }
 
+/* Beside its screen, not in it (FrameEdge.tsx), and drawn after every screen and before the lines, documents and
+   notes (Stage.tsx): over any screen but one with a dialog open (`.is-layered`), under everything else on the board.
+   It takes none of the z-index those have, which would lift it over them. A line along the bottom edge, the handle centred on it. */
+.device-edge {
+  position: absolute;
+  height: 0;
+}
+
 /* Tidy up glides frames into place. */
-.is-tidying .device {
+.is-tidying .device,
+.is-tidying .device-edge {
   transition:
     left 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
     top 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-tidying .device {
+  .is-tidying .device,
+  .is-tidying .device-edge {
     transition: none;
   }
 }
@@ -375,15 +451,15 @@
 
 /* A screen someone signed off */
 .device-ready {
-  padding: 0 calc(4px / var(--z));
-  border-radius: calc(3px / var(--z));
+  padding: 0 4px;
+  border-radius: 3px;
   background: color-mix(in srgb, #3fb950 22%, transparent);
   color: #3fb950;
 }
 
 .device-draft {
-  padding: 0 calc(4px / var(--z));
-  border-radius: calc(3px / var(--z));
+  padding: 0 4px;
+  border-radius: 3px;
   background: color-mix(in srgb, #d29922 22%, transparent);
   color: #d29922;
 }
@@ -446,7 +522,6 @@
   position: absolute;
   top: -9px;
   left: -9px;
-  transform: scale(calc(1 / var(--z)));
   box-shadow: 0 0 0 2px #fff;
 }
 
@@ -460,14 +535,15 @@
   }
 }
 
-/* A screen's bottom edge: its width comes from the device, its height from here. */
+/* A screen's bottom edge: its width comes from the device, its height from here. 10px across on screen, astride the
+   edge, at any zoom (zoomStyle.ts). */
 .device-height {
   position: absolute;
   right: 0;
-  bottom: calc(-5px / var(--z));
+  bottom: 0;
   left: 0;
-  z-index: 2;
-  height: calc(10px / var(--z));
+  height: 10px;
+  transform-origin: 50% 100%;
   cursor: ns-resize;
 }
 
@@ -476,7 +552,7 @@
   top: 50%;
   right: 0;
   left: 0;
-  height: calc(2px / var(--z));
+  height: 2px;
   background: var(--accent);
   content: "";
   transform: translateY(-50%);
@@ -520,6 +596,11 @@
   color: inherit;
   background: var(--accent);
   cursor: pointer;
+}
+
+.app-moved .app-down-output,
+.app-not-followed {
+  white-space: normal;
 }
 
 .ui-hidden .app-down {

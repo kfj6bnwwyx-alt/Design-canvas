@@ -6,7 +6,14 @@ import type { NewScreen } from './addPages.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
 import { screenOnPage, withFrame } from './boardChanges.ts';
 import type { Size } from './camera.ts';
-import { LABEL_SPACE } from './viewport.ts';
+import { obstaclesFor, boxesOverlap as overlaps } from './freeSpace.ts';
+import type { Heights } from './shapes.ts';
+import { type Box, LABEL_SPACE } from './viewport.ts';
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 /** Rows sit further apart than columns, so that each reads as one thing. */
 const ROW_GAP = FRAME_GAP * 2;
@@ -74,27 +81,69 @@ const growTo = (map: Map<number, number>, key: number, size: number) => {
   map.set(key, Math.max(map.get(key) ?? 0, size));
 };
 
-/** Frames in a grid, keeping the board's top left corner where it was. */
+/** The lowest y at or below `from` where a row's top can be and none of its boxes (placed relative to it) covers an obstacle. */
+function clearRowY(from: number, row: Box[], obstacles: Box[]): number {
+  let y = from;
+  for (let again = true; again; ) {
+    const hits = obstacles.filter((o) => row.some((b) => overlaps({ ...b, y: y + b.y }, o)));
+    again = hits.length > 0;
+    if (again) y = Math.max(...hits.map((o) => o.y + o.height)) + FRAME_GAP;
+  }
+  return y;
+}
+
+/** The top left corner of a set of frames. */
+export const cornerOf = (frames: FrameModel[]): Point => ({
+  x: Math.min(...frames.map((f) => f.x)),
+  y: Math.min(...frames.map((f) => f.y)),
+});
+
+/** Where each row starts: a row's own height below the one before, or further down to go clear of `obstacles`. */
+function rowTops(rows: Map<number, Box[]>, top: number, obstacles: Box[]): Map<number, number> {
+  const at = new Map<number, number>();
+  let next = top;
+  for (const i of [...rows.keys()].sort((a, b) => a - b)) {
+    const boxes = rows.get(i) ?? [];
+    const y = clearRowY(next, boxes, obstacles);
+    at.set(i, y);
+    next = y + Math.max(...boxes.map((b) => b.height)) + ROW_GAP;
+  }
+  return at;
+}
+
+/**
+ * Frames in a grid, keeping the board's top left corner where it was. A row that would cover something in
+ * `obstacles` goes below it, and the rows after it below that: a grid goes around what it mustn't move. `origin` is
+ * the corner it starts from when it isn't the frames' own, which a layout made again keeps to the place it was first
+ * laid at, so a grid that was pushed down by something that has since gone comes back up.
+ */
 export function arrangeScreens(
   frames: FrameModel[],
   sizes: Record<string, Size>,
   request: ArrangeRequest,
+  obstacles: Box[] = [],
+  origin?: Point,
 ): FrameModel[] {
   if (!frames.length) return frames;
   const cells = cellsOf(frames, request);
   const widths = new Map<number, number>();
-  const heights = new Map<number, number>();
+  for (const { frame, column } of cells) growTo(widths, column, sizeOf(frame, sizes).width);
+  const xs = offsets(widths, FRAME_GAP);
+  const { x: left, y: top } = origin ?? cornerOf(frames);
+  const rows = new Map<number, Box[]>();
   for (const { frame, row, column } of cells) {
     const size = sizeOf(frame, sizes);
-    growTo(widths, column, size.width);
-    growTo(heights, row, size.height + LABEL_SPACE);
+    const box = {
+      x: left + (xs.get(column) ?? 0),
+      y: -LABEL_SPACE,
+      width: size.width,
+      height: size.height + LABEL_SPACE,
+    };
+    rows.set(row, [...(rows.get(row) ?? []), box]);
   }
-  const xs = offsets(widths, FRAME_GAP);
-  const ys = offsets(heights, ROW_GAP);
-  const left = Math.min(...frames.map((f) => f.x));
-  const top = Math.min(...frames.map((f) => f.y));
+  const ys = rowTops(rows, top, obstacles);
   const placed = new Map(
-    cells.map(({ frame, row, column }) => [frame.id, { x: left + (xs.get(column) ?? 0), y: top + (ys.get(row) ?? 0) }]),
+    cells.map(({ frame, row, column }) => [frame.id, { x: left + (xs.get(column) ?? 0), y: ys.get(row) ?? top }]),
   );
   return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
 }
@@ -103,15 +152,25 @@ export function arrangeScreens(
  * New screens as a block of their own: to the right of what's there, a row to a page. What's on the board stays where
  * someone put it.
  */
-export function newScreens(board: Board, sizes: Record<string, Size>, screens: NewScreen[]): FrameModel[] {
+export function newScreensAt(
+  board: Board,
+  sizes: Record<string, Size>,
+  screens: NewScreen[],
+  heights: Heights = {},
+): { frames: FrameModel[]; origin: Point } {
   let grown = board;
   const made = screens.map((screen) => {
     const frame = screenOnPage(grown, sizes, screen);
     grown = withFrame(grown, frame);
     return frame;
   });
-  return arrangeScreens(made, sizes, { by: 'page' });
+  const origin = cornerOf(made);
+  const obstacles = obstaclesFor(board, sizes, heights, new Set());
+  return { frames: arrangeScreens(made, sizes, { by: 'page' }, obstacles, origin), origin };
 }
+
+export const newScreens = (board: Board, sizes: Record<string, Size>, screens: NewScreen[], heights: Heights = {}) =>
+  newScreensAt(board, sizes, screens, heights).frames;
 
 /** The ordinary screens a removal means. A variant holds edits of its own, so it stays. */
 export function screensToRemove(frames: FrameModel[], page: string, device?: string): FrameModel[] {

@@ -41,6 +41,19 @@ describe('MotionHold', () => {
     expect(spin.playbackRate).toBe(2);
   });
 
+  it('says whether it is holding anything', () => {
+    const spin = animation();
+    const motion = holding([spin]);
+    expect(motion.holding).toBe(false);
+    motion.hold();
+    expect(motion.holding).toBe(true);
+    motion.release();
+    expect(motion.holding).toBe(false);
+    const fadeIn = holding([animation({ endTime: 300 })]);
+    fadeIn.hold();
+    expect(fadeIn.holding).toBe(false);
+  });
+
   it('leaves an animation that will finish by itself, so a page still animates in', () => {
     const fadeIn = animation({ endTime: 300 });
     holding([fadeIn]).hold();
@@ -128,5 +141,59 @@ describe('MotionHold', () => {
     motion.release();
     expect(resumed.play).not.toHaveBeenCalled();
     expect(removed.play).not.toHaveBeenCalled();
+  });
+
+  it('lets everything go when the page’s play() returns nothing or throws', () => {
+    const quiet = video({ play: vi.fn(() => undefined as unknown as Promise<void>) });
+    const broken = video({
+      play: vi.fn(() => {
+        throw new Error('page bug');
+      }),
+    });
+    const fine = video();
+    const spin = animation({ playbackRate: 2 });
+    const motion = holding([spin], [quiet, broken, fine]);
+    motion.hold();
+    expect(() => motion.release()).not.toThrow();
+    expect(fine.play).toHaveBeenCalledOnce();
+    expect(spin.playbackRate).toBe(2);
+    expect(motion.holding).toBe(false);
+  });
+
+  it('holds what it can when the page’s pause() throws or a rate can’t be set', () => {
+    const stuck = video({
+      pause: vi.fn(() => {
+        throw new Error('page bug');
+      }),
+    });
+    const fine = video();
+    const odd = animation();
+    Object.defineProperty(odd, 'playbackRate', {
+      get: () => 1,
+      set: () => {
+        throw new Error('page bug');
+      },
+    });
+    const spin = animation();
+    const motion = holding([odd, spin], [stuck, fine]);
+    expect(() => motion.hold()).not.toThrow();
+    expect(spin.playbackRate).toBe(0);
+    expect(fine.paused).toBe(true);
+    expect(() => motion.release()).not.toThrow();
+    expect(spin.playbackRate).toBe(1);
+    expect(fine.play).toHaveBeenCalledOnce();
+    expect(motion.holding).toBe(false);
+  });
+
+  it('holds the videos even when the page’s animations can’t be listed', () => {
+    const v = video();
+    const motion = new MotionHold(
+      () => {
+        throw new Error('page bug');
+      },
+      () => [v],
+    );
+    expect(() => motion.hold()).not.toThrow();
+    expect(v.paused).toBe(true);
   });
 });

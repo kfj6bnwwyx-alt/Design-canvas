@@ -14,8 +14,10 @@
   color-scheme: light;
 }
 
+/* Over a screen with a dialog open too (`.is-layered`, Stage.css). */
 .doc-card {
   position: absolute;
+  z-index: 2;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

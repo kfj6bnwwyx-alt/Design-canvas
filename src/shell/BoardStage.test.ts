@@ -41,6 +41,7 @@ const props = (): BoardStageProps => ({
   },
   board: {
     sizes: {},
+    layered: {},
     working: {},
     connected: {},
     editingNote: null,

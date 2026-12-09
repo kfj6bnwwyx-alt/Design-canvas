@@ -41,8 +41,11 @@ export function shieldFor(
   return tool === 'inspect' ? 'why' : 'comment';
 }
 
-/** Why a screen can't be inspected, in a sentence. `recorded` is as for `shieldFor`. */
-export function whyNotInspectable(source: ScreenSource | undefined, recorded?: boolean): string {
+/**
+ * Why a screen can't be inspected, in a sentence. `recorded` is as for `shieldFor`. `loading` is for a live page that
+ * hasn't finished loading, or has just loaded: its inspector may still say hello, so it can't be said to have none.
+ */
+export function whyNotInspectable(source: ScreenSource | undefined, recorded?: boolean, loading?: boolean): string {
   switch (source?.kind) {
     case 'image':
       if (source.elements && recorded === false) {
@@ -50,6 +53,8 @@ export function whyNotInspectable(source: ScreenSource | undefined, recorded?: b
       }
       return 'This is a picture of the page, saved when the board was published. Pictures can’t be inspected yet.';
     case 'live':
+      if (loading)
+        return 'This live page is still loading, so its inspector hasn’t answered yet. Try again in a moment.';
       return 'This live page doesn’t carry the board’s inspector script, so it can be looked at but not inspected.';
     case 'draft':
       return 'This draft’s inspector hasn’t started. Try reloading the board.';

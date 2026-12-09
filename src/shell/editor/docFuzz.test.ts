@@ -3,12 +3,16 @@
 
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
 import { applyFixes } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, readDoc, sourcesOf, writeBlock, writeDocument } from './sourceDoc.ts';
+
+// Thousands of seeded cases: a busy machine can take far longer than the default 5 s by the clock to run them, and
+// nothing here is about speed, so the timeout is only a backstop.
+vi.setConfig({ testTimeout: 180_000 });
 
 const schema = editorSchema();
 

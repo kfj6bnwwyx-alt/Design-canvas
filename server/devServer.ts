@@ -1,10 +1,14 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import path from 'node:path';
 import type { AppStatus } from '../src/shared/appStatus.ts';
+import { withoutAgentMarks } from './agentEnv.ts';
+import { AppAddress } from './appAddress.ts';
+import { Follower } from './appFollower.ts';
 import { withoutSecrets } from './claude/command.ts';
 import { firstExisting } from './detect/files.ts';
+import { type Announced, AnnouncementReader } from './devAddress.ts';
+import { answers, servesPage } from './devFollow.ts';
 import { isThisMachine } from './http.ts';
 import { readProjectFile } from './ownFile.ts';
 
@@ -15,7 +19,6 @@ const RUNNERS: [lockfile: string, runner: string][] = [
   ['bun.lock', 'bun'],
   ['bun.lockb', 'bun'],
 ];
-const PROBE_TIMEOUT = 500;
 // Terminal colours and cursor moves, which a dev server's output is full of.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
@@ -72,38 +75,57 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
   return { runner: 'npm', script, text, overriddenBy };
 }
 
-/** Whether anything answers on the target's port. */
-function reachable(target: URL): Promise<boolean> {
-  const port = Number(target.port) || (target.protocol === 'https:' ? 443 : 80);
-  return new Promise((resolve) => {
-    const socket = net.connect({ host: target.hostname.replace(/^\[|\]$/g, ''), port, timeout: PROBE_TIMEOUT });
-    const done = (up: boolean) => {
-      socket.destroy();
-      resolve(up);
-    };
-    socket.once('connect', () => done(true));
-    socket.once('timeout', () => done(false));
-    socket.once('error', () => done(false));
-  });
+/** How long the target's port may stay empty after the script first says where it is, before the canvas follows it. */
+export const FOLLOW_GRACE = 3000;
+
+export interface DevServerOptions {
+  /** The canvas's own ports, which the app is never followed to. */
+  ownPorts?: () => number[];
+  /** In place of `FOLLOW_GRACE`. */
+  grace?: number;
 }
+
+/** What the status says while there's no app at all. */
+const NO_APP = { up: true, command: null, runs: null, overriddenBy: null, starting: false, output: '', failed: false };
 
 /**
  * The project's dev server, when someone asks the canvas to start it. It only ever runs the project's own script,
  * named in its package.json, never a command from a request; and only for a target on this machine, since starting
- * it here couldn't bring up anything else.
+ * it here couldn't bring up anything else. When the script says it came up on another port of this machine and the
+ * target's port stays empty, the app is shown from there (see `Follower`), until the target's port serves the page
+ * again or the script ends.
  */
 export class DevServer {
   private child: ChildProcess | null = null;
   private output = '';
+  /** The start of what it printed, where a dev server says where it is. */
+  /** Where it says it is, read from its output and its errors, each as it comes. */
+  private readers: AnnouncementReader[] = [];
+  /** It ended well after saying where it is: the app was left running in the background, out of reach of `stop`. */
+  private handedOff = false;
   private failed = false;
-  private readonly target: URL;
+  private readonly address: AppAddress;
+  /** Where the app is shown from when the script comes up elsewhere. */
+  private readonly follower: Follower;
+  /** The status check under way: several pages polling at once get the same answer, not a check each. */
+  private reaching: Promise<boolean> | null = null;
 
   constructor(
     private readonly root: string,
-    target: string,
+    target: string | AppAddress,
     private readonly noApp = false,
+    options: DevServerOptions = {},
   ) {
-    this.target = new URL(target);
+    this.address = typeof target === 'string' ? new AppAddress(target) : target;
+    this.follower = new Follower(
+      this.address,
+      { answers, servesPage },
+      { grace: options.grace ?? FOLLOW_GRACE, ownPorts: options.ownPorts },
+    );
+  }
+
+  private get target(): URL {
+    return this.address.named;
   }
 
   private async command() {
@@ -111,18 +133,8 @@ export class DevServer {
   }
 
   async status(): Promise<AppStatus> {
-    if (this.noApp)
-      return {
-        up: true,
-        command: null,
-        runs: null,
-        overriddenBy: null,
-        folder: this.root,
-        starting: false,
-        output: '',
-        failed: false,
-      };
-    const [up, command] = await Promise.all([reachable(this.target), this.command()]);
+    if (this.noApp) return { ...NO_APP, folder: this.root, shownFrom: null, moveId: null, notFollowed: null };
+    const [up, command] = await Promise.all([this.reach(), this.command()]);
     return {
       up,
       command: command && `${command.runner} run ${command.script}`,
@@ -132,7 +144,50 @@ export class DevServer {
       starting: !!this.child,
       output: this.output,
       failed: this.failed && !up,
+      shownFrom: this.address.movedTo,
+      moveId: this.address.moveId,
+      notFollowed: up ? null : this.follower.notFollowed,
     };
+  }
+
+  /** Whether the app answers, where it's shown from: see `Follower`. */
+  private reach(): Promise<boolean> {
+    this.reaching ??= this.check().finally(() => {
+      this.reaching = null;
+    });
+    return this.reaching;
+  }
+
+  private async check(): Promise<boolean> {
+    // What it left running has gone too: it stopped, as far as anyone can tell.
+    if (this.handedOff && !(await this.stillServing())) {
+      this.handedOff = false;
+      this.failed = true;
+      this.follower.reset();
+    }
+    return this.follower.reach(this.child || this.handedOff ? this.announced() : null);
+  }
+
+  /** Whether anything still answers where it said it is. */
+  private async stillServing(): Promise<boolean> {
+    const named = this.address.named;
+    const urls = this.announced().map((a) => new URL(`${a.protocol}//${a.hostname ?? named.hostname}:${a.port}/`));
+    return (await Promise.all(urls.map((url) => answers(url)))).some(Boolean);
+  }
+
+  /** Every address it has said it's at, in its output and its errors. */
+  private announced(): Announced[] {
+    const all = new Map(this.readers.flatMap((r) => r.found).map((a) => [`${a.protocol}${a.hostname}:${a.port}`, a]));
+    return [...all.values()];
+  }
+
+  /** Keep what it printed: the last line, to explain a wait, and where it says it is. */
+  private note(reader: AnnouncementReader, text: string): void {
+    reader.push(text);
+    if (reader.found.length) this.follower.heard();
+    const lines = text.replace(ANSI, '').split(/\r?\n/);
+    const last = lines.map((l) => l.trim()).findLast(Boolean);
+    if (last) this.output = last.slice(0, 200);
   }
 
   /** Start it, unless it's already going. Returns false when this project has nothing to run. */
@@ -141,39 +196,51 @@ export class DevServer {
     const command = this.noApp ? null : await this.command();
     if (!command) return false;
     this.output = '';
+    this.handedOff = false;
     this.failed = false;
+    // A new run says afresh where it is.
+    this.follower.reset();
     // Its own process group, so stopping it takes the server the runner started, too.
     const child = spawn(command.runner, ['run', command.script], {
       cwd: this.root,
       // It's the project's code, and not in a sandbox: the person sees what it runs, and it doesn't get their tokens.
-      env: withoutSecrets(process.env),
+      // Nor is it told an AI agent started it, though the canvas may run in one: some dev servers then run otherwise.
+      env: withoutAgentMarks(withoutSecrets(process.env)),
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     this.child = child;
-    const note = (chunk: Buffer) => {
-      const lines = chunk.toString().replace(ANSI, '').split(/\r?\n/);
-      const last = lines.map((l) => l.trim()).findLast(Boolean);
-      if (last) this.output = last.slice(0, 200);
-    };
-    child.stdout?.on('data', note);
-    child.stderr?.on('data', note);
-    const ended = () => {
+    this.readers = [child.stdout, child.stderr].map((stream) => {
+      const reader = new AnnouncementReader();
+      stream?.setEncoding('utf8');
+      stream?.on('data', (text: string) => this.note(reader, text));
+      stream?.on('end', () => reader.end());
+      return reader;
+    });
+    const ended = (code?: number | null) => {
       if (this.child !== child) return;
       this.child = null;
+      // Ending well once it has said where it is, it left the app running on its own (Astro does, under an agent).
+      this.handedOff = code === 0 && this.announced().length > 0;
+      if (this.handedOff) return;
       this.failed = true;
+      // Where it came up has gone with it: look where the target says again.
+      this.follower.reset();
     };
     child.once('error', (err) => {
       this.output = err.message;
       ended();
     });
-    child.once('exit', ended);
+    // Once its output is all read, so what it said last counts.
+    child.once('close', ended);
     return true;
   }
 
   stop(): void {
     const pid = this.child?.pid;
     this.child = null;
+    this.handedOff = false;
+    this.follower.reset();
     if (!pid) return;
     try {
       process.kill(-pid);

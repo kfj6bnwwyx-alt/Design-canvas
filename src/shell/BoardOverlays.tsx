@@ -14,10 +14,12 @@ import type {
 import type { Ready } from './ready.ts';
 import { selectionBox } from './selection.ts';
 import { useView } from './useCamera.ts';
+import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 import type { View } from './viewport.ts';
 
 interface PinsProps {
-  frames: Ready['board']['frames'];
+  /** The board, whose screens the pins are on. */
+  drawn: Ready['board'];
   board: Pick<BoardDomain, 'sizes' | 'connected'>;
   comments: Pick<
     CommentsDomain,
@@ -39,13 +41,16 @@ interface PinsProps {
   camera: View;
 }
 
-function Pins({ frames, board, comments, showing, camera }: PinsProps) {
+function Pins({ board, comments, showing, camera, ...props }: PinsProps) {
+  // Pins follow the screen they're on while it's dragged.
+  const { frames } = useShownBoard(props.drawn);
+  const sizes = useShownSizes(board.sizes);
   return (
     <CommentPins
       threads={showing ? comments.threads : []}
       names={comments.names}
       frames={frames}
-      sizes={board.sizes}
+      sizes={sizes}
       connected={board.connected}
       rects={comments.pinRects}
       view={camera}
@@ -72,8 +77,10 @@ interface AskProps {
   camera: View;
 }
 
-function Ask({ board, sizes, view, selection, claude, camera }: AskProps) {
-  const box = selectionBox(selection.selected, board, sizes);
+function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: AskProps) {
+  // The box round what's selected follows it while it's dragged.
+  const board = useShownBoard(props.board);
+  const box = selectionBox(selection.selected, board, useShownSizes(savedSizes));
   return (
     <AskBar
       target={view.tool === 'inspect' && !view.uiHidden ? claude.target : null}
@@ -111,13 +118,7 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
           <span>{config.notice}</span>
         </div>
       )}
-      <Pins
-        frames={ready.board.frames}
-        board={board}
-        comments={comments}
-        showing={view.layers.comments}
-        camera={camera}
-      />
+      <Pins drawn={ready.board} board={board} comments={comments} showing={view.layers.comments} camera={camera} />
       <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>
   );

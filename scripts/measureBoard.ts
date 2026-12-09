@@ -1,28 +1,37 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--hover]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--port 4490]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
 // Chrome nobody sees. `--motion` gives each page a CSS animation that never ends, `--redraw` a
-// script that changes the page every frame. `--hover` rests the pointer on a screen, which draws
+// script that changes the page every frame, `--clock` a timer that changes it every second, `--ping` a `setInterval` that
+// changes nothing, every that many milliseconds (as Next's dev client pings its server, `on-demand-entries-client`),
+// `--poll` a poll at that period written the usual way, `fetch` then `setTimeout(() => poll(), ms)` with a new closure
+// each round, showing what it got. `--hover` rests the pointer on a screen, which draws
 // the hover box there.
 // Run `npm run build` first: it measures what's in dist/.
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Browser, Page } from 'playwright-core';
 
-const PAGE_PORT = 5290;
-const CANVAS_PORT = 4490;
+const DEFAULT_CANVAS_PORT = 4490;
 const COLUMNS = 6;
 /** A Laptop screen's width and height on the board, with room between. */
 const CELL = { width: 1360, height: 1000 };
+/**
+ * Each screen's own height. The page is about 3500 px tall, so a screen with no height would fit to that, and rows
+ * spaced `CELL.height` apart would all overlap: the numbers would describe a board nobody has. A height of its own
+ * keeps the screens in their cells, and the page scrolls inside.
+ */
+const SCREEN_HEIGHT = 900;
 /** Time for every screen to load and say hello before measuring. */
 const SETTLE_MS = 4000;
 
@@ -31,7 +40,12 @@ interface Options {
   seconds: number;
   motion: boolean;
   redraw: boolean;
+  clock: boolean;
+  ping: number;
+  poll: number;
   hover: boolean;
+  /** The canvas's port; it also takes the next two (its app's and its drafts') and the one after, for the page. */
+  port: number;
 }
 
 function options(): Options {
@@ -41,7 +55,11 @@ function options(): Options {
       seconds: { type: 'string', default: '10' },
       motion: { type: 'boolean', default: false },
       redraw: { type: 'boolean', default: false },
+      clock: { type: 'boolean', default: false },
+      ping: { type: 'string', default: '0' },
+      poll: { type: 'string', default: '0' },
       hover: { type: 'boolean', default: false },
+      port: { type: 'string', default: String(DEFAULT_CANVAS_PORT) },
     },
   });
   return {
@@ -49,7 +67,11 @@ function options(): Options {
     seconds: Number(values.seconds),
     motion: values.motion,
     redraw: values.redraw,
+    clock: values.clock,
+    ping: Number(values.ping),
+    poll: Number(values.poll),
     hover: values.hover,
+    port: Number(values.port),
   };
 }
 
@@ -59,19 +81,35 @@ const MOTION = `<style>@keyframes spin { to { transform: rotate(360deg); } }
 const REDRAW = `<p id="n"></p>
   <script>let n = 0; const tick = () => { document.getElementById('n').textContent = String(n++); requestAnimationFrame(tick); }; tick();</script>`;
 
+const CLOCK = `<p id="clock"></p>
+  <script>setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);</script>`;
+
 function pageHtml(opts: Options): string {
   const cards = Array.from(
     { length: 40 },
     (_, i) => `<section><h2>Card ${i}</h2><p>Some text in card ${i}.</p></section>`,
   );
-  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}`;
+  const ping = opts.ping
+    ? `<script>setInterval(() => { window.pings = (window.pings || 0) + 1; }, ${opts.ping});</script>`
+    : '';
+  // As a page polls with `fetch` written the usual way: a new closure each round, and the result shown.
+  const poll = opts.poll
+    ? `<p id="polled"></p><script>const poll = () => { fetch(location.href, { method: 'HEAD' }).then(() => { document.getElementById('polled').textContent = 'polled ' + Date.now(); setTimeout(() => poll(), ${opts.poll}); }); }; setTimeout(() => poll(), ${opts.poll});</script>`
+    : '';
+  const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}${opts.clock ? CLOCK : ''}${ping}${poll}`;
   return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}</body>`;
 }
+
+/** The ports the measurement takes, all from `--port`: the canvas, its app, its drafts and the measured page. */
+const portsFrom = (port: number) => ({ canvas: port, app: port + 1, drafts: port + 2, page: port + 3 });
 
 function servePage(opts: Options): Promise<http.Server> {
   const html = pageHtml(opts);
   const server = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
-  return new Promise((resolve) => server.listen(PAGE_PORT, '127.0.0.1', () => resolve(server)));
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(portsFrom(opts.port).page, '127.0.0.1', () => resolve(server));
+  });
 }
 
 function board(screens: number): object {
@@ -79,6 +117,7 @@ function board(screens: number): object {
     id: `f_measure${i}`,
     path: '/',
     device: 'Laptop',
+    height: SCREEN_HEIGHT,
     x: (i % COLUMNS) * CELL.width,
     y: Math.floor(i / COLUMNS) * CELL.height,
   }));
@@ -92,22 +131,58 @@ async function projectWith(screens: number): Promise<string> {
   return dir;
 }
 
-async function startCanvas(project: string): Promise<ChildProcess> {
-  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${PAGE_PORT}`, '--port', String(CANVAS_PORT)];
+const answers = (url: string) =>
+  fetch(url, { signal: AbortSignal.timeout(2000) }).then(
+    (r) => r.ok,
+    () => false,
+  );
+
+/** Whether anything is listening on `host`'s port, answering or not: a connection is all it takes, so nothing can hang. */
+const listeningOn = (host: string, port: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = net.connect({ port, host });
+    const done = (is: boolean) => {
+      socket.destroy();
+      resolve(is);
+    };
+    socket.setTimeout(2000, () => done(true));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+
+/** Whether the port is taken on either loopback: a server may listen on IPv4 or IPv6 alone (Vite does, as `localhost`). */
+const taken = async (port: number): Promise<boolean> =>
+  (await Promise.all(['127.0.0.1', '::1'].map((host) => listeningOn(host, port)))).some(Boolean);
+
+/** Something already on one of the ports would be measured as if it were this board, or break the run. */
+async function checkPortsFree(port: number): Promise<void> {
+  for (const [name, p] of Object.entries(portsFrom(port))) {
+    if (await taken(p))
+      throw new Error(`Something already answers on port ${p}, which the ${name} needs. Pick another with --port.`);
+  }
+}
+
+async function startCanvas(project: string, port: number): Promise<ChildProcess> {
+  const url = `http://localhost:${port}/__canvas/`;
+  const ports = portsFrom(port);
+  const args = ['bin/canvas.js', '--target', `http://127.0.0.1:${ports.page}`, '--port', String(ports.canvas)];
+  args.push('--app-port', String(ports.app), '--draft-port', String(ports.drafts));
   const child = spawn('node', [...args, '--project', project, '--no-claude'], { stdio: 'ignore' });
-  const url = `http://localhost:${CANVAS_PORT}/__canvas/`;
-  for (let tries = 0; tries < 100; tries++) {
-    if (
-      await fetch(url).then(
-        (r) => r.ok,
-        () => false,
-      )
-    )
-      return child;
+  let exited: string | null = null;
+  child.once('exit', (code) => {
+    exited = `exited with code ${code}`;
+  });
+  child.once('error', (error) => {
+    exited = `didn't start: ${error.message}`;
+  });
+  for (let tries = 0; tries < 100 && !exited; tries++) {
+    if (await answers(url)) return child;
     await new Promise((r) => setTimeout(r, 100));
   }
   child.kill();
-  throw new Error(`The canvas didn't start on ${url}. Is it built (npm run build)?`);
+  throw new Error(
+    exited ? `The canvas ${exited}. Is it built (npm run build)?` : `The canvas didn't answer on ${url} in 10 s.`,
+  );
 }
 
 /** CPU seconds every Chrome process has used so far. */
@@ -129,37 +204,60 @@ function screensInView(page: Page): Promise<number> {
   );
 }
 
+/** With `--redraw`, each page's frame count so far, in board order. */
+function frameCounts(page: Page): Promise<number[]> {
+  return Promise.all(
+    page
+      .frames()
+      .slice(1)
+      .map((f) => f.evaluate(() => Number(document.getElementById('n')?.textContent ?? 0)).catch(() => 0)),
+  );
+}
+
 async function measure(browser: Browser, opts: Options) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-  await page.goto(`http://localhost:${CANVAS_PORT}/__canvas/`);
+  await page.goto(`http://localhost:${opts.port}/__canvas/`);
   await page.waitForSelector('.device iframe');
   if (opts.hover) await page.mouse.move(700, 450);
   await page.waitForTimeout(SETTLE_MS);
   const before = await cpuSeconds(browser);
+  const countsBefore = await frameCounts(page);
   await page.waitForTimeout(opts.seconds * 1000);
   const used = (await cpuSeconds(browser)) - before;
+  const counts = await frameCounts(page);
   return {
     screens: await page.locator('.device iframe').count(),
     inView: await screensInView(page),
     motion: opts.motion,
     redraw: opts.redraw,
+    clock: opts.clock,
+    ping: opts.ping,
+    poll: opts.poll,
     hover: opts.hover,
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
+    // With --redraw: how many screens' pages drew frames while measured.
+    ...(opts.redraw && {
+      drawing: counts.filter((n, i) => n > (countsBefore[i] ?? 0)).length,
+      framesDrawn: counts.reduce((sum, n, i) => sum + n - (countsBefore[i] ?? 0), 0),
+    }),
   };
 }
 
 async function main(): Promise<void> {
   const opts = options();
   const { chromium } = await import('playwright-core');
+  await checkPortsFree(opts.port);
   const server = await servePage(opts);
   const project = await projectWith(opts.screens);
-  const canvas = await startCanvas(project);
-  const browser = await chromium.launch({ channel: 'chrome' });
+  let canvas: ChildProcess | undefined;
+  let browser: Browser | undefined;
   try {
+    canvas = await startCanvas(project, opts.port);
+    browser = await chromium.launch({ channel: 'chrome' });
     console.log(JSON.stringify(await measure(browser, opts)));
   } finally {
-    await browser.close();
-    canvas.kill();
+    await browser?.close();
+    canvas?.kill();
     server.close();
     await fs.rm(project, { recursive: true, force: true });
   }

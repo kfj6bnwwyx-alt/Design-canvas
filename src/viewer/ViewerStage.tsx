@@ -3,8 +3,11 @@ import type { PublishedBoard } from '../shared/published.ts';
 import { screenSize } from '../shared/published.ts';
 import type { Doc } from '../shell/board.ts';
 import type { PinRectStore } from '../shell/pins.ts';
+import { StageGrid } from '../shell/StageGrid.tsx';
 import type { Heights } from '../shell/shapes.ts';
+import { useZoomStyle } from '../shell/useZoomStyle.ts';
 import type { View } from '../shell/viewport.ts';
+import { viewerSheets } from '../shell/zoomStyle.ts';
 import { FollowedPinLayer } from './FollowedPinLayer.tsx';
 import type { ScreenRegistry } from './registry.ts';
 import { ScreenView } from './ScreenView.tsx';
@@ -26,7 +29,8 @@ interface Props {
   tool: ViewerTool;
   openScreen: string | null;
   shieldOf: (screenId: string) => ShieldKind | null;
-  notice: { screen: string; text: string } | null;
+  /** What a screen's notice says now, if it has one. */
+  noticeOf: (screenId: string) => string | null;
   onShield: (screenId: string, kind: ShieldKind, at: { x: number; y: number }) => void;
   onFrameLoad: (screenId: string) => void;
   /** A click on the board itself, not on a screen or a pin, at a world point. */
@@ -59,7 +63,7 @@ export function ViewerStage(props: Props) {
     [],
   );
   const { panning, handlers } = useViewerPan(viewport, setView);
-  const grid = 24 * view.z;
+  useZoomStyle(view.z, viewerSheets);
   const onClick = (e: MouseEvent<HTMLElement>) => {
     if (e.target instanceof Element && e.target.closest(ON_SOMETHING)) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -72,14 +76,11 @@ export function ViewerStage(props: Props) {
       ref={viewport}
       className={classes.filter(Boolean).join(' ')}
       aria-label="Board"
-      style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       {...handlers}
       onClick={onClick}
     >
-      <div
-        className="world"
-        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ['--z' as string]: view.z }}
-      >
+      <StageGrid view={view} />
+      <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {board.frames.map((f) => {
           const { width, height } = screenSize(f);
           return (
@@ -91,7 +92,7 @@ export function ViewerStage(props: Props) {
               height={height}
               open={props.openScreen === f.id}
               shield={props.shieldOf(f.id)}
-              notice={props.notice?.screen === f.id ? props.notice.text : null}
+              notice={props.noticeOf(f.id)}
               register={registry.register}
               onShield={props.onShield}
               onFrameLoad={props.onFrameLoad}

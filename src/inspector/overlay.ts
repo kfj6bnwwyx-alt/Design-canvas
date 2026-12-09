@@ -47,23 +47,24 @@ export class Overlay {
     this.working = q('working');
   }
 
-  /** The element Claude is working on. `data-working` is how a flow can tell, past the closed shadow root. */
-  drawWorking(rect: DOMRect | null): void {
-    place(this.working, rect);
+  /** The element Claude is working on, saying whether its mark moved. `data-working` is how a flow can tell, past the closed shadow root. */
+  drawWorking(rect: DOMRect | null): boolean {
+    if (!place(this.working, rect)) return false;
     this.host.toggleAttribute('data-working', this.working.style.display === 'block');
+    return true;
   }
 
   mount(): void {
     if (!this.host.isConnected) document.documentElement.appendChild(this.host);
   }
 
-  draw(hovered: Element | null, selected: Element | null): void {
+  /** Draw the boxes, saying whether any of them moved. */
+  draw(hovered: Element | null, selected: Element | null): boolean {
     this.mount();
-    place(this.hover, hovered && hovered !== selected ? hovered.getBoundingClientRect() : null);
+    const hover = place(this.hover, hovered && hovered !== selected ? hovered.getBoundingClientRect() : null);
     if (!selected) {
-      for (const el of [this.selected, this.margin, this.padding]) place(el, null);
-      this.tagFor(hovered);
-      return;
+      const gone = [this.selected, this.margin, this.padding].map((el) => place(el, null));
+      return [hover, ...gone, this.tagFor(hovered)].some(Boolean);
     }
     const r = selected.getBoundingClientRect();
     const cs = getComputedStyle(selected);
@@ -72,38 +73,58 @@ export class Overlay {
     const b = [px('border-top-width'), px('border-right-width'), px('border-bottom-width'), px('border-left-width')];
     const p = [px('padding-top'), px('padding-right'), px('padding-bottom'), px('padding-left')];
 
-    place(this.selected, r);
-    place(this.margin, new DOMRect(r.x - m[3], r.y - m[0], r.width + m[1] + m[3], r.height + m[0] + m[2]));
-    this.margin.style.borderWidth = m.map((v) => `${Math.max(v, 0)}px`).join(' ');
-    place(this.padding, new DOMRect(r.x + b[3], r.y + b[0], r.width - b[1] - b[3], r.height - b[0] - b[2]));
-    this.padding.style.borderWidth = p.map((v) => `${v}px`).join(' ');
-    this.tagFor(hovered && hovered !== selected ? hovered : selected);
+    const moved = [
+      hover,
+      place(this.selected, r),
+      place(this.margin, new DOMRect(r.x - m[3], r.y - m[0], r.width + m[1] + m[3], r.height + m[0] + m[2])),
+      setStyle(this.margin, 'borderWidth', m.map((v) => `${Math.max(v, 0)}px`).join(' ')),
+      place(this.padding, new DOMRect(r.x + b[3], r.y + b[0], r.width - b[1] - b[3], r.height - b[0] - b[2])),
+      setStyle(this.padding, 'borderWidth', p.map((v) => `${v}px`).join(' ')),
+      this.tagFor(hovered && hovered !== selected ? hovered : selected),
+    ];
+    return moved.some(Boolean);
   }
 
-  private tagFor(el: Element | null): void {
-    if (!el) {
-      place(this.tag, null);
-      return;
-    }
+  private tagFor(el: Element | null): boolean {
+    if (!el) return place(this.tag, null);
     const r = el.getBoundingClientRect();
     const text = `${label(el)}  ${Math.round(r.width)}×${Math.round(r.height)}`;
     // Only when it changes: writing the same text again still makes the page lay out and paint, every frame.
-    if (this.tag.textContent !== text) this.tag.textContent = text;
-    this.tag.style.display = 'block';
+    const retext = this.tag.textContent !== text;
+    if (retext) this.tag.textContent = text;
     const top = r.y >= 20 ? r.y - 20 : r.bottom + 2;
-    this.tag.style.left = `${Math.max(r.x, 0)}px`;
-    this.tag.style.top = `${Math.min(Math.max(top, 0), innerHeight - 18)}px`;
+    const moved = [
+      setStyle(this.tag, 'display', 'block'),
+      setStyle(this.tag, 'left', `${Math.max(r.x, 0)}px`),
+      setStyle(this.tag, 'top', `${Math.min(Math.max(top, 0), innerHeight - 18)}px`),
+    ];
+    return retext || moved.some(Boolean);
   }
 }
 
-function place(el: HTMLElement, r: DOMRect | null): void {
-  if (!r || (r.width === 0 && r.height === 0)) {
-    el.style.display = 'none';
-    return;
-  }
-  el.style.display = 'block';
-  el.style.left = `${r.x}px`;
-  el.style.top = `${r.y}px`;
-  el.style.width = `${r.width}px`;
-  el.style.height = `${r.height}px`;
+type Prop = 'display' | 'left' | 'top' | 'width' | 'height' | 'borderWidth';
+/** What was last written, as written: the browser may give a value back rounded. */
+const written = new WeakMap<HTMLElement, Partial<Record<Prop, string>>>();
+
+/** Set one style property, only if it changes; says whether it did. */
+function setStyle(el: HTMLElement, prop: Prop, value: string): boolean {
+  const was = written.get(el) ?? {};
+  if (was[prop] === value) return false;
+  was[prop] = value;
+  written.set(el, was);
+  el.style[prop] = value;
+  return true;
+}
+
+/** Put a box over `r`, or hide it; says whether that changed anything. */
+function place(el: HTMLElement, r: DOMRect | null): boolean {
+  if (!r || (r.width === 0 && r.height === 0)) return setStyle(el, 'display', 'none');
+  const changed = [
+    setStyle(el, 'display', 'block'),
+    setStyle(el, 'left', `${r.x}px`),
+    setStyle(el, 'top', `${r.y}px`),
+    setStyle(el, 'width', `${r.width}px`),
+    setStyle(el, 'height', `${r.height}px`),
+  ];
+  return changed.some(Boolean);
 }

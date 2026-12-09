@@ -3,8 +3,11 @@
 // records a picture's elements when publishing, and the proxy server. The shell UI is built separately by `vite build`.
 import { build } from 'esbuild';
 
+const EARLY = 'src/inspector/early.ts';
 const inspectors = [
   ['src/inspector/index.ts', 'dist/inspector.js'],
+  // Run before the page's own scripts, to hold its animation frames (server/inject.ts).
+  [EARLY, 'dist/inspector-early.js'],
   ['src/inspector/view.ts', 'dist/inspector-view.js'],
   // What a page holds, read in the browser that takes a published board's pictures. It's run with `eval`, and
   // server/screenshot.ts calls its exports by this name.
@@ -19,6 +22,8 @@ for (const [entry, outfile, globalName] of inspectors) {
     target: 'es2020',
     minify: true,
     ...(globalName && { globalName }),
+    // The inspector's timers are the browser's own, which the frame hold doesn't hear as the page's.
+    ...(entry !== EARLY && { inject: ['src/inspector/ownTimers.ts'] }),
   });
 }
 

@@ -8,6 +8,7 @@ import { readIssueComment } from '../src/shared/issueComment.ts';
 import {
   boardView,
   boxModel,
+  clickAt,
   frameOf,
   inspectIn,
   mapFixtureHosts,
@@ -18,6 +19,7 @@ import {
   pointIn,
   useTool,
   waitForInspector,
+  waitForMode,
 } from './published.ts';
 
 mapFixtureHosts();
@@ -110,6 +112,25 @@ test('inspects the tagged live page, and the untagged one says why it can’t be
   );
 });
 
+test('a tagged live page that is still loading says so, not that it has no inspector', async ({ page }) => {
+  // The page's own response is slow, so its frame hasn't loaded and its inspector can't have said hello.
+  await page.route('**/tagged.html', async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.continue();
+  });
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('http://pages.example:4440/board/');
+  await expect(page.locator('[data-screen-id=f_tagged]')).toBeVisible();
+  await useTool(page, 'Inspect');
+  await page.locator('[data-screen-id=f_tagged] .shield').click();
+  const notice = page.locator('[data-screen-id=f_tagged] .device-notice');
+  await expect(notice).toContainText('still loading');
+  await expect(notice).not.toContainText('inspector script');
+  // Once the page is here it has its inspector: the shield goes, and so does the notice.
+  await waitForInspector(page, 'f_tagged');
+  await expect(notice).toHaveCount(0);
+});
+
 test('inspects an element in a picture, with the padding the page’s CSS gave it', async ({ page }) => {
   await openBoard(page, 'pictures');
   await useTool(page, 'Inspect');
@@ -148,8 +169,8 @@ test('a comment on a draft’s element links to a GitHub issue that reads back t
   await openBoard(page, 'board');
   await useTool(page, 'Comment');
   await waitForInspector(page, 'f_draft');
-  const at = await pointIn(page, 'f_draft', '#buy');
-  await page.mouse.click(at.x, at.y);
+  await waitForMode(page, 'f_draft', 'comment');
+  await clickAt(page, await pointIn(page, 'f_draft', '#buy'));
   const link = page.getByRole('link', { name: 'Comment on GitHub' });
   await expect(link).toBeVisible();
   const href = (await link.getAttribute('href')) ?? '';
@@ -248,8 +269,8 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // Seven screens, the note and the two documents; the first row is read left to right, then the one below.
-  await expect(options).toHaveCount(10);
+  // Eight screens, the note and the two documents; the first row is read left to right, then the one below.
+  await expect(options).toHaveCount(11);
   await expect(options.first()).toHaveAccessibleName(/^Draft, Home draft/);
   await expect(options.nth(6)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
   await expect(options.nth(8)).toHaveAccessibleName(/^Document, The fixture brief/);
@@ -281,9 +302,35 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
   await expect(page.getByRole('dialog', { name: 'The fixture brief' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-
-  await page.getByRole('listbox').focus();
+  // Focus goes back to the outline's list, where the document was opened, and not to its card on the board.
+  await expect(page.getByRole('listbox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('.outline')).toHaveCount(0);
   await expect(toggle).toBeFocused();
+});
+
+test('a picture is of the page at rest, not mid-entrance, and its elements are from the same moment', async ({
+  page,
+}) => {
+  await openBoard(page, 'pictures');
+  const map = await page.evaluate(() => fetch('shots/f_fade.json').then((r) => r.json()));
+  const find = (selector: string) => map.elements.find((e: { selector: string }) => e.selector === selector);
+  // The page's own resting place: 40 px of padding, where the card slides up to. Mid-entrance it is 30 px lower.
+  expect(find('#card').rect.y).toBeCloseTo(40, 0);
+  // The text that arrived a second in, while the card was still fading.
+  expect(find('#late')).toBeDefined();
+
+  // The picture itself: the card's colour at full strength, not through the fade (rgb(29, 78, 216) at 10 to 25%).
+  const pixel = await page.evaluate(
+    async (at) => {
+      const blob = await fetch('shots/f_fade.png').then((r) => r.blob());
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+      ctx.drawImage(bitmap, 0, 0);
+      return Array.from(ctx.getImageData(at.x, at.y, 1, 1).data);
+    },
+    { x: 300, y: 120 },
+  );
+  expect(pixel.slice(0, 3)).toEqual([29, 78, 216]);
 });

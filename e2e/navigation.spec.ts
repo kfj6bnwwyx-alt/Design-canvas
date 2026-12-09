@@ -3,8 +3,10 @@ import { clearBoardBeforeEach, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
-test('scrolls a scroll box in the page instead of panning, until its end', async ({ page }) => {
+test('scrolls a scroll box in the chosen screen instead of panning, until its end', async ({ page }) => {
   await open(page);
+  // A screen not chosen pans under the wheel (e2e/wheelFocus.spec.ts).
+  await page.locator('.device-name').first().click();
   const feed = screen(page, 0).locator('.feed');
   const box = await feed.boundingBox();
   if (!box) throw new Error('feed not visible');
@@ -15,10 +17,11 @@ test('scrolls a scroll box in the page instead of panning, until its end', async
   await expect.poll(() => feed.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(await view(page)).toBe(before);
 
-  // At the bottom the box can't move further down, so the wheel pans the canvas.
+  // At the bottom the box can't move further down, so the next gesture pans the canvas.
   await feed.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
+  await page.waitForTimeout(300);
   await page.mouse.wheel(0, 40);
   await expect.poll(() => view(page)).not.toBe(before);
 });

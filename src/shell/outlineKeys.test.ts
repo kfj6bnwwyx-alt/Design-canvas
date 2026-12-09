@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampedTo, isTypedCharacter, movedBy } from './outlineKeys.ts';
+import { clampedTo, focusAfterPlacing, isTypedCharacter, movedBy } from './outlineKeys.ts';
 
 describe('movedBy', () => {
   it('steps and stops at the ends', () => {
@@ -41,5 +41,41 @@ describe('isTypedCharacter', () => {
   it('is not a named key or a shortcut', () => {
     expect(isTypedCharacter(key('Enter'))).toBe(false);
     expect(isTypedCharacter(key('z', { metaKey: true }))).toBe(false);
+  });
+});
+
+describe('focusAfterPlacing', () => {
+  const target = (log: string[], name: string) => ({ focus: () => log.push(name) });
+
+  it('moves the focus at once, before the button pressed goes with its document', () => {
+    // Waiting a frame left it nowhere in between, and an Escape then went to the board instead of the outline.
+    const log: string[] = [];
+    const frames: (() => void)[] = [];
+    focusAfterPlacing({ list: () => target(log, 'list'), field: target(log, 'filter'), focused: () => null }, (f) =>
+      frames.push(f),
+    );
+    expect(log).toEqual(['list']);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('with no list yet, holds the focus in the filter, then moves to the list once the document has joined it', () => {
+    const log: string[] = [];
+    const frames: (() => void)[] = [];
+    const field = target(log, 'filter');
+    let list: ReturnType<typeof target> | null = null;
+    focusAfterPlacing({ list: () => list, field, focused: () => field }, (f) => frames.push(f));
+    expect(log).toEqual(['filter']);
+    list = target(log, 'list');
+    for (const f of frames) f();
+    expect(log).toEqual(['filter', 'list']);
+  });
+
+  it('leaves the focus where the person has put it by then', () => {
+    const log: string[] = [];
+    const frames: (() => void)[] = [];
+    const field = target(log, 'filter');
+    focusAfterPlacing({ list: () => null, field, focused: () => null }, (f) => frames.push(f));
+    for (const f of frames) f();
+    expect(log).toEqual(['filter']);
   });
 });

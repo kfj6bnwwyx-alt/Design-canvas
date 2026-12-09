@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
 import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Note } from './board.ts';
-import { arrangeScreens, newScreens } from './boardArrange.ts';
+import { arrangeScreens, cornerOf, newScreensAt } from './boardArrange.ts';
 import {
   copyOfFrame,
   newConnector,
@@ -24,10 +24,14 @@ import {
   withoutItem,
 } from './boardChanges.ts';
 import { tidyUp } from './boardLayout.ts';
+import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
+import { obstaclesFor } from './freeSpace.ts';
+import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
+import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
 import { type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
 const TIDY_DURATION = 450;
@@ -41,6 +45,8 @@ export interface BoardApi extends FrameSizesApi {
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
   tidying: boolean;
+  /** The last time screens the canvas placed were laid out again for their pages' heights: undo's history takes it too. */
+  placementMoved: PlacedMoves | null;
   updateFrame: (id: string, patch: Partial<FrameModel>) => void;
   updateNote: (id: string, patch: Partial<Note>) => void;
   updateConnector: (id: string, patch: Partial<Connector>) => void;
@@ -60,6 +66,8 @@ export interface BoardApi extends FrameSizesApi {
   addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
   renameVariant: (id: string, name: string) => void;
   addNote: (x: number, y: number) => Note | null;
+  /** A note wanted at x, y, moved to the nearest spot not on top of another note or a card (noteSpot.ts). */
+  addNoteNear: (x: number, y: number, view?: NoteView) => Note | null;
   /** A card for the document in `slug`, its top left at x, y. */
   addDoc: (x: number, y: number, slug: string) => Doc | null;
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => Connector | null;
@@ -87,7 +95,12 @@ export function useBoard(target: string | null): BoardApi {
     [changeBoard],
   );
   const frameSizes = useFrameSizes(target, board?.frames, changeFrame);
-  const { sizes } = frameSizes;
+  const { sizes, pageSizes } = frameSizes;
+  const glide = useCallback(() => {
+    setTidying(true);
+    setTimeout(() => setTidying(false), TIDY_DURATION);
+  }, []);
+  const placed = usePlacedScreens(board, pageSizes, changeBoard, glide);
 
   const updateFrame = (id: string, patch: Partial<FrameModel>) => changeFrame(id, (f) => ({ ...f, ...patch }));
   const updateNote = (id: string, patch: Partial<Note>) => changeBoard((b) => withNotePatched(b, id, patch));
@@ -108,6 +121,7 @@ export function useBoard(target: string | null): BoardApi {
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,
+    placementMoved: placed.moved,
     updateFrame,
     updateNote,
     updateDoc,
@@ -119,30 +133,44 @@ export function useBoard(target: string | null): BoardApi {
       else if (item.kind === 'note') updateNote(item.id, { x, y });
       else if (item.kind === 'doc') updateDoc(item.id, { x, y });
     },
-    addFrame: (like) => added((b) => copyOfFrame(b, like, sizes), withFrame),
+    addFrame: (like) => added((b) => copyOfFrame(b, like, sizes, cardHeights.all()), withFrame),
     addScreens: (screens) =>
       added(
-        (b) => newScreens(b, sizes, screens),
+        (b) => {
+          const { frames, origin } = newScreensAt(b, pageSizes, screens, cardHeights.all());
+          placed.trackGrid(frames, pageSizes, { by: 'page' }, origin);
+          return frames;
+        },
         (b, frames) => frames.reduce(withFrame, b),
       ) ?? [],
     addDuplicate: (item) => {
-      const copy = latest.current && duplicateOf(latest.current, item, sizes);
+      const copy = latest.current && duplicateOf(latest.current, item, sizes, cardHeights.all());
       if (copy) changeBoard((b) => withDuplicate(b, copy));
       return copy ?? null;
     },
     addSizes: (source, devices) =>
       devices.length
         ? added(
-            (b) => sizeRow(b, b.frames.find((f) => f.id === source.id) ?? source, devices, sizes),
+            (b) => {
+              const from = b.frames.find((f) => f.id === source.id) ?? source;
+              const row = sizeRow(b, from, devices, pageSizes, cardHeights.all());
+              placed.trackRow(row.frames, from, pageSizes);
+              return row;
+            },
             (b, row) => withSizeRow(b, source.id, row),
           )
         : null,
     detachSizes: (id) => changeBoard((b) => withDetached(b, id)),
-    addVariant: (source, name) => added((b) => variantOfFrame(b, source, sizes, name), withFrame),
+    addVariant: (source, name) => added((b) => variantOfFrame(b, source, sizes, name, cardHeights.all()), withFrame),
     addScreen: (path, device, name, optionOf) =>
-      added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }), withFrame),
+      added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }, cardHeights.all()), withFrame),
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),
+    addNoteNear: (x, y, view) =>
+      added((b) => {
+        const at = freeNoteSpot(b, cardHeights.all(), x, y, view);
+        return newNote(at.x, at.y);
+      }, withNote),
     addDoc: (x, y, slug) => added(() => newDoc(x, y, slug), withDoc),
     addConnector: (from, to) => added(() => newConnector(from, to), withConnector),
     removeItem: (item) => {
@@ -157,14 +185,19 @@ export function useBoard(target: string | null): BoardApi {
       changeBoard((b) => withoutFrames(b, ids));
     },
     tidy: () => {
-      setTidying(true);
+      glide();
       changeBoard((b) => ({ ...b, frames: tidyUp(b.frames) }));
-      setTimeout(() => setTidying(false), TIDY_DURATION);
     },
     arrange: (request) => {
-      setTidying(true);
-      changeBoard((b) => ({ ...b, frames: arrangeScreens(b.frames, frameSizes.sizes, request) }));
-      setTimeout(() => setTidying(false), TIDY_DURATION);
+      glide();
+      changeBoard((b) => {
+        const everyScreen = new Set(b.frames.map((f) => f.id));
+        const around = obstaclesFor(b, pageSizes, cardHeights.all(), everyScreen);
+        const origin = cornerOf(b.frames);
+        const frames = arrangeScreens(b.frames, pageSizes, request, around, origin);
+        placed.trackGrid(frames, pageSizes, request, origin);
+        return { ...b, frames };
+      });
     },
   };
 }

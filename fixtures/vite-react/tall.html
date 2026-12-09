@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a tall page</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+      .long { height: 2400px; background: linear-gradient(#eef, #fee); }
+    </style>
+  </head>
+  <body>
+    <!-- A page about 2400 px tall that links to two more like it, so a screen on it fits to that height some moments
+         after it loads (e2e/placement.spec.ts). -->
+    <nav>
+      <a href="/tall.html?n=1">One</a>
+      <a href="/tall.html?n=2">Two</a>
+    </nav>
+    <div class="long">Tall</div>
+  </body>
+</html>

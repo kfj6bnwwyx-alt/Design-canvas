@@ -5,6 +5,7 @@ import type { Doc } from './board.ts';
 import { footerOf, previewOf } from './docCards.ts';
 import { DocIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
+import { dragStyle, useDragPlace, useDragSize } from './useItemDragView.ts';
 import { useReportHeight } from './useReportHeight.ts';
 import './DocCard.css';
 import './Docs.css';
@@ -49,6 +50,9 @@ function CardBody({ doc, info, missing }: Pick<Props, 'doc' | 'info' | 'missing'
 export const DocCard = memo(function DocCard({ doc, info, missing, selected, linkTarget, events }: Props) {
   const agent = useAgentName();
   const ref = useReportHeight(doc.id, events.onHeight);
+  const dragged = dragStyle(useDragPlace(doc.id), doc.x, doc.y);
+  // Its width as its edge is dragged: on the board once it's let go.
+  const width = useDragSize(doc.id) ?? doc.width;
   const keep = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
@@ -56,7 +60,7 @@ export const DocCard = memo(function DocCard({ doc, info, missing, selected, lin
       ref={ref}
       data-canvas-item={`doc:${doc.id}`}
       className={`doc-card doc-page${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}${missing ? ' is-missing' : ''}`}
-      style={{ left: doc.x, top: doc.y, width: doc.width }}
+      style={{ left: doc.x, top: doc.y, width, ...dragged }}
       data-doc={doc.slug}
       onPointerDown={(e) => events.onPointerDown(e, doc)}
       onDoubleClick={() => events.onOpen(doc.id)}

@@ -68,6 +68,7 @@ export interface BoardDomain
   extends Pick<
       BoardApi,
       | 'sizes'
+      | 'layered'
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
@@ -240,6 +241,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     ...rest,
     docs: { bySlug: docs.bySlug, loaded: docs.loaded, save: docs.save },
     sizes: boards.sizes,
+    layered: boards.layered,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,

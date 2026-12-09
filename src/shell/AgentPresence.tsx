@@ -5,6 +5,7 @@ import { useAgentName } from './agentName.ts';
 import type { Board } from './board.ts';
 import type { Size } from './camera.ts';
 import { useServerEvent } from './serverEvents.ts';
+import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 
 /** What Claude is doing, from the server: current when the canvas opens, then live. */
 export function useAgentStatus(): AgentStatus | null {
@@ -51,7 +52,10 @@ export function AgentMarker({
   board: Board | null;
   sizes: Record<string, Size>;
 }) {
-  const at = board && markerAt(status, board.frames, sizes);
+  // It stays on its screen while the screen is dragged.
+  const shown = useShownBoard(board);
+  const shownSizes = useShownSizes(sizes);
+  const at = shown && markerAt(status, shown.frames, shownSizes);
   if (!at) return null;
   return (
     <div className="agent-marker" style={{ transform: `translate(${at.x}px, ${at.y}px)` }} aria-hidden="true">
