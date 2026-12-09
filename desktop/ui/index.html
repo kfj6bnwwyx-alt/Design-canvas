@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Canvas</title>
+    <link rel="stylesheet" href="start.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Canvas</h1>
+      <p class="lede">Choose the project to open a board for.</p>
+
+      <form id="start">
+        <label for="project">Project folder</label>
+        <div class="row">
+          <input id="project" name="project" type="text" autocomplete="off" spellcheck="false" required />
+          <button type="button" id="choose">Choose…</button>
+        </div>
+
+        <fieldset>
+          <legend>What to show</legend>
+          <label class="choice"><input type="radio" name="mode" value="script" checked /> The project’s own dev server</label>
+          <label class="choice"><input type="radio" name="mode" value="target" /> An app that’s already running</label>
+          <input id="target" name="target" type="url" placeholder="http://localhost:5173" autocomplete="off" hidden />
+          <label class="choice"><input type="radio" name="mode" value="none" /> No app: drafts and documents only</label>
+        </fieldset>
+
+        <button type="submit" id="open">Open the board</button>
+        <p id="status" role="status" aria-live="polite"></p>
+      </form>
+    </main>
+    <script src="start.js"></script>
+  </body>
+</html>
