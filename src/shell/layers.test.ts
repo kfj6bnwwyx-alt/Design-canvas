@@ -30,3 +30,20 @@ describe('parseLayers', () => {
     expect(parseLayers({ notes: false })).toEqual({ ...ALL_LAYERS, notes: false });
   });
 });
+
+describe('the Documents layer', () => {
+  const withDoc: Board = { ...board, docs: [{ id: 'd', x: 0, y: 0, slug: 'brief', width: 360 }] };
+
+  it('hides documents’ cards on their own', () => {
+    expect(visibleBoard(withDoc, { ...ALL_LAYERS, docs: false }).docs).toEqual([]);
+    expect(visibleBoard(withDoc, { ...ALL_LAYERS, notes: false }).docs).toEqual(withDoc.docs);
+  });
+
+  it('leaves a board without documents without the field', () => {
+    expect('docs' in visibleBoard(board, { ...ALL_LAYERS, docs: false })).toBe(false);
+  });
+
+  it('is remembered', () => {
+    expect(parseLayers({ docs: false })).toEqual({ ...ALL_LAYERS, docs: false });
+  });
+});

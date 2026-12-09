@@ -10,6 +10,7 @@ import type { Action } from '../shared/input.ts';
 import type { NamedThing } from '../shared/names.ts';
 import type { BlockedNotice } from './blocked.ts';
 import type { Inspectors } from './bridge.ts';
+import type { RenameDoc } from './docRenaming.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
@@ -19,7 +20,11 @@ import type { BoardCameraApi } from './useBoardCamera.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { ContextMenuApi } from './useContextMenu.ts';
+import type { DocPlacingApi } from './useDocPlacing.ts';
+import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
+import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { UiApi } from './useUiState.ts';
 import type { UndoApi } from './useUndo.ts';
@@ -49,7 +54,8 @@ export interface ViewDomain
       | 'setPanelView'
       | 'setHelp'
     >,
-    Pick<UndoApi, 'canUndo' | 'canRedo'> {
+    Pick<UndoApi, 'canUndo' | 'canRedo'>,
+    ContextMenuApi {
   theme: Exclude<ThemeSwitch, { kind: 'media' }> | null;
   layers: Layers;
   show: (layer: keyof Layers) => void;
@@ -57,7 +63,7 @@ export interface ViewDomain
   run: (action: Action) => void;
 }
 
-/** The screens, notes and lines on the board, and what can be done to them. */
+/** The screens, notes, documents and lines on the board, and what can be done to them. */
 export interface BoardDomain
   extends Pick<
       BoardApi,
@@ -65,6 +71,7 @@ export interface BoardDomain
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
+      | 'updateDoc'
       | 'updateConnector'
       | 'updateFrame'
       | 'renameVariant'
@@ -79,11 +86,19 @@ export interface BoardDomain
       | 'resizeFrame'
       | 'navigate'
       | 'deleteSelected'
+      | 'deleteItem'
       | 'duplicateAsVariant'
       | 'addScreens'
+      | 'duplicate'
+      | 'addSizes'
+      | 'detachSizes'
     >,
     Pick<Inspectors, 'register' | 'welcome'>,
-    Pick<UiApi, 'editingNote' | 'setEditingNote' | 'labelFocus' | 'focusLabel'> {
+    Pick<UiApi, 'editingNote' | 'setEditingNote' | 'openDoc' | 'setOpenDoc' | 'labelFocus' | 'focusLabel'> {
+  /** The project's documents, which cards on the board show. */
+  docs: Pick<DocsApi, 'bySlug' | 'loaded' | 'save'>;
+  /** Name a document's file after its new title, with its cards and undo following. */
+  renameDoc: RenameDoc;
   /** The target app. */
   target: string | null;
   connected: Record<string, boolean>;
@@ -145,17 +160,23 @@ export interface CommentsDomain
 }
 
 /** Claude: what it's doing, and asking it for something. */
-export interface ClaudeDomain extends Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>, Pick<UiApi, 'askFocus'> {
+export interface ClaudeDomain
+  extends Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>,
+    Pick<UiApi, 'askFocus' | 'focusAsk'> {
   status: AgentStatus | null;
   /** What asking would be about. */
   target: AskTarget | null;
   pickOption: (id: string) => Promise<void>;
 }
 
+/** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
+export type OutlineDomain = OutlineApi & DocPlacingApi;
+
 export interface ShellDomains {
   config: ConfigDomain;
   view: ViewDomain;
   board: BoardDomain;
+  outline: OutlineDomain;
   selection: SelectionDomain;
   edits: EditsDomain;
   comments: CommentsDomain;
@@ -171,10 +192,15 @@ interface ViewParts extends Pick<ViewDomain, 'theme' | 'layers' | 'show' | 'togg
   frame: BoardCameraApi;
   ui: UiApi;
   history: Pick<UndoApi, 'canUndo' | 'canRedo'>;
+  menu: ContextMenuApi;
 }
 
-export function viewDomain({ frame, ui, history, theme, layers, show, toggleLayer, run }: ViewParts): ViewDomain {
+export function viewDomain({ frame, ui, history, menu, theme, layers, show, toggleLayer, run }: ViewParts): ViewDomain {
   return {
+    menu: menu.menu,
+    openMenu: menu.openMenu,
+    takeUpMenu: menu.takeUpMenu,
+    closeMenu: menu.closeMenu,
     viewport: frame.viewport,
     toolbar: frame.toolbar,
     store: frame.camera.store,
@@ -200,20 +226,24 @@ export function viewDomain({ frame, ui, history, theme, layers, show, toggleLaye
   };
 }
 
-interface BoardParts extends Pick<BoardDomain, 'target' | 'connected' | 'working' | 'names' | 'activity'> {
+interface BoardParts
+  extends Pick<BoardDomain, 'target' | 'connected' | 'working' | 'names' | 'activity' | 'renameDoc'> {
+  docs: DocsApi;
   boards: BoardApi;
   actions: BoardActionsApi;
   inspectors: Inspectors;
   ui: UiApi;
 }
 
-export function boardDomain({ boards, actions, inspectors, ui, ...rest }: BoardParts): BoardDomain {
+export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: BoardParts): BoardDomain {
   return {
     ...rest,
+    docs: { bySlug: docs.bySlug, loaded: docs.loaded, save: docs.save },
     sizes: boards.sizes,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,
+    updateDoc: boards.updateDoc,
     updateConnector: boards.updateConnector,
     updateFrame: boards.updateFrame,
     renameVariant: boards.renameVariant,
@@ -225,12 +255,18 @@ export function boardDomain({ boards, actions, inspectors, ui, ...rest }: BoardP
     resizeFrame: actions.resizeFrame,
     navigate: actions.navigate,
     deleteSelected: actions.deleteSelected,
+    deleteItem: actions.deleteItem,
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
+    duplicate: actions.duplicate,
+    addSizes: actions.addSizes,
+    detachSizes: actions.detachSizes,
     register: inspectors.register,
     welcome: inspectors.welcome,
     editingNote: ui.editingNote,
     setEditingNote: ui.setEditingNote,
+    openDoc: ui.openDoc,
+    setOpenDoc: ui.setOpenDoc,
     labelFocus: ui.labelFocus,
     focusLabel: ui.focusLabel,
   };
@@ -308,5 +344,12 @@ export function claudeDomain(
   ui: UiApi,
   rest: Pick<ClaudeDomain, 'status' | 'target' | 'pickOption'>,
 ): ClaudeDomain {
-  return { ...rest, ask: claude.ask, report: claude.report, runs: claude.runs, askFocus: ui.askFocus };
+  return {
+    ...rest,
+    ask: claude.ask,
+    report: claude.report,
+    runs: claude.runs,
+    askFocus: ui.askFocus,
+    focusAsk: ui.focusAsk,
+  };
 }

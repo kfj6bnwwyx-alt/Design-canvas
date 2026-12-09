@@ -5,7 +5,7 @@ import { type ElementSnapshot, STYLE_PROPS } from '../../src/shared/protocol.ts'
 import { PUBLISHED_FILE, parsePublished } from '../../src/shared/published.ts';
 import type { Board } from '../../src/shell/board.ts';
 import { parseBoard } from '../../src/shell/boardParse.ts';
-import { assemble, boardTitle, VARIANT_NOTE } from './assemble.ts';
+import { assemble, boardTitle, publishedDocs, VARIANT_NOTE } from './assemble.ts';
 import type { CaptureResult } from './capture.ts';
 import type { Plan } from './sources.ts';
 
@@ -209,4 +209,47 @@ it('says on a variant that it shows the page without its edits', () => {
     note: VARIANT_NOTE,
   });
   expect(parsePublished(JSON.parse(files.get(PUBLISHED_FILE) as string))).toEqual(published);
+});
+
+describe('documents', () => {
+  const withCards = parseBoard({
+    version: 2,
+    frames: [{ id: 'f_live', path: '/', device: 'Laptop', x: 0, y: 0 }],
+    notes: [],
+    docs: [
+      { id: 'd_brief', x: 0, y: 900, slug: 'brief', width: 360, hiddenFromAI: true },
+      { id: 'd_gone', x: 400, y: 900, slug: 'gone', width: 360 },
+    ],
+    connectors: [{ id: 'c_doc', from: { item: 'd_brief' }, to: { item: 'f_live' }, arrow: 'end', dash: false }],
+  }) as Board;
+  const texts = new Map([
+    ['brief', '---\ntitle: Brief\nabout: /\n---\n\n# Why\n\nBecause.'],
+    ['private', 'No card, so never published.'],
+  ]);
+
+  it('publishes the documents with cards, hidden from Claude or not, and no other', () => {
+    expect(publishedDocs(withCards, texts)).toEqual({
+      brief: { title: 'Brief', about: ['/'], text: texts.get('brief') },
+    });
+  });
+
+  it('writes them into board.json, which reads back the same', () => {
+    const { board: published, files } = assemble({
+      ...input,
+      board: withCards,
+      plans: new Map([['f_live', { kind: 'live', url: 'https://example.com/' }]]),
+      shots: new Map(),
+      docs: texts,
+    });
+    const text = files.get(PUBLISHED_FILE) as string;
+    expect(text).not.toContain('never published');
+    const read = parsePublished(JSON.parse(text));
+    expect(read).toEqual(published);
+    expect(read?.board.docs?.map((d) => d.slug)).toEqual(['brief', 'gone']);
+    expect(read?.board.connectors).toHaveLength(1);
+  });
+
+  it('gives a board with no documents none', () => {
+    expect(assemble(input).board.docs).toEqual({});
+  });
 });

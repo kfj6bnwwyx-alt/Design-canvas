@@ -19,12 +19,25 @@ export type Action =
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
+  | 'add-doc'
   | 'undo'
   | 'redo'
   | 'delete'
   | 'tidy-up'
   | 'copy-name'
+  | 'duplicate'
+  | 'context-menu'
   | 'help';
+
+/** What a held key does once: each repeat would add another copy, or open the menu again. */
+const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'context-menu']);
+export const runsOnRepeat = (action: Action): boolean => !ONCE_PER_PRESS.has(action);
+
+/**
+ * Keys the board has that the published viewer doesn't: its screens leave them to the page, as they did before the
+ * board had them (src/inspector/view.ts).
+ */
+export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'context-menu']);
 
 export interface KeyLike {
   key: string;
@@ -45,9 +58,13 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'L', label: 'Connector: drag from one thing to another' },
   { keys: 'F', label: 'Add a screen (frame)' },
   { keys: 'N', label: 'Add a note' },
+  { keys: '⇧N', label: 'Add a doc, a page of Markdown' },
   { keys: '⌘B', label: 'Bold, while writing a note' },
   { keys: 'Drag a frame’s name', label: 'Move the frame' },
   { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
+  { keys: '⌘D', label: 'Duplicate the selected screen or note' },
+  { keys: 'Right-click, ⇧F10', label: 'Menu of what can be done to the selection' },
+  { keys: '⌥ + drag', label: 'Move one screen of a set of sizes on its own' },
   { keys: 'Double-click', label: 'Change text in a draft' },
   { keys: '⌫', label: 'Delete the selected screen, note or line' },
   { keys: '⌃⌥T', label: 'Tidy up frames' },
@@ -71,6 +88,7 @@ function commandShortcut(e: KeyLike): Action | null {
   if (e.code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo';
   if (e.code === 'KeyY' && !e.shiftKey) return 'redo';
   if (e.shiftKey) return null;
+  if (e.code === 'KeyD') return 'duplicate';
   if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
   if (e.code === 'Minus' || e.key === '-') return 'zoom-out';
   if (e.code === 'Backslash' || e.key === '\\') return 'toggle-ui';
@@ -85,6 +103,8 @@ const SHIFT_KEYS: Record<string, Action> = {
   Enter: 'select-parent',
   Slash: 'help',
   KeyC: 'copy-name',
+  // A note's bigger sibling.
+  KeyN: 'add-doc',
 };
 
 /** On their own, by what the key says. */
@@ -108,7 +128,12 @@ const PLAIN_KEYS: Record<string, Action> = {
 
 const from = (table: Record<string, Action>, key: string) => (Object.hasOwn(table, key) ? table[key] : null);
 
+/** The menu key, or Shift+F10, as on Windows and Linux. */
+const isMenuKey = (e: KeyLike) =>
+  !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'ContextMenu' || (e.shiftKey && e.code === 'F10'));
+
 export function matchShortcut(e: KeyLike): Action | null {
+  if (isMenuKey(e)) return 'context-menu';
   if (e.altKey) return e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyT' ? 'tidy-up' : null;
   if (e.metaKey || e.ctrlKey) return commandShortcut(e);
   // `?` is Shift + / on US layouts but not everywhere; trust the character.
@@ -130,6 +155,8 @@ export function isTyping(target: EventTarget | null): boolean {
 export function keyBelongsToTarget(target: EventTarget | null, e: KeyLike): boolean {
   if (isTyping(target)) {
     if (!(e.metaKey || e.ctrlKey)) return true;
+    // Duplicating is for the board's things, not what's being typed.
+    if (e.code === 'KeyD') return true;
     // Undoing typing belongs to the field, unless it applies values as they change and has no typing to undo.
     return (e.code === 'KeyZ' || e.code === 'KeyY') && !(target as HTMLElement).dataset.canvasUndo;
   }

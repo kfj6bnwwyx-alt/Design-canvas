@@ -16,6 +16,8 @@ interface CanvasConfig {
   /** Your name in comments (the project's git user name). */
   person?: string;
   notice?: string | null;
+  /** Which project this is, for what's kept in browser storage, which every project on the same port shares. */
+  project?: string;
 }
 
 export interface ShellConfig {
@@ -31,6 +33,8 @@ export interface ShellConfig {
   context: ProjectContext | null;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
   notice: string | null;
+  /** The project's id from the server (`projectKey`), or null until it's known. */
+  projectKey: string | null;
 }
 
 /** What the server says about this canvas and the project behind it, read once on load. */
@@ -45,6 +49,7 @@ export function useCanvasConfig(): ShellConfig {
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
   const [context, setContext] = useState<ProjectContext | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [projectKey, setProjectKey] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/__canvas/api/config')
@@ -57,6 +62,7 @@ export function useCanvasConfig(): ShellConfig {
         setReview(!!c.review);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
+        setProjectKey(typeof c.project === 'string' && c.project ? c.project : null);
       })
       .catch(() => setTarget('unknown'));
     fetch('/__canvas/api/project')
@@ -69,5 +75,5 @@ export function useCanvasConfig(): ShellConfig {
       .catch(() => {});
   }, []);
 
-  return { target, origins, safe, review, me, project, context, notice };
+  return { target, origins, safe, review, me, project, context, notice, projectKey };
 }

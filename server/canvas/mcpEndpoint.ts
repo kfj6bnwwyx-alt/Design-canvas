@@ -5,6 +5,7 @@ import { draftSlug } from '../../src/shared/drafts.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
+import { docCardCount, docsHiddenFromAI } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { mcpHandler } from '../mcp.ts';
 import { takeScreenshot } from '../screenshot.ts';
@@ -73,6 +74,13 @@ export function mcpEndpoint({ stores, context, runs, token, appPort, draftPort, 
       comments,
       who: runs.who,
       drafts: { drafts, promote: promoter({ ...promote, comments }) },
+      // The saved board says which documents are kept from Claude; one with no card on it isn't.
+      docs: {
+        docs: stores.docs,
+        hidden: () => docsHiddenFromAI(stores.savedBoard.get()),
+        place: (placement) => claude.docCards.place(placement),
+        cardCount: () => docCardCount(stores.savedBoard.get()),
+      },
     },
     { token, approvals: runs.approvals },
   );

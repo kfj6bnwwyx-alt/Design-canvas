@@ -1,6 +1,8 @@
 // Keeping the board: in the project's `.canvas/` through the server, with browser storage holding what couldn't be sent.
 
+import { isDocSlug } from '../shared/docs.ts';
 import { type Board, defaultBoard, newId } from './board.ts';
+import { type BoardFix, type KeptHidden, serverFix } from './boardChanges.ts';
 import { BOARD_VERSION, MAX_SAVED, parseBoard } from './boardParse.ts';
 
 const storageKey = (target: string) => `canvas:board:${target}`;
@@ -9,6 +11,8 @@ const storageKey = (target: string) => `canvas:board:${target}`;
 const PAGE_ID = newId('p');
 
 const SAVED_API = '/__canvas/api/board/saved';
+/** The most kept items read from one answer: as many as a board can hold of each. */
+const MAX_KEPT = 1000;
 
 /** A stamp and saver read from a saved board; the server's clock made the stamp. */
 const savedFields = (data: unknown) => {
@@ -91,19 +95,73 @@ export async function openBoard(target: string): Promise<{ board: Board; held: b
   return { board: board ?? defaultBoard(target), held: false, base: savedAt };
 }
 
+/** The document cards the server kept under their saved names, by id, from a save's answer; null for none. */
+export function parseDocSlugs(answer: unknown): Record<string, string> | null {
+  const slugs = (answer as { docSlugs?: unknown } | null)?.docSlugs;
+  if (!slugs || typeof slugs !== 'object') return null;
+  const kept = Object.entries(slugs).filter((e): e is [string, string] => isDocSlug(e[1]));
+  return kept.length ? Object.fromEntries(kept) : null;
+}
+
+/** What the server kept hidden from this tab's save, from its answer; null for nothing. */
+export function parseKept(answer: unknown): KeptHidden | null {
+  const kept = (answer as { kept?: unknown } | null)?.kept;
+  if (!kept || typeof kept !== 'object') return null;
+  const { hidden, docs, notes } = kept as Record<string, unknown>;
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_KEPT) : []);
+  return {
+    hidden: list(hidden).filter((id): id is string => typeof id === 'string'),
+    docs: list(docs),
+    notes: list(notes),
+  };
+}
+
 /**
  * Save to the project and return the server's stamp. On failure browser storage holds the board, for the next load
- * to send, and this returns null.
+ * to send, and this returns null. `onKept` hears of document cards the server kept under their saved names.
  */
-export async function sendBoard(target: string, board: Board, base: number | null): Promise<number | null> {
-  const stamp = await fetch(SAVED_API, {
+export async function sendBoard(
+  target: string,
+  board: Board,
+  base: number | null,
+  onKept?: (slugs: Record<string, string>) => void,
+  onHidden?: (kept: KeptHidden) => void,
+): Promise<number | null> {
+  const answer = await fetch(SAVED_API, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ version: BOARD_VERSION, ...board, savedBy: PAGE_ID }),
+    // `base`: the save this board was built on, so the server can tell a tab that missed one (`keepSavedHidden`).
+    body: JSON.stringify({ version: BOARD_VERSION, ...board, savedBy: PAGE_ID, base }),
   })
-    .then((res) => (res.ok ? (res.json() as Promise<{ savedAt: number }>) : null))
-    .then((body) => body?.savedAt ?? null)
+    .then((res) => (res.ok ? (res.json() as Promise<{ savedAt?: unknown }>) : null))
     .catch(() => null);
+  const stamp = typeof answer?.savedAt === 'number' ? answer.savedAt : null;
   if (stamp === null) holdBoard(target, board, base);
+  const kept = parseDocSlugs(answer);
+  if (kept) onKept?.(kept);
+  const hidden = parseKept(answer);
+  if (hidden) onHidden?.(hidden);
   return stamp;
+}
+
+/** `sendBoard`, and what the server kept from it as one change for the tab to adopt, or null when it kept nothing. */
+export async function saveBoard(
+  target: string,
+  board: Board,
+  base: number | null,
+): Promise<{ stamp: number | null; fix: BoardFix | null }> {
+  let slugs: Record<string, string> | null = null;
+  let kept: KeptHidden | null = null;
+  const stamp = await sendBoard(
+    target,
+    board,
+    base,
+    (s) => {
+      slugs = s;
+    },
+    (k) => {
+      kept = k;
+    },
+  );
+  return { stamp, fix: slugs || kept ? serverFix({ slugs, kept }) : null };
 }

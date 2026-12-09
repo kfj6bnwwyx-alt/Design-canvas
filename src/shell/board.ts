@@ -25,6 +25,11 @@ export interface FrameModel {
   variant?: { name: string; of: string };
   /** One of several options Claude drew for frame `optionOf`, to pick between (see options.ts). */
   optionOf?: string;
+  /**
+   * A page shown at several sizes together (sizeSets.ts): screens sharing this id drag as one. Only the board uses it;
+   * the server, Claude's tools and the published viewer pass it by.
+   */
+  sizeSet?: string;
 }
 
 export const MAX_VARIANT_NAME = 60;
@@ -60,11 +65,31 @@ export interface Note {
   hiddenFromAI?: boolean;
 }
 
+/**
+ * A document on the board: a card showing a Markdown file of `.canvas/docs/` (`src/shared/docs.ts`). The board keeps
+ * where the card sits; the file keeps what it says, so one changed by hand or by Claude shows as it is now.
+ */
+export interface Doc {
+  id: string;
+  x: number;
+  y: number;
+  /** The file's name in `.canvas/docs/`, without `.md`. */
+  slug: string;
+  /** Px. Its height follows its text. */
+  width: number;
+  /** Kept from Claude, as a note's is: its tools leave the document out. */
+  hiddenFromAI?: boolean;
+}
+
+export const DOC_WIDTH = { min: 240, default: 360, max: 720 };
+export const clampDocWidth = (width: number): number =>
+  Math.round(Math.min(DOC_WIDTH.max, Math.max(DOC_WIDTH.min, width)));
+
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export type Side = (typeof SIDES)[number];
 
 /**
- * One end of a line: attached to a screen or note (following it) at the middle
+ * One end of a line: attached to a screen, note or document (following it) at the middle
  * of one of its sides, or at a free point. With no side, the one facing the other end.
  */
 export type ConnectorEnd = { item: string; side?: Side } | { x: number; y: number };
@@ -86,10 +111,12 @@ export const MAX_LINE_LABEL = 200;
 export interface Board {
   frames: FrameModel[];
   notes: Note[];
+  /** Absent on a board saved before there were documents. */
+  docs?: Doc[];
   connectors: Connector[];
 }
 
-export type CanvasItem = { kind: 'frame' | 'note' | 'connector'; id: string };
+export type CanvasItem = { kind: 'frame' | 'note' | 'doc' | 'connector'; id: string };
 
 export const FRAME_GAP = 80;
 export const NOTE_SIZE = { width: 240, height: 120 };

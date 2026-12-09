@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { fixSnapshot } from './boardChanges.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { stillDrawn } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -9,7 +10,7 @@ import type { SelectionApi } from './useSelection.ts';
 import { type UndoApi, useUndo } from './useUndo.ts';
 
 interface Options {
-  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'>;
+  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> & Partial<Pick<BoardApi, 'serverFixed'>>;
   edits: Pick<EditsApi, 'edits' | 'restore'>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
@@ -42,5 +43,11 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
     }
     if (!stillDrawn(selection.selection, visibleBoard(to.board, layers), sizes)) selection.setSelection(null);
   });
+  // What the server kept from a save (a hide another tab made, a document's name) goes into every step too.
+  const fixed = boards.serverFixed;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each change the server makes
+  useEffect(() => {
+    if (fixed) history.rewrite(fixSnapshot(fixed.fix));
+  }, [fixed]);
   return { draftText, history };
 }

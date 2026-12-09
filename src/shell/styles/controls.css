@@ -105,6 +105,89 @@
   cursor: default;
 }
 
+/* The board's right-click menu (ContextMenu.tsx): fixed where it opened, a column for ticks, submenus beside it. */
+.context-menu {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 50;
+}
+
+.context-menu .menu {
+  position: fixed;
+  right: auto;
+  min-width: 210px;
+  transform-origin: top left;
+  outline: none;
+}
+
+.context-menu .menu button {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
+
+.context-menu .menu button:focus-visible,
+.context-menu .menu button:focus,
+.context-menu .menu button[aria-expanded="true"] {
+  background: var(--accent);
+  outline: none;
+}
+
+.context-menu .menu button:focus kbd,
+.context-menu .menu button[aria-expanded="true"] kbd {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.context-menu .menu button.is-danger:not(:disabled) .menu-label {
+  color: #ff8a80;
+}
+
+.context-menu .menu button.is-danger:focus .menu-label,
+.context-menu .menu button.is-danger:hover:not(:disabled) .menu-label {
+  color: #fff;
+}
+
+.context-menu .menu-refused {
+  grid-column: 2 / -1;
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.context-menu .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.menu-check {
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.menu-more {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  border: 0;
+  background: var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-menu .menu {
+    animation: none;
+  }
+}
+
 .link-btn {
   display: flex;
   align-items: center;

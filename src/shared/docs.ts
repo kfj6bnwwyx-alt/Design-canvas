@@ -1,0 +1,198 @@
+// A document (SPEC.md phase 9): a page of Markdown about the work, kept in `.canvas/docs/` and shown on the board beside
+// the screens it describes. A note is a sentence; a document is a page. This is the file's format and what the canvas's
+// server says about one, shared by the server, the board and the published viewer.
+
+import { CANVAS_FOLDER, slugify } from './drafts.ts';
+import { isObject } from './guards.ts';
+import { isPath } from './paths.ts';
+
+export const DOC_FOLDER = `${CANVAS_FOLDER}/docs`;
+/** The most text one document may hold. */
+export const MAX_DOC = 200_000;
+export const MAX_DOC_TITLE = 120;
+/** The most documents a project's folder is read for. */
+export const MAX_DOCS = 200;
+const MAX_ABOUT = 50;
+
+const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
+
+/** Whether this names a document's file: the same rule as a draft's. */
+export const isDocSlug = (v: unknown): v is string => typeof v === 'string' && SLUG.test(v);
+
+/** A title as a document's file name, or null if nothing in it can be used. */
+export const docSlug = (title: string): string | null => slugify(title);
+
+export const docFile = (slug: string) => `${DOC_FOLDER}/${slug}.md`;
+
+/** The name a new document gets with no title, or none that can name a file. */
+export const UNTITLED_SLUG = 'untitled';
+
+/** A slug with `-n` on the end that still fits the 60 characters a slug may have; the first is the slug itself. */
+export function numberedSlug(base: string, n: number): string {
+  if (n === 1) return base;
+  const suffix = `-${n}`;
+  return `${base.slice(0, 60 - suffix.length).replace(/-+$/, '')}${suffix}`;
+}
+
+/** Whether `slug` is the name the canvas would give a document titled `title`, numbered or not. */
+export function slugFitsTitle(slug: string, title: string): boolean {
+  const base = docSlug(title);
+  if (!base) return false;
+  if (slug === base) return true;
+  const n = /-(\d{1,4})$/.exec(slug)?.[1];
+  return n !== undefined && Number(n) > 1 && slug === numberedSlug(base, Number(n));
+}
+
+/** Whether `slug` is a name the canvas made: from the title `title`, or a new document's before it had one. */
+export const isAutoSlug = (slug: string, title: string): boolean =>
+  /^untitled(?:-\d+)?$/.test(slug) || slugFitsTitle(slug, title);
+
+/**
+ * Whether a document whose file is `slug`, named from the title `from`, should be renamed for its new title `to`. Only
+ * a name the canvas made is changed: a file someone named by hand keeps its name, and one already right stays.
+ */
+export const shouldRenameDoc = (slug: string, from: string, to: string): boolean =>
+  docSlug(to) !== null && isAutoSlug(slug, from) && !slugFitsTitle(slug, to);
+
+/** A document's file, read: what its frontmatter says, and the Markdown under it. */
+export interface DocParts {
+  /** From `title:`; empty when the file gives none. */
+  title: string;
+  /** From `about:`, the pages it describes, comma-separated in the file. */
+  about: string[];
+  /** Frontmatter lines the canvas doesn't read, kept as they were so writing the file back loses nothing. */
+  other: string[];
+  body: string;
+}
+
+const FENCE = /^---[ \t]*$/;
+const KEY = /^([A-Za-z][\w-]*):[ \t]*(.*)$/;
+
+const unquote = (v: string) =>
+  v
+    .trim()
+    .replace(/^(["'])(.*)\1$/, '$2')
+    .trim();
+
+function readHead(lines: string[]): Pick<DocParts, 'title' | 'about' | 'other'> {
+  const head: Pick<DocParts, 'title' | 'about' | 'other'> = { title: '', about: [], other: [] };
+  for (const line of lines) {
+    const [, key, value] = KEY.exec(line) ?? [];
+    if (key === 'title') head.title = unquote(value).slice(0, MAX_DOC_TITLE);
+    else if (key === 'about') head.about = aboutFrom(value);
+    else head.other.push(line);
+  }
+  return head;
+}
+
+const aboutFrom = (value: string): string[] =>
+  value
+    .split(',')
+    .map(unquote)
+    .filter((page) => isPath(page))
+    .slice(0, MAX_ABOUT);
+
+/** A document's text taken apart. A file with no frontmatter is all body. */
+export function parseDoc(text: string): DocParts {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const end = FENCE.test(lines[0] ?? '') ? lines.findIndex((line, i) => i > 0 && FENCE.test(line)) : -1;
+  if (end < 0) return { title: '', about: [], other: [], body: lines.join('\n') };
+  const body = lines.slice(end + 1).join('\n');
+  return { ...readHead(lines.slice(1, end)), body: body.replace(/^\n/, '') };
+}
+
+/** A title is written on one line, quoted when a colon or a quote in it would read as something else. */
+const titleLine = (title: string) => {
+  const flat = title.replace(/\s+/g, ' ').trim().slice(0, MAX_DOC_TITLE);
+  return /[:#"']/.test(flat) ? `title: "${flat.replace(/"/g, "'")}"` : `title: ${flat}`;
+};
+
+/** A document's file from its parts: `parseDoc` of this gives them back. */
+export function docText(parts: DocParts): string {
+  const head = [
+    ...(parts.title.trim() ? [titleLine(parts.title)] : []),
+    ...(parts.about.length ? [`about: ${parts.about.join(', ')}`] : []),
+    ...parts.other,
+  ];
+  return head.length ? `---\n${head.join('\n')}\n---\n\n${parts.body}` : parts.body;
+}
+
+/** What to call a document: its title, else its first heading, else its file's name. */
+export function docTitle(slug: string, text: string): string {
+  const { title, body } = parseDoc(text);
+  if (title) return title;
+  const heading = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(body)?.[1];
+  return (heading ?? slug).slice(0, MAX_DOC_TITLE);
+}
+
+/**
+ * A document as the canvas's server gives it (`GET /__canvas/api/docs`, `GET` and `PUT /__canvas/api/docs/<slug>`,
+ * `POST /__canvas/api/docs` for a new one). `PUT` takes `{ text }` and only replaces a document that's there: one
+ * renamed or removed answers 404, and nothing is made. `POST` takes `{ title?, text? }` and makes one, named from the
+ * title and holding the text whole when there is one. Both answer with one of these. `POST
+ * /__canvas/api/docs/<slug>/rename` takes `{ title }` and answers with the document under its new name, having moved
+ * the saved board's cards for it first. The list holds at most `MAX_DOCS`, those with cards first.
+ * When any document changes, by the board, by Claude or on disk, the event stream sends `docs` as `{ docs: DocStamp[] }`:
+ * which documents there are and when each last changed, not their text, so a tab fetches only the ones it hasn't got.
+ */
+export interface DocInfo {
+  slug: string;
+  title: string;
+  about: string[];
+  /** The whole file, frontmatter included. */
+  text: string;
+  /** ISO time the file last changed. */
+  updatedAt: string;
+}
+
+/** What the server builds a `DocInfo` from. */
+export function docInfo(slug: string, text: string, updatedAt: string): DocInfo {
+  return { slug, title: docTitle(slug, text), about: parseDoc(text).about, text, updatedAt };
+}
+
+/** A `DocInfo` from untrusted JSON, or null. */
+export function parseDocInfo(v: unknown): DocInfo | null {
+  if (!isObject(v) || !isDocSlug(v.slug) || typeof v.text !== 'string' || v.text.length > MAX_DOC) return null;
+  const updatedAt = typeof v.updatedAt === 'string' ? v.updatedAt.slice(0, 64) : '';
+  return docInfo(v.slug, v.text, updatedAt);
+}
+
+/** A list of them from untrusted JSON: what isn't one is dropped, and each slug is taken once. */
+export function parseDocList(v: unknown): DocInfo[] {
+  const seen = new Set<string>();
+  const out: DocInfo[] = [];
+  for (const item of Array.isArray(v) ? v.slice(0, MAX_DOCS) : []) {
+    const doc = parseDocInfo(item);
+    if (!doc || seen.has(doc.slug)) continue;
+    seen.add(doc.slug);
+    out.push(doc);
+  }
+  return out;
+}
+
+/** A document in the `docs` event: enough to tell whether the copy a tab holds is current. */
+export interface DocStamp {
+  slug: string;
+  updatedAt: string;
+}
+
+export const docStamp = (doc: DocInfo): DocStamp => ({ slug: doc.slug, updatedAt: doc.updatedAt });
+
+/** The `docs` event's list from untrusted JSON: what isn't a stamp is dropped, and each slug is taken once. */
+export function parseDocStamps(v: unknown): DocStamp[] {
+  const list = isObject(v) && Array.isArray(v.docs) ? v.docs.slice(0, MAX_DOCS) : [];
+  const seen = new Set<string>();
+  const out: DocStamp[] = [];
+  for (const item of list) {
+    if (!isObject(item) || !isDocSlug(item.slug) || typeof item.updatedAt !== 'string' || seen.has(item.slug)) continue;
+    seen.add(item.slug);
+    out.push({ slug: item.slug, updatedAt: item.updatedAt.slice(0, 64) });
+  }
+  return out;
+}
+
+/** Whether `next` says anything `last` didn't: a document added, gone or changed. */
+export function docStampsChanged(last: DocStamp[] | null, next: DocStamp[]): boolean {
+  if (!last || last.length !== next.length) return true;
+  return next.some((s, i) => s.slug !== last[i].slug || s.updatedAt !== last[i].updatedAt);
+}

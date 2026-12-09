@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { type DocInfo, docInfo } from '../shared/docs.ts';
 import type { Board, FrameModel } from './board.ts';
 import { type AddingOptions, boardAdding } from './boardAdding.ts';
 import type { Inspectors } from './bridge.ts';
 import { type ScreenOptions, screenActions } from './screenActions.ts';
+import { DOC_HEIGHT } from './shapes.ts';
 
 const frame = (id: string, path = '/', more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -83,6 +85,7 @@ describe('screenActions', () => {
 
 const adding = (board: Board | null) => {
   const made = frame('new');
+  const release = vi.fn();
   const opts = {
     boards: {
       board,
@@ -96,9 +99,12 @@ const adding = (board: Board | null) => {
       })),
       addFrame: vi.fn(() => made),
       addNote: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
+      addDoc: vi.fn(() => ({ id: 'd', x: 0, y: 0, slug: 'untitled', width: 360 })),
       addScreen: vi.fn(() => made),
       addScreens: vi.fn(() => []),
       addVariant: vi.fn(() => made),
+      addDuplicate: vi.fn(() => ({ kind: 'frame' as const, frame: made })),
+      addSizes: vi.fn(() => ({ set: 's', frames: [made] })),
     },
     camera: {
       animateTo: vi.fn(),
@@ -111,7 +117,10 @@ const adding = (board: Board | null) => {
     show: vi.fn(),
     setTool: vi.fn(),
     setEditingNote: vi.fn(),
+    setOpenDoc: vi.fn(),
+    docs: { create: vi.fn(async () => docInfo('untitled', '', '') as DocInfo | null) },
     onDraftAdded: vi.fn(),
+    holdKeys: vi.fn(() => release),
   } satisfies AddingOptions;
   return { ...opts, actions: boardAdding(opts) };
 };
@@ -148,6 +157,47 @@ describe('boardAdding', () => {
     expect(a.show).toHaveBeenCalledWith('notes');
     expect(a.boards.addNote).toHaveBeenCalledWith(380, 240);
     expect(a.setEditingNote).toHaveBeenCalledWith('n');
+  });
+
+  it('makes a document’s file, then its card where a note would go, selected and open for writing', async () => {
+    const a = adding(boardOf(frame('a')));
+    await a.actions.addDoc();
+    expect(a.show).toHaveBeenCalledWith('docs');
+    expect(a.boards.addDoc).toHaveBeenCalledWith(500 - 180, 300 - DOC_HEIGHT / 2, 'untitled');
+    expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'doc', id: 'd' });
+    expect(a.setOpenDoc).toHaveBeenCalledWith({ id: 'd', edit: true, fresh: true });
+    // Keys typed meanwhile were held from the board's shortcuts; its title field lets them go when it takes focus.
+    expect(a.holdKeys).toHaveBeenCalled();
+  });
+
+  it('puts no card on the board when the file could not be made', async () => {
+    const a = adding(boardOf(frame('a')));
+    a.docs.create.mockResolvedValueOnce(null);
+    await a.actions.addDoc();
+    expect(a.boards.addDoc).not.toHaveBeenCalled();
+    expect(a.setOpenDoc).not.toHaveBeenCalled();
+    expect(a.holdKeys.mock.results[0].value).toHaveBeenCalled();
+  });
+
+  it('selects a duplicate', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.duplicate({ kind: 'frame', id: 'a' });
+    expect(a.boards.addDuplicate).toHaveBeenCalledWith({ kind: 'frame', id: 'a' });
+    expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'new' });
+  });
+
+  it('selects nothing when there was nothing to duplicate', () => {
+    const a = adding(boardOf(frame('a')));
+    a.boards.addDuplicate.mockReturnValueOnce(null as never);
+    a.actions.duplicate({ kind: 'doc', id: 'd' });
+    expect(a.selection.selectItem).not.toHaveBeenCalled();
+  });
+
+  it('adds sizes beside their screen and brings them into view', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.addSizes('a', ['Mobile']);
+    expect(a.boards.addSizes).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), ['Mobile']);
+    expect(a.camera.animateTo).toHaveBeenCalled();
   });
 
   it('puts the tool down after drawing a line', () => {

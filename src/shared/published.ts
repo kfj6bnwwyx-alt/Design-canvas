@@ -5,6 +5,7 @@
 import { type Board, deviceOf } from '../shell/board.ts';
 import { parseBoard } from '../shell/boardParse.ts';
 import { parseThread, type Thread } from './comment.ts';
+import { docTitle, isDocSlug, MAX_DOC, MAX_DOCS, parseDoc } from './docs.ts';
 import { isObject } from './guards.ts';
 import { isId } from './ids.ts';
 
@@ -45,6 +46,17 @@ export interface PublishedPin {
   y: number;
 }
 
+/**
+ * A document with a card on the board: its whole file, frontmatter included, so its title and the pages it's about
+ * are worked out from the text by `parseDoc` and `docTitle` as the canvas does, and never taken from the data.
+ * `title` and `about` are written for whoever reads the file; the viewer reads them again from `text`.
+ */
+export interface PublishedDoc {
+  title: string;
+  about: string[];
+  text: string;
+}
+
 export interface PublishedBoard {
   version: typeof PUBLISHED_VERSION;
   title: string;
@@ -55,6 +67,11 @@ export interface PublishedBoard {
   sources: Record<string, ScreenSource>;
   threads: Thread[];
   pins: PublishedPin[];
+  /**
+   * By slug, only for documents with a card on the board. A card whose document isn't here shows that it wasn't
+   * published. A board published before there were documents has none.
+   */
+  docs: Record<string, PublishedDoc>;
   /** The repository comments go to as issues, `https://github.com/owner/name`. */
   issues?: string;
 }
@@ -65,6 +82,11 @@ const MAX_NOTE = 300;
 const MAX_URL = 4096;
 const MAX_PINS = 5000;
 const MAX_SIDE = 100_000;
+/**
+ * All the documents' text on one board, in characters. Each may hold `MAX_DOC` and a board may carry 200, but a forged
+ * board.json shouldn't have the viewer hold 40 MB of text; the publisher stops at the same total.
+ */
+export const MAX_PUBLISHED_DOCS_TEXT = 2_000_000;
 
 const FILES: Record<'draft' | 'image' | 'elements', RegExp> = {
   draft: /^drafts\/[a-z0-9-]{1,60}\.html$/,
@@ -136,6 +158,30 @@ function parseThreads(v: unknown): Thread[] {
   return out;
 }
 
+/** A document from untrusted JSON, with its title and pages read from its text; null when it isn't one. */
+export function parsePublishedDoc(slug: string, v: unknown): PublishedDoc | null {
+  if (!isObject(v) || !text(v.text, MAX_DOC)) return null;
+  return { title: docTitle(slug, v.text), about: parseDoc(v.text).about, text: v.text };
+}
+
+/** Whether an object has this key as its own, so `__proto__` or `constructor` never reads as a document. */
+const own = (o: Record<string, unknown>, key: string) => Object.hasOwn(o, key);
+
+/** The documents the board's cards show, in the cards' order, until the total of their text is reached. */
+function parseDocs(v: unknown, board: Board): Record<string, PublishedDoc> {
+  const given = isObject(v) ? v : {};
+  const docs: Record<string, PublishedDoc> = {};
+  let total = 0;
+  for (const { slug } of (board.docs ?? []).slice(0, MAX_DOCS)) {
+    if (!isDocSlug(slug) || !own(given, slug) || own(docs, slug)) continue;
+    const doc = parsePublishedDoc(slug, given[slug]);
+    if (!doc || total + doc.text.length > MAX_PUBLISHED_DOCS_TEXT) continue;
+    total += doc.text.length;
+    docs[slug] = doc;
+  }
+  return docs;
+}
+
 /** A published board from untrusted JSON. What can't be read is dropped piece by piece; null when no board is left. */
 export function parsePublished(data: unknown): PublishedBoard | null {
   if (!isObject(data) || data.version !== PUBLISHED_VERSION) return null;
@@ -156,6 +202,7 @@ export function parsePublished(data: unknown): PublishedBoard | null {
     sources: parseSources(data.sources, board),
     threads,
     pins,
+    docs: parseDocs(data.docs, board),
     ...(isRepository(data.issues) && { issues: data.issues }),
   };
 }

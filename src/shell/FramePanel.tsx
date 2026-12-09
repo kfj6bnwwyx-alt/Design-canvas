@@ -30,10 +30,13 @@ interface FrameProps {
   /** Go back to following the page's height. */
   onFit: () => void;
   onDelete: () => void;
+  /** A plain copy beside it (⌘D), or why there can't be one now (duplicates.ts). */
+  onDuplicate: (() => void) | string;
   onDuplicateVariant: () => void;
   /** The sizes this screen's page isn't shown at; empty when there are none to add. */
   missingSizes: string[];
-  onAddSizes: () => void;
+  /** Or why they can't be added now (sizeSets.ts). */
+  onAddSizes: (() => void) | string;
   onRenameVariant: (name: string) => void;
   onRename: (name: string) => void;
   /** Versions of this page with edits; with more than one, this frame's can be sent on its own. */
@@ -146,8 +149,13 @@ function SizeGroup({
         <button
           type="button"
           className="text-btn"
-          onClick={onAddSizes}
-          title={`Add this page at ${missingSizes.join(', ')}`}
+          onClick={() => typeof onAddSizes === 'function' && onAddSizes()}
+          disabled={typeof onAddSizes === 'string'}
+          title={
+            typeof onAddSizes === 'string'
+              ? onAddSizes
+              : `Show this page at ${missingSizes.join(', ')} beside it; they move with it as a set`
+          }
         >
           Add other sizes
         </button>
@@ -237,10 +245,20 @@ function FrameFoot({
   frame,
   canDelete,
   onDelete,
+  onDuplicate,
   onDuplicateVariant,
-}: Pick<FrameProps, 'frame' | 'canDelete' | 'onDelete' | 'onDuplicateVariant'>) {
+}: Pick<FrameProps, 'frame' | 'canDelete' | 'onDelete' | 'onDuplicate' | 'onDuplicateVariant'>) {
   return (
     <footer className="panel-foot">
+      <button
+        type="button"
+        className="text-btn"
+        onClick={() => typeof onDuplicate === 'function' && onDuplicate()}
+        disabled={typeof onDuplicate === 'string'}
+        title={typeof onDuplicate === 'string' ? onDuplicate : 'Copy this screen beside it  ⌘D'}
+      >
+        Duplicate
+      </button>
       <button
         type="button"
         className="text-btn"

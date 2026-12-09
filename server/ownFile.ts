@@ -129,6 +129,25 @@ export async function appendOwnFile(root: string, file: string, text: string): P
   }
 }
 
+/**
+ * Give one of these files a new name, which must not be taken: a file already there is never replaced. Refuses a file
+ * that's a link, or a folder on the way that is one. Throws ENOENT when there's no such file, EEXIST when the name is taken.
+ */
+export async function renameOwnFile(root: string, from: string, to: string): Promise<void> {
+  for (const dir of new Set([path.dirname(from), path.dirname(to)])) {
+    if (!(await isRealFolder(root, dir)))
+      throw new Error(`${path.relative(root, dir)} is a link, so nothing was renamed.`);
+  }
+  if (!(await fs.lstat(from)).isFile())
+    throw Object.assign(new Error(`${path.relative(root, from)} isn't a file.`), { code: 'ENOENT' });
+  // A hard link fails rather than replace what's there; a file system without them copies, which fails the same way.
+  await fs.link(from, to).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'EEXIST') throw err;
+    return fs.copyFile(from, to, constants.COPYFILE_EXCL);
+  });
+  await fs.rm(from);
+}
+
 /** Delete a file, or a link standing in for one, without going through a folder that's a link. */
 export async function removeOwnFile(root: string, file: string): Promise<void> {
   if (await isRealFolder(root, path.dirname(file)).catch(() => false)) await fs.rm(file, { force: true });

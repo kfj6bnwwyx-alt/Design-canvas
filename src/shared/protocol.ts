@@ -111,6 +111,11 @@ export type InspectorMessage =
   | { type: 'selected'; element: ElementSnapshot; again?: boolean }
   /** Where the pointer is: over this page at all, and over what's selected in it. Sent when either changes. */
   | { type: 'pointer-over'; page: boolean; selection: boolean }
+  /**
+   * A right-click in the page while the inspector has the pointer (not in Interact), at page client `x`/`y`: the board
+   * opens the screen's menu there.
+   */
+  | { type: 'context-menu'; x: number; y: number }
   | { type: 'deselected' }
   /**
    * A wheel the canvas owns (pan, or pinch/⌘-scroll zoom) that happened over

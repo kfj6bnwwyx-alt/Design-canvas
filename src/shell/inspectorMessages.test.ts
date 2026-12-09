@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
+import { frameGate } from './frameShortcuts.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
 
 const origins = { app: 'http://localhost:4420', draft: 'http://localhost:4430' };
@@ -136,5 +137,94 @@ describe('selected', () => {
     handle({ type: 'selected', element: el, again: true }, origins.app);
     expect(ctx.selection.setSelection).not.toHaveBeenCalled();
     expect(ctx.inspectors.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('context-menu', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A screen whose page is 800×600 at half size, in a window where `focused` has focus and the pointer is `over` it or not. */
+  const withScreen = (focused: { tagName: string; isContentEditable?: boolean } | null = null, over = true) => {
+    const menu = vi.fn();
+    const c = ctx as unknown as Record<string, unknown>;
+    const iframe = { getBoundingClientRect: () => ({ left: 100, top: 200, width: 400, height: 300 }) };
+    c.openMenu = menu;
+    c.camera = { getView: () => ({ x: 0, y: 0, z: 0.5 }) };
+    c.inspectors = { send: vi.fn(), iframe: () => iframe };
+    c.focused = () => focused;
+    const gate = frameGate(() => navigator.userActivation?.isActive === true);
+    c.gate = gate;
+    c.pointer = { isOver: (el: unknown) => over && el === iframe };
+    c.menuGate = { mayOpen: (el: unknown) => el === null || (el as { tagName: string }).tagName === 'BODY' };
+    return { menu, gate };
+  };
+  const acted = (isActive: boolean) => vi.stubGlobal('navigator', { userActivation: { isActive } });
+
+  it("opens the screen's menu where the page was right-clicked, in window px, kept on the screen", () => {
+    acted(true);
+    const { menu } = withScreen();
+    handle({ type: 'context-menu', x: 40, y: 60 }, origins.app);
+    expect(menu).toHaveBeenLastCalledWith({ item: { kind: 'frame', id: 'f1' }, x: 120, y: 230, fromScreen: true });
+  });
+
+  it('keeps a forged point on the screen', () => {
+    acted(true);
+    const { menu } = withScreen();
+    handle({ type: 'context-menu', x: -5000, y: 1e9 }, origins.app);
+    expect(menu).toHaveBeenLastCalledWith({ item: { kind: 'frame', id: 'f1' }, x: 100, y: 500, fromScreen: true });
+  });
+
+  it("takes a right-click while the shell sees the pointer on the screen, straight after the shell's own input", () => {
+    acted(false);
+    const { menu, gate } = withScreen();
+    gate.ownInput();
+    handle({ type: 'context-menu', x: 40, y: 60 }, origins.app);
+    expect(menu).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't take a right-click while the pointer is elsewhere, whatever the page says", () => {
+    acted(true);
+    const { menu } = withScreen(null, false);
+    handle({ type: 'pointer-over', page: true, selection: false }, origins.app);
+    handle({ type: 'context-menu', x: 40, y: 60 }, origins.app);
+    expect(menu).not.toHaveBeenCalled();
+  });
+
+  it('only takes the menu key from a screen just after a real press', () => {
+    acted(false);
+    const { menu } = withScreen();
+    handle({ type: 'shortcut', action: 'context-menu' }, origins.app);
+    expect(menu).not.toHaveBeenCalled();
+    expect(ctx.run).not.toHaveBeenCalled();
+  });
+
+  it('opens from the menu key pressed in the page, at the screen, as one a screen opened from the keyboard', () => {
+    acted(true);
+    const { menu } = withScreen();
+    handle({ type: 'shortcut', action: 'context-menu' }, origins.app);
+    expect(menu).toHaveBeenLastCalledWith({
+      item: { kind: 'frame', id: 'f1' },
+      x: 100,
+      y: 200,
+      fromScreen: true,
+      byKey: true,
+    });
+    expect(ctx.run).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take a right-click in Interact, where the page keeps its own menu, whatever the inspector says", () => {
+    acted(true);
+    const { menu } = withScreen();
+    (ctx as unknown as Record<string, unknown>).interacting = true;
+    handle({ type: 'context-menu', x: 40, y: 60 }, origins.app);
+    (ctx as unknown as Record<string, unknown>).interacting = false;
+    expect(menu).not.toHaveBeenCalled();
+  });
+
+  it('never opens over a field the person is typing in, in the shell', () => {
+    acted(true);
+    const { menu } = withScreen({ tagName: 'TEXTAREA' });
+    handle({ type: 'context-menu', x: 40, y: 60 }, origins.app);
+    expect(menu).not.toHaveBeenCalled();
   });
 });

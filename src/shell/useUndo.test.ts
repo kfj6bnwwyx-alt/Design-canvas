@@ -155,3 +155,19 @@ describe('useUndo', () => {
     expect(h.api().canRedo).toBe(false);
   });
 });
+
+describe('rewrite', () => {
+  it('changes the present too, so the state it was rewritten to is no step of its own', () => {
+    const first = snapshot('first');
+    let current = first;
+    const hook = renderHook(() => useUndo(current, () => {}));
+    const renamed = snapshot('renamed');
+    act(() => hook.result.current.rewrite(() => renamed));
+    current = renamed;
+    hook.rerender();
+    act(() => {
+      vi.advanceTimersByTime(PAUSE);
+    });
+    expect(hook.result.current.canUndo).toBe(false);
+  });
+});

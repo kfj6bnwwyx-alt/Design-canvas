@@ -1,6 +1,6 @@
 import { type PointerEvent, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
-import type { CanvasItem, FrameModel } from './board.ts';
+import { type CanvasItem, clampDocWidth, type Doc, type FrameModel } from './board.ts';
 import { trackPointer } from './pointerDrag.ts';
 
 interface Options {
@@ -9,12 +9,13 @@ interface Options {
   /** Space or the hand tool is on: drags pan, even over things. */
   canPan: boolean;
   onSelect: (item: CanvasItem) => void;
-  onMove: (item: CanvasItem, x: number, y: number) => void;
+  onMove: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
   onFrameHeight: (id: string, height: number) => void;
+  onDocWidth: (id: string, width: number) => void;
 }
 
 /** Pressing a thing on the board selects it, and dragging follows the pointer in world px. */
-export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight }: Options) {
+export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
   const [moving, setMoving] = useState(false);
 
   const startDrag = (e: PointerEvent<HTMLElement>, item: CanvasItem, follow: (dx: number, dy: number) => void) => {
@@ -36,14 +37,21 @@ export function useItemDrag({ zoom, canPan, onSelect, onMove, onFrameHeight }: O
   return {
     /** Something's being dragged. */
     moving,
+    /** Alt held as the drag starts moves a screen of a size set on its own. */
     dragItem: (e: PointerEvent<HTMLElement>, item: CanvasItem, origin: { x: number; y: number }) => {
       if (e.button !== 0 || canPan || isTyping(e.target)) return;
-      startDrag(e, item, (dx, dy) => onMove(item, origin.x + dx, origin.y + dy));
+      const alone = e.altKey;
+      startDrag(e, item, (dx, dy) => onMove(item, origin.x + dx, origin.y + dy, alone));
     },
     /** Drag a screen's bottom edge: its height follows. */
     dragHeight: (e: PointerEvent<HTMLElement>, frame: FrameModel, height: number) => {
       if (e.button !== 0 || canPan) return;
       startDrag(e, { kind: 'frame', id: frame.id }, (_dx, dy) => onFrameHeight(frame.id, height + dy));
+    },
+    /** Drag a document card's right edge: its width follows, within limits. */
+    dragWidth: (e: PointerEvent<HTMLElement>, doc: Doc) => {
+      if (e.button !== 0 || canPan) return;
+      startDrag(e, { kind: 'doc', id: doc.id }, (dx) => onDocWidth(doc.id, clampDocWidth(doc.width + dx)));
     },
   };
 }

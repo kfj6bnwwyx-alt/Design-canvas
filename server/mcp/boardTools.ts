@@ -213,18 +213,23 @@ function registerReadingTools(server: McpServer, store: EditStore, { names, boar
   server.registerTool(
     'get_board_notes',
     {
-      title: 'Read the notes and lines on the board',
+      title: 'Read the notes, documents and lines on the board',
       description:
-        'The notes people left on the canvas (bold **marked**; "over" is the screen one is laid on) and the lines ' +
-        'connecting notes and screens, with their labels. Read-only. Needs a canvas tab to have been open since ' +
-        'the canvas started.',
+        'The notes people left on the canvas (bold **marked**; "over" is the screen one is laid on), the documents ' +
+        'on it by slug and title (read one with read_doc), and the lines connecting notes, documents and screens, ' +
+        'with their labels. Read-only. Needs a canvas tab to have been open since the canvas started.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
     async () => {
       const board = boardNotes();
       if (!board)
-        return text({ notes: [], lines: [], note: 'No canvas tab has reported the board yet; open the canvas.' });
+        return text({
+          notes: [],
+          docs: [],
+          lines: [],
+          note: 'No canvas tab has reported the board yet; open the canvas.',
+        });
       return text({ ...board, note: COMMENTS_NOTE });
     },
   );
@@ -312,7 +317,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
 }
 
 type BoardOptions = Required<
-  Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'approvals' | 'who'>
+  Omit<McpOptions, 'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'docs' | 'approvals' | 'who'>
 > &
   Pick<McpOptions, 'screenshot'> & {
     /** It's a run the canvas started. */

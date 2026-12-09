@@ -18,7 +18,12 @@
     }
   ],
   "notes": [{ "id": "n_one", "x": 0, "y": 1000, "runs": [{ "text": "Published from the e2e fixture" }] }],
+  "docs": [
+    { "id": "d_brief", "x": 940, "y": 1000, "slug": "brief", "width": 360 },
+    { "id": "d_tricks", "x": 1410, "y": 1000, "slug": "tricks", "width": 360 }
+  ],
   "connectors": [
-    { "id": "c_one", "from": { "item": "n_one" }, "to": { "item": "f_draft" }, "arrow": "end", "dash": false }
+    { "id": "c_one", "from": { "item": "n_one" }, "to": { "item": "f_draft" }, "arrow": "end", "dash": false },
+    { "id": "c_doc", "from": { "item": "d_brief" }, "to": { "item": "f_untagged" }, "arrow": "end", "dash": false }
   ]
 }

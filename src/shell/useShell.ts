@@ -5,6 +5,7 @@ import { useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
 import type { FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
+import { useDocRenaming } from './docRenaming.ts';
 import {
   boardDomain,
   claudeDomain,
@@ -32,12 +33,16 @@ import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
+import { useContextMenu } from './useContextMenu.ts';
+import { useDocPlacing } from './useDocPlacing.ts';
+import { useDocs } from './useDocs.ts';
 import { useEditing } from './useEditing.ts';
 import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
 import { useOptions } from './useOptions.ts';
+import { useOutline } from './useOutline.ts';
 import { useBoardProposals } from './useProposals.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
 import { useSelection } from './useSelection.ts';
@@ -82,9 +87,11 @@ export function useShell(): ShellView {
   const inspectors = useInspectors(origins, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
   const activity = useActivity();
   const comments = useComments();
+  const docs = useDocs(config.projectKey);
   const status = useFrameStatus();
   const selection = useSelection(board, inspectors);
   const { active, elementSel } = selection;
+  const menu = useContextMenu(selection.selectItem, selection.canvasSel);
   const frames = board?.frames ?? NO_FRAMES;
   const editing = useEditing({
     board,
@@ -107,7 +114,7 @@ export function useShell(): ShellView {
     () => nameIndex(board?.frames ?? NO_FRAMES, status.titles, elementSel, edits.edits),
     [board?.frames, status.titles, elementSel, edits.edits],
   );
-  useBoardReports(board, names, sizes);
+  useBoardReports(board, names, sizes, docs.bySlug);
 
   const sendSettings = useInspectorSettings(inspectors, board?.frames, mode, theme, ui.themeChoice, !ui.allMotion);
   const commentFlow = useCommentFlow({
@@ -133,6 +140,8 @@ export function useShell(): ShellView {
     show,
     setTool,
     setEditingNote: ui.setEditingNote,
+    setOpenDoc: ui.setOpenDoc,
+    docs,
     pageLeaving: status.pageLeaving,
     onDraftAdded: ui.focusAsk,
   });
@@ -145,6 +154,12 @@ export function useShell(): ShellView {
     inspectors,
   });
   const { draftText, history } = useBoardHistory({ boards, edits, actions, selection, layers, report: claude.report });
+  const renameDoc = useDocRenaming({
+    moved: docs.moved,
+    renamed: docs.renamed,
+    rewriteHistory: history.rewrite,
+    renameCards: boards.renameDocCards,
+  });
   const onDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
   useScreenCommands({
     boards,
@@ -166,6 +181,25 @@ export function useShell(): ShellView {
     ask: claude.ask,
   });
   useFitOnLoad(drawn, sizes, camera, uiHidden);
+  const outline = useOutline({
+    board,
+    docs: docs.bySlug,
+    sizes,
+    camera,
+    selection: selection.selection,
+    selectItem: selection.selectItem,
+    show,
+    open: ui.outline,
+    setOpen: ui.setOutline,
+  });
+  const placing = useDocPlacing({
+    boards,
+    docs,
+    camera,
+    selectItem: selection.selectItem,
+    show,
+    checkpoint: history.checkpoint,
+  });
 
   // Something hidden lets go of the selection and any open comment.
   const toggleLayer = (layer: keyof Layers) => {
@@ -202,6 +236,8 @@ export function useShell(): ShellView {
       setSpaceHeld: ui.setSpaceHeld,
       onMeasured: editing.onMeasured,
       onDescribed,
+      openMenu: menu.openMenu,
+      interacting: tool === 'interact',
     },
     {
       boards,
@@ -216,6 +252,9 @@ export function useShell(): ShellView {
       setHelp: ui.setHelp,
       undo: history.undo,
       redo: history.redo,
+      openDoc: (id) => ui.setOpenDoc({ id, edit: false }),
+      stage: viewport.current,
+      openMenu: menu.openMenu,
       setTool,
       show,
       toggleUi: ui.toggleUi,
@@ -246,6 +285,7 @@ export function useShell(): ShellView {
         frame: { viewport, toolbar, camera },
         ui,
         history,
+        menu,
         theme,
         layers,
         show,
@@ -253,10 +293,12 @@ export function useShell(): ShellView {
         run: now.run,
       }),
       board: boardDomain({
+        renameDoc,
         boards,
         actions,
         inspectors,
         ui,
+        docs,
         target,
         connected: status.connected,
         working: working.marks,
@@ -264,6 +306,7 @@ export function useShell(): ShellView {
         activity,
       }),
       selection: selectionDomain(selection, ui, inspectors),
+      outline: { ...outline, ...placing },
       edits: editsDomain(editing, ui),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
       claude: claudeDomain(claude, ui, { status: agentStatus, target: asking, pickOption }),

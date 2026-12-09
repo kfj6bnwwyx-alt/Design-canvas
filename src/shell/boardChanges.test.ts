@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest';
 import type { Board, Connector, FrameModel, Note } from './board.ts';
 import {
   copyOfFrame,
+  docsOf,
   newConnector,
+  newDoc,
   newNote,
   renamedVariant,
   screenOnPage,
   variantOfFrame,
   withConnector,
   withConnectorPatched,
+  withDoc,
+  withDocPatched,
+  withDocRenamed,
+  withDocSlugs,
   withFrame,
   withFrameChanged,
+  withKeptHidden,
   withNote,
   withNotePatched,
   withoutFrames,
@@ -122,5 +129,82 @@ describe('new things', () => {
   it('starts notes empty and lines with an arrow at the end', () => {
     expect(newNote(1, 2)).toMatchObject({ x: 1, y: 2, runs: [] });
     expect(newConnector({ x: 0, y: 0 }, { item: 'a' })).toMatchObject({ arrow: 'end', dash: false, to: { item: 'a' } });
+  });
+});
+
+describe('documents on the board', () => {
+  const doc = { id: 'd', x: 0, y: 0, slug: 'brief', width: 360 };
+  const base: Board = { frames: [frame('a')], notes: [], connectors: [] };
+
+  it('adds, moves and takes off a card, with the lines attached to it', () => {
+    const added = withConnector(withDoc(base, doc), line('da', { item: 'd' }, { item: 'a' }));
+    expect(docsOf(added)).toEqual([doc]);
+    expect(docsOf(withDocPatched(added, 'd', { x: 5, width: 400 }))[0]).toMatchObject({ x: 5, width: 400 });
+    const gone = withoutItem(added, 'd');
+    expect(docsOf(gone)).toEqual([]);
+    expect(gone.connectors).toEqual([]);
+  });
+
+  it('reads a board saved before documents as having none, and leaves it without the field', () => {
+    expect(docsOf(base)).toEqual([]);
+    expect('docs' in withoutItem(base, 'a')).toBe(false);
+  });
+
+  it('makes a card at the default width for a file', () => {
+    expect(newDoc(1, 2, 'brief')).toMatchObject({ x: 1, y: 2, slug: 'brief', width: 360 });
+    expect(newDoc(0, 0, 'brief').id).toMatch(/^d_/);
+  });
+});
+
+describe('a document renamed', () => {
+  it('points every card for it at its new name, and leaves the board alone when none is', () => {
+    const doc = (id: string, slug: string) => ({ id, slug, x: 0, y: 0, width: 400 });
+    const board = { frames: [], notes: [], connectors: [], docs: [doc('d1', 'untitled'), doc('d2', 'other')] } as Board;
+    const renamed = withDocRenamed(board, 'untitled', 'pricing-brief');
+    expect(renamed.docs?.map((d) => d.slug)).toEqual(['pricing-brief', 'other']);
+    expect(renamed.docs?.[1]).toBe(board.docs?.[1]);
+    expect(withDocRenamed(board, 'missing', 'x')).toBe(board);
+  });
+
+  it('hides again and puts back what the server kept hidden from a tab that missed a save', () => {
+    const doc = (id: string, slug: string) => ({ id, slug, x: 0, y: 0, width: 400 });
+    const board = {
+      frames: [frame('a')],
+      notes: [{ id: 'n1', x: 0, y: 0, runs: [] }],
+      connectors: [],
+      docs: [doc('d1', 'brief')],
+    } as Board;
+    const kept = withKeptHidden(board, {
+      hidden: ['d1', 'n1'],
+      docs: [{ ...doc('d2', 'secret'), hiddenFromAI: true }, { id: 'bad' }],
+      notes: [],
+    });
+    expect(kept.docs?.map((d) => [d.id, d.hiddenFromAI])).toEqual([
+      ['d1', true],
+      ['d2', true],
+    ]);
+    expect(kept.notes[0].hiddenFromAI).toBe(true);
+    expect(withKeptHidden(board, { hidden: [], docs: [], notes: [] })).toBe(board);
+  });
+
+  it('shows the names the server kept for cards, by id, ignoring what is not a name', () => {
+    const doc = (id: string, slug: string) => ({ id, slug, x: 0, y: 0, width: 400 });
+    const board = { frames: [], notes: [], connectors: [], docs: [doc('d1', 'brief'), doc('d2', 'other')] } as Board;
+    const kept = withDocSlugs(board, { d1: 'brief-v2', d2: '../x', d9: 'nope' });
+    expect(kept.docs?.map((d) => d.slug)).toEqual(['brief-v2', 'other']);
+    expect(withDocSlugs(board, {})).toBe(board);
+  });
+
+  it('takes off a stale card already showing the new name, with its lines, so no two cards share a file', () => {
+    const doc = (id: string, slug: string) => ({ id, slug, x: 0, y: 0, width: 400 });
+    const board = {
+      frames: [frame('a')],
+      notes: [],
+      connectors: [line('l', { item: 'd2' }, { item: 'a' })],
+      docs: [doc('d1', 'untitled'), doc('d2', 'plan')],
+    } as Board;
+    const renamed = withDocRenamed(board, 'untitled', 'plan');
+    expect(renamed.docs?.map((d) => [d.id, d.slug])).toEqual([['d1', 'plan']]);
+    expect(renamed.connectors).toEqual([]);
   });
 });

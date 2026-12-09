@@ -105,6 +105,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     overlay,
     (el) => previews.props(el),
     (e) => !!textEditor?.owns(e),
+    true,
   );
   const pins = new PinTracker(send);
   const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);

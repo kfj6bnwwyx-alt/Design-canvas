@@ -7,11 +7,13 @@ interface NoteProps {
   editing: boolean;
   onRuns: (runs: NoteRun[]) => void;
   onEdit: () => void;
+  /** A copy beside it, or why there can't be one now (duplicates.ts). */
+  onDuplicate: (() => void) | string;
   onDelete: () => void;
 }
 
 /** Properties of the selected note. */
-export function NotePanel({ note, editing, onRuns, onEdit, onDelete }: NoteProps) {
+export function NotePanel({ note, editing, onRuns, onEdit, onDuplicate, onDelete }: NoteProps) {
   return (
     <section className="selection">
       <header className="sel-head">
@@ -35,6 +37,15 @@ export function NotePanel({ note, editing, onRuns, onEdit, onDelete }: NoteProps
       <footer className="panel-foot">
         <button type="button" className="text-btn" onClick={onEdit} title="Double-click the note">
           Edit text
+        </button>
+        <button
+          type="button"
+          className="text-btn"
+          onClick={() => typeof onDuplicate === 'function' && onDuplicate()}
+          disabled={typeof onDuplicate === 'string'}
+          title={typeof onDuplicate === 'string' ? onDuplicate : 'Copy this note beside it  ⌘D'}
+        >
+          Duplicate
         </button>
         <button type="button" className="text-btn danger" onClick={onDelete} title="Delete note  ⌫">
           Delete note

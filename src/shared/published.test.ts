@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicUrl, isRepository, PUBLISHED_VERSION, parsePublished, parseSource, screenSize } from './published.ts';
+import { MAX_DOC, MAX_DOCS } from './docs.ts';
+import {
+  isPublicUrl,
+  isRepository,
+  MAX_PUBLISHED_DOCS_TEXT,
+  PUBLISHED_VERSION,
+  parsePublished,
+  parsePublishedDoc,
+  parseSource,
+  screenSize,
+} from './published.ts';
 
 const frame = { id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 0 };
 const thread = {
@@ -31,6 +41,15 @@ describe('parsePublished', () => {
     expect(board?.sources.f_one).toEqual({ kind: 'live', url: 'https://example.com/' });
     expect(board?.pins).toEqual([{ thread: 't_one', screen: 'f_one', x: 10, y: 20 }]);
     expect(board?.issues).toBe('https://github.com/someone/site');
+  });
+
+  it('reads a board whose screens are in a set of sizes, which the viewer has no use for', () => {
+    const set = [
+      { ...frame, sizeSet: 's_one' },
+      { ...frame, id: 'f_two', device: 'Mobile', x: 1400, sizeSet: 's_one' },
+    ];
+    const board = parsePublished(published({ board: { version: 2, frames: set, notes: [], connectors: [] } }));
+    expect(board?.board.frames.map((f) => f.id)).toEqual(['f_one', 'f_two']);
   });
 
   it('gives nothing for another version or a board with no screens', () => {
@@ -114,4 +133,63 @@ describe('addresses', () => {
 it('sizes a screen by its device, and its own height when set', () => {
   expect(screenSize(frame)).toEqual({ width: 1280, height: 800 });
   expect(screenSize({ ...frame, height: 2000 })).toEqual({ width: 1280, height: 2000 });
+});
+
+describe('documents', () => {
+  const card = (id: string, slug: string, x = 0) => ({ id, x, y: 900, slug, width: 360 });
+  const withDocs = (cards: object[], docs: unknown) =>
+    published({ board: { version: 2, frames: [frame], notes: [], docs: cards, connectors: [] }, docs });
+  const brief = '---\ntitle: The brief\nabout: /, /pricing\n---\n\n# Ignored heading\n\nWhy we build it.';
+
+  it('reads a document with a card, its title and pages worked out from its text', () => {
+    const board = parsePublished(
+      withDocs([card('d_one', 'brief')], { brief: { title: 'Forged', about: ['/evil'], text: brief } }),
+    );
+    expect(board?.docs).toEqual({ brief: { title: 'The brief', about: ['/', '/pricing'], text: brief } });
+  });
+
+  it('keeps a card whose document is missing, with no document for it', () => {
+    const board = parsePublished(withDocs([card('d_one', 'brief')], {}));
+    expect(board?.board.docs).toHaveLength(1);
+    expect(board?.docs).toEqual({});
+  });
+
+  it('reads an older board, with no documents, as having none', () => {
+    expect(parsePublished(published())?.docs).toEqual({});
+    expect(parsePublished(withDocs([card('d_one', 'brief')], 'brief'))?.docs).toEqual({});
+  });
+
+  it('takes no document without a card, under a forged slug, or from the prototype', () => {
+    const docs = JSON.parse(
+      '{"other": {"text": "private"}, "../x": {"text": "x"}, "__proto__": {"text": "p"}, "brief": {"text": "# Hi"}}',
+    );
+    const board = parsePublished(withDocs([card('d_one', 'brief'), card('d_two', '__proto__')], docs));
+    expect(Object.keys(board?.docs ?? {})).toEqual(['brief']);
+    expect(board?.docs.brief.title).toBe('Hi');
+  });
+
+  it('drops a document that isn’t text or is too long', () => {
+    const cards = [card('d_one', 'a'), card('d_two', 'b'), card('d_three', 'c')];
+    const docs = { a: { text: 7 }, b: { text: 'x'.repeat(MAX_DOC + 1) }, c: { text: 'x'.repeat(MAX_DOC) } };
+    expect(Object.keys(parsePublished(withDocs(cards, docs))?.docs ?? {})).toEqual(['c']);
+  });
+
+  it('stops at the total of text one board may carry, and at as many documents as a project has', () => {
+    const many = Array.from({ length: MAX_DOCS + 5 }, (_, i) => `doc-${i}`);
+    const cards = many.map((slug, i) => card(`d_${i}`, slug, i * 400));
+    const big = Object.fromEntries(many.map((slug) => [slug, { text: 'x'.repeat(MAX_DOC) }]));
+    const board = parsePublished(withDocs(cards, big));
+    expect(Object.keys(board?.docs ?? {})).toHaveLength(MAX_PUBLISHED_DOCS_TEXT / MAX_DOC);
+    const small = Object.fromEntries(many.map((slug) => [slug, { text: 'x' }]));
+    expect(Object.keys(parsePublished(withDocs(cards, small))?.docs ?? {}).length).toBeLessThanOrEqual(MAX_DOCS);
+  });
+
+  it('reads one document on its own', () => {
+    expect(parsePublishedDoc('notes', { text: 'Plain words.' })).toEqual({
+      title: 'notes',
+      about: [],
+      text: 'Plain words.',
+    });
+    expect(parsePublishedDoc('notes', null)).toBeNull();
+  });
 });

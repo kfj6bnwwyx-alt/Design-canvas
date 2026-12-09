@@ -3,9 +3,11 @@ import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
 import type { BoardFile } from '../board.ts';
+import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
+import { keepSavedHidden } from '../savedBoardKeep.ts';
 import { answer, api, at, fromBody, type Handler, type Route } from './route.ts';
 
 /** A whole draft as JSON: every quote and line in it can take two bytes. */
@@ -25,7 +27,14 @@ function savedBoardRoute(savedBoard: BoardFile): Handler {
     return readJson(req)
       .then((body) => {
         if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
-        return savedBoard.set(body).then((savedAt) => json(res, { savedAt }));
+        const { base, ...sent } = body;
+        // A tab that missed a save can't un-hide or take off what the saved board hides from Claude.
+        const { board: safe, kept } = keepSavedHidden(savedBoard.get(), sent, base);
+        // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
+        const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
+        return savedBoard
+          .set(board)
+          .then((savedAt) => json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) }));
       })
       .catch((err: Error) => refuse(res, err));
   };

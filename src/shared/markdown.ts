@@ -1,0 +1,853 @@
+// Markdown to a small tree of the canvas's own plain data, shared by the shell and the published viewer. It is never
+// turned into an HTML string: whoever shows the tree builds elements from it, so nothing in a document can become
+// markup. Raw HTML in the source is kept as text, and a link or image only carries an address that is safe to follow.
+
+import type { Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmFromMarkdown } from 'mdast-util-gfm';
+import { parse as parseEvents, preprocess } from 'micromark';
+import { gfm } from 'micromark-extension-gfm';
+import { MAX_DOC } from './docs.ts';
+
+/** How deep blocks and inline marks may nest, and how many nodes one document may become: the rest is dropped. */
+export const MAX_DEPTH = 20;
+export const MAX_NODES = 20_000;
+
+export type MdInline =
+  | { t: 'text'; text: string }
+  | { t: 'code'; text: string }
+  | { t: 'em' | 'strong' | 'del'; children: MdInline[] }
+  | { t: 'link'; href: string; children: MdInline[] }
+  | { t: 'image'; src: string; alt: string }
+  | { t: 'br' };
+
+export type MdAlign = 'left' | 'right' | 'center' | null;
+
+export interface MdItem {
+  /** A task-list item's state, shown read-only; null for an ordinary item. */
+  checked: boolean | null;
+  children: MdBlock[];
+}
+
+export type MdBlock =
+  | { t: 'heading'; depth: 1 | 2 | 3 | 4 | 5 | 6; children: MdInline[] }
+  | { t: 'paragraph'; children: MdInline[] }
+  | { t: 'code'; lang: string; text: string }
+  | { t: 'quote'; children: MdBlock[] }
+  | { t: 'list'; ordered: boolean; start: number; items: MdItem[] }
+  | { t: 'table'; align: MdAlign[]; head: MdInline[][]; rows: MdInline[][][] }
+  | { t: 'hr' };
+
+interface Ctx {
+  nodes: number;
+  defs: Map<string, string>;
+}
+
+/** Counts one more node; false once the document has used its share. */
+const take = (ctx: Ctx) => ctx.nodes++ < MAX_NODES;
+
+const hasSpaceOrControl = (v: string) =>
+  /\s/.test(v) || [...v].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
+
+/**
+ * An address a link may keep: absolute `http:` or `https:` and nothing else. It must start with the scheme as written
+ * and hold no space or control character, so `java\tscript:` and ` javascript:` never get as far as being parsed.
+ */
+export function safeHref(raw: string): string | null {
+  if (hasSpaceOrControl(raw) || !/^https?:\/\//i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An image keeps its address only if it is absolute http(s), by the same rule as a link. A project's own files have no
+ * route to be served to a document yet, so a relative image is shown as its alt text instead.
+ */
+export const safeImageSrc = safeHref;
+
+const text = (value: string): MdInline => ({ t: 'text', text: value });
+
+function collectDefs(node: Nodes, defs: Map<string, string>): Map<string, string> {
+  if (node.type === 'definition') {
+    if (!defs.has(node.identifier)) defs.set(node.identifier, node.url);
+  } else if ('children' in node) {
+    for (const child of node.children) collectDefs(child, defs);
+  }
+  return defs;
+}
+
+function inlineChildren(nodes: PhrasingContent[], ctx: Ctx, depth: number): MdInline[] {
+  if (depth > MAX_DEPTH) return [];
+  const out: MdInline[] = [];
+  for (const node of nodes) {
+    if (!take(ctx)) break;
+    out.push(...inline(node, ctx, depth));
+  }
+  return out;
+}
+
+const mark = (t: 'em' | 'strong' | 'del', kids: PhrasingContent[], ctx: Ctx, depth: number): MdInline[] => [
+  { t, children: inlineChildren(kids, ctx, depth + 1) },
+];
+
+function linked(url: string | undefined, kids: PhrasingContent[], ctx: Ctx, depth: number): MdInline[] {
+  const children = inlineChildren(kids, ctx, depth + 1);
+  const href = url === undefined ? null : safeHref(url);
+  return href ? [{ t: 'link', href, children }] : children;
+}
+
+/** `www` or `www.` with no name after it (`www.~`, `www._`): GFM links it, GitHub doesn't, the canvas shows text. */
+export const isNamelessWww = (text: string): boolean => /^www(\.?$|\.[^A-Za-z0-9])/i.test(text);
+
+/**
+ * Whether a link is an address in text that GFM made a link of and the canvas shows as that text: one it won't follow
+ * (an email, as `mailto:`; `xmpp:`; an address `safeHref` refuses), or `www` with no name after it. Its text is the
+ * address, so showing it as text loses nothing.
+ */
+export function isTextAutolink(node: Link): boolean {
+  const [only, ...more] = node.children;
+  if (!only || more.length || only.type !== 'text') return false;
+  const { value } = only;
+  // An email can start `www.` (`www.-@e.f`): that's a mail link, not a `www.` one.
+  if (isNamelessWww(value) && !node.url.startsWith('mailto:'))
+    return node.url.toLowerCase() === `http://${value.toLowerCase()}`;
+  const bare = node.url === value || node.url === `http://${value}` || node.url === `mailto:${value}`;
+  return bare && safeHref(node.url) === null;
+}
+
+function pictured(url: string | undefined, alt: string | null | undefined): MdInline[] {
+  const src = url === undefined ? null : safeImageSrc(url);
+  return src ? [{ t: 'image', src, alt: alt ?? '' }] : alt ? [text(alt)] : [];
+}
+
+function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
+  switch (node.type) {
+    case 'text':
+      return [text(node.value)];
+    case 'inlineCode':
+      return [{ t: 'code', text: node.value }];
+    case 'emphasis':
+      return mark('em', node.children, ctx, depth);
+    case 'strong':
+      return mark('strong', node.children, ctx, depth);
+    case 'delete':
+      return mark('del', node.children, ctx, depth);
+    case 'break':
+      return [{ t: 'br' }];
+    case 'link':
+      return linked(isTextAutolink(node) ? undefined : node.url, node.children, ctx, depth);
+    case 'linkReference':
+      return linked(ctx.defs.get(node.identifier), node.children, ctx, depth);
+    case 'image':
+      return pictured(node.url, node.alt);
+    case 'imageReference':
+      return pictured(ctx.defs.get(node.identifier), node.alt);
+    case 'footnoteReference':
+      return [text(`[${node.label ?? node.identifier}]`)];
+    // Raw HTML, and anything else with source text, is shown as the characters it was written with.
+    default:
+      return 'value' in node ? [text(String(node.value))] : [];
+  }
+}
+
+const inlinesOf = (node: { children: PhrasingContent[] }, ctx: Ctx, depth: number) =>
+  inlineChildren(node.children, ctx, depth);
+
+function listBlock(node: Extract<RootContent, { type: 'list' }>, ctx: Ctx, depth: number): MdBlock[] {
+  const items: MdItem[] = [];
+  for (const item of node.children) {
+    if (!take(ctx)) break;
+    items.push({ checked: item.checked ?? null, children: blocksOf(item.children, ctx, depth + 1) });
+  }
+  return [{ t: 'list', ordered: node.ordered ?? false, start: node.start ?? 1, items }];
+}
+
+function tableBlock(node: Extract<RootContent, { type: 'table' }>, ctx: Ctx, depth: number): MdBlock[] {
+  const [first, ...rest] = node.children;
+  if (!first) return [];
+  const row = (r: typeof first) =>
+    r.children.map((cell) => (take(ctx) ? inlineChildren(cell.children, ctx, depth + 1) : []));
+  const head = row(first);
+  const rows: MdInline[][][] = [];
+  for (const r of rest) {
+    if (!take(ctx)) break;
+    rows.push(row(r));
+  }
+  return [{ t: 'table', align: (node.align ?? []).map((a) => a ?? null), head, rows }];
+}
+
+const HEADING_DEPTHS = [1, 2, 3, 4, 5, 6] as const;
+
+function block(node: RootContent, ctx: Ctx, depth: number): MdBlock[] {
+  switch (node.type) {
+    case 'heading':
+      return [{ t: 'heading', depth: HEADING_DEPTHS[node.depth - 1] ?? 6, children: inlinesOf(node, ctx, depth) }];
+    case 'paragraph':
+      return [{ t: 'paragraph', children: inlinesOf(node, ctx, depth) }];
+    case 'code':
+      return [{ t: 'code', lang: node.lang ?? '', text: node.value }];
+    case 'blockquote':
+      return [{ t: 'quote', children: blocksOf(node.children, ctx, depth + 1) }];
+    case 'list':
+      return listBlock(node, ctx, depth);
+    case 'table':
+      return tableBlock(node, ctx, depth);
+    case 'thematicBreak':
+      return [{ t: 'hr' }];
+    // Block-level raw HTML is shown as its source text, in a paragraph of its own; but a block that is exactly an empty
+    // comment, which the document editor writes to keep two blocks apart (two lists would join), is nothing.
+    case 'html':
+      return node.value === SEPARATOR ? [] : [{ t: 'paragraph', children: [text(node.value)] }];
+    case 'definition':
+    case 'footnoteDefinition':
+    case 'yaml':
+      return [];
+    default:
+      return [];
+  }
+}
+
+function blocksOf(nodes: RootContent[], ctx: Ctx, depth: number): MdBlock[] {
+  if (depth > MAX_DEPTH) return [];
+  const out: MdBlock[] = [];
+  for (const node of nodes) {
+    if (!take(ctx)) break;
+    out.push(...block(node, ctx, depth));
+  }
+  return out;
+}
+
+// Bounding the text before the parser sees it. micromark recurses once per container a line opens, so ten thousand
+// `>` on one line run the stack out; and several of its steps cost time in proportion to the whole paragraph or the
+// whole document each time they happen, so hostile text a few hundred kilobytes long takes minutes. So:
+// 1. Line by line, against the crash only: a line opens at most MAX_MARKERS containers, and the next marker is escaped
+//    so the rest of the line is text; indentation that would put a marker past column MAX_PREFIX_SPACE shrinks to one
+//    space. No ordinary document comes near either.
+// 2. Paragraph by paragraph, because the parser reads a paragraph's inline text in one step that can't be stopped: as
+//    micromark's own block pass finds them (so code is never touched), a paragraph costs its tokens times its length.
+//    Past a budget an ordinary document doesn't come near, a paragraph is cut into pieces of at most PIECE characters.
+//    The pass is run again on the result, up to MAX_ROUNDS times, until every paragraph fits; if one still doesn't, the
+//    text is shown as it was written.
+// 3. Everything else is bounded by time, not by guessing at micromark's costs: the block passes are timed, and each
+//    stops once it has used half the time left of PARSE_BUDGET. What it didn't reach is shown as written, after a note
+//    saying so. The parse repeats the last pass's work, which fits in the half left over.
+
+const MAX_MARKERS = 8;
+const MAX_PREFIX_SPACE = 120;
+const PIECE = 256;
+const MAX_ROUNDS = 2;
+/** Step 2's budget, in tokens times characters: about 250 ms of inline parsing at worst. */
+const PARAGRAPH_BUDGET = 60_000_000;
+
+/** Spends `cost` from the budget if there's enough left. */
+function spend(budget: { left: number }, cost: number): boolean {
+  if (budget.left < cost) return false;
+  budget.left -= cost;
+  return true;
+}
+
+interface Prefix {
+  /** The line's indentation and markers as they will be written, with long indentation shrunk. */
+  head: string;
+  /** Where the rest of the line starts: the content, or the marker that went over the limit. */
+  end: number;
+  capped: boolean;
+  /** How many containers the line opens. */
+  markers: number;
+}
+
+const isSpace = (c: string | undefined) => c === ' ' || c === '\t';
+const isBlank = (line: string) => /^[ \t]*$/.test(line);
+const tabStop = (col: number) => col + 4 - (col % 4);
+
+/** True when the line from `at` is a thematic break of `ch`, which is a rule and not a list marker. */
+function isBreak(line: string, at: number, ch: string): boolean {
+  let count = 0;
+  for (let i = at; i < line.length; i++) {
+    if (line[i] === ch) count++;
+    else if (!isSpace(line[i])) return false;
+  }
+  return ch !== '+' && count >= 3;
+}
+
+/** The whitespace from `at`: where it ends, and the column it ends at. */
+function spaceFrom(line: string, at: number, col: number): [number, number] {
+  let i = at;
+  let c = col;
+  while (isSpace(line[i])) c = line[i++] === '\t' ? tabStop(c) : c + 1;
+  return [i, c];
+}
+
+/** The length of the container marker at `at` (`>`, a bullet, or a number and `.` or `)`), or 0 if there's none. */
+function markerAt(line: string, at: number): number {
+  const ch = line[at] ?? '';
+  if (ch === '>') return 1;
+  if (ch === '-' || ch === '+' || ch === '*') {
+    const next = line[at + 1];
+    return (next !== undefined && !isSpace(next)) || isBreak(line, at, ch) ? 0 : 1;
+  }
+  return /^\d{1,9}[.)](?=[ \t]|$)/.exec(line.slice(at, at + 11))?.[0].length ?? 0;
+}
+
+/** A marker escaped so it is text: `\>`, `\-`, or `12\.`. */
+const escapeMarker = (marker: string) =>
+  /^\d/.test(marker) ? `${marker.slice(0, -1)}\\${marker.slice(-1)}` : `\\${marker}`;
+
+/** Reads the line's indentation and container markers, up to MAX_MARKERS markers and MAX_PREFIX_SPACE. */
+function readPrefix(line: string): Prefix {
+  const p: Prefix = { head: '', end: 0, capped: false, markers: 0 };
+  let col = 0;
+  for (;;) {
+    const [at, found] = spaceFrom(line, p.end, col);
+    const len = markerAt(line, at);
+    if (len === 0) return { ...p, head: p.head + line.slice(p.end, at), end: at };
+    // Indentation that would put a marker past MAX_PREFIX_SPACE shrinks to one space, and is read that way.
+    const shrink = found > MAX_PREFIX_SPACE && at > p.end;
+    p.head += shrink ? ' ' : line.slice(p.end, at);
+    if (p.markers === MAX_MARKERS) return { ...p, end: at, capped: true };
+    p.head += line.slice(at, at + len);
+    p.end = at + len;
+    p.markers++;
+    col = (shrink ? col + 1 : found) + len;
+  }
+}
+
+/** One line after step 1: its containers, the marker past the cap if there was one, and the rest. */
+interface Line {
+  head: string;
+  /** The marker that went over the cap, which is escaped; empty if none did. */
+  marker: string;
+  content: string;
+  /** The source line it comes from. */
+  src: number;
+}
+
+/** Step 1, over the whole text. */
+function boundLines(source: string[]): Line[] {
+  return source.map((text, src) => {
+    const p = readPrefix(text);
+    const rest = text.slice(p.end);
+    const marker = p.capped ? rest.slice(0, markerAt(rest, 0)) : '';
+    return { head: p.head, marker, content: rest.slice(marker.length), src };
+  });
+}
+
+/** A line as written for the parser; in a code block, with the marker step 1 escaped there put back. */
+function lineText(line: Line, inCode: boolean): string {
+  return line.head + (inCode || !line.marker ? line.marker : escapeMarker(line.marker)) + line.content;
+}
+
+type Events = ReturnType<ReturnType<ReturnType<typeof parseEvents>['document']>['write']>;
+type Token = Events[number][1];
+
+/** One line's part of a paragraph (or heading, or table cell): the line, and where in it the text is. */
+interface Chunk {
+  line: number;
+  from: number;
+  to: number;
+}
+
+interface Blocks {
+  /** Lines inside code blocks. */
+  code: Set<number>;
+  /** The paragraphs and other runs of inline text, each as its chunks. */
+  inline: Chunk[][];
+}
+
+function chainOf(first: Token, starts: number[]): Chunk[] {
+  const chunks: Chunk[] = [];
+  for (let t: Token | undefined = first; t; t = t.next) {
+    const line = t.start.line - 1;
+    const start = starts[line] ?? 0;
+    const end = (starts[line + 1] ?? Number.POSITIVE_INFINITY) - 1;
+    chunks.push({ line, from: t.start.offset - start, to: Math.min(t.end.offset, end) - start });
+  }
+  return chunks;
+}
+
+function collectBlocks(events: Events, starts: number[], found: Blocks) {
+  for (const [kind, token] of events) {
+    if (kind !== 'enter') continue;
+    if (token.type === 'codeFenced' || token.type === 'codeIndented') {
+      for (let l = token.start.line; l <= token.end.line; l++) found.code.add(l - 1);
+    } else if ((token.type === 'chunkText' || token.type === 'chunkString') && !token.previous) {
+      found.inline.push(chainOf(token, starts));
+    }
+  }
+}
+
+/** Lines written to the parser between looks at the clock, and characters. */
+const BATCH = { lines: 16, chars: 4096 };
+
+function batchEnd(lines: string[], from: number): number {
+  let end = from;
+  let chars = 0;
+  while (end < lines.length && end - from < BATCH.lines && chars < BATCH.chars) chars += (lines[end++] ?? '').length;
+  return end;
+}
+
+/** Whether a line holds more than blank space and list or quote markers. */
+const hasContent = (line: string) => !/^(\s*([>*+-]|\d{1,9}[.)]))*\s*$/.test(line);
+
+/**
+ * micromark's block pass alone, where the code and the paragraphs are. It's given the text a batch of lines at a time
+ * and stops at the end of the batch that runs past `deadline`, as if the text ended there: `done` is the lines it read.
+ */
+function blockPass(lines: string[], deadline: number): Blocks & { done: number } {
+  const starts: number[] = [];
+  let at = 0;
+  for (const line of lines) {
+    starts.push(at);
+    at += line.length + 1;
+  }
+  const doc = parseEvents({ extensions: [gfm()] }).document();
+  const pre = preprocess();
+  let done = 0;
+  while (done < lines.length && (done === 0 || performance.now() < deadline)) {
+    const end = batchEnd(lines, done);
+    const batch = lines.slice(done, end).join('\n');
+    doc.write(pre(end < lines.length ? `${batch}\n` : batch, undefined, false));
+    done = end;
+  }
+  const events = doc.write(pre('', undefined, true));
+  const found = { code: new Set<number>(), inline: [] as Chunk[][], done };
+  const flows = new Set(events.map(([, token]) => token._tokenizer).filter((t) => t !== undefined));
+  // The paragraphs are found through a field micromark keeps to itself. If an update loses it, nothing would be
+  // bounded, so the text is shown as written until this is mended.
+  // A text of only list and quote markers (`*`, `1.`, `>`) has no paragraphs, so none is expected.
+  if (flows.size === 0 && lines.some(hasContent)) throw new Error('micromark has no flow tokenizer');
+  for (const flow of flows) collectBlocks(flow.events, starts, found);
+  return found;
+}
+
+/**
+ * The characters that start an inline construct which looks back or ahead over its paragraph, or which splits the run
+ * of text the parser later merges: emphasis, strikethrough, brackets, code, escapes, references, HTML and line ends.
+ * Other punctuation is text to the parser, so ordinary prose costs little.
+ */
+const TOKEN = /[\n!&*<[\\\]_`~]/g;
+
+/**
+ * How many tokens a `]` counts for. Each one looks back over the paragraph for a label or footnote it could close, and
+ * once the engine has seen a variety of documents that look costs several times what other tokens' work does.
+ */
+const BRACKET_WEIGHT = 8;
+
+/** What parsing a run of inline text costs at worst: its tokens times its length. */
+function costOf(chunks: Chunk[], lines: string[]): { cost: number; length: number } {
+  let tokens = chunks.length;
+  let length = 0;
+  for (const c of chunks) {
+    const text = lines[c.line]?.slice(c.from, c.to) ?? '';
+    tokens += (text.match(TOKEN)?.length ?? 0) + (BRACKET_WEIGHT - 1) * (text.match(/\]/g)?.length ?? 0);
+    length += text.length + 1;
+  }
+  return { cost: tokens * length, length };
+}
+
+/** A piece of a paragraph starting a line of its own, escaped so it can't open a block. */
+function neutral(piece: string): string {
+  const text = piece.trimStart();
+  const len = /^\d/.test(text) ? markerAt(text, 0) : 0;
+  if (len > 0) return escapeMarker(text.slice(0, len)) + text.slice(len);
+  return /^[!-/:-@[-`{-~]/.test(text) ? `\\${text}` : text;
+}
+
+/** Text in pieces short enough that, with an escape before and a line end after, each is at most PIECE long. */
+function cut(text: string): string[] {
+  const pieces: string[] = [];
+  for (let i = 0; i < text.length; ) {
+    let end = Math.min(text.length, i + PIECE - 2);
+    if (/[\uD800-\uDBFF]/.test(text[end - 1] ?? '') && end < text.length) end--;
+    pieces.push(text.slice(i, end));
+    i = end;
+  }
+  return pieces;
+}
+
+/** The chunk's line cut into pieces, each after a blank line in the same quotes and at the same indentation. */
+function cutLine(line: string, c: Chunk): string {
+  const prefix = line.slice(0, c.from);
+  const blank = '>'.repeat(prefix.split('>').length - 1);
+  const indent = prefix.replace(/[^>\s]/g, ' ');
+  const [first = '', ...rest] = cut(line.slice(c.from, c.to));
+  return prefix + first + rest.map((piece) => `\n${blank}\n${indent}${neutral(piece)}`).join('') + line.slice(c.to);
+}
+
+/** Cuts a paragraph into pieces of at most PIECE characters: a blank line between, and long lines cut too. */
+function cutParagraph(chunks: Chunk[], lines: string[], edits: Map<number, string>) {
+  let run = 0;
+  for (const c of chunks) {
+    const line = lines[c.line] ?? '';
+    if (edits.has(c.line)) return;
+    const length = c.to - c.from;
+    let edited = line;
+    if (run > 0 && run + length > PIECE) {
+      edited = `${'>'.repeat(line.slice(0, c.from).split('>').length - 1)}\n${line}`;
+      run = 0;
+    }
+    if (length > PIECE) edited = edited.slice(0, edited.length - line.length) + cutLine(line, c);
+    run = length > PIECE ? length % PIECE : run + length;
+    if (edited !== line) edits.set(c.line, edited);
+  }
+}
+
+/** The text being bounded: its lines, and the source line each comes from. */
+interface Work {
+  lines: string[];
+  src: number[];
+}
+
+/** Step 2, one round: the lines with every paragraph past the budget cut; null when none is. */
+function cutParagraphs(work: Work, blocks: Blocks, budget: { left: number }): Work | null {
+  const { lines, src } = work;
+  const edits = new Map<number, string>();
+  for (const chunks of blocks.inline) {
+    const { cost, length } = costOf(chunks, lines);
+    if (length > PIECE && !spend(budget, cost)) cutParagraph(chunks, lines, edits);
+  }
+  if (edits.size === 0) return null;
+  const split = lines.map((line, i) => (edits.get(i) ?? line).split('\n'));
+  return { lines: split.flat(), src: split.flatMap((parts, i) => parts.map(() => src[i] ?? 0)) };
+}
+
+/** The work up to the source line that `line` comes from: a source line is kept whole or not at all. */
+function upTo(work: Work, line: number): Work {
+  const stop = work.src[line] ?? Number.POSITIVE_INFINITY;
+  const keep = work.src.findIndex((s) => s >= stop);
+  if (keep < 0) return work;
+  return { lines: work.lines.slice(0, keep), src: work.src.slice(0, keep) };
+}
+
+const sourceLines = (source: string) => source.slice(0, MAX_DOC).replace(/\r\n?/g, '\n').split('\n');
+
+/**
+ * Runs the block pass over the work, given half the time that's left: the other half is for the passes after it, which
+ * are over the same lines or fewer, and for the parse itself. If it runs out, the work ends where the pass stopped.
+ */
+function measured(work: Work, end: number): { work: Work; blocks: Blocks } {
+  const now = performance.now();
+  const blocks = blockPass(work.lines, now + (end - now) / 2);
+  return { work: blocks.done < work.lines.length ? upTo(work, blocks.done) : work, blocks };
+}
+
+/** The inline budget left for the rest of the document, which every part of it draws on. */
+interface Spent {
+  left: number;
+}
+
+/**
+ * The text as the parser will be given it, and how many source lines it covers: the rest didn't fit before `end` and
+ * is shown as written. Throws if it couldn't be bounded, so it's all shown as written.
+ */
+function boundText(source: string[], end: number, spent: Spent): { text: string; lines: number } {
+  let bounded = boundLines(source);
+  const toWork = (code: Set<number>) => ({
+    lines: bounded.map((l, i) => lineText(l, code.has(i))),
+    src: bounded.map((l) => l.src),
+  });
+  let { work, blocks } = measured(toWork(new Set()), end);
+  if (bounded.some((l) => l.marker)) {
+    bounded = bounded.slice(0, work.lines.length);
+    ({ work, blocks } = measured(toWork(blocks.code), end));
+  }
+  for (let round = 0; round <= MAX_ROUNDS; round++) {
+    const budget = { left: spent.left };
+    const cut = cutParagraphs(work, blocks, budget);
+    if (!cut) {
+      spent.left = budget.left;
+      return { text: work.lines.join('\n'), lines: (work.src.at(-1) ?? -1) + 1 };
+    }
+    if (round === MAX_ROUNDS) break;
+    ({ work, blocks } = measured(cut, end));
+  }
+  throw new Error('Markdown too costly to parse');
+}
+
+/**
+ * Milliseconds the block passes may take in all. The parse after them repeats the last one's work, which is at most
+ * half of what was left, so parsing takes about this long at most, plus the inline text step 2 bounds.
+ */
+export const PARSE_BUDGET = 1500;
+
+/** The text exactly as the parser is given it, for tests: an ordinary document comes back unchanged. */
+export const boundMarkdown = (source: string, budget = PARSE_BUDGET) =>
+  boundText(sourceLines(source), performance.now() + budget, { left: PARAGRAPH_BUDGET }).text;
+
+/** A parsed tree as the canvas's blocks, with its reference links resolved and its size capped. */
+export function blocksOfTree(tree: Root): MdBlock[] {
+  const ctx: Ctx = { nodes: 0, defs: new Map() };
+  collectDefs(tree, ctx.defs);
+  return blocksOf(tree.children, ctx, 0);
+}
+
+const parse = (text: string): Root => fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+
+// Parts. micromark closes a list or quote by rewriting the document's events so far, so a long document of ordinary
+// lists takes time in proportion to its length squared: 200 KB of them takes over a second. So the document is parsed
+// in parts, each a few kilobytes, cut where nothing can carry on from one part to the next: before a line at column 0
+// that follows a blank line and doesn't start a list item, which closes every quote and list, and outside a fenced
+// block or an HTML block that runs on past blank lines. Two things do reach across parts, and are put back:
+// - a reference link's definition, and a footnote's, can be anywhere: a part that uses one defined elsewhere is parsed
+//   again with a stand-in definition after it (the address comes from the real one);
+// - if a part still ends in an open fenced or HTML block, the scan was wrong, so the rest is parsed as one part.
+
+/** Characters a part grows to before it's cut at the next place it may be. */
+const PART = 4096;
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** The line that ends an HTML block of the kinds that run past blank lines, if `line` starts one. */
+function htmlEnd(line: string): RegExp | null {
+  const start = /^ {0,3}<(?:(script|pre|style|textarea)(?=[\s>]|$)|(!--)|(\?)|(![A-Za-z])|(!\[CDATA\[))/i.exec(line);
+  if (!start) return null;
+  const [, raw, comment, instruction, declaration] = start;
+  const end = raw
+    ? /<\/(script|pre|style|textarea)>/i
+    : comment
+      ? /-->/
+      : instruction
+        ? /\?>/
+        : declaration
+          ? />/
+          : /\]\]>/;
+  return end.test(line.slice(start[0].length)) ? null : end;
+}
+
+/** The closing fence for an opening one at `line`, or null if it isn't one. */
+function fenceEnd(line: string): RegExp | null {
+  const open = FENCE.exec(line)?.[1];
+  if (!open || (open[0] === '`' && line.slice(line.indexOf(open) + open.length).includes('`'))) return null;
+  return new RegExp(`^ {0,3}${open[0] === '`' ? '`' : '~'}{${open.length},}[ \\t]*$`);
+}
+
+/** Whether a part may start at line `i`. */
+const mayStart = (lines: string[], i: number) => {
+  const line = lines[i] ?? '';
+  return isBlank(lines[i - 1] ?? 'x') && !isBlank(line) && !isSpace(line[0]) && (line[0] === '>' || !markerAt(line, 0));
+};
+
+/** Where the parts start: at 0, then at each place a part may start once it's PART characters long. */
+function partStarts(lines: string[]): number[] {
+  const starts = [0];
+  let open: RegExp | null = null;
+  let size = 0;
+  lines.forEach((line, i) => {
+    size += line.length + 1;
+    if (open) {
+      if (open.test(line)) open = null;
+      return;
+    }
+    if (size > PART && mayStart(lines, i)) {
+      starts.push(i);
+      size = line.length + 1;
+    }
+    open = fenceEnd(line) ?? htmlEnd(line);
+  });
+  return starts;
+}
+
+/** One part parsed: its tree's top-level nodes, the source lines it covers, and what it defines. */
+interface Part {
+  from: number;
+  lines: number;
+  nodes: RootContent[];
+  text: string;
+  defs: Set<string>;
+  notes: Set<string>;
+}
+
+/** Whether the part's text ends in a fenced or HTML block that was never closed, so it would run on into the next. */
+function endsOpen(nodes: RootContent[], text: string): boolean {
+  const last = nodes.at(-1);
+  if (!last?.position || (last.type !== 'code' && last.type !== 'html')) return false;
+  const lines = text.split('\n');
+  const first = lines[last.position.start.line - 1] ?? '';
+  const end = last.type === 'code' ? fenceEnd(first) : htmlEnd(first);
+  if (!end) return false;
+  const final = last.position.end.line;
+  return final === last.position.start.line || !end.test(lines[final - 1] ?? '');
+}
+
+/** The footnotes defined anywhere in the tree. */
+function footnotesOf(node: Nodes, found: Set<string>): Set<string> {
+  if (node.type === 'footnoteDefinition') found.add(node.identifier);
+  if ('children' in node) for (const child of node.children) footnotesOf(child, found);
+  return found;
+}
+
+function parsePart(lines: string[], from: number, end: number, spent: Spent, stand: string[] = []): Part {
+  const bounded = boundText(lines, end, spent);
+  const text = stand.length > 0 ? `${bounded.text}\n\n${stand.join('\n')}` : bounded.text;
+  const nodes = parse(text).children;
+  // The stand-in definitions are the last nodes, and are dropped.
+  for (let n = 0; n < stand.length && /^(definition|footnoteDefinition)$/.test(nodes.at(-1)?.type ?? ''); n++)
+    nodes.pop();
+  // Definitions count wherever they are, in a quote or list item too.
+  const defs = new Set(collectDefs({ type: 'root', children: nodes }, new Map()).keys());
+  const notes = footnotesOf({ type: 'root', children: nodes }, new Set());
+  return { from, lines: bounded.lines, nodes, text: bounded.text, defs, notes };
+}
+
+/** The labels defined elsewhere that the part's text may use, as stand-in definitions. */
+function standIns(part: Part, defs: Set<string>, notes: Set<string>): string[] {
+  // Folded as micromark folds a label (`ß` becomes `ss`), so a label matches however it's spelled; a stray match only
+  // costs a parse.
+  const text = part.text
+    .replace(/[\t\n\r ]+/g, ' ')
+    .toLowerCase()
+    .toUpperCase()
+    .toLowerCase();
+  const used = (id: string, own: Set<string>) => !own.has(id) && text.includes(id.toLowerCase());
+  return [
+    ...[...defs].filter((id) => used(id, part.defs)).map((id) => `[${id}]: x`),
+    ...[...notes].filter((id) => used(id, part.notes)).map((id) => `[^${id}]: x`),
+  ];
+}
+
+/** The document's parts, parsed in turn until the time is spent. */
+function readParts(lines: string[], end: number, spent: Spent): Part[] {
+  const starts = [...partStarts(lines), lines.length];
+  const parts: Part[] = [];
+  for (let i = 0; i + 1 < starts.length && (i === 0 || performance.now() < end); i++) {
+    const from = starts[i] ?? 0;
+    const to = starts[i + 1] ?? lines.length;
+    let part = parsePart(lines.slice(from, to), from, end, spent);
+    if (part.lines === to - from && to < lines.length && endsOpen(part.nodes, part.text)) {
+      part = parsePart(lines.slice(from), from, end, spent);
+      i = starts.length;
+    }
+    parts.push(part);
+    if (part.from + part.lines < Math.min(to, lines.length)) break;
+  }
+  return parts;
+}
+
+/** Parses again, with stand-in definitions, each part that may use a label defined in another. */
+function addStandIns(parts: Part[], lines: string[], end: number, spent: Spent) {
+  const defs = new Set(parts.flatMap((p) => [...p.defs]));
+  const notes = new Set(parts.flatMap((p) => [...p.notes]));
+  for (const [i, part] of parts.entries()) {
+    const stand = standIns(part, defs, notes);
+    if (stand.length === 0 || endsOpen(part.nodes, part.text) || performance.now() > end) continue;
+    const again = parsePart(lines.slice(part.from, part.from + part.lines), part.from, end, spent, stand);
+    if (again.lines === part.lines) parts[i] = again;
+  }
+}
+
+/** The document's parts, and how many source lines they cover. */
+function parseParts(lines: string[], end: number): { parts: Part[]; covered: number } {
+  const spent = { left: PARAGRAPH_BUDGET };
+  const parts = readParts(lines, end, spent);
+  if (parts.length > 1) addStandIns(parts, lines, end, spent);
+  const last = parts.at(-1);
+  return { parts, covered: last ? last.from + last.lines : 0 };
+}
+
+/** Said before the part of a document there wasn't time to read, so it isn't taken for broken Markdown. */
+export const REST_NOTE = 'The rest is shown without formatting: it is too long or complex to read in time.';
+
+/**
+ * Markdown (GitHub flavoured) as blocks. Text over `MAX_DOC` is cut first, and the rest is bounded as above, so a huge
+ * or hostile file can't stall the board. It never throws: if the parser fails anyway, or the text can't be bounded, it
+ * is shown as written.
+ */
+export function parseMarkdown(source: string, budget = PARSE_BUDGET): MdBlock[] {
+  const lines = sourceLines(source);
+  try {
+    const { parts, covered } = parseParts(lines, performance.now() + budget);
+    const blocks = blocksOfTree({ type: 'root', children: parts.flatMap((p) => p.nodes) });
+    const rest = lines.slice(covered).join('\n');
+    if (!rest.trim()) return blocks;
+    const note: MdBlock = { t: 'paragraph', children: [{ t: 'em', children: [text(REST_NOTE)] }] };
+    return [...blocks, note, { t: 'code', lang: '', text: rest }];
+  } catch {
+    return [{ t: 'code', lang: '', text: source.slice(0, MAX_DOC) }];
+  }
+}
+
+/** A line that keeps two blocks apart and shows nothing: the only raw HTML that isn't shown as text. */
+export const SEPARATOR = '<!-- -->';
+
+/** One top-level block as written: where it is in the source, the parser's node, and the canvas's blocks for it. */
+export interface MdSpan {
+  from: number;
+  to: number;
+  node: RootContent;
+  /** What `parseMarkdown` makes of it: none for a definition, one block otherwise. */
+  blocks: MdBlock[];
+}
+
+const lineStarts = (lines: string[]): number[] => {
+  const starts: number[] = [];
+  let at = 0;
+  for (const line of lines) {
+    starts.push(at);
+    at += line.length + 1;
+  }
+  return starts;
+};
+
+/** A part's nodes as spans of the whole source, or null if bounding changed its text, so offsets wouldn't match. */
+function partSpans(part: Part, lines: string[], starts: number[], ctx: Ctx): MdSpan[] | null {
+  if (part.text !== lines.slice(part.from, part.from + part.lines).join('\n')) return null;
+  const base = starts[part.from] ?? 0;
+  const spans: MdSpan[] = [];
+  for (const node of part.nodes) {
+    const at = node.position;
+    if (at?.start.offset === undefined || at.end.offset === undefined) return null;
+    spans.push({ from: base + at.start.offset, to: base + at.end.offset, node, blocks: block(node, ctx, 0) });
+  }
+  return spans;
+}
+
+/**
+ * Whether the spans are in order, apart, and cover the source with only blank space between them. The parser can give
+ * blocks that overlap (a definition and a setext heading after it both start at the definition); an editor writing
+ * each block's text back would then write the overlap twice.
+ */
+function tiles(source: string, spans: MdSpan[]): boolean {
+  let at = 0;
+  for (const span of spans) {
+    if (span.from < at || span.to < span.from || source.slice(at, span.from).trim()) return false;
+    at = span.to;
+  }
+  return !source.slice(at).trim();
+}
+
+/**
+ * The document's top-level blocks with where each is in the source, for an editor that keeps what it doesn't change
+ * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, with a carriage return, changed
+ * by bounding, past the time budget or past `MAX_NODES`, or with blocks that overlap; such a text is better edited as
+ * Markdown.
+ */
+export function parseMarkdownSpans(source: string, budget = PARSE_BUDGET): MdSpan[] | null {
+  // A byte-order mark the parser drops: the blocks are read after it, and it's left before the first.
+  if (source.charCodeAt(0) !== 0xfeff) return spansOf(source, budget);
+  return spansOf(source.slice(1), budget)?.map((span) => ({ ...span, from: span.from + 1, to: span.to + 1 })) ?? null;
+}
+
+function spansOf(source: string, budget: number): MdSpan[] | null {
+  if (source.length > MAX_DOC || source.includes('\r')) return null;
+  const lines = source.split('\n');
+  try {
+    const { parts, covered } = parseParts(lines, performance.now() + budget);
+    if (lines.slice(covered).join('\n').trim()) return null;
+    const ctx: Ctx = { nodes: 0, defs: new Map() };
+    collectDefs({ type: 'root', children: parts.flatMap((p) => p.nodes) }, ctx.defs);
+    const starts = lineStarts(lines);
+    const spans: MdSpan[] = [];
+    for (const part of parts) {
+      const found = partSpans(part, lines, starts, ctx);
+      if (!found) return null;
+      spans.push(...found);
+    }
+    return ctx.nodes > MAX_NODES || !tiles(source, spans) ? null : spans;
+  } catch {
+    return null;
+  }
+}

@@ -16,6 +16,7 @@ import type { EditStore } from '../edits.ts';
 import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
+import { type DocOptions, registerDocTools } from './docTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
 import { registerEditTools } from './editTools.ts';
 import { INSTRUCTIONS } from './instructions.ts';
@@ -48,6 +49,8 @@ export interface McpOptions {
   comments?: CommentStore;
   /** Screens that aren't in the app yet. */
   drafts?: Pick<DraftOptions, 'drafts' | 'promote'>;
+  /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
+  docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Set only for a run the canvas started: its permission tool. */
   approvals?: Approvals;
 }
@@ -72,6 +75,7 @@ export function createMcpServer(
     activity,
     comments,
     drafts,
+    docs,
     approvals,
     who = () => CLAUDE,
   } = opts;
@@ -95,6 +99,7 @@ export function createMcpServer(
     run,
   });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus, run });
+  if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);
   registerResources(server, store, context, activity);

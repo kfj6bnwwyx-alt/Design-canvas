@@ -1,0 +1,593 @@
+import fs from 'node:fs/promises';
+import { expect, type Page, test } from '@playwright/test';
+import { clearBoardBeforeEach, dragTo, middle, open } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+// The canvas under test keeps its project's documents here (playwright.config.ts: --project fixtures/vite-react).
+const DOCS = process.env.CANVAS_E2E_DOCS ?? 'fixtures/vite-react/.canvas/docs';
+test.afterEach(() => fs.rm(DOCS, { recursive: true, force: true }));
+
+/** Claude, connected to the canvas the test is using. */
+async function claude() {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  const base = test.info().project.use.baseURL ?? 'http://localhost:4410';
+  await client.connect(new StreamableHTTPClientTransport(new URL('/__canvas/mcp', base)));
+  return client;
+}
+
+/** The formatted text of the open document. */
+const richText = (page: Page) => page.getByRole('dialog').getByRole('textbox', { name: 'Text', exact: true });
+/** The open document's Markdown, after switching to Source. */
+async function sourceText(page: Page) {
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Source' }).click();
+  await expect(reader.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true');
+  return reader.getByRole('textbox', { name: 'Text, in Markdown' });
+}
+
+/** Add a document from the toolbar and write its Markdown in Source, then close it. Gives its file's name. */
+async function writeDoc(page: Page, title: string, text: string): Promise<string> {
+  await page.getByRole('button', { name: 'Add a doc' }).click();
+  const reader = page.getByRole('dialog');
+  const titleField = reader.getByRole('textbox', { name: 'Title' });
+  await expect(titleField).toBeFocused();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Enter');
+  // Enter moves into the text, formatted.
+  await expect(richText(page)).toBeFocused();
+  const source = await sourceText(page);
+  await source.click();
+  await page.keyboard.type(text);
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  // The file is named after the title when the title field is left: the bar says where it is.
+  const file = (await reader.locator('.doc-reader-file').textContent()) ?? '';
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  const slug = await page.locator('.doc-card').last().getAttribute('data-doc');
+  expect(file).toBe(`.canvas/docs/${slug}.md`);
+  if (!slug) throw new Error('no card for the new document');
+  return slug;
+}
+
+test('writes a document from the toolbar, shows it on its card, keeps it, moves it and takes the card off', async ({
+  page,
+}) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Pricing brief', '# Goals\n\n- Fewer plans\n- Clear prices');
+
+  const card = page.locator('.doc-card');
+  await expect(card.locator('.doc-card-title')).toHaveText('Pricing brief');
+  await expect(card.locator('.md h1')).toHaveText('Goals');
+  await expect(card.locator('.md li')).toHaveText(['Fewer plans', 'Clear prices']);
+  // A page, upright: not a tilted note.
+  expect(await card.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+  // The file is named after the title, not left as untitled.md.
+  expect(slug).toBe('pricing-brief');
+  await expect(fs.access(`${DOCS}/untitled.md`)).rejects.toThrow();
+  const file = `${DOCS}/${slug}.md`;
+  const saved = await fs.readFile(file, 'utf8');
+  expect(saved).toContain('title: Pricing brief');
+  expect(saved).toContain('# Goals\n\n- Fewer plans\n- Clear prices');
+
+  // Typing in it never reached the board's shortcuts (n would add a note, f a screen).
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(1);
+
+  await page.reload();
+  await expect(card.locator('.md h1')).toHaveText('Goals');
+  await expect(card.locator('.doc-card-title')).toHaveText('Pricing brief');
+
+  // Move it by dragging, from its text: that moves the card and selects none of it.
+  const before = await card.getAttribute('style');
+  const from = await middle(page, '.doc-card .md h1');
+  await dragTo(page, from, { x: from.x + 120, y: from.y + 40 });
+  await expect.poll(() => card.getAttribute('style')).not.toBe(before);
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
+  await expect(page.locator('.sel-name')).toHaveText('Document');
+
+  // Enter opens it to read; Escape closes it and hands the keys back to the board.
+  await page.keyboard.press('Enter');
+  const reader = page.getByRole('dialog');
+  await expect(reader.locator('.doc-reader-heading')).toHaveText('Pricing brief');
+  await expect(reader.locator('.md li')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+
+  // Delete takes the card off the board; the file stays.
+  await page.keyboard.press('Backspace');
+  await expect(card).toHaveCount(0);
+  expect(await fs.readFile(file, 'utf8')).toBe(saved);
+
+  // And undo puts the card back.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(card.locator('.md h1')).toHaveText('Goals');
+});
+
+test('a card follows its document when Claude writes it, without a reload', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Checkout', 'First draft');
+  const card = page.locator('.doc-card');
+  await expect(card.locator('.md')).toHaveText('First draft');
+
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { slug, text: '---\ntitle: Checkout\n---\n\n## Steps\n\n1. Cart\n2. Pay' },
+  });
+  await expect(card.locator('.md h2')).toHaveText('Steps');
+  await expect(card.locator('.md li')).toHaveText(['Cart', 'Pay']);
+  await client.close();
+});
+
+test('keeps typing when the file changes underneath, and offers the new version', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Notes', 'One');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  const text = await sourceText(page);
+  // Typed but not saved yet when Claude writes the file. Reading it, as the board does when told it changed, still works.
+  await page.route(`**/__canvas/api/docs/${slug}`, (route) =>
+    route.request().method() === 'PUT' ? route.abort() : route.fallback(),
+  );
+  await text.press('End');
+  await page.keyboard.type(' and two');
+
+  const client = await claude();
+  await client.callTool({ name: 'write_doc', arguments: { slug, text: '---\ntitle: Notes\n---\n\nTheirs' } });
+  await expect(reader.getByRole('alert')).toContainText('changed elsewhere');
+  await expect(text).toHaveValue('One and two');
+
+  await page.unroute(`**/__canvas/api/docs/${slug}`);
+  await reader.getByRole('button', { name: 'Load the new version' }).click();
+  await expect(text).toHaveValue('Theirs');
+  await expect(reader.getByRole('alert')).toHaveCount(0);
+  await client.close();
+});
+
+test('a document renamed in another tab: the card and the open editor follow it, typing and all', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Notes', 'One');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  const text = await sourceText(page);
+  // Typed here and not saved yet when the other tab renames the file.
+  await page.route(`**/__canvas/api/docs/${slug}`, (route) =>
+    route.request().method() === 'PUT' ? route.abort() : route.fallback(),
+  );
+  await text.press('End');
+  await page.keyboard.type(' and two');
+  const origin = new URL(page.url()).origin;
+  const res = await page.request.post(`/__canvas/api/docs/${slug}/rename`, {
+    data: { title: 'Meeting notes' },
+    headers: { origin },
+  });
+  expect(res.status()).toBe(200);
+  await page.unroute(`**/__canvas/api/docs/${slug}`);
+
+  await expect(page.locator('.doc-card')).toHaveAttribute('data-doc', 'meeting-notes');
+  await expect(reader.locator('.doc-reader-file')).toHaveText('.canvas/docs/meeting-notes.md');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await expect(text).toHaveValue('One and two');
+  expect(await fs.readFile(`${DOCS}/meeting-notes.md`, 'utf8')).toContain('One and two');
+  await expect(fs.access(`${DOCS}/${slug}.md`)).rejects.toThrow();
+});
+
+test('typing in a document removed elsewhere stays on screen and can be saved as a new one', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Draft plan', 'Kept');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await fs.rm(`${DOCS}/${slug}.md`);
+  const text = await sourceText(page);
+  await text.press('End');
+  await page.keyboard.type(' and more');
+  await expect(reader.getByRole('alert')).toContainText('renamed or removed elsewhere');
+  await expect(text).toHaveValue('Kept and more');
+  // Nothing was made under the old name.
+  await expect(fs.access(`${DOCS}/${slug}.md`)).rejects.toThrow();
+
+  await reader.getByRole('button', { name: 'Save as a new document' }).click();
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await expect(reader.getByRole('alert')).toHaveCount(0);
+  const now = await page.locator('.doc-card').getAttribute('data-doc');
+  // Not draft-plan: a new document never takes a name a card still shows, even one whose file is gone.
+  expect(now).toBe('draft-plan-2');
+  expect(await fs.readFile(`${DOCS}/${now}.md`, 'utf8')).toContain('Kept and more');
+});
+
+test('a card whose file is gone says so', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Short lived', 'Soon gone');
+  await fs.rm(`${DOCS}/${slug}.md`);
+  await page.reload();
+  await expect(page.locator('.doc-card-missing')).toContainText(`.canvas/docs/${slug}.md`);
+});
+
+test('a document changed by hand on disk shows without a reload', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'By hand', 'Before');
+  const card = page.locator('.doc-card');
+  await expect(card.locator('.md')).toHaveText('Before');
+  await fs.writeFile(`${DOCS}/${slug}.md`, '---\ntitle: By hand, edited\n---\n\nAfter, from an editor');
+  await expect(card.locator('.md')).toHaveText('After, from an editor');
+  await expect(card.locator('.doc-card-title')).toHaveText('By hand, edited');
+});
+
+test('keys typed while a new document is being made are not the board’s shortcuts', async ({ page }) => {
+  await open(page);
+  // The server takes a moment to make the file.
+  await page.route('**/__canvas/api/docs', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await new Promise((r) => setTimeout(r, 400));
+    await route.fallback();
+  });
+  await page.keyboard.press('Shift+N');
+  // n would add a note, f a screen and c pick the Comment tool.
+  await page.keyboard.type('nfc');
+  const title = page.getByRole('dialog').getByRole('textbox', { name: 'Title' });
+  await expect(title).toBeFocused();
+  // What was typed early isn't lost: it's the title.
+  await expect(title).toHaveValue('nfc');
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(page.locator('.stage.is-commenting')).toHaveCount(0);
+});
+
+test('a document put in .canvas/docs/ by hand is offered in the outline, and placing it puts its card on the board', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  await fs.writeFile(`${DOCS}/from-git.md`, '---\ntitle: Pulled with git\n---\n\nWritten elsewhere.');
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const offered = page.getByRole('region', { name: 'Documents not on the board' });
+  await expect(offered).toContainText('Pulled with git');
+  await expect(offered).toContainText('.canvas/docs/from-git.md');
+  await expect(page.locator('.doc-card')).toHaveCount(0);
+
+  await offered.getByRole('button', { name: 'Place Pulled with git on the board' }).click();
+  const card = page.locator('.doc-card[data-doc="from-git"]');
+  await expect(card.locator('.md')).toHaveText('Written elsewhere.');
+  await expect(page.locator('.sel-name')).toHaveText('Document');
+  // It's on the board now, so the outline lists it there and no longer offers it.
+  await expect(offered).toHaveCount(0);
+  await expect(page.getByRole('option', { name: /Document, Pulled with git/ })).toBeVisible();
+
+  // One step to undo: the card goes, the file stays and is offered again.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(card).toHaveCount(0);
+  await fs.access(`${DOCS}/from-git.md`);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Documents not on the board' })).toContainText('Pulled with git');
+});
+
+test('a document Claude makes gets a card on the open board, and a title never replaces a file', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  const write = async (args: Record<string, unknown>) => {
+    const res = (await client.callTool({ name: 'write_doc', arguments: args })) as { content: { text: string }[] };
+    return JSON.parse(res.content[0].text) as { slug: string; created: boolean; card?: string };
+  };
+
+  const selected = await page.locator('.sel-name').allTextContents();
+  const first = await write({ title: 'Checkout brief', text: 'From Claude, first.' });
+  expect(first).toMatchObject({ slug: 'checkout-brief', created: true, card: expect.stringMatching(/on the board/) });
+  await expect(page.locator('.doc-card[data-doc="checkout-brief"] .md')).toHaveText('From Claude, first.');
+  // Placing it took nothing from the person: what they had selected still is.
+  expect(await page.locator('.sel-name').allTextContents()).toEqual(selected);
+
+  const second = await write({ title: 'Checkout brief', text: 'From Claude, second.' });
+  expect(second.slug).toBe('checkout-brief-2');
+  await expect(page.locator('.doc-card[data-doc="checkout-brief-2"] .md')).toHaveText('From Claude, second.');
+  expect(await fs.readFile(`${DOCS}/checkout-brief.md`, 'utf8')).toContain('From Claude, first.');
+
+  // Replacing one by its slug leaves its card as it is, and adds none.
+  const again = await write({ slug: 'checkout-brief', text: 'Rewritten.' });
+  expect(again).toMatchObject({ created: false });
+  expect(again.card).toBeUndefined();
+  await expect(page.locator('.doc-card[data-doc="checkout-brief"] .md')).toHaveText('Rewritten.');
+  await expect(page.locator('.doc-card')).toHaveCount(2);
+  await client.close();
+});
+
+/** Opens a new document for writing, titled, with the cursor in its formatted text. Gives its file's path. */
+async function newDoc(page: Page, title: string): Promise<string> {
+  await page.getByRole('button', { name: 'Add a doc' }).click();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Enter');
+  await expect(richText(page)).toBeFocused();
+  const file = (await page.getByRole('dialog').locator('.doc-reader-file').textContent()) ?? '';
+  return file.replace('.canvas/docs/', `${DOCS}/`);
+}
+
+const savedAs = async (page: Page) => {
+  await expect(page.getByRole('dialog').locator('.doc-reader-state')).toHaveText('Saved');
+  const file = (await page.getByRole('dialog').locator('.doc-reader-file').textContent()) ?? '';
+  return fs.readFile(file.replace('.canvas/docs/', `${DOCS}/`), 'utf8');
+};
+
+test('formatted writing: typing shortcuts make Markdown in the file', async ({ page }) => {
+  await open(page);
+  await newDoc(page, 'Shortcuts');
+  const text = richText(page);
+  await page.keyboard.type('# Plan');
+  await expect(text.locator('h1')).toHaveText('Plan');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- first');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('second');
+  await expect(text.locator('ul > li')).toHaveText(['first', 'second']);
+  // Enter on an empty item ends the list.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Some ');
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.keyboard.type('bold');
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.keyboard.type(' text');
+  await expect(text.locator('strong')).toHaveText('bold');
+  await expect(page.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  const saved = await savedAs(page);
+  expect(saved).toContain('# Plan\n\n- first\n- second\n\nSome **bold** text');
+  // Typing never reached the board's shortcuts.
+  await expect(page.locator('.note')).toHaveCount(0);
+});
+
+test('formatting Markdown can’t hold is taken off on screen too, and the person is told', async ({ page }) => {
+  await open(page);
+  await newDoc(page, 'Dropped');
+  const text = richText(page);
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.keyboard.type('Note:');
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.keyboard.type('text');
+  // `**Note:**text` wouldn't read as bold, as `**` after a colon and before a letter doesn't close.
+  const notice = page.getByRole('dialog').getByRole('status').filter({ hasText: 'taken off' });
+  await expect(notice).toContainText('Bold was taken off where Markdown can’t hold it');
+  await expect(text.locator('strong')).toHaveText('Note');
+  expect(await savedAs(page)).toContain('**Note**:text');
+  // What's on screen is what was saved.
+  await expect(text.locator('p')).toHaveText('Note:text');
+  await notice.getByRole('button', { name: 'OK' }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test('opening a document and closing it leaves its file byte for byte as it was', async ({ page }) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const file = `${DOCS}/odd.md`;
+  const written =
+    '---\ntitle: Odd one\nowner: sam\n---\n\nSetext\n======\n\n* star   \n* bullets\n\nA [ref][r] and a note[^1] and <b>html</b>.\n\n[r]: https://example.com/\n[^1]: The note.\n\n| a |\n|:-:|\n| 1 |\n';
+  await fs.writeFile(file, written);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: 'Place Odd one on the board' }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card[data-doc="odd"]').dblclick();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('h1')).toHaveText('Setext');
+  // What it can't show formatted is kept as written, in plain view.
+  await expect(richText(page).locator('.md-kept')).toHaveCount(3);
+  await richText(page).click();
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.waitForTimeout(800);
+  expect(await fs.readFile(file, 'utf8')).toBe(written);
+});
+
+test('editing one block formatted rewrites only that block; Source shows the Markdown and back loses nothing', async ({
+  page,
+}) => {
+  await open(page);
+  await newDoc(page, 'Round trip');
+  const source = await sourceText(page);
+  await source.click();
+  await page.keyboard.type('Intro *one* here\n\n<div>raw</div>\n\n* kept list');
+  await expect(page.getByRole('dialog').locator('.doc-reader-state')).toHaveText('Saved');
+  await page.getByRole('dialog').getByRole('button', { name: 'Source' }).click();
+  const text = richText(page);
+  await expect(text.locator('em')).toHaveText('one');
+  await expect(text.locator('.md-kept')).toContainText('<div>raw</div>');
+  // Type at the end of the first paragraph.
+  await text.locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and two');
+  const saved = await savedAs(page);
+  expect(saved).toContain('Intro *one* here and two\n\n<div>raw</div>\n\n* kept list');
+  const back = await sourceText(page);
+  await expect(back).toHaveValue('Intro *one* here and two\n\n<div>raw</div>\n\n* kept list');
+});
+
+test('a remote image in a document is not fetched while writing until it is clicked', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('https://images.example/**', (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    });
+  });
+  await open(page);
+  await newDoc(page, 'Pictures');
+  const source = await sourceText(page);
+  await source.click();
+  await page.keyboard.type('Look: ![a cat](https://images.example/cat.svg)');
+  await page.getByRole('dialog').getByRole('button', { name: 'Source' }).click();
+  const show = richText(page).getByRole('button', { name: /Show image: a cat/ });
+  await expect(show).toContainText('from images.example');
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+  await show.click();
+  await expect(richText(page).locator('img[alt="a cat"]')).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect.poll(() => asked).toEqual(['https://images.example/cat.svg']);
+});
+
+test('a link is only ever an http or https address', async ({ page }) => {
+  await open(page);
+  await newDoc(page, 'Links');
+  await page.keyboard.type('site');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('ControlOrMeta+k');
+  const address = page.getByRole('textbox', { name: 'Link address' });
+  await expect(address).toBeFocused();
+  await page.keyboard.type('javascript:alert(1)');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('http');
+  await address.fill('https://example.com/');
+  await page.keyboard.press('Enter');
+  await expect(richText(page).locator('a')).toHaveAttribute('href', 'https://example.com/');
+  expect(await savedAs(page)).toContain('[site](https://example.com/)');
+});
+
+test('formatted writing: checkboxes, nesting with Tab, quotes and code', async ({ page }) => {
+  await open(page);
+  await newDoc(page, 'More shortcuts');
+  const text = richText(page);
+  await page.keyboard.type('[ ] call Sam');
+  await expect(text.locator('ul[data-type="taskList"] li')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- outer');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('inner');
+  await expect(text.locator('ul ul li')).toHaveText('inner');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.type('back out');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('> said');
+  await expect(text.locator('blockquote')).toHaveText('said');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('```');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('let x = 1;');
+  await expect(text.locator('pre')).toHaveText('let x = 1;');
+  expect(await savedAs(page)).toContain(
+    // A different bullet from the checklist's, so the two lists stay apart.
+    '- [ ] call Sam\n\n* outer\n  - inner\n* back out\n\n> said\n\n```\nlet x = 1;\n```',
+  );
+});
+
+test('Enter in a table cell, at the end of a task and at the end of a quote: the file still saves as shown', async ({
+  page,
+}) => {
+  await open(page);
+  await newDoc(page, 'Enter everywhere');
+  const source = await sourceText(page);
+  await source.click();
+  await page.keyboard.type('| a | b |\n| --- | --- |\n| c | d |\n\n- [ ] task\n\n> quote\n\nLast.');
+  await expect(page.getByRole('dialog').locator('.doc-reader-state')).toHaveText('Saved');
+  await page.getByRole('dialog').getByRole('button', { name: 'Source' }).click();
+  const text = richText(page);
+  const typeAtEndOf = async (target: ReturnType<Page['locator']>, typed: string) => {
+    await target.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(typed);
+  };
+  const last = text.locator(':scope > p').last();
+
+  // Enter in a cell goes to the cell below; in the last row it adds a row. Shift+Enter does nothing.
+  await text.locator('th').nth(1).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('x');
+  await expect(text.locator('td').nth(1)).toHaveText('xd');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('e');
+  await expect(text.locator('tr')).toHaveCount(3);
+  await typeAtEndOf(last, ' one');
+  let saved = await savedAs(page);
+  expect(saved).toContain('| a | b |\n| --- | --- |\n| c | xd |\n|   | e |\n');
+  expect(saved).toContain('Last. one');
+
+  // Enter at the end of a task leaves an empty task, which is written as nothing until it has text.
+  await typeAtEndOf(text.locator('ul[data-type="taskList"] li').first(), '');
+  await page.keyboard.press('Enter');
+  await expect(text.locator('ul[data-type="taskList"] li')).toHaveCount(2);
+  await typeAtEndOf(last, ' two');
+  saved = await savedAs(page);
+  expect(saved).toContain('- [ ] task\n\n> quote\n\nLast. one two');
+
+  // Enter at the end of a quote leaves an empty paragraph in it, written as nothing too.
+  await typeAtEndOf(text.locator('blockquote p').first(), '');
+  await page.keyboard.press('Enter');
+  await typeAtEndOf(last, ' three');
+  saved = await savedAs(page);
+  expect(saved).toContain('- [ ] task\n\n> quote\n\nLast. one two three');
+  await expect(page.getByRole('dialog').getByText('Last change not saved')).toHaveCount(0);
+});
+
+/** Pastes into the focused editor as a browser would, with these sides of the clipboard. */
+async function paste(page: Page, data: Record<string, string>) {
+  await richText(page).evaluate((el, d) => {
+    const transfer = new DataTransfer();
+    for (const [type, value] of Object.entries(d)) transfer.setData(type, value);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, data);
+}
+
+test('pasting: Markdown becomes formatted, HTML is reduced to what a document can hold', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('https://evil.example/**', (route) => {
+    asked.push(route.request().url());
+    return route.abort();
+  });
+  await open(page);
+  await newDoc(page, 'Pasted');
+  await paste(page, { 'text/plain': '## Pasted heading\n\n- one\n- **two**' });
+  const text = richText(page);
+  await expect(text.locator('h2')).toHaveText('Pasted heading');
+  await expect(text.locator('li strong')).toHaveText('two');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await paste(page, {
+    'text/plain': 'x',
+    'text/html':
+      '<p>Safe <b>bold</b> <a href="javascript:alert(1)">bad</a> <img src="https://evil.example/p.png" onerror="window.__pasted=1" alt="pic"></p><script>window.__pasted=2</script><iframe src="https://evil.example/f"></iframe>',
+  });
+  await expect(text.getByRole('button', { name: /Show image: pic/ })).toBeVisible();
+  const saved = await savedAs(page);
+  expect(saved).toContain('## Pasted heading\n\n- one\n- **two**');
+  expect(saved).toContain('Safe **bold** bad ![pic](https://evil.example/p.png)');
+  expect(saved).not.toMatch(/<script|<iframe|onerror|javascript:/);
+  expect(await page.evaluate(() => (window as unknown as { __pasted?: number }).__pasted)).toBeUndefined();
+  expect(asked).toEqual([]);
+});
+
+test('a file changed by Claude while open and untouched shows in the formatted editor, and undo does not take it back', async ({
+  page,
+}) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Live', 'Before');
+  await page.locator('.doc-card').dblclick();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  const text = richText(page);
+  await expect(text).toHaveText('Before');
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { slug, text: '---\ntitle: Live\n---\n\n## After\n\n- from Claude' },
+  });
+  await expect(text.locator('h2')).toHaveText('After');
+  await text.click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(text.locator('li')).toHaveText('from Claude');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+  expect(await fs.readFile(`${DOCS}/${slug}.md`, 'utf8')).toBe('---\ntitle: Live\n---\n\n## After\n\n- from Claude');
+  await client.close();
+});

@@ -1,22 +1,27 @@
 import type { Board, Connector } from '../shell/board.ts';
+import type { Size } from '../shell/camera.ts';
 import { arrowHead, connectorRoute, middleOf, roundedPath } from '../shell/connectorRoute.ts';
 import { connectorLine } from '../shell/connectors.ts';
 import type { Heights } from '../shell/shapes.ts';
 
 const ARROW = 11;
+/** A published screen's size is its device's, which `sizeOf` gives with nothing measured. */
+const NO_SIZES: Record<string, Size> = {};
 
 function Line({
   connector: c,
   board,
+  sizes,
   heights,
   z,
 }: {
   connector: Connector;
   board: Board;
+  sizes: Record<string, Size>;
   heights: Heights;
   z: number;
 }) {
-  const line = connectorLine(board, c, {}, heights);
+  const line = connectorLine(board, c, sizes, heights);
   if (!line) return null;
   const route = connectorRoute(line);
   const middle = middleOf(route);
@@ -37,12 +42,19 @@ function Line({
   );
 }
 
-/** The board's lines, in world px over the screens and under the notes. Nothing on them can be picked. */
-export function ViewerConnectors({ board, heights, z }: { board: Board; heights: Heights; z: number }) {
+interface Props {
+  board: Board;
+  /** Measured heights of the notes and documents' cards, where lines end at their sides. */
+  heights: Heights;
+  z: number;
+}
+
+/** The board's lines, in world px over the screens and under the notes and documents. Nothing on them can be picked. */
+export function ViewerConnectors({ board, heights, z }: Props) {
   return (
     <svg className="connectors" aria-hidden="true">
       {board.connectors.map((c) => (
-        <Line key={c.id} connector={c} board={board} heights={heights} z={z} />
+        <Line key={c.id} connector={c} board={board} sizes={NO_SIZES} heights={heights} z={z} />
       ))}
     </svg>
   );

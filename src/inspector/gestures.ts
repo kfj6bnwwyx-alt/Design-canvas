@@ -1,4 +1,4 @@
-import { keyBelongsToTarget, matchShortcut, normalizeWheel } from '../shared/input.ts';
+import { type Action, keyBelongsToTarget, matchShortcut, normalizeWheel, runsOnRepeat } from '../shared/input.ts';
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { nestedScroller } from './scroll.ts';
 
@@ -16,10 +16,15 @@ const CAPTURE = true;
  * Install before the picker: its Inspect-mode blocker would otherwise swallow
  * middle-button presses.
  */
-export function forwardCanvasGestures(send: Send, mode: () => InspectMode): void {
+export function forwardCanvasGestures(
+  send: Send,
+  mode: () => InspectMode,
+  /** The shortcuts this board has; the rest are left to the page. */
+  forwards: (action: Action) => boolean = () => true,
+): void {
   const endDrag = forwardMiddleDrag(send);
   forwardWheel(send, mode);
-  const releaseSpace = forwardKeys(send, mode);
+  const releaseSpace = forwardKeys(send, mode, forwards);
   // Ends every gesture in flight: the window lost focus, or the tab was hidden. A key released after focus left the page never sends keyup here.
   const endGestures = () => {
     endDrag();
@@ -94,7 +99,7 @@ function forwardWheel(send: Send, mode: () => InspectMode): void {
 }
 
 /** Space and the canvas shortcuts. Returns how to let go of Space, for when its keyup won't come. */
-function forwardKeys(send: Send, mode: () => InspectMode): () => void {
+function forwardKeys(send: Send, mode: () => InspectMode, forwards: (action: Action) => boolean): () => void {
   // Whether we told the shell Space is down, so focus loss can release it.
   let spaceDown = false;
   const releaseSpace = () => {
@@ -117,9 +122,10 @@ function forwardKeys(send: Send, mode: () => InspectMode): () => void {
         return;
       }
       const action = matchShortcut(e);
-      if (!action || (mode() === 'interact' && !e.metaKey && !e.ctrlKey)) return;
+      if (!action || !forwards(action) || (mode() === 'interact' && !e.metaKey && !e.ctrlKey)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.repeat && !runsOnRepeat(action)) return;
       send({ type: 'shortcut', action });
     },
     CAPTURE,

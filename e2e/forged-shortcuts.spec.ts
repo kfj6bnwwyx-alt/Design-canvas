@@ -116,6 +116,23 @@ test('forged undo, redo and the rest change nothing that is saved', async ({ pag
   expect(await savedFrames(page)).toBe(2);
 });
 
+test('a forged menu key, right-click or duplicate opens nothing and copies nothing', async ({ page }) => {
+  await plantScript(page);
+  await open(page);
+  const send = await trigger(page);
+  await page.locator('.device-label').first().click();
+  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toBeVisible();
+
+  const before = await view(page);
+  await page.waitForTimeout(QUIET);
+  await send([shortcut('context-menu'), { type: 'context-menu', x: 10, y: 10 }, shortcut('duplicate'), pan]);
+  await expect.poll(() => view(page)).not.toBe(before);
+  await page.waitForTimeout(500);
+
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(1);
+});
+
 test('a harmless forged shortcut still runs, so the script really got through', async ({ page }) => {
   await plantScript(page);
   await open(page);

@@ -1,6 +1,8 @@
 // A board published by the real `canvas publish` (fixtures/published/serve.mjs), read in the browser as someone with
 // only its address would: no canvas running. The security side is in publish-security.spec.ts.
 
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { readIssueComment } from '../src/shared/issueComment.ts';
 import {
@@ -10,6 +12,8 @@ import {
   inspectIn,
   mapFixtureHosts,
   openBoard,
+  openDoc,
+  PUBLISHED_FOLDER,
   paddingOf,
   pointIn,
   useTool,
@@ -38,7 +42,7 @@ test('opens from its sub-path fitted, with every kind of screen, the notes and l
   await expect(note).toContainText('Unedited');
   await expect(note).toHaveAttribute('title', /without this variant’s edits/);
   await expect(page.locator('.note.is-read-only')).toContainText('Published from the e2e fixture');
-  await expect(page.locator('.connectors .connector-line')).toHaveCount(1);
+  await expect(page.locator('.connectors .connector-line')).toHaveCount(2);
   await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(3);
   await expect(page.locator('.viewer-comments')).toContainText('Bigger button');
 
@@ -188,4 +192,98 @@ test('a screen is told its mode again when the pointer leaves it, so its hover b
   await page.mouse.move(at.x, stage.y + stage.height - 20, { steps: 8 });
   await page.mouse.move(at.x + 40, stage.y + stage.height - 20, { steps: 4 });
   await expect.poll(heard).toBe('set-mode');
+});
+
+test('a document shows on the board rendered, opens whole over it, and Escape closes it', async ({ page }) => {
+  await openBoard(page, 'board');
+  const card = page.locator('[data-doc-id=d_brief]');
+  await expect(card.locator('.doc-card-title')).toHaveText('The fixture brief');
+  await expect(card.locator('.doc-card-preview h2').first()).toHaveText('What it covers');
+  await expect(card.locator('.doc-card-preview strong')).toHaveText('document');
+  await expect(card).toHaveAccessibleName('Open the document The fixture brief');
+
+  const reader = await openDoc(page, 'd_brief', 'The fixture brief');
+  await expect(reader).toContainText('This line is near the end');
+  await expect(reader.locator('td').first()).toHaveText('Tagged');
+  await expect(page.locator('.doc-reader-page')).toBeFocused();
+  // The board's keys and the wheel leave the board alone behind it.
+  const view = await boardView(page);
+  await page.keyboard.press('c');
+  await page.keyboard.press('1');
+  const box = await reader.boundingBox();
+  if (!box) throw new Error('no reader');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 400);
+  await expect(page.getByRole('radio', { name: 'Look' })).toHaveAttribute('aria-checked', 'true');
+  expect(await boardView(page)).toBe(view);
+  await expect.poll(() => page.locator('.doc-reader-page').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  await expect(card).toBeFocused();
+  // From the keyboard too, and closed with its button.
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Close the document' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a document with no card on the board is in no published file', async () => {
+  const files = await fs.readdir(PUBLISHED_FOLDER, { recursive: true });
+  let briefs = 0;
+  for (const file of files) {
+    const body = await fs.readFile(path.join(PUBLISHED_FOLDER, file)).catch(() => null);
+    if (!body) continue;
+    expect(body.includes('uncarded-fixture-sentence'), file).toBe(false);
+    if (body.includes('The fixture brief')) briefs++;
+  }
+  // Each board's board.json carries the carded one.
+  expect(briefs).toBe(3);
+});
+
+test('the outline lists the board, flies to an item beside it, and opens a document', async ({ page }) => {
+  await openBoard(page, 'board');
+  const toggle = page.getByRole('button', { name: 'Outline', exact: true });
+  await expect(page.locator('.outline')).toHaveCount(0);
+  await toggle.click();
+
+  const outline = page.getByRole('region', { name: 'Outline' });
+  const options = outline.getByRole('option');
+  // Seven screens, the note and the two documents; the first row is read left to right, then the one below.
+  await expect(options).toHaveCount(10);
+  await expect(options.first()).toHaveAccessibleName(/^Draft, Home draft/);
+  await expect(options.nth(6)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
+  await expect(options.nth(8)).toHaveAccessibleName(/^Document, The fixture brief/);
+
+  // Typing in the filter is typing: the board's keys (1 fits it, c comments) leave the board alone.
+  const view = await boardView(page);
+  await page.keyboard.type('c1');
+  expect(await boardView(page)).toBe(view);
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('ControlOrMeta+a');
+
+  await page.keyboard.type('roomy');
+  await expect(options).toHaveCount(1);
+  await options.click();
+  await expect(options).toHaveAttribute('aria-selected', 'true');
+  await expect
+    .poll(async () => {
+      const stage = await page.locator('.stage').boundingBox();
+      const panel = await outline.boundingBox();
+      const box = await page.locator('[data-screen-id=f_variant]').boundingBox();
+      if (!stage || !panel || !box) return false;
+      return box.x >= panel.x + panel.width - 2 && box.x + box.width <= stage.x + stage.width + 2;
+    })
+    .toBe(true);
+
+  // A document is opened as well as flown to; Escape closes it first and the outline after.
+  await page.getByRole('searchbox', { name: 'Filter the outline' }).fill('brief');
+  await options.click();
+  await expect(page.getByRole('dialog', { name: 'The fixture brief' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('listbox').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.outline')).toHaveCount(0);
+  await expect(toggle).toBeFocused();
 });

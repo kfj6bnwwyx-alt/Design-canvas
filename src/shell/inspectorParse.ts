@@ -76,11 +76,14 @@ const ACTIONS: Record<Action, true> = {
   'add-frame': true,
   'add-draft': true,
   'add-note': true,
+  'add-doc': true,
   undo: true,
   redo: true,
   delete: true,
   'tidy-up': true,
   'copy-name': true,
+  duplicate: true,
+  'context-menu': true,
   help: true,
 };
 const action: Check = (v) => typeof v === 'string' && Object.hasOwn(ACTIONS, v);
@@ -93,6 +96,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
   selected: { element: snapshot, again: optional(bool) },
   'pointer-over': { page: bool, selection: bool },
+  'context-menu': { x: num, y: num },
   deselected: {},
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
   shortcut: { action },

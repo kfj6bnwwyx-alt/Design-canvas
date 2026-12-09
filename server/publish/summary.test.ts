@@ -21,15 +21,20 @@ it('says what will be published, and that it’s public', () => {
       ['f_b', { kind: 'draft', slug: 'pricing', html: '' }],
     ]),
     threads: 3,
+    docs: 2,
     issues: 'https://github.com/me/site',
     notices: ['Something.'],
   });
   expect(text).toContain('/srv/board');
   expect(text).toContain('Home /\n      live, framed from https://example.com/');
   expect(text).toContain('draft, copied from .canvas/drafts/pricing.html');
-  expect(text).toContain('2 screens, 1 note, 0 lines, 3 comment threads.');
+  expect(text).toContain('2 screens, 1 note, 2 documents, 0 lines, 3 comment threads.');
   expect(text).toContain('https://github.com/me/site/issues');
   expect(text).toContain('anyone with the folder’s address can read all of it');
+  expect(text).toContain('every note, document, line and comment thread');
+  expect(text).toContain('notes and documents hidden from Claude too');
+  expect(text).toContain('a published document’s whole file, any other frontmatter in it included');
+  expect(text).toContain('Only documents with a card on the board are published; the rest of .canvas/docs/ isn’t.');
   expect(text).toContain('Note: Something.');
 });
 
@@ -47,4 +52,9 @@ it('says how to look at it, and gives the tag for a site', () => {
   expect(text).toContain('X /x: why');
   expect(describeDone({ out: '/b', inspector: true, notShown: [] })).not.toContain('<script');
   expect(describeDone({ out: '/b', inspector: false, notShown: [] })).toContain('isn’t built');
+});
+
+it('counts one document as one', () => {
+  const text = describePublish({ out: '/b', title: 'Site', board, plans: new Map(), threads: 0, docs: 1, notices: [] });
+  expect(text).toContain('1 note, 1 document, 0 lines');
 });

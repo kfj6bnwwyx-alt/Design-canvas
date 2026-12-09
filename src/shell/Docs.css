@@ -1,0 +1,428 @@
+/* Documents on the board, beyond the card both boards share (DocCard.css): hiding one from AI, its width, being
+   picked; and the whole of one open over the board. */
+
+.doc-card-hide {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.doc-card-hide input {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  accent-color: var(--text);
+  cursor: pointer;
+}
+
+/* The right edge: drag to change the width. */
+.doc-card-width {
+  position: absolute;
+  top: 0;
+  right: calc(-5px / var(--z));
+  bottom: 0;
+  width: calc(10px / var(--z));
+  cursor: ew-resize;
+}
+
+.doc-card.is-selected,
+.doc-card.is-link-target {
+  outline: calc(2px / var(--z)) solid var(--accent);
+  outline-offset: calc(2px / var(--z));
+}
+
+.doc-card.is-selected {
+  outline-color: #4f8cff;
+}
+
+.stage.is-connecting .doc-card {
+  cursor: crosshair;
+}
+
+/* Open over the board */
+
+.doc-reader-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding: 28px 16px;
+  background: rgba(10, 11, 13, 0.6);
+}
+
+.doc-reader {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  font:
+    400 15px / 1.6 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  outline: 0;
+}
+
+.doc-reader-bar {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px 10px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.doc-reader-file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: 11px var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-reader-state {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.doc-reader-state.is-failed {
+  color: #b4441c;
+}
+
+/* The block whose change couldn't be saved (stuckBlock.ts). */
+.doc-stuck-block {
+  outline: 2px solid #b4441c;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.doc-reader-modes {
+  display: flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+
+.doc-reader button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.doc-reader button:hover {
+  color: var(--text);
+}
+
+.doc-reader button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.doc-reader-modes button[aria-pressed="true"] {
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+}
+
+.doc-reader .doc-reader-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.doc-reader-conflict {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid #ecd9a8;
+  background: #fbf1d6;
+  color: #5a4410;
+  font-size: 13px;
+}
+
+.doc-reader-conflict p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.doc-reader-conflict button {
+  border: 1px solid #d9bf7c;
+  background: #fffaf0;
+  color: #5a4410;
+}
+
+.doc-reader-page {
+  flex: 1;
+  min-height: 0;
+  padding: 36px 56px 56px;
+  overflow: auto;
+}
+
+.doc-reader-heading,
+.doc-reader-title {
+  margin: 0 0 20px;
+  color: var(--text);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.doc-reader-page .md {
+  font-size: 15px;
+}
+
+.doc-reader-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  outline: 0;
+}
+
+.doc-reader-title::placeholder,
+.doc-reader-text::placeholder {
+  color: #a7abb2;
+}
+
+.doc-reader-text {
+  display: block;
+  width: 100%;
+  min-height: 50vh;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font: 13px / 1.65 var(--mono);
+  resize: vertical;
+  field-sizing: content;
+  tab-size: 2;
+}
+
+.doc-reader-text:focus {
+  border-color: var(--accent);
+  outline: 0;
+}
+
+.doc-reader-empty {
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .doc-reader-page {
+    padding: 24px 20px 40px;
+  }
+}
+
+/* Writing a document: the text formatted, as it reads, or its Markdown (Source). The toolbar sits above either. */
+.doc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-editor-toolbar {
+  position: sticky;
+  top: -36px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper, #fff);
+}
+
+.doc-editor-toolbar button {
+  min-width: 28px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+.doc-editor-toolbar button[aria-pressed="true"] {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.doc-editor-gap {
+  flex: 1;
+}
+
+.doc-editor-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.doc-editor-link input {
+  flex: 1 1 240px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+}
+
+.doc-editor-link input[aria-invalid="true"] {
+  border-color: #c4453c;
+}
+
+.doc-editor-link [role="alert"] {
+  color: #a3352d;
+}
+
+.doc-editor-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.doc-editor-notice-dismiss {
+  margin-left: 8px;
+  padding: 0 8px;
+  font: inherit;
+}
+
+/* The formatted text: the same .md styles as reading, with what ProseMirror needs to edit it. */
+.doc-reader-rich {
+  min-height: 50vh;
+  outline: 0;
+  white-space: break-spaces;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+}
+
+.doc-reader-rich [contenteditable="false"] {
+  white-space: normal;
+}
+
+.doc-reader-rich pre {
+  white-space: pre-wrap;
+}
+
+.doc-reader-rich p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #a7abb2;
+  pointer-events: none;
+}
+
+.doc-reader-rich ul[data-type="taskList"] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.doc-reader-rich li[data-checked] {
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+
+.doc-reader-rich li[data-checked] > label {
+  flex: none;
+  user-select: none;
+}
+
+.doc-reader-rich li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.doc-reader-rich li > p {
+  margin-bottom: 0.3em;
+}
+
+.doc-reader-rich .md-image {
+  display: inline-block;
+}
+
+.doc-reader-rich .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+.doc-reader-rich .ProseMirror-gapcursor {
+  position: relative;
+  display: none;
+  pointer-events: none;
+}
+
+.doc-reader-rich.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+.doc-reader-rich .ProseMirror-gapcursor::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  border-top: 1px solid var(--text);
+}
+
+.doc-reader-rich td,
+.doc-reader-rich th {
+  position: relative;
+  min-width: 60px;
+}
+
+.doc-reader-rich td > p,
+.doc-reader-rich th > p {
+  margin: 0;
+}
+
+.doc-reader-rich .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(31, 111, 235, 0.12);
+  pointer-events: none;
+}
+
+/* Markdown kept as written: edited as its text, labelled so it isn't taken for a code sample. */
+.doc-reader-rich .md-kept {
+  position: relative;
+  margin: 0 0 0.9em;
+}
+
+.doc-reader-rich .md-kept::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font: 11px var(--mono);
+  user-select: none;
+}
+
+.doc-reader-rich .md-kept pre {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: none;
+  font: 12.5px / 1.5 var(--mono);
+}

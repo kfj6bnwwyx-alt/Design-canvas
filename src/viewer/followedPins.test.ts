@@ -32,6 +32,7 @@ const board: PublishedBoard = {
   version: 1,
   title: 'B',
   publishedAt: '',
+  docs: {},
   board: {
     frames: [
       { id: 'f_a', path: '/__canvas-draft/home', device: 'Mobile', x: 100, y: 50 },

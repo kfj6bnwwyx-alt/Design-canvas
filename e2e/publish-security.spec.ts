@@ -8,6 +8,7 @@ import {
   inspectIn,
   mapFixtureHosts,
   openBoard,
+  openDoc,
   pointIn,
   reachesBoard,
   useTool,
@@ -78,4 +79,23 @@ test('a live page on the board’s own origin is inspectable but can’t reach t
     await page.keyboard.press('Escape');
     await expect(page.locator('.viewer-element')).toHaveCount(0);
   }
+});
+
+test('a document’s raw HTML and javascript: link show as text, and nothing in them runs', async ({ page }) => {
+  await openBoard(page, 'board');
+  const card = page.locator('[data-doc-id=d_tricks]');
+  await expect(card).toContainText('<script>');
+  const reader = await openDoc(page, 'd_tricks', 'Tricks that must stay text');
+  await expect(reader).toContainText('<script>window.__docScriptRan = true</script>');
+  await expect(reader).toContainText('<img src="x" onerror="window.__docImageRan = true">');
+  await expect(reader.locator('img, script')).toHaveCount(0);
+  await expect(page.locator('a[href^="javascript"]')).toHaveCount(0);
+  await expect(reader.getByRole('link', { name: 'A real link' })).toHaveAttribute('href', 'https://example.com/');
+  await reader.getByText('A javascript link').click();
+  await page.waitForTimeout(200);
+  const ran = await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    return [w.__docScriptRan, w.__docImageRan, w.__docLinkRan];
+  });
+  expect(ran).toEqual([undefined, undefined, undefined]);
 });

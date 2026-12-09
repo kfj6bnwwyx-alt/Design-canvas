@@ -12,8 +12,11 @@ export interface Shape extends Point, Size {
   angle: number;
 }
 
-/** Measured heights of notes, which grow with their text. */
+/** Measured heights of notes and documents' cards, which grow with their text. */
 export type Heights = Record<string, number>;
+
+/** A document card's height before it's been measured. */
+export const DOC_HEIGHT = 220;
 
 function rotate(p: Point, about: Point, degrees: number): Point {
   const r = (degrees * Math.PI) / 180;
@@ -33,6 +36,8 @@ export function shapeOf(board: Board, id: string, sizes: Record<string, Size>, h
     const height = heights[id] ?? NOTE_SIZE.height;
     return { x: note.x, y: note.y, width: NOTE_SIZE.width, height, angle: NOTE_ANGLE };
   }
+  const doc = board.docs?.find((d) => d.id === id);
+  if (doc) return { x: doc.x, y: doc.y, width: doc.width, height: heights[id] ?? DOC_HEIGHT, angle: 0 };
   const frame = board.frames.find((f) => f.id === id);
   return frame ? { x: frame.x, y: frame.y, ...sizeOf(frame, sizes), angle: 0 } : null;
 }
@@ -43,9 +48,9 @@ function contains(s: Shape, p: Point): boolean {
   return Math.abs(local.x - c.x) <= s.width / 2 && Math.abs(local.y - c.y) <= s.height / 2;
 }
 
-/** The topmost thing at a world point, in drawing order: notes, then screens. */
+/** The topmost thing at a world point, in drawing order: notes, then documents, then screens. */
 export function itemAt(board: Board, p: Point, sizes: Record<string, Size>, heights: Heights): string | null {
-  const ids = [...board.notes, ...board.frames].map((i) => i.id);
+  const ids = [...board.notes, ...(board.docs ?? []), ...board.frames].map((i) => i.id);
   return (
     ids.find((id) => {
       const s = shapeOf(board, id, sizes, heights);

@@ -3,6 +3,7 @@ import type { Board } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
+import { type MenuAt, selectionMenuAt } from './contextMenu.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import { selectionBox } from './selection.ts';
@@ -15,8 +16,11 @@ import { stepZoom } from './viewport.ts';
 
 export interface ActionContext {
   boards: Pick<BoardApi, 'board' | 'tidy'>;
-  actions: Pick<BoardActionsApi, 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected'>;
-  camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'zoomTo'>;
+  actions: Pick<
+    BoardActionsApi,
+    'addDoc' | 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected' | 'duplicateSelected'
+  >;
+  camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'zoomTo' | 'getView'>;
   commentFlow: Pick<CommentFlowApi, 'dismiss'>;
   selection: Pick<SelectionApi, 'clearSelection' | 'elementSel' | 'selection'>;
   inspectors: Inspectors;
@@ -30,6 +34,24 @@ export interface ActionContext {
   copyName: () => void;
   undo: () => void;
   redo: () => void;
+  /** Open a document's card over the board, to read. */
+  openDoc: (id: string) => void;
+  /** The board's element on the page, where a menu opened from the keyboard goes. */
+  stage: HTMLElement | null;
+  openMenu: (at: MenuAt) => void;
+}
+
+/** The menu key or ⇧F10: the right-click menu for what's selected, or the board's. */
+function openSelectionMenu({ boards, stage, selection, sizes, camera, openMenu }: ActionContext) {
+  const r = stage?.getBoundingClientRect();
+  if (boards.board && r) openMenu(selectionMenuAt(selection.selection, boards.board, sizes, camera.getView(), r));
+}
+
+/** Enter: into an element's first child, or open a document's card. */
+function selectChild({ selection, inspectors, openDoc }: ActionContext) {
+  const { selection: selected, elementSel } = selection;
+  if (selected?.kind === 'doc') return openDoc(selected.id);
+  if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-child' });
 }
 
 /** What each toolbar button and keyboard shortcut does. */
@@ -74,8 +96,7 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-parent' });
       return;
     case 'select-child':
-      if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-child' });
-      return;
+      return selectChild(ctx);
     case 'toggle-ui':
       return ctx.toggleUi();
     case 'undo':
@@ -88,8 +109,14 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return actions.addDraft();
     case 'add-note':
       return actions.addNote();
+    case 'add-doc':
+      return actions.addDoc();
     case 'delete':
       return actions.deleteSelected();
+    case 'duplicate':
+      return actions.duplicateSelected();
+    case 'context-menu':
+      return openSelectionMenu(ctx);
     case 'tidy-up':
       return ctx.boards.tidy();
     case 'help':

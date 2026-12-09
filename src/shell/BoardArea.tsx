@@ -1,9 +1,12 @@
 import type { ProjectContext } from '../shared/context.ts';
 import { projectLabel } from '../shared/project.ts';
+import { BoardMenu } from './BoardMenu.tsx';
 import { BoardOverlays } from './BoardOverlays.tsx';
 import { BoardStage } from './BoardStage.tsx';
 import { BoardToolbar } from './BoardToolbar.tsx';
+import { DocReader } from './DocReader.tsx';
 import type { ShellDomains } from './domains.ts';
+import { OutlinePanel } from './OutlinePanel.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
 
@@ -29,7 +32,7 @@ function BoardTitle({ config }: Pick<BoardAreaProps, 'config'>) {
 }
 
 /** The canvas fills the whole column; the controls float over it. */
-export function BoardArea({ ready, config, view, board, selection, comments, claude }: BoardAreaProps) {
+export function BoardArea({ ready, config, view, board, selection, outline, comments, claude }: BoardAreaProps) {
   return (
     <div className="stage-wrap">
       <BoardStage ready={ready} view={view} board={board} selection={selection} comments={comments} claude={claude}>
@@ -45,7 +48,27 @@ export function BoardArea({ ready, config, view, board, selection, comments, cla
       </BoardStage>
       <BoardTitle config={config} />
       {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
-      <BoardToolbar ready={ready} view={view} selection={selection} onAddScreens={board.addScreens} />
+      <BoardToolbar ready={ready} view={view} selection={selection} outline={outline} onAddScreens={board.addScreens} />
+      {outline.open && (
+        <OutlinePanel
+          entries={outline.entries}
+          selectedId={outline.selectedId}
+          onPick={outline.pick}
+          onClose={outline.close}
+          unplaced={outline.unplaced}
+          onPlace={outline.place}
+        />
+      )}
+      <BoardMenu ready={ready} view={view} board={board} selection={selection} claude={claude} />
+      {board.openDoc && (
+        <DocReader
+          open={board.openDoc}
+          cards={ready.board.docs ?? []}
+          docs={board.docs}
+          onRename={board.renameDoc}
+          onChange={board.setOpenDoc}
+        />
+      )}
     </div>
   );
 }

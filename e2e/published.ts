@@ -1,6 +1,8 @@
 // What the published board's flows share (publish.spec.ts, publish-security.spec.ts). The boards are published from
 // fixtures/published by fixtures/published/serve.mjs, which playwright.config.ts starts; read it for what each is.
 
+import os from 'node:os';
+import path from 'node:path';
 import { expect, type Frame, type Page, test } from '@playwright/test';
 
 const BOARDS = 'http://pages.example:4440';
@@ -12,6 +14,9 @@ export function mapFixtureHosts(): void {
   const rules = SITE_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ');
   test.use({ launchOptions: { args: [`--host-resolver-rules=${rules}`] } });
 }
+
+/** Where serve.mjs publishes the boards, one folder each, to look at what was written. */
+export const PUBLISHED_FOLDER = path.join(os.tmpdir(), 'canvas-published-e2e', 'out');
 
 export type BoardName = 'board' | 'pictures' | 'same';
 
@@ -89,3 +94,11 @@ export const paddingOf = (frame: Frame, selector: string) =>
     const s = getComputedStyle(el);
     return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => v.replace(/px$/, '')).join(' ');
   });
+
+/** Opens a document's card in Look and waits for it over the board. */
+export async function openDoc(page: Page, card: string, title: string) {
+  await page.locator(`[data-doc-id=${card}]`).click();
+  const reader = page.getByRole('dialog', { name: title });
+  await expect(reader).toBeVisible();
+  return reader;
+}

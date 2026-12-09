@@ -1,0 +1,699 @@
+// What the rich editor writes never means anything other than what the person sees: blocks stay apart however they're
+// moved, each block written afresh reads back as itself, and a block that can't be written that way isn't written.
+
+import { Fragment, type MarkType, type Node as PmNode } from '@tiptap/pm/model';
+import { Transform } from '@tiptap/pm/transform';
+import { describe, expect, it } from 'vitest';
+import { type MdBlock, parseMarkdown } from '../../shared/markdown.ts';
+import { applyFixes, fixNames } from './fixes.ts';
+import { strictJson } from './fromMd.ts';
+import { editorSchema } from './schema.ts';
+import {
+  freshMarkdown,
+  meaning,
+  type ReadDoc,
+  readDoc,
+  sourcesOf,
+  writeBlock,
+  writeDoc,
+  writeDocument,
+} from './sourceDoc.ts';
+
+const schema = editorSchema();
+const NONE = { before: null, after: null };
+
+function read(body: string): ReadDoc {
+  const r = readDoc(body, schema);
+  if (!r) throw new Error('not read');
+  return r;
+}
+
+const para = (text: string) => schema.node('paragraph', null, text ? [schema.text(text)] : []);
+const children = (doc: PmNode) => doc.content.content.slice();
+const withChildren = (doc: PmNode, nodes: PmNode[]) => doc.copy(Fragment.from(nodes));
+
+/** The document after an edit, written with the sources it was read with. */
+function edited(body: string, edit: (nodes: PmNode[]) => PmNode[]): string | null {
+  const r = read(body);
+  const sources = sourcesOf(r.doc, r);
+  return writeDoc(withChildren(r.doc, edit(children(r.doc))), sources);
+}
+
+/** What each part reads as, on its own: the document has to read as all of them, one after the other. */
+const partsRead = (...parts: string[]): MdBlock[] => parts.flatMap((p) => parseMarkdown(p));
+
+describe('a block that runs to the end of the document', () => {
+  it('stays closed off when a paragraph is added after an unclosed fence', () => {
+    const out = edited('Intro\n\n```\ncode', (n) => [...n, para('new para')]);
+    expect(out).not.toBeNull();
+    expect(parseMarkdown(out ?? '')).toEqual(partsRead('Intro', '```\ncode\n```', 'new para'));
+  });
+
+  it('stays closed off when the unclosed fence is moved to the top', () => {
+    const out = edited('A\n\nB\n\n```\ncode', ([a, b, fence]) => [fence, a, b] as PmNode[]);
+    expect(parseMarkdown(out ?? '')).toEqual(partsRead('```\ncode\n```', 'A', 'B'));
+  });
+
+  it.each([
+    ['A\n\n<pre>\nx', '<pre>\nx\n</pre>'],
+    ['A\n\n<!-- note', '<!-- note\n-->'],
+    ['A\n\n<script>\nx', '<script>\nx\n</script>'],
+    ['A\n\n<?php x', '<?php x\n?>'],
+    ['A\n\n<![CDATA[ x', '<![CDATA[ x\n]]>'],
+    ['A\n\n<!DOCTYPE x', '<!DOCTYPE x\n>'],
+  ])('stays closed off when something is typed after raw HTML that is never closed: %j', (body, closed) => {
+    const out = edited(body, (n) => [...n, para('typed after')]);
+    expect(parseMarkdown(out ?? '')).toEqual(partsRead('A', closed, 'typed after'));
+  });
+
+  it('is left unclosed while it is still last', () => {
+    const body = 'Intro\n\n```\ncode';
+    expect(edited(body, ([, fence]) => [para('Intro!'), fence] as PmNode[])).toBe('Intro!\n\n```\ncode');
+  });
+});
+
+describe('two blocks kept as written that become neighbours', () => {
+  const dropMiddle = (n: PmNode[]) => [n[0], n[2]] as PmNode[];
+
+  it('keeps two bullet lists apart when the paragraph between them is deleted', () => {
+    const out = edited('- a\n- b\n\nmiddle\n\n- c\n- d\n', dropMiddle);
+    const lists = parseMarkdown(out ?? '');
+    expect(lists.map((b) => b.t)).toEqual(['list', 'list']);
+    expect(lists).toEqual(partsRead('- a\n- b', '- c\n- d'));
+  });
+
+  it('keeps two numbered lists apart', () => {
+    const out = edited('1. a\n\nmiddle\n\n1. c\n', dropMiddle);
+    expect(parseMarkdown(out ?? '')).toEqual(partsRead('1. a', '1. c'));
+  });
+
+  it.each([
+    ['Para.\n\n<div>x</div>\n', '*', 'Para.\n\n*\n'],
+    ['- a\n\n<div>x</div>\n', '1.', '- a\n\n1.\n'],
+    ['- a\n\n<div>x</div>\n', '-', '* a\n\n-\n'],
+    ['<div>x</div>\n\nPara.\n', '*', '*\n\nPara.\n'],
+  ])('writes a block kept as written typed down to a marker: %j to %j', (body, typed, out) => {
+    const kept = schema.node('mdKept', null, [schema.text(typed)]);
+    expect(edited(body, (n) => n.map((x) => (x.type.name === 'mdKept' ? kept : x)))).toBe(out);
+  });
+
+  it('keeps a loose list loose when it is written again only for its marker', () => {
+    const out = edited('- c\n\nmiddle\n\n- a\n\n- loose b\n', dropMiddle);
+    expect(out).toBe('- c\n\n* a\n\n* loose b\n');
+  });
+
+  it('keeps indented code from joining the list before it', () => {
+    const out = edited('- a\n\nmid\n\n    code\n', dropMiddle);
+    expect(parseMarkdown(out ?? '')).toEqual(partsRead('- a', '    code'));
+  });
+
+  it.each([
+    [
+      '- see <kbd>Ctrl</kbd>\n- two\n\nSome text between.\n\n- press <kbd>Esc</kbd>\n',
+      '- see <kbd>Ctrl</kbd>\n- two',
+      '- press <kbd>Esc</kbd>',
+    ],
+    [
+      '- [docs](https://e.com "title")\n\nbetween\n\n- [more](https://e.com "t")\n',
+      '- [docs](https://e.com "title")',
+      '- [more](https://e.com "t")',
+    ],
+  ])('keeps two lists kept as written apart with a line the reader shows as nothing: %j', (body, one, other) => {
+    const out = edited(body, dropMiddle);
+    expect(out).toBe(`${one}\n\n<!-- -->\n\n${other}\n`);
+    expect(parseMarkdown(out ?? '')).toEqual(partsRead(one, other));
+  });
+
+  it('writes them as they were when they were neighbours from the start', () => {
+    const body = '- a\n\n<!-- x -->\n\n- b\n';
+    const r = read(body);
+    expect(writeDoc(r.doc, sourcesOf(r.doc, r))).toBe(body);
+  });
+});
+
+describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
+  const SEPARATED = '- see <kbd>A</kbd>\n\n<!-- -->\n\n- see <kbd>B</kbd>\n';
+
+  it('is space between blocks in the editor, not a block of its own', () => {
+    const r = read(SEPARATED);
+    expect(r.doc.childCount).toBe(2);
+    expect(r.doc.textContent).not.toContain('<!--');
+    expect(writeDoc(r.doc, sourcesOf(r.doc, r))).toBe(SEPARATED);
+  });
+
+  it('stays while the blocks it keeps apart are still neighbours and need it', () => {
+    const out = edited(`${SEPARATED}\nAfter.\n`, (n) => [n[0], n[1], para('After, changed.')] as PmNode[]);
+    expect(out).toBe(`${SEPARATED}\nAfter, changed.\n`);
+  });
+
+  it('goes when a block between them keeps them apart', () => {
+    const out = edited(SEPARATED, (n) => [n[0], para('Between.'), n[1]] as PmNode[]);
+    expect(out).toBe('- see <kbd>A</kbd>\n\nBetween.\n\n- see <kbd>B</kbd>\n');
+  });
+
+  it('goes when one of them changed and they no longer run together', () => {
+    const out = edited(SEPARATED, (n) => [para('Now a paragraph.'), n[1]] as PmNode[]);
+    expect(out).toBe('Now a paragraph.\n\n- see <kbd>B</kbd>\n');
+  });
+
+  it('goes with the block it came after, when that one is deleted', () => {
+    const out = edited(`Intro.\n\n${SEPARATED}`, (n) => [n[0], n[2]] as PmNode[]);
+    expect(out).toBe('Intro.\n\n- see <kbd>B</kbd>\n');
+  });
+
+  it('does not pile up when a block is put between them and taken out again, three times', () => {
+    let body = SEPARATED;
+    for (let i = 0; i < 3; i++) {
+      body = edited(body, (n) => [n[0], para('x'), n[1]] as PmNode[]) ?? '';
+      body = edited(body, (n) => [n[0], n[2]] as PmNode[]) ?? '';
+    }
+    expect(body).toBe(SEPARATED);
+  });
+});
+
+/** Text with marks, by name. */
+const txt = (text: string, ...marks: string[]) =>
+  schema.text(
+    text,
+    marks.map((m) => (schema.marks[m] as MarkType).create()),
+  );
+const paraOf = (...c: PmNode[]) => schema.node('paragraph', null, c);
+/** A table of one cell, holding the inline content. */
+const cellOf = (...c: PmNode[]) =>
+  schema.node('table', null, [schema.node('tableRow', null, [schema.node('tableHeader', null, [paraOf(...c)])])]);
+
+describe('a block kept as written whose neighbour changed', () => {
+  it('still reads as it did, first in the document too', () => {
+    const body = '    indented code\n2020. a year\n\n\n2020. a year\n<pre>\nunclosed pre';
+    const r = read(body);
+    const out = edited(body, (n) => n.slice(1));
+    expect(parseMarkdown(out ?? '')).toEqual(parseMarkdown(body).slice(1));
+    expect(r.doc.childCount).toBe(4);
+  });
+});
+
+describe('a document with a definition right before a setext heading', () => {
+  it('is edited as Markdown, as its blocks overlap', () => {
+    expect(readDoc('[ref]: https://e.com\nSetext\n===\n\nPara.\n', schema)).toBeNull();
+  });
+});
+
+describe('a document with a footnote and indented code', () => {
+  it('writes a changed paragraph after the code, which the footnote’s definition doesn’t take in', () => {
+    const body = '    code\n\n2020. a year\n\nPara.\n\nNote[^1].\n\n[^1]: the note\n';
+    const out = edited(body, (nodes) => nodes.map((n, i) => (i === 2 ? para('Changed.') : n)));
+    expect(out).toBe(body.replace('Para.', 'Changed.'));
+  });
+});
+
+describe('whitespace and line breaks', () => {
+  const reads = (node: PmNode) => {
+    const md = freshMarkdown(node, NONE);
+    if (md === null) return null;
+    const back = parseMarkdown(md);
+    const json = back.length === 1 && back[0] ? strictJson(back[0]) : null;
+    return json ? meaning(schema.nodeFromJSON(json)) : null;
+  };
+
+  it('does not indent formatted text at the start of a paragraph into code', () => {
+    const node = paraOf(txt('    hello', 'bold'), txt(' world'));
+    expect(freshMarkdown(node, NONE)).toBe('**hello** world');
+    expect(reads(node)).toBe(meaning(node));
+  });
+
+  it('does not indent formatted text after a line break into code', () => {
+    const node = paraOf(txt('a'), schema.node('hardBreak'), txt('\tb', 'italic'));
+    expect(freshMarkdown(node, NONE)).toBe('a\\\n*b*');
+  });
+
+  it('drops a line break at the end of a paragraph, rather than writing a backslash', () => {
+    const node = paraOf(txt('a'), schema.node('hardBreak'));
+    expect(freshMarkdown(node, NONE)).toBe('a');
+    expect(reads(node)).toBe(meaning(node));
+  });
+
+  it('drops a line break at the start of a paragraph', () => {
+    expect(freshMarkdown(paraOf(schema.node('hardBreak'), txt('a')), NONE)).toBe('a');
+  });
+
+  it('writes a line break inside formatting the same whatever marks the break has, as they don’t show', () => {
+    const brk = (...marks: string[]) =>
+      schema.nodes.hardBreak.create(
+        null,
+        null,
+        marks.map((m) => (schema.marks[m] as MarkType).create()),
+      );
+    const around = (b: PmNode) => paraOf(txt('a', 'bold', 'strike'), b, txt('b', 'bold', 'strike', 'code'), txt('c'));
+    const marked = writeBlock(around(brk('bold', 'strike', 'code')), NONE);
+    const plain = writeBlock(around(brk()), NONE);
+    expect(plain.md).toBe(marked.md);
+    expect([marked.fixes, plain.fixes]).toEqual([[], []]);
+  });
+
+  it('writes `www.` before a line break so the address doesn’t take in the break’s backslash', () => {
+    const node = paraOf(txt(' www.'), schema.node('hardBreak'), txt('x'));
+    expect(freshMarkdown(node, NONE)).toBe('www\\.\\\nx');
+    expect(reads(node)).toBe(meaning(node));
+  });
+});
+
+/** A block as written, and the names of the marks taken off it. */
+function written(node: PmNode) {
+  const fresh = writeBlock(node, NONE);
+  return { md: fresh.md, dropped: fixNames(fresh.fixes), shown: fresh.node };
+}
+
+const link = (text: string, href: string) => schema.text(text, [schema.marks.link.create({ href })]);
+
+describe('formatting Markdown can’t hold', () => {
+  it.each([
+    ['bold code then kana', [txt('npm install', 'bold', 'code'), txt('を実行します')], '`npm install`を実行します'],
+    ['kana, bold code, kana', [txt('まず'), txt('npm', 'bold', 'code'), txt('を')], 'まず`npm`を'],
+    ['bold code then hanzi', [txt('运行'), txt('make', 'bold', 'code'), txt('命令')], '运行`make`命令'],
+    ['bold code then a plural s', [txt('two '), txt('Node', 'bold', 'code'), txt('s')], 'two `Node`s'],
+    ['italic code then a letter', [txt('the '), txt('foo', 'italic', 'code'), txt('s')], 'the `foo`s'],
+    ['struck code then a letter', [txt('x'), txt('old', 'strike', 'code'), txt('y')], 'x`old`y'],
+  ])('is taken off the code, and the rest is written: %s', (_, content, md) => {
+    const result = written(paraOf(...(content as PmNode[])));
+    expect(result.md).toBe(md);
+    expect(result.dropped.length).toBe(1);
+  });
+
+  it.each([10, 45, 120])(
+    'is taken off only where it has to be among %i other formatted words, not all of them',
+    (words) => {
+      const kids: PmNode[] = [];
+      for (let k = 0; k < words; k++) kids.push(txt(`w${k}`, ['bold', 'italic', 'strike'][k % 3] as string), txt(' '));
+      kids.push(txt('npm', 'bold', 'code'), txt('s'));
+      const fresh = writeBlock(paraOf(...kids), NONE);
+      // Only the bold on the code comes off.
+      expect(fresh.fixes).toHaveLength(1);
+      expect(fixNames(fresh.fixes)).toEqual(['bold']);
+      let formatted = 0;
+      fresh.node.forEach((n) => {
+        if (n.marks.some((m) => m.type.name !== 'code')) formatted++;
+      });
+      expect(formatted).toBe(words);
+    },
+    30_000,
+  );
+
+  it('keeps a link whose address is spelled another way, written normalised, and takes one it can’t follow off, saying so', () => {
+    const spelled = written(paraOf(link('x', 'HTTPS://E.COM')));
+    expect([spelled.md, spelled.dropped]).toEqual(['[x](https://e.com/)', []]);
+    const refused = written(paraOf(txt('see '), link('x', 'javascript:alert(1)')));
+    expect([refused.md, refused.dropped]).toEqual(['see x', ['link']]);
+  });
+
+  it('is taken off only where it has to be', () => {
+    const result = written(
+      paraOf(txt('x'), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('y'), txt(' and '), txt('kept', 'bold')),
+    );
+    expect(result.md).toBe('x**a**`c`y and **kept**');
+    expect(result.dropped).toEqual(['bold']);
+  });
+
+  it('is taken off code with a backslash before a pipe in a table cell, which is then text', () => {
+    const result = written(cellOf(txt('a\\|b', 'code')));
+    expect(result.dropped).toEqual(['code']);
+    expect(parseMarkdown(result.md)).toEqual([
+      { t: 'table', align: [null], head: [[{ t: 'text', text: 'a\\|b' }]], rows: [] },
+    ]);
+  });
+
+  it('is not needed for a pipe in code, or in a link’s address, in a table cell', () => {
+    expect(written(cellOf(txt('a|b', 'code')))).toMatchObject({ md: '| `a\\|b` |\n| --- |', dropped: [] });
+    expect(written(cellOf(link('x', 'https://a.com/a|b'))).dropped).toEqual([]);
+    expect(written(cellOf(link('https://a.com/a|b', 'https://a.com/a|b'))).dropped).toEqual([]);
+  });
+
+  it('writes an address with a non-breaking space in it', () => {
+    const node = paraOf(link('https://a.com/a\u00a0b', 'https://a.com/a%C2%A0b'));
+    expect(outcome(node)).not.toBe('wrong');
+    expect(outcome(node)).not.toBe('unsaved');
+  });
+
+  it('always writes text with no formatting, whatever it holds', () => {
+    const random = seeded(11);
+    const all = [...ALPHA, ...MORE, ...URLS];
+    for (let i = 0; i < 2000; i++) {
+      const block = random.pick(FUZZ_BLOCKS);
+      let text = '';
+      for (let n = 1 + Math.floor(random.rnd() * 30); n > 0; n--) text += random.pick(all);
+      const node = block(schema.text(text));
+      expect(() => written(node), JSON.stringify(text)).not.toThrow();
+      expect(written(node).dropped).toEqual([]);
+    }
+  });
+
+  it('leaves punctuation out of bold that would not close otherwise, and takes the bold off it in the editor too', () => {
+    const node = paraOf(txt('Note:', 'bold'), txt('text'));
+    const fresh = writeBlock(node, NONE);
+    expect(fresh.md).toBe('**Note**:text');
+    expect(fresh.fixes).toEqual([{ from: 5, to: 6, mark: 'bold' }]);
+    expect(fresh.node.toString()).toBe('paragraph(bold("Note"), ":text")');
+  });
+
+  it('is taken off in a document, which is written and says what was taken off where', () => {
+    const r = read('Hello\n\nWorld\n');
+    const bad = paraOf(txt('x'), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('y'));
+    const doc = withChildren(r.doc, [children(r.doc)[0] as PmNode, bad]);
+    const out = writeDocument(doc, sourcesOf(r.doc, r));
+    expect(out.markdown).toBe('Hello\n\nx**a**`c`y\n');
+    // The code is at 1 + 2 + 1 in the second block, which starts after the first (7 long).
+    expect(out.fixes).toEqual([{ from: 7 + 3, to: 7 + 4, mark: 'bold' }]);
+    expect(doc.textBetween(10, 11)).toBe('c');
+  });
+});
+
+describe('a block written another way than usual', () => {
+  it.each([
+    ['other delimiters', paraOf(txt('a'), txt('*', 'italic'), txt('b'))],
+    [
+      'emphasis split at code',
+      paraOf(txt('x '), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('b', 'bold'), txt(' y')),
+    ],
+    ['punctuation left out of bold', paraOf(txt('Note:', 'bold'), txt('text'))],
+    ['two links to one address side by side', paraOf(link('a', 'https://e.com/'), link('b', 'https://e.com/'))],
+    ['formatting taken off', paraOf(txt('two '), txt('Node', 'bold', 'code'), txt('s'))],
+  ])('opens formatted again, never kept as written: %s', (_, node) => {
+    const md = freshMarkdown(node, NONE);
+    const back = read(`${md}\n`).doc;
+    expect(back.firstChild?.type.name).toBe('paragraph');
+    expect(freshMarkdown(back.firstChild as PmNode, NONE)).toBe(md);
+  });
+});
+
+/** The one block Markdown reads as. */
+function readBlockOf(md: string): PmNode {
+  const r = read(`${md}\n`).doc;
+  expect(r.childCount).toBe(1);
+  return r.child(0);
+}
+
+describe('what Enter leaves in a container', () => {
+  const t = (x: string) => schema.text(x);
+  const pa = (...c: PmNode[]) => schema.node('paragraph', null, c);
+  const li = (...c: PmNode[]) => schema.node('listItem', null, c);
+  const task = (...c: PmNode[]) => schema.node('taskItem', { checked: false }, c);
+  const quote = (...c: PmNode[]) => schema.node('blockquote', null, c);
+  const table = (cell: PmNode) =>
+    schema.node('table', null, [
+      schema.node('tableRow', null, [schema.node('tableHeader', null, [pa(t('h'))])]),
+      schema.node('tableRow', null, [cell]),
+    ]);
+  const br = () => schema.nodes.hardBreak.create();
+
+  // Written as nothing where it's empty, as an empty paragraph at the top is; the editor keeps it, to be typed in.
+  it.each([
+    ['a quote, then an empty paragraph', quote(pa(t('a')), pa()), '> a'],
+    ['an empty paragraph, then a quote', quote(pa(), pa(t('a'))), '> a'],
+    ['a quote of nothing', quote(pa()), ''],
+    ['an item, then an empty paragraph', schema.node('bulletList', null, [li(pa(t('a')), pa())]), '- a'],
+    ['an item starting empty', schema.node('bulletList', null, [li(pa(), pa(t('a')))]), '- a'],
+    ['an empty task', schema.node('taskList', null, [task(pa(t('a'))), task(pa())]), '- [ ] a'],
+    ['only an empty task', schema.node('taskList', null, [task(pa())]), ''],
+    ['a task, then an empty paragraph', schema.node('taskList', null, [task(pa(t('a')), pa())]), '- [ ] a'],
+    ['an item of a line break', schema.node('bulletList', null, [li(pa(t('a'))), li(pa(br()))]), '- a'],
+    ['an empty item', schema.node('bulletList', null, [li(pa())]), ''],
+    ['a quote of a line break', quote(pa(t('a')), pa(br(), t(' '))), '> a'],
+  ])('%s', (_, node, md) => {
+    const fresh = writeBlock(node, NONE);
+    expect(fresh.md).toBe(md);
+    expect(fresh.fixes).toEqual([]);
+  });
+
+  const hr = () => schema.node('horizontalRule');
+  const ol = (start: number, ...items: PmNode[]) => schema.node('orderedList', { start }, items);
+  const tasks = (...items: PmNode[]) => schema.node('taskList', null, items);
+  // Written so they read back as what's shown, the block after an empty task never taking its line as a heading's.
+  it.each([
+    ['an empty task, then a rule', tasks(task(pa(t('t1'))), task(pa(), hr()))],
+    ['a task emptied above a rule', tasks(task(pa(), hr()))],
+    ['an empty task, then a list from 4', tasks(task(pa(), ol(4, li(pa(t('y'))))))],
+    ['a task, then a list from 4', tasks(task(pa(t('x')), ol(4, li(pa(t('y'))))))],
+    ['an item, then a list from 4', schema.node('bulletList', null, [li(pa(t('x')), ol(4, li(pa(t('y')))))])],
+    ['an item, then a list from 1', schema.node('bulletList', null, [li(pa(t('x')), ol(1, li(pa(t('y')))))])],
+  ])('reads back as it is: %s', (_, node) => {
+    const fresh = writeBlock(node, NONE);
+    expect(fresh.fixes).toEqual([]);
+    expect(meaning(readBlockOf(fresh.md))).toBe(meaning(node));
+  });
+
+  // A line after a line break that would make the paragraph a table (its delimiter row), in each container.
+  const broken = (after: string) => pa(t('Name'), schema.nodes.hardBreak.create(), t(after));
+  const delimiters = ['|---|', '|-', ':-', '| - |', '|:-|-:'];
+  it.each(
+    delimiters.flatMap((d) => [
+      [`a paragraph, then ${d}`, broken(d)],
+      [`an item, then ${d}`, schema.node('bulletList', null, [li(broken(d))])],
+      [`a task, then ${d}`, schema.node('taskList', null, [schema.node('taskItem', null, [broken(d)])])],
+      [`a quote, then ${d}`, schema.node('blockquote', null, [broken(d)])],
+    ]),
+  )('reads back as it is after a line break: %s', (_, node) => {
+    const fresh = writeBlock(node as PmNode, NONE);
+    expect(fresh.fixes).toEqual([]);
+    expect(meaning(readBlockOf(fresh.md))).toBe(meaning(node as PmNode));
+  });
+
+  it.each([
+    ['two paragraphs', schema.node('tableCell', null, [pa(t('a')), pa(t('b'))]), 'a b'],
+    ['a paragraph and an empty one', schema.node('tableCell', null, [pa(t('a')), pa()]), 'a'],
+    [
+      'a list',
+      schema.node('tableCell', null, [schema.node('bulletList', null, [li(pa(t('a'))), li(pa(t('b')))])]),
+      'a b',
+    ],
+  ])('writes a table cell holding %s as one line, and the editor shows that line', (_, cell, line) => {
+    const fresh = writeBlock(table(cell), NONE);
+    expect(fresh.md).toBe(`| h |\n| --- |\n| ${line} |`);
+    const shownCell = fresh.node.child(1).child(0);
+    expect(shownCell.childCount).toBe(1);
+    expect(shownCell.textContent).toBe(line);
+    expect(fresh.fixes.length).toBeGreaterThan(0);
+  });
+
+  it('brings the editor in line for a cell in a document, past blocks before it', () => {
+    const r = read('Intro\n\n| h |\n| - |\n| x |\n\nAfter\n');
+    const doc = r.doc;
+    const tablePos = doc.child(0).nodeSize;
+    const cellPos = tablePos + 1 + doc.child(1).child(0).nodeSize + 1;
+    const tr = new Transform(doc).insert(cellPos + doc.child(1).child(1).child(0).nodeSize - 1, pa(t('y')));
+    const written = writeDocument(tr.doc, sourcesOf(doc, r));
+    expect(written.markdown).toBe('Intro\n\n| h |\n| --- |\n| x y |\n\nAfter\n');
+    const shown = applyFixes(new Transform(tr.doc), written.fixes).doc;
+    expect(shown.child(1).child(1).child(0).textContent).toBe('x y');
+    expect(shown.child(2).textContent).toBe('After');
+  });
+});
+
+describe('a heading', () => {
+  it.each([['#'], ['a #'], ['C#'], ['a ##']])('keeps a # at its end: %j', (text) => {
+    const node = schema.node('heading', { level: 1 }, [schema.text(text)]);
+    const md = freshMarkdown(node, NONE);
+    expect(md).not.toBeNull();
+    expect(parseMarkdown(md ?? '')).toEqual([{ t: 'heading', depth: 1, children: [{ t: 'text', text }] }]);
+  });
+});
+
+describe('a table', () => {
+  it('can be written with a row added below an aligned head, as its column is aligned in Markdown', () => {
+    const table = read('| a |\n| :-: |\n| 1 |\n').doc.child(0);
+    const row = schema.node('tableRow', null, [schema.node('tableCell', null, [para('2')])]);
+    const grown = table.copy(table.content.addToEnd(row));
+    expect(freshMarkdown(grown, NONE)).toBe('| a |\n| :-: |\n| 1 |\n| 2 |');
+  });
+});
+
+describe('a code block’s language and a list’s number', () => {
+  it('writes an empty language as none', () => {
+    const node = schema.node('codeBlock', { language: '' }, [schema.text('x')]);
+    expect(written(node)).toMatchObject({ md: '```\nx\n```', dropped: [] });
+  });
+
+  it('keeps every space and blank line in code', () => {
+    const code = (text: string) => schema.node('codeBlock', null, [schema.text(text)]);
+    expect(meaning(code('a\n\n  b'))).not.toBe(meaning(code('a\n b')));
+  });
+
+  it('keeps a language with a backtick in it, behind tildes', () => {
+    const node = schema.node('codeBlock', { language: 'a`b' }, [schema.text('x')]);
+    expect(freshMarkdown(node, NONE)).toBe('~~~a`b\nx\n~~~');
+  });
+
+  it('writes the numbers after a start near the limit so they stay a list', () => {
+    const item = (s: string) => schema.node('listItem', null, [schema.node('paragraph', null, [schema.text(s)])]);
+    const list = schema.node('orderedList', { start: 999_999_999 }, [item('a'), item('b')]);
+    const md = freshMarkdown(list, NONE) ?? '';
+    expect(parseMarkdown(md).map((b) => b.t)).toEqual(['list']);
+  });
+});
+
+/** A seeded random number from 0 up to 1, and a random one of some things. */
+function seeded(seed: number) {
+  let s = seed;
+  const rnd = () => {
+    s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  return { rnd, pick: <T>(a: T[]): T => a[Math.floor(rnd() * a.length)] as T };
+}
+
+const FUZZ_MARKS = ['bold', 'italic', 'strike', 'code', 'link'];
+const markOf = (name: string) =>
+  name === 'link' ? schema.marks.link.create({ href: 'https://e.com/' }) : (schema.marks[name] as MarkType).create();
+
+/** One to four pieces of random text, each with random marks (code excludes nothing in this schema). */
+function randomInline({ rnd, pick }: ReturnType<typeof seeded>, alphabet: string[]): PmNode[] {
+  const out: PmNode[] = [];
+  for (let k = 1 + Math.floor(rnd() * 4); k > 0; k--) {
+    let text = '';
+    for (let n = 1 + Math.floor(rnd() * 6); n > 0; n--) text += pick(alphabet);
+    out.push(schema.text(text, FUZZ_MARKS.filter(() => rnd() < 0.25).map(markOf)));
+  }
+  return out;
+}
+
+const FUZZ_BLOCKS = [paraOf, (...c: PmNode[]) => schema.node('heading', { level: 2 }, c), cellOf];
+
+/**
+ * How a block written afresh fares: written as what it is; written as what the editor then shows, with formatting
+ * Markdown can't hold taken off; written as something else (never); or not written at all (never).
+ */
+function outcome(node: PmNode): 'same' | 'dropped' | 'wrong' | 'unsaved' {
+  let fresh: ReturnType<typeof writeBlock>;
+  try {
+    fresh = writeBlock(node, NONE);
+  } catch {
+    return 'unsaved';
+  }
+  const shown = fresh.node;
+  // Nothing but spaces and line breaks: an empty paragraph, which is written as nothing.
+  if (fresh.md === '' && meaning(shown) === meaning(schema.node('paragraph'))) return 'same';
+  const back = parseMarkdown(fresh.md);
+  const json = back.length === 1 && back[0] ? strictJson(back[0]) : null;
+  // Exactly what the editor shows: emphasis left off punctuation, where it can't be written otherwise, is off it there too.
+  const same = json && meaning(schema.nodeFromJSON(json)) === meaning(shown);
+  if (!same) return 'wrong';
+  return fresh.fixes.length ? 'dropped' : 'same';
+}
+
+/**
+ * A seeded run of random formatted blocks: every one is written, and reads back as exactly what the editor shows.
+ */
+function fuzz(seed: number, count: number, make: (r: ReturnType<typeof seeded>) => PmNode) {
+  const random = seeded(seed);
+  const counts = { same: 0, dropped: 0, wrong: 0, unsaved: 0 };
+  const samples: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const node = make(random);
+    const result = outcome(node);
+    counts[result]++;
+    if ((result === 'wrong' || result === 'unsaved') && samples.length < 5) {
+      samples.push(`${result} ${JSON.stringify(node.toJSON())}`);
+    }
+  }
+  return { ...counts, total: count, samples };
+}
+
+/** Random text, dense with punctuation, in a paragraph, heading or table cell. */
+const dense = (alphabet: string[]) => (r: ReturnType<typeof seeded>) =>
+  r.pick(FUZZ_BLOCKS)(...randomInline(r, alphabet));
+
+const ALPHA = ['a', 'b', ' ', '*', '_', '`', '\\', '[', ']', '(', ')', '!', '<', '>', '&', '#', '-', '+', '=', '|'];
+const ZERO_WIDTH = String.fromCharCode(0x200b);
+const MORE = [
+  '~',
+  '1',
+  '.',
+  ':',
+  'h',
+  'w',
+  '\n',
+  '\t',
+  '"',
+  "'",
+  '$',
+  '{',
+  '}',
+  '@',
+  ZERO_WIDTH,
+  'é',
+  'x',
+  'amp;',
+  ':)',
+];
+const URLS = ['https://e.co', 'www.e.co', 'a@b.co', 'http://x.org/a_b'];
+
+describe('random formatted text', () => {
+  it.each([
+    ['without addresses', 1, [...ALPHA, ...MORE]],
+    ['with addresses', 7, [...ALPHA, ...MORE, ...URLS]],
+  ])('is always written, and never reads back as anything else, %s', (_, seed, alphabet) => {
+    const result = fuzz(seed as number, 3000, dense(alphabet as string[]));
+    expect(result.samples).toEqual([]);
+    expect(result.wrong + result.unsaved).toBe(0);
+    // What's taken off stays rare even in text this dense with punctuation, most of it emphasis off a colon or stop.
+    expect(result.dropped).toBeLessThan(result.total * 0.06);
+  });
+});
+
+describe('the last resort: a block made plain text', () => {
+  const kept = (text: string) => schema.node('mdKept', null, text ? [schema.text(text)] : []);
+  const item = (...c: PmNode[]) => schema.node('listItem', null, c);
+
+  it('writes a block it can’t otherwise write as its text, and the editor shows that text', () => {
+    // A block kept as written can't be in a list (the schema says so); were one ever there, it's still written.
+    // `copy` doesn't check its content, as `create` does.
+    const odd = schema.node('bulletList', null, [
+      item(para('a')).copy(Fragment.from([para('a'), kept('<div>x</div>')])),
+    ]);
+    const fresh = writeBlock(odd, NONE);
+    expect(fixNames(fresh.fixes)).toEqual(['flat']);
+    expect(fresh.node.type.name).toBe('paragraph');
+    expect(fresh.node.textContent).toBe('a<div>x</div>');
+    expect(meaning(readBlockOf(fresh.md))).toBe(meaning(fresh.node));
+    const shown = applyFixes(new Transform(schema.node('doc', null, [odd])), fresh.fixes).doc;
+    expect(shown.firstChild?.eq(fresh.node)).toBe(true);
+  });
+});
+
+describe('a block typed into with a fence opened past its first line', () => {
+  it.each([['[re\n```f]'], ['[ref]: x\n```:y'], ['a\n~~~~\nb']])('is closed, not made plain text: %j', (typed) => {
+    const r = read('Intro\n\n<div>x</div>\n\nPara.\n');
+    const kept = schema.node('mdKept', null, [schema.text(typed)]);
+    const written = writeDocument(withChildren(r.doc, [r.doc.child(0), kept, para('Changed.')]), sourcesOf(r.doc, r));
+    expect(written.fixes).toEqual([]);
+    expect(written.markdown.startsWith(`Intro\n\n${typed}\n`)).toBe(true);
+    expect(written.markdown.endsWith('\n\nChanged.\n')).toBe(true);
+  });
+});
+
+describe('a definition typed into a block kept as written', () => {
+  it('is written as typed, though it changes what a reference before it reads as', () => {
+    const r = read('[r\nef]\n\n<div>x</div>\n');
+    const typed = schema.node('mdKept', null, [schema.text('[r ef]: https://e.com')]);
+    const written = writeDocument(withChildren(r.doc, [r.doc.child(0), typed]), sourcesOf(r.doc, r));
+    expect(written.fixes).toEqual([]);
+    expect(written.markdown).toBe('[r\nef]\n\n[r ef]: https://e.com\n');
+  });
+});
+
+describe('the last resort for blocks that can’t be kept apart', () => {
+  it('makes a changed block that would take in the one after it plain text, and the editor shows it so', () => {
+    const body = 'Intro\n\n<div>x</div>\n\n> quote\n\nEnd *here*.\n';
+    const r = read(body);
+    // The kept block typed into so raw HTML opens on its second line and runs on, which nothing closes.
+    const typed = schema.node('mdKept', null, [schema.text('a\n<pre>')]);
+    const doc = withChildren(r.doc, [r.doc.child(0), typed, r.doc.child(2), para('End changed.')]);
+    const written = writeDocument(doc, sourcesOf(r.doc, r));
+    expect(fixNames(written.fixes)).toEqual(['flat']);
+    const shown = applyFixes(new Transform(doc), written.fixes).doc;
+    expect(shown.child(1).type.name).toBe('paragraph');
+    expect(shown.child(3).textContent).toBe('End changed.');
+    const back = read(written.markdown).doc;
+    expect(back.childCount).toBe(4);
+    for (let i = 0; i < 4; i++) expect(meaning(back.child(i))).toBe(meaning(shown.child(i)));
+    expect(written.markdown).toContain('> quote\n\nEnd changed.\n');
+  });
+});

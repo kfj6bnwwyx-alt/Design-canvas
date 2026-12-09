@@ -1,20 +1,8 @@
-import { memo, type PointerEvent, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, type PointerEvent, useLayoutEffect, useRef } from 'react';
 import { useAgentName } from './agentName.ts';
 import { NOTE_ANGLE, NOTE_SIZE, type Note } from './board.ts';
 import { type NoteRun, runsFromDom } from './notes.ts';
-
-/** Report an element's height as its text makes it grow, for lines that end at its edge. */
-function useReportHeight(id: string, onHeight: (id: string, height: number) => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => onHeight(id, el.offsetHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [id, onHeight]);
-  return ref;
-}
+import { useReportHeight } from './useReportHeight.ts';
 
 /** What a note tells the board. One object for the board's whole life, so a note redraws only for what it shows. */
 export interface NoteEvents {
@@ -41,6 +29,7 @@ export const NoteCard = memo(function NoteCard({ note, selected, linkTarget, edi
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       ref={ref}
+      data-canvas-item={`note:${note.id}`}
       className={`note${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}`}
       style={{
         left: note.x,

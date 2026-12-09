@@ -24,3 +24,10 @@ export const stepBack = <T>(h: History<T>): History<T> =>
 
 export const stepForward = <T>(h: History<T>): History<T> =>
   h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h;
+
+/** Every state changed the same way: for a change outside the history, like a file renamed, that undo can't take back. */
+export const rewrite = <T>(h: History<T>, change: (state: T) => T): History<T> => ({
+  past: h.past.map(change),
+  present: change(h.present),
+  future: h.future.map(change),
+});

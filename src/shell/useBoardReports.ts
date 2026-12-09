@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import type { DocInfo } from '../shared/docs.ts';
 import type { NamedThing } from '../shared/names.ts';
 import type { Board } from './board.ts';
 import { boardNotes } from './boardNotes.ts';
@@ -17,9 +18,22 @@ function useReport(url: string, body: string | null) {
   }, [url, body]);
 }
 
-/** Keep the server's copy of what Claude can ask about: names for resolve_name, notes and lines for get_board_notes. */
-export function useBoardReports(board: Board | null, names: NamedThing[], sizes: Record<string, Size>) {
+/** The documents' titles by file name, for Claude to read them by. */
+export const docTitles = (docs: Record<string, DocInfo>): Record<string, string> =>
+  Object.fromEntries(Object.values(docs).map((d) => [d.slug, d.title]));
+
+/**
+ * Keep the server's copy of what Claude can ask about: names for resolve_name, and notes, documents (by title) and
+ * lines for get_board_notes.
+ */
+export function useBoardReports(
+  board: Board | null,
+  names: NamedThing[],
+  sizes: Record<string, Size>,
+  docs: Record<string, DocInfo>,
+) {
   useReport('/__canvas/api/names', JSON.stringify({ names }));
+  const titles = useMemo(() => docTitles(docs), [docs]);
   // Moving things around doesn't change this text.
-  useReport('/__canvas/api/board', board ? JSON.stringify(boardNotes(board, names, sizes)) : null);
+  useReport('/__canvas/api/board', board ? JSON.stringify(boardNotes(board, names, sizes, titles)) : null);
 }

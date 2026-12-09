@@ -32,6 +32,8 @@ export class Picker {
     private readonly previewedProps: (el: Element) => StyleProp[],
     /** Whether an event is for text being edited in place, which needs it to place the caret. */
     private readonly leaveAlone: (e: Event) => boolean = () => false,
+    /** Tell the board about a right-click, for the screen's menu; the published viewer has none. */
+    private readonly reportMenu = false,
   ) {
     this.listen();
   }
@@ -95,6 +97,8 @@ export class Picker {
   }
 
   private listen(): void {
+    // Before the blocker below, which stops the event going any further.
+    if (this.reportMenu) window.addEventListener('contextmenu', (e) => this.menuAt(e), true);
     // Capture phase on window, so the app's handlers never see clicks meant for selection.
     const block = (e: Event) => {
       if (this.mode() === 'interact' || this.leaveAlone(e)) return;
@@ -125,6 +129,12 @@ export class Picker {
       this.clearHover();
       this.reportPointer(false, false);
     });
+  }
+
+  /** A right-click while the pointer is the inspector's: the board's menu for this screen opens there. */
+  private menuAt(e: MouseEvent): void {
+    if (this.mode() === 'interact' || this.leaveAlone(e)) return;
+    this.send({ type: 'context-menu', x: e.clientX, y: e.clientY });
   }
 
   /** A comment pin dropped on `el`, or on the page itself when that's the body. */

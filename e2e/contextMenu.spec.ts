@@ -1,0 +1,206 @@
+import { expect, type Page, test } from '@playwright/test';
+import { clearBoardBeforeEach, dragTo, middle, open, screen } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+const menu = (page: Page, name: string) => page.getByRole('menu', { name, exact: true });
+const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+/** A screen's place on the board, in world px. */
+const placeOf = (page: Page, i: number) =>
+  page
+    .locator('.device')
+    .nth(i)
+    .evaluate((el) => [
+      Number.parseFloat((el as HTMLElement).style.left),
+      Number.parseFloat((el as HTMLElement).style.top),
+    ]);
+
+test("right-clicking a screen's name opens its menu, and Duplicate copies it beside it", async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click({ button: 'right' });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  // Right-clicking selected it, as the panel shows.
+  await expect(page.locator('.device').first()).toHaveClass(/is-selected/);
+  await item(page, 'Duplicate').click();
+  await expect(menu(page, 'Screen')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(2);
+  // The copy is selected, beside the original and clear of it.
+  await expect(page.locator('.device').nth(1)).toHaveClass(/is-selected/);
+  const [[x0, y0], [x1, y1]] = [await placeOf(page, 0), await placeOf(page, 1)];
+  expect(y1).toBe(y0);
+  expect(x1).toBeGreaterThan(x0 + 1280);
+
+  // ⌘D makes another, and undo takes it back (after a pause, which ends the step before).
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect(page.locator('.device')).toHaveCount(3);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(2);
+});
+
+test('right-clicking inside a page opens the screen’s menu there, but not while using the page', async ({ page }) => {
+  await open(page);
+  const header = screen(page, 0).locator('.card-header');
+  await header.click({ button: 'right', position: { x: 10, y: 5 } });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  const box = await header.boundingBox();
+  const at = await menu(page, 'Screen').boundingBox();
+  if (!box || !at) throw new Error('not on screen');
+  expect(Math.abs(at.x - (box.x + 10 * (box.width / (await header.evaluate((el) => el.clientWidth)))))).toBeLessThan(4);
+  // A page could have asked for it, so it takes no keys until the person clicks it; Esc still closes it.
+  await expect(menu(page, 'Screen')).not.toBeFocused();
+  await page.waitForTimeout(400);
+  // Pointing at it doesn't give it the keys either: only a click does, and a click on a row chooses it.
+  await item(page, 'Duplicate as variant').hover();
+  await expect(item(page, 'Duplicate as variant')).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu(page, 'Screen')).toHaveCount(0);
+
+  // Esc, then a right-click again opens it (a menu from a page opens at most once a second).
+  await page.waitForTimeout(1000);
+  await header.click({ button: 'right', position: { x: 10, y: 5 } });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu(page, 'Screen')).toHaveCount(0);
+
+  // And straight after a click in the toolbar.
+  await page.waitForTimeout(1000);
+  await page.getByRole('radio', { name: 'Inspect' }).click();
+  await header.click({ button: 'right', position: { x: 10, y: 5 } });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // And after zooming with the wheel over the page, the pointer still on it.
+  await page.waitForTimeout(1000);
+  const spot = await header.boundingBox();
+  if (!spot) throw new Error('no header');
+  await page.mouse.move(spot.x + 10, spot.y + 5);
+  await page.keyboard.down('ControlOrMeta');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('ControlOrMeta');
+  await page.waitForTimeout(300);
+  await header.click({ button: 'right', position: { x: 10, y: 5 } });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Interact gives the page its own right-click.
+  await page.keyboard.press('i');
+  await header.click({ button: 'right' });
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('after a real right-click in a page, moving down to Delete and clicking it deletes the screen', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add a screen' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await page.locator('.device-label').first().click();
+  // Zoomed to the screen, so the whole menu opens on it; then let the board come to rest.
+  await page.keyboard.press('Shift+2');
+  await page.waitForTimeout(800);
+  const header = screen(page, 0).locator('.card-header');
+  await header.click({ button: 'right', position: { x: 10, y: 5 } });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  const del = await item(page, 'Delete').boundingBox();
+  if (!del) throw new Error('no Delete');
+  // As anyone does: straight down the menu to Delete, and click. A person takes a moment to get there.
+  await page.waitForTimeout(300);
+  await page.mouse.move(del.x + 30, del.y + del.height / 2, { steps: 12 });
+  await page.mouse.click(del.x + 30, del.y + del.height / 2);
+  await expect(page.locator('.device')).toHaveCount(1);
+});
+
+test('Show at other sizes adds a set that drags together, Alt drags one alone, and it can be detached', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.device-label').first().click({ button: 'right' });
+  await item(page, 'Show at other sizes').hover();
+  await expect(menu(page, 'Show at other sizes')).toBeVisible();
+  // The size it's at is ticked and can't be added again.
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Laptop', exact: true })).toBeDisabled();
+  await page.getByRole('menuitemcheckbox', { name: 'Mobile', exact: true }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  const [x0, y0] = await placeOf(page, 0);
+  const [x1, y1] = await placeOf(page, 1);
+  expect(y1).toBe(y0);
+  expect(x1).toBeGreaterThan(x0 + 1280);
+
+  // Dragging either moves both.
+  await page.keyboard.press('Shift+1');
+  await page.waitForTimeout(500);
+  const label = await middle(page, '.device:nth-child(1) .device-label');
+  await dragTo(page, label, { x: label.x + 60, y: label.y + 40 });
+  const [ax0, ay0] = await placeOf(page, 0);
+  const [ax1, ay1] = await placeOf(page, 1);
+  expect(ax0 - x0).toBeGreaterThan(0);
+  expect(ax1 - x1).toBeCloseTo(ax0 - x0, 1);
+  expect(ay1 - y1).toBeCloseTo(ay0 - y0, 1);
+
+  // With Alt, just the one.
+  const second = await middle(page, '.device:nth-child(2) .device-label');
+  await page.keyboard.down('Alt');
+  await dragTo(page, second, { x: second.x + 50, y: second.y });
+  await page.keyboard.up('Alt');
+  expect(await placeOf(page, 0)).toEqual([ax0, ay0]);
+  expect((await placeOf(page, 1))[0]).toBeGreaterThan(ax1);
+
+  // Detached, they go their own ways.
+  await page.locator('.device-label').nth(1).click({ button: 'right' });
+  await item(page, 'Detach from its sizes').click();
+  const before = await placeOf(page, 1);
+  const first = await middle(page, '.device:nth-child(1) .device-label');
+  await dragTo(page, first, { x: first.x, y: first.y + 60 });
+  expect(await placeOf(page, 1)).toEqual(before);
+  await page.locator('.device-label').nth(1).click({ button: 'right' });
+  await expect(item(page, 'Detach from its sizes')).toHaveCount(0);
+});
+
+test('the menu opens from the keyboard, is moved through with arrows, and closes with Esc', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-name').first().click();
+  // Out of the way: a row under the pointer becomes the current one, as in any menu.
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('Shift+F10');
+  await expect(menu(page, 'Screen')).toBeVisible();
+  await expect(item(page, 'Duplicate')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(item(page, 'Duplicate as variant')).toBeFocused();
+  // Into a submenu and back out.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(item(page, 'All sizes')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(menu(page, 'Show at other sizes')).toHaveCount(0);
+  await expect(item(page, 'Show at other sizes')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu(page, 'Screen')).toHaveCount(0);
+  // Esc took the menu away, not the selection.
+  await expect(page.locator('.device').first()).toHaveClass(/is-selected/);
+
+  await page.keyboard.press('Shift+F10');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.device')).toHaveCount(2);
+});
+
+test("the empty board's menu adds things, and a note's menu acts on the note", async ({ page }) => {
+  await open(page);
+  const stage = await page.locator('.stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  await page.mouse.click(stage.x + 20, stage.y + stage.height - 120, { button: 'right' });
+  await expect(menu(page, 'Board')).toBeVisible();
+  await item(page, 'Add note').click();
+  await expect(page.locator('.note')).toHaveCount(1);
+  await page.keyboard.type('Remember');
+  await page.keyboard.press('Escape');
+
+  await page.locator('.note').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Hide from AI' }).click();
+  await expect(page.locator('.note-hide input')).toBeChecked();
+  await page.locator('.note').click({ button: 'right' });
+  await item(page, 'Duplicate').click();
+  await expect(page.locator('.note')).toHaveCount(2);
+  await expect(page.locator('.note p').nth(1)).toHaveText('Remember');
+});

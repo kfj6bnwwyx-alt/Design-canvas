@@ -11,7 +11,7 @@ interface ViewMenuProps {
   onToggleAllMotion: () => void;
 }
 
-/** Show or hide comments, notes and lines, and whether idle screens keep moving; it stays open to change several. */
+/** Show or hide comments, notes, documents and lines, and whether idle screens keep moving; it stays open to change several. */
 export function ViewMenu({ layers, onToggle, allMotion, onToggleAllMotion }: ViewMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
@@ -25,7 +25,9 @@ export function ViewMenu({ layers, onToggle, allMotion, onToggleAllMotion }: Vie
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Show or hide"
-        title={hiding ? 'Show or hide: some things are hidden' : 'Show or hide comments, notes and connectors'}
+        title={
+          hiding ? 'Show or hide: some things are hidden' : 'Show or hide comments, notes, documents and connectors'
+        }
       >
         <EyeIcon />
       </button>

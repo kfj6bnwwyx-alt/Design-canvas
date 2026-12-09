@@ -3,6 +3,7 @@
 import { samePage } from '../shared/paths.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
 /** A new frame to the right of everything, top-aligned with the frames. */
@@ -26,11 +27,12 @@ export function tidyUp(frames: FrameModel[]): FrameModel[] {
   return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
 }
 
-/** World-space box around everything (frame labels included), for zoom to fit. */
-export function boundsOf(board: Board, sizes: Record<string, Size>): Box | null {
+/** World-space box around everything (frame labels included), for zoom to fit. Unmeasured cards count at a default height. */
+export function boundsOf(board: Board, sizes: Record<string, Size>, heights: Heights = {}): Box | null {
   const boxes: Box[] = [
     ...board.frames.map((f) => ({ x: f.x, y: f.y - LABEL_SPACE, ...grow(sizeOf(f, sizes)) })),
     ...board.notes.map((n) => ({ x: n.x - NOTE_OVERHANG.x, y: n.y - NOTE_OVERHANG.y, ...NOTE_TILTED })),
+    ...(board.docs ?? []).map((d) => ({ x: d.x, y: d.y, width: d.width, height: heights[d.id] ?? DOC_HEIGHT })),
     ...board.connectors
       .flatMap((c) => [c.from, c.to])
       .flatMap((e) => ('x' in e ? [{ ...e, width: 0, height: 0 }] : [])),

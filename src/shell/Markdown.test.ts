@@ -1,0 +1,84 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { MdBlock } from '../shared/markdown.ts';
+import { Markdown } from './Markdown.tsx';
+import { render } from './testRender.ts';
+
+// The parser stays the real one unless a test hands the component a tree it can't draw.
+const parsed = vi.hoisted(() => ({ tree: null as unknown }));
+vi.mock('../shared/markdown.ts', async (load) => {
+  const real = await load<typeof import('../shared/markdown.ts')>();
+  return { ...real, parseMarkdown: (text: string) => (parsed.tree as MdBlock[] | null) ?? real.parseMarkdown(text) };
+});
+
+const show = (text: string, className?: string) => render(createElement(Markdown, { text, className })).host;
+
+describe('Markdown', () => {
+  it('renders headings, lists, code and tables as elements', () => {
+    const host = show('# T\n\n1. a\n2. b\n\n- [x] done\n- [ ] todo\n\n```js\nlet a\n```\n\n| h |\n|:-:|\n| c |');
+    expect(host.querySelector('h1')?.textContent).toBe('T');
+    expect(host.querySelectorAll('ol li')).toHaveLength(2);
+    const boxes = [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+    expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+    expect(host.querySelector('pre code')?.textContent).toBe('let a');
+    expect(host.querySelector('.md-table table td')?.textContent).toBe('c');
+  });
+
+  it('applies a class beside the base one', () => {
+    expect(show('x', 'wide').firstElementChild?.className).toBe('md wide');
+  });
+
+  it('opens http links in a new tab safely', () => {
+    const a = show('[a](https://x.test)').querySelector('a');
+    expect(a?.getAttribute('target')).toBe('_blank');
+    expect(a?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('asks another site for an image only when the person does', () => {
+    const host = show('![p](https://x.test/p.png?q=secret)');
+    expect(host.querySelector('img')).toBeNull();
+    const button = host.querySelector('button');
+    expect(button?.textContent).toBe('Show image: p from x.test');
+    act(() => button?.click());
+    const img = host.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('https://x.test/p.png?q=secret');
+    expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(img?.getAttribute('alt')).toBe('p');
+  });
+
+  it('turns nothing hostile into an element', () => {
+    const host = show('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1))');
+    expect(host.querySelector('script')).toBeNull();
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('a')).toBeNull();
+    expect(host.querySelector('[onerror]')).toBeNull();
+    expect(host.textContent).toContain('<script>alert(1)</script>');
+    expect(host.textContent).toContain('x');
+  });
+
+  it('shows the text as written when drawing it fails, and draws a new text again', () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    parsed.tree = [{ t: 'heading', depth: 7, children: [] }];
+    try {
+      const { host, rerender } = render(createElement(Markdown, { text: '# *hi*', className: 'wide' }));
+      const pre = host.querySelector('pre');
+      expect(pre?.textContent).toBe('# *hi*');
+      expect(pre?.className).toBe('md wide md-plain');
+      parsed.tree = null;
+      rerender(createElement(Markdown, { text: '# ok', className: 'wide' }));
+      expect(host.querySelector('h1')?.textContent).toBe('ok');
+    } finally {
+      parsed.tree = null;
+      quiet.mockRestore();
+    }
+  });
+
+  it('draws a hostile document instead of throwing', () => {
+    expect(() => show('>'.repeat(10_000))).not.toThrow();
+    expect(show('- '.repeat(3000)).querySelector('.md')).not.toBeNull();
+  });
+});
