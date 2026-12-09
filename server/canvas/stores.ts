@@ -5,6 +5,7 @@ import { CommentStore } from '../comments.ts';
 import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
 import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
+import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 
 type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded'>;
@@ -54,6 +55,9 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
   const savedBoard = new BoardFile(root);
   await savedBoard.load();
+  // The edits made on the canvas, sent or not, in .canvas/tracked-edits.json: shared through git like the board.
+  const trackedEdits = new TrackedEditsFile(root);
+  await trackedEdits.load();
   // Documents, in .canvas/docs/: every change, by the board, by Claude or on disk, goes to every tab as names and times.
   // A rename moves the saved board's cards with the file, so a card marked Hide from AI hides it under its new name
   // from that moment, not once the tab's next save arrives. A save from a tab that hadn't heard of it can't move a card
@@ -68,6 +72,7 @@ export async function openStores(root: string, events: EventStream, claude: Runs
     edits,
     comments,
     savedBoard,
+    trackedEdits,
     docs,
     stopWatching: () => {
       for (const stop of watching) stop();

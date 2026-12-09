@@ -249,6 +249,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       runs,
       devServer,
       savedBoard: stores.savedBoard,
+      trackedEdits: stores.trackedEdits,
       drafts,
       snapshots,
       docs: stores.docs,
