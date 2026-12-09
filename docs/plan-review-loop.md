@@ -15,11 +15,11 @@ can be picked up in a new session without the history.
 - `case-study/README.md` is a draft, not committed. It waits on one answer: the real reason for building this, in a
   sentence or two. Passages marked **[confirm]** are guesses.
 
-## Now (locked scope)
+## Now
 
-Done. The round 27 height reviewer found the commit clean on its side: the device-switch fix holds, and nothing
-measured is worse. It confirmed one untrue doc sentence (corrected) and one older behaviour at the cap, which is now
-written down as a limit and listed below rather than fixed. Nothing is running. No round 28 without a go-ahead.
+Rounds are running again. Round 28 reviewed the three focus fixes: two held, and Tab still left a document whose
+formatted text had a link, which is fixed. A screen that reached the 4000 px cap out of view is now asked as soon as
+it is seen again. Next: one more board round on the result.
 
 ## Later (not started)
 
@@ -34,8 +34,6 @@ In the order I'd do them:
    - `package.json` says Node 20 or later; vitest needs 22.12.
    - Esc doesn't close *Add pages* while focus is on its own button.
    - ⌫ in the outline list deletes the picked note but not a picked screen.
-   - A screen that climbed to the 4000 px cap while out of view stays there for 30 s or more once back in view (up
-     to 5 minutes): its cap question should be put again when it comes into view. Now a documented limit.
    - A one-frame width flash on a device switch about 0.5 s after load (seen in style samples only).
    - Typing straight after clicking Edit, before the formatted editor has loaded, loses the keys.
 3. **Never verified by any reviewer:** comment pins during a height question; `screenshot_page` or a snapshot taken

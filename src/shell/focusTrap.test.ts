@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { tabTarget } from './focusTrap.ts';
+import { tabStops, tabTarget } from './focusTrap.ts';
 
 const stops = () => {
   document.body.innerHTML =
@@ -38,5 +38,18 @@ describe('tabTarget', () => {
 
   it('has nowhere to go with no stops', () => {
     expect(tabTarget([], document.body, false)).toBeNull();
+  });
+});
+
+describe('tabStops', () => {
+  it('takes text being edited as one stop, whatever links and buttons are in it', () => {
+    document.body.innerHTML =
+      '<div id="d"><button id="a">A</button><div contenteditable="true" id="ed"><a href="https://x.test">x</a><button>Show image</button></div></div>';
+    const root = document.getElementById('d') as HTMLElement;
+    for (const el of root.querySelectorAll<HTMLElement>('*')) el.getClientRects = () => [{}] as unknown as DOMRectList;
+    const stops = tabStops(root);
+    expect(stops.map((s) => s.id)).toEqual(['a', 'ed']);
+    // From the link in the text, the last stop is the editor: Tab goes round to the first.
+    expect(tabTarget(stops, root.querySelector('a'), false)).toBe(stops[0]);
   });
 });

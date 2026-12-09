@@ -144,6 +144,8 @@ export class ScreenWatch {
   private capNot = 0;
   private capGap = CAP_GAP;
   private capSettled = false;
+  /** The last reading at the cap came from a page that had drawn no frame: its screen is out of view. */
+  private capUnseen = false;
   /** How tall the page was when a question at the cap found it not tied. */
   private capSeen = 0;
   /** The screen was in use when it was last heard from. */
@@ -406,6 +408,8 @@ export class ScreenWatch {
     const last = this.last;
     if (!this.atCap || this.capSettled || ctx.now < this.capNot || !last || !this.mayAsk(last, ctx, 0, true))
       return undefined;
+    // A page that draws no frame (its screen is out of view) can't answer: it is asked once it is seen again.
+    if (last.rendered === false) return undefined;
     return this.start(last, ctx, {
       patient: true,
       cap: true,
@@ -424,7 +428,11 @@ export class ScreenWatch {
       this.forgetCap();
       return;
     }
-    // What was found of a page at the cap is looked at again when it was used and let go, or when it changed a good deal.
+    const seenAgain = this.capUnseen && last?.rendered !== false;
+    this.capUnseen = last?.rendered === false;
+    // What was found of a page at the cap is looked at again when it was used and let go, when it changed a good deal,
+    // or when its screen comes back into view: what was asked out of view decided nothing, and its waits don't count.
+    if (seenAgain) this.seenAtCap();
     if (letGo) this.reopenCap(0);
     else if (this.capSettled && last) this.followCap(last.height);
   }
@@ -433,6 +441,11 @@ export class ScreenWatch {
   private followCap(height: number): void {
     if (Math.abs(height - this.capSeen) > RESTRUCTURED) this.reopenCap(this.capNot);
     this.capSeen = height;
+  }
+
+  private seenAtCap(): void {
+    this.capGap = CAP_GAP;
+    this.capNot = 0;
   }
 
   private forgetCap(): void {

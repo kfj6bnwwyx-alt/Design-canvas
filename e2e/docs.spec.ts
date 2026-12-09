@@ -609,3 +609,24 @@ test('a file changed by Claude while open and untouched shows in the formatted e
   expect(await fs.readFile(`${DOCS}/${slug}.md`, 'utf8')).toBe('---\ntitle: Live\n---\n\n## After\n\n- from Claude');
   await client.close();
 });
+
+test('Tab in the formatted text of a document with a link stays in the document', async ({ page }) => {
+  await open(page);
+  await writeDoc(page, 'Linked', 'See [the site](https://example.test/) for more.');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await richText(page).click();
+  const inside = () =>
+    reader.evaluate((el) => el.contains(document.activeElement) && document.activeElement !== document.body);
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press('Tab');
+    expect(await inside()).toBe(true);
+  }
+  // Back from the first control goes round to the text, not nowhere.
+  const first = reader.locator('button:not([disabled])').first();
+  await first.focus();
+  await page.keyboard.press('Shift+Tab');
+  expect(await inside()).toBe(true);
+  await expect(first).not.toBeFocused();
+});

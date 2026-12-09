@@ -4,9 +4,19 @@
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Whether `el` is inside text being edited: Tab doesn't stop at a link there, and whatever is in it counts as the
+ * editor, which is the stop.
+ */
+function inEditable(el: HTMLElement): boolean {
+  return !!el.parentElement?.closest('[contenteditable="true"]');
+}
+
 /** The controls Tab stops at inside `root`, in order. */
 export function tabStops(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0 && !inEditable(el),
+  );
 }
 
 /**

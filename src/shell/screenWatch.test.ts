@@ -22,6 +22,8 @@ class Board {
   free = true;
   held = false;
   inUse = false;
+  /** Out of view: its page draws no frame, and says so. */
+  unseen = false;
   /** When someone last pressed in the screen. */
   inputAt?: number;
   /** How late, in ms, the readings come once the window went back to the screen's height. */
@@ -117,8 +119,11 @@ class Board {
         each?.();
         continue;
       }
-      const reading = { height: this.page(this.window, this.now, this.since), viewport: this.window };
-      if (!this.told || this.told.height !== reading.height || this.told.viewport !== reading.viewport) {
+      const reading: Reading = { height: this.page(this.window, this.now, this.since), viewport: this.window };
+      if (this.unseen) reading.rendered = false;
+      const told = this.told;
+      const news = !told || told.height !== reading.height || told.viewport !== reading.viewport;
+      if (news || told.rendered !== reading.rendered) {
         this.told = reading;
         this.do(this.watch.hear(reading, this.context()));
       }
@@ -710,6 +715,20 @@ describe('a screen that is never left stuck', () => {
     b.run(15_000);
     expect(b.drawn).toBe(DEVICE);
     expect(b.asked).toBe(false);
+  });
+
+  it('is not asked at the cap while it is out of view, and is asked as soon as it is seen again, however long it was away', () => {
+    const b = new Board(becomesTied(900, 5000));
+    b.unseen = true;
+    b.run(100_000);
+    expect(b.drawn).toBe(MAX_FOLLOWED_HEIGHT);
+    const before = b.nudges;
+    // Before, the cap's question was put at 10 s, 40 s, 130 s… and each one, undecided, put the next further off.
+    b.run(120_000);
+    expect(b.nudges).toBe(before);
+    b.unseen = false;
+    b.run(10_000);
+    expect(b.drawn).toBe(DEVICE);
   });
 
   it('asks a screen found at the cap as soon as it is not used, whatever else is known of it', () => {
