@@ -1,5 +1,5 @@
 // The start page: which project, and what to show of it. It asks the app to start the canvas, then goes to its board.
-const { invoke } = window.__TAURI__.core;
+const { invoke } = window.canvasApp;
 
 const form = document.getElementById('start');
 const project = document.getElementById('project');
@@ -35,7 +35,7 @@ function restore() {
 }
 
 async function choose() {
-  const picked = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false } });
+  const picked = await invoke('choose_folder');
   if (typeof picked === 'string') project.value = picked;
 }
 
