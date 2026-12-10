@@ -1,2 +1,5 @@
-src-tauri/target/
-src-tauri/gen/
+node_modules/
+out/
+built.json
+# What the Tauri app this replaced left behind.
+src-tauri/
