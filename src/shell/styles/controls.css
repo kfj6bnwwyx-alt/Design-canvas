@@ -238,7 +238,7 @@
   flex: none;
   padding: 0 2px 0 6px;
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--small);
   cursor: ew-resize;
   user-select: none;
   touch-action: none;
@@ -258,7 +258,7 @@
   outline: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--small);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -270,7 +270,8 @@
 }
 
 .field input::placeholder {
-  color: var(--faint);
+  /* On the field's lighter ground the faintest text falls under 4.5:1. */
+  color: var(--muted);
 }
 
 .text-btn {

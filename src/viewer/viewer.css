@@ -484,7 +484,7 @@ body {
   border-radius: 8px;
   background: var(--bg-hover);
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .message-text {

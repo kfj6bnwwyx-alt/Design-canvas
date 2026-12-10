@@ -17,6 +17,23 @@
   color: var(--muted);
 }
 
+/* What to do first, while nothing is chosen (FirstMoves.tsx). */
+.first-moves {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  line-height: 1.45;
+  list-style: none;
+  text-wrap: pretty;
+}
+
+.first-moves kbd {
+  color: var(--text);
+}
+
 .selection {
   flex: 0 1 auto;
   min-height: 0;
@@ -52,7 +69,7 @@
   flex: 1;
   color: var(--faint);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .group {
@@ -93,7 +110,7 @@
 
 .sides-label {
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .sides-label.padding {
@@ -282,7 +299,7 @@
   padding: 0 6px 0 0;
   list-style: none;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .changes li {
@@ -319,7 +336,7 @@
 .edit-state {
   margin: 2px 0 0;
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .edit-state.is-pending,
@@ -481,7 +498,7 @@
   background: var(--accent-soft);
   color: var(--accent);
   font-family: system-ui, sans-serif;
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .edit-state.is-not-chosen {
@@ -492,13 +509,13 @@
 /* An edit whose element no screen could find again: kept, never dropped silently. */
 .edit-thread {
   margin-top: 2px;
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .edit-detached {
   margin: 2px 0 0;
   color: var(--warn);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 /* The activity log, collapsed under the edits. */

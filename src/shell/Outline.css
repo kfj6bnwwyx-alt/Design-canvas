@@ -142,7 +142,7 @@
 
 .outline-detail {
   color: var(--faint);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 .outline-empty {
@@ -166,7 +166,7 @@
   margin: 0;
   padding: 2px 8px 4px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--small);
   font-weight: 600;
 }
 

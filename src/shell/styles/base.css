@@ -7,7 +7,10 @@
   --line: #2f3236;
   --text: #e6e7ea;
   --muted: #9a9fa8;
-  --faint: #62676f;
+  /* The quietest text. 4.7:1 on the panel: the least that still reads as text, not as a disabled control. */
+  --faint: #848992;
+  /* The smallest size text is set at. Marks drawn in a fixed shape (a count, an initial) may be smaller. */
+  --small: 11px;
   --accent: #4f8cff;
   --accent-soft: rgba(79, 140, 255, 0.14);
   --changed: #f2c14e;
@@ -70,7 +73,7 @@ select {
 code,
 kbd {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--small);
 }
 
 kbd {
