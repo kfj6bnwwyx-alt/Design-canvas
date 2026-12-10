@@ -46,8 +46,7 @@ interface FrameProps {
 
 /** Properties of the selected frame (screen): its size and the page it shows. */
 export function FramePanel(props: FrameProps) {
-  const { frame, name, copySignal, height, onReady } = props;
-  const agent = useAgentName();
+  const { frame, name, copySignal, height } = props;
   const device = deviceOf(frame);
 
   return (
@@ -60,16 +59,9 @@ export function FramePanel(props: FrameProps) {
       </header>
       <CopyName key={name} name={name} signal={copySignal} />
       <NameGroup {...props} />
-      <SizeGroup {...props} />
-      <div className="group">
-        <label className="check-row" title={`Tells ${agent} this screen is signed off for building`}>
-          <input type="checkbox" checked={!!frame.ready} onChange={(e) => onReady(e.target.checked)} />
-          Ready for dev
-        </label>
-      </div>
-      <DraftHint path={frame.path} />
       <PageGroup {...props} />
-      <SendVersionGroup {...props} />
+      <SizeGroup {...props} />
+      <HandoffGroup {...props} />
       <FrameFoot {...props} />
     </section>
   );
@@ -221,22 +213,34 @@ function PageGroup({
           ))}
         </datalist>
       </form>
+      <DraftHint path={frame.path} />
     </div>
   );
 }
 
-function SendVersionGroup({
+/** What tells the agent this screen is done, and sending its version on its own. */
+function HandoffGroup({
   frame,
   versions,
+  onReady,
   onSendVersion,
-}: Pick<FrameProps, 'frame' | 'versions' | 'onSendVersion'>) {
-  if (versions <= 1) return null;
+}: Pick<FrameProps, 'frame' | 'versions' | 'onReady' | 'onSendVersion'>) {
+  const agent = useAgentName();
   return (
     <div className="group">
-      <button type="button" className="primary wide" onClick={onSendVersion}>
-        Send this version to Claude
-      </button>
-      <p className="hint">The other versions of {frame.path} are kept but marked not chosen.</p>
+      <h3>Handoff</h3>
+      <label className="check-row" title={`Tells ${agent} this screen is signed off for building`}>
+        <input type="checkbox" checked={!!frame.ready} onChange={(e) => onReady(e.target.checked)} />
+        Ready for dev
+      </label>
+      {versions > 1 && (
+        <>
+          <button type="button" className="primary wide" onClick={onSendVersion}>
+            Send this version to Claude
+          </button>
+          <p className="hint">The other versions of {frame.path} are kept but marked not chosen.</p>
+        </>
+      )}
     </div>
   );
 }

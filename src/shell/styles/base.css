@@ -63,6 +63,12 @@ body {
   overflow: hidden;
 }
 
+/* One ring for whatever the keyboard reaches. A field shows its border instead, and says so where it's styled. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 button,
 input,
 select {
