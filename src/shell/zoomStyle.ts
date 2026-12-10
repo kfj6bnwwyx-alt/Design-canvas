@@ -56,6 +56,21 @@ const optical = (selector: string, px: number, z: number, tracking: TrackingTabl
   return rules.length ? `${selector} { ${rules.join(' ')} }\n` : '';
 };
 
+/** Screen px a screen must be across for its name bar to show each part beside the name. */
+export const LABEL_ROOM = { heldWords: 230, size: 150, heldMark: 90 };
+
+/** Rules for screens narrower than `px` on screen. Their width is in world px, so the bound is too. */
+const narrower = (px: number, z: number, rules: string) => `@container screen (width < ${at(px, z)}) { ${rules} }\n`;
+
+/**
+ * What a screen's name bar gives up as the screen gets narrow on screen, so the name is the last thing cut: the words
+ * of the held mark for two bars, then the size, then the mark.
+ */
+const labelFit = (z: number) =>
+  narrower(LABEL_ROOM.heldWords, z, '.device-held-text { display: none; } .device-held-glyph { display: block; }') +
+  narrower(LABEL_ROOM.size, z, '.device-label .device-meta { display: none; }') +
+  narrower(LABEL_ROOM.heldMark, z, '.device-held { display: none; }');
+
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
 export function boardSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
   return {
@@ -74,7 +89,7 @@ export function boardSheets(z: number, tracking: TrackingTable | null = null): Z
 .connector-label { stroke-width: ${at(4, z)}; font-size: ${at(12, z)}; }
 .connector-port, .connector-handle { stroke-width: ${at(2, z)}; }
 .agent-marker .agent-avatar { transform: ${unzoom(z)}; }
-`,
+${labelFit(z)}`,
     optical: optical('.device-label, .device-snapshot-tag', 11, z, tracking),
   };
 }

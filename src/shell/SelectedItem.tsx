@@ -6,6 +6,7 @@ import { ConnectorPanel } from './ConnectorPanel.tsx';
 import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNotDuplicated } from './duplicates.ts';
+import { FirstMoves } from './FirstMoves.tsx';
 import { FramePanel } from './FramePanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
@@ -211,12 +212,16 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
       />
     );
   }
+  const connected = board.connected[active.id];
   return (
-    <p className="placeholder">
-      {board.connected[active.id] ? 'Nothing selected' : 'Waiting for the page…'}
-      <button type="button" className="link-btn" onClick={() => view.setHelp(true)}>
-        Shortcuts <kbd>?</kbd>
-      </button>
-    </p>
+    <>
+      <p className="placeholder">
+        {connected ? 'Nothing selected' : 'Waiting for the page…'}
+        <button type="button" className="link-btn" onClick={() => view.setHelp(true)}>
+          Shortcuts <kbd>?</kbd>
+        </button>
+      </p>
+      {connected && <FirstMoves />}
+    </>
   );
 }

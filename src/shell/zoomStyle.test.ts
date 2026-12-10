@@ -35,6 +35,17 @@ describe('boardRules', () => {
     expect(rule(boardRules(2), '.device-label')).toBe('transform: scale(0.5); max-width: calc(200%);');
   });
 
+  it("lets a name bar give up the held mark's words, then the size, then the mark, as its screen gets narrow on screen", () => {
+    // A screen 230 px across on screen at a zoom of 0.1 is 2300 px wide.
+    const rules = boardRules(0.1);
+    expect(rules).toContain(
+      '@container screen (width < 2300px) { .device-held-text { display: none; } .device-held-glyph { display: block; } }',
+    );
+    expect(rules).toContain('@container screen (width < 1500px) { .device-label .device-meta { display: none; } }');
+    expect(rules).toContain('@container screen (width < 900px) { .device-held { display: none; } }');
+    expect(boardRules(2)).toContain('@container screen (width < 115px) { .device-held-text');
+  });
+
   it('keeps the edges that drag centred on the edge, 10px across on screen', () => {
     expect(rule(boardRules(0.5), '.device-height')).toBe('transform: scaleY(2) translateY(50%);');
     expect(rule(boardRules(0.5), '.doc-card-width')).toBe('transform: scaleX(2) translateX(50%);');

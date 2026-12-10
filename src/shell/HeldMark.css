@@ -1,7 +1,15 @@
 /* A screen whose motion is held still while nobody is using it */
 .device-held {
+  display: flex;
+  flex: none;
+  align-items: center;
   padding: 0 4px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   color: var(--muted);
+}
+
+/* The words where there's room for them beside the name, two bars where there isn't (zoomStyle.ts). */
+.device-held-glyph {
+  display: none;
 }
