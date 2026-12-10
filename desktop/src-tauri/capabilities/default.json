@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the start page may do: choose a folder and start the canvas",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}
