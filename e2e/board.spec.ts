@@ -407,6 +407,25 @@ test('↵ after a toolbar button was clicked moves the selection, and does not p
   await expect(page.locator('.device')).toHaveCount(4);
 });
 
+test('Esc closes every toolbar menu, puts the focus back on its button and leaves the selection alone', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await expect(page.locator('.device.is-selected')).toHaveCount(1);
+  for (const name of ['Show or hide', 'Add pages']) {
+    const menu = page.getByRole('button', { name, exact: true });
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    // From inside the popup, as someone who tabbed into it would press it.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).toBeFocused();
+    await expect(page.locator('.device.is-selected')).toHaveCount(1);
+  }
+});
+
 test('a toolbar menu closes on a press on a screen’s name, on a note, and inside a screen', async ({ page }) => {
   await open(page);
   await page.keyboard.press('n');

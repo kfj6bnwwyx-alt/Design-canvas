@@ -207,12 +207,18 @@
   height: 22px;
 }
 
+/* What's done to the whole thing, under a line of its own, with the one that can't be taken back set apart at the
+   far end. */
 .panel-foot {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   gap: 2px 4px;
   padding: 6px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.panel-foot .danger {
+  margin-left: auto;
 }
 
 .panel-foot .text-btn {
@@ -487,6 +493,10 @@
 
 .primary.wide:hover {
   filter: brightness(1.1);
+}
+
+.check-row + .primary.wide {
+  margin-top: 8px;
 }
 
 /* Which variant an edit belongs to, ahead of its selector. */
