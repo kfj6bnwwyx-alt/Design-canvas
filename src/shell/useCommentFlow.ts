@@ -4,6 +4,7 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import { deviceOf, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
+import { useCommentLetGo } from './commentLetGo.ts';
 import { clickedAnchor, type PinRectStore, type PlacedPins, placePins, spotToShow } from './pins.ts';
 import type { Tool } from './Stage.tsx';
 import type { CameraApi } from './useCamera.ts';
@@ -65,6 +66,13 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
   const openId = floating?.id ?? openThread;
   const { pinRects, pageLoaded } = usePinTracking({ frames, connected, threads: comments.threads, openId, inspectors });
   const placed = () => placePins(comments.threads, frames, sizes, connected, pinRects.get());
+
+  // A comment in hand is let go by a press elsewhere, as a selection is. One being written or moved is not: the press
+  // is what places it.
+  useCommentLetGo(!!openId && !draft && !repinning && tool !== 'comment', () => {
+    setFloating(null);
+    setOpenThread(null);
+  });
 
   const placeComment: CommentFlowApi['placeComment'] = (anchor, at, breakpoint, frameId) => {
     setFloating(null);

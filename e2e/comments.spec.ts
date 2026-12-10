@@ -104,6 +104,46 @@ test('a comment floats by its pin: a white card to respond to, complete or delet
   expect(threads).toEqual([]);
 });
 
+test('a comment in hand is let go by a press elsewhere: the board, a screen’s name, inside a screen', async ({
+  page,
+}) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const card = page.getByRole('region', { name: 'Comment', exact: true });
+  const pin = page.locator('.comment-pin[data-thread]');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('v');
+
+  // Floating by its pin: a press on a screen's name, then one inside a screen, each lets it go.
+  await page.locator('.device-label').first().click();
+  await expect(card).toHaveCount(0);
+  await expect(pin).not.toHaveClass(/is-selected/);
+  await pin.click();
+  await expect(card).toBeVisible();
+  await screen(page, 0).locator('.lede').click();
+  await expect(card).toHaveCount(0);
+
+  // Open in the panel from the list: its pin is marked, until a press on the empty board.
+  await page.getByRole('tab', { name: /Comments/ }).click();
+  await page
+    .getByRole('region', { name: 'Comments' })
+    .getByRole('button', { name: /Header feels cramped/ })
+    .click();
+  const thread = page.getByRole('region', { name: 'Thread' });
+  await expect(thread).toBeVisible();
+  await expect(pin).toHaveClass(/is-selected/);
+  // A press in the panel is the thread's own: it stays.
+  await thread.getByRole('textbox').first().click();
+  await expect(pin).toHaveClass(/is-selected/);
+  await page.mouse.click(5, 300);
+  await expect(pin).not.toHaveClass(/is-selected/);
+  await expect(thread).toHaveCount(0);
+});
+
 test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page }) => {
   await open(page);
   await clearComments(page);
