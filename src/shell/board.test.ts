@@ -463,3 +463,27 @@ describe('frame height', () => {
     expect(heightOf(Number.NaN)).toBeUndefined();
   });
 });
+
+describe('a line end on an element', () => {
+  const element = { page: '/', selector: 'main > button', text: 'Go', html: '<button>Go</button>' };
+  const saved = (from: unknown) => ({
+    version: 2,
+    frames: [
+      { id: 'f_a', path: '/', device: 'Laptop', x: 0, y: 0 },
+      { id: 'f_b', path: '/', device: 'Laptop', x: 2000, y: 0 },
+    ],
+    notes: [],
+    connectors: [{ id: 'c_one', from, to: { item: 'f_b' }, arrow: 'end', dash: false }],
+  });
+
+  it('is read back with its element', () => {
+    expect(parseBoard(saved({ item: 'f_a', element }))?.connectors[0].from).toEqual({ item: 'f_a', element });
+  });
+
+  it('stays on its screen when the element is not one', () => {
+    expect(parseBoard(saved({ item: 'f_a', element: { selector: 5 } }))?.connectors[0].from).toEqual({ item: 'f_a' });
+    expect(
+      parseBoard(saved({ item: 'f_a', element: { ...element, page: '//evil.example' } }))?.connectors[0].from,
+    ).toEqual({ item: 'f_a' });
+  });
+});

@@ -29,6 +29,24 @@ describe('parseBoardNotes', () => {
     expect(out.lines).toEqual([]);
   });
 
+  it('keeps the element a line starts at, bounded, and drops one with no selector', () => {
+    const line = (element: unknown) => ({
+      id: 'l',
+      from: { screen: 'Home', page: '/', element },
+      to: { note: 'n' },
+      arrow: 'end',
+    });
+    const out = parseBoardNotes({
+      lines: [line({ selector: 'main > button', text: 'x'.repeat(500), html: '<button>' }), line({ text: 'Book' })],
+    });
+    expect(out.lines[0].from).toEqual({
+      screen: 'Home',
+      page: '/',
+      element: { selector: 'main > button', text: 'x'.repeat(200) },
+    });
+    expect(out.lines[1].from).toEqual({ screen: 'Home', page: '/' });
+  });
+
   it('reads a board sent before there were documents', () => {
     expect(parseBoardNotes({ notes: [], lines: [] })).toEqual({ notes: [], docs: [], lines: [] });
     expect(parseBoardNotes(null)).toEqual({ notes: [], docs: [], lines: [] });

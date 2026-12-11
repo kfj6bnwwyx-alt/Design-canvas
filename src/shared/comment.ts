@@ -3,6 +3,7 @@
 // .canvas/comments.json so it's shared through git with the code.
 
 import type { Actor } from './activity.ts';
+import { parseElementRef } from './elementRef.ts';
 import { isObject } from './guards.ts';
 import { isId } from './ids.ts';
 import { isPath } from './paths.ts';
@@ -89,9 +90,8 @@ export function parseAnchor(v: unknown): CommentAnchor | null {
   if (v.kind === 'canvas') return coord(v.x) && coord(v.y) ? { kind: 'canvas', x: v.x, y: v.y } : null;
   if (!isPath(v.page) || !offset) return null;
   if (v.kind === 'screen') return { kind: 'screen', page: v.page, offset };
-  if (v.kind !== 'element' || !str(v.selector, 2000) || !v.selector || !str(v.text, 10_000) || !str(v.html, 10_000))
-    return null;
-  return { kind: 'element', page: v.page, selector: v.selector, text: v.text, html: v.html, offset };
+  const element = v.kind === 'element' ? parseElementRef(v) : null;
+  return element && { kind: 'element', ...element, offset };
 }
 
 function parseActor(v: unknown): Actor | null {

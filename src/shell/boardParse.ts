@@ -1,6 +1,7 @@
 // The board as it's saved, and reading it back: it may be corrupt, edited by hand or from an older version.
 
 import { isDocSlug } from '../shared/docs.ts';
+import { parseElementRef } from '../shared/elementRef.ts';
 import { isObject } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
 import { isPath } from '../shared/paths.ts';
@@ -125,7 +126,9 @@ function parseEnd(v: unknown, things: Set<string>): ConnectorEnd | null {
   if (!isObject(v)) return null;
   if (typeof v.item === 'string') {
     const side = SIDES.find((s) => s === v.side);
-    return things.has(v.item) ? { item: v.item, ...(side && { side }) } : null;
+    // An element that doesn't read leaves the end on its screen.
+    const element = parseElementRef(v.element);
+    return things.has(v.item) ? { item: v.item, ...(side && { side }), ...(element && { element }) } : null;
   }
   return coord(v.x) && coord(v.y) ? { x: v.x, y: v.y } : null;
 }

@@ -9,6 +9,7 @@ import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
 import type { EditStore } from '../edits.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
+import { registerLineTools } from './lineTools.ts';
 import { whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
@@ -217,7 +218,8 @@ function registerReadingTools(server: McpServer, store: EditStore, { names, boar
       description:
         'The notes people left on the canvas (bold **marked**; "over" is the screen one is laid on), the documents ' +
         'on it by slug and title (read one with read_doc), and the lines connecting notes, documents and screens, ' +
-        'with their labels. Read-only. Needs a canvas tab to have been open since the canvas started.',
+        'with their labels. An end with "element" starts from, or points at, that element of the screen\'s page: a ' +
+        'line from a button to a screen says the button leads there. Read-only. Needs a canvas tab to have been open since the canvas started.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -314,6 +316,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
   registerPresenceTools(server, options);
   registerReadingTools(server, store, options);
   registerVariantTool(server, options);
+  registerLineTools(server, options);
 }
 
 type BoardOptions = Required<

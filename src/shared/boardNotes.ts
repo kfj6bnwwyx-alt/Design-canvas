@@ -1,4 +1,5 @@
 import { isDocSlug, MAX_DOC_TITLE } from './docs.ts';
+import { MAX_SELECTOR } from './elementRef.ts';
 import { isObject } from './guards.ts';
 
 // The notes, documents and lines on the board as Claude reads them (get_board_notes):
@@ -8,8 +9,14 @@ import { isObject } from './guards.ts';
 export type BoardEnd =
   | { note: string; side?: string }
   | { doc: string; side?: string }
-  | { screen: string; page: string; side?: string }
+  | { screen: string; page: string; side?: string; element?: EndElement }
   | { point: { x: number; y: number } };
+
+/** The element in a screen's page that a line's end is on: where it starts from, or what it points at. */
+export interface EndElement {
+  selector: string;
+  text: string;
+}
 
 export interface BoardNote {
   id: string;
@@ -44,6 +51,13 @@ export interface BoardNotes {
 
 const short = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 const MAX_NAME = 500;
+/** As much of an element's text as says which one it is. */
+export const MAX_END_TEXT = 200;
+
+function parseEndElement(v: unknown): EndElement | null {
+  if (!isObject(v) || typeof v.selector !== 'string' || !v.selector) return null;
+  return { selector: short(v.selector, MAX_SELECTOR), text: short(v.text, MAX_END_TEXT) };
+}
 
 function parseEnd(v: unknown): BoardEnd | null {
   if (!isObject(v)) return null;
@@ -51,7 +65,8 @@ function parseEnd(v: unknown): BoardEnd | null {
   if (typeof v.note === 'string') return { note: short(v.note, 64), ...side };
   if (isDocSlug(v.doc)) return { doc: v.doc, ...side };
   if (typeof v.screen === 'string') {
-    return { screen: short(v.screen, MAX_NAME), page: short(v.page, 2048), ...side };
+    const element = parseEndElement(v.element);
+    return { screen: short(v.screen, MAX_NAME), page: short(v.page, 2048), ...side, ...(element && { element }) };
   }
   const p = v.point;
   if (isObject(p) && Number.isFinite(p.x) && Number.isFinite(p.y)) {

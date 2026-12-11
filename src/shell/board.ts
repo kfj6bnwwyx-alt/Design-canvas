@@ -1,6 +1,7 @@
 // What's on the canvas: screens (frames, each showing a page of the app at a
 // device size), notes and the lines connecting them, positioned in world px. Saved per target app in the browser so a layout survives reloads.
 
+import type { ElementRef } from '../shared/elementRef.ts';
 import { isPath } from '../shared/paths.ts';
 import type { Size } from './camera.ts';
 import type { NoteRun } from './notes.ts';
@@ -92,7 +93,17 @@ export type Side = (typeof SIDES)[number];
  * One end of a line: attached to a screen, note or document (following it) at the middle
  * of one of its sides, or at a free point. With no side, the one facing the other end.
  */
-export type ConnectorEnd = { item: string; side?: Side } | { x: number; y: number };
+export type ConnectorEnd = AttachedEnd | { x: number; y: number };
+
+/**
+ * An end on a thing. With `element` it's on that element in a screen's page, and drawn there while the screen shows
+ * that page with the element in view; otherwise at the screen's side, like any other.
+ */
+export interface AttachedEnd {
+  item: string;
+  side?: Side;
+  element?: ElementRef;
+}
 
 export const CONNECTOR_ARROWS = ['none', 'end', 'both'] as const;
 export type ConnectorArrow = (typeof CONNECTOR_ARROWS)[number];

@@ -3,6 +3,7 @@ import { act, createElement, createRef } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { docInfo } from '../shared/docs.ts';
 import type { Board, FrameModel, Note } from './board.ts';
+import { PinRectStore } from './pins.ts';
 import { Stage } from './Stage.tsx';
 import { render } from './testRender.ts';
 
@@ -39,6 +40,8 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   selected: null,
   editingNote: null,
   connected: {},
+  rects,
+  pointing: { at: async () => null, away: () => {} },
   origins,
   register,
   onFrameLoad: () => {},
@@ -63,6 +66,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
 const viewportRef = createRef<HTMLElement>();
 const origins = { app: 'http://localhost:1', draft: 'http://localhost:2' };
 const register = () => {};
+const rects = new PinRectStore();
 
 const draw = () => {
   const view = render(createElement(Stage, props()));

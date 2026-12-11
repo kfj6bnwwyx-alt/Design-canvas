@@ -3,6 +3,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../../src/shared/boardNotes.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
+import type { DrawLineRequest, RemoveLineRequest } from '../../src/shared/lineCommands.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
 import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../../src/shared/screenCommands.ts';
@@ -37,6 +38,10 @@ export interface McpOptions {
   removeScreens?: (r: RemoveScreensRequest) => Promise<string | null>;
   /** Lay out the open canvas's board; returns why it couldn't, or null. */
   arrangeScreens?: (r: ArrangeRequest) => string | null;
+  /** Draw a line on the open canvas's board; says the line's id, or why it couldn't. */
+  drawLine?: (r: DrawLineRequest) => Promise<Refusable>;
+  /** Take a line off the open canvas's board; returns why it couldn't, or null. */
+  removeLine?: (r: RemoveLineRequest) => Promise<Refusable>;
   /** Whether the app answers for a page. */
   pageExists?: (page: string) => Promise<boolean>;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
@@ -68,6 +73,8 @@ export function createMcpServer(
     addScreen = async () => 'Adding screens is not available.',
     removeScreens = async () => 'Removing screens is not available.',
     arrangeScreens = () => 'Arranging screens is not available.',
+    drawLine = async () => 'Drawing lines is not available.',
+    removeLine = async () => 'Removing lines is not available.',
     pageExists = async () => true,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
@@ -93,6 +100,8 @@ export function createMcpServer(
     addScreen,
     removeScreens,
     arrangeScreens,
+    drawLine,
+    removeLine,
     pageExists,
     setStatus,
     screenshot,

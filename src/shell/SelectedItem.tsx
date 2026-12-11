@@ -1,11 +1,12 @@
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { otherSizes } from './addPages.ts';
-import { type Board, type FrameModel, sizeOf } from './board.ts';
+import { type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNotDuplicated } from './duplicates.ts';
+import { endsInfo, onWholeScreen } from './endNames.ts';
 import { FirstMoves } from './FirstMoves.tsx';
 import { FramePanel } from './FramePanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
@@ -13,6 +14,7 @@ import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
+import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
 
 interface ElementProps {
@@ -132,6 +134,29 @@ function ScreenProperties({ frame, items, name, canDelete, copySignal, board, ed
   );
 }
 
+/** The selected line, with what its ends are on as the screens see them now. */
+function LinePanel({
+  connector,
+  items,
+  board,
+}: {
+  connector: Connector;
+  items: Board;
+  board: Pick<BoardDomain, 'sizes' | 'lineRects' | 'labelFocus' | 'updateConnector' | 'deleteSelected'>;
+}) {
+  const boxes = useEndBoxes(items, connector, board.sizes, board.lineRects);
+  return (
+    <ConnectorPanel
+      connector={connector}
+      ends={endsInfo(items, connector, boxes)}
+      labelFocus={board.labelFocus}
+      onChange={(patch) => board.updateConnector(connector.id, patch)}
+      onWholeScreen={(which) => board.updateConnector(connector.id, { [which]: onWholeScreen(connector[which]) })}
+      onDelete={board.deleteSelected}
+    />
+  );
+}
+
 export interface SelectedItemProps {
   ready: Ready;
   view: Pick<ViewDomain, 'run' | 'setHelp'>;
@@ -142,6 +167,7 @@ export interface SelectedItemProps {
       | 'editingNote'
       | 'setEditingNote'
       | 'labelFocus'
+      | 'lineRects'
       | 'updateNote'
       | 'updateConnector'
       | 'updateDoc'
@@ -202,16 +228,7 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
     );
   }
   const connector = selected?.kind === 'connector' ? items.connectors.find((c) => c.id === selected.id) : undefined;
-  if (connector) {
-    return (
-      <ConnectorPanel
-        connector={connector}
-        labelFocus={board.labelFocus}
-        onChange={(patch) => board.updateConnector(connector.id, patch)}
-        onDelete={board.deleteSelected}
-      />
-    );
-  }
+  if (connector) return <LinePanel connector={connector} items={items} board={board} />;
   const connected = board.connected[active.id];
   return (
     <>

@@ -439,6 +439,14 @@
   fill: var(--accent);
 }
 
+/* The element a selected line's end is on. */
+.connector-anchor {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
 .connector-handle {
   fill: #fff;
   stroke: var(--accent);

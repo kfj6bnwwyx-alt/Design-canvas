@@ -481,6 +481,30 @@
   line-height: 1.4;
 }
 
+/* A line's ends: which end, and what it's on. */
+.line-end {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 2px 8px;
+  margin-bottom: 8px;
+  font-size: var(--prose);
+}
+
+.line-end-which {
+  color: var(--muted);
+}
+
+.line-end-name {
+  overflow-wrap: anywhere;
+}
+
+.line-end .hint,
+.line-end .text-btn {
+  grid-column: 2;
+  justify-self: start;
+  margin: 0;
+}
+
 /* "Send this version": the primary action, full width inside a panel group. */
 .primary.wide {
   width: 100%;

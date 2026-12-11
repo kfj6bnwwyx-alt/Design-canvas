@@ -7,8 +7,11 @@ const DESCRIBE_TIMEOUT = 2000;
 export type Described = Extract<InspectorMessage, { type: 'described' }>;
 
 /** Asking a screen what's at a selector right now, and the handler for its replies. */
-export function useDescribe(inspectors: Inspectors) {
-  const requests = useRequests<Described>('d', DESCRIBE_TIMEOUT);
+/**
+ * `prefix` starts its questions' ids: each use needs its own, since every one hears every reply.
+ */
+export function useDescribe(inspectors: Inspectors, prefix = 'd') {
+  const requests = useRequests<Described>(prefix, DESCRIBE_TIMEOUT);
 
   /** Null if there's no such element, or the screen didn't answer. */
   const snapshotOf = async (frameId: string, selector: string): Promise<ElementSnapshot | null> => {

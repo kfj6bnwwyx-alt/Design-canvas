@@ -30,6 +30,19 @@ describe('connectorLine', () => {
     expect(line?.a.x).toBe(1200);
   });
 
+  it('ends on an element in view, by the side facing the other end, whatever side the end was fixed to', () => {
+    const box = { x: 1100, y: 300, width: 80, height: 40, angle: 0 };
+    const line = connectorLine(
+      board,
+      { from: { item: 'f', side: 'top' }, to: { x: 400, y: 320 } },
+      {},
+      {},
+      { from: box },
+    );
+    expect(line?.a).toEqual({ x: 1100, y: 320 });
+    expect(line?.fromSide).toBe('left');
+  });
+
   it('is null when a thing it needs is gone', () => {
     expect(connectorLine(board, { from: { item: 'gone' }, to: { x: 1, y: 1 } }, {}, {})).toBeNull();
   });

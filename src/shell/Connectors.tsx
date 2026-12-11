@@ -1,23 +1,26 @@
-import type { PointerEvent } from 'react';
+import { type PointerEvent, useSyncExternalStore } from 'react';
 import { type Board, type Connector, SIDES, type Side } from './board.ts';
 import type { Size } from './camera.ts';
 import { arrowHead, connectorRoute, middleOf, roundedPath } from './connectorRoute.ts';
 import { connectorLine, type LineEnds } from './connectors.ts';
+import { type EndBoxes, type EndName, endBoxes } from './lineEnds.ts';
+import type { PinRectStore } from './pins.ts';
 import { type Heights, type Point, type Shape, shapeOf, sidePoint } from './shapes.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 
-/** Which end of a connector. */
-export type EndName = 'from' | 'to';
+export type { EndName };
 
 interface Props {
   board: Board;
   sizes: Record<string, Size>;
   heights: Heights;
+  /** Where each screen sees the elements lines end on: followed here, as pages scroll. */
+  rects: PinRectStore;
   /** The zoom, to keep arrowheads and handles the same size on screen. */
   z: number;
   selectedId: string | null;
   /** A line being drawn or re-attached, in place of the saved one with its id. */
-  draft: (Pick<Connector, 'from' | 'to'> & { id?: string }) | null;
+  draft: (Pick<Connector, 'from' | 'to'> & { id?: string; which?: EndName; boxes?: EndBoxes }) | null;
   /** The thing a dragged end is over, and the side it would attach to: its side points show. */
   target: { item: string; side?: Side } | null;
   onLinePointerDown: (id: string) => (e: PointerEvent<SVGElement>) => void;
@@ -74,12 +77,15 @@ function EndHandles({ id, line, z, handlers }: { id: string; line: LineEnds; z: 
 function ConnectorLine({
   connector: c,
   line,
+  boxes,
   selected,
   z,
   handlers,
 }: {
   connector: Shown;
   line: LineEnds;
+  /** The elements its ends are on, outlined while it's selected. */
+  boxes: EndBoxes;
   selected: boolean;
   z: number;
   handlers: LineHandlers;
@@ -113,6 +119,18 @@ function ConnectorLine({
           {c.label}
         </text>
       )}
+      {selected &&
+        Object.entries(boxes).map(([which, b]) => (
+          <rect
+            key={which}
+            className="connector-anchor"
+            data-anchor={which}
+            x={b.x}
+            y={b.y}
+            width={b.width}
+            height={b.height}
+          />
+        ))}
       {id && selected && <EndHandles id={id} line={line} z={z} handlers={handlers} />}
     </g>
   );
@@ -135,6 +153,18 @@ function SidePorts({ shape, on, z }: { shape: Shape; on: Side | undefined; z: nu
   });
 }
 
+/**
+ * The boxes a line is drawn to: its saved ends' elements, but for a line being dragged, what the drag says. The end
+ * in hand is on what it's over now or on nothing; the other keeps its saved element unless the drag placed it.
+ */
+function boxesOf(c: Shown, draft: Props['draft'], seen: EndBoxes): EndBoxes {
+  if (!draft?.which || draft.id !== c.id) return seen;
+  const other: EndName = draft.which === 'from' ? 'to' : 'from';
+  const kept = draft.boxes?.[other] ?? seen[other];
+  const held = draft.boxes?.[draft.which];
+  return { ...(kept && { [other]: kept }), ...(held && { [draft.which]: held }) };
+}
+
 /** The board's connector lines, drawn in world px over the screens and under the notes. */
 export function Connectors({
   board: saved,
@@ -144,8 +174,10 @@ export function Connectors({
   selectedId,
   draft,
   target,
-  ...handlers
+  ...props
 }: Props) {
+  const { rects: store, ...handlers } = props;
+  const rects = useSyncExternalStore(store.subscribe, store.get);
   // Lines follow what's being dragged.
   const board = useShownBoard(saved);
   const sizes = useShownSizes(savedSizes);
@@ -157,13 +189,16 @@ export function Connectors({
   return (
     <svg className="connectors" aria-hidden="true">
       {shown.map((c) => {
-        const line = connectorLine(board, c, sizes, heights);
+        const saved = board.connectors.find((x) => x.id === c.id);
+        const boxes = boxesOf(c, draft, saved ? endBoxes(board, saved, sizes, rects) : {});
+        const line = connectorLine(board, c, sizes, heights, boxes);
         return (
           line && (
             <ConnectorLine
               key={c.id ?? 'draft'}
               connector={c}
               line={line}
+              boxes={boxes}
               selected={!!c.id && c.id === selectedId}
               z={z}
               handlers={handlers}

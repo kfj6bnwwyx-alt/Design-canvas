@@ -1,4 +1,5 @@
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import { elementAt } from './elementAt.ts';
 import { embedUnder } from './embedShield.ts';
 import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
@@ -86,6 +87,17 @@ export class Picker {
     this.hovered = null;
   }
 
+  /**
+   * What the board is pointing at, at a point of the page: outlined like a hover, without the pointer being here.
+   * Null for the page itself, which is the whole screen to whoever asks.
+   */
+  pointAt(x: number, y: number): Element | null {
+    const el = this.pickable(elementAt(x, y));
+    const found = el && embedUnder(el, x, y);
+    this.hovered = found === document.body ? null : found;
+    return this.hovered;
+  }
+
   /** Whether someone is using this screen: something in it is selected, or the pointer is over it. */
   get inUse(): boolean {
     return !!this.selected || this.pointer.page;
@@ -159,9 +171,14 @@ export class Picker {
 
   /** The deepest element under the pointer, piercing open shadow roots, or a frame of the page's there. */
   private pick(e: Event): Element | null {
-    const el = e.composedPath().find((n): n is Element => n instanceof Element) ?? null;
-    const ours = el === this.overlay.host || el?.tagName === 'CANVAS-INSPECTOR-OVERLAY';
-    if (!el || ours || el === document.documentElement) return null;
+    const el = this.pickable(e.composedPath().find((n): n is Element => n instanceof Element) ?? null);
+    if (!el) return null;
     return e instanceof MouseEvent ? embedUnder(el, e.clientX, e.clientY) : el;
+  }
+
+  /** An element that can be hovered or picked: not the inspector's own overlay, nor the document itself. */
+  private pickable(el: Element | null): Element | null {
+    const ours = el === this.overlay.host || el?.tagName === 'CANVAS-INSPECTOR-OVERLAY';
+    return !el || ours || el === document.documentElement ? null : el;
   }
 }
