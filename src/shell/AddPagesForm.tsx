@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { type NewScreen, pagesToOffer, screensToAdd } from './addPages.ts';
 import type { FrameModel } from './board.ts';
-import { PagesIcon } from './icons.tsx';
 import { useSeenPages } from './seenPages.ts';
-import { useOutsideClose } from './useOutsideClose.ts';
 import { DEVICES } from './viewport.ts';
 
 const toggled = (list: string[], item: string) =>
@@ -18,38 +16,8 @@ interface Props {
   onAdd: (screens: NewScreen[]) => void;
 }
 
-/** Add several of the pages the screens link to, at several sizes, in one go. */
-export function AddPagesMenu({ frames, device, onAdd }: Props) {
-  const [open, setOpen] = useState(false);
-  const ref = useOutsideClose(open, () => setOpen(false));
-  return (
-    <div className="zoom-menu" ref={ref}>
-      <button
-        type="button"
-        className="tool"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label="Add pages"
-        title="Add several pages your screens link to"
-      >
-        <PagesIcon />
-      </button>
-      {open && (
-        <AddPagesForm
-          frames={frames}
-          device={device}
-          onAdd={(screens) => {
-            onAdd(screens);
-            setOpen(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function AddPagesForm({ frames, device, onAdd }: Props) {
+/** Several of the pages the screens link to, at several sizes, to add in one go (opened from AddMenu.tsx). */
+export function AddPagesForm({ frames, device, onAdd }: Props) {
   const offered = pagesToOffer(useSeenPages(), frames);
   const [pages, setPages] = useState<string[]>([]);
   const [devices, setDevices] = useState([device]);

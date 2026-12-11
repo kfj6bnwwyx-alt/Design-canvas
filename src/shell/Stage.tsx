@@ -49,6 +49,8 @@ interface Props {
   spaceHeld: boolean;
   activeFrameId: string;
   selected: CanvasItem | null;
+  /** The screen whose page Tab goes into, if any (screenTabStop.ts). */
+  tabStop: string | null;
   editingNote: string | null;
   connected: Record<string, boolean>;
   /** The proxied app's origin: screens load from it (a separate origin from the shell's). */
@@ -192,6 +194,7 @@ export function Stage(props: Props) {
               active={f.id === props.activeFrameId}
               connected={!!props.connected[f.id]}
               selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
+              tabStop={props.tabStop === f.id}
               linkTarget={linkTarget === f.id}
               shield={shield}
               working={props.working[f.id] === null}

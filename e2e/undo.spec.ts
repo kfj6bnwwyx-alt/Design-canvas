@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { bumpHeaderFont, clearBoardBeforeEach, dragTo, open, screen } from './helpers.ts';
+import { addFromMenu, bumpHeaderFont, clearBoardBeforeEach, dragTo, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -67,7 +67,7 @@ test('undo while typing in a field stays with the field', async ({ page }) => {
 
 test('double-clicking text in a draft changes it in the file, and undo takes it back', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Add a draft' }).click();
+  await addFromMenu(page, 'Draft');
   const heading = screen(page, 1).locator('h1');
   await expect(heading).toHaveText('New draft');
   const file = `${DRAFTS}/new-draft.html`;
@@ -94,7 +94,7 @@ test('double-clicking text in a draft changes it in the file, and undo takes it 
 
 test("an undo of draft text that can't be written says so", async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Add a draft' }).click();
+  await addFromMenu(page, 'Draft');
   const heading = screen(page, 1).locator('h1');
   await expect(heading).toHaveText('New draft');
   await heading.dblclick();
@@ -113,7 +113,7 @@ test("an undo of draft text that can't be written says so", async ({ page }) => 
 
 test('undo puts a draft text change back, in the file and on the screen', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Add a draft' }).click();
+  await addFromMenu(page, 'Draft');
   const heading = screen(page, 1).locator('h1');
   await expect(heading).toHaveText('New draft');
   const file = `${DRAFTS}/new-draft.html`;

@@ -48,39 +48,70 @@ export interface KeyLike {
   altKey: boolean;
 }
 
-/** The shortcut list, for the help overlay. `⌘` reads as Ctrl off macOS. */
-export const SHORTCUTS: { keys: string; label: string }[] = [
-  { keys: 'V', label: 'Inspect tool' },
-  { keys: 'H', label: 'Hand tool' },
-  { keys: 'I', label: 'Interact with the page' },
-  { keys: 'C', label: 'Comment: click an element, a screen or the canvas' },
-  { keys: '⌘↵', label: 'Post a comment or reply' },
-  { keys: 'L', label: 'Connector: drag from one thing to another' },
-  { keys: 'F', label: 'Add a screen (frame)' },
-  { keys: 'N', label: 'Add a note' },
-  { keys: '⇧N', label: 'Add a doc, a page of Markdown' },
-  { keys: '⌘B', label: 'Bold, while writing a note' },
-  { keys: 'Drag a frame’s name', label: 'Move the frame' },
-  { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
-  { keys: '⌘D', label: 'Duplicate the selected screen or note' },
-  { keys: 'Right-click, ⇧F10', label: 'Menu of what can be done to the selection' },
-  { keys: '⌥ + drag', label: 'Move one screen of a set of sizes on its own' },
-  { keys: 'Double-click', label: 'Change text in a draft' },
-  { keys: '⌫', label: 'Delete the selected screen, note or line' },
-  { keys: '⌃⌥T', label: 'Tidy up frames' },
-  { keys: 'Space + drag', label: 'Pan' },
-  { keys: 'Middle-drag', label: 'Pan' },
-  { keys: 'Scroll', label: 'Pan (Shift: sideways); inside a screen once it’s selected' },
-  { keys: '⌘ + scroll / pinch', label: 'Zoom' },
-  { keys: '⌘ + / ⌘ −', label: 'Zoom in / out' },
-  { keys: '⇧0', label: 'Zoom to 100%' },
-  { keys: '⇧1', label: 'Zoom to fit' },
-  { keys: '⇧2', label: 'Zoom to selection' },
-  { keys: 'Esc', label: 'Clear selection' },
-  { keys: '⇧↵ / ↵', label: 'Select parent / child' },
-  { keys: '⌘ \\', label: 'Show / hide UI' },
-  { keys: '⇧C', label: 'Copy the selection’s name (to point Claude at it)' },
-  { keys: '?', label: 'Keyboard shortcuts' },
+export interface Shortcut {
+  keys: string;
+  label: string;
+}
+
+/** The shortcuts by what they're for, in the order the help overlay lists them. `⌘` reads as Ctrl off macOS. */
+export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
+  {
+    title: 'Tools',
+    shortcuts: [
+      { keys: 'V', label: 'Inspect tool' },
+      { keys: 'H', label: 'Hand tool' },
+      { keys: 'I', label: 'Interact with the page' },
+      { keys: 'C', label: 'Comment: click an element, a screen or the canvas' },
+      { keys: '⌘↵', label: 'Post a comment or reply' },
+      { keys: 'L', label: 'Connector: drag from one thing to another' },
+    ],
+  },
+  {
+    title: 'Add',
+    shortcuts: [
+      { keys: 'F', label: 'Add a screen (frame)' },
+      { keys: 'D', label: 'Add a draft, a screen not in the app yet' },
+      { keys: 'N', label: 'Add a note' },
+      { keys: '⇧N', label: 'Add a doc, a page of Markdown' },
+    ],
+  },
+  {
+    title: 'Selection',
+    shortcuts: [
+      { keys: 'Right-click, ⇧F10', label: 'Menu of what can be done to the selection' },
+      { keys: '⇧↵ / ↵', label: 'Select parent / child' },
+      { keys: '⇧C', label: 'Copy the selection’s name (to point Claude at it)' },
+      { keys: 'Esc', label: 'Clear selection' },
+    ],
+  },
+  {
+    title: 'Edit',
+    shortcuts: [
+      { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
+      { keys: '⌘D', label: 'Duplicate the selected screen or note' },
+      { keys: '⌫', label: 'Delete the selected screen, note or line' },
+      { keys: 'Drag a frame’s name', label: 'Move the frame' },
+      { keys: '⌥ + drag', label: 'Move one screen of a set of sizes on its own' },
+      { keys: '⌃⌥T', label: 'Tidy up frames' },
+      { keys: 'Double-click', label: 'Change text in a draft' },
+      { keys: '⌘B', label: 'Bold, while writing a note' },
+    ],
+  },
+  {
+    title: 'View',
+    shortcuts: [
+      { keys: 'Space + drag', label: 'Pan' },
+      { keys: 'Middle-drag', label: 'Pan' },
+      { keys: 'Scroll', label: 'Pan (Shift: sideways); inside a screen once it’s selected' },
+      { keys: '⌘ + scroll / pinch', label: 'Zoom' },
+      { keys: '⌘ + / ⌘ −', label: 'Zoom in / out' },
+      { keys: '⇧0', label: 'Zoom to 100%' },
+      { keys: '⇧1', label: 'Zoom to fit' },
+      { keys: '⇧2', label: 'Zoom to selection' },
+      { keys: '⌘ \\', label: 'Show / hide UI' },
+      { keys: '?', label: 'Keyboard shortcuts' },
+    ],
+  },
 ];
 
 /** With ⌘ or Ctrl. */

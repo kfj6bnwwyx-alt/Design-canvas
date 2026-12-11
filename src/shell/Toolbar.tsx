@@ -1,18 +1,16 @@
 import type { Ref } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
-import { AddPagesMenu } from './AddPagesMenu.tsx';
+import { AddMenu } from './AddMenu.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import {
   CommentIcon,
   ConnectorIcon,
   CursorIcon,
-  DocIcon,
-  DraftIcon,
   FrameIcon,
   HandIcon,
-  NoteIcon,
+  HelpIcon,
   OutlineIcon,
   PlayIcon,
   RedoIcon,
@@ -62,7 +60,7 @@ interface Props {
   run: (action: Action) => void;
 }
 
-/** The floating canvas toolbar: tools | insert | arrange | zoom. */
+/** The floating canvas toolbar: tools | add | undo | arrange | zoom and help. */
 export function Toolbar(props: Props) {
   const { ref, tool, zoom, canZoomToSelection, hidden, theme, themeChoice, onTheme, onTool, layers, run } = props;
   return (
@@ -70,22 +68,7 @@ export function Toolbar(props: Props) {
       <ToolPicker tool={tool} onTool={onTool} />
       <span className="tool-sep" />
       <ActionButton action="add-frame" run={run} Icon={FrameIcon} label="Add a screen" title="Add a screen  F" />
-      <AddPagesMenu frames={props.frames} device={props.device} onAdd={props.onAddScreens} />
-      <ActionButton
-        action="add-draft"
-        run={run}
-        Icon={DraftIcon}
-        label="Add a draft"
-        title="Add a draft, a screen that isn't in the app yet  D"
-      />
-      <ActionButton action="add-note" run={run} Icon={NoteIcon} label="Add a note" title="Add a note  N" />
-      <ActionButton
-        action="add-doc"
-        run={run}
-        Icon={DocIcon}
-        label="Add a doc"
-        title="Add a doc, a page of Markdown kept in .canvas/docs/  ⇧N"
-      />
+      <AddMenu frames={props.frames} device={props.device} onAddScreens={props.onAddScreens} run={run} />
       <span className="tool-sep" />
       <ActionButton action="undo" run={run} Icon={UndoIcon} label="Undo" title="Undo  ⌘Z" disabled={!props.canUndo} />
       <ActionButton action="redo" run={run} Icon={RedoIcon} label="Redo" title="Redo  ⇧⌘Z" disabled={!props.canRedo} />
@@ -124,6 +107,7 @@ export function Toolbar(props: Props) {
       )}
       <span className="tool-sep" />
       <ZoomMenu zoom={zoom} canZoomToSelection={canZoomToSelection} run={run} />
+      <ActionButton action="help" run={run} Icon={HelpIcon} label="Keyboard shortcuts" title="Keyboard shortcuts  ?" />
     </div>
   );
 }

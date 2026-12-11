@@ -60,10 +60,11 @@
   color: var(--text);
 }
 
+/* Between the toolbar's groups: wide enough that each reads as a group at a glance. */
 .tool-sep {
   width: 1px;
   height: 16px;
-  margin: 0 4px;
+  margin: 0 7px;
   background: var(--line);
 }
 
@@ -78,7 +79,7 @@
 }
 
 .tool.on {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
 }
 
@@ -152,7 +153,7 @@
   padding: 0 10px;
   border: 0;
   border-radius: 5px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -162,11 +163,31 @@
 }
 
 .add-pages button[type="submit"]:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--accent-fill);
   filter: brightness(1.1);
 }
 
 .add-pages button[type="submit"]:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The Add menu: what each row adds, named, with its key at the far end. */
+.add-menu button {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-menu svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.add-menu kbd {
+  margin-left: auto;
+}
+
+.add-menu button:hover svg {
+  color: #fff;
 }

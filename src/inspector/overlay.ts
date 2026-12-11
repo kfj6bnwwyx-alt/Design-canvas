@@ -25,7 +25,7 @@ export class Overlay {
       .margin { border-style: solid; border-color: rgba(246,165,80,.35); }
       .padding { border-style: solid; border-color: rgba(120,200,120,.4); }
       .tag { font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
-             background: #4f8cff; padding: 0 6px; border-radius: 3px; white-space: nowrap; }
+             background: #2f6fe0; padding: 0 6px; border-radius: 3px; white-space: nowrap; }
       .working { overflow: hidden; outline: 1px solid rgba(79,140,255,.55); background: rgba(79,140,255,.08); }
       .working::before { content: ''; position: absolute; inset: 0;
              background: linear-gradient(105deg, transparent 25%, rgba(79,140,255,.4) 50%, transparent 75%);

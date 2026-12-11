@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, dragTo, middle, open } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, dragTo, middle, open } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -30,7 +30,7 @@ async function sourceText(page: Page) {
 
 /** Add a document from the toolbar and write its Markdown in Source, then close it. Gives its file's name. */
 async function writeDoc(page: Page, title: string, text: string): Promise<string> {
-  await page.getByRole('button', { name: 'Add a doc' }).click();
+  await addFromMenu(page, 'Doc');
   const reader = page.getByRole('dialog');
   const titleField = reader.getByRole('textbox', { name: 'Title' });
   await expect(titleField).toBeFocused();
@@ -317,7 +317,7 @@ test('a document Claude makes gets a card on the open board, and a title never r
 
 /** Opens a new document for writing, titled, with the cursor in its formatted text. Gives its file's path. */
 async function newDoc(page: Page, title: string): Promise<string> {
-  await page.getByRole('button', { name: 'Add a doc' }).click();
+  await addFromMenu(page, 'Doc');
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Title' })).toBeFocused();
   await page.keyboard.type(title);
   await page.keyboard.press('Enter');

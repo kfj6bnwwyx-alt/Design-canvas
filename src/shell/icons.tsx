@@ -161,3 +161,16 @@ export const OutlineIcon = () => (
     <path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5" />
   </Icon>
 );
+
+export const PlusIcon = () => (
+  <Icon>
+    <path d="M8 3.5v9M3.5 8h9" />
+  </Icon>
+);
+
+export const HelpIcon = () => (
+  <Icon>
+    <path d="M6 6.2a2 2 0 1 1 3 1.7c-.6.4-1 .8-1 1.6M8 11.9v.1" />
+    <circle cx="8" cy="8" r="6" />
+  </Icon>
+);
