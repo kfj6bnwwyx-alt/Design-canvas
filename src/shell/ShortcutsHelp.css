@@ -17,8 +17,11 @@
 }
 
 .help {
-  width: 320px;
+  box-sizing: border-box;
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
   padding: 12px 14px;
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #26282c;
@@ -30,6 +33,24 @@
   font-size: 12px;
 }
 
+/* Two columns of groups where there's room, each group kept whole. */
+.help-groups {
+  columns: 2 280px;
+  column-gap: 28px;
+}
+
+.help-group {
+  break-inside: avoid;
+  padding-bottom: 12px;
+}
+
+.help-group h3 {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 600;
+}
+
 .help dl {
   margin: 0;
 }
@@ -37,13 +58,15 @@
 .help dl > div {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   padding: 3px 0;
 }
 
 .help dt {
-  color: var(--muted);
+  color: var(--text);
 }
 
 .help dd {
+  flex: none;
   margin: 0;
 }

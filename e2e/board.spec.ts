@@ -407,13 +407,45 @@ test('↵ after a toolbar button was clicked moves the selection, and does not p
   await expect(page.locator('.device')).toHaveCount(4);
 });
 
+test('Tab reaches the canvas’s own controls without going through the pages, and into a screen once it’s selected', async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('Escape');
+  const frames = page.locator('.device iframe');
+  await expect(frames.first()).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('Tab');
+  // The focus is on a control of the canvas, not inside a page.
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+
+  await page.locator('.device-label').first().click();
+  await expect(frames.first()).toHaveAttribute('tabindex', '0');
+});
+
+test('the Add menu names what it adds, and adds it', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add more' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([/Several pages/, /Draft/, /Note/, /Doc/]);
+  await menu.getByRole('menuitem', { name: /^Note/ }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.note')).toHaveCount(1);
+});
+
+test('the shortcuts open from the toolbar, in groups', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(help.getByRole('heading', { level: 3 })).toHaveText(['Tools', 'Add', 'Selection', 'Edit', 'View']);
+});
+
 test('Esc closes every toolbar menu, puts the focus back on its button and leaves the selection alone', async ({
   page,
 }) => {
   await open(page);
   await page.locator('.device-label').first().click();
   await expect(page.locator('.device.is-selected')).toHaveCount(1);
-  for (const name of ['Show or hide', 'Add pages']) {
+  for (const name of ['Show or hide', 'Add more']) {
     const menu = page.getByRole('button', { name, exact: true });
     await menu.click();
     await expect(menu).toHaveAttribute('aria-expanded', 'true');

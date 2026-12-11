@@ -42,6 +42,9 @@ describe('boardRules', () => {
       '@container screen (width < 2300px) { .device-held-text { display: none; } .device-held-glyph { display: block; } }',
     );
     expect(rules).toContain('@container screen (width < 1500px) { .device-label .device-meta { display: none; } }');
+    expect(rules).toContain(
+      '@container screen (width < 1200px) { .device-name:has(+ .device-path) { display: none; } }',
+    );
     expect(rules).toContain('@container screen (width < 900px) { .device-held { display: none; } }');
     expect(boardRules(2)).toContain('@container screen (width < 115px) { .device-held-text');
   });

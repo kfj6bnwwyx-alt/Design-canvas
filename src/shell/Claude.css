@@ -9,7 +9,7 @@
   padding: 0;
   border: 0;
   border-radius: 6px;
-  background: var(--accent);
+  background: var(--accent-fill);
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
   color: #fff;
   cursor: pointer;
@@ -110,7 +110,7 @@
 .ask-actions .ask-send,
 .claude-approval-actions .claude-allow,
 .claude-compose-actions .claude-allow {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font-weight: 600;
 }
@@ -141,7 +141,7 @@
   padding: 0 6px;
   border: 0;
   border-radius: 3px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font: inherit;
   font-weight: 600;

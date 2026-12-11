@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, connectClaude, open } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, connectClaude, open } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -93,7 +93,7 @@ test('the page field suggests the pages a screen links to', async ({ page }) => 
 
 test('adds several linked pages at several sizes in one go, leaving the board where it was', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Add pages' }).click();
+  await addFromMenu(page, 'Several pages');
   const menu = page.getByRole('dialog', { name: 'Add pages' });
   await menu.getByRole('checkbox', { name: '/orders' }).check();
   await menu.getByRole('checkbox', { name: 'Mobile' }).check();

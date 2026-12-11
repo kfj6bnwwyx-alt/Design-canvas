@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, connectClaude, open, screen } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, clearComments, connectClaude, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -110,7 +110,7 @@ test("a new draft isn't sent messages before its page is there to hear them", as
     if (m.text().includes("Failed to execute 'postMessage'")) warnings.push(m.text());
   });
   await open(page);
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Add a draft' }).click();
+  for (let i = 0; i < 3; i++) await addFromMenu(page, 'Draft');
   await expect(page.locator('.device')).toHaveCount(4);
   await expect(screen(page, 3).locator('h1')).toHaveText(/^New draft/);
   expect(warnings).toEqual([]);
@@ -125,7 +125,7 @@ test('with no app at all, a canvas still works: draft a screen from the toolbar'
   await expect(screen(page, 0).locator('h1')).toHaveText('This canvas has no app');
   await expect(page.locator('.app-down')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Add a draft' }).click();
+  await addFromMenu(page, 'Draft');
   const label = page.locator('.device-label', { hasText: 'New draft' });
   await expect(label.locator('.device-draft')).toHaveText('Draft');
   await expect(screen(page, 1).locator('h1')).toHaveText('New draft');

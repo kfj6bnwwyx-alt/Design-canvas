@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, screen } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -48,7 +48,7 @@ test('pages added together are laid out again when they turn out tall, and undo 
   page,
 }) => {
   await openTall(page, [{ id: 'f_one', path: '/tall.html', device: 'Laptop', x: 0, y: 0 }]);
-  await page.getByRole('button', { name: 'Add pages' }).click();
+  await addFromMenu(page, 'Several pages');
   const menu = page.getByRole('dialog', { name: 'Add pages' });
   await menu.getByRole('checkbox', { name: '/tall.html?n=1' }).check();
   await menu.getByRole('checkbox', { name: '/tall.html?n=2' }).check();
@@ -73,7 +73,7 @@ test('pages added, then undone and done again before they are measured, are laid
   page,
 }) => {
   await openTall(page, [{ id: 'f_one', path: '/tall.html', device: 'Laptop', x: 0, y: 0 }]);
-  await page.getByRole('button', { name: 'Add pages' }).click();
+  await addFromMenu(page, 'Several pages');
   const menu = page.getByRole('dialog', { name: 'Add pages' });
   await menu.getByRole('checkbox', { name: '/tall.html?n=1' }).check();
   await menu.getByRole('checkbox', { name: '/tall.html?n=2' }).check();

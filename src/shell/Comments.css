@@ -18,7 +18,7 @@
   padding: 0;
   border: 2px solid #fff;
   border-radius: 13px 13px 13px 2px;
-  background: var(--accent);
+  background: var(--accent-fill);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   color: #fff;
   font-size: 11px;
@@ -137,7 +137,7 @@
   padding: 0 10px;
   border: 0;
   border-radius: 5px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -236,7 +236,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font-size: 10px;
   font-weight: 700;

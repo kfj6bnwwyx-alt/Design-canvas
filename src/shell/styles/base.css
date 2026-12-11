@@ -11,7 +11,11 @@
   --faint: #848992;
   /* The smallest size text is set at. Marks drawn in a fixed shape (a count, an initial) may be smaller. */
   --small: 11px;
+  /* Text set as sentences in the panel: hints and first steps. Field values and labels stay at --small. */
+  --prose: 12px;
   --accent: #4f8cff;
+  /* The accent as a ground under white text: 4.7:1, where --accent itself gives white only 3.2:1. */
+  --accent-fill: #2f6fe0;
   --accent-soft: rgba(79, 140, 255, 0.14);
   --changed: #f2c14e;
   /* Guardrail warnings (a value off the CSS framework's scale): warns, never blocks. */

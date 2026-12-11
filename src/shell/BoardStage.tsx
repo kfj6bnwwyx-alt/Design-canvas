@@ -3,6 +3,7 @@ import { AgentMarker } from './AgentPresence.tsx';
 import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
 import { Stage } from './Stage.tsx';
+import { tabStopScreen } from './screenTabStop.ts';
 import { useView } from './useCamera.ts';
 
 export interface BoardStageProps {
@@ -30,7 +31,7 @@ export interface BoardStageProps {
     | 'addConnector'
     | 'updateConnector'
   >;
-  selection: Pick<SelectionDomain, 'canvasSel' | 'clearSelection' | 'selectItem'>;
+  selection: Pick<SelectionDomain, 'canvasSel' | 'selected' | 'clearSelection' | 'selectItem'>;
   comments: Pick<CommentsDomain, 'closeFloating' | 'placeComment'>;
   claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report'>;
   /** Drawn over the board in screen px. */
@@ -53,6 +54,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       spaceHeld={view.spaceHeld}
       activeFrameId={ready.active.id}
       selected={selection.canvasSel}
+      tabStop={tabStopScreen(selection.selected)}
       editingNote={board.editingNote}
       connected={board.connected}
       origins={ready.origins}

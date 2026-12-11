@@ -27,6 +27,7 @@ const board: Board = { frames: ['a', 'b', 'c', 'd'].map(frame), notes: [note('n'
 const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<typeof Stage>[0] => ({
   viewport: viewportRef,
   board,
+  tabStop: null,
   sizes: {},
   layered: {},
   working: {},

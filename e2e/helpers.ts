@@ -54,3 +54,9 @@ export function clearBoardBeforeEach() {
     await request.delete('/__canvas/api/board/saved');
   });
 }
+
+/** Add something from the toolbar's Add menu: several pages (which opens their list), a draft, a note or a doc. */
+export async function addFromMenu(page: Page, what: 'Several pages' | 'Draft' | 'Note' | 'Doc') {
+  await page.getByRole('button', { name: 'Add more' }).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^${what}`) }).click();
+}

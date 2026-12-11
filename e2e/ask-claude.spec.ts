@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, open as openBoard, screen } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, clearComments, open as openBoard, screen } from './helpers.ts';
 
 // `claude` is fixtures/fake-claude.mjs here (see playwright.config.ts): real tools and permissions, no model.
 clearBoardBeforeEach();
@@ -47,7 +47,7 @@ async function exploreOptions(page: Page, prompt: string) {
 
 async function addDraft(page: Page) {
   await open(page);
-  await page.getByRole('button', { name: 'Add a draft' }).click();
+  await addFromMenu(page, 'Draft');
   await expect(screen(page, 1).locator('h1')).toHaveText('New draft');
 }
 

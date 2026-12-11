@@ -5,9 +5,11 @@ import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { HeldMark } from './HeldMark.tsx';
 import { heldScreens } from './heldScreens.ts';
+import { pageInLabel } from './labelPage.ts';
 import { nudgeStyle, nudges } from './nudges.ts';
 import type { ChoiceRole } from './options.ts';
 import { SnapshotView } from './SnapshotView.tsx';
+import { screenTabIndex } from './screenTabStop.ts';
 import { dragStyle, useDragPlace, useDragSize } from './useItemDragView.ts';
 
 const PAGE_SANDBOX =
@@ -31,6 +33,8 @@ interface FrameViewProps {
   active: boolean;
   connected: boolean;
   selected: boolean;
+  /** Tab goes into its page (screenTabStop.ts). */
+  tabStop: boolean;
   linkTarget: boolean;
   /** It shows a dialog's height, so it's drawn over the screens around it (Stage.css `.is-layered`). */
   layered?: boolean;
@@ -57,6 +61,7 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
   // The name before renaming, to go back to on Esc; null when not renaming.
   const [renaming, setRenaming] = useState<string | null>(null);
   const label = frameLabel(frame);
+  const page = pageInLabel(frame);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its name is also in the panel
     <div
@@ -94,7 +99,10 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
       ) : frame.variant ? (
         <span className="variant-name">{label}</span>
       ) : (
-        <span className="device-name">{label}</span>
+        <>
+          <span className="device-name">{label}</span>
+          {page && <span className="device-path">{page}</span>}
+        </>
       )}
       {/* In a choice, the room goes to the name and the button. */}
       {!choice && (
@@ -144,6 +152,7 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
         title={`${frameLabel(frame)} ${frame.path}`}
         // The page runs as itself on its own origin, but can't take the canvas with it by navigating the top window.
         sandbox={PAGE_SANDBOX}
+        tabIndex={screenTabIndex(props.tabStop)}
         // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer.
         className={connected ? undefined : 'is-unheard'}
         style={nudgeStyle(nudge)}

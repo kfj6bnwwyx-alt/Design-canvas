@@ -173,6 +173,25 @@
   text-overflow: ellipsis;
 }
 
+/* The page of a screen named only by its device: what tells it from the next one. It shortens before the name does,
+   and stands in for the name where there's room for one of them (zoomStyle.ts). */
+.device-name:has(+ .device-path) {
+  flex: none;
+}
+
+.device-path {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--faint);
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+}
+
+.device-label:hover .device-path,
+.device.is-active .device-path {
+  color: var(--muted);
+}
+
 /* The tags beside a name keep their words whole; the name gives way last, since it's the only part that shortens. */
 .device-ready,
 .device-draft,
@@ -566,7 +585,7 @@
   right: 0;
   left: 0;
   height: 2px;
-  background: var(--accent);
+  background: var(--accent-fill);
   content: "";
   transform: translateY(-50%);
 }
@@ -607,7 +626,7 @@
   border: 0;
   border-radius: 6px;
   color: inherit;
-  background: var(--accent);
+  background: var(--accent-fill);
   cursor: pointer;
 }
 
