@@ -25,6 +25,22 @@
   ],
   "connectors": [
     { "id": "c_one", "from": { "item": "n_one" }, "to": { "item": "f_draft" }, "arrow": "end", "dash": false },
-    { "id": "c_doc", "from": { "item": "d_brief" }, "to": { "item": "f_untagged" }, "arrow": "end", "dash": false }
+    { "id": "c_doc", "from": { "item": "d_brief" }, "to": { "item": "f_untagged" }, "arrow": "end", "dash": false },
+    {
+      "id": "c_cta",
+      "from": {
+        "item": "f_tagged",
+        "element": {
+          "page": "/tagged.html",
+          "selector": "#cta",
+          "text": "Start now",
+          "html": "<button type=\"button\" id=\"cta\" class=\"cta\">Start now</button>"
+        }
+      },
+      "to": { "item": "n_one" },
+      "arrow": "end",
+      "dash": false,
+      "label": "Starts"
+    }
   ]
 }

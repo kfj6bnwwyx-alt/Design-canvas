@@ -5,6 +5,7 @@ import { docTitle, parseDoc } from '../../src/shared/docs.ts';
 import { ELEMENT_MAP_VERSION, type ElementMap } from '../../src/shared/elementMap.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import {
+  MAX_ENDS,
   PUBLISHED_FILE,
   PUBLISHED_VERSION,
   type PublishedBoard,
@@ -16,6 +17,7 @@ import type { Board, FrameModel } from '../../src/shell/board.ts';
 import { BOARD_VERSION } from '../../src/shell/boardParse.ts';
 import type { CaptureResult } from './capture.ts';
 import { publishedDraft } from './draftPage.ts';
+import { publishedEnds } from './lineEnds.ts';
 import { type FoundElements, publishedPins } from './pins.ts';
 import { noPicture, type Plan } from './sources.ts';
 
@@ -129,6 +131,7 @@ export function assemble(input: AssembleInput): Published {
     // Asking Claude is something a running canvas does, and the file is public.
     threads: threads.map(({ askedClaude: _, ...thread }) => thread),
     pins: publishedPins(threads, board.frames, sources, foundIn(shots)).slice(0, MAX_PINS),
+    ends: publishedEnds(board, sources, foundIn(shots)).slice(0, MAX_ENDS),
     docs: publishedDocs(board, input.docs ?? new Map()),
     ...(input.issues && { issues: input.issues }),
   };

@@ -9,7 +9,11 @@ import { useInspecting } from './useInspecting.ts';
 import { useViewerState } from './useViewerState.ts';
 
 const published = {
-  board: { frames: [{ id: 'f_draft', path: '/__canvas-draft/home', device: 'Mobile', x: 0, y: 0 }] },
+  board: {
+    frames: [{ id: 'f_draft', path: '/__canvas-draft/home', device: 'Mobile', x: 0, y: 0 }],
+    notes: [],
+    connectors: [],
+  },
   sources: { f_draft: { kind: 'draft', file: 'drafts/home.html' } },
   threads: [],
 } as unknown as PublishedBoard;

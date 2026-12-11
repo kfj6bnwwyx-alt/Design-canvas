@@ -3,7 +3,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { readIssueComment } from '../src/shared/issueComment.ts';
 import {
   boardView,
@@ -44,7 +44,7 @@ test('opens from its sub-path fitted, with every kind of screen, the notes and l
   await expect(note).toContainText('Unedited');
   await expect(note).toHaveAttribute('title', /without this variant’s edits/);
   await expect(page.locator('.note.is-read-only')).toContainText('Published from the e2e fixture');
-  await expect(page.locator('.connectors .connector-line')).toHaveCount(2);
+  await expect(page.locator('.connectors .connector-line')).toHaveCount(3);
   await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(3);
   await expect(page.locator('.viewer-comments')).toContainText('Bigger button');
 
@@ -333,4 +333,53 @@ test('a picture is of the page at rest, not mid-entrance, and its elements are f
     { x: 300, y: 120 },
   );
   expect(pixel.slice(0, 3)).toEqual([29, 78, 216]);
+});
+
+/** Where a published line starts, on the board's page. */
+const lineStart = (page: Page, id: string) =>
+  page.locator(`[data-connector=${id}] .connector-line`).evaluate((el) => {
+    const path = el as SVGPathElement;
+    const m = path.getScreenCTM();
+    if (!m) throw new Error('no matrix');
+    const p = path.getPointAtLength(0);
+    return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
+  });
+
+test('a line from an element starts at it in a picture, where publishing found it', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  const board = await page.evaluate(() => fetch('board.json').then((r) => r.json()));
+  const map = await page.evaluate(() => fetch('shots/f_tagged.json').then((r) => r.json()));
+  const cta = map.elements.find((e: { selector: string }) => e.selector === '#cta').rect;
+  // What was published is the button's box in the picture.
+  expect(board.ends).toHaveLength(1);
+  const [end] = board.ends;
+  expect(end).toMatchObject({ line: 'c_cta', which: 'from', screen: 'f_tagged' });
+  expect(Math.abs(end.x - cta.x) + Math.abs(end.y - cta.y)).toBeLessThan(2);
+  expect(Math.abs(end.width - cta.width) + Math.abs(end.height - cta.height)).toBeLessThan(2);
+
+  // And the line is drawn from it: on the button's edge, not the screen's.
+  const shield = await page.locator('[data-screen-id=f_tagged] .device-picture img').boundingBox();
+  if (!shield) throw new Error('no picture');
+  const scale = shield.width / 390;
+  const start = await lineStart(page, 'c_cta');
+  const x = (start.x - shield.x) / scale;
+  const y = (start.y - shield.y) / scale;
+  expect(x).toBeGreaterThan(cta.x - 2);
+  expect(x).toBeLessThan(cta.x + cta.width + 2);
+  expect(y).toBeGreaterThan(cta.y - 2);
+  expect(y).toBeLessThan(cta.y + cta.height + 2);
+});
+
+test('a line from an element follows it in a page the board frames', async ({ page }) => {
+  await openBoard(page, 'board');
+  const middle = await pointIn(page, 'f_tagged', '#cta');
+  const frame = await page.locator('[data-screen-id=f_tagged] iframe').boundingBox();
+  if (!frame) throw new Error('no screen');
+  // Once the page's inspector has found the button, the line leaves from its edge: near its middle, inside the screen.
+  await expect
+    .poll(async () => {
+      const start = await lineStart(page, 'c_cta');
+      return Math.hypot(start.x - middle.x, start.y - middle.y);
+    })
+    .toBeLessThan(frame.width / 2 - 4);
 });

@@ -35,6 +35,28 @@ const published = (over: object = {}) => ({
 });
 
 describe('parsePublished', () => {
+  it("keeps the boxes of lines' ends on elements, and only where the board says such an end is", () => {
+    const element = { page: '/', selector: 'button', text: 'Go', html: '<button>Go</button>' };
+    const board = {
+      version: 2,
+      frames: [frame, { ...frame, id: 'f_two' }],
+      notes: [],
+      connectors: [{ id: 'c_one', from: { item: 'f_one', element }, to: { item: 'f_two' }, arrow: 'end', dash: false }],
+    };
+    const box = { line: 'c_one', which: 'from', screen: 'f_one', x: 40, y: 300, width: 120, height: 36 };
+    const ends = [
+      box,
+      { ...box, which: 'to', screen: 'f_two' },
+      { ...box, screen: 'f_two' },
+      { ...box, line: 'c_gone' },
+      { ...box, width: 0 },
+      { ...box, x: Number.NaN },
+      'junk',
+    ];
+    expect(parsePublished(published({ board, ends }))?.ends).toEqual([box]);
+    expect(parsePublished(published())?.ends).toEqual([]);
+  });
+
   it('reads a board back', () => {
     const board = parsePublished(published());
     expect(board?.title).toBe('Checkout');
