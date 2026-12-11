@@ -9,6 +9,7 @@ import { draftOnScreen } from './commentDraft.ts';
 import { pinsToFollow } from './followedPins.ts';
 import { HoverWatch } from './hoverLeave.ts';
 import type { ViewerKey } from './keys.ts';
+import { endsToFollow } from './lineBoxes.ts';
 import type { ScreenRegistry } from './registry.ts';
 import { handleScreenMessage, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
 import { linkedPages } from './screenPage.ts';
@@ -99,7 +100,11 @@ function screenHandlers(
       const { o, state } = now();
       const page = pageNow(screen);
       send(screen, { type: 'set-mode', mode: modeFor(state.tool) });
-      send(screen, { type: 'track-pins', pins: page === undefined ? [] : pinsToFollow(o.published.threads, page) });
+      const pins =
+        page === undefined
+          ? []
+          : [...pinsToFollow(o.published.threads, page), ...endsToFollow(o.published.board, screen, page)];
+      send(screen, { type: 'track-pins', pins });
       // A page that's loaded again has lost what was picked in it.
       state.elementGone(screen);
     },

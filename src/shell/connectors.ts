@@ -1,10 +1,11 @@
 // Where connector lines end: at the middle of a side of one thing on the board,
 // or at a free point. Ends attached to a thing follow it.
-import type { Board, Connector, ConnectorEnd, Side } from './board.ts';
+import type { AttachedEnd, Board, Connector, ConnectorEnd, Side } from './board.ts';
 import type { Size } from './camera.ts';
+import type { EndBoxes } from './lineEnds.ts';
 import { centerOf, facingSide, type Heights, type Point, type Shape, shapeOf, sidePoint } from './shapes.ts';
 
-export const isAttached = (end: ConnectorEnd): end is { item: string; side?: Side } => 'item' in end;
+export const isAttached = (end: ConnectorEnd): end is AttachedEnd => 'item' in end;
 
 /** Where a line's ends are drawn, and the sides they leave by (none for a free end). */
 export interface LineEnds {
@@ -14,41 +15,62 @@ export interface LineEnds {
   toSide?: Side;
 }
 
-/** A connector's two drawn ends, or null when an end's thing is gone. */
+/** One end as it's drawn: its outline (none for a free point) and the side it was fixed to, if any. */
+interface DrawnEnd {
+  end: ConnectorEnd;
+  shape: Shape | null;
+  side?: Side;
+}
+
+/** Where an end points from, before a side facing the other end can be picked. */
+function aim({ end, shape, side }: DrawnEnd): Point {
+  if (!shape) return end as Point;
+  return side ? sidePoint(shape, side) : centerOf(shape);
+}
+
+/** The side an end leaves by: the one it was fixed to, or the one facing the other end. */
+const sideOf = (d: DrawnEnd, other: Point): Side | undefined =>
+  d.shape ? (d.side ?? facingSide(d.shape, other)) : undefined;
+
+/**
+ * A connector's two drawn ends, or null when an end's thing is gone. An end with a box in `boxes` is on an element in
+ * view: it's drawn to that box, by the side facing the other end, and not to its screen.
+ */
 export function connectorLine(
   board: Board,
   c: Pick<Connector, 'from' | 'to'>,
   sizes: Record<string, Size>,
   heights: Heights,
+  boxes: EndBoxes = {},
 ): LineEnds | null {
-  const shape = (end: ConnectorEnd) => (isAttached(end) ? shapeOf(board, end.item, sizes, heights) : null);
-  const from = shape(c.from);
-  const to = shape(c.to);
-  if ((isAttached(c.from) && !from) || (isAttached(c.to) && !to)) return null;
-  // Where each end points from, before a side facing the other end can be picked.
-  const aim = (end: ConnectorEnd, s: Shape | null): Point => {
-    if (!s) return end as Point;
-    return isAttached(end) && end.side ? sidePoint(s, end.side) : centerOf(s);
+  const drawn = (end: ConnectorEnd, box: Shape | undefined): DrawnEnd | null => {
+    if (!isAttached(end)) return { end, shape: null };
+    if (box) return { end, shape: box };
+    const shape = shapeOf(board, end.item, sizes, heights);
+    return shape && { end, shape, side: end.side };
   };
-  const sideOf = (end: ConnectorEnd, s: Shape | null, other: Point): Side | undefined => {
-    if (!s || !isAttached(end)) return undefined;
-    return end.side ?? facingSide(s, other);
-  };
-  const fromSide = sideOf(c.from, from, aim(c.to, to));
-  const toSide = sideOf(c.to, to, aim(c.from, from));
+  const from = drawn(c.from, boxes.from);
+  const to = drawn(c.to, boxes.to);
+  if (!from || !to) return null;
+  const fromSide = sideOf(from, aim(to));
+  const toSide = sideOf(to, aim(from));
   return {
-    a: from && fromSide ? sidePoint(from, fromSide) : (c.from as Point),
-    b: to && toSide ? sidePoint(to, toSide) : (c.to as Point),
+    a: from.shape && fromSide ? sidePoint(from.shape, fromSide) : (c.from as Point),
+    b: to.shape && toSide ? sidePoint(to.shape, toSide) : (c.to as Point),
     ...(fromSide && { fromSide }),
     ...(toSide && { toSide }),
   };
 }
 
+const differentElements = (a: AttachedEnd, b: AttachedEnd) =>
+  !!a.element && !!b.element && a.element.selector !== b.element.selector;
+
 const MIN_LENGTH = 8;
 
 /** Whether two ends make a line worth keeping: not one thing to itself, nor a stray click. */
 export function canConnect(from: ConnectorEnd, to: ConnectorEnd): boolean {
-  if (isAttached(from) && isAttached(to)) return from.item !== to.item;
+  // Two elements of one screen can be joined; a thing to itself can't.
+  if (isAttached(from) && isAttached(to)) return from.item !== to.item || differentElements(from, to);
   if (isAttached(from) || isAttached(to)) return true;
   return Math.hypot(from.x - to.x, from.y - to.y) >= MIN_LENGTH;
 }

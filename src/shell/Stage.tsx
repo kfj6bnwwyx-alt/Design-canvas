@@ -19,6 +19,8 @@ import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles } from './options.ts';
+import type { PinRectStore } from './pins.ts';
+import type { Pointing } from './pointing.ts';
 import { StageGrid } from './StageGrid.tsx';
 import type { Heights } from './shapes.ts';
 import { useItemDrag } from './useItemDrag.ts';
@@ -53,6 +55,10 @@ interface Props {
   tabStop: string | null;
   editingNote: string | null;
   connected: Record<string, boolean>;
+  /** Where each screen sees the elements lines end on. */
+  rects: PinRectStore;
+  /** Asking a screen what element a line's end is over. */
+  pointing: Pointing;
   /** The proxied app's origin: screens load from it (a separate origin from the shell's). */
   origins: FrameOrigins;
   register: (frameId: string, el: HTMLIFrameElement | null) => void;
@@ -109,6 +115,7 @@ export function Stage(props: Props) {
     heights,
     view,
     connecting: tool === 'connect',
+    pointing: props.pointing,
     canPan,
     onSelectLine: (id) => props.onSelect({ kind: 'connector', id }),
     onConnect: props.onConnect,
@@ -218,6 +225,7 @@ export function Stage(props: Props) {
           board={board}
           sizes={sizes}
           heights={heights}
+          rects={props.rects}
           z={view.z}
           selectedId={props.selected?.kind === 'connector' ? props.selected.id : null}
           draft={link}

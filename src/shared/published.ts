@@ -67,6 +67,8 @@ export interface PublishedBoard {
   sources: Record<string, ScreenSource>;
   threads: Thread[];
   pins: PublishedPin[];
+  /** Where lines' ends on elements were in each screen's picture. A board published before there were any has none. */
+  ends: PublishedEnd[];
   /**
    * By slug, only for documents with a card on the board. A card whose document isn't here shows that it wasn't
    * published. A board published before there were documents has none.
@@ -138,6 +140,29 @@ function parseSources(v: unknown, board: Board): Record<string, ScreenSource> {
   return Object.fromEntries(board.frames.map((f) => [f.id, parseSource(given[f.id]) ?? NOT_SHOWN]));
 }
 
+/** The box, in a screen's picture, of the element a line's end is on: the line is drawn to it. */
+export interface PublishedEnd {
+  line: string;
+  which: 'from' | 'to';
+  screen: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export const MAX_ENDS = 2000;
+
+function parseEndBox(v: unknown, board: Board): PublishedEnd | null {
+  if (!isObject(v) || !isId(v.line) || !isId(v.screen)) return null;
+  const which = v.which === 'from' || v.which === 'to' ? v.which : null;
+  const end = which && board.connectors.find((c) => c.id === v.line)?.[which];
+  // Only where the board says a line's end is: on that screen, on an element.
+  if (!which || !end || !('item' in end) || end.item !== v.screen || !end.element) return null;
+  if (!spot(v.x) || !spot(v.y) || !spot(v.width) || !spot(v.height) || v.width <= 0 || v.height <= 0) return null;
+  return { line: v.line, which, screen: v.screen, x: v.x, y: v.y, width: v.width, height: v.height };
+}
+
 function parsePin(v: unknown, screens: Set<string>, threads: Set<string>): PublishedPin | null {
   if (!isObject(v) || !isId(v.thread) || !isId(v.screen) || !spot(v.x) || !spot(v.y)) return null;
   if (!screens.has(v.screen) || !threads.has(v.thread)) return null;
@@ -202,6 +227,10 @@ export function parsePublished(data: unknown): PublishedBoard | null {
     sources: parseSources(data.sources, board),
     threads,
     pins,
+    ends: (Array.isArray(data.ends) ? data.ends : [])
+      .slice(0, MAX_ENDS)
+      .map((e) => parseEndBox(e, board))
+      .filter((e): e is PublishedEnd => !!e),
     docs: parseDocs(data.docs, board),
     ...(isRepository(data.issues) && { issues: data.issues }),
   };

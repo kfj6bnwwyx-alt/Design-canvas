@@ -23,6 +23,7 @@ const board = (over: Partial<PublishedBoard> = {}): PublishedBoard => ({
   title: 'B',
   publishedAt: '',
   docs: {},
+  ends: [],
   board: {
     frames: [
       { id: 'f_one', path: '/', device: 'Laptop', x: 100, y: 50 },

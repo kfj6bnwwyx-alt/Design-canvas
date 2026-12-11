@@ -13,6 +13,8 @@ import type { Inspectors } from './bridge.ts';
 import type { RenameDoc } from './docRenaming.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
+import type { PinRectStore } from './pins.ts';
+import type { Pointing } from './pointing.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
@@ -103,6 +105,10 @@ export interface BoardDomain
   /** The target app. */
   target: string | null;
   connected: Record<string, boolean>;
+  /** Asking a screen what element a line's end is over. */
+  pointing: Pointing;
+  /** Where each screen sees the elements lines end on. */
+  lineRects: PinRectStore;
   working: WorkingApi['marks'];
   names: NamedThing[];
   activity: ActivityEvent[];
@@ -228,7 +234,10 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
 }
 
 interface BoardParts
-  extends Pick<BoardDomain, 'target' | 'connected' | 'working' | 'names' | 'activity' | 'renameDoc'> {
+  extends Pick<
+    BoardDomain,
+    'target' | 'connected' | 'pointing' | 'lineRects' | 'working' | 'names' | 'activity' | 'renameDoc'
+  > {
   docs: DocsApi;
   boards: BoardApi;
   actions: BoardActionsApi;

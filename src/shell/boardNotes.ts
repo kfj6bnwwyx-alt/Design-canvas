@@ -1,4 +1,4 @@
-import type { BoardDoc, BoardEnd, BoardNote, BoardNotes } from '../shared/boardNotes.ts';
+import { type BoardDoc, type BoardEnd, type BoardNote, type BoardNotes, MAX_END_TEXT } from '../shared/boardNotes.ts';
 import type { NamedThing } from '../shared/names.ts';
 import { type Board, type ConnectorEnd, type Doc, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
@@ -56,7 +56,10 @@ export function boardNotes(
     if (!isAttached(e)) return { point: { x: e.x, y: e.y } };
     const side = e.side ? { side: e.side } : {};
     const slug = slugOf.get(e.item);
-    return { ...(screen(e.item) ?? (slug ? { doc: slug } : { note: e.item })), ...side };
+    const on = screen(e.item);
+    if (!on) return { ...(slug ? { doc: slug } : { note: e.item }), ...side };
+    const { selector, text } = e.element ?? {};
+    return { ...on, ...side, ...(selector && { element: { selector, text: (text ?? '').slice(0, MAX_END_TEXT) } }) };
   };
   // A document is hidden if any card for it is, as the server judges it: every card for it then goes, with its lines.
   const hiddenDocs = new Set(docs.filter((d) => d.hiddenFromAI).map((d) => d.slug));

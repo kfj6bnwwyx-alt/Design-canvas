@@ -30,9 +30,10 @@ export interface BoardStageProps {
     | 'setOpenDoc'
     | 'addConnector'
     | 'updateConnector'
+    | 'pointing'
   >;
   selection: Pick<SelectionDomain, 'canvasSel' | 'selected' | 'clearSelection' | 'selectItem'>;
-  comments: Pick<CommentsDomain, 'closeFloating' | 'placeComment'>;
+  comments: Pick<CommentsDomain, 'closeFloating' | 'pinRects' | 'placeComment'>;
   claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report'>;
   /** Drawn over the board in screen px. */
   children?: ReactNode;
@@ -57,6 +58,8 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       tabStop={tabStopScreen(selection.selected)}
       editingNote={board.editingNote}
       connected={board.connected}
+      rects={comments.pinRects}
+      pointing={board.pointing}
       origins={ready.origins}
       register={board.register}
       onFrameLoad={board.welcome}

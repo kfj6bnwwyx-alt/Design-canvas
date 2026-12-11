@@ -1,5 +1,6 @@
 import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
+import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { ShellOutcome } from '../src/shared/outcome.ts';
 import { samePage, withoutHash } from '../src/shared/paths.ts';
@@ -118,6 +119,18 @@ export class ClaudeOnCanvas {
     this.events.send('remove-screens', r);
     await this.until(() => !this.screens.some(matches));
     return null;
+  };
+
+  /** A line Claude draws goes on the open canvas's board, which finds the things and elements its ends name. */
+  readonly drawLine = async (r: DrawLineRequest): Promise<Refusable> => {
+    if (!this.events.listeners) return NOT_OPEN;
+    return this.ask('draw-line', r);
+  };
+
+  /** A line Claude takes off the board. */
+  readonly removeLine = async (r: RemoveLineRequest): Promise<Refusable> => {
+    if (!this.events.listeners) return NOT_OPEN;
+    return this.ask('remove-line', r);
   };
 
   /** Lay the board's screens out to be looked at. */

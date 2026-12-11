@@ -103,7 +103,7 @@ export function ViewerStage(props: Props) {
             />
           );
         })}
-        <ViewerConnectors board={board} heights={heights} z={view.z} />
+        <ViewerConnectors board={board} heights={heights} ends={published.ends} pinRects={props.pinRects} z={view.z} />
         {board.notes.map((n) => (
           <ViewerNote key={n.id} note={n} onHeight={onHeight} />
         ))}

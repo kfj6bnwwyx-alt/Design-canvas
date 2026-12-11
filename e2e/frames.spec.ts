@@ -37,7 +37,9 @@ test('a page that redraws every frame stops while its screen isn’t in use, and
   await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
   await expect(held(page)).toBeVisible();
   // It says what is held, and what isn't.
-  await expect(held(page)).toHaveText('Loops paused');
+  // Two bars, named for whoever can't see them.
+  await expect(held(page)).toHaveAttribute('aria-label', 'Loops paused');
+  await expect(held(page).locator('svg')).toBeVisible();
   await expect(held(page)).toHaveAttribute('title', /Content the page changes on a timer still updates/);
   await expect(held(page)).toHaveAttribute('title', /Point at the screen to let it all move/);
 

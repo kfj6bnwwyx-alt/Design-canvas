@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
-import type { FrameModel } from './board.ts';
+import type { Connector, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { endRefsFor } from './lineEnds.ts';
 import { PinRectStore, pinRefsFor, statusOf } from './pins.ts';
 
 interface Options {
   frames: FrameModel[];
   connected: Record<string, boolean>;
   threads: Thread[];
+  /** The board's lines: an end on an element is followed with the pins. */
+  connectors: Connector[];
   /** The thread open just now: followed even when resolved. */
   openId: string | null;
   inspectors: Inspectors;
 }
 
-/** Where pinned elements are: each screen's inspector follows those on its page and reports their boxes. */
-export function usePinTracking({ frames, connected, threads, openId, inspectors }: Options) {
+/** Where pinned elements are, and those lines end on: each screen's inspector follows those on its page and reports their boxes. */
+export function usePinTracking({ frames, connected, threads, connectors, openId, inspectors }: Options) {
   const pinRects = useMemo(() => new PinRectStore(), []);
   // Re-renders only when a pin is found, moved or lost: not as pages scroll.
   useSyncExternalStore(pinRects.subscribe, () => statusOf(pinRects.get()));
@@ -24,13 +27,13 @@ export function usePinTracking({ frames, connected, threads, openId, inspectors 
   useEffect(() => {
     for (const f of frames) {
       if (!connected[f.id]) continue;
-      const pins = pinRefsFor(threads, f, openId);
+      const pins = [...pinRefsFor(threads, f, openId), ...endRefsFor(connectors, f)];
       const key = JSON.stringify(pins);
       if (tracked.current[f.id] === key) continue;
       tracked.current[f.id] = key;
       inspectors.send(f.id, { type: 'track-pins', pins });
     }
-  }, [frames, connected, threads, openId, inspectors]);
+  }, [frames, connected, threads, connectors, openId, inspectors]);
 
   return {
     pinRects,

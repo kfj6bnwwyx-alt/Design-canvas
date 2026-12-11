@@ -3,6 +3,7 @@ import { act, createElement, createRef } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStage, type BoardStageProps } from './BoardStage.tsx';
 import type { Board, FrameModel } from './board.ts';
+import { PinRectStore } from './pins.ts';
 import { render } from './testRender.ts';
 import { ViewStore } from './viewStore.ts';
 
@@ -26,6 +27,7 @@ const ready = { board: items, drawn: items, active: frames[0], origins };
 const viewport = createRef<HTMLElement>();
 const register = () => {};
 const store = new ViewStore({ x: 0, y: 0, z: 1 });
+const pinRects = new PinRectStore();
 
 /** The domains as useShell makes them on every render: new objects and closures around the same state. */
 const props = (): BoardStageProps => ({
@@ -44,6 +46,7 @@ const props = (): BoardStageProps => ({
     layered: {},
     working: {},
     connected: {},
+    pointing: { at: async () => null, away: () => {} },
     editingNote: null,
     setEditingNote: () => {},
     focusLabel: () => {},
@@ -61,7 +64,7 @@ const props = (): BoardStageProps => ({
     updateConnector: () => {},
   },
   selection: { canvasSel: null, selected: null, clearSelection: () => {}, selectItem: () => {} },
-  comments: { closeFloating: () => {}, placeComment: () => {} },
+  comments: { closeFloating: () => {}, pinRects, placeComment: () => {} },
   claude: { status: null, pickOption: async () => {}, report: () => {} },
 });
 

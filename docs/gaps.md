@@ -314,3 +314,12 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - `add_screen` on a single-page app. Such an app answers every path, so the check for a missing page passes and only `screenshot_page` shows the page isn't there.
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.
+
+## Lines from an element
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| An end's element is found by its selector | A line's end follows the element its selector, text and markup find, as a comment's pin does. If the page changes so they find nothing, or the screen shows another page, the end sits at the screen's side and the panel says so; it isn't moved to a likely match | Offer the nearest match, as edits do | Small |
+| No element in a frame or a closed shadow root | The Connector tool picks what the Comment tool can: nothing inside a frame within the page or a closed shadow root, where the end goes to the whole screen | By design | |
+| A published picture places an end once | In a picture the end is where the element was when the picture was taken, cut to the picture: one below the fold of a screen with no height of its own sits at the screen's side | Leave it | |
+| Claude can't draw to a point | `draw_line` joins screens, elements, notes and documents; an end on open canvas is only drawn by hand. It can't make a note either | `add_note` (SPEC.md) | Small |

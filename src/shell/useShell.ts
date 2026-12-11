@@ -35,6 +35,7 @@ import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useContextMenu } from './useContextMenu.ts';
+import type { Described } from './useDescribe.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
 import { useDocPlacing } from './useDocPlacing.ts';
 import { useDocs } from './useDocs.ts';
@@ -44,8 +45,10 @@ import { useFrameStatus } from './useFrameStatus.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
 import { useLeftPages } from './useLeftPages.ts';
+import { useLineCommands } from './useLineCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
+import { usePointing } from './usePointing.ts';
 import { useBoardProposals } from './useProposals.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
@@ -138,6 +141,7 @@ export function useShell(): ShellView {
   };
   const commentFlow = useCommentFlow({
     frames: board?.frames,
+    connectors: board?.connectors,
     sizes,
     connected: status.connected,
     activeFrame: active,
@@ -186,7 +190,14 @@ export function useShell(): ShellView {
     rewriteHistory: history.rewrite,
     renameCards: boards.renameDocCards,
   });
-  const onDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
+  const onProposalDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
+  const pointing = usePointing(inspectors, status.connected);
+  const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.checkpoint });
+  const onDescribed = (msg: Described) => {
+    onProposalDescribed(msg);
+    pointing.onDescribed(msg);
+    onLineDescribed(msg);
+  };
   useScreenCommands({
     boards,
     selection,
@@ -328,6 +339,8 @@ export function useShell(): ShellView {
         docs,
         target,
         connected: status.connected,
+        pointing: pointing.pointing,
+        lineRects: commentFlow.pinRects,
         working: working.marks,
         names,
         activity,

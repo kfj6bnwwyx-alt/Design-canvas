@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { CONNECTOR_ARROWS, type Connector, type ConnectorArrow, MAX_LINE_LABEL } from './board.ts';
+import type { EndInfo } from './endNames.ts';
+import { END_NAMES, type EndName } from './lineEnds.ts';
 
 const ARROW_LABELS: Record<ConnectorArrow, string> = { none: 'None', end: 'At the end', both: 'At both ends' };
 
 interface ConnectorProps {
   connector: Connector;
+  /** What each end is on. */
+  ends: Record<EndName, EndInfo>;
+  /** Put an end that's on an element on its whole screen. */
+  onWholeScreen: (which: EndName) => void;
   /** Goes up when a double-click on the line asks to write its label. */
   labelFocus: number;
   onChange: (patch: Partial<Connector>) => void;
@@ -12,7 +18,25 @@ interface ConnectorProps {
 }
 
 /** Properties of the selected line. */
-export function ConnectorPanel({ connector, labelFocus, onChange, onDelete }: ConnectorProps) {
+const END_LABELS: Record<EndName, string> = { from: 'From', to: 'To' };
+
+/** What one end is on, with the way to put it on the whole screen when it's on an element. */
+function EndRow({ which, end, onWholeScreen }: { which: EndName; end: EndInfo; onWholeScreen: () => void }) {
+  return (
+    <div className="line-end" data-end={which}>
+      <span className="line-end-which">{END_LABELS[which]}</span>
+      <span className="line-end-name">{end.name}</span>
+      {end.lost && <p className="hint">Its element isn’t on the page now, so it’s on the screen’s side.</p>}
+      {end.onElement && (
+        <button type="button" className="text-btn" onClick={onWholeScreen}>
+          Attach to the whole screen
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ConnectorPanel({ connector, ends, labelFocus, onChange, onWholeScreen, onDelete }: ConnectorProps) {
   const label = useRef<HTMLInputElement>(null);
   const asked = useRef(labelFocus);
   useEffect(() => {
@@ -67,7 +91,16 @@ export function ConnectorPanel({ connector, labelFocus, onChange, onDelete }: Co
             <option value="dashed">Dashed</option>
           </select>
         </label>
-        <p className="hint">Drag either end to attach it to something else.</p>
+      </div>
+      <div className="group">
+        <h3>Ends</h3>
+        {END_NAMES.map((which) => (
+          <EndRow key={which} which={which} end={ends[which]} onWholeScreen={() => onWholeScreen(which)} />
+        ))}
+        <p className="hint">
+          Drag either end to attach it to something else. Inside a screen it takes the element under it; at the screen’s
+          edge, or with Alt held, the whole screen.
+        </p>
       </div>
       <footer className="panel-foot">
         <button type="button" className="text-btn danger" onClick={onDelete} title="Delete line  ⌫">

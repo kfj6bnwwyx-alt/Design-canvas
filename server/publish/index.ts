@@ -3,13 +3,14 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import type { Thread } from '../../src/shared/comment.ts';
 import { PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
-import { deviceOf, type FrameModel, frameLabel } from '../../src/shell/board.ts';
+import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/shell/board.ts';
 import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
 import { assemble, type Published } from './assemble.ts';
 import { type Built, builtFiles, filesIn } from './built.ts';
 import { type CaptureJob, type CaptureResult, captureAll } from './capture.ts';
 import { checkOutFolder, NO_JEKYLL, prepareOutFolder, writeOutFolder } from './folder.ts';
 import { checkAll } from './framing.ts';
+import { endsToFind } from './lineEnds.ts';
 import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
 import { elementsToFind } from './pins.ts';
 import { type ProjectBoard, readProject } from './read.ts';
@@ -70,11 +71,19 @@ async function openBrowser(
   }
 }
 
-function captureJobs(frames: FrameModel[], plans: Map<string, Plan>, threads: Thread[]): CaptureJob[] {
-  return frames.flatMap((f) => {
+function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]): CaptureJob[] {
+  return board.frames.flatMap((f) => {
     const plan = plans.get(f.id);
     return plan?.kind === 'capture'
-      ? [{ screen: f.id, url: plan.url, device: windowOf(f), size: screenSize(f), find: elementsToFind(threads, f) }]
+      ? [
+          {
+            screen: f.id,
+            url: plan.url,
+            device: windowOf(f),
+            size: screenSize(f),
+            find: [...elementsToFind(threads, f), ...endsToFind(board, f)],
+          },
+        ]
       : [];
   });
 }
@@ -128,7 +137,7 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
     const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, docs: docs.size, issues };
     deps.say(describePublish({ ...summary, notices: project.notices }));
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
-    const jobs = captureJobs(board.frames, plans, threads);
+    const jobs = captureJobs(board, plans, threads);
     const shots = browser
       ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
       : new Map<string, CaptureResult>();

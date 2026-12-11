@@ -47,6 +47,23 @@ describe('boardNotes', () => {
     ]);
   });
 
+  it('says which element of a screen a line starts at', () => {
+    const element = { page: '/', selector: 'main > button', text: 'Book', html: '<button>Book</button>' };
+    const out = boardNotes(
+      {
+        ...board,
+        connectors: [{ id: 'c', from: { item: 'f', element }, to: { item: 's' }, arrow: 'end', dash: false }],
+      },
+      names,
+      {},
+    );
+    expect(out.lines[0].from).toEqual({
+      screen: 'Home · / · Laptop',
+      page: '/',
+      element: { selector: 'main > button', text: 'Book' },
+    });
+  });
+
   it('leaves out a note hidden from AI and the lines attached to it, labels included', () => {
     const out = boardNotes(
       {
