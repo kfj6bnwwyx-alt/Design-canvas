@@ -1,4 +1,5 @@
 import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
+import { resolveByHand } from './byHand.ts';
 import { gapOf } from './snapshot.ts';
 
 // What a value comes to on an element depends on where it is: `1rem` on the root's
@@ -70,6 +71,6 @@ export function resolveValue(el: Element, prop: StyleProp, value: string): Resol
   const base = readStyle(el, prop);
   const computed = readUnder(el, prop, value, () => readStyle(el, prop));
   if (computed !== base || canMove(el, prop, base)) return { computed };
-  const standIn = viaStandIn(el, prop, value);
-  return standIn !== null ? { computed: standIn } : { unresolved: 'an !important rule holds this property' };
+  const held = viaStandIn(el, prop, value) ?? resolveByHand(el, prop, value);
+  return held !== null ? { computed: held } : { unresolved: 'an !important rule holds this property' };
 }

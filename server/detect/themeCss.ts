@@ -1,7 +1,7 @@
 import type { TailwindTheme } from '../../src/shared/project.ts';
 
 /**
- * The spacing, font sizes and breakpoints set in `@theme { … }` blocks.
+ * The spacing, font sizes, radii, breakpoints and colour names set in `@theme { … }` blocks.
  * Only plain lengths (px, rem) are read; `calc()` and `var()` values are skipped.
  */
 export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
@@ -10,14 +10,25 @@ export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
     for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
       const px = toPx(value.trim());
       if (px !== null) addToTheme(out, name, px);
+      else if (isColorName(name)) addColor(out, name.slice(6));
     }
   }
   return out;
 }
 
+/** `--color-brand-500` names a colour, whatever its value (`#f00`, `oklch()`, `var()`). */
+const isColorName = (name: string) => /^color-[\w-]+$/.test(name);
+const MAX_COLORS = 2000;
+
+function addColor(out: Omit<TailwindTheme, 'version'>, name: string): void {
+  const colors = out.colors ?? [];
+  if (colors.length < MAX_COLORS && !colors.includes(name)) out.colors = [...colors, name];
+}
+
 function addToTheme(out: Omit<TailwindTheme, 'version'>, name: string, px: number): void {
   if (name === 'spacing') out.spacing = px;
   else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };
+  else if (/^radius-[\w-]+$/.test(name)) out.radius = { ...out.radius, [name.slice(7)]: px };
   else if (name.startsWith('breakpoint-')) out.breakpoints = { ...out.breakpoints, [name.slice(11)]: px };
 }
 
@@ -50,7 +61,8 @@ export function stripComments(css: string): string {
   }
 }
 
-function toPx(value: string): number | null {
+export function toPx(value: string): number | null {
+  if (value === '0') return 0;
   const m = /^(-?\d*\.?\d+)(px|rem)$/.exec(value);
   if (!m) return null;
   const n = Number(m[1]);

@@ -1,8 +1,9 @@
 import path from 'node:path';
 import type { TailwindTheme } from '../../src/shared/project.ts';
-import { readProjectFile } from '../ownFile.ts';
+import { readOwnFile, readProjectFile } from '../ownFile.ts';
 import { firstExisting, readJson } from './files.ts';
 import { projectCss } from './projectCss.ts';
+import { MAX_CONFIG_BYTES, parseTailwindConfig } from './tailwindConfig.ts';
 import { parseThemeCss } from './themeCss.ts';
 
 const TAILWIND_PACKAGES = ['tailwindcss', '@tailwindcss/vite', '@tailwindcss/postcss', '@tailwindcss/cli'];
@@ -17,8 +18,13 @@ export async function detectTailwind(
   if (!TAILWIND_PACKAGES.some((name) => name in deps) && !config) return null;
   const version = await tailwindVersion(root, deps, config);
   if (version !== 4) {
-    const note = `Tailwind 3 with the default theme${config ? `: custom values in ${config} aren't read yet` : ''}.`;
-    return { tailwind: { version }, note };
+    const theme = config ? await readV3Theme(root, config) : {};
+    const note = !config
+      ? 'Tailwind 3 with the default theme.'
+      : Object.keys(theme).length
+        ? `Tailwind 3; theme from ${config} (values written out in the file; anything computed isn't read).`
+        : `Tailwind 3 with the default theme: no values written out in ${config} to read.`;
+    return { tailwind: { version, ...theme }, note };
   }
   const { theme, files } = await readV4Theme(root);
   return {
@@ -59,9 +65,24 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
     const parsed = parseThemeCss(text);
     if (!Object.keys(parsed).length) continue;
     used.push(file);
-    if (parsed.spacing !== undefined) theme.spacing = parsed.spacing;
-    if (parsed.text) theme.text = { ...theme.text, ...parsed.text };
-    if (parsed.breakpoints) theme.breakpoints = { ...theme.breakpoints, ...parsed.breakpoints };
+    mergeTheme(theme, parsed);
   }
   return { theme, files: used };
+}
+
+/** A v3 theme lives in a JS config, which is read as text and never run. */
+async function readV3Theme(root: string, config: string): Promise<Omit<TailwindTheme, 'version'>> {
+  const text = await readOwnFile(root, path.join(root, config), MAX_CONFIG_BYTES).catch(() => null);
+  return text ? parseTailwindConfig(text) : {};
+}
+
+type Theme = Omit<TailwindTheme, 'version'>;
+
+/** A later file's values over an earlier one's: names by name, lists joined. */
+function mergeTheme(into: Theme, from: Theme): void {
+  if (from.spacing !== undefined) into.spacing = from.spacing;
+  if (from.colors) into.colors = [...new Set([...(into.colors ?? []), ...from.colors])];
+  for (const key of ['text', 'radius', 'breakpoints'] as const) {
+    if (from[key]) into[key] = { ...into[key], ...from[key] };
+  }
 }

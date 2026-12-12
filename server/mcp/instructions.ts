@@ -16,9 +16,9 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    only to that screen range. Without a framework, "from" and "to" are CSS values. offScale: true means the user
    typed a value off the design scale on purpose; keep it unless the project's conventions forbid arbitrary values.
    Colours are different: the canvas can't see the palette, so a picked colour arrives as an arbitrary class
-   (bg-[#1f6feb], text-[rgba(0,0,0,0.5)]) and is never marked offScale. If the project has that same colour under a
-   name (see the tokens in canvas://context), use the name; otherwise keep the arbitrary value, alpha included. Don't
-   swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
+   (bg-[#1f6feb], text-[#000000]/50) and is never marked offScale. If the project has that same colour under a
+   name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier (bg-primary/50);
+   otherwise keep the arbitrary value, alpha included. Don't swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
 4. If the element is rendered from a shared component, change the component unless that would clearly affect
    other places the user didn't mean to change; say which you chose in the note.
 5. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason) if you couldn't.

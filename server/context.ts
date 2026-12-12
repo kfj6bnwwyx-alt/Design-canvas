@@ -60,7 +60,9 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
         ? BOOTSTRAP_BREAKPOINTS
         : {};
   if (project.css === 'tailwind' && project.tailwind?.version === 3) {
-    gaps.push("Tailwind 3 config values (custom spacing, screens, colours) aren't read; defaults are listed.");
+    gaps.push(
+      "Tailwind 3 config values written out in the file are read (spacing, font sizes, radii, screens, colour names); anything computed isn't, and the defaults stand in for it.",
+    );
   }
 
   return {

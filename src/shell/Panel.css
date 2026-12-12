@@ -734,6 +734,23 @@
   white-space: nowrap;
 }
 
+.field.color .color-alpha {
+  flex: none;
+  width: 40px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+
+.field.color .color-alpha:disabled {
+  opacity: 0.5;
+}
+
 .field.toggle {
   gap: 6px;
   padding: 0 6px;

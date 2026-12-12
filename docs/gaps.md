@@ -270,17 +270,13 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 | Gap | What happens | Way out |
 |---|---|---|
-| Tailwind 4's `--radius-*` | Theme radii aren't read: detection (`parseThemeCss`) doesn't pass them to the scale, so a custom radius comes out arbitrary and flagged, and arrows step through the default names | Add `radius` to `TailwindTheme`, as `text` is |
-| Custom colour names | `bg-primary` is recognised by excluding Tailwind's own non-colour families, since the scale doesn't have the project's palette. A plugin's `bg-noise` reads as a colour; a colour named `left-panel` doesn't | Pass the theme's `--color-*` to the scale and look names up |
-| Bootstrap's colours and radii | `text-primary`, `bg-primary` and `rounded-3` aren't seen as what sets the property, so `from` is the computed value and the old class may stay. Colours and radii go as raw CSS | Add them to the table, with the default theme's values |
-| Values under `!important` | A percent or unitless line height can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. Lengths and colours are fine | Resolve percents by hand against the parent |
+| Colour names outside the palette | A name in the theme's palette (`--color-*`, a v3 config's `colors`) is a colour whatever it's called. Any other name is still told by excluding Tailwind's own non-colour families, so a plugin's `bg-noise` reads as a colour | Name Tailwind's default colours too, then a name in neither is no colour |
+| Values under `!important` | A percent length, such as `width: 50%`, can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. A percent or unitless line height, a percent or `em` font size, lengths and colours are fine | Resolve percents by hand against the box they refer to |
 | Older browsers and `display` | Animating `display` needs a recent browser. Without it a keyword reads as written, so `inline` on a flex child, which computes to `block`, fails | |
-| `rounded-full` in its field | Reads as the huge length the browser reports (33554400) | Show the class's name |
-| Picking over alpha | The colour well has no alpha, so picking a colour makes it opaque | An alpha control |
 
 ## From earlier phases
 
-- Custom Tailwind 3 config values aren't read, and there's no detection from class patterns (phase 2).
+- There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read, nor is a `theme.spacing` that replaces the defaults told from one that extends them.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4), and no direct class swaps without the LLM (phase 5).
 - Design tokens are planned, not built (phase 6).

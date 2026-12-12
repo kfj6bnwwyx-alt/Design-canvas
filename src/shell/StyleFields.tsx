@@ -1,5 +1,6 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import { compactRgb, hexToRgb, isTransparent, wellHex } from './colors.ts';
+import { AlphaInput } from './AlphaInput.tsx';
+import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellHex, withAlpha } from './colors.ts';
 
 /** What every control in the panel needs to show a property and change it. */
 export interface FieldProps {
@@ -69,9 +70,10 @@ interface ColorProps extends FieldProps {
 }
 
 /**
- * A colour well with its value beside it. The well has no alpha, so it shows the
- * colour without it, and the value reads whole: nothing is written unless a new
- * colour is picked, which is then opaque.
+ * A colour well with its value beside it, and its alpha in percent. Picking a
+ * colour keeps the alpha the property had (over nothing at all it's opaque), and
+ * the alpha can be set without picking: both are written as one colour. A colour
+ * that can't be read without the page (`var()`, a name) has no alpha to change.
  */
 export function ColorField({ prop, label, el, changed, onChange }: ColorProps) {
   const value = el.styles[prop];
@@ -83,9 +85,15 @@ export function ColorField({ prop, label, el, changed, onChange }: ColorProps) {
         type="color"
         aria-label={label}
         value={wellHex(value) ?? '#000000'}
-        onChange={(e) => onChange(prop, hexToRgb(e.target.value))}
+        onChange={(e) => onChange(prop, pickedColor(e.target.value, value))}
       />
       <span className="color-value">{shown}</span>
+      <AlphaInput
+        prop={prop}
+        percent={alphaPercent(value)}
+        disabled={!parseColor(value) || isTransparent(value)}
+        onChange={(percent) => onChange(prop, withAlpha(value, percent / 100) ?? value)}
+      />
     </label>
   );
 }

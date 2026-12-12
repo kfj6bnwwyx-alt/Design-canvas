@@ -1,6 +1,6 @@
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import { compactRgb, isTransparent } from './colors.ts';
+import { compactRgb, isTransparent, parseColor, wellHex } from './colors.ts';
 import type { Scope } from './edits.ts';
 import {
   type CssScale,
@@ -86,6 +86,10 @@ interface Tailwind {
   sizes: Record<string, number>;
   breakpoints: Record<string, number>;
   radii: Record<string, number>;
+  /** v3's `theme.spacing` keys the project added or changed (`18` = 72px): over the default keys. */
+  keys: Record<string, number>;
+  /** Names in the project's palette, from its theme. */
+  colors: Set<string>;
 }
 
 const themed = (theme: TailwindTheme): Tailwind => ({
@@ -93,7 +97,9 @@ const themed = (theme: TailwindTheme): Tailwind => ({
   v4: theme.version === 4,
   sizes: { ...TEXT_SIZES, ...theme.text },
   breakpoints: { ...BREAKPOINTS, ...theme.breakpoints },
-  radii: theme.version === 4 ? RADII_V4 : RADII_V3,
+  radii: { ...(theme.version === 4 ? RADII_V4 : RADII_V3), ...theme.radius },
+  keys: theme.version === 4 ? {} : { ...theme.spacingKeys },
+  colors: new Set(theme.colors),
 });
 
 /** A value as a class, and whether that's on the scale rather than an arbitrary value. */
@@ -114,14 +120,29 @@ const opacityClass = (value: string) => {
   return onFives ? named(`opacity-${fmt(percent)}`) : arbitrary(`opacity-[${value}]`);
 };
 
+/** Opacities v3 names by default, in percent: `bg-red-500/30` works, `/37` needs an arbitrary value. */
+const V3_ALPHAS = [0, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, 100];
+
+/** Tailwind's way to say a colour's alpha: `/50`, or `/[0.375]` where its scale has no such step. */
+function alphaModifier({ v4 }: Tailwind, alpha: number): string {
+  const percent = alpha * 100;
+  const whole = Math.round(percent);
+  const named = near(percent, whole) && (v4 || V3_ALPHAS.includes(whole));
+  return named ? `/${whole}` : `/[${fmt(alpha)}]`;
+}
+
 /**
- * The canvas can't see the project's palette, so it can't call any colour off
- * it: a picked colour goes as an arbitrary value, unflagged, and Claude uses
+ * The canvas can't see the project's palette values, so it can't call a colour
+ * off it: a picked colour goes as an arbitrary value, unflagged, and Claude uses
  * the palette's name when it has this same colour (server/mcp/instructions.ts).
+ * A colour with alpha keeps it as Tailwind's modifier: `bg-[#1f6feb]/50`.
  */
-const colorClass = (prefix: string, value: string) => {
+const colorClass = (tw: Tailwind, prefix: string, value: string) => {
   if (isTransparent(value)) return named(`${prefix}-transparent`);
   if (value.toLowerCase() === 'currentcolor') return named(`${prefix}-current`);
+  const alpha = /^rgba?\(/i.test(value.trim()) ? parseColor(value)?.a : undefined;
+  const hex = wellHex(value);
+  if (alpha !== undefined && alpha < 1 && hex) return named(`${prefix}-[${hex}]${alphaModifier(tw, alpha)}`);
   return named(`${prefix}-[${compactRgb(value) ?? underscored(value)}]`);
 };
 
@@ -144,12 +165,16 @@ const leadingClass = ({ v4, unit }: Tailwind, n: number) => {
 };
 
 /** Spacing, margin, gap: n units of the spacing scale; margins may be negative. */
-const spacingClass = ({ v4, unit }: Tailwind, prefix: string, n: number) => {
+const spacingClass = ({ v4, unit, keys }: Tailwind, prefix: string, n: number) => {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
+  const own = Object.keys(keys).find((k) => near(keys[k], abs));
+  if (own !== undefined) return named(`${sign}${prefix}-${own}`);
   if (!v4 && near(abs, 1)) return named(`${sign}${prefix}-px`);
   const quarter = Math.round((abs / unit) * 4) / 4;
-  return near(abs / unit, quarter) && (v4 || SPACING_KEYS.includes(quarter))
+  // A default key the project gave another value no longer means this one.
+  const onScale = v4 || (SPACING_KEYS.includes(quarter) && !(fmt(quarter) in keys));
+  return near(abs / unit, quarter) && onScale
     ? named(`${sign}${prefix}-${fmt(quarter)}`)
     : arbitrary(`${sign}${prefix}-[${fmt(abs)}px]`);
 };
@@ -177,7 +202,7 @@ function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
   if (row) return named(row);
   if (spec.kind === 'keyword') return arbitrary(`[${prop}:${underscored(v)}]`);
   if (spec.kind === 'opacity') return opacityClass(v);
-  if (spec.kind === 'color') return colorClass(spec.tw[0], v);
+  if (spec.kind === 'color') return colorClass(tw, spec.tw[0], v);
   if (spec.kind === 'radius') return radiusClass(tw, v);
   if (spec.kind === 'font-weight') return arbitrary(`font-[${v}]`);
   return lengthClass(tw, prop, v);
@@ -207,9 +232,10 @@ const BUILT_IN_COLORS = new Set(['black', 'white', 'transparent', 'current', 'in
 /** A theme colour's name: `red-500`, or one the project added, like `brand-50` or `muted-foreground`. */
 const COLOR_NAME = /^[a-z]+(-[a-z0-9]+)*$/;
 /**
- * Tailwind's own `bg-*` and `text-*` families that aren't colours. A name's
- * shape can't rule them out and the scale doesn't have the project's palette to
- * look it up in (docs/gaps.md), so these are the one thing checked by exclusion.
+ * Tailwind's own `bg-*` and `text-*` families that aren't colours. A name in the
+ * project's palette is a colour whatever it's called; any other name's shape
+ * can't rule these out, since the palette is only what the theme wrote out and
+ * doesn't have Tailwind's own colours, so they're checked by exclusion.
  */
 const OTHER_UTILITIES = new Set(
   'auto balance blend bottom center clip conic contain cover ellipsis end fixed gradient justify left linear local no none nowrap opacity origin position pretty radial repeat right scroll shadow size start top wrap'.split(
@@ -218,12 +244,13 @@ const OTHER_UTILITIES = new Set(
 );
 
 /** Whether what follows `bg-` or `text-` is a colour. */
-function isColor(v: string): boolean {
+function isColor({ colors, sizes }: Tailwind, v: string): boolean {
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
   const name = v.split('/')[0];
-  if (BUILT_IN_COLORS.has(name)) return true;
+  if (BUILT_IN_COLORS.has(name) || colors.has(name)) return true;
+  if (name in sizes) return false;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
 }
 
@@ -239,7 +266,7 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
     case 'opacity':
       return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
     case 'color':
-      return !(v.split('/')[0] in tw.sizes) && isColor(v);
+      return isColor(tw, v);
     default:
       return true;
   }
@@ -264,12 +291,16 @@ function currentClass(tw: Tailwind, prop: StyleProp, classes: string, want: stri
   return null;
 }
 
+/** The default spacing keys in px, less those the project gave another value. */
+const defaultKeys = ({ unit, keys }: Tailwind) => SPACING_KEYS.filter((k) => !(String(k) in keys)).map((k) => k * unit);
+
 /** The scale of sizes: the spacing keys, then on up. Never ends: see stepOnLadder. */
-const sizeLadder = ({ unit }: Tailwind) => sortedScale([...SPACING_KEYS, ...SIZE_KEYS].map((k) => k * unit));
+const sizeLadder = (tw: Tailwind) =>
+  sortedScale([...defaultKeys(tw), ...SIZE_KEYS.map((k) => k * tw.unit), ...Object.values(tw.keys)]);
 
 /** The scale to step a property along; null when it has none. */
 function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
-  const spacing = sortedScale([...SPACING_KEYS.map((k) => k * tw.unit), ...(tw.v4 ? [] : [1])]);
+  const spacing = sortedScale([...defaultKeys(tw), ...(tw.v4 ? [] : [1]), ...Object.values(tw.keys)]);
   switch (kind) {
     case 'spacing':
     case 'gap':

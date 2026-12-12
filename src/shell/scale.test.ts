@@ -105,6 +105,16 @@ describe('tailwindScale v4', () => {
     expect(custom.describe('padding-top', '20px', scope('Tablet'))).toBe('min-[768px]:max-xl:pt-4');
   });
 
+  it('names and steps through the theme radii', () => {
+    const custom = tailwindScale({ version: 4, radius: { card: 10, lg: 9 } });
+    expect(custom.describe('border-radius', '10px', null)).toBe('rounded-card');
+    expect(custom.describe('border-radius', '9px', null)).toBe('rounded-lg');
+    expect(custom.onScale('border-radius', '10px')).toBe(true);
+    expect(custom.step('border-radius', 9, 1)).toBe(10);
+    expect(custom.current('border-radius', 'p-2 rounded-card', null)).toBe('rounded-card');
+    expect(tw.describe('border-radius', '10px', null)).toBe('rounded-[10px]');
+  });
+
   it('prefixes breakpoint-scoped changes with the device range', () => {
     expect(tw.describe('padding-top', '16px', scope('Mobile'))).toBe('max-md:pt-4');
     expect(tw.describe('padding-top', '16px', scope('Tablet'))).toBe('md:max-xl:pt-4');
@@ -143,6 +153,81 @@ describe('tailwindScale v4', () => {
   });
 });
 
+describe('tailwindScale colours with alpha', () => {
+  const v3 = tailwindScale({ version: 3 });
+  const v4 = tailwindScale({ version: 4 });
+
+  it('keeps the alpha as the modifier, on the scale where Tailwind has one', () => {
+    expect(v4.describe('background-color', 'rgba(31, 111, 235, 0.5)', null)).toBe('bg-[#1f6feb]/50');
+    expect(v4.describe('color', 'rgba(31, 111, 235, 0.37)', null)).toBe('text-[#1f6feb]/37');
+    expect(v3.describe('color', 'rgba(31, 111, 235, 0.3)', null)).toBe('text-[#1f6feb]/30');
+    // v3 only has steps like 30 and 40.
+    expect(v3.describe('color', 'rgba(31, 111, 235, 0.37)', null)).toBe('text-[#1f6feb]/[0.37]');
+    expect(v4.describe('color', 'rgba(31, 111, 235, 0.375)', null)).toBe('text-[#1f6feb]/[0.375]');
+  });
+
+  it('leaves an opaque colour, nothing at all, and what is not rgb() as they were', () => {
+    expect(v4.describe('background-color', 'rgb(31, 111, 235)', null)).toBe('bg-[#1f6feb]');
+    expect(v4.describe('background-color', 'rgba(0, 0, 0, 0)', null)).toBe('bg-transparent');
+    expect(v4.describe('color', 'oklch(0.637 0.237 25.331 / 0.5)', null)).toBe(
+      'text-[oklch(0.637_0.237_25.331_/_0.5)]',
+    );
+  });
+
+  it('finds the class that set a colour with alpha', () => {
+    expect(v4.current('background-color', 'p-2 bg-[#1f6feb]/50', null)).toBe('bg-[#1f6feb]/50');
+    expect(v4.current('color', 'text-[#1f6feb]/[0.375]', null)).toBe('text-[#1f6feb]/[0.375]');
+  });
+});
+
+describe('tailwindScale with the project palette', () => {
+  const palette = tailwindScale({ version: 4, colors: ['primary', 'brand-500', 'left-panel', 'noise'] });
+  const plain = tailwindScale({ version: 4 });
+
+  it('takes a name in the palette as a colour, even one that looks like another utility', () => {
+    expect(palette.current('background-color', 'p-2 bg-left-panel', null)).toBe('bg-left-panel');
+    expect(palette.current('color', 'text-brand-500/80 text-sm', null)).toBe('text-brand-500/80');
+    expect(palette.current('background-color', 'bg-primary', null)).toBe('bg-primary');
+    // `noise` is the project's colour here, but a plugin's utility in a project that has no such colour.
+    expect(palette.current('background-color', 'bg-noise', null)).toBe('bg-noise');
+  });
+
+  it('falls back to the families that are not colours for a name it does not know', () => {
+    expect(palette.current('background-color', 'bg-gradient-to-r bg-cover', null)).toBeNull();
+    expect(palette.current('background-color', 'bg-red-500', null)).toBe('bg-red-500');
+    expect(plain.current('background-color', 'bg-left-panel', null)).toBeNull();
+    expect(plain.current('background-color', 'bg-primary', null)).toBe('bg-primary');
+  });
+
+  it('keeps a text size a size, and a palette name a colour, under text-', () => {
+    expect(palette.current('color', 'text-lg', null)).toBeNull();
+    expect(palette.current('font-size', 'text-primary text-lg', null)).toBe('text-lg');
+  });
+});
+
+describe('tailwindScale v3 with its own spacing keys', () => {
+  const custom = tailwindScale({ version: 3, spacingKeys: { '18': 72, '4': 20, gutter: 30 }, text: { hero: 64 } });
+  it('names a project key, and gives up a default key the project changed', () => {
+    expect(custom.describe('padding-top', '72px', null)).toBe('pt-18');
+    expect(custom.describe('padding-top', '30px', null)).toBe('pt-gutter');
+    expect(custom.describe('margin-top', '-30px', null)).toBe('-mt-gutter');
+    expect(custom.describe('padding-top', '20px', null)).toBe('pt-4');
+    // `p-4` is 20px in this project, so 16px is no key.
+    expect(custom.describe('padding-top', '16px', null)).toBe('pt-[16px]');
+    expect(custom.onScale('padding-top', '16px')).toBe(false);
+    expect(custom.describe('font-size', '64px', null)).toBe('text-hero');
+  });
+
+  it('steps through the project keys', () => {
+    expect(custom.step('padding-top', 28, 1)).toBe(30);
+    // 16px was `4`, now 20px, so 16px is between 14 and 20.
+    expect(custom.step('padding-top', 16, 1)).toBe(20);
+    expect(custom.step('padding-top', 20, -1)).toBe(14);
+    expect(custom.step('padding-top', 30, 1)).toBe(32);
+    expect(custom.step('width', 64, 1)).toBe(72);
+  });
+});
+
 describe('tailwindScale v3', () => {
   const tw = tailwindScale({ version: 3 });
 
@@ -161,6 +246,27 @@ describe('tailwindScale v3', () => {
 });
 
 describe('bootstrapScale', () => {
+  it('names the theme colours and corners the default theme has, and swaps the class that set them', () => {
+    expect(bootstrapScale.describe('color', 'rgb(13, 110, 253)', null)).toBe('text-primary');
+    expect(bootstrapScale.describe('background-color', 'rgb(25, 135, 84)', null)).toBe('bg-success');
+    expect(bootstrapScale.describe('background-color', 'rgba(0, 0, 0, 0)', null)).toBe('bg-transparent');
+    expect(bootstrapScale.describe('color', 'rgb(1, 2, 3)', null)).toBe('rgb(1, 2, 3)');
+    expect(bootstrapScale.onScale('color', 'rgb(1, 2, 3)')).toBe(true);
+    expect(bootstrapScale.current('color', 'lead text-center text-primary', null)).toBe('text-primary');
+    expect(bootstrapScale.current('color', 'text-center', null)).toBeNull();
+    expect(bootstrapScale.current('color', 'text-body-secondary', null)).toBe('text-body-secondary');
+    expect(bootstrapScale.current('background-color', 'card bg-light', null)).toBe('bg-light');
+    expect(bootstrapScale.describe('border-radius', '8px', null)).toBe('rounded-3');
+    expect(bootstrapScale.describe('border-radius', '6px', null)).toBe('rounded');
+    expect(bootstrapScale.describe('border-radius', '3.35544e+07px', null)).toBe('rounded-pill');
+    expect(bootstrapScale.describe('border-radius', '50%', null)).toBe('rounded-circle');
+    expect(bootstrapScale.describe('border-radius', '10px', null)).toBe('10px');
+    expect(bootstrapScale.current('border-radius', 'btn rounded-3', null)).toBe('rounded-3');
+    expect(bootstrapScale.current('border-radius', 'rounded-top', null)).toBeNull();
+    expect(bootstrapScale.step('border-radius', 8, 1)).toBe(16);
+    expect(bootstrapScale.describe('color', 'rgb(13, 110, 253)', scope('Tablet'))).toBe('rgb(13, 110, 253)');
+  });
+
   it('describes spacing 0–5, fs-1…6 and fw-* as classes', () => {
     expect(bootstrapScale.describe('padding-top', '16px', null)).toBe('pt-3');
     expect(bootstrapScale.describe('padding-right', '48px', null)).toBe('pe-5');
@@ -337,7 +443,7 @@ describe('the other properties', () => {
   });
 
   it('keeps a colour’s alpha', () => {
-    expect(tw.describe('color', 'rgba(0, 0, 0, 0.5)', null)).toBe('text-[rgba(0,0,0,0.5)]');
+    expect(tw.describe('color', 'rgba(0, 0, 0, 0.5)', null)).toBe('text-[#000000]/50');
     expect(tw.describe('color', 'rgba(1, 2, 3, 1)', null)).toBe('text-[#010203]');
   });
 

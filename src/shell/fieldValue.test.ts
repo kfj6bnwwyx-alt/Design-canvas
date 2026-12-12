@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { parseField, showField, stepPlain, stepStart, typedValue } from './fieldValue.ts';
+import {
+  type Named,
+  parseField,
+  showField,
+  stepPlain,
+  stepStart,
+  stepStartNamed,
+  typedValue,
+  typedWord,
+  wordFor,
+} from './fieldValue.ts';
 
 describe('parseField', () => {
   it('keeps the unit', () => {
@@ -56,5 +66,26 @@ describe('stepping', () => {
   it('moves a percent by one, down to zero', () => {
     expect(stepPlain(50, 1)).toBe(51);
     expect(stepPlain(0, -1)).toBe(0);
+  });
+});
+
+describe('a value with a word of its own', () => {
+  const full: Named = { at: 9999, word: 'full' };
+
+  it('reads as the word from where it begins, in the field unit only', () => {
+    expect(wordFor({ n: 33554400, unit: 'px' }, 'px', full)).toBe('full');
+    expect(wordFor({ n: 9999, unit: 'px' }, 'px', full)).toBe('full');
+    expect(wordFor({ n: 9998, unit: 'px' }, 'px', full)).toBeNull();
+    expect(wordFor({ n: 50000, unit: '%' }, 'px', full)).toBeNull();
+    expect(wordFor({ n: 33554400, unit: 'px' }, 'px')).toBeNull();
+  });
+
+  it('starts stepping no further out than the word, and takes the word typed', () => {
+    expect(stepStartNamed('3.35544e+07px', 0, full)).toBe(9999);
+    expect(stepStartNamed('12px', 0, full)).toBe(12);
+    expect(stepStartNamed('3.35544e+07px', 0)).toBe(33554400);
+    expect(typedWord(' Full ', full)).toBe(9999);
+    expect(typedWord('fuller', full)).toBeNull();
+    expect(typedWord('full')).toBeNull();
   });
 });
