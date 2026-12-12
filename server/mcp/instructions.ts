@@ -58,6 +58,14 @@ kept in .canvas/drafts/<name>.html; list_screens gives the file. An edit or thre
 belongs in that file, not in source: apply CSS values there, since a framework class in "to" may not exist in it. When
 the user wants a draft built for real, build the page in source as usual, then call promote_draft.
 
+To draw an option or a redraw of one element of a page without sending the page (a live app page is far too large to
+send), call draft_screen with from_page (the page), selector (the one element, as the canvas names it) and
+element_html (its new outer HTML, plus css if it needs styles) instead of html. It is made from the page as the canvas
+last saw it (a saved copy, kept only while the app runs and not for a deployed site), or from a draft's file. It
+answers with why when there is no saved copy, or the selector fits none or several: then send the whole page as html.
+Files that change in .canvas/drafts/ by any other means (a script) reload on the board, but each tool call is the way
+to go: scripts and commands each ask the user.
+
 Being seen: call set_status with a few words when you start each piece of work, so the user can see what you're doing
 on the canvas. Before calling a screen done, call screenshot_page to check how it looks. list_screens marks screens
 someone has signed off as ready: true; treat their design as settled, and ask before changing it.

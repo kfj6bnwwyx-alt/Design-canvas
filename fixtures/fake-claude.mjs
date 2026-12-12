@@ -50,10 +50,43 @@ const replaces = forTool('replaces');
 if (picked) {
   await call('promote_draft', { draft: picked[2], page: picked[1] });
   say('I built your pick.');
+} else if (optionOf && forTool('selector')) {
+  // One selected element: each option is that element swapped into the page as last seen, with no placeholder first.
+  const selector = forTool('selector');
+  for (const name of ['Bold', 'Quiet']) {
+    const answer = await call('draft_screen', {
+      name,
+      from_page: optionOf,
+      selector,
+      element_html: `<div class="card-header swapped">${name} header</div>`,
+      css: '.swapped { font-weight: 800; }',
+      option_of: optionOf,
+    });
+    if (answer.isError) say(`Refused: ${answer.content[0].text}`);
+  }
+  say('Bold is heavier, Quiet is lighter.');
 } else if (optionOf) {
   await call('draft_screen', { name: 'Compact', html: page('Compact'), option_of: optionOf });
   await call('draft_screen', { name: 'Roomy', html: page('Roomy'), option_of: optionOf });
+  // A flow looks at the board while the run is still going.
+  if (prompt.includes('hold the options')) {
+    say('Drawn, still working.');
+    await new Promise(() => {});
+  }
   say('Compact is tighter, Roomy has more space.');
+} else if (prompt.includes('run commands')) {
+  // Two commands and a request to reach the network, as Claude Code's sandbox sends it: a yes for the run covers the
+  // second command and never the network.
+  const answers = [];
+  for (const [tool_name, input] of [
+    ['Bash', { command: 'ls' }],
+    ['Bash', { command: 'grep -r x .' }],
+    ['SandboxNetworkAccess', { host: 'example.com' }],
+  ]) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name, input } });
+    answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
+  }
+  say(answers.join(', '));
 } else if (replaces) {
   await call('draft_screen', { name: 'Built', html: page('Built by Claude'), replaces });
   say('I built your draft.');

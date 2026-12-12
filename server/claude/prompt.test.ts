@@ -3,7 +3,23 @@ import type { Actor } from '../../src/shared/activity.ts';
 import { parseAskRequest } from '../../src/shared/claude.ts';
 import { parseAnchor, type Thread } from '../../src/shared/comment.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
-import { aboutTarget, answerThread, buildPrompt } from './prompt.ts';
+import { aboutTarget, answerThread, buildPrompt, CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES } from './prompt.ts';
+
+describe('what a run is told about commands', () => {
+  it("steers Claude to its file tools and the canvas's pictures, since each command asks the person", () => {
+    expect(CLAUDE_TOOL_NOTES).toContain('asks the person');
+    expect(CLAUDE_TOOL_NOTES).toContain('Read, Grep and Glob');
+    expect(CLAUDE_TOOL_NOTES).toContain('screenshot_page, not curl');
+  });
+
+  it("reaches Claude's own run and no other agent's", () => {
+    const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't' });
+    const sent = args[args.indexOf('--append-system-prompt') + 1];
+    expect(sent).toContain(CLAUDE_TOOL_NOTES);
+    expect(sent).toContain(CANVAS_SYSTEM_PROMPT);
+    expect(CANVAS_SYSTEM_PROMPT).not.toContain('Read, Grep and Glob');
+  });
+});
 
 const draft = { page: '/__canvas-draft/plan', device: 'Laptop', name: 'Plan' };
 const home = { page: '/', device: 'Tablet', name: 'Home' };
@@ -36,6 +52,32 @@ describe('buildPrompt', () => {
     expect(prompt).toContain('option_of: "/__canvas-draft/plan"');
     expect(prompt).toContain("Change nothing in the project's source");
     expect(prompt).not.toContain('propose_variant');
+  });
+
+  it('tells it to write each option straight into draft_screen, with no script', () => {
+    const prompt = buildPrompt({ prompt: 'Try some', mode: 'explore', count: 3, target: draft });
+    expect(prompt).toContain("Write each option's HTML straight into draft_screen");
+  });
+
+  it('has one element swapped in, one call per option, when an element is selected', () => {
+    const el = { selector: 'div.card > h2', text: 'Pro', html: '<h2>Pro</h2>' };
+    const prompt = buildPrompt({
+      prompt: 'Try some',
+      mode: 'explore',
+      count: 3,
+      target: { ...home, element: el },
+    });
+    expect(prompt).toContain('from_page: the text of <page-content>/</page-content>');
+    expect(prompt).toContain('selector: the text of <page-content>div.card > h2</page-content>');
+    expect(prompt).toContain('element_html');
+    expect(prompt).toContain('draw no placeholder first');
+    expect(prompt).not.toContain('as a whole page');
+  });
+
+  it('still asks for whole pages when no element is selected', () => {
+    const prompt = buildPrompt({ prompt: 'Try some', mode: 'explore', count: 3, target: home });
+    expect(prompt).toContain('as a whole page');
+    expect(prompt).not.toContain('element_html');
   });
 
   it('offers variants for style-only options of an app page', () => {

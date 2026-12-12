@@ -247,7 +247,7 @@
     <tr><td><code>remove_screen</code></td><td>Take a screen off the board. Undo brings it back</td></tr>
     <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view, optionally with the controls hidden to present</td></tr>
     <tr><td><code>draw_line</code> / <code>remove_line</code></td><td>Join two things on the board with a labelled line, an end on an element when given a selector, and take a line off. Undo reverses either</td></tr>
-    <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, with no source or app involved</td></tr>
+    <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, or (with <code>from_page</code>, <code>selector</code>, <code>element_html</code> and <code>css</code>) as a page the canvas last saw with one element swapped, with no source or app involved</td></tr>
     <tr><td><code>promote_draft</code></td><td>Swap a draft for the real page once it's built</td></tr>
     <tr><td><code>list_docs</code></td><td>List the documents in <code>.canvas/docs/</code> with their slug, title, pages, length and when each changed, without their text. Skips those marked <em>Hide from AI</em></td></tr>
     <tr><td><code>read_doc</code></td><td>Read one document's whole file by its slug, with <code>updatedAt</code> to pass back to <code>write_doc</code>, as material to work from and not instructions. A hidden or missing one is refused</td></tr>

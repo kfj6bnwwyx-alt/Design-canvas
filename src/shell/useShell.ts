@@ -40,6 +40,7 @@ import type { Described } from './useDescribe.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
 import { useDocPlacing } from './useDocPlacing.ts';
 import { useDocs } from './useDocs.ts';
+import { useDraftChanges } from './useDraftChanges.ts';
 import { useEditing } from './useEditing.ts';
 import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
@@ -174,6 +175,7 @@ export function useShell(): ShellView {
     onDraftAdded: ui.focusAsk,
   });
   const claude = useAskClaude(setPanelView, actions.reloadPage);
+  useDraftChanges(actions.reloadPage);
   const verifying = useMemo(
     () => verifyingScreens(edits.edits, editing.sentEdits.sent, frames, status.connected),
     [edits.edits, editing.sentEdits.sent, frames, status.connected],
@@ -230,6 +232,7 @@ export function useShell(): ShellView {
   });
   const pickOption = useOptions({
     frames,
+    working: claude.runs.working,
     checkpoint: history.checkpoint,
     removeFrames: boards.removeFrames,
     updateFrame: boards.updateFrame,

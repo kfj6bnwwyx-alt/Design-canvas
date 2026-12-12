@@ -1,10 +1,12 @@
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel } from './board.ts';
-import { buildRequest, type PickPlan, planPick } from './options.ts';
+import { buildRequest, canPick, type PickPlan, planPick } from './options.ts';
 
 interface Options {
   frames: FrameModel[];
+  /** A run is going: nothing is picked until it ends. */
+  working: boolean;
   /** A step of its own for undo, ahead of the changes. */
   checkpoint: () => void;
   removeFrames: (ids: string[]) => void;
@@ -54,6 +56,7 @@ async function followUp(plan: PickPlan, adoption: Adoption | null, o: Options): 
 /** Choosing between options: the winner stays and the losers come off the board. Undo brings them back. */
 export function useOptions(o: Options) {
   return async (winnerId: string) => {
+    if (!canPick(o.working)) return;
     const plan = planPick(o.frames, winnerId);
     if (!plan) return;
     const adoption = await pageToAdopt(plan, o.readDraft);

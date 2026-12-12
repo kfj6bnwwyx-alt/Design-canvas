@@ -34,6 +34,17 @@ describe('SnapshotFiles', () => {
     expect(await fs.readFile(path.join(root, '.canvas/.gitignore'), 'utf8')).toMatch(/^snapshots\/$/m);
   });
 
+  it('gives what a page last showed, at its width or else at the newest one', async () => {
+    await files.write(upload('<p>wide</p>', '/shop', 1280));
+    await files.write(upload('<p>small</p>', '/shop', 390));
+    expect((await files.lastSeen('/shop#top', 1280))?.html).toBe('<p>wide</p>');
+    expect((await files.lastSeen('/shop', 390))?.html).toBe('<p>small</p>');
+    // No snapshot at this width: the newest of the page.
+    expect((await files.lastSeen('/shop', 768))?.html).toBe('<p>small</p>');
+    expect(await files.lastSeen('/other', 1280)).toBeNull();
+    expect(await new SnapshotFiles(root, { on: false }).lastSeen('/shop', 1280)).toBeNull();
+  });
+
   it('names its files after a hash, whatever the page', async () => {
     const odd = await files.write(upload('<p>x</p>', '/../../board.json?a=b'));
     expect(odd.id).toMatch(/^s[0-9a-f]{32}$/);

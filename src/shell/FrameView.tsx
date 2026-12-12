@@ -46,6 +46,8 @@ interface FrameViewProps {
   origins: FrameOrigins;
   /** Its part in a choice between options, if any. */
   choice?: ChoiceRole;
+  /** Its part in a choice that can be decided now: not while Claude is still drawing the options (`pickRole`). */
+  pick?: ChoiceRole;
   events: FrameEvents;
 }
 
@@ -55,11 +57,13 @@ interface FrameLabelProps {
   height: number;
   connected: boolean;
   choice?: ChoiceRole;
+  /** Its part in a choice that can be decided now: not while Claude is still drawing the options (`pickRole`). */
+  pick?: ChoiceRole;
   events: FrameEvents;
 }
 
 /** A screen's name bar: drag it to move the screen, double-click to rename, and its part in a choice. */
-function FrameLabel({ frame, width, height, connected, choice, events }: FrameLabelProps) {
+function FrameLabel({ frame, width, height, connected, choice, pick, events }: FrameLabelProps) {
   // The name before renaming, to go back to on Esc; null when not renaming.
   const [renaming, setRenaming] = useState<string | null>(null);
   const label = frameLabel(frame);
@@ -108,22 +112,22 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
         </>
       )}
       {/* In a choice, the room goes to the name and the button. */}
-      {!choice && (
+      {!pick && (
         <span className="device-meta">
           {Math.round(width)}×{Math.round(height)}
         </span>
       )}
-      {choice && (
+      {pick && (
         <button
           type="button"
-          className={`device-pick${choice === 'source' ? ' is-keep' : ''}`}
+          className={`device-pick${pick === 'source' ? ' is-keep' : ''}`}
           title={
-            choice === 'source' ? 'Keep this as it is and remove the options' : 'Keep this one and remove the others'
+            pick === 'source' ? 'Keep this as it is and remove the options' : 'Keep this one and remove the others'
           }
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => events.onPick(frame.id)}
         >
-          {choice === 'source' ? 'Keep this' : 'Pick this'}
+          {pick === 'source' ? 'Keep this' : 'Pick this'}
         </button>
       )}
     </div>
@@ -173,7 +177,7 @@ function LiveFrame({ frame, connected, tabStop, origins, events }: LiveFrameProp
 
 /** One screen on the board: its label and its page. The edge that sets its height is FrameEdge.tsx. */
 export const FrameView = memo(function FrameView(props: FrameViewProps) {
-  const { frame, width, active, connected, selected, linkTarget, shield, choice, events } = props;
+  const { frame, width, active, connected, selected, linkTarget, shield, choice, pick, events } = props;
   // Its height as its edge (FrameEdge.tsx) is dragged: on the board once it's let go.
   const height = useDragSize(frame.id) ?? props.height;
   const resting = useSyncExternalStore(restingScreens.subscribe, () => restingScreens.isResting(frame.id));
@@ -184,7 +188,15 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
       className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}${props.layered ? ' is-layered' : ''}${resting ? ' is-resting' : ''}`}
       style={{ left: frame.x, top: frame.y, width, height, ...dragged }}
     >
-      <FrameLabel frame={frame} width={width} height={height} connected={connected} choice={choice} events={events} />
+      <FrameLabel
+        frame={frame}
+        width={width}
+        height={height}
+        connected={connected}
+        choice={choice}
+        pick={pick}
+        events={events}
+      />
       {!resting && (
         <LiveFrame
           frame={frame}

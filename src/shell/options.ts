@@ -23,6 +23,16 @@ export function choiceRoles(frames: FrameModel[]): Record<string, ChoiceRole> {
   return roles;
 }
 
+/**
+ * Whether a choice can be decided now. While Claude is working, the options are still being drawn and replaced, so
+ * picking one would remove the others just as more arrive; it opens up when the run ends, or is stopped.
+ */
+export const canPick = (runWorking: boolean): boolean => !runWorking;
+
+/** The part in a choice that shows a button to decide it: the screen's role, once nothing is being drawn. */
+export const pickRole = (role: ChoiceRole | undefined, runWorking: boolean): ChoiceRole | undefined =>
+  canPick(runWorking) ? role : undefined;
+
 export interface PickPlan {
   source: FrameModel;
   winner: FrameModel;

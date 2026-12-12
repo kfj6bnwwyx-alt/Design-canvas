@@ -116,6 +116,8 @@ export class Approvals {
     private readonly root: string,
     private readonly onChange: () => void,
     private readonly timeout = APPROVAL_TIMEOUT,
+    /** Whether commands run in a sandbox here, which a yes for every command depends on. */
+    private readonly sandboxed: () => boolean = () => false,
   ) {}
 
   list(): Approval[] {
@@ -124,14 +126,15 @@ export class Approvals {
 
   /**
    * Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. `offerRun`
-   * lets the person say yes for the rest of the run to a plain change of a project file (`grantFor`): only for the agent
-   * whose tool names that means something for, and never for a command or anything on the network.
+   * lets the person say yes for the rest of the run to a plain change of a project file, or to every command where
+   * they run in a sandbox (`grantFor`): only for the agent whose tool names that means something for, and never for
+   * a fetch, a request to reach the network, or anything else.
    */
   request(tool: string, input: Input, gone?: AbortSignal, offerRun = false): Promise<Decision> {
     if (isDraftChange(tool, input, this.root)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     const detail = approvalDetail(input, this.root);
     if (detail.length > MAX_DETAIL) return Promise.resolve({ behavior: 'deny', message: TOO_LONG });
-    const grant = offerRun ? grantFor(tool, input, this.root) : null;
+    const grant = offerRun ? grantFor(tool, input, this.root, this.sandboxed()) : null;
     if (this.grants.covers(grant)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     return new Promise((resolve) => {
       const id = `a${++this.seq}`;
@@ -162,7 +165,7 @@ export class Approvals {
 
   /**
    * The person's answer. Returns whether that request was still waiting. A yes `forRun` also covers what the request
-   * offered (the same kind of change in the same folder) until the run ends; it does nothing for a request that offered
+   * offered (the same kind of change in the same folder, or every command) until the run ends; it does nothing for a request that offered
    * none, so a forged answer can't widen what was asked about.
    */
   answer(id: string, allowed: boolean, forRun = false): boolean {

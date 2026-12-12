@@ -62,6 +62,8 @@ export class ClaudeRuns {
   private notice: string | null = null;
   /** Commands here run with no sandbox, which holds for as long as the canvas does: unlike `notice`, clearing keeps it. */
   private noSandbox: string | null = null;
+  /** Claude's commands are known to run in its sandbox here: false until that's been found out. */
+  private sandboxed = false;
   private current: AgentRun | null = null;
   private readonly agents: Agent[];
   private agent: Agent;
@@ -74,7 +76,12 @@ export class ClaudeRuns {
     this.agents = [claudeAgent(o.bin), ...(o.others ?? [])];
     [this.agent] = this.agents;
     this.broadcast = new Broadcast(() => o.onState(this.state()));
-    this.approvals = new Approvals(o.root, () => this.broadcast.now());
+    this.approvals = new Approvals(
+      o.root,
+      () => this.broadcast.now(),
+      undefined,
+      () => this.sandboxed,
+    );
     this.saved = new ConversationFile(o.root);
   }
 
@@ -111,6 +118,7 @@ export class ClaudeRuns {
   private async checkAgent() {
     this.unavailable = await this.agent.whyUnavailable();
     this.noSandbox = this.unavailable ? null : await this.agent.caveat();
+    this.sandboxed = !this.unavailable && this.noSandbox === null && this.agent.id === 'claude';
   }
 
   /** Who's writing on the board over MCP: the one running, or else Claude, which is what connects from outside. */

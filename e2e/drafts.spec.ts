@@ -34,6 +34,25 @@ test('Claude draws a screen that is not in the app, and redraws it', async ({ pa
   await claude.close();
 });
 
+test("a draft's file written by something else shows on its screens, with no reload of the board", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Script', html: pageWith('Before') } });
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Before');
+  await page.evaluate(() => {
+    (window as unknown as { boardStayed: boolean }).boardStayed = true;
+  });
+
+  // A script writes the file straight to disk, twice, as a run that couldn't send the page through the tool might.
+  await fs.writeFile(`${DRAFTS}/script.html`, pageWith('Halfway'));
+  await fs.writeFile(`${DRAFTS}/script.html`, pageWith('After'));
+
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('After');
+  expect(await page.evaluate(() => (window as unknown as { boardStayed?: boolean }).boardStayed)).toBe(true);
+  await expect(page.locator('.device')).toHaveCount(2);
+  await claude.close();
+});
+
 test('a built page takes over from its draft, with its place and comments', async ({ page }) => {
   await clearComments(page);
   await open(page);

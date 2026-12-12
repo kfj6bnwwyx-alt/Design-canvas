@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from 'vitest';
+import { draftSource, type PageSources } from './draftSource.ts';
+
+const PAGE = '<!doctype html><html><head></head><body><h1 class="t">Home</h1><p>x</p></body></html>';
+const info = { id: 's', page: '/', width: 1280, takenAt: 1, scrollY: 0 };
+
+const sources = (o: Partial<PageSources> = {}): PageSources => ({
+  keepsSnapshots: true,
+  lastSeen: async () => ({ info, html: PAGE }),
+  readDraft: async () => PAGE,
+  ...o,
+});
+
+const swap = { from_page: '/', selector: 'h1.t', element_html: '<h1 class="t">New</h1>' };
+
+describe('draftSource', () => {
+  it('passes a whole page through as it is', async () => {
+    expect(await draftSource({ html: '<p>x</p>' }, sources())).toEqual({ html: '<p>x</p>' });
+  });
+
+  it('swaps an element into the page as last seen, and says where it came from', async () => {
+    const out = await draftSource(swap, sources());
+    expect('html' in out && out.html).toContain('<h1 class="t">New</h1><p>x</p>');
+    expect('from' in out && out.from).toContain('as last seen at 1280px wide');
+  });
+
+  it('asks for the width of the device it was given', async () => {
+    const lastSeen = vi.fn(async (_page: string, _width: number) => ({ info, html: PAGE }));
+    await draftSource({ ...swap, device: 'Mobile' }, sources({ lastSeen }));
+    expect(lastSeen.mock.calls[0][0]).toBe('/');
+    expect(lastSeen.mock.calls[0][1]).not.toBe(1280);
+  });
+
+  it("swaps into a draft's own file", async () => {
+    const readDraft = vi.fn(async (_slug: string) => PAGE as string | null);
+    const out = await draftSource({ ...swap, from_page: '/__canvas-draft/plan' }, sources({ readDraft }));
+    expect(readDraft).toHaveBeenCalledWith('plan');
+    expect('html' in out && out.html).toContain('New');
+    const gone = await draftSource(
+      { ...swap, from_page: '/__canvas-draft/gone' },
+      sources({ readDraft: async () => null }),
+    );
+    expect(gone).toEqual({ error: "There's no draft at /__canvas-draft/gone." });
+  });
+
+  it('says what to do when there is no saved copy, or none is kept', async () => {
+    const none = await draftSource(swap, sources({ lastSeen: async () => null }));
+    expect('error' in none && none.error).toContain('no saved copy of /');
+    expect('error' in none && none.error).toContain('whole page as html');
+    const deployed = await draftSource(swap, sources({ keepsSnapshots: false }));
+    expect('error' in deployed && deployed.error).toContain('keeps no saved copies');
+  });
+
+  it('refuses a selector that fits nothing or many, with a reason to act on', async () => {
+    const nothing = await draftSource({ ...swap, selector: 'h2.t' }, sources());
+    expect('error' in nothing && nothing.error).toContain('matches nothing');
+    const html = '<html><head></head><body><p>a</p><p>b</p></body></html>';
+    const two = await draftSource(
+      { ...swap, selector: 'body > p' },
+      sources({ lastSeen: async () => ({ info, html }) }),
+    );
+    expect('error' in two && two.error).toContain('matches 2 elements');
+  });
+
+  it('refuses asking for both ways, neither, or half of one', async () => {
+    for (const input of [{ html: 'x', ...swap }, {}, { from_page: '/' }, { from_page: '/', selector: 'h1' }]) {
+      expect('error' in (await draftSource(input, sources()))).toBe(true);
+    }
+  });
+
+  it('keeps the sizes in bounds', async () => {
+    expect('error' in (await draftSource({ ...swap, element_html: 'x'.repeat(200_001) }, sources()))).toBe(true);
+    expect('error' in (await draftSource({ ...swap, css: 'x'.repeat(100_001) }, sources()))).toBe(true);
+    expect('error' in (await draftSource({ html: 'x'.repeat(900_001) }, sources()))).toBe(true);
+    const html = PAGE + ' '.repeat(8 * 1024 * 1024);
+    const huge = await draftSource(swap, sources({ lastSeen: async () => ({ info, html }) }));
+    expect('error' in huge && huge.error).toContain('too large');
+  });
+});

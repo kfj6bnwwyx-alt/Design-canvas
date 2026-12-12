@@ -18,7 +18,7 @@ import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
-import { choiceRoles } from './options.ts';
+import { choiceRoles, pickRole } from './options.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { StageGrid } from './StageGrid.tsx';
@@ -44,6 +44,8 @@ interface Props {
   layered: Record<string, boolean>;
   /** Screens Claude is working on: the element in each, or null for the whole screen. */
   working: Record<string, string | null>;
+  /** A run is going, so options it's drawing can't be picked yet. */
+  runWorking: boolean;
   view: View;
   setView: (update: (v: View) => View) => void;
   tool: Tool;
@@ -207,6 +209,7 @@ export function Stage(props: Props) {
               working={props.working[f.id] === null}
               origins={props.origins}
               choice={roles[f.id]}
+              pick={pickRole(roles[f.id], props.runWorking)}
               events={frameEvents}
             />
           );

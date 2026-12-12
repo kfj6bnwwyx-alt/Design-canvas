@@ -1,7 +1,9 @@
 import type http from 'node:http';
 import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
+import { draftsChanged, textHash } from './draftChanges.ts';
 import { disarmedDraft } from './draftHtml.ts';
+import { watchFolder } from './folderWatch.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
 import { listOwnFolder, OwnFileTooLarge, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
@@ -12,7 +14,7 @@ const NEW_DRAFT = 'New draft';
  * A draft's file, in bytes. Claude's and the canvas's are smaller, and one written by hand may have an image or two in it.
  * Checking what a draft does stops everything else, for most of a second at this size.
  */
-const MAX_DRAFT_FILE = 8 * 1024 * 1024;
+export const MAX_DRAFT_FILE = 8 * 1024 * 1024;
 
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en">
@@ -56,7 +58,55 @@ export class DraftFiles {
   /** Write a draft, replacing one of the same name. Returns the project-relative file. */
   async write(slug: string, html: string): Promise<string> {
     await writeOwnFile(this.root, this.file(slug), html);
+    // Written here, so hearing the file change isn't news.
+    this.known.set(slug, textHash(html));
+    this.written.add(slug);
     return draftFile(slug);
+  }
+
+  /** What each draft's file said when this last wrote or looked at it. */
+  private known = new Map<string, string>();
+  /** The drafts written here since a look began, whose files that look may have read before the write. */
+  private written = new Set<string>();
+
+  /**
+   * Hear drafts whose files are changed by anything but this (an editor, a script, git), once for a burst of writes,
+   * with their slugs. What this writes itself, and the canvas already announces, isn't heard. Returns a function that
+   * stops listening.
+   */
+  watch(onChanged: (slugs: string[]) => void, wait?: number): () => void {
+    let stopped = false;
+    let looking: Promise<void> = Promise.resolve();
+    const look = async (announce: boolean) => {
+      this.written.clear();
+      const now = new Map<string, string>();
+      for (const slug of await this.list()) {
+        const text = await this.read(slug).catch(() => null);
+        if (text !== null) now.set(slug, textHash(text));
+      }
+      // What was written meanwhile is what the canvas says it is, whatever this read.
+      for (const slug of this.written) {
+        const mine = this.known.get(slug);
+        if (mine === undefined) now.delete(slug);
+        else now.set(slug, mine);
+      }
+      const { changed, known } = draftsChanged(this.known, now);
+      this.known = known;
+      if (announce && changed.length && !stopped) onChanged(changed);
+    };
+    // What's there when listening starts is the baseline, announced to nobody.
+    looking = look(false).catch(() => {});
+    const stop = watchFolder(
+      path.dirname(this.file('x')),
+      () => {
+        looking = looking.then(() => look(true)).catch(() => {});
+      },
+      wait,
+    );
+    return () => {
+      stopped = true;
+      stop();
+    };
   }
 
   read(slug: string): Promise<string | null> {
@@ -71,6 +121,7 @@ export class DraftFiles {
 
   async remove(slug: string): Promise<void> {
     await removeOwnFile(this.root, this.file(slug));
+    this.known.delete(slug);
   }
 
   /** The last name-picking and writing, which the next waits for: two at once would pick the same name. */

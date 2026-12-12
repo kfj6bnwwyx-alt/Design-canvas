@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { COMMAND_SCOPE } from '../../src/shared/claude.ts';
 import { grantFor, RunGrants } from './runGrants.ts';
 
 let root: string;
@@ -77,5 +78,42 @@ describe('RunGrants', () => {
     expect(grants.covers(null)).toBe(false);
     grants.clear();
     expect(grants.covers(g)).toBe(false);
+  });
+});
+
+describe('grantFor for commands', () => {
+  const command = (input: Record<string, unknown>, sandboxed = true) => grantFor('Bash', input, root, sandboxed);
+
+  it('is every command, but only where commands run in a sandbox', () => {
+    expect(command({ command: 'ls' })?.scope).toBe(COMMAND_SCOPE);
+    expect(command({ command: 'ls' })?.key).toBe(command({ command: 'grep x y' })?.key);
+    expect(command({ command: 'ls' }, false)).toBeNull();
+    expect(grantFor('Bash', { command: 'ls' }, root)).toBeNull();
+  });
+
+  it('is nothing for a request that is not a plain command', () => {
+    expect(command({})).toBeNull();
+    expect(command({ command: 'curl x', dangerouslyDisableSandbox: true })).toBeNull();
+    expect(command({ command: 'curl x', url: 'https://example.com' })).toBeNull();
+    expect(command({ command: 'curl x', host: 'example.com' })).toBeNull();
+  });
+
+  it('is nothing for the network, a fetch, a search or a tool it does not know', () => {
+    for (const tool of ['SandboxNetworkAccess', 'WebFetch', 'WebSearch', 'mcp__x__run', 'bash', 'Unknown']) {
+      expect(grantFor(tool, { command: 'ls', host: 'x.dev', url: 'https://x.dev' }, root, true)).toBeNull();
+      expect(grantFor(tool, { command: 'ls' }, root, true)).toBeNull();
+    }
+  });
+
+  it('never covers a file change with a command grant, nor a command with a file grant', () => {
+    const cmd = command({ command: 'ls' });
+    const file = grant('Edit', 'src/Card.tsx');
+    if (!cmd || !file) throw new Error('expected grants');
+    const grants = new RunGrants();
+    grants.keep(cmd);
+    expect(grants.covers(file)).toBe(false);
+    grants.clear();
+    grants.keep(file);
+    expect(grants.covers(cmd)).toBe(false);
   });
 });

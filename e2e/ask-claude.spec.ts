@@ -154,6 +154,31 @@ test('keeping the screen as it was removes the options', async ({ page }) => {
   await expect(screen(page, 1).locator('h1')).toHaveText('New draft');
 });
 
+test('options for one element swap it into the page as last seen, with no whole page sent', async ({ page }) => {
+  await open(page);
+  // The page's saved copy is what each option is made from; the board takes one a few seconds after the page loads.
+  await expect
+    .poll(async () => (await fs.readdir('fixtures/vite-react/.canvas/snapshots').catch(() => [])).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(0);
+  await screen(page, 0).locator('.card-header').click();
+  await askIcon(page).click();
+  await exploreOptions(page, 'Other headers');
+
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect(labelOf(page, 'Bold').locator('.device-option')).toHaveText('Option');
+  await expect(screen(page, 1).locator('.swapped')).toHaveText('Bold header');
+  await expect(screen(page, 2).locator('.swapped')).toHaveText('Quiet header');
+  await expect(page.locator('.claude-text').last()).toHaveText('Bold is heavier, Quiet is lighter.');
+
+  // The rest of the page is the app's, as it was seen; nothing of the page was sent, and no script is in the draft.
+  const file = await fs.readFile(`${DRAFTS}/home-bold.html`, 'utf8');
+  expect(file).toContain('Bold header');
+  expect(file).toContain('.swapped { font-weight: 800; }');
+  expect(file).not.toContain('<script');
+});
+
 test('picking an option for a page of the app builds it, and leaves one screen on that page', async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();
@@ -235,6 +260,49 @@ test('a yes for this run covers the same kind of change in the same folder, and 
   await expect(card).toContainText('src/one.css');
   await expect(card.getByRole('button', { name: 'Allow for this run' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop' }).click();
+});
+
+test('a yes for this run covers every later command, never the network, and a new run asks again', async ({ page }) => {
+  const state = await (await page.request.get('/__canvas/api/claude')).json();
+  test.skip(/no sandbox/i.test(state.notice ?? ''), 'commands are only kept for a run where they are sandboxed');
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('run commands');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  const card = page.locator('.claude-approval');
+  await expect(card).toContainText('ls');
+  await expect(card.locator('.claude-approval-scope')).toContainText('any command');
+  await expect(card.locator('.claude-approval-scope')).toContainText('change files in your project');
+  await card.getByRole('button', { name: 'Allow for this run' }).click();
+
+  // The second command goes through unasked; the network request asks, with no yes for the run on offer.
+  await expect(card).toContainText('SandboxNetworkAccess');
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+  await card.getByRole('button', { name: "Don't allow" }).click();
+  await expect(page.locator('.claude-text')).toHaveText('Bash allow, Bash allow, SandboxNetworkAccess deny');
+
+  // A new run starts with nothing allowed.
+  await page.getByLabel('Message Claude').fill('run commands');
+  await page.getByLabel('Message Claude').press('Enter');
+  await expect(card).toContainText('ls');
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+});
+
+test('options show no Pick this while they are being drawn, and do once the run ends', async ({ page }) => {
+  await addDraft(page);
+  await exploreOptions(page, 'A pricing page, hold the options');
+  await expect(page.locator('.device')).toHaveCount(4);
+  await expect(labelOf(page, 'Compact').locator('.device-option')).toHaveText('Option');
+  await expect(page.locator('.device-pick')).toHaveCount(0);
+
+  // Stopping lets go of them: now they can be picked.
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(labelOf(page, 'Roomy').locator('.device-pick')).toHaveText('Pick this');
+  await labelOf(page, 'Roomy').getByRole('button', { name: 'Pick this' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
 });
 
 test('saying no is passed on, and a run can be stopped', async ({ page }) => {

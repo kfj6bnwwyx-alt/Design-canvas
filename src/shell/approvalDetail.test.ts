@@ -1,10 +1,28 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { longDetailNote } from './approvalDetail.ts';
+import { COMMAND_SCOPE } from '../shared/claude.ts';
+import { longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { ClaudePanel } from './ClaudePanel.tsx';
 
 const lines = (n: number) => Array.from({ length: n }, () => 'ls').join('\n');
+
+describe('runGrantNote', () => {
+  it('says what a command grant covers, including that it can change files', () => {
+    const note = runGrantNote(COMMAND_SCOPE);
+    expect(note).toContain('any command');
+    expect(note).toContain('until this run ends');
+    expect(note).toContain('change files in your project');
+    expect(runGrantTitle(COMMAND_SCOPE)).toContain('change files in your project');
+  });
+
+  it('keeps a file grant to its folder, and still says commands ask', () => {
+    expect(runGrantNote('Edit on files in src')).toBe(
+      'Allow for this run: Edit on files in src, until this run ends. Anything else still asks.',
+    );
+    expect(runGrantTitle('Edit on files in src')).toContain('Commands and anything on the network still ask');
+  });
+});
 
 describe('longDetailNote', () => {
   it('says nothing about something short', () => {

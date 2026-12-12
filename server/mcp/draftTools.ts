@@ -4,12 +4,17 @@ import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
+import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
+import type { SnapshotFiles } from '../snapshots.ts';
+import { draftSource } from './draftSource.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
 
 export interface DraftOptions {
   drafts: DraftFiles;
+  /** What pages last showed, which an element is swapped into. */
+  snapshots: Pick<SnapshotFiles, 'on' | 'lastSeen'>;
   addScreen: (r: ScreenRequest) => Promise<string | null>;
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
@@ -18,8 +23,19 @@ export interface DraftOptions {
   run: boolean;
 }
 
+/** The file a draft goes in: the one it replaces, one named for what it's an option of, or one named for itself. */
+function slugForDraft({ name, replaces, option_of }: { name: string; replaces?: string; option_of?: string }) {
+  if (replaces && !draftSlug(replaces))
+    return { error: `${replaces} isn't a draft. Drafts are under /__canvas-draft/.` };
+  const slug = (replaces && draftSlug(replaces)) || (option_of ? optionSlug(option_of, name) : slugify(name));
+  return slug || { error: `Can't make a file name from "${name}". Use one with some letters or digits.` };
+}
+
 /** Screens that don't exist in the app yet: drawing one, and swapping it for the real page once that's built. */
-export function registerDraftTools(server: McpServer, { drafts, addScreen, promote, setStatus, run }: DraftOptions) {
+export function registerDraftTools(
+  server: McpServer,
+  { drafts, snapshots, addScreen, promote, setStatus, run }: DraftOptions,
+) {
   server.registerTool(
     'draft_screen',
     {
@@ -33,7 +49,35 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
         'the app runs, or copy its tokens from canvas://context.',
       inputSchema: {
         name: z.string().min(1).max(60).describe('What to call the screen, e.g. "Checkout". It names the file, too.'),
-        html: z.string().min(1).max(MAX_DRAFT).describe('The whole page, from <!doctype html> on.'),
+        html: z
+          .string()
+          .min(1)
+          .max(MAX_DRAFT)
+          .optional()
+          .describe('The whole page, from <!doctype html> on. Or give from_page, selector and element_html instead.'),
+        from_page: pagePath()
+          .optional()
+          .describe(
+            'To change one element of a page without sending the page: the page, like "/pricing". It\'s made from the page as the canvas last saw it, or from a draft\'s file. Use it with selector and element_html, in place of html.',
+          ),
+        selector: z
+          .string()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe(
+            'With from_page: the one element to replace, as the canvas names it: tag.class, #id, :nth-of-type(n), joined by > . It must match exactly one element.',
+          ),
+        element_html: z
+          .string()
+          .max(MAX_ELEMENT_HTML)
+          .optional()
+          .describe('With from_page: the new outer HTML for that element (it may be several elements, or none).'),
+        css: z
+          .string()
+          .max(MAX_SWAP_CSS)
+          .optional()
+          .describe('With from_page: rules added in a <style> for the new element.'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         replaces: z
           .string()
@@ -47,18 +91,26 @@ export function registerDraftTools(server: McpServer, { drafts, addScreen, promo
           ),
       },
     },
-    async ({ name, html, device, replaces, option_of }) => {
-      if (replaces && !draftSlug(replaces))
-        return error(`${replaces} isn't a draft. Drafts are under /__canvas-draft/.`);
-      const slug = (replaces && draftSlug(replaces)) || (option_of ? optionSlug(option_of, name) : slugify(name));
-      if (!slug) return error(`Can't make a file name from "${name}". Use one with some letters or digits.`);
-      const file = await drafts.write(slug, html);
+    async ({ name, html, from_page, selector, element_html, css, device, replaces, option_of }) => {
+      const slug = slugForDraft({ name, replaces, option_of });
+      if (typeof slug !== 'string') return error(slug.error);
+      const source = await draftSource(
+        { html, from_page, selector, element_html, css, device },
+        {
+          keepsSnapshots: snapshots.on,
+          lastSeen: (page, width) => snapshots.lastSeen(page, width),
+          readDraft: (s) => drafts.read(s),
+        },
+      );
+      if ('error' in source) return error(source.error);
+      const file = await drafts.write(slug, source.html);
       const page = draftPage(slug);
       const why = await addScreen({ page, name, ...(device && { device }), ...(option_of && { optionOf: option_of }) });
       // It's saved either way, and goes on the board by calling this again once the canvas is open.
-      if (why) return text({ ok: true, file, page, shown: false, why });
+      const from = source.from && { madeFrom: source.from };
+      if (why) return text({ ok: true, file, page, shown: false, why, ...from });
       setStatus({ text: `Drew ${name}`, page });
-      return text({ ok: true, file, page, shown: true });
+      return text({ ok: true, file, page, shown: true, ...from });
     },
   );
 
