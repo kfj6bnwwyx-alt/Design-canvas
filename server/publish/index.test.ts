@@ -78,6 +78,7 @@ const options = (over: Partial<PublishOptions> = {}): PublishOptions => ({
   target: 'http://localhost:5173',
   issues: 'https://github.com/me/site',
   title: 'Site',
+  withoutHidden: false,
   yes: true,
   ...over,
 });
@@ -128,6 +129,24 @@ describe('publish', () => {
     expect(said).toContain('a picture of http://localhost:5173/');
     expect(said).toContain('npx serve');
     expect(browser.close).toHaveBeenCalled();
+  });
+
+  it('leaves out notes and documents hidden from Claude, with their lines, and says so, when asked', async () => {
+    const withNotes = {
+      ...board,
+      notes: [
+        { id: 'n_open', x: 0, y: 900, runs: [] },
+        { id: 'n_secret', x: 300, y: 900, runs: [], hiddenFromAI: true },
+      ],
+      connectors: [{ id: 'c_secret', from: { item: 'f_home' }, to: { item: 'n_secret' }, arrow: 'end', dash: false }],
+    };
+    await fs.writeFile(path.join(project, '.canvas/board.json'), JSON.stringify(withNotes));
+    const asked = await publish(options({ withoutHidden: true }), deps());
+    expect(asked).toBe(0);
+    const published = parsePublished(JSON.parse(await fs.readFile(path.join(out, 'board.json'), 'utf8')));
+    expect(published?.board.notes.map((n) => n.id)).toEqual(['n_open']);
+    expect(published?.board.connectors).toEqual([]);
+    expect(said).toContain("Left out, as they're hidden from Claude: 1 note, 1 line.");
   });
 
   it('publishes again over its own files', async () => {

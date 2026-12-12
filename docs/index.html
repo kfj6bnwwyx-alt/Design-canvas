@@ -156,6 +156,7 @@
     <tr><td><code>--target</code></td><td>A dev server running now. Its screens become pictures taken from it. Ignored for app pages when <code>--site</code> is given. Its address is never written into the published files: a picture says only its path and that it came from the dev server</td></tr>
     <tr><td><code>--issues</code></td><td>The GitHub repository comments go to, as <code>owner/name</code>. Default: the project's <code>origin</code> remote, when it's on github.com</td></tr>
     <tr><td><code>--title</code></td><td>The board's title. Default: the project folder's name</td></tr>
+    <tr><td><code>--without-hidden</code></td><td>Leave out the notes and documents marked <em>Hide from AI</em>, and the lines attached to them. The summary says how many</td></tr>
     <tr><td><code>--yes</code></td><td>Publish without asking</td></tr>
   </tbody>
 </table></div>
@@ -179,7 +180,7 @@
 <p>Each document with a card on the board is published, and the viewer shows its card and opens it in a dialog to read. Only documents with a card are published: the rest of <code>.canvas/docs/</code> isn't read. The file goes out with its <code>title</code> and <code>about</code> frontmatter lines and no other: any other key is left out. A document that's gone, over 200,000 characters, or that would take the board past 2 MB of documents in all is left out, and the summary says so. Documents can't be written or edited in a published board.</p>
 
 <h3>It's public</h3>
-<p>Anyone with the address can read all of it: every screen, note, document and line, and every comment thread with the names on it. A note or document marked <em>Hide from AI</em> is published too, since that mark is about Claude. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.</p>
+<p>Anyone with the address can read all of it: every screen, note, document and line, and every comment thread with the names on it. A note or document marked <em>Hide from AI</em> is published too, since that mark is about Claude, unless you pass <code>--without-hidden</code>, which leaves out every such note and document and the lines attached to them (a document is left out if any card for it is hidden), and says in the summary how many. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.</p>
 
 <h3>What viewers can do</h3>
 <div class="table"><table>

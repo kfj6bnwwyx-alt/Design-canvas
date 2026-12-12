@@ -156,6 +156,7 @@ The first command lists each screen and how it will be shown, says what's public
 | `--target` | A dev server running now. Its screens become pictures taken from it. Ignored for app pages when `--site` is given. Its address is never written into the published files: a picture says only its path and that it came from the dev server |
 | `--issues` | The GitHub repository comments go to, as `owner/name`. Default: the project's `origin` remote, when it's on github.com |
 | `--title` | The board's title. Default: the project folder's name |
+| `--without-hidden` | Leave out the notes and documents marked *Hide from AI*, and the lines attached to them. The summary says how many |
 | `--yes` | Publish without asking |
 
 Publishing again replaces what the last publish wrote, which `.canvas-published` in the folder lists, and nothing else. A folder with other files in it and no such marker is refused. Every name it will write is checked first: if one is already there and isn't from a publish, or a link or a file is in the way of a folder, it stops with nothing changed. The marker lists only the files that were actually written, so a publish that stops halfway can be cleared by the next. It also writes `.nojekyll`, so GitHub Pages serves everything.
@@ -176,7 +177,7 @@ Pictures are taken logged out, and are not updated until you publish again. Each
 
 **Documents.** Each document that has a card on the board is published, as a card the viewer draws and opens in a dialog to read, with the outline. Only documents with a card are published: the rest of `.canvas/docs/` isn't read. The file goes out with its `title` and `about` frontmatter lines and no other: any other key is left out. A document that is gone, is over 200,000 characters, or would take the board past 2 MB of documents in all is left out, and the summary says so; its card then says it wasn't published. The summary counts the documents it will publish. Documents are read-only there: nothing can be written or edited in the published copy.
 
-**It's public.** Anyone with the address can read all of it: every screen, note, document and line, and every comment thread with the names on it. A note or document marked *Hide from AI* is published too, since that mark is about Claude. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.
+**It's public.** Anyone with the address can read all of it: every screen, note, document and line, and every comment thread with the names on it. A note or document marked *Hide from AI* is published too, since that mark is about Claude, unless you pass `--without-hidden`, which leaves out every such note and document and the lines attached to them (a document is left out if any card for it is hidden), and says in the summary how many. Edits you haven't sent to Claude are left out, and there's no option to include them. A Pages site is public even from a private repository on most plans, so check your host's settings before you push.
 
 **What viewers can do.** The bar over the board has three tools and a Comments list.
 

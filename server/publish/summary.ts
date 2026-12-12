@@ -2,6 +2,7 @@
 
 import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
 import { type Board, frameLabel } from '../../src/shell/board.ts';
+import { describeLeftOut, type LeftOut } from './hidden.ts';
 import { describePlan, type Plan } from './sources.ts';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -16,6 +17,8 @@ export interface SummaryInput {
   docs: number;
   issues?: string;
   notices: string[];
+  /** With `--without-hidden`: what that left out. */
+  left?: LeftOut;
 }
 
 function screenLines(board: Board, plans: Map<string, Plan>): string[] {
@@ -38,10 +41,13 @@ export function describePublish(s: SummaryInput): string {
   ].join(', ');
   const issues = s.issues ? `\nComments from people looking at it go to ${s.issues}/issues.` : '';
   const notices = s.notices.map((n) => `\nNote: ${n}`).join('');
+  const hidden = s.left
+    ? ` ${describeLeftOut(s.left)}`
+    : ' Notes and documents marked Hide from AI are published too: --without-hidden leaves them out.';
   return (
     `\nPublishing “${s.title}” to ${s.out}\n\n${screenLines(board, s.plans).join('\n')}\n\n${counts}.${issues}${notices}\n\n` +
     'It’s public: anyone with the folder’s address can read all of it, every note, document, line and comment thread ' +
-    'with the names on them included, and notes and documents hidden from Claude too. ' +
+    `with the names on them included.${hidden} ` +
     'A document’s frontmatter goes out as its title and about lines only. Only documents with a card on ' +
     'the board are published; the rest of .canvas/docs/ isn’t. Edits not yet sent to Claude aren’t published.\n'
   );

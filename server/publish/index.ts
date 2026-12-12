@@ -10,6 +10,7 @@ import { type Built, builtFiles, filesIn } from './built.ts';
 import { type CaptureJob, type CaptureResult, captureAll } from './capture.ts';
 import { checkOutFolder, NO_JEKYLL, prepareOutFolder, writeOutFolder } from './folder.ts';
 import { checkAll } from './framing.ts';
+import { withoutHidden } from './hidden.ts';
 import { endsToFind } from './lineEnds.ts';
 import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
 import { elementsToFind } from './pins.ts';
@@ -121,8 +122,9 @@ const notShown = (published: Published): string[] =>
 
 /** Everything up to writing: read, check, say what will be published, ask, and take the pictures. */
 async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published> {
-  const project = await readProject(o.project);
-  if (typeof project === 'string') throw new Refused(project);
+  const read = await readProject(o.project);
+  if (typeof read === 'string') throw new Refused(read);
+  const { project, left } = o.withoutHidden ? withoutHidden(read) : { project: read, left: undefined };
   if (!(await isFolder(deps.built.viewer)))
     throw new Refused(
       `The board's viewer isn't built (looked in ${deps.built.viewer}). Run npm run build in the canvas's folder.`,
@@ -135,7 +137,7 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
     const { board, threads, docs } = project;
     const plans = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
     const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, docs: docs.size, issues };
-    deps.say(describePublish({ ...summary, notices: project.notices }));
+    deps.say(describePublish({ ...summary, notices: project.notices, left }));
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
     const jobs = captureJobs(board, plans, threads);
     const shots = browser
