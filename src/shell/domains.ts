@@ -50,6 +50,8 @@ export interface ViewDomain
       | 'uiHidden'
       | 'allMotion'
       | 'toggleAllMotion'
+      | 'keepLive'
+      | 'toggleKeepLive'
       | 'themeChoice'
       | 'setThemeChoice'
       | 'panelView'
@@ -222,6 +224,8 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
     uiHidden: ui.uiHidden,
     allMotion: ui.allMotion,
     toggleAllMotion: ui.toggleAllMotion,
+    keepLive: ui.keepLive,
+    toggleKeepLive: ui.toggleKeepLive,
     themeChoice: ui.themeChoice,
     setThemeChoice: ui.setThemeChoice,
     panelView: ui.panelView,

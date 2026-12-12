@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
 import { loadAllMotion, saveAllMotion } from './allMotion.ts';
 import type { PointerOver } from './askTarget.ts';
+import { loadKeepLive, saveKeepLive } from './keepLive.ts';
 import type { Tool } from './Stage.tsx';
 
 export type PanelView = 'design' | 'comments' | 'claude';
@@ -33,6 +34,9 @@ export interface UiApi {
   /** Screens nobody is using keep moving too, rather than having their endless motion held still. */
   allMotion: boolean;
   toggleAllMotion: () => void;
+  /** Every screen stays a live page, though nobody is using it (resting.ts). */
+  keepLive: boolean;
+  toggleKeepLive: () => void;
   themeChoice: string | null;
   setThemeChoice: (choice: string | null) => void;
   panelView: PanelView;
@@ -63,6 +67,7 @@ export function useUiState(): UiApi {
   const [help, setHelp] = useState(false);
   const [scoped, setScoped] = useState(false);
   const [allMotion, setAllMotion] = useState(loadAllMotion);
+  const [keepLive, setKeepLive] = useState(loadKeepLive);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [panelView, setPanelView] = useState<PanelView>('design');
   const [outline, setOutline] = useState(false);
@@ -94,6 +99,11 @@ export function useUiState(): UiApi {
     toggleAllMotion: () => {
       saveAllMotion(!allMotion);
       setAllMotion(!allMotion);
+    },
+    keepLive,
+    toggleKeepLive: () => {
+      saveKeepLive(!keepLive);
+      setKeepLive(!keepLive);
     },
     themeChoice,
     setThemeChoice,

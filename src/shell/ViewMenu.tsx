@@ -9,10 +9,20 @@ interface ViewMenuProps {
   /** Screens nobody is using keep moving too. */
   allMotion: boolean;
   onToggleAllMotion: () => void;
+  /** Screens nobody is using stay live pages, rather than rest as their snapshots. */
+  keepLive: boolean;
+  onToggleKeepLive: () => void;
 }
 
 /** Show or hide comments, notes, documents and lines, and whether idle screens keep moving; it stays open to change several. */
-export function ViewMenu({ layers, onToggle, allMotion, onToggleAllMotion }: ViewMenuProps) {
+export function ViewMenu({
+  layers,
+  onToggle,
+  allMotion,
+  onToggleAllMotion,
+  keepLive,
+  onToggleKeepLive,
+}: ViewMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
   const hiding = LAYER_LABELS.some(({ layer }) => !layers[layer]);
@@ -54,6 +64,16 @@ export function ViewMenu({ layers, onToggle, allMotion, onToggleAllMotion }: Vie
           >
             <span>Motion in every screen</span>
             <span aria-hidden="true">{allMotion ? '✓' : ''}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={keepLive}
+            title="Off: on a board of many screens, a screen you haven't used for a while shows its last-seen snapshot instead of a live page, to save your computer's work, and its name shows Resting; point at it or select it and the live page comes back"
+            onClick={onToggleKeepLive}
+          >
+            <span>Keep every screen live</span>
+            <span aria-hidden="true">{keepLive ? '✓' : ''}</span>
           </button>
         </div>
       )}
