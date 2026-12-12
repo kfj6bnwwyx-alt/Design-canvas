@@ -2,9 +2,12 @@
 // Markdown. Loaded only when a document is opened for writing (`DocReader.tsx`), so the board doesn't carry it.
 
 import type { Editor } from '@tiptap/core';
+import { isInTable } from '@tiptap/pm/tables';
 import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import type { Align } from './extensions.ts';
 import { FORMATS, linkAt, setLink } from './formatting.ts';
 import { droppedNotice } from './notices.ts';
+import { addColumn, alignColumn, canRemoveColumn, columnAlign, removeColumn } from './tableControls.ts';
 import { type Unreadable, useRichEditor } from './useRichEditor.ts';
 
 export interface RichHandle {
@@ -66,6 +69,61 @@ function FormatButtons({ editor, onLink }: { editor: Editor; onLink: () => void 
         Link
       </button>
     </>
+  );
+}
+
+const ALIGNS: { align: Align; label: string; name: string }[] = [
+  { align: 'left', label: 'Left', name: 'Align column left' },
+  { align: 'center', label: 'Center', name: 'Align column center' },
+  { align: 'right', label: 'Right', name: 'Align column right' },
+];
+
+/** What the table's column the caret is in can do: another after it, taken out, aligned. Only while in a table. */
+function TableButtons({ editor }: { editor: Editor }) {
+  useEditorTick(editor);
+  if (!isInTable(editor.state)) return null;
+  const align = columnAlign(editor.state);
+  const press = (command: (state: Editor['state'], dispatch: Editor['view']['dispatch']) => boolean) => () => {
+    command(editor.state, editor.view.dispatch);
+    editor.view.focus();
+  };
+  const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+  return (
+    <div className="doc-editor-table" role="group" aria-label="Table column">
+      <button
+        type="button"
+        aria-label="Add column"
+        title="Add a column after this one"
+        onMouseDown={keep}
+        onClick={press(addColumn)}
+      >
+        + Col
+      </button>
+      <button
+        type="button"
+        aria-label="Delete column"
+        title="Delete this column"
+        disabled={!canRemoveColumn(editor.state)}
+        onMouseDown={keep}
+        onClick={press(removeColumn)}
+      >
+        − Col
+      </button>
+      {ALIGNS.map((a) => (
+        <button
+          key={a.name}
+          type="button"
+          aria-label={a.name}
+          title={a.name}
+          // A column set to the alignment it already has goes back to none.
+          aria-pressed={align === a.align}
+          onMouseDown={keep}
+          onClick={press(alignColumn(align === a.align ? null : a.align))}
+        >
+          {a.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -156,6 +214,7 @@ export default function RichEditor(props: RichEditorProps) {
     <div className="doc-editor">
       <div className="doc-editor-toolbar" role="toolbar" aria-label="Formatting">
         {editor && <FormatButtons editor={editor} onLink={() => setLinking(true)} />}
+        {editor && <TableButtons editor={editor} />}
         <span className="doc-editor-gap" />
         {children}
       </div>

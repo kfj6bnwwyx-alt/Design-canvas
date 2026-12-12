@@ -708,3 +708,37 @@ test('an image of the project in a document is drawn, and one outside the projec
   await expect(reader.locator('.md img')).toHaveCount(1);
   await client.close();
 });
+
+test('a table gets a column added, one aligned and one deleted from the toolbar, and is written as a table', async ({
+  page,
+}) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Grid', text: '| a | b |\n| --- | --- |\n| c | d |\n' },
+  });
+  await expect(page.locator('.doc-card[data-doc="grid"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Grid/ }).click();
+  await page.locator('.doc-card[data-doc="grid"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+
+  const tools = reader.getByRole('toolbar', { name: 'Formatting' });
+  // The table's buttons are there only with the caret in a table.
+  await expect(tools.getByRole('button', { name: 'Add column' })).toHaveCount(0);
+  await richText(page).locator('td', { hasText: 'c' }).click();
+  await tools.getByRole('button', { name: 'Add column' }).click();
+  await tools.getByRole('button', { name: 'Align column right' }).click();
+  await expect(tools.getByRole('button', { name: 'Align column right' })).toHaveAttribute('aria-pressed', 'true');
+  await richText(page).locator('td', { hasText: 'd' }).click();
+  await tools.getByRole('button', { name: 'Align column center' }).click();
+  await richText(page).locator('th', { hasText: 'b' }).click();
+  await tools.getByRole('button', { name: 'Delete column' }).click();
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+
+  const source = await sourceText(page);
+  await expect(source).toHaveValue(/\| a \| {3}\|\n\| --: \| --- \|\n\| c \| {3}\|/);
+  await client.close();
+});
