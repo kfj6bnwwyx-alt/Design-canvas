@@ -549,6 +549,7 @@
   font-size: var(--small);
 }
 
+.edit-stale,
 .edit-detached {
   margin: 2px 0 0;
   color: var(--warn);

@@ -3,6 +3,7 @@ import { useAgentName } from './agentName.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
+import { StaleNotice } from './StaleNotice.tsx';
 
 const STATE_LABEL: Record<SendState, string> = {
   unsent: 'Not sent',
@@ -37,6 +38,9 @@ interface EditRowProps {
   selected: boolean;
   /** The edit as the server holds it. */
   sent: Edit | undefined;
+  /** It has waited too long for the agent. */
+  stale: boolean;
+  now: number;
   held: boolean;
   variant: string | undefined;
   detached: boolean;
@@ -44,6 +48,8 @@ interface EditRowProps {
   onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
   onOpenThread: (id: string) => void;
+  onResend: (id: string) => void;
+  onWithdraw: (id: string) => void;
 }
 
 function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, agent: string): string {
@@ -54,7 +60,18 @@ function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, ag
 }
 
 /** An edit in the list: its element, its changes and where it stands. */
-export function EditRow({ tracked: t, selected, sent, held, variant, detached, scaleName, ...on }: EditRowProps) {
+export function EditRow({
+  tracked: t,
+  selected,
+  sent,
+  stale,
+  now,
+  held,
+  variant,
+  detached,
+  scaleName,
+  ...on
+}: EditRowProps) {
   const agent = useAgentName();
   const state = sendState(t, sent);
   const label = labelOf(t, state, held, agent);
@@ -98,6 +115,7 @@ export function EditRow({ tracked: t, selected, sent, held, variant, detached, s
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>
       )}
+      {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
         {label}
         {reason && <span className="edit-reason">: {reason}</span>}

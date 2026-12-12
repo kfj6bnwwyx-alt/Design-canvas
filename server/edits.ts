@@ -67,7 +67,7 @@ export class EditStore {
   send(edits: Edit[], who: Actor = ANYONE): void {
     for (const e of edits) {
       const { reason: _r, note: _n, ...rest } = e;
-      const sent: Edit = { ...rest, status: 'pending' };
+      const sent: Edit = { ...rest, status: 'pending', sentAt: Date.now() };
       this.edits.set(e.id, sent);
       this.onEvent('sent', sent, who);
     }

@@ -61,6 +61,8 @@ export interface Edit {
    * The canvas resolves the thread once every sent edit it became is verified.
    */
   thread?: string;
+  /** When the server took it as sent (ms since the epoch), set by the server: how long `pending` has lasted. */
+  sentAt?: number;
 }
 
 /** Every status, for checking input from the shell or Claude. */

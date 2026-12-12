@@ -13,13 +13,24 @@ export interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   edits: SelectedItemProps['edits'] &
     Pick<
       EditsDomain,
-      'list' | 'resetAll' | 'sent' | 'send' | 'withdraw' | 'unreachable' | 'held' | 'variantName' | 'isDetached'
+      | 'list'
+      | 'resetAll'
+      | 'sent'
+      | 'send'
+      | 'resend'
+      | 'withdraw'
+      | 'unreachable'
+      | 'held'
+      | 'variantName'
+      | 'isDetached'
     >;
   comments: Pick<CommentsDomain, 'openFromList'>;
+  /** A run is going. */
+  working: boolean;
 }
 
 /** The panel's Design view: what's selected, the edits waiting, and what's happened. */
-export function DesignPanel({ ready, view, board, selection, edits, comments }: DesignPanelProps) {
+export function DesignPanel({ ready, view, board, selection, edits, comments, working }: DesignPanelProps) {
   const { selected } = selection;
   return (
     <>
@@ -35,6 +46,8 @@ export function DesignPanel({ ready, view, board, selection, edits, comments }: 
         sent={edits.sent}
         onSend={edits.send}
         onWithdraw={(id) => edits.withdraw([id])}
+        onResend={edits.resend}
+        working={working}
         unreachable={edits.unreachable}
         held={edits.held}
         variantName={edits.variantName}

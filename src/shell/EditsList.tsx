@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
 import type { EditSink } from './delivery.ts';
@@ -7,6 +7,8 @@ import { EditRow } from './EditRow.tsx';
 import { needsSending, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
+import { boardClock } from './slowClock.ts';
+import { staleIds } from './staleEdits.ts';
 
 interface Props {
   edits: TrackedEdit[];
@@ -24,6 +26,10 @@ interface Props {
   onResetAll: () => void;
   /** Take back an edit sent before this page loaded (it has no element on screen to discard). */
   onWithdraw: (id: string) => void;
+  /** Send an edit again: it has waited too long for the agent. */
+  onResend: (id: string) => void;
+  /** A run is going, so what's waiting may still be picked up. */
+  working: boolean;
   /** Edits on pages with several versions and none picked yet. */
   held: Set<string>;
   variantName: (group: string) => string | undefined;
@@ -42,6 +48,7 @@ export function EditsList(props: Props) {
     onSelect,
     onRemove,
     onWithdraw,
+    onResend,
     held,
     variantName,
     isDetached,
@@ -49,6 +56,9 @@ export function EditsList(props: Props) {
   } = props;
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
+  const now = useSyncExternalStore(boardClock.subscribe, boardClock.now);
+  const stale = staleIds(sent, now, props.working);
+  const staleProps = { now, onResend, onWithdraw };
 
   return (
     <section className="edits">
@@ -61,6 +71,8 @@ export function EditsList(props: Props) {
               tracked={t}
               selected={t.elementId === selectedId}
               sent={sent[t.edit.id]}
+              stale={stale.has(t.edit.id)}
+              {...staleProps}
               held={held.has(t.edit.id)}
               variant={t.group ? variantName(t.group) : undefined}
               detached={isDetached(t)}
@@ -77,7 +89,7 @@ export function EditsList(props: Props) {
           <h4>Sent earlier</h4>
           <ol className="edit-list">
             {earlier.map((e) => (
-              <EarlierEdit key={e.id} edit={e} onWithdraw={onWithdraw} />
+              <EarlierEdit key={e.id} edit={e} stale={stale.has(e.id)} {...staleProps} />
             ))}
           </ol>
         </section>

@@ -132,7 +132,15 @@ export interface EditsDomain
   extends Pick<Edits, 'changedProps' | 'offScaleProps' | 'change'>,
     Pick<
       Sending,
-      'held' | 'resetElement' | 'resetAll' | 'isDetached' | 'variantName' | 'send' | 'versionsOf' | 'sendVersion'
+      | 'held'
+      | 'resetElement'
+      | 'resetAll'
+      | 'isDetached'
+      | 'variantName'
+      | 'send'
+      | 'resend'
+      | 'versionsOf'
+      | 'sendVersion'
     >,
     Pick<Sent, 'sent' | 'unreachable' | 'withdraw'>,
     Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice'>,
@@ -309,6 +317,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     isDetached: sending.isDetached,
     variantName: sending.variantName,
     send: sending.send,
+    resend: sending.resend,
     versionsOf: sending.versionsOf,
     sendVersion: sending.sendVersion,
     sent: sentEdits.sent,

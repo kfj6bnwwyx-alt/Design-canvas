@@ -3,6 +3,7 @@ import type { FrameModel } from './board.ts';
 import { needsSending, sendState, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
+import { resendPayload } from './staleEdits.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { SentEditsApi } from './useSentEdits.ts';
 
@@ -24,6 +25,8 @@ export interface EditSendingApi {
   isDetached: (t: TrackedEdit) => boolean;
   variantName: (group: string) => string | undefined;
   send: () => Promise<boolean>;
+  /** One edit again, as it is on the board (or as the server holds it, for one from an earlier load). */
+  resend: (id: string) => Promise<boolean>;
   versionsOf: (frame: FrameModel) => number;
   /** Send one version of a page (this frame's); the others are marked not chosen. */
   sendVersion: (frameId: string) => Promise<void>;
@@ -65,6 +68,8 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     return v ? v.name.trim() || 'Variant' : undefined;
   };
   const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
+
+  const resend = (id: string) => sentEdits.send(resendPayload(id, edits.edits, sentEdits.sent, variantName));
 
   /** Versions of a frame's page that have edits: the ordinary screens' ('') and each variant's. */
   const versionsOf = (frame: FrameModel) =>
@@ -111,6 +116,7 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     isDetached,
     variantName,
     send,
+    resend,
     versionsOf,
     sendVersion,
     discardVariant,
