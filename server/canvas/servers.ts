@@ -1,11 +1,12 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DRAFT_BASE } from '../../src/shared/drafts.ts';
-import { SNAPSHOT_BASE } from '../../src/shared/snapshots.ts';
+import { SNAPSHOT_BASE, SNAPSHOT_INSPECTOR } from '../../src/shared/snapshots.ts';
 import { type DraftFiles, serveDraft, serveNoApp } from '../drafts.ts';
 import { BASE, json, localHost, safely } from '../http.ts';
 import { EARLY_PATH, INSPECTOR_PATH } from '../inject.ts';
 import type { TargetProxy } from '../proxy.ts';
+import type { SnapshotInspector } from '../snapshotPage.ts';
 import { type SnapshotFiles, serveSnapshot } from '../snapshots.ts';
 
 /** On this machine only: the canvas has no sign-in, and it can run things. */
@@ -36,6 +37,13 @@ export function shellServer(routes: http.RequestListener, dev = false): http.Ser
   // Shell HMR runs on its own port in dev; nothing else upgrades on the canvas's port.
   server.on('upgrade', (_req, socket) => socket.destroy());
   return server;
+}
+
+/** Where a snapshot loads the inspector that reads from, and the board that may switch it on: on this request's host. */
+function readerOf(req: http.IncomingMessage, shellPort: number): SnapshotInspector {
+  const host = (req.headers.host ?? LOOPBACK).replace(/:\d+$/, '');
+  const own = req.headers.host ?? `${LOOPBACK}`;
+  return { script: `http://${own}${SNAPSHOT_INSPECTOR}`, board: `http://${host}:${shellPort}` };
 }
 
 /** A port on the host this request came in on, so a page on `localhost` stays on `localhost`. */
@@ -110,6 +118,8 @@ interface DraftServerOptions {
   /** Last-seen snapshots of screens, served here with nothing in them able to run. */
   snapshots?: SnapshotFiles;
   inspector: (res: http.ServerResponse) => Promise<void>;
+  /** The inspector that only reads, which a snapshot loads to be inspected (`SNAPSHOT_INSPECTOR`). */
+  snapshotInspector?: (res: http.ServerResponse) => Promise<void>;
   appPort: () => number;
   shellPort: () => number;
 }
@@ -118,7 +128,14 @@ interface DraftServerOptions {
  * The drafts' origin: drafts and the inspector, each draft under `draftCsp`, and nothing else. A same-origin page with
  * no such policy would let a draft's script out through it, so anything else goes to the app, as a different origin.
  */
-export function draftServer({ drafts, snapshots, inspector, appPort, shellPort }: DraftServerOptions): http.Server {
+export function draftServer({
+  drafts,
+  snapshots,
+  inspector,
+  snapshotInspector,
+  appPort,
+  shellPort,
+}: DraftServerOptions): http.Server {
   const server = http.createServer(
     safely((req, res) => {
       if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
@@ -126,7 +143,9 @@ export function draftServer({ drafts, snapshots, inspector, appPort, shellPort }
       const appOrigin = originOn(req, appPort());
       if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
       if (url.startsWith(DRAFT_BASE)) return serveDraft(drafts, url, res, appOrigin, shellPort());
-      if (snapshots && url.startsWith(SNAPSHOT_BASE)) return serveSnapshot(snapshots, url, res, appOrigin);
+      if (snapshotInspector && url.split('?')[0] === SNAPSHOT_INSPECTOR) return snapshotInspector(res);
+      if (snapshots && url.startsWith(SNAPSHOT_BASE))
+        return serveSnapshot(snapshots, url, res, appOrigin, snapshotInspector && readerOf(req, shellPort()));
       return moved(res, appOrigin + url);
     }),
   );
