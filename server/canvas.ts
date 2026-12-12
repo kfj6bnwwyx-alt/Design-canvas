@@ -225,7 +225,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     target: proxy.address,
     noApp: opts.noApp,
   });
-  const { shell, inspector, early } = await shellAssets(opts.dev);
+  const { shell, inspector, early, reader } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
   const app = appServer({ proxy, inspector, early, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
   // Last-seen snapshots of screens, for a board opened with the app down: not of a deployed site, whose logged-in pages
@@ -240,7 +240,14 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   // set aside, and the canvas says which (draftTidy.ts).
   const tidiedDrafts = await tidyDrafts(root, stores.savedBoard.get()).catch(() => []);
   if (kept && snapshots.on) void snapshots.prune(kept).catch(() => {});
-  const draftsServer = draftServer({ drafts, snapshots, inspector, appPort, shellPort: () => shellPort });
+  const draftsServer = draftServer({
+    drafts,
+    snapshots,
+    inspector,
+    snapshotInspector: reader,
+    appPort,
+    shellPort: () => shellPort,
+  });
   const server = shellServer(
     canvasRoutes({
       config: () => config,

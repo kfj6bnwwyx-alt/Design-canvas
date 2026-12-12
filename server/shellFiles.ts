@@ -29,11 +29,13 @@ export async function shellAssets(dev: boolean) {
         shell: await devShell(),
         inspector: devScript('src/inspector/index.ts'),
         early: devScript('src/inspector/early.ts'),
+        reader: devScript('src/inspector/view.ts'),
       }
     : {
         shell: staticShell(path.join(REPO, 'dist/shell')),
         inspector: staticInspector(path.join(REPO, 'dist/inspector.js')),
         early: staticInspector(path.join(REPO, 'dist/inspector-early.js')),
+        reader: staticInspector(path.join(REPO, 'dist/inspector-view.js')),
       };
 }
 

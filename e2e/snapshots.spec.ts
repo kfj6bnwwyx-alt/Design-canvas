@@ -170,6 +170,73 @@ test('a board opened with the app down shows each screen as last seen, and goes 
   await expect(live.locator('h1')).toHaveText('Last seen fixture');
 });
 
+test('with the app down, an element on a snapshot is selected and read, commented on, and carried to the live page', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  await expect.poll(async () => (await listed(request)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+
+  await stopSite();
+  await page.reload();
+  const shot = page.locator('.device-snapshot').first();
+  // Its inspector answers, and the board hands it the pointer.
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 20_000 });
+  const frame = shot.locator('iframe').contentFrame();
+
+  // Comment: a click on the element pins to it, as on a live page, and the snapshot never changes.
+  await page.keyboard.press('c');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
+  await frame.locator('h1').click();
+  const box = page.getByRole('textbox', { name: 'Comment' });
+  await box.fill('Make this heading bolder');
+  await box.press('ControlOrMeta+Enter');
+  await expect(box).toHaveCount(0);
+  const pins = page.locator('.comment-pin[data-thread]');
+  await expect(pins).toHaveCount(1);
+  const { threads } = await request.get('/__canvas/api/comments').then((r) => r.json());
+  // Anchored to the page the screen shows, not to where the snapshot is served.
+  expect(threads).toHaveLength(1);
+  expect(threads[0].anchor).toMatchObject({
+    kind: 'element',
+    page: '/',
+    selector: expect.stringContaining('h1'),
+    text: 'Last seen fixture',
+  });
+
+  // Select: the panel reads the element's values, with nothing to change them by, and says why.
+  await page.keyboard.press('v');
+  await frame.locator('h1').click();
+  await expect(page.locator('.sel-name')).toContainText('h1');
+  await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
+  await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', true);
+  await expect(page.locator('.scope')).toHaveCount(0);
+  await expect(page.locator('.field[title="font-size"] input')).toHaveValue(/\d/);
+  // A disabled field takes no key: nothing is edited.
+  await expect(page.locator('.field[title="font-size"] input')).toBeDisabled();
+
+  // The app is back: the live page takes over, with the same element selected and the pin on it.
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 20_000 });
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await expect(page.locator('.sel-name')).toContainText('h1');
+  await expect(page.locator('.sel-readonly')).toHaveCount(0);
+  await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', false);
+  await expect(pins).toHaveCount(1);
+  const h1 = await live.locator('h1').boundingBox();
+  const pin = await pins.first().boundingBox();
+  if (!h1 || !pin) throw new Error('the heading or its pin is not on screen');
+  expect(pin.x).toBeLessThan(h1.x + h1.width);
+  expect(pin.x + pin.width).toBeGreaterThan(h1.x);
+  expect(pin.y).toBeLessThan(h1.y + h1.height);
+  expect(pin.y + pin.height).toBeGreaterThan(h1.y);
+  await request.post('/__canvas/api/comments/delete', { data: { id: threads[0].id } });
+});
+
 test('a page left open while the app was down keeps being kept once the app is back, without reloading', async ({
   page,
   request,

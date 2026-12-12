@@ -54,6 +54,7 @@ import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { useShortcuts } from './useShortcuts.ts';
+import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorking } from './useWorking.ts';
 
@@ -139,11 +140,13 @@ export function useShell(): ShellView {
     sendInspectorSettings(frameId);
     sendFocus(frameId);
   };
+  const snapshots = useSnapshotReading(status.connected, selection);
   const commentFlow = useCommentFlow({
     frames: board?.frames,
     connectors: board?.connectors,
     sizes,
-    connected: status.connected,
+    connected: snapshots.pinnable,
+    reading: snapshots.reading,
     activeFrame: active,
     comments,
     camera,

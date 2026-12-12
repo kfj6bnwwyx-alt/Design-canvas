@@ -31,13 +31,12 @@ import {
   writeOwnFile,
 } from './ownFile.ts';
 import { mayKeep } from './pageStatuses.ts';
+import { inspectableSnapshot, MAX_SNAPSHOT_TAGS, type SnapshotInspector } from './snapshotPage.ts';
 
 /** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
 const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
 /** What a snapshot's notes can take: a path and two numbers. */
 const MAX_INFO_FILE = 8 * 1024;
-/** Tags a snapshot may have when served: a page has more than a draft, and a flat one parses quickly. */
-const MAX_SNAPSHOT_TAGS = 40_000;
 /** How many files are read at once when the folder is first looked at. */
 const READ_AT_ONCE = 16;
 
@@ -283,10 +282,11 @@ export function snapshotsOn(board: unknown): Set<string> | null {
  * which fonts are asked for. Another site's stylesheets are inlined as the snapshot is taken (`remoteSheets`). Its links are taken out when it's
  * served, so a click goes nowhere.
  */
-export const snapshotCsp = (appOrigin: string) =>
+export const snapshotCsp = (appOrigin: string, inspector?: string) =>
   [
     "default-src 'none'",
-    "script-src 'none'",
+    // Only the inspector that reads, by its whole address: no inline script, and no other file of the drafts' origin.
+    `script-src ${inspector ?? "'none'"}`,
     `style-src 'unsafe-inline' ${appOrigin} https://fonts.googleapis.com`,
     `font-src data: ${appOrigin} https://fonts.gstatic.com`,
     `img-src data: ${appOrigin}`,
@@ -294,17 +294,23 @@ export const snapshotCsp = (appOrigin: string) =>
     "object-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
-    'sandbox',
+    // Scripts only for the inspector: the origin stays one of its own, so nothing it runs reaches the canvas or the app.
+    inspector ? 'sandbox allow-scripts' : 'sandbox',
   ].join('; ');
 
 const NOT_KEPT = (why: string) =>
   `<!doctype html><meta charset="utf-8"><title>No snapshot</title><body style="font:14px/1.5 system-ui;padding:32px;color:#333"><p>${why}</p>`;
 
-async function snapshotToShow(files: SnapshotFiles, url: string): Promise<{ status: number; body: string }> {
+async function snapshotToShow(
+  files: SnapshotFiles,
+  url: string,
+  inspector?: SnapshotInspector,
+): Promise<{ status: number; body: string }> {
   const id = snapshotId(url);
   try {
     const body = id && (await files.read(id));
-    if (body) return { status: 200, body: disarmedSnapshot(body) };
+    if (body)
+      return { status: 200, body: (inspector && inspectableSnapshot(body, inspector)) || disarmedSnapshot(body) };
   } catch (err) {
     if (!(err instanceof OwnFileTooLarge)) throw err;
     return { status: 413, body: NOT_KEPT('This snapshot is too large to show.') };
@@ -317,19 +323,23 @@ export function disarmedSnapshot(html: string): string {
   return disarmedDraft(html, { scripts: true, maxTags: MAX_SNAPSHOT_TAGS, snapshot: true });
 }
 
-/** Answer a request on the drafts' origin for a snapshot. */
+/**
+ * Answer a request on the drafts' origin for a snapshot. With `inspector`, a board can select and comment on it: the
+ * inspector that only reads is the one script it may run (`snapshotPage.ts`).
+ */
 export async function serveSnapshot(
   files: SnapshotFiles,
   url: string,
   res: http.ServerResponse,
   appOrigin: string,
+  inspector?: SnapshotInspector,
 ): Promise<void> {
-  const { status, body } = await snapshotToShow(files, url);
+  const { status, body } = await snapshotToShow(files, url, inspector);
   res
     .writeHead(status, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': snapshotCsp(appOrigin),
+      'content-security-policy': snapshotCsp(appOrigin, inspector?.script),
       'x-content-type-options': 'nosniff',
       'x-dns-prefetch-control': 'off',
       'referrer-policy': 'no-referrer',

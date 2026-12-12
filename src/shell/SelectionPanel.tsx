@@ -23,7 +23,13 @@ interface Props {
   onChange: (prop: StyleProp, value: string) => void;
   onSelectParent: () => void;
   onReset: () => void;
+  /** Picked on a last-seen snapshot: its values are shown, and nothing can be changed (SPEC.md, "Last-seen snapshots"). */
+  readOnly?: boolean;
 }
+
+/** Why a snapshot's values can't be changed. */
+export const READ_ONLY =
+  'Last-seen snapshot: its values are shown as they were, and can’t be changed. Edits wait for the app.';
 
 const OFF_SCALE = 'Off the scale: sent as an arbitrary value. Use ↑/↓ to snap back onto it.';
 
@@ -116,6 +122,7 @@ export function SelectionPanel({
   onChange,
   onSelectParent,
   onReset,
+  readOnly = false,
 }: Props) {
   const group = {
     el,
@@ -128,16 +135,25 @@ export function SelectionPanel({
     <section className="selection">
       <SelectionHead
         el={el}
-        canReset={changed.size > 0 || el.overridden.length > 0}
+        canReset={!readOnly && (changed.size > 0 || el.overridden.length > 0)}
         onSelectParent={onSelectParent}
         onReset={onReset}
       />
       <CopyName key={name} name={name} signal={copySignal} />
-      <ScopeSwitch scoped={!!scope} device={device} onChange={onScopeChange} />
-      <LayoutGroup {...group} />
-      <TextGroup {...group} />
-      <SpacingGroup {...group} />
-      <AppearanceGroup {...group} />
+      {readOnly ? (
+        <p className="sel-readonly" role="note">
+          {READ_ONLY}
+        </p>
+      ) : (
+        <ScopeSwitch scoped={!!scope} device={device} onChange={onScopeChange} />
+      )}
+      {/* A disabled fieldset turns off every control in it: nothing here can send a change. */}
+      <fieldset className="sel-fields" disabled={readOnly}>
+        <LayoutGroup {...group} />
+        <TextGroup {...group} />
+        <SpacingGroup {...group} />
+        <AppearanceGroup {...group} />
+      </fieldset>
     </section>
   );
 }

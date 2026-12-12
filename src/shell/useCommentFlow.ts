@@ -22,6 +22,8 @@ interface Options {
   connectors?: Connector[];
   sizes: Record<string, Size>;
   connected: Record<string, boolean>;
+  /** Screens whose pins are followed in their last-seen snapshot (`connected` counts them). */
+  reading?: Record<string, boolean>;
   activeFrame: FrameModel | undefined;
   comments: Pick<CommentsApi, 'create' | 'move' | 'threads'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'getView'>;
@@ -41,6 +43,8 @@ export interface CommentFlowApi {
   /** A comment change that failed out of view (re-pinning), shown in the Comments panel. */
   commentError: string;
   pinRects: PinRectStore;
+  /** The screens whose pins are followed: those with a connected page, and those whose snapshot can be inspected. */
+  pinnable: Record<string, boolean>;
   pins: PlacedPins;
   /** A click with the Comment tool: moves the thread being re-pinned there, or starts a new one. */
   placeComment: (anchor: CommentAnchor, at: { x: number; y: number }, breakpoint?: string, frameId?: string) => void;
@@ -70,6 +74,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
   const { pinRects, pageLoaded } = usePinTracking({
     frames,
     connected,
+    reading: opts.reading,
     threads: comments.threads,
     connectors: opts.connectors ?? NO_LINES,
     openId,
@@ -106,6 +111,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
     repinning,
     commentError,
     pinRects,
+    pinnable: connected,
     pins: placed(),
     placeComment,
     startComment: (frameId, x, y, element) => {
