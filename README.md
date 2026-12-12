@@ -434,3 +434,7 @@ Conventions:
 - Logic that can be a plain function lives outside components and gets a unit test; components and hooks compose it.
 - Long-lived listeners read the current handler through `useLatest` instead of freezing it in `useCallback([])`.
 - Live previews stay throwaway: inline overrides only, never the app's own state.
+
+## Licence
+
+[MIT](LICENSE).
