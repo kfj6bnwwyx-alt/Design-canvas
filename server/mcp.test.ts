@@ -85,6 +85,7 @@ describe('the canvas MCP server', () => {
       'read_doc',
       'remove_line',
       'remove_screen',
+      'rename_doc',
       'reply_to_comment',
       'resolve_comment',
       'resolve_name',

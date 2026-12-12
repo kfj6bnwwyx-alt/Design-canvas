@@ -177,3 +177,35 @@ describe('the document tools', () => {
     expect((await call('write_doc', { slug: 'gone', text: 'x', ifUpdatedAt: read.updatedAt })).isError).toBe(true);
   });
 });
+
+describe('renaming a document', () => {
+  it('names the file after the title, leaving what it says, and keeps a name that fits', async () => {
+    const made = data(await call('write_doc', { slug: 'untitled', text: 'Some words.' }));
+    const res = data(await call('rename_doc', { slug: 'untitled', title: 'Checkout brief' }));
+    expect(res).toMatchObject({ ok: true, slug: 'checkout-brief', was: 'untitled', renamed: true });
+    expect(await docs.read('untitled')).toBeNull();
+    expect((await docs.read('checkout-brief'))?.text).toBe('Some words.');
+    expect(made.slug).toBe('untitled');
+    const again = data(await call('rename_doc', { slug: 'checkout-brief', title: 'Checkout brief' }));
+    expect(again).toMatchObject({ slug: 'checkout-brief', renamed: false });
+  });
+
+  it('never goes over another file', async () => {
+    await docs.write('checkout-brief', 'Mine');
+    await docs.write('draft', 'Other');
+    const res = data(await call('rename_doc', { slug: 'draft', title: 'Checkout brief' }));
+    expect(res.slug).toBe('checkout-brief-2');
+    expect((await docs.read('checkout-brief'))?.text).toBe('Mine');
+  });
+
+  it('refuses a hidden document, a missing one and a title with nothing to name a file by', async () => {
+    await docs.write('secret', 'Private');
+    await docs.write('open', 'Public');
+    hidden.add('secret');
+    expect((await call('rename_doc', { slug: 'secret', title: 'Other' })).isError).toBe(true);
+    expect(await docs.read('secret')).not.toBeNull();
+    expect((await call('rename_doc', { slug: 'nope', title: 'Other' })).isError).toBe(true);
+    expect((await call('rename_doc', { slug: 'open', title: '!!!' })).isError).toBe(true);
+    expect((await call('rename_doc', { slug: '../x', title: 'Other' })).isError).toBe(true);
+  });
+});

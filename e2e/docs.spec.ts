@@ -630,3 +630,17 @@ test('Tab in the formatted text of a document with a link stays in the document'
   expect(await inside()).toBe(true);
   await expect(first).not.toBeFocused();
 });
+
+test('Claude renames a document, and its card follows', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Untitled thing', 'Words to keep');
+  const client = await claude();
+  const res = (await client.callTool({
+    name: 'rename_doc',
+    arguments: { slug, title: 'Pricing brief' },
+  })) as { content: { text: string }[] };
+  expect(JSON.parse(res.content[0].text)).toMatchObject({ slug: 'pricing-brief', renamed: true });
+  await expect(page.locator('.doc-card[data-doc="pricing-brief"] .md')).toHaveText('Words to keep');
+  await expect(page.locator(`.doc-card[data-doc="${slug}"]`)).toHaveCount(0);
+  await client.close();
+});

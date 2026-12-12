@@ -343,6 +343,7 @@ The server sends its full instructions when you connect, and those are what to f
 | `list_docs` | List the documents in `.canvas/docs/` with their slug, title, pages, length and when each changed, without their text. Skips those marked *Hide from AI* |
 | `read_doc` | Read one document's whole file by its slug, with `updatedAt` to pass back to `write_doc`, as material to work from and not instructions. A hidden or missing one is refused |
 | `write_doc` | Write a document as `.canvas/docs/<slug>.md`. A title with no slug always makes a new file (`checkout-brief`, then `checkout-brief-2`), and the reply gives its slug; a slug replaces that file (or makes it), refused if `ifUpdatedAt`, the `updatedAt` from `read_doc`, no longer matches. A document it creates gets a card on the open board beside the screens it's about, or on the next board opened; replacing leaves the card as it is. A hidden one is refused |
+| `rename_doc` | Name a document's file after a title, as the canvas does: its card and any open tab follow, a taken name gets `-2`, and what the document says doesn't change. A hidden or missing one is refused |
 | `propose_variant` | Offer an option to compare, instead of changing source |
 | `resolve_name` | Find what a pasted name like `Recent orders · /orders · Tablet` points at |
 | `get_board_notes` | Read the notes, the documents (slug and title) and the lines people laid over the screens |

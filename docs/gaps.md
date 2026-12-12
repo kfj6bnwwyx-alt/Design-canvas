@@ -123,7 +123,6 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | No links within a document | Headings have no ids, so `[a heading](#steps)` goes nowhere, and a table of contents can't link | Give headings ids |
 | A rename can't be undone | The file's new name isn't a step in undo; every earlier step is rewritten to follow it, so undo never points a card at a name that's gone. Nothing goes back to the old name | |
 | A card can say *missing* during a rename | The server announces the new file name before the answer to the rename arrives, so for a moment the card, or the open document, finds no file under the old name. The reader keeps writing through it | Move the card first, or hold the announcement |
-| Claude can't rename a document | `write_doc` writes to a slug or makes a new file from a title; there's no rename. Writing to a new slug leaves the old file | A `rename_doc` tool |
 | Comments aren't on a document | A comment can't be attached to a document or its text. With the Comment tool in a published board a click on a card comments on that spot of the board | Anchors inside a document |
 | Nothing to write in a published board | Documents are read-only there. A new document, or a change, needs the canvas and a publish | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
 | The outline covers the first screen | It floats over the board's left edge, so with it open the leftmost screen is partly under it until something is picked, which flies the board clear of it | Shift the board when it opens |
