@@ -558,9 +558,15 @@ test('a feed whose lines come 3, 3 and 6 s apart is followed to each line at its
   await expect
     .poll(async () => (await marks()).length, { timeout: 60_000, intervals: [500] })
     .toBeGreaterThanOrEqual(8);
+  // The lines so far; the newest has only just arrived, so its screen is waited for before anyone is held to a second.
+  const arrived = await marks();
+  const [, last] = arrived[arrived.length - 1];
+  await expect
+    .poll(async () => shownAt(await timedHeights(page), last - 1), { timeout: 10_000, intervals: [100] })
+    .toBeDefined();
   const seen = await timedHeights(page);
   // Each line is on the screen within a second of arriving, whatever it was asked meanwhile.
-  for (const [at, height] of await marks()) {
+  for (const [at, height] of arrived) {
     const shown = shownAt(seen, height - 1, at - 100);
     expect((shown ?? Number.POSITIVE_INFINITY) - at, `line at ${at}`).toBeLessThanOrEqual(1000);
   }
