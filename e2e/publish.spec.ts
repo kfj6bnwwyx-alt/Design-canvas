@@ -70,6 +70,47 @@ test('pans and zooms', async ({ page }) => {
   await expect.poll(() => boardView(page)).toBe(fitted);
 });
 
+test('one finger pans the board and two pinch it, about their midpoint', async ({ page }) => {
+  await openBoard(page, 'board');
+  const fitted = await boardView(page);
+  const stage = await page.locator('.stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  const y = stage.y + stage.height - 20;
+  const x = stage.x + stage.width / 2;
+  // Touch events as the browser makes them, on the board below the screens.
+  const touch = (type: string, id: number, at: { x: number; y: number }) =>
+    page.locator('.stage').evaluate(
+      (el, a) => {
+        el.dispatchEvent(
+          new PointerEvent(a.type, {
+            bubbles: true,
+            pointerId: a.id,
+            pointerType: 'touch',
+            isPrimary: a.id === 1,
+            button: 0,
+            clientX: a.x,
+            clientY: a.y,
+          }),
+        );
+      },
+      { type, id, ...at },
+    );
+  await touch('pointerdown', 1, { x, y });
+  await touch('pointermove', 1, { x: x + 40, y });
+  await touch('pointerup', 1, { x: x + 40, y });
+  await expect.poll(() => boardView(page)).not.toBe(fitted);
+  const panned = await boardView(page);
+  const scale = async () => Number(/scale\(([\d.]+)\)/.exec(await boardView(page))?.[1]);
+  const before = await scale();
+  await touch('pointerdown', 1, { x: x - 50, y });
+  await touch('pointerdown', 2, { x: x + 50, y });
+  await touch('pointermove', 2, { x: x + 150, y });
+  await touch('pointerup', 2, { x: x + 150, y });
+  await touch('pointerup', 1, { x: x - 50, y });
+  await expect.poll(scale).toBeCloseTo(before * 2, 1);
+  expect(await boardView(page)).not.toBe(panned);
+});
+
 test('Look opens a draft to use, and Escape leaves it', async ({ page }) => {
   await openBoard(page, 'board');
   const draft = page.locator('[data-screen-id=f_draft]');
