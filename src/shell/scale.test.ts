@@ -153,6 +153,29 @@ describe('tailwindScale v4', () => {
   });
 });
 
+describe('tailwindScale v3 with its own spacing keys', () => {
+  const custom = tailwindScale({ version: 3, spacingKeys: { '18': 72, '4': 20, gutter: 30 }, text: { hero: 64 } });
+  it('names a project key, and gives up a default key the project changed', () => {
+    expect(custom.describe('padding-top', '72px', null)).toBe('pt-18');
+    expect(custom.describe('padding-top', '30px', null)).toBe('pt-gutter');
+    expect(custom.describe('margin-top', '-30px', null)).toBe('-mt-gutter');
+    expect(custom.describe('padding-top', '20px', null)).toBe('pt-4');
+    // `p-4` is 20px in this project, so 16px is no key.
+    expect(custom.describe('padding-top', '16px', null)).toBe('pt-[16px]');
+    expect(custom.onScale('padding-top', '16px')).toBe(false);
+    expect(custom.describe('font-size', '64px', null)).toBe('text-hero');
+  });
+
+  it('steps through the project keys', () => {
+    expect(custom.step('padding-top', 28, 1)).toBe(30);
+    // 16px was `4`, now 20px, so 16px is between 14 and 20.
+    expect(custom.step('padding-top', 16, 1)).toBe(20);
+    expect(custom.step('padding-top', 20, -1)).toBe(14);
+    expect(custom.step('padding-top', 30, 1)).toBe(32);
+    expect(custom.step('width', 64, 1)).toBe(72);
+  });
+});
+
 describe('tailwindScale v3', () => {
   const tw = tailwindScale({ version: 3 });
 

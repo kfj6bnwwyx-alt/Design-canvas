@@ -86,6 +86,8 @@ interface Tailwind {
   sizes: Record<string, number>;
   breakpoints: Record<string, number>;
   radii: Record<string, number>;
+  /** v3's `theme.spacing` keys the project added or changed (`18` = 72px): over the default keys. */
+  keys: Record<string, number>;
 }
 
 const themed = (theme: TailwindTheme): Tailwind => ({
@@ -94,6 +96,7 @@ const themed = (theme: TailwindTheme): Tailwind => ({
   sizes: { ...TEXT_SIZES, ...theme.text },
   breakpoints: { ...BREAKPOINTS, ...theme.breakpoints },
   radii: { ...(theme.version === 4 ? RADII_V4 : RADII_V3), ...theme.radius },
+  keys: theme.version === 4 ? {} : { ...theme.spacingKeys },
 });
 
 /** A value as a class, and whether that's on the scale rather than an arbitrary value. */
@@ -144,12 +147,16 @@ const leadingClass = ({ v4, unit }: Tailwind, n: number) => {
 };
 
 /** Spacing, margin, gap: n units of the spacing scale; margins may be negative. */
-const spacingClass = ({ v4, unit }: Tailwind, prefix: string, n: number) => {
+const spacingClass = ({ v4, unit, keys }: Tailwind, prefix: string, n: number) => {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
+  const own = Object.keys(keys).find((k) => near(keys[k], abs));
+  if (own !== undefined) return named(`${sign}${prefix}-${own}`);
   if (!v4 && near(abs, 1)) return named(`${sign}${prefix}-px`);
   const quarter = Math.round((abs / unit) * 4) / 4;
-  return near(abs / unit, quarter) && (v4 || SPACING_KEYS.includes(quarter))
+  // A default key the project gave another value no longer means this one.
+  const onScale = v4 || (SPACING_KEYS.includes(quarter) && !(fmt(quarter) in keys));
+  return near(abs / unit, quarter) && onScale
     ? named(`${sign}${prefix}-${fmt(quarter)}`)
     : arbitrary(`${sign}${prefix}-[${fmt(abs)}px]`);
 };
@@ -264,12 +271,16 @@ function currentClass(tw: Tailwind, prop: StyleProp, classes: string, want: stri
   return null;
 }
 
+/** The default spacing keys in px, less those the project gave another value. */
+const defaultKeys = ({ unit, keys }: Tailwind) => SPACING_KEYS.filter((k) => !(String(k) in keys)).map((k) => k * unit);
+
 /** The scale of sizes: the spacing keys, then on up. Never ends: see stepOnLadder. */
-const sizeLadder = ({ unit }: Tailwind) => sortedScale([...SPACING_KEYS, ...SIZE_KEYS].map((k) => k * unit));
+const sizeLadder = (tw: Tailwind) =>
+  sortedScale([...defaultKeys(tw), ...SIZE_KEYS.map((k) => k * tw.unit), ...Object.values(tw.keys)]);
 
 /** The scale to step a property along; null when it has none. */
 function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
-  const spacing = sortedScale([...SPACING_KEYS.map((k) => k * tw.unit), ...(tw.v4 ? [] : [1])]);
+  const spacing = sortedScale([...defaultKeys(tw), ...(tw.v4 ? [] : [1]), ...Object.values(tw.keys)]);
   switch (kind) {
     case 'spacing':
     case 'gap':

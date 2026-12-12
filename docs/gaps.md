@@ -284,7 +284,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## From earlier phases
 
-- Custom Tailwind 3 config values aren't read, and there's no detection from class patterns (phase 2).
+- There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read, nor is a `theme.spacing` that replaces the defaults told from one that extends them.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4), and no direct class swaps without the LLM (phase 5).
 - Design tokens are planned, not built (phase 6).

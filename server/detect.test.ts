@@ -85,11 +85,30 @@ describe('detectProject', () => {
     expect((await detectProject(dir)).tailwind?.version).toBe(3);
   });
 
-  it('treats a tailwind.config with no package as Tailwind 3 and says its custom values are not read', async () => {
+  it('treats a tailwind.config with no package as Tailwind 3, and says when it has nothing written out to read', async () => {
     const dir = await project({ 'package.json': {}, 'tailwind.config.js': 'module.exports = {}' });
     const info = await detectProject(dir);
     expect(info.tailwind).toEqual({ version: 3 });
-    expect(info.notes.join(' ')).toMatch(/tailwind\.config\.js aren't read/);
+    expect(info.notes.join(' ')).toMatch(/no values written out in tailwind\.config\.js/);
+  });
+
+  it('reads the theme of a Tailwind 3 config as text, without running it', async () => {
+    const dir = await project({
+      'package.json': { devDependencies: { tailwindcss: '^3.4.0' } },
+      'tailwind.config.js': `throw new Error('ran');
+        module.exports = { theme: { extend: { borderRadius: { card: '12px' }, colors: { primary: '#123456' } } } }`,
+    });
+    const info = await detectProject(dir);
+    expect(info.tailwind).toEqual({ version: 3, radius: { card: 12 }, colors: ['primary'] });
+    expect(info.notes.join(' ')).toMatch(/theme from tailwind\.config\.js/);
+  });
+
+  it('does not read a Tailwind 3 config past its size limit', async () => {
+    const dir = await project({
+      'package.json': { devDependencies: { tailwindcss: '^3.4.0' } },
+      'tailwind.config.js': `module.exports = { theme: { extend: { colors: { primary: '#000' } } } } // ${'x'.repeat(300 * 1024)}`,
+    });
+    expect((await detectProject(dir)).tailwind).toEqual({ version: 3 });
   });
 
   it('detects Bootstrap when there is no Tailwind', async () => {

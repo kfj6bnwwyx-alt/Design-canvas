@@ -51,7 +51,8 @@ export function stripComments(css: string): string {
   }
 }
 
-function toPx(value: string): number | null {
+export function toPx(value: string): number | null {
+  if (value === '0') return 0;
   const m = /^(-?\d*\.?\d+)(px|rem)$/.exec(value);
   if (!m) return null;
   const n = Number(m[1]);
