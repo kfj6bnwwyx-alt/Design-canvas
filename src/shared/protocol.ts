@@ -251,6 +251,11 @@ export type ShellMessage =
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**
+   * The board is using this screen on its own account, so it counts as in use (src/inspector/inUse.ts) and what loops
+   * in it runs: Claude working on the whole screen, or an edit being checked in it. Off until told.
+   */
+  | { type: 'busy'; busy: boolean }
+  /**
    * Whether this screen is the one the person chose (selected on the board, or clicked into to interact): only then
    * does a plain wheel scroll in it rather than pan the board (src/inspector/wheel.ts). Off until told.
    */

@@ -5,6 +5,7 @@ import { useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
 import type { FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
+import { verifyingScreens } from './busyScreens.ts';
 import { useDocRenaming } from './docRenaming.ts';
 import {
   boardDomain,
@@ -169,12 +170,17 @@ export function useShell(): ShellView {
     onDraftAdded: ui.focusAsk,
   });
   const claude = useAskClaude(setPanelView, actions.reloadPage);
+  const verifying = useMemo(
+    () => verifyingScreens(edits.edits, editing.sentEdits.sent, frames, status.connected),
+    [edits.edits, editing.sentEdits.sent, frames, status.connected],
+  );
   const working = useWorking({
     turns: claude.runs.turns,
     status: agentStatus,
     frames,
     connected: status.connected,
     inspectors,
+    verifying,
   });
   const { draftText, history, pageMoved } = useBoardHistory({
     boards,

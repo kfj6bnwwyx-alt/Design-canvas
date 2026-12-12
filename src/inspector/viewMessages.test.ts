@@ -24,7 +24,17 @@ describe('isReadingMessage', () => {
   });
 
   it('refuses everything that changes the page or reads it for anything else', () => {
-    for (const type of ['set-style', 'reset', 'set-theme', 'measure', 'describe', 'working', 'pin-window', 'welcome']) {
+    for (const type of [
+      'set-style',
+      'reset',
+      'set-theme',
+      'measure',
+      'describe',
+      'working',
+      'busy',
+      'pin-window',
+      'welcome',
+    ]) {
       expect(isReadingMessage(msg(type)), type).toBe(false);
     }
   });

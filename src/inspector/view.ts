@@ -103,6 +103,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     theme: { set: ignore },
     pins,
     working: { set: ignore },
+    use: { set: ignore },
     holdMotion,
     windowUnits: { pin: ignore },
     measureHeight: watchContentHeight((height, viewport, layer, rendered) =>
