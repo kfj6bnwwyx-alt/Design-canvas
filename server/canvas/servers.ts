@@ -65,6 +65,29 @@ export function forTheApp(req: Pick<http.IncomingMessage, 'url' | 'headers'>): s
   return elsewhere && dest !== 'document' && dest !== 'iframe' ? url.split('?')[0] : url;
 }
 
+const isFont = (req: Pick<http.IncomingMessage, 'headers'>) => req.headers['sec-fetch-dest'] === 'font';
+
+/**
+ * The drafts' origin, when it asks for a font: the one it may be told it can use. A font is always fetched with CORS,
+ * and a draft or a last-seen snapshot wears the app's (`draftCsp`), which an app served as plain files allows no one.
+ * A page can't claim to be loading a font, and a font's bytes aren't given to its scripts, so nothing else gets out.
+ */
+export function fontForDrafts(req: Pick<http.IncomingMessage, 'headers'>, draftOrigin: string): string | null {
+  return isFont(req) && req.headers.origin === draftOrigin ? draftOrigin : null;
+}
+
+/**
+ * Lets the drafts' origin use the font this request is for. Every font says its answer depends on who asked, or the
+ * browser would hand a draft the copy it kept for the app's own page, which allows no one. The app's own word on
+ * either header, if it has one, replaces this.
+ */
+function allowFont(req: http.IncomingMessage, res: http.ServerResponse, draftOrigin: string): void {
+  if (!isFont(req)) return;
+  res.setHeader('vary', 'Origin');
+  const allowed = fontForDrafts(req, draftOrigin);
+  if (allowed) res.setHeader('access-control-allow-origin', allowed);
+}
+
 const moved = (res: http.ServerResponse, location: string) => res.writeHead(302, { location }).end();
 
 interface AppServerOptions {
@@ -99,6 +122,7 @@ export function appServer({ proxy, inspector, early, draftPort, appPort, noApp }
           .end('The canvas is on its own port.');
       }
       req.url = forTheApp(req);
+      allowFont(req, res, originOn(req, draftPort()));
       return proxy.web(req, res);
     }),
   );
