@@ -2,7 +2,8 @@
 // viewer imports this too, so it leans on nothing but its own stylesheet.
 
 import { Component, Fragment, type ReactNode, useMemo, useState } from 'react';
-import { type MdAlign, type MdBlock, type MdInline, type MdItem, parseMarkdown } from '../shared/markdown.ts';
+import { type MdAlign, type MdBlock, type MdInline, type MdItem, parseDocument } from '../shared/markdown.ts';
+import { idOfHref, jumpTo } from './markdownJump.ts';
 import './Markdown.css';
 
 function Inlines({ nodes }: { nodes: MdInline[] }) {
@@ -43,15 +44,38 @@ function Inline({ node }: { node: MdInline }): ReactNode {
       );
     case 'link':
       return (
-        <a href={node.href} target="_blank" rel="noopener noreferrer">
+        <Link href={node.href}>
           <Inlines nodes={node.children} />
-        </a>
+        </Link>
       );
     case 'image':
       return <Picture src={node.src} alt={node.alt} />;
     case 'br':
       return <br />;
   }
+}
+
+/** A link: another site's in a new tab, or one within the document (`#id`), which scrolls to where it points. */
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  if (!href.startsWith('#')) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  }
+  return (
+    <a
+      href={href}
+      onClick={(e) => {
+        // Not the address bar's own `#`, which the board has no use for.
+        e.preventDefault();
+        jumpTo(e.currentTarget.closest('.md'), idOfHref(href));
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 /**
@@ -118,7 +142,7 @@ function BlockView({ block }: { block: MdBlock }): ReactNode {
     case 'heading': {
       const Tag = HEADINGS[block.depth];
       return (
-        <Tag>
+        <Tag data-md-id={block.id}>
           <Inlines nodes={block.children} />
         </Tag>
       );
@@ -164,7 +188,7 @@ function Blocks({ blocks }: { blocks: MdBlock[] }) {
 }
 
 function Rendered({ text, className }: { text: string; className: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  const blocks = useMemo(() => parseDocument(text), [text]);
   return (
     <div className={className}>
       <Blocks blocks={blocks} />

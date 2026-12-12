@@ -644,3 +644,22 @@ test('Claude renames a document, and its card follows', async ({ page }) => {
   await expect(page.locator(`.doc-card[data-doc="${slug}"]`)).toHaveCount(0);
   await client.close();
 });
+
+test('a link to a heading scrolls the open document to it, and leaves the address alone', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  const filler = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join('\n\n');
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Long one', text: `[Jump to the end](#the-end)\n\n${filler}\n\n## The end\n\nDone.` },
+  });
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  const heading = reader.getByRole('heading', { name: 'The end' });
+  await expect(heading).not.toBeInViewport();
+  const before = page.url();
+  await reader.getByRole('link', { name: 'Jump to the end' }).click();
+  await expect(heading).toBeInViewport();
+  expect(page.url()).toBe(before);
+  await client.close();
+});

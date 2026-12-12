@@ -9,7 +9,7 @@ import { render } from './testRender.ts';
 const parsed = vi.hoisted(() => ({ tree: null as unknown }));
 vi.mock('../shared/markdown.ts', async (load) => {
   const real = await load<typeof import('../shared/markdown.ts')>();
-  return { ...real, parseMarkdown: (text: string) => (parsed.tree as MdBlock[] | null) ?? real.parseMarkdown(text) };
+  return { ...real, parseDocument: (text: string) => (parsed.tree as MdBlock[] | null) ?? real.parseDocument(text) };
 });
 
 const show = (text: string, className?: string) => render(createElement(Markdown, { text, className })).host;
@@ -80,5 +80,25 @@ describe('Markdown', () => {
   it('draws a hostile document instead of throwing', () => {
     expect(() => show('>'.repeat(10_000))).not.toThrow();
     expect(show('- '.repeat(3000)).querySelector('.md')).not.toBeNull();
+  });
+});
+
+describe('links within a document', () => {
+  it('scroll to the heading, in that document only, and open no tab', () => {
+    const one = show('[go](#steps)\n\n## Intro\n\n## Steps');
+    const two = show('## Steps');
+    const scrolled: Element[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this);
+    };
+    const link = one.querySelector('a');
+    expect(link?.getAttribute('target')).toBeNull();
+    act(() => link?.click());
+    expect(scrolled).toEqual([one.querySelectorAll('h2')[1]]);
+    expect(scrolled[0]).not.toBe(two.querySelector('h2'));
+    // A link to nothing is left alone.
+    const lost = show('[go](#nowhere)');
+    act(() => lost.querySelector('a')?.click());
+    expect(scrolled).toHaveLength(1);
   });
 });
