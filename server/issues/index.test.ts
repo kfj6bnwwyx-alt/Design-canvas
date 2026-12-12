@@ -83,7 +83,29 @@ describe('runIssues', () => {
     process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'many.json');
     fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify(many));
     expect(await run('--check')).toBe(0);
-    expect(out).toMatch(/as many as it reads at once \(1000\)/);
+    expect(out).toMatch(/didn't say when issues were updated, so it couldn't read past the first 1000/);
+  });
+
+  it('reads past the first 1,000 issues in windows of time, and finds the old ones', async () => {
+    const stamp = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString();
+    const block = `<!-- canvas-comment ${JSON.stringify({ v: 1, anchor: { kind: 'canvas', x: 1, y: 2 } })} -->`;
+    const many = Array.from({ length: 2300 }, (_, i) => ({
+      number: i + 1,
+      title: 'Comment',
+      body: i % 100 === 0 ? `Old words.\n\n---\n${block}\n` : 'plain',
+      author: { login: 'ana' },
+      createdAt: stamp(i),
+      updatedAt: stamp(i),
+      state: 'OPEN',
+      url: `https://github.com/acme/site/issues/${i + 1}`,
+      comments: [],
+    }));
+    process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'many.json');
+    fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify(many));
+    expect(await run('--check')).toBe(0);
+    expect(out).toContain('Would read 2300 issues.');
+    expect(out).toContain('Threads to add: 23.');
+    expect(out).not.toMatch(/weren't read/);
   });
 
   const issuesFile = () => path.join(dir, '.canvas', 'issues.json');

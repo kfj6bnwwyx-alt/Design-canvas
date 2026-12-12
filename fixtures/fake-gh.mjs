@@ -86,6 +86,18 @@ const canned = [
 ];
 const label = args.includes('--label') ? args[args.indexOf('--label') + 1] : null;
 const listed = label ? canned.filter((i) => i.labels.some((l) => l.name === label)) : canned;
+// With a file of issues that say when they were updated, a search is answered as GitHub's is: `updated:<=<time>` keeps
+// those updated by then, and `--limit` gives that many, the most recently updated first.
+function searched(text) {
+  const issues = JSON.parse(text);
+  if (!Array.isArray(issues) || !issues.every((i) => i.updatedAt)) return text;
+  const by = /updated:<=(\S+)/.exec(args[args.indexOf('--search') + 1] ?? '')?.[1];
+  const limit = Number(args[args.indexOf('--limit') + 1]) || issues.length;
+  const kept = issues.filter((i) => !by || i.updatedAt <= by);
+  return JSON.stringify(kept.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit));
+}
 process.stdout.write(
-  process.env.CANVAS_FAKE_GH_FILE ? readFileSync(process.env.CANVAS_FAKE_GH_FILE, 'utf8') : JSON.stringify(listed),
+  process.env.CANVAS_FAKE_GH_FILE
+    ? searched(readFileSync(process.env.CANVAS_FAKE_GH_FILE, 'utf8'))
+    : JSON.stringify(listed),
 );

@@ -3,12 +3,13 @@ import { parseArgs } from 'node:util';
 import { MAX_MESSAGES, type Thread } from '../../src/shared/comment.ts';
 import { formatComments, parseComments, storedThreads } from '../comments/format.ts';
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
-import { ghBin, ghProblem, ISSUE_LIMIT, listArgs, run } from './gh.ts';
+import { ghBin, ISSUE_LIMIT, run } from './gh.ts';
+import { type Listed, listIssues, MAX_WINDOWS } from './listAll.ts';
 import { type Merged, mergeThreads } from './merge.ts';
 import { PULLED_FILE, type PulledState, pulledChanged, readPulled, writePulled } from './pulledList.ts';
 import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
-import { type GhIssue, issueToThread, parseGhIssues } from './toThreads.ts';
+import { type GhIssue, issueToThread } from './toThreads.ts';
 
 const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--push] [--check]
 
@@ -30,6 +31,8 @@ type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'not
   read: number;
   /** Issues whose body had no comment of ours to read. */
   skipped: number;
+  /** Why older issues weren't read, when they weren't. */
+  stopped?: Extract<Listed, { issues: unknown }>['stoppedBecause'];
 };
 
 /** The pulled threads, how many issues weren't canvas comments, and how many messages there was no room for. */
@@ -50,6 +53,12 @@ function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; l
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const STOPPED = {
+  windows: `It reads ${MAX_WINDOWS} windows of ${ISSUE_LIMIT} issues at most, the most recently updated first; older issues weren't read.`,
+  stuck: `More than ${ISSUE_LIMIT} issues were last updated at the same moment, so it can't tell where to read on from; older issues weren't read.`,
+  undated: `gh didn't say when issues were updated, so it couldn't read past the first ${ISSUE_LIMIT}; older issues weren't read.`,
+} as const;
+
 /** The lines on what was left as it was, or out. */
 function caveats(o: Outcome, check: boolean): string[] {
   const lines: string[] = [];
@@ -61,10 +70,7 @@ function caveats(o: Outcome, check: boolean): string[] {
     lines.push(
       `${plural(o.skipped, 'issue')} had no canvas comment in ${o.skipped === 1 ? 'it, and was' : 'them, and were'} left alone.`,
     );
-  if (o.read >= ISSUE_LIMIT)
-    lines.push(
-      `That is as many as it reads at once (${ISSUE_LIMIT}), the most recently updated; older issues weren't read.`,
-    );
+  if (o.stopped) lines.push(STOPPED[o.stopped]);
   return lines;
 }
 
@@ -127,17 +133,20 @@ async function save(project: string, before: PulledState, merged: Merged): Promi
 }
 
 async function pull(project: string, repo: string, check: boolean): Promise<number> {
-  const listed = await run(ghBin(), listArgs(repo));
-  const problem = ghProblem(listed, repo);
-  if (problem) return fail(problem);
-  const issues = parseGhIssues(listed.stdout);
-  if (!issues) return fail("gh gave back something that isn't a list of issues.");
+  const listed = await listIssues(repo, (args) => run(ghBin(), args));
+  if ('problem' in listed) return fail(listed.problem);
+  const { issues, stoppedBecause } = listed;
   const state = await readState(project);
   if ('problem' in state) return fail(state.problem);
   const { threads, skipped, leftOut } = threadsFrom(issues);
   const merged = mergeThreads(state.have, threads, state.before.pulled);
   if (!check) await save(project, state.before, merged);
-  process.stdout.write(summary({ ...merged, read: issues.length, skipped, leftOut: leftOut + merged.leftOut }, check));
+  process.stdout.write(
+    summary(
+      { ...merged, read: issues.length, skipped, leftOut: leftOut + merged.leftOut, stopped: stoppedBecause },
+      check,
+    ),
+  );
   return 0;
 }
 
