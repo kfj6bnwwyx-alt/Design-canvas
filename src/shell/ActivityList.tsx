@@ -46,7 +46,11 @@ export function ActivityList({ events, page }: Props) {
           {shown.length ? (
             <ol className="activity-list">
               {shown.map((e) => (
-                <li key={`${e.at}-${e.edit ?? e.thread}-${e.event}`} className={`is-${e.event}`} title={e.detail}>
+                <li
+                  key={`${e.at}-${e.edit ?? e.thread ?? e.screen}-${e.event}`}
+                  className={`is-${e.event}`}
+                  title={e.detail}
+                >
                   <span className="activity-time">{time(e.at)}</span>
                   <span className="activity-what">
                     {describeEvent(e)}

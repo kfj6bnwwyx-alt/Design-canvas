@@ -53,11 +53,24 @@ test('marks a screen ready for dev, and Claude can read it', async ({ page }) =>
   await expect.poll(async () => (await list())[0].ready).toBe(true);
   await claude.close();
 
+  // The activity log says who signed it off, and when.
+  const events = () =>
+    page.request
+      .get('/__canvas/api/activity')
+      .then((r) => r.json() as Promise<{ event: string; at: string; who: { kind: string } }[]>);
+  await expect.poll(async () => (await events()).filter((e) => e.event === 'ready').length).toBeGreaterThan(0);
+  const ready = (await events()).filter((e) => e.event === 'ready').at(-1);
+  expect(ready?.who.kind).toBe('person');
+  expect(Number.isNaN(Date.parse(ready?.at ?? ''))).toBe(false);
+  await page.getByRole('button', { name: /^Activity/ }).click();
+  await expect(page.locator('.activity-list li').first()).toContainText('marked a screen ready for dev');
+
   await page.reload();
   await expect(page.locator('.device-ready')).toHaveText('Ready');
   await page.locator('.device-label').first().click();
   await page.getByRole('checkbox', { name: 'Ready for dev' }).uncheck();
   await expect(page.locator('.device-ready')).toHaveCount(0);
+  await expect.poll(async () => (await events()).at(-1)?.event).toBe('unready');
 });
 
 test("shows what Claude is doing, on the canvas and on the screen it's working on", async ({ page }) => {

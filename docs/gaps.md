@@ -255,7 +255,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Screenshots are logged out | `screenshot_page` runs a separate browser with no cookies, so a page behind a login shows the login, and previews waiting in the canvas aren't in it | Let the user pass a session, or capture from the open screen | Unknown |
 | Screenshots need Chrome | They use Google Chrome through the optional `playwright-core`; without them the tool says so | | |
 | No screenshots in edit context | Claude has to ask for a page; edits don't carry a picture of the element | Attach one when an edit is sent | Small |
-| Ready for dev is advisory | The flag and the instruction to treat a screen as settled don't stop Claude changing it, and nothing records who set it or when | Add to the activity log | Small |
+| Ready for dev is advisory | The flag and the instruction to treat a screen as settled don't stop Claude changing it | Nothing can force it | |
 
 ## Going online
 

@@ -17,6 +17,17 @@ const edit = (id: string, page = '/'): Edit => ({
 const ana = { kind: 'person' as const, name: 'Ana' };
 
 describe('ActivityLog', () => {
+  it('records who signed a screen off as ready for dev, and who took it back', () => {
+    const log = new ActivityLog(null);
+    log.recordScreen('ready', { id: 'f1', name: 'Checkout', page: '/checkout' }, ana);
+    log.recordScreen('unready', { id: 'f1', name: 'Checkout', page: '/checkout' }, ana);
+    expect(log.recent().map((e) => [e.event, e.who.name, e.screen, e.text, e.page])).toEqual([
+      ['ready', 'Ana', 'f1', 'Checkout', '/checkout'],
+      ['unready', 'Ana', 'f1', 'Checkout', '/checkout'],
+    ]);
+    expect(log.recent(100, '/other')).toEqual([]);
+  });
+
   it('appends events to .canvas/activity.jsonl and reads them back after a restart', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
     const log = new ActivityLog(root);

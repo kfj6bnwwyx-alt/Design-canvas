@@ -7,6 +7,7 @@ import {
   type CommentActivity,
   type EditActivity,
   parseActivity,
+  type ScreenActivity,
 } from '../src/shared/activity.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
@@ -83,6 +84,20 @@ export class ActivityLog {
       text: a.kind === 'element' ? a.text : '',
       changes: '',
       ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),
+    });
+  }
+
+  /** A screen marked ready for dev, or taken off it, with the screen's name in `text`. */
+  recordScreen(event: ScreenActivity, screen: { id: string; name: string; page: string }, who: Actor): void {
+    this.add({
+      at: new Date().toISOString(),
+      who,
+      event,
+      screen: screen.id,
+      page: screen.page,
+      selector: '',
+      text: screen.name,
+      changes: '',
     });
   }
 
