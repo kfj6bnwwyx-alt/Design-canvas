@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "edits": [
+    {
+      "frameId": "f_tagged",
+      "elementId": "p1",
+      "group": "",
+      "edit": {
+        "id": "e_fix_01",
+        "framework": "html",
+        "css": "none",
+        "element": {
+          "source": null,
+          "page": "/tagged.html",
+          "selector": ".cta",
+          "classes": "cta",
+          "text": "Start now",
+          "html": "<button class=\"cta\"></button>"
+        },
+        "changes": [{ "prop": "padding-top", "from": "14px", "to": "40px" }],
+        "status": "pending"
+      },
+      "values": { "padding-top|": { "from": "14px", "to": "40px" } }
+    },
+    {
+      "frameId": "f_draft",
+      "elementId": "p2",
+      "group": "",
+      "edit": {
+        "id": "e_fix_02",
+        "framework": "html",
+        "css": "none",
+        "element": {
+          "source": null,
+          "page": "/__canvas-draft/home",
+          "selector": ".buy",
+          "classes": "buy",
+          "text": "Buy now",
+          "html": "<button class=\"buy\"></button>"
+        },
+        "changes": [{ "prop": "padding-top", "from": "14px", "to": "33px" }],
+        "status": "pending"
+      },
+      "values": { "padding-top|": { "from": "14px", "to": "33px" } }
+    }
+  ]
+}

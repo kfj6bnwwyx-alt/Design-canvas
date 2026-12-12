@@ -14,6 +14,7 @@ it('reads the options, defaulting the title to the project folder’s name', () 
         site: 'https://me.github.io/app',
         title: 'my-site',
         withoutHidden: false,
+        unsentEdits: false,
         yes: false,
       },
     },
@@ -25,6 +26,12 @@ it('reads the options, defaulting the title to the project folder’s name', () 
 it('leaves out what is hidden from Claude when asked', () => {
   expect(parsePublishArgs(['--out', '/srv/board', '--without-hidden'])).toMatchObject({
     options: { withoutHidden: true },
+  });
+});
+
+it('shows the unsent edits when asked', () => {
+  expect(parsePublishArgs(['--out', '/srv/board', '--unsent-edits'])).toMatchObject({
+    options: { unsentEdits: true },
   });
 });
 

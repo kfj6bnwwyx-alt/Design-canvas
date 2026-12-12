@@ -299,7 +299,7 @@ test('a document with no card on the board is in no published file', async () =>
     if (body.includes('The fixture brief')) briefs++;
   }
   // Each board's board.json carries the carded one.
-  expect(briefs).toBe(3);
+  expect(briefs).toBe(4);
 });
 
 test('the outline lists the board, flies to an item beside it, and opens a document', async ({ page }) => {
@@ -385,6 +385,24 @@ const lineStart = (page: Page, id: string) =>
     const p = path.getPointAtLength(0);
     return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
   });
+
+test('with --unsent-edits, a picture and a draft show the edits not yet sent, and the plain boards do not', async ({
+  page,
+}) => {
+  /** A file of a published board, read from the board's own page. */
+  const read = async (board: 'pictures' | 'unsent' | 'board', file: string) => {
+    await openBoard(page, board);
+    return page.evaluate((path) => fetch(path).then((r) => r.text()), `/${board}/${file}`);
+  };
+  const padding = async (board: 'pictures' | 'unsent') => {
+    const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
+    return map.elements.find((e: { classes: string }) => e.classes === 'cta').styles['padding-top'];
+  };
+  expect(await padding('pictures')).toBe('14px');
+  expect(await padding('unsent')).toBe('40px');
+  expect(await read('unsent', 'drafts/home.html')).toContain('padding-top: 33px !important');
+  expect(await read('board', 'drafts/home.html')).not.toContain('padding-top: 33px');
+});
 
 test('a line from an element starts at it in a picture, where publishing found it', async ({ page }) => {
   await openBoard(page, 'pictures');

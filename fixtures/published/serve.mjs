@@ -9,6 +9,7 @@
 //
 // - board:    --site http://site.example:4441, another origin than the board's: live screens that run as themselves.
 // - pictures: --target http://localhost:4441: every page of the site as a picture, with its elements recorded.
+// - unsent:   as pictures, with --unsent-edits: the edits in tracked-edits.json that were never sent, shown on them.
 // - same:     --site http://pages.example:4440/app, the board's own origin, as a GitHub Pages project site would be.
 
 import { execFile } from 'node:child_process';
@@ -116,6 +117,7 @@ await new Promise((resolve) => site.listen(SITE_PORT, resolve));
 try {
   await publish('board', ['--site', `http://site.example:${SITE_PORT}`], PROXIED);
   await publish('pictures', ['--target', `http://localhost:${SITE_PORT}`]);
+  await publish('unsent', ['--target', `http://localhost:${SITE_PORT}`, '--unsent-edits']);
   await publish('same', ['--site', `http://pages.example:${BOARD_PORT}/app`], PROXIED);
   ready = true;
   console.log(`Published boards on http://pages.example:${BOARD_PORT}/ (from ${OUT})`);

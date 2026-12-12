@@ -66,7 +66,7 @@ The pointer on a screen used to keep the inspector's redraw loop going every fra
 
 | Gap | What happens | Way out |
 |---|---|---|
-| Unsent edits are never published | Only the saved board, its comments and drafts are read, so the people looking see the page without what you're trying. There's no option to include them | A flag that publishes the unsent edits as a variant, after saying so |
+| Unsent edits go only on pictures and drafts | `--unsent-edits` shows the edits not yet sent on a screen shown as a picture or a draft. A live page framed from the site can't wear them, and a variant's own edits are never published. An edit through a shadow root (`host >>> inner`) isn't written | Show them on live pages too, as a variant |
 | No class or token behind a value | The viewer's panel shows each value as the page computed it and lists the element's classes. A published board carries no project scale, so `p-3` or `var(--space-4)` isn't named | Publish the scale with the board, or the class that set each value |
 | Comments show late | A comment is a GitHub issue. It shows on the board only after someone runs `canvas issues` and publishes again | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
 | Only github.com | Only github.com repositories are understood, by the Comment tool and by `canvas issues`; with any other `origin` the board has no repository and Comment is off | Other hosts are undecided |

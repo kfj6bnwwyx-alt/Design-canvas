@@ -4,6 +4,7 @@ import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, screenSize } from '../../src/shar
 import { type Board, frameLabel } from '../../src/shell/board.ts';
 import { describeLeftOut, type LeftOut } from './hidden.ts';
 import { describePlan, type Plan } from './sources.ts';
+import { describeUnsent, type UnsentLine } from './unsentSummary.ts';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -19,6 +20,8 @@ export interface SummaryInput {
   notices: string[];
   /** With `--without-hidden`: what that left out. */
   left?: LeftOut;
+  /** With `--unsent-edits`: where they were shown. */
+  unsent?: UnsentLine;
 }
 
 function screenLines(board: Board, plans: Map<string, Plan>): string[] {
@@ -49,7 +52,8 @@ export function describePublish(s: SummaryInput): string {
     'It’s public: anyone with the folder’s address can read all of it, every note, document, line and comment thread ' +
     `with the names on them included.${hidden} ` +
     'A document’s frontmatter goes out as its title and about lines only. Only documents with a card on ' +
-    'the board are published; the rest of .canvas/docs/ isn’t. Edits not yet sent to Claude aren’t published.\n'
+    'the board are published; the rest of .canvas/docs/ isn’t. ' +
+    `${s.unsent ? describeUnsent(s.unsent) : 'Edits not yet sent to Claude aren’t published: --unsent-edits shows them on pictures and drafts.'}\n`
   );
 }
 
