@@ -78,6 +78,8 @@ const options = (over: Partial<PublishOptions> = {}): PublishOptions => ({
   target: 'http://localhost:5173',
   issues: 'https://github.com/me/site',
   title: 'Site',
+  withoutHidden: false,
+  unsentEdits: false,
   yes: true,
   ...over,
 });
@@ -128,6 +130,71 @@ describe('publish', () => {
     expect(said).toContain('a picture of http://localhost:5173/');
     expect(said).toContain('npx serve');
     expect(browser.close).toHaveBeenCalled();
+  });
+
+  it('leaves out notes and documents hidden from Claude, with their lines, and says so, when asked', async () => {
+    const withNotes = {
+      ...board,
+      notes: [
+        { id: 'n_open', x: 0, y: 900, runs: [] },
+        { id: 'n_secret', x: 300, y: 900, runs: [], hiddenFromAI: true },
+      ],
+      connectors: [{ id: 'c_secret', from: { item: 'f_home' }, to: { item: 'n_secret' }, arrow: 'end', dash: false }],
+    };
+    await fs.writeFile(path.join(project, '.canvas/board.json'), JSON.stringify(withNotes));
+    const asked = await publish(options({ withoutHidden: true }), deps());
+    expect(asked).toBe(0);
+    const published = parsePublished(JSON.parse(await fs.readFile(path.join(out, 'board.json'), 'utf8')));
+    expect(published?.board.notes.map((n) => n.id)).toEqual(['n_open']);
+    expect(published?.board.connectors).toEqual([]);
+    expect(said).toContain("Left out, as they're hidden from Claude: 1 note, 1 line.");
+  });
+
+  it('shows the edits not yet sent on pictures and drafts when asked, and says where', async () => {
+    const edit = (id: string, page: string, to: string) => ({
+      frameId: 'f_home',
+      elementId: 'p1',
+      group: '',
+      edit: {
+        id,
+        framework: 'react',
+        css: 'none',
+        element: { page, selector: '.cta', classes: 'cta', text: 'Buy', html: '<a></a>' },
+        changes: [{ prop: 'padding-top', from: '0px', to }],
+        status: 'pending',
+      },
+      values: { 'padding-top|': { from: '0px', to } },
+    });
+    const tracked = [
+      edit('e_a_01', '/', '16px'),
+      edit('e_a_02', '/__canvas-draft/pricing', '24px'),
+      edit('e_a_03', '/', '2px'),
+    ];
+    await fs.writeFile(
+      path.join(project, '.canvas/tracked-edits.json'),
+      JSON.stringify({ version: 1, edits: tracked }),
+    );
+    // The third was sent, so it's Claude's now and not published.
+    await fs.writeFile(path.join(project, '.canvas/edits.json'), JSON.stringify({ edits: [tracked[2].edit] }));
+    const seen: (string | undefined)[] = [];
+    const recording: ScreenBrowser = {
+      capture: async (_url, _size, options) => {
+        seen.push(options?.css);
+        return { png: Buffer.from('png'), found: [] };
+      },
+      close: async () => {},
+    };
+    expect(await publish(options({ unsentEdits: true }), deps({ launch: async () => recording }))).toBe(0);
+    expect(seen).toEqual(['.cta { padding-top: 16px !important; }']);
+    const draft = await fs.readFile(path.join(out, 'drafts/pricing.html'), 'utf8');
+    expect(draft).toContain('.cta { padding-top: 24px !important; }');
+    expect(said).toContain('Edits not yet sent to Claude (2 edits) are published too');
+  });
+
+  it('shows no unsent edit without being asked', async () => {
+    await fs.writeFile(path.join(project, '.canvas/tracked-edits.json'), JSON.stringify({ version: 1, edits: [] }));
+    expect(await publish(options(), deps())).toBe(0);
+    expect(said).toContain('--unsent-edits shows them on pictures and drafts');
   });
 
   it('publishes again over its own files', async () => {

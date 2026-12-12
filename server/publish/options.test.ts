@@ -8,11 +8,31 @@ const project = path.join(os.tmpdir(), 'my-site');
 it('reads the options, defaulting the title to the project folder’s name', () => {
   expect(parsePublishArgs(['--out', '/srv/board', '--project', project, '--site', 'https://me.github.io/app'])).toEqual(
     {
-      options: { out: '/srv/board', project, site: 'https://me.github.io/app', title: 'my-site', yes: false },
+      options: {
+        out: '/srv/board',
+        project,
+        site: 'https://me.github.io/app',
+        title: 'my-site',
+        withoutHidden: false,
+        unsentEdits: false,
+        yes: false,
+      },
     },
   );
   const issues = parsePublishArgs(['--out', '/srv/board', '--issues', 'me/app', '--title', 'Checkout', '--yes']);
   expect(issues).toMatchObject({ options: { issues: 'https://github.com/me/app', title: 'Checkout', yes: true } });
+});
+
+it('leaves out what is hidden from Claude when asked', () => {
+  expect(parsePublishArgs(['--out', '/srv/board', '--without-hidden'])).toMatchObject({
+    options: { withoutHidden: true },
+  });
+});
+
+it('shows the unsent edits when asked', () => {
+  expect(parsePublishArgs(['--out', '/srv/board', '--unsent-edits'])).toMatchObject({
+    options: { unsentEdits: true },
+  });
 });
 
 it('says what’s wrong', () => {

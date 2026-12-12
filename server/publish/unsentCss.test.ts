@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import type { ElementSnapshot } from '../../src/shared/protocol.ts';
+import type { FrameModel } from '../../src/shell/board.ts';
+import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
+import { editsFor, safeMedia, safeProperty, safeSelector, safeValue, unsentStyle } from './unsentCss.ts';
+
+const el = (selector: string, page = '/') =>
+  ({ id: 'p1', selector, classes: 'h', text: 'Hi', html: '<div></div>', page }) as ElementSnapshot;
+const ctx = { framework: 'react' as const, css: 'none' as const, idFor: () => formatEditId(1, 'tst0') };
+const pair = (to: string) => ({ from: '0px', to });
+
+function edit(selector: string, prop: string, to: string, scope: { breakpoint: string; media: string } | null = null) {
+  return recordChange([], el(selector), prop, pair(to), pair(to), ctx, scope, 'f_home')[0];
+}
+
+const home = { id: 'f_home', path: '/', device: 'Laptop', x: 0, y: 0 } as FrameModel;
+
+describe('unsentStyle', () => {
+  it('writes each change as a rule that wins over the page’s own', () => {
+    const { css, changes } = unsentStyle([edit('main > .h', 'padding-top', '16px')], home);
+    expect(css).toBe('main > .h { padding-top: 16px !important; }');
+    expect(changes).toBe(1);
+  });
+
+  it('keeps a change for one breakpoint inside its media query', () => {
+    const scope = { breakpoint: 'Tablet', media: '(min-width: 768px) and (max-width: 1279px)' };
+    expect(unsentStyle([edit('.h', 'gap', '8px', scope)], home).css).toBe(
+      '@media (min-width: 768px) and (max-width: 1279px) { .h { gap: 8px !important; } }',
+    );
+  });
+
+  it('is the edits of this screen’s page only, and none for a variant, a version not chosen or another group', () => {
+    const other = { ...edit('.h', 'gap', '8px') };
+    other.edit = { ...other.edit, element: { ...other.edit.element, page: '/pricing' } };
+    const variantOnly: TrackedEdit = { ...edit('.v', 'gap', '8px'), group: 'v1' };
+    const notChosen: TrackedEdit = { ...edit('.n', 'gap', '8px'), notChosen: true };
+    const mine = edit('.h', 'gap', '4px');
+    expect(editsFor([other, variantOnly, notChosen, mine], home)).toEqual([mine]);
+    expect(editsFor([mine], { ...home, variant: { name: 'B', of: 'f_other' } })).toEqual([]);
+  });
+
+  it('leaves out what could end a rule, load something or reach into a shadow root', () => {
+    expect(unsentStyle([edit('.h', 'color', 'red; } body { display: none')], home).css).toBe('');
+    expect(unsentStyle([edit('.h', 'background-image', 'url(https://example.test/x.png)')], home).css).toBe('');
+    expect(unsentStyle([edit('.h}body{x:y', 'gap', '4px')], home).css).toBe('');
+    expect(unsentStyle([edit('my-host >>> .inner', 'gap', '4px')], home).css).toBe('');
+    expect(
+      unsentStyle([edit('.h', 'gap', '4px', { breakpoint: 'x', media: '(min-width: 1px) { body { x: y }' })], home).css,
+    ).toBe('');
+  });
+});
+
+describe('what is safe to write', () => {
+  it('takes plain properties, values, selectors and media queries', () => {
+    expect(safeProperty('padding-top')).toBe(true);
+    expect(safeProperty('padding-top: 1px')).toBe(false);
+    expect(safeValue('calc(1rem + 2px)')).toBe(true);
+    expect(safeValue('var(--space-4)')).toBe(true);
+    expect(safeValue('')).toBe(false);
+    expect(safeValue('1px !important')).toBe(false);
+    expect(safeSelector('body > main.page > button.cta:nth-child(2)')).toBe(true);
+    expect(safeSelector('a[href="/x"]')).toBe(true);
+    expect(safeMedia('(min-width: 768px)')).toBe(true);
+    expect(safeMedia('screen and (max-width: 10px) { x')).toBe(false);
+  });
+});

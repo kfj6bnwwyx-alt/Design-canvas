@@ -18,6 +18,8 @@ export interface GhIssue {
   body: string;
   author: string;
   createdAt: string;
+  /** When it last changed; the next window of a long list starts from the oldest of these. */
+  updatedAt: string;
   closed: boolean;
   url: string;
   comments: GhComment[];
@@ -65,6 +67,7 @@ function parseIssue(v: unknown): GhIssue | null {
     body: text(v.body, 100_000),
     author: login(v.author),
     createdAt: text(v.createdAt, 64),
+    updatedAt: text(v.updatedAt, 64),
     closed: typeof v.state === 'string' && v.state.toUpperCase() === 'CLOSED',
     url: text(v.url, 500),
     comments,

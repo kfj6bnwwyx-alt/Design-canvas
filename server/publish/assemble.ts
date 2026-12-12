@@ -1,7 +1,7 @@
 // The published board and the files that are the board's own, from the plan for each screen and the pictures taken.
 
 import type { Thread } from '../../src/shared/comment.ts';
-import { docTitle, parseDoc } from '../../src/shared/docs.ts';
+import { docTitle, parseDoc, withoutOtherFrontmatter } from '../../src/shared/docs.ts';
 import { ELEMENT_MAP_VERSION, type ElementMap } from '../../src/shared/elementMap.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import {
@@ -91,7 +91,8 @@ export function publishedDocs(board: Board, texts: Map<string, string>): Record<
   const docs: Record<string, PublishedDoc> = {};
   for (const { slug } of board.docs ?? []) {
     const text = texts.get(slug);
-    if (text !== undefined) docs[slug] = { title: docTitle(slug, text), about: parseDoc(text).about, text };
+    if (text !== undefined)
+      docs[slug] = { title: docTitle(slug, text), about: parseDoc(text).about, text: withoutOtherFrontmatter(text) };
   }
   return docs;
 }

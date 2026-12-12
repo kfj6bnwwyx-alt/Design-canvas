@@ -20,7 +20,12 @@ export type DraftRead = { html: string } | { why: string };
 export type Plan =
   | { kind: 'draft'; slug: string; html: string }
   | { kind: 'live'; url: string }
-  | { kind: 'capture'; url: string; site?: true }
+  | {
+      kind: 'capture';
+      url: string;
+      site?: true /** The unsent edits' stylesheet, with `--unsent-edits`. */;
+      css?: string;
+    }
   | { kind: 'none'; why: string };
 
 export interface Facts {

@@ -41,6 +41,8 @@ export interface CaptureOptions {
   find?: string[];
   /** The built dist/inspector-capture.js, to record what's on the picture with. */
   collect?: string;
+  /** A stylesheet put on the page before it settles, which the picture shows. */
+  css?: string;
 }
 
 /** A browser nobody sees, kept open to take several pictures in turn. */
@@ -151,7 +153,8 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
         const requests = lookAtRequests(page);
         await page.addInitScript(restScripts.watch);
         const answer = await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
-        const { find = [], collect, clip } = options;
+        const { find = [], collect, clip, css } = options;
+        if (css) await page.addStyleTag({ content: css });
         await settle(page, requests, clip?.height ?? viewport.height);
         if (clip) await page.evaluate(reachScript(clip));
         await page.evaluate(TO_TOP);

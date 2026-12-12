@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseComments } from '../comments/format.ts';
+import { formatComments, parseComments } from '../comments/format.ts';
 import { runIssues } from './index.ts';
 
 const FAKE = path.resolve('fixtures/fake-gh.mjs');
@@ -28,7 +28,13 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const k of ['CANVAS_GH_BIN', 'CANVAS_FAKE_GH_FAIL', 'CANVAS_FAKE_GH_LOG', 'CANVAS_FAKE_GH_FILE'])
+  for (const k of [
+    'CANVAS_GH_BIN',
+    'CANVAS_FAKE_GH_FAIL',
+    'CANVAS_FAKE_GH_LOG',
+    'CANVAS_FAKE_GH_FILE',
+    'CANVAS_FAKE_GH_FAIL_ON',
+  ])
     delete process.env[k];
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -77,7 +83,29 @@ describe('runIssues', () => {
     process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'many.json');
     fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify(many));
     expect(await run('--check')).toBe(0);
-    expect(out).toMatch(/as many as it reads at once \(1000\)/);
+    expect(out).toMatch(/didn't say when issues were updated, so it couldn't read past the first 1000/);
+  });
+
+  it('reads past the first 1,000 issues in windows of time, and finds the old ones', async () => {
+    const stamp = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString();
+    const block = `<!-- canvas-comment ${JSON.stringify({ v: 1, anchor: { kind: 'canvas', x: 1, y: 2 } })} -->`;
+    const many = Array.from({ length: 2300 }, (_, i) => ({
+      number: i + 1,
+      title: 'Comment',
+      body: i % 100 === 0 ? `Old words.\n\n---\n${block}\n` : 'plain',
+      author: { login: 'ana' },
+      createdAt: stamp(i),
+      updatedAt: stamp(i),
+      state: 'OPEN',
+      url: `https://github.com/acme/site/issues/${i + 1}`,
+      comments: [],
+    }));
+    process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'many.json');
+    fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify(many));
+    expect(await run('--check')).toBe(0);
+    expect(out).toContain('Would read 2300 issues.');
+    expect(out).toContain('Threads to add: 23.');
+    expect(out).not.toMatch(/weren't read/);
   });
 
   const issuesFile = () => path.join(dir, '.canvas', 'issues.json');
@@ -157,5 +185,80 @@ describe('runIssues', () => {
       expect(err.trim().split('\n')).toHaveLength(1);
       expect(err).toMatch(said);
     }
+  });
+
+  describe('--push', () => {
+    const URL12 = 'https://github.com/acme/site/issues/12';
+    const URL14 = 'https://github.com/acme/site/issues/14';
+    const posted = () =>
+      fs
+        .readFileSync(process.env.CANVAS_FAKE_GH_LOG ?? '', 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as string[])
+        .filter((a) => a[0] === 'issue' && a[1] !== 'list');
+
+    /** Pulled, then written on here: a reply under the first thread and the second marked complete, as the canvas does. */
+    async function pullAndAnswer(): Promise<void> {
+      process.env.CANVAS_FAKE_GH_LOG = path.join(dir, 'log');
+      await run();
+      const threads = parseComments(fs.readFileSync(file(), 'utf8')) ?? [];
+      threads[0].messages.push(
+        { id: 'm_mine', author: { kind: 'person', name: 'Me' }, body: 'Fixed in the next build.', createdAt: 'x' },
+        { id: 'm_claude', author: { kind: 'claude', name: 'Claude' }, body: 'Done.', createdAt: 'x' },
+      );
+      threads[1].resolved = true;
+      fs.writeFileSync(file(), formatComments(threads));
+      out = '';
+    }
+
+    it('posts what a person wrote under a pulled thread and closes a completed one, once', async () => {
+      await pullAndAnswer();
+      expect(await run('--push')).toBe(0);
+      expect(posted()).toEqual([
+        ['issue', 'comment', URL12, '--body', 'Fixed in the next build.'],
+        ['issue', 'close', URL14],
+      ]);
+      expect(out).toContain('Commented on #12');
+      expect(out).toContain('Closed #14.');
+      expect(out).toContain('Not posted: 1 reply from Claude or the canvas.');
+      const threads = parseComments(fs.readFileSync(file(), 'utf8')) ?? [];
+      expect(threads[1].issue?.closed).toBe(true);
+      expect(fs.readFileSync(issuesFile(), 'utf8')).toContain('"version": 2');
+      // Again: nothing is posted twice.
+      out = '';
+      expect(await run('--push')).toBe(0);
+      expect(posted()).toHaveLength(2);
+      expect(out).toContain('Nothing to post');
+    });
+
+    it('posts nothing without --push, and says what it would with --check', async () => {
+      await pullAndAnswer();
+      expect(await run()).toBe(0);
+      expect(posted()).toEqual([]);
+      expect(await run('--push', '--check')).toBe(0);
+      expect(posted()).toEqual([]);
+      expect(out).toContain('Would comment on #12');
+      expect(out).toContain('Would close #14.');
+    });
+
+    it('remembers what it posted when a later post fails, and does the rest next time', async () => {
+      await pullAndAnswer();
+      process.env.CANVAS_FAKE_GH_FAIL_ON = 'close';
+      expect(await run('--push')).toBe(1);
+      expect(err).toContain('Posted before it stopped: 1 comment, 0 closes.');
+      delete process.env.CANVAS_FAKE_GH_FAIL_ON;
+      expect(await run('--push')).toBe(0);
+      expect(posted().map((a) => a[1])).toEqual(['comment', 'close', 'close']);
+    });
+
+    it('never posts to an issue of another repository', async () => {
+      await pullAndAnswer();
+      const threads = parseComments(fs.readFileSync(file(), 'utf8')) ?? [];
+      threads[0].issue = { number: 12, url: 'https://github.com/other/site/issues/12' };
+      fs.writeFileSync(file(), formatComments(threads));
+      expect(await run('--push', '--check')).toBe(0);
+      expect(out).not.toContain('#12');
+    });
   });
 });

@@ -10,6 +10,7 @@ import { type Built, builtFiles, filesIn } from './built.ts';
 import { type CaptureJob, type CaptureResult, captureAll } from './capture.ts';
 import { checkOutFolder, NO_JEKYLL, prepareOutFolder, writeOutFolder } from './folder.ts';
 import { checkAll } from './framing.ts';
+import { withoutHidden } from './hidden.ts';
 import { endsToFind } from './lineEnds.ts';
 import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
 import { elementsToFind } from './pins.ts';
@@ -18,6 +19,7 @@ import { Refused } from './refused.ts';
 import { githubRepository, gitOrigin } from './remote.ts';
 import { type Facts, needsCapture, type Plan, planScreen, siteAddresses } from './sources.ts';
 import { describeDone, describePublish } from './summary.ts';
+import { readUnsent, withUnsentEdits } from './unsent.ts';
 
 export interface PublishDeps {
   built: Built;
@@ -82,6 +84,7 @@ function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]):
             device: windowOf(f),
             size: screenSize(f),
             find: [...elementsToFind(threads, f), ...endsToFind(board, f)],
+            css: plan.css,
           },
         ]
       : [];
@@ -113,16 +116,32 @@ function addBoardFiles(into: Map<string, string | Uint8Array>, published: Publis
   }
 }
 
+const screenLabels = (board: Board): Record<string, string> =>
+  Object.fromEntries(board.frames.map((f) => [f.id, `${frameLabel(f)} ${f.path}`]));
+
 const notShown = (published: Published): string[] =>
   published.board.board.frames.flatMap((f) => {
     const source = published.board.sources[f.id];
     return source.kind === 'none' ? [`${frameLabel(f)} ${f.path}: ${source.why}`] : [];
   });
 
+/** With `--unsent-edits`, the plans with the edits not yet sent on those that can show them, and where that was. */
+async function dressedWithUnsent(o: PublishOptions, board: Board, plans: Map<string, Plan>, notices: string[]) {
+  if (!o.unsentEdits) return { plans, unsent: undefined, notices };
+  const read = await readUnsent(o.project);
+  const dressed = withUnsentEdits(board, plans, read.edits);
+  return {
+    plans: dressed.plans,
+    unsent: { report: dressed.report, edits: read.edits.length, labels: screenLabels(board) },
+    notices: [...notices, ...read.notices],
+  };
+}
+
 /** Everything up to writing: read, check, say what will be published, ask, and take the pictures. */
 async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published> {
-  const project = await readProject(o.project);
-  if (typeof project === 'string') throw new Refused(project);
+  const read = await readProject(o.project);
+  if (typeof read === 'string') throw new Refused(read);
+  const { project, left } = o.withoutHidden ? withoutHidden(read) : { project: read, left: undefined };
   if (!(await isFolder(deps.built.viewer)))
     throw new Refused(
       `The board's viewer isn't built (looked in ${deps.built.viewer}). Run npm run build in the canvas's folder.`,
@@ -133,9 +152,10 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
   const { browser, facts } = await openBrowser(project.board.frames, await gatherFacts(o, project), deps.launch);
   try {
     const { board, threads, docs } = project;
-    const plans = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
+    const planned = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
+    const { plans, unsent, notices } = await dressedWithUnsent(o, board, planned, project.notices);
     const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, docs: docs.size, issues };
-    deps.say(describePublish({ ...summary, notices: project.notices }));
+    deps.say(describePublish({ ...summary, notices, left, unsent }));
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
     const jobs = captureJobs(board, plans, threads);
     const shots = browser
