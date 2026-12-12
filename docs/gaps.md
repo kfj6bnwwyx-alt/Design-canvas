@@ -139,7 +139,7 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 |---|---|
 | One conversation, one request at a time | Later requests wait in line, so two screens can't be worked on at once |
 | Runs alongside a connected session | *Send to Claude* and `@Claude` start a run here even if another Claude Code session is connected over MCP, and both may pick up the same edits |
-| Allow is per action | There's no "always allow" for a run, so a big change means many clicks |
+| Allow is per action | *Allow for this run* covers the same kind of change to a project file in the same folder, until the run ends. A command, a fetch, or a file that runs (a `package.json`, a script) still asks each time, so a big change that isn't file edits means many clicks |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
 | Drafts have no behaviour | None of a draft's scripts run, so it shows a look, not how something works. A script could send its frame elsewhere with data in the address, and no policy stops that |

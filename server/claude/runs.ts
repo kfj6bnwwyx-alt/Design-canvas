@@ -241,7 +241,7 @@ export class ClaudeRuns {
     this.current = null;
     const key = this.queue.finished(id);
     if (key) this.ended(key);
-    this.approvals.denyAll('The run ended.');
+    this.approvals.endRun('The run ended.');
     this.update(id, (t) => ended(t, status, detail));
     this.o.setStatus(null);
     this.save();
@@ -253,7 +253,7 @@ export class ClaudeRuns {
   stop(): void {
     this.turns = withOpenStopped(this.turns);
     for (const key of this.queue.clear()) this.ended(key);
-    this.approvals.denyAll('The person stopped this run.');
+    this.approvals.endRun('The person stopped this run.');
     this.current?.stop();
     this.broadcast.now();
   }

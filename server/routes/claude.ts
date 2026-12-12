@@ -7,8 +7,10 @@ import { api, at, fromBody, type Handler, type Route } from './route.ts';
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
 /** Only a plain `true` is a yes, for something that runs on someone's machine. */
 export function answerFrom(approvals: Pick<Approvals, 'answer'>, body: unknown): { answered: boolean } {
-  const { id, allow } = (body ?? {}) as { id?: unknown; allow?: unknown };
-  return { answered: typeof id === 'string' && approvals.answer(id, allow === true) };
+  const { id, allow, forRun } = (body ?? {}) as { id?: unknown; allow?: unknown; forRun?: unknown };
+  return {
+    answered: typeof id === 'string' && approvals.answer(id, allow === true, allow === true && forRun === true),
+  };
 }
 
 export function claudeRoutes({ runs }: RouteOptions): Route[] {

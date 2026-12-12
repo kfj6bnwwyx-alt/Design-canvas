@@ -65,6 +65,11 @@ export interface Approval {
   tool: string;
   /** What it would touch or run. */
   detail: string;
+  /**
+   * What a yes for the rest of this run would cover, in words, when it can be given at all: a kind of change in one folder
+   * of the project, never a command, a fetch or anything touching the network. Missing means this yes is for this one.
+   */
+  forRun?: string;
 }
 
 /** The agents the canvas knows how to start. Claude's the one it's built around, and the default. */
@@ -180,7 +185,7 @@ export function parseTurns(data: unknown): Turn[] {
 
 function parseApproval(v: unknown): Approval | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
-  return { id: v.id, tool: v.tool, detail: v.detail };
+  return { id: v.id, tool: v.tool, detail: v.detail, ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }) };
 }
 
 function parseChoice(v: unknown): AgentChoice | null {

@@ -27,7 +27,7 @@ export function registerApprovalTool(server: McpServer, approvals: Approvals) {
         }).catch(() => {});
       }, KEEP_ALIVE);
       try {
-        const decision = await approvals.request(tool_name, input, signal);
+        const decision = await approvals.request(tool_name, input, signal, true);
         return { content: [{ type: 'text' as const, text: JSON.stringify(decision) }] };
       } finally {
         clearInterval(beat);

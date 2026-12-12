@@ -211,6 +211,32 @@ test('changing source waits for a yes in the panel', async ({ page }) => {
   await expect(card).toHaveCount(0);
 });
 
+test('a yes for this run covers the same kind of change in the same folder, and no more', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('change several files');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  const card = page.locator('.claude-approval');
+  await expect(card).toContainText('src/one.css');
+  await expect(card).toContainText('Edit on files in src');
+  await card.getByRole('button', { name: 'Allow for this run' }).click();
+
+  // The second file is in the same folder, so it goes through; the third is a manifest, which always asks.
+  await expect(card).toContainText('package.json');
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+  await card.getByRole('button', { name: "Don't allow" }).click();
+  await expect(page.locator('.claude-text')).toHaveText('src/one.css allow, src/two.css allow, package.json deny');
+
+  // A new run starts with nothing allowed.
+  await page.getByLabel('Message Claude').fill('change several files');
+  await page.getByLabel('Message Claude').press('Enter');
+  await expect(card).toContainText('src/one.css');
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+});
+
 test('saying no is passed on, and a run can be stopped', async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();
