@@ -57,9 +57,11 @@ const SEPARATOR: MenuEntry = { kind: 'separator' };
 
 /** What can be done to a screen, from the menu. Each is one of the board's actions, for this screen. */
 export interface ScreenMenuActions {
-  /** Why it can't be duplicated, or shown at these sizes, now (duplicates.ts, sizeSets.ts); null when it can. */
-  whyNot: { duplicate: string | null; sizes: (devices: string[]) => string | null };
+  /** Why it can't be duplicated, pasted, or shown at these sizes, now (duplicates.ts, boardClipboard.ts, sizeSets.ts); null when it can. */
+  whyNot: { duplicate: string | null; paste: string | null; sizes: (devices: string[]) => string | null };
   duplicate: () => void;
+  copy: () => void;
+  paste: () => void;
   duplicateAsVariant: () => void;
   addSizes: (devices: string[]) => void;
   resize: (device: string) => void;
@@ -123,6 +125,8 @@ export function screenEntries(frame: FrameModel, frames: FrameModel[], act: Scre
   const noSize = missing.length && missing.every((d) => act.whyNot.sizes([d])) ? act.whyNot.sizes([missing[0]]) : null;
   return [
     { kind: 'item', label: 'Duplicate', keys: '⌘D', run: act.duplicate, ...refused(act.whyNot.duplicate) },
+    { kind: 'item', label: 'Copy', keys: '⌘C', run: act.copy },
+    { kind: 'item', label: 'Paste', keys: '⌘V', run: act.paste, ...refused(act.whyNot.paste) },
     { kind: 'item', label: 'Duplicate as variant', run: act.duplicateAsVariant, ...full },
     {
       kind: 'submenu',
@@ -158,6 +162,10 @@ export interface CardMenuActions {
   /** Absent when it can't be duplicated, for the reason in `whyNotDuplicated`. */
   duplicate?: () => void;
   whyNotDuplicated?: string | null;
+  /** A note copies and pastes; a document card does neither. */
+  copy?: () => void;
+  paste?: () => void;
+  whyNotPasted?: string | null;
   edit?: () => void;
   hiddenFromAI: boolean;
   setHiddenFromAI: (hidden: boolean) => void;
@@ -174,6 +182,15 @@ export const noteEntries = (act: CardMenuActions): MenuEntry[] => [
     disabled: !act.duplicate,
     ...(!act.duplicate && { hint: act.whyNotDuplicated ?? FULL_NOTES }),
     run: () => act.duplicate?.(),
+  },
+  { kind: 'item', label: 'Copy', keys: '⌘C', run: () => act.copy?.() },
+  {
+    kind: 'item',
+    label: 'Paste',
+    keys: '⌘V',
+    disabled: !!act.whyNotPasted,
+    ...(act.whyNotPasted && { hint: act.whyNotPasted }),
+    run: () => act.paste?.(),
   },
   {
     kind: 'item',
@@ -203,13 +220,31 @@ export const lineEntries = (remove: () => void): MenuEntry[] => [
   { kind: 'item', label: 'Delete', keys: '⌫', danger: true, run: remove },
 ];
 
-/** The empty board's menu: the toolbar's adding, and seeing everything. */
-export const boardEntries = (run: (action: 'add-frame' | 'add-draft' | 'add-note' | 'add-doc' | 'zoom-fit') => void) =>
+/** Pasting from the empty board's menu: what it does, and why it can't now (null when it can). */
+export interface BoardPaste {
+  run: () => void;
+  why: string | null;
+}
+
+/** The empty board's menu: the toolbar's adding, pasting what was copied, and seeing everything. */
+export const boardEntries = (
+  run: (action: 'add-frame' | 'add-draft' | 'add-note' | 'add-doc' | 'zoom-fit') => void,
+  paste: BoardPaste,
+) =>
   [
     { kind: 'item', label: 'Add screen', keys: 'F', run: () => run('add-frame') },
     { kind: 'item', label: 'Add draft', keys: 'D', run: () => run('add-draft') },
     { kind: 'item', label: 'Add note', keys: 'N', run: () => run('add-note') },
     { kind: 'item', label: 'Add doc', keys: '⇧N', run: () => run('add-doc') },
+    SEPARATOR,
+    {
+      kind: 'item',
+      label: 'Paste',
+      keys: '⌘V',
+      disabled: !!paste.why,
+      ...(paste.why && { hint: paste.why }),
+      run: paste.run,
+    },
     SEPARATOR,
     { kind: 'item', label: 'Zoom to fit', keys: '⇧1', run: () => run('zoom-fit') },
   ] satisfies MenuEntry[];

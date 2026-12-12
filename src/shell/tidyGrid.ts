@@ -1,0 +1,86 @@
+// Tidy up: screens in their left-to-right order, in rows that wrap before they get very wide. A size set (sizeSets.ts)
+// is a unit that stays together in one row.
+
+import { FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
+import { rowTops } from './boardArrange.ts';
+import type { Size } from './camera.ts';
+import { type Box, LABEL_SPACE } from './viewport.ts';
+
+/** How wide a row of tidied screens may get before the next screen starts a new one. */
+export const TIDY_ROW_WIDTH = 6000;
+
+type Unit = FrameModel[];
+type Sizes = Record<string, Size>;
+
+const byPlace = (a: FrameModel, b: FrameModel) => a.x - b.x || a.y - b.y;
+
+/** The screens as units in board order: each size set as one, in its own order, the rest alone. */
+function unitsOf(frames: FrameModel[]): Unit[] {
+  const sets = new Map<string, Unit>();
+  const units: Unit[] = [];
+  for (const f of [...frames].sort(byPlace)) {
+    const set = f.sizeSet ? sets.get(f.sizeSet) : undefined;
+    if (set) {
+      set.push(f);
+    } else {
+      const unit = [f];
+      units.push(unit);
+      if (f.sizeSet) sets.set(f.sizeSet, unit);
+    }
+  }
+  return units;
+}
+
+const widthOf = (unit: Unit, sizes: Sizes) =>
+  unit.reduce((sum, f) => sum + sizeOf(f, sizes).width, 0) + FRAME_GAP * (unit.length - 1);
+
+/** Units in rows: a unit starts a new row when it would take its row past `max`; one wider than that has a row to itself. */
+function rowsOf(units: Unit[], sizes: Sizes, max: number): Unit[][] {
+  const rows: Unit[][] = [];
+  let used = 0;
+  for (const unit of units) {
+    const width = widthOf(unit, sizes);
+    if (!rows.length || used + FRAME_GAP + width > max) {
+      rows.push([unit]);
+      used = width;
+    } else {
+      rows[rows.length - 1].push(unit);
+      used += FRAME_GAP + width;
+    }
+  }
+  return rows;
+}
+
+/** Each frame's x along its row, and each row's boxes (relative to the row's top) for finding where the rows go. */
+function alongRows(rows: Unit[][], left: number, sizes: Sizes) {
+  const xs = new Map<string, number>();
+  const boxes = new Map<number, Box[]>();
+  rows.forEach((row, i) => {
+    let x = left;
+    const row_boxes: Box[] = [];
+    for (const f of row.flat()) {
+      const size = sizeOf(f, sizes);
+      xs.set(f.id, x);
+      row_boxes.push({ x, y: -LABEL_SPACE, width: size.width, height: size.height + LABEL_SPACE });
+      x += size.width + FRAME_GAP;
+    }
+    boxes.set(i, row_boxes);
+  });
+  return { xs, boxes };
+}
+
+/**
+ * Frames lined up left to right in their current order, top-aligned and evenly spaced, in a grid of rows when one row
+ * would pass `max` wide. The top left corner stays where it was.
+ */
+export function tidyUp(frames: FrameModel[], sizes: Sizes = {}, max = TIDY_ROW_WIDTH): FrameModel[] {
+  if (!frames.length) return frames;
+  const rows = rowsOf(unitsOf(frames), sizes, max);
+  const { xs, boxes } = alongRows(rows, Math.min(...frames.map((f) => f.x)), sizes);
+  const ys = rowTops(boxes, Math.min(...frames.map((f) => f.y)), []);
+  const placed = new Map<string, { x: number; y: number }>();
+  rows.forEach((row, i) => {
+    for (const f of row.flat()) placed.set(f.id, { x: xs.get(f.id) ?? f.x, y: ys.get(i) ?? f.y });
+  });
+  return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
+}

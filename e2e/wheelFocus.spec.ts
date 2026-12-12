@@ -611,3 +611,20 @@ test('a screen taken off the board and brought back by undo is not still the one
   await wheelPans(page);
   await claude.close();
 });
+
+test('in Interact mode Tab into a screen’s page chooses it, as a click does', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('i');
+  await quiet(page);
+  await wheelPans(page);
+
+  // Select the screen by its name, then Tab until the focus is in its page: only the selected screen is a tab stop.
+  await page.locator('.device-name').first().click();
+  for (let i = 0; i < 60; i++) {
+    if (await page.evaluate(() => document.activeElement?.tagName === 'IFRAME')) break;
+    await page.keyboard.press('Tab');
+  }
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+  await quiet(page);
+  await wheelScrollsFeed(page);
+});

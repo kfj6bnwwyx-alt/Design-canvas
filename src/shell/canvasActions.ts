@@ -19,7 +19,14 @@ export interface ActionContext {
   boards: Pick<BoardApi, 'board' | 'tidy'>;
   actions: Pick<
     BoardActionsApi,
-    'addDoc' | 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected' | 'duplicateSelected'
+    | 'addDoc'
+    | 'addDraft'
+    | 'addFrame'
+    | 'addNote'
+    | 'copySelected'
+    | 'deleteSelected'
+    | 'duplicateSelected'
+    | 'pasteAtPointer'
   >;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'zoomTo' | 'getView'>;
   commentFlow: Pick<CommentFlowApi, 'dismiss'>;
@@ -120,6 +127,10 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return actions.deleteSelected();
     case 'duplicate':
       return actions.duplicateSelected();
+    case 'copy':
+      return actions.copySelected();
+    case 'paste':
+      return actions.pasteAtPointer();
     case 'context-menu':
       return openSelectionMenu(ctx);
     case 'tidy-up':

@@ -151,3 +151,18 @@ export function nearestFree(
   if (rightOk !== belowOk) return rightOk ? right : below;
   return onRight - rightX <= down - belowY ? right : below;
 }
+
+/**
+ * The top left for a new thing wanted at `req.from`'s corner: exactly there when it's clear of everything on the board and
+ * on it, else the nearest free place by it (`nearestFree`). For a paste at the pointer.
+ */
+export function freeAt(board: Board, sizes: Record<string, Size>, heights: Heights, req: NearRequest) {
+  const above = req.above ?? LABEL_SPACE;
+  const { x, y } = req.from;
+  const box = { x, y: y - above, width: req.width, height: req.height + above };
+  const clear =
+    x + req.width <= MAX_COORD &&
+    y + req.height <= MAX_COORD &&
+    !itemBoxes(board, sizes, heights).some((b) => overlaps(box, b));
+  return clear ? { x, y } : nearestFree(board, sizes, heights, req);
+}

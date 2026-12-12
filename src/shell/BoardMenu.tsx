@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { CanvasItem, FrameModel } from './board.ts';
+import { boardClipboard, whyNotPasted } from './boardClipboard.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import {
   boardEntries,
@@ -22,6 +23,8 @@ export interface BoardMenuProps {
   board: Pick<
     BoardDomain,
     | 'duplicate'
+    | 'copy'
+    | 'paste'
     | 'duplicateAsVariant'
     | 'addSizes'
     | 'detachSizes'
@@ -49,9 +52,12 @@ function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts)
   return {
     whyNot: {
       duplicate: whyNotDuplicated(items, { kind: 'frame', id }, board.sizes),
+      paste: whyNotPasted(items, boardClipboard.get(), board.sizes),
       sizes: (devices) => whyNoSizes(items, frame, devices, board.sizes),
     },
     duplicate: () => board.duplicate({ kind: 'frame', id }),
+    copy: () => board.copy({ kind: 'frame', id }),
+    paste: () => board.paste(),
     duplicateAsVariant: () => board.duplicateAsVariant(id),
     addSizes: (devices) => board.addSizes(id, devices),
     resize: (device) => board.resizeFrame(id, device),
@@ -75,10 +81,16 @@ function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts)
 const duplicateOrWhy = (why: string | null, duplicate: () => void) => (why ? { whyNotDuplicated: why } : { duplicate });
 
 /** The entries for what was right-clicked, or null when it's no longer on the board. */
-function entriesFor(item: CanvasItem | null, parts: Parts): MenuEntry[] | null {
+function entriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
   const { ready, view, board } = parts;
   const items = ready.board;
-  if (!item) return boardEntries(view.run);
+  if (!item) {
+    const at = menuAt && { x: menuAt.x, y: menuAt.y };
+    return boardEntries(view.run, {
+      run: () => board.paste(at),
+      why: whyNotPasted(items, boardClipboard.get(), board.sizes),
+    });
+  }
   if (item.kind === 'connector')
     return items.connectors.some((c) => c.id === item.id) ? lineEntries(() => board.deleteItem(item)) : null;
   if (item.kind === 'frame') {
@@ -91,6 +103,9 @@ function entriesFor(item: CanvasItem | null, parts: Parts): MenuEntry[] | null {
       ? noteEntries({
           open: () => board.setEditingNote(note.id),
           ...duplicateOrWhy(whyNotDuplicated(items, item, board.sizes), () => board.duplicate(item)),
+          copy: () => board.copy(item),
+          paste: () => board.paste(),
+          whyNotPasted: whyNotPasted(items, boardClipboard.get(), board.sizes),
           hiddenFromAI: !!note.hiddenFromAI,
           setHiddenFromAI: (hiddenFromAI) => board.updateNote(note.id, { hiddenFromAI }),
           remove: () => board.deleteItem(item),
@@ -120,7 +135,7 @@ const LABELS: Record<CanvasItem['kind'], string> = {
 export function BoardMenu({ selection, ...parts }: BoardMenuProps) {
   const { menu, closeMenu, store, takeUpMenu } = parts.view;
   const item = menu?.item ?? null;
-  const entries = menu && menuFits(menu, selection.canvasSel) ? entriesFor(item, parts) : null;
+  const entries = menu && menuFits(menu, selection.canvasSel) ? entriesFor(item, parts, menu) : null;
   const stale = !!menu && !entries;
   useEffect(() => {
     if (stale) closeMenu();

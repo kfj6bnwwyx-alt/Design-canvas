@@ -9,7 +9,7 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, type CanvasItem, type FrameModel, NOTE_SIZE, type Note, newId, sizeOf } from './board.ts';
 import { MAX_COORD, MAX_NOTES } from './boardParse.ts';
 import type { Size } from './camera.ts';
-import { nearestFree } from './freeSpace.ts';
+import { freeAt, type NearRequest, nearestFree } from './freeSpace.ts';
 import type { Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
@@ -29,44 +29,62 @@ export const fitsAt = (x: number, width: number): boolean => x + width <= MAX_CO
 /** Whether this kind of thing can be duplicated. */
 const canDuplicate = (kind: CanvasItem['kind']): boolean => kind === 'frame' || kind === 'note';
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Where a copy goes: by the original, or, for a paste, at `at` if it's free there, else the nearest free place by it. */
+const placed = (b: Board, sizes: Sizes, heights: Heights, req: NearRequest, at?: Point) =>
+  at
+    ? freeAt(b, sizes, heights, { ...req, from: { ...req.from, x: at.x, y: at.y } })
+    : nearestFree(b, sizes, heights, req);
+
 /**
  * A copy of a screen: the same page, size, height and name, as an ordinary screen. Its place in a choice, its variant
  * (name and edits), its size set and its sign-off are the original's own and stay with it.
  */
-function frameCopy(b: Board, frame: FrameModel, sizes: Sizes, heights: Heights): FrameModel | null {
+export function frameCopy(b: Board, frame: FrameModel, sizes: Sizes, heights: Heights, at?: Point): FrameModel | null {
   const size = sizeOf(frame, sizes);
-  const at = nearestFree(b, sizes, heights, {
-    from: { x: frame.x, y: frame.y, width: size.width, height: size.height },
-    width: size.width,
-    height: size.height,
-  });
-  if (!fitsAt(at.x, size.width) || !fitsAt(at.y, size.height)) return null;
+  const spot = placed(
+    b,
+    sizes,
+    heights,
+    {
+      from: { x: frame.x, y: frame.y, width: size.width, height: size.height },
+      width: size.width,
+      height: size.height,
+    },
+    at,
+  );
+  if (!fitsAt(spot.x, size.width) || !fitsAt(spot.y, size.height)) return null;
   // A variant's edits stay with it, so its copy is the plain page under the screen's own name, not the variant's.
   const { name } = frame;
   return {
     id: newId('f'),
     path: frame.path,
     device: frame.device,
-    x: at.x,
-    y: at.y,
+    x: spot.x,
+    y: spot.y,
     ...(frame.height && { height: frame.height }),
     ...(name && { name }),
   };
 }
 
-function noteCopy(b: Board, note: Note, sizes: Sizes, heights: Heights): Note | null {
+export function noteCopy(b: Board, note: Note, sizes: Sizes, heights: Heights, at?: Point): Note | null {
   const height = heights[note.id] ?? NOTE_SIZE.height;
-  const at = nearestFree(b, sizes, heights, {
-    from: { x: note.x, y: note.y, width: NOTE_SIZE.width, height },
-    width: NOTE_SIZE.width,
-    height,
-    above: 0,
-  });
-  if (!fitsAt(at.x, NOTE_SIZE.width) || !fitsAt(at.y, height)) return null;
+  const spot = placed(
+    b,
+    sizes,
+    heights,
+    { from: { x: note.x, y: note.y, width: NOTE_SIZE.width, height }, width: NOTE_SIZE.width, height, above: 0 },
+    at,
+  );
+  if (!fitsAt(spot.x, NOTE_SIZE.width) || !fitsAt(spot.y, height)) return null;
   return {
     id: newId('n'),
-    x: at.x,
-    y: at.y,
+    x: spot.x,
+    y: spot.y,
     runs: note.runs.map((r) => ({ ...r })),
     ...(note.hiddenFromAI && { hiddenFromAI: true }),
   };

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type DocInfo, docInfo } from '../shared/docs.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
 import { type AddingOptions, boardAdding } from './boardAdding.ts';
+import { boardClipboard, type Clip } from './boardClipboard.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Duplicate } from './duplicates.ts';
 import { type ScreenOptions, screenActions } from './screenActions.ts';
@@ -107,11 +108,16 @@ const adding = (board: Board | null) => {
       addVariant: vi.fn(() => made),
       addDuplicate: vi.fn((_item: CanvasItem): Duplicate | null => ({ kind: 'frame', frame: made })),
       addSizes: vi.fn((): { set: string; frames: FrameModel[] } | null => ({ set: 's', frames: [made] })),
+      addPaste: vi.fn((_clip: Clip, _at?: { x: number; y: number }): Duplicate | null => ({
+        kind: 'frame',
+        frame: made,
+      })),
     },
     camera: {
       animateTo: vi.fn(),
       fitting: vi.fn((): View | null => ({ x: 0, y: 0, z: 1 })),
       worldCenter: () => ({ x: 500, y: 300 }),
+      worldAt: vi.fn((p: { x: number; y: number }): { x: number; y: number } | null => ({ x: p.x - 10, y: p.y - 20 })),
       safeView: vi.fn((): { area: Box; z: number } | null => null),
       bringingInto: vi.fn((_box: Box): View | null => null),
     },
@@ -277,6 +283,41 @@ describe('boardAdding', () => {
     const noteBox = a.camera.bringingInto.mock.calls[1][0];
     expect(noteBox.x).toBeLessThanOrEqual(900);
     expect(noteBox.x + noteBox.width).toBeGreaterThan(900 + 200);
+  });
+
+  it('copies a screen or note to the board’s clipboard, and nothing else', () => {
+    boardClipboard.set(null);
+    const a = adding({ ...boardOf(frame('a')), notes: [{ id: 'n', x: 900, y: 0, runs: [] }] });
+    a.actions.copy({ kind: 'doc', id: 'd' });
+    expect(boardClipboard.get()).toBeNull();
+    a.actions.copy({ kind: 'note', id: 'n' });
+    expect(boardClipboard.get()).toMatchObject({ kind: 'note', note: { id: 'n' } });
+    a.actions.copy({ kind: 'frame', id: 'a' });
+    expect(boardClipboard.get()).toMatchObject({ kind: 'frame', frame: { id: 'a' } });
+    boardClipboard.set(null);
+  });
+
+  it('pastes at the board point under the pointer, selects the paste and brings it into view', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.copy({ kind: 'frame', id: 'a' });
+    a.actions.paste({ x: 300, y: 200 });
+    expect(a.boards.addPaste).toHaveBeenCalledWith(expect.objectContaining({ kind: 'frame' }), { x: 290, y: 180 });
+    expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'new' });
+    boardClipboard.set(null);
+  });
+
+  it('pastes beside the original with no pointer, or one off the board, and nothing with nothing copied', () => {
+    boardClipboard.set(null);
+    const a = adding(boardOf(frame('a')));
+    a.actions.paste();
+    expect(a.boards.addPaste).not.toHaveBeenCalled();
+    a.actions.copy({ kind: 'frame', id: 'a' });
+    a.actions.paste();
+    expect(a.boards.addPaste).toHaveBeenLastCalledWith(expect.anything(), undefined);
+    a.camera.worldAt.mockReturnValueOnce(null);
+    a.actions.paste({ x: 5, y: 5 });
+    expect(a.boards.addPaste).toHaveBeenLastCalledWith(expect.anything(), undefined);
+    boardClipboard.set(null);
   });
 
   it('selects nothing when there was nothing to duplicate', () => {

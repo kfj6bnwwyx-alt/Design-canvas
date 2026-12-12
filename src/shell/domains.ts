@@ -71,6 +71,7 @@ export interface BoardDomain
       BoardApi,
       | 'sizes'
       | 'layered'
+      | 'saveConflict'
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
@@ -93,6 +94,8 @@ export interface BoardDomain
       | 'duplicateAsVariant'
       | 'addScreens'
       | 'duplicate'
+      | 'copy'
+      | 'paste'
       | 'addSizes'
       | 'detachSizes'
     >,
@@ -251,6 +254,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     docs: { bySlug: docs.bySlug, loaded: docs.loaded, save: docs.save },
     sizes: boards.sizes,
     layered: boards.layered,
+    saveConflict: boards.saveConflict,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,
@@ -270,6 +274,8 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
     duplicate: actions.duplicate,
+    copy: actions.copy,
+    paste: actions.paste,
     addSizes: actions.addSizes,
     detachSizes: actions.detachSizes,
     register: inspectors.register,
