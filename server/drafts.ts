@@ -14,7 +14,7 @@ const NEW_DRAFT = 'New draft';
  * A draft's file, in bytes. Claude's and the canvas's are smaller, and one written by hand may have an image or two in it.
  * Checking what a draft does stops everything else, for most of a second at this size.
  */
-const MAX_DRAFT_FILE = 8 * 1024 * 1024;
+export const MAX_DRAFT_FILE = 8 * 1024 * 1024;
 
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en">

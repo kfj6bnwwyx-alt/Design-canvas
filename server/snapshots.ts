@@ -210,6 +210,18 @@ export class SnapshotFiles {
     }
   }
 
+  /**
+   * What `page` last showed, for making something from it: at this width if there's a snapshot of that, else at the
+   * width of the newest one. Null when it has none, this canvas keeps none, or it's too large to read.
+   */
+  async lastSeen(page: string, width: number): Promise<{ info: SnapshotInfo; html: string } | null> {
+    const own = withoutHash(page);
+    const ofPage = (await this.list()).filter((i) => i.page === own);
+    const info = ofPage.find((i) => i.width === width) ?? ofPage[0];
+    const html = info && (await this.read(info.id).catch(() => null));
+    return info && html ? { info, html } : null;
+  }
+
   /** A snapshot's page, or null if there's none (or this canvas keeps none). Throws `OwnFileTooLarge` for one too large to read. */
   async read(id: string): Promise<string | null> {
     const file = this.file(id, 'html');

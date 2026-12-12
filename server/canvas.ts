@@ -215,8 +215,16 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     devServer.stop();
   };
   process.once('exit', stopStarted);
+  // Last-seen snapshots of screens, for a board opened with the app down: not of a deployed site, whose logged-in pages
+  // have no business on disk, and only while the app answers.
+  const snapshots = new SnapshotFiles(root, {
+    on: !proxy.keepsCookies && !opts.noApp,
+    appUp: () => devServer.status().then((s) => s.up),
+    pageStatus: (page) => proxy.pages.of(page),
+  });
   const mcp = mcpEndpoint({
     stores,
+    snapshots,
     context,
     runs,
     token,
@@ -231,13 +239,6 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const { shell, inspector, early, reader } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
   const app = appServer({ proxy, inspector, early, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
-  // Last-seen snapshots of screens, for a board opened with the app down: not of a deployed site, whose logged-in pages
-  // have no business on disk, and only while the app answers.
-  const snapshots = new SnapshotFiles(root, {
-    on: !proxy.keepsCookies && !opts.noApp,
-    appUp: () => devServer.status().then((s) => s.up),
-    pageStatus: (page) => proxy.pages.of(page),
-  });
   const kept = snapshotsOn(stores.savedBoard.get());
   // Drafts whose files are unchanged for 14 days and that are on no screen (nor linked to from a draft that is) are
   // set aside, and the canvas says which (draftTidy.ts).

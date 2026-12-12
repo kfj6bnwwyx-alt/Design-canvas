@@ -10,6 +10,7 @@ import { docCardCount, docsHiddenFromAI } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { mcpHandler } from '../mcp.ts';
 import { sharedScreenBrowser, takeElementPicture, takeScreenshot } from '../screenshot.ts';
+import type { SnapshotFiles } from '../snapshots.ts';
 import type { Stores } from './stores.ts';
 
 interface PromoteWiring {
@@ -40,6 +41,8 @@ const promoter =
 
 interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   stores: Stores;
+  /** Last-seen pages, which an option for one element is made from. */
+  snapshots: SnapshotFiles;
   context: () => Promise<ProjectContext>;
   runs: ClaudeRuns;
   token: string;
@@ -49,7 +52,7 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
 }
 
 /** What Claude reaches over MCP. */
-export function mcpEndpoint({ stores, context, runs, token, appPort, draftPort, ...promote }: McpWiring) {
+export function mcpEndpoint({ stores, snapshots, context, runs, token, appPort, draftPort, ...promote }: McpWiring) {
   const { edits, activity, comments } = stores;
   const { claude, drafts } = promote;
   // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
@@ -83,7 +86,7 @@ export function mcpEndpoint({ stores, context, runs, token, appPort, draftPort, 
       activity,
       comments,
       who: runs.who,
-      drafts: { drafts, promote: promoter({ ...promote, comments }) },
+      drafts: { drafts, snapshots, promote: promoter({ ...promote, comments }) },
       // The saved board says which documents are kept from Claude; one with no card on it isn't.
       docs: {
         docs: stores.docs,

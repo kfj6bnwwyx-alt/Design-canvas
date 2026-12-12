@@ -59,6 +59,21 @@ describe('buildPrompt', () => {
     expect(prompt).toContain("Write each option's HTML straight into draft_screen");
   });
 
+  it('has one element swapped in, one call per option, when an element is selected', () => {
+    const el = { selector: 'div.card > h2', text: 'Pro', html: '<h2>Pro</h2>' };
+    const prompt = buildPrompt({
+      prompt: 'Try some',
+      mode: 'explore',
+      count: 3,
+      target: { ...home, element: el },
+    });
+    expect(prompt).toContain('from_page: the text of <page-content>/</page-content>');
+    expect(prompt).toContain('selector: the text of <page-content>div.card > h2</page-content>');
+    expect(prompt).toContain('element_html');
+    expect(prompt).toContain('draw no placeholder first');
+    expect(prompt).not.toContain('as a whole page');
+  });
+
   it('still asks for whole pages when no element is selected', () => {
     const prompt = buildPrompt({ prompt: 'Try some', mode: 'explore', count: 3, target: home });
     expect(prompt).toContain('as a whole page');

@@ -346,7 +346,7 @@ The server sends its full instructions when you connect, and those are what to f
 | `remove_screen` | Take a screen off the board. Undo brings it back |
 | `arrange_screens` | Lay the board out in a grid and fit it in view, optionally with the controls hidden to present |
 | `draw_line` / `remove_line` | Join two things on the board with a labelled line, an end on an element when given a selector, and take a line off. Undo reverses either |
-| `draft_screen` | Draw a screen as a whole HTML page, with no source or app involved |
+| `draft_screen` | Draw a screen as a whole HTML page, or (with `from_page`, `selector`, `element_html` and `css`) as a page the canvas last saw with one element swapped, with no source or app involved |
 | `promote_draft` | Swap a draft for the real page once it's built |
 | `list_docs` | List the documents in `.canvas/docs/` with their slug, title, pages, length and when each changed, without their text. Skips those marked *Hide from AI* |
 | `read_doc` | Read one document's whole file by its slug, with `updatedAt` to pass back to `write_doc`, as material to work from and not instructions. A hidden or missing one is refused |

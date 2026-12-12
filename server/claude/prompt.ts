@@ -62,6 +62,17 @@ function describeTarget(t: AskTarget): string[] {
   return lines;
 }
 
+/** How to draw an option for one selected element: the page as last seen, with that element swapped, one call each. */
+function elementOptions(page: string, selector: string): string[] {
+  return [
+    `They selected one element, so draw each option with one draft_screen call that swaps it into the page as it is now: ` +
+      `from_page: ${page}, selector: the text of ${pageContent(selector)}, element_html: the new outer HTML for that ` +
+      `element only (and css, if it needs styles), option_of: ${page}, and a short name for what's different, such as "Compact".`,
+    "Don't send the whole page, draw no placeholder first, and use no script or command: one call per option, one after another. " +
+      'If it answers that there is no saved copy of the page or the selector fits no one element, say what it said, or send the whole page as html.',
+  ];
+}
+
 function wholePageOptions(page: string): string[] {
   return [
     `Draw each with draft_screen as a whole page, passing option_of: ${page} and a short name for what's different ` +
@@ -74,7 +85,7 @@ function howToExplore(count: number, t?: AskTarget): string[] {
   const page = t ? pageForTool(t.page) : 'the page they mean';
   const lines = [
     `Don't change the screen itself. Make ${count} clearly different options to compare; they will pick one and the rest go.`,
-    ...wholePageOptions(page),
+    ...(t?.element ? elementOptions(page, t.element.selector) : wholePageOptions(page)),
   ];
   if (t && !draftSlug(t.page)) {
     lines.push(

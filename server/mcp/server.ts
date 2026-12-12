@@ -54,7 +54,7 @@ export interface McpOptions {
   activity?: ActivityLog;
   comments?: CommentStore;
   /** Screens that aren't in the app yet. */
-  drafts?: Pick<DraftOptions, 'drafts' | 'promote'>;
+  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots'>;
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */

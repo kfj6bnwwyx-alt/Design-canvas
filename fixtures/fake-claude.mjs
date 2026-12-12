@@ -50,6 +50,21 @@ const replaces = forTool('replaces');
 if (picked) {
   await call('promote_draft', { draft: picked[2], page: picked[1] });
   say('I built your pick.');
+} else if (optionOf && forTool('selector')) {
+  // One selected element: each option is that element swapped into the page as last seen, with no placeholder first.
+  const selector = forTool('selector');
+  for (const name of ['Bold', 'Quiet']) {
+    const answer = await call('draft_screen', {
+      name,
+      from_page: optionOf,
+      selector,
+      element_html: `<div class="card-header swapped">${name} header</div>`,
+      css: '.swapped { font-weight: 800; }',
+      option_of: optionOf,
+    });
+    if (answer.isError) say(`Refused: ${answer.content[0].text}`);
+  }
+  say('Bold is heavier, Quiet is lighter.');
 } else if (optionOf) {
   await call('draft_screen', { name: 'Compact', html: page('Compact'), option_of: optionOf });
   await call('draft_screen', { name: 'Roomy', html: page('Roomy'), option_of: optionOf });

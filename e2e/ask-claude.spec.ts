@@ -154,6 +154,31 @@ test('keeping the screen as it was removes the options', async ({ page }) => {
   await expect(screen(page, 1).locator('h1')).toHaveText('New draft');
 });
 
+test('options for one element swap it into the page as last seen, with no whole page sent', async ({ page }) => {
+  await open(page);
+  // The page's saved copy is what each option is made from; the board takes one a few seconds after the page loads.
+  await expect
+    .poll(async () => (await fs.readdir('fixtures/vite-react/.canvas/snapshots').catch(() => [])).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(0);
+  await screen(page, 0).locator('.card-header').click();
+  await askIcon(page).click();
+  await exploreOptions(page, 'Other headers');
+
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect(labelOf(page, 'Bold').locator('.device-option')).toHaveText('Option');
+  await expect(screen(page, 1).locator('.swapped')).toHaveText('Bold header');
+  await expect(screen(page, 2).locator('.swapped')).toHaveText('Quiet header');
+  await expect(page.locator('.claude-text').last()).toHaveText('Bold is heavier, Quiet is lighter.');
+
+  // The rest of the page is the app's, as it was seen; nothing of the page was sent, and no script is in the draft.
+  const file = await fs.readFile(`${DRAFTS}/home-bold.html`, 'utf8');
+  expect(file).toContain('Bold header');
+  expect(file).toContain('.swapped { font-weight: 800; }');
+  expect(file).not.toContain('<script');
+});
+
 test('picking an option for a page of the app builds it, and leaves one screen on that page', async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();
