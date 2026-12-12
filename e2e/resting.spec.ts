@@ -117,6 +117,24 @@ async function clickHeading(p: Page, i: number) {
 
 const resting = (p: Page) => p.locator('.device.is-resting');
 
+/**
+ * Discard the edit just made and wait until the project holds none. The board saves its edits to the project a moment
+ * after each change (src/shell/useSavedEdits.ts), and a board opened by the next flow loads what the project holds:
+ * an edit left there keeps its screens live (restingNeeds.ts), so a flow that ends before the save lands starts the
+ * next one with screens that can't rest.
+ */
+async function discardEdit(p: Page) {
+  await p.getByRole('button', { name: 'Discard edit' }).click();
+  await expect
+    .poll(
+      async () =>
+        ((await (await p.request.get('/__canvas/api/edits/tracked')).json()) as { edits?: unknown[] } | null)?.edits ??
+        [],
+      { timeout: 10_000 },
+    )
+    .toEqual([]);
+}
+
 test('screens nobody is using come to rest, beyond the six most recently used, and show their snapshots', async ({
   page,
 }) => {
@@ -183,6 +201,7 @@ test('an element picked on a resting screen stays selected once its live page is
   await size.click();
   await size.press('Shift+ArrowUp');
   await expect(live(page, 7).contentFrame().locator('h1')).toHaveCSS('font-size', '30px');
+  await discardEdit(page);
 });
 
 test('an edit to a resting screen is applied once it is live, and verifies', async ({ page }) => {
@@ -227,7 +246,7 @@ test('an edit to a resting screen is applied once it is live, and verifies', asy
   await expect(page.locator('.edit-state')).toHaveClass(/is-verified/);
   await expect(target).not.toHaveClass(/is-resting/);
   // Discarded, so the next flow starts from the board as it was.
-  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await discardEdit(page);
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
 
