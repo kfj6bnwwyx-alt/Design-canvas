@@ -33,7 +33,7 @@ export interface HeldBoard {
   by: string | null;
 }
 
-export function readHeldBoard(target: string): HeldBoard | null {
+function readHeldBoard(target: string): HeldBoard | null {
   try {
     const raw = localStorage.getItem(storageKey(target));
     if (raw && raw.length <= MAX_SAVED) {
@@ -120,7 +120,7 @@ export function parseKept(answer: unknown): KeptHidden | null {
  * Save to the project and return the server's stamp. On failure browser storage holds the board, for the next load
  * to send, and this returns null. `onKept` hears of document cards the server kept under their saved names.
  */
-export async function sendBoard(
+async function sendBoard(
   target: string,
   board: Board,
   base: number | null,

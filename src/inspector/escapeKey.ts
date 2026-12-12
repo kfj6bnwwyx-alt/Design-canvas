@@ -10,7 +10,7 @@ import { watchOwnFrames } from './ownFrames.ts';
 const LAYERS = 'dialog[open], [aria-modal="true"]';
 
 /** Whether the page has a dialog, a modal or a popover open. */
-export function layerOpen(doc: Document): boolean {
+function layerOpen(doc: Document): boolean {
   if (doc.querySelector(LAYERS)) return true;
   try {
     return !!doc.querySelector(':popover-open');

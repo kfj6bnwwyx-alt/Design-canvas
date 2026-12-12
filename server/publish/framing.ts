@@ -24,7 +24,7 @@ export function refusesFrame(headers: { get(name: string): string | null }): boo
 }
 
 /** Ask the site for the page, to read whether it may be framed. Only its headers are read. */
-export async function checkFraming(url: string): Promise<Framing> {
+async function checkFraming(url: string): Promise<Framing> {
   try {
     const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(CHECK_TIMEOUT) });
     await res.body?.cancel();

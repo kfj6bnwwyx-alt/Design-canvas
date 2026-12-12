@@ -123,7 +123,7 @@ function headOf(doc: Document): Element {
 }
 
 /** Put these nodes first in the document's head, in order. */
-export function putFirstInHead(doc: Document, nodes: ChildNode[]): void {
+function putFirstInHead(doc: Document, nodes: ChildNode[]): void {
   const head = headOf(doc);
   for (const node of [...nodes].reverse()) {
     const first = head.childNodes[0];

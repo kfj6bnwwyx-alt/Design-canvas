@@ -16,7 +16,7 @@ export type CommentActivity =
   | 'deleted'
   | 'asked'
   | 'unasked';
-export type ActivityKind = EditActivity | CommentActivity;
+type ActivityKind = EditActivity | CommentActivity;
 
 export interface ActivityEvent {
   /** ISO time. */

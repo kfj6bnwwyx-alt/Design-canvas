@@ -6,7 +6,7 @@ import { attempt } from './attempt.ts';
 import type { FrameControl } from './frameWrap.ts';
 
 /** How long after the page's load event before its frames are held: a page drawing itself in gets to finish. */
-export const SETTLE_MS = 1500;
+const SETTLE_MS = 1500;
 
 /** Whether the page loaded at least `SETTLE_MS` ago. */
 export function pageSettled(): boolean {

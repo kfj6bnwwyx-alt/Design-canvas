@@ -92,7 +92,7 @@ const MOST_SHEET_WAIT = 3000;
 const MOST_LINKS = 20;
 
 /** Another site's stylesheet, if it allows being read (CORS) and is CSS; no cookies go with it. */
-export const fetchSheet: ReadSheet = async (url, signal) => {
+const fetchSheet: ReadSheet = async (url, signal) => {
   try {
     const res = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'force-cache', signal });
     if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/css')) return null;

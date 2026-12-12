@@ -359,7 +359,7 @@ const roleOf = (entry: Item) =>
     : { role: entry.radio ? 'menuitemradio' : 'menuitemcheckbox', 'aria-checked': entry.checked };
 
 /** What a dangerous row says when a click on it didn't count (screenMenus.ts): what to do, changing nothing itself. */
-export const REFUSED_HINT = 'Move the pointer, then click';
+const REFUSED_HINT = 'Move the pointer, then click';
 
 /** The row whose click just didn't count, for a moment. */
 function useRefusal() {

@@ -48,14 +48,6 @@ export function atHead(html: string, markup: string): string {
 /** A byte-order mark, as text or as UTF-8 bytes read one per character (as the proxy reads a page). */
 const BOM = /^(?:\uFEFF|\xEF\xBB\xBF)/;
 
-/**
- * Where markup goes first in the head of `html`, the start of a page still coming in, or null when what comes next
- * could still change that. Whatever it returns, the whole page would give too (`atHead`).
- */
-export function headSpotSoFar(html: string): number | null {
-  return new HeadScanner().scan(html, false);
-}
-
 function headSpot(html: string): number {
   return new HeadScanner().scan(html, true) ?? 0;
 }

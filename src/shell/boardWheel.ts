@@ -18,11 +18,11 @@ export const shellPointer = pointerSpot();
 const CHOSEN = '.scrolls-itself, textarea, [data-canvas-item].is-selected';
 
 /** The chosen thing under the pointer, if any. */
-export const chosenArea = (target: EventTarget | null): Element | null =>
+const chosenArea = (target: EventTarget | null): Element | null =>
   target instanceof Element ? target.closest(CHOSEN) : null;
 
 /** Where a wheel on the board's own page goes: pan, the scroll box under it, or nowhere while a screen keeps it. */
-export type BoardRoute = 'board' | 'item' | 'hold';
+type BoardRoute = 'board' | 'item' | 'hold';
 
 export interface BoardWheel {
   /** A wheel on the board's own page. */

@@ -9,7 +9,7 @@ export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
  */
 export type EditStatus = 'pending' | 'applied' | 'verified' | 'failed';
 
-export interface EditElement {
+interface EditElement {
   /** `file:line` once source-mapping plugins exist (phase 4); null until then. */
   source: string | null;
   /** The app page (route) the element was on, e.g. `/settings`. */

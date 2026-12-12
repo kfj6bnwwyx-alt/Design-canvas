@@ -215,7 +215,7 @@ export const boardEntries = (run: (action: 'add-frame' | 'add-draft' | 'add-note
   ] satisfies MenuEntry[];
 
 /** Whether an entry can be moved onto and chosen. */
-export const isChoosable = (e: MenuEntry): boolean => e.kind !== 'separator' && !e.disabled;
+const isChoosable = (e: MenuEntry): boolean => e.kind !== 'separator' && !e.disabled;
 
 /** The next choosable entry from `from` in `dir`, wrapping round; -1 when there's none. */
 export function stepTo(entries: MenuEntry[], from: number, dir: 1 | -1): number {

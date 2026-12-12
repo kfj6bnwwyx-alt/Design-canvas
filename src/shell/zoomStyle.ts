@@ -33,7 +33,7 @@ const outline = (px: number, offset: number, z: number) =>
   `outline-width: ${at(px, z)}; outline-offset: ${at(offset, z)};`;
 
 /** The optical sizes the system font is cut for, between which its letters and spacing change. */
-export const OPTICAL_RANGE = { min: 17, max: 28 };
+const OPTICAL_RANGE = { min: 17, max: 28 };
 
 /**
  * Text `px` across on screen was set at `px / z` world px, and `font-optical-sizing: auto` cut it for that size: kept,
@@ -57,7 +57,7 @@ const optical = (selector: string, px: number, z: number, tracking: TrackingTabl
 };
 
 /** Screen px a screen must be across for its name bar to show each part beside the name. */
-export const LABEL_ROOM = { size: 150, device: 120, heldMark: 90 };
+const LABEL_ROOM = { size: 150, device: 120, heldMark: 90 };
 
 /** Rules for screens narrower than `px` on screen. Their width is in world px, so the bound is too. */
 const narrower = (px: number, z: number, rules: string) => `@container screen (width < ${at(px, z)}) { ${rules} }\n`;

@@ -60,7 +60,7 @@ const sameChange = (c: Change, prop: string, scope: Scope | null) =>
  * (`e_k3f9_01`), so ids never repeat across reloads, server restarts or
  * withdrawn edits, and a send never overwrites an older edit.
  */
-export const SESSION_TAG = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+const SESSION_TAG = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
 
 export function formatEditId(n: number, tag = SESSION_TAG): string {
   return `e_${tag}_${String(n).padStart(2, '0')}`;

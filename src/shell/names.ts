@@ -88,7 +88,7 @@ export function nameIndex(
 }
 
 /** The selected element's name, as the panel shows it. */
-export function selectedName({ frameId, el }: ElementSelection, frames: FrameModel[]): string {
+function selectedName({ frameId, el }: ElementSelection, frames: FrameModel[]): string {
   const f = frames.find((x) => x.id === frameId);
   return elementName(el.text, el.tag, el.classes, el.page, f ? deviceOf(f).name : 'Any');
 }

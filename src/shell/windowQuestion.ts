@@ -55,7 +55,7 @@ export interface Probe {
 }
 
 /** How much taller than before the window was made, in px. */
-export const grownBy = (p: Probe) => p.window - p.base.viewport;
+const grownBy = (p: Probe) => p.window - p.base.viewport;
 
 /**
  * Whether content that changed by this much, in the taller window, is a page's answer to it. When the page's answers to

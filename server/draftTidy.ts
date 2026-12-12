@@ -18,7 +18,7 @@ import { canvasFile, listOwnFolder, makeOwnFolder, readOwnFile, renameOwnFile } 
 export const TIDY_AFTER = 14 * 24 * 60 * 60 * 1000;
 const REMOVED = '.removed';
 /** How long after a saved board was set aside as unreadable nothing moves: it may yet be mended and put back. */
-export const AFTER_LOST_BOARD = 30 * 24 * 60 * 60 * 1000;
+const AFTER_LOST_BOARD = 30 * 24 * 60 * 60 * 1000;
 /** Where a board that couldn't be read is kept (`BoardFile.load`, `setAsideOwnFile`). */
 const SET_ASIDE_BOARD = 'board.json.unreadable';
 /** How far links are followed: drafts read, and the most of one that's read. */

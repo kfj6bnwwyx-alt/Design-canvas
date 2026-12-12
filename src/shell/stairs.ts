@@ -11,9 +11,9 @@ const TOLERANCE = 1;
 export const MIN_RATIO = 0.2;
 export const MAX_RATIO = 3;
 /** The longest a growth is taken to be the answer to a move of the screen's own, in ms. */
-export const STAIR_WITHIN = 9000;
+const STAIR_WITHIN = 9000;
 /** Growth this soon after a press in the screen is the person's doing, not the page's answer to a move, in ms. */
-export const INPUT_WITHIN = 1000;
+const INPUT_WITHIN = 1000;
 /** Two readings of the same press's time that are this close, in ms, are of the one press. */
 const SAME_PRESS = 20;
 
@@ -29,7 +29,7 @@ export interface StairContext {
 const same = (a: number, b: number) => Math.abs(a - b) <= TOLERANCE;
 
 /** Whether a page grew by about as much as the screen was moved. */
-export function answersMove(grew: number, step: number): boolean {
+function answersMove(grew: number, step: number): boolean {
   if (step <= 0 || grew <= TOLERANCE) return false;
   const ratio = grew / step;
   return ratio >= MIN_RATIO && ratio <= MAX_RATIO;

@@ -5,7 +5,7 @@
 import type { NodeViewRenderer } from '@tiptap/core';
 
 /** The host an image would come from, for its button. */
-export function imageHost(src: string): string {
+function imageHost(src: string): string {
   try {
     return new URL(src).host;
   } catch {

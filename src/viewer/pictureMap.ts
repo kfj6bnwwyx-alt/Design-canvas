@@ -11,7 +11,7 @@ export type MapState = 'idle' | 'loading' | 'ready' | 'missing';
 export type ReadJson = (url: string) => Promise<unknown>;
 
 /** The browser's: the address is relative to the page, as the picture's is. */
-export async function fetchJson(url: string): Promise<unknown> {
+async function fetchJson(url: string): Promise<unknown> {
   const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (!res.ok) throw new Error(`${res.status}`);
   return res.json();

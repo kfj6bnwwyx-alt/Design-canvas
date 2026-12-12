@@ -37,7 +37,7 @@ export function pressLetsGo(e: { isTrusted: boolean; button: number; target: Eve
 }
 
 /** How soon after a press in a screen focus must go into it, for the click to choose it. */
-export const PRESS_CHOOSES_MS = 1000;
+const PRESS_CHOOSES_MS = 1000;
 
 export interface Press {
   frameId: string;

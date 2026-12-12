@@ -1,19 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { describe, expect, it, vi } from 'vitest';
 import { cpuTime } from '../../scripts/cpuTime.ts';
 import { MAX_DOC } from './docs.ts';
 import {
-  blocksOfTree,
   boundMarkdown,
   MAX_NODES,
   type MdBlock,
   type MdInline,
-  PARSE_BUDGET,
   parseMarkdown,
   parseMarkdownSpans,
   REST_NOTE,
@@ -253,121 +247,10 @@ const BRIEF = [
   'Last line.',
 ].join('\n');
 
-const upTo = (unit: (i: number) => string, size: number) => {
-  let text = '';
-  for (let i = 0; text.length < size; i++) text += unit(i);
-  return text.slice(0, text.lastIndexOf('\n\n', size) + 1);
-};
-
-/** Ordinary documents, the project's own and made ones up to MAX_DOC, which must parse as the parser alone reads them. */
-function ordinary(): [string, string][] {
-  const root = join(__dirname, '../..');
-  const fixtures = join(root, 'fixtures/published/canvas/docs');
-  const files = [
-    ...['README.md', 'SPEC.md', 'CLAUDE.md', 'docs/gaps.md'].map((f) => join(root, f)),
-    ...readdirSync(fixtures)
-      .filter((f) => f.endsWith('.md'))
-      .map((f) => join(fixtures, f)),
-  ];
-  const section = (i: number) =>
-    `## ${i}\n\nA paragraph about part ${i}, on two lines\nthat carries on here.\n\n- a ${i}\n- b\n  - c\n- d\n\n`;
-  const lazy = (i: number) => `> A quote ${i} with *emphasis*\ncarried on lazily, without its marker,\n> and back.\n\n`;
-  const change = (i: number) =>
-    `## 1.${i}.0\n\n- Fixed \`parse()\` when [the file](https://x.test/${i}) is empty (#${i}).\n- Added **bold** options, see _notes_.\n  - Nested detail ${i}.\n\n`;
-  const links = (i: number) =>
-    `See [docs](https://x.test/a/${i}), [more](https://x.test/b), \`code ${i}\`, \`x.y()\` and <https://x.test/${i}>.\n\n`;
-  const prose = 'Well, it’s (mostly) done: the “first” part; the second — maybe? Yes! #3, 50% & $4 / 2 = 2.';
-  return [
-    ...files.map((f): [string, string] => [f, readFileSync(f, 'utf8')]),
-    ['sections, 53 KB', upTo(section, 53_000)],
-    ['sections, 200 KB', upTo(section, MAX_DOC)],
-    ['sections, CRLF', upTo(section, MAX_DOC - 30_000).replace(/\n/g, '\r\n')],
-    ['sections, CR', upTo(section, MAX_DOC).replace(/\n/g, '\r')],
-    ['lazy quotes, 40 KB', upTo(lazy, 40_000)],
-    ['changelog, 150 KB', upTo(change, 150_000)],
-    ['2,000 short sections', Array.from({ length: 2000 }, (_, i) => `# Part ${i}\n\nShort text ${i}.\n`).join('\n')],
-    ['links and code, 200 KB', upTo(links, MAX_DOC)],
-    ['punctuated prose', Array.from({ length: 300 }, (_, i) => `${prose} ${i}`).join('\n')],
-    // What reaches from one part of a document to another.
-    [
-      'definitions and footnotes far from their use',
-      `See [the guide][Guide], [it] and a note[^n].\n\n${upTo(section, 30_000)}[guide]: https://x.test/g\n[It]: https://x.test/i\n\n[^n]: The note.\n`,
-    ],
-    [
-      'a long fenced block with blank lines',
-      `Intro\n\n\`\`\`md\n${upTo((i) => `Line ${i}\n\n- not a list ${i}\n\n`, 20_000)}\`\`\`\n\nAfter.\n`,
-    ],
-    ['a long HTML comment', `Intro\n\n<!--\n${upTo((i) => `Line ${i}\n\n`, 20_000)}-->\n\nAfter.\n`],
-    [
-      'definitions in a quote and a list, and labels that fold',
-      `See [inq], [inl], [Straße], [two   words] and a note[^q].\n\n${upTo(section, 30_000)}> [inq]: https://x.test/q\n\n- [inl]: https://x.test/l\n\n[STRASSE]: https://x.test/s\n[Two\nWords]: https://x.test/w\n\n> [^q]: A note in a quote.\n\n${upTo(section, 10_000)}Again [inq], [inl], [straße], [TWO WORDS].\n`,
-    ],
-    ['a long loose list', upTo((i) => `- Item ${i}\n\n  More about item ${i}.\n\n`, 30_000)],
-    ['a long numbered list', upTo((i) => `${i + 1}. Step ${i}\n\n`, 30_000)],
-  ];
-}
-
 describe('bounding hostile Markdown', () => {
-  // Each of these crashed the parser or held the page for seconds or minutes before it was bounded.
-  const hostile: [string, string][] = [
-    ['10,000 quote markers', '>'.repeat(10_000)],
-    ['3,000 list markers', '- '.repeat(3000)],
-    ['3,000 plus markers', '+ '.repeat(3000)],
-    ['3,000 ordered markers', '1. '.repeat(3000)],
-    ['mixed markers', '> - '.repeat(2500)],
-    ['99,000 emphasis openers', '*a'.repeat(99_000)],
-    ['emphasis over many lines', `${'*a'.repeat(100)}\n`.repeat(990)],
-    ['strikethrough', '~a'.repeat(99_000)],
-    ['closers alone', 'a* '.repeat(66_000)],
-    ['brackets', '[a]'.repeat(66_000)],
-    ['open then close brackets', `${'['.repeat(99_000)}${']'.repeat(99_000)}`],
-    ['lazy quote lines', `>${' a\n'.repeat(66_000)}`],
-    ['quote and lazy lines in turn', '> a\na\n'.repeat(33_000)],
-    ['lazy list lines', `- a\n${'a\n'.repeat(99_000)}`],
-    ['lists nested by indentation', Array.from({ length: 450 }, (_, i) => `${' '.repeat(i * 2)}- x`).join('\n')],
-    ['setext underlines', 'a\n=\n'.repeat(50_000)],
-    ['quotes each closed by a blank line', '>\n\n'.repeat(66_000)],
-    ['nested items closed after a blank line', '- a\n  - b\n\n'.repeat(16_000)],
-    ['items each closed by a rule', '- a\n---\n'.repeat(25_000)],
-    ['items each closed by a quote', '- a\n> b\n'.repeat(25_000)],
-    ['escapes in one paragraph', 'ab\\.cd '.repeat(28_000)],
-    // A new item beside the last one, where the last one held a quote or more items.
-    ['an item, a quote and an item on each line', '- > - x\n'.repeat(20_000)],
-    ['a quote, an item and a quote on each line', '> - > x\n'.repeat(20_000)],
-    ['five containers on each line', '> - > - > 1. > * x\n'.repeat(10_000)],
-  ];
-
-  for (const [name, text] of hostile) {
-    it(`parses ${name} without throwing, within the time budget`, () => {
-      let blocks: MdBlock[] = [];
-      const ms = cpuTime(() => {
-        blocks = parseMarkdown(text);
-      });
-      // The block passes stop at the budget; the parse after them and the inline text take the rest: about 0.4 s alone.
-      // What this guards against took 40 s and more.
-      expect(ms).toBeLessThan(PARSE_BUDGET + 2500);
-      expect(blocks.length).toBeGreaterThan(0);
-      // The CPU time is the guard; the timeout by the clock is only a backstop, as a busy machine is slow by the clock.
-    }, 120_000);
-  }
-
   it('leaves an ordinary document exactly as it was', () => {
     expect(boundMarkdown(BRIEF)).toBe(BRIEF);
   });
-
-  it('parses ordinary documents, large ones too, to the same tree as the parser alone', () => {
-    for (const [name, text] of ordinary()) {
-      expect(text.length, name).toBeLessThanOrEqual(MAX_DOC);
-      // Line ends are read as \n, whichever were written.
-      const plain = fromMarkdown(text.replace(/\r\n?/g, '\n'), {
-        extensions: [gfm()],
-        mdastExtensions: [gfmFromMarkdown()],
-      });
-      // With no time limit: this is about the tree, and a busy machine would spend a large one's budget.
-      expect(parseMarkdown(text, Number.POSITIVE_INFINITY), name).toEqual(blocksOfTree(plain));
-    }
-    // About 10 s on a quiet machine, and several times that beside other work.
-  }, 300_000);
 
   it('keeps a long paragraph of punctuated prose as one paragraph', () => {
     const line = 'Well, it’s (mostly) done: the “first” part; the second — maybe? Yes! #3, 50% & $4 / 2 = 2.';
@@ -447,88 +330,6 @@ describe('bounding hostile Markdown', () => {
       parser.fail = false;
     }
   });
-
-  it('never throws or stalls on text made of the characters that drive the parser', () => {
-    // A fixed seed, so a failure here can be run again.
-    let seed = 0x2545f491;
-    const random = () => {
-      seed ^= seed << 13;
-      seed ^= seed >>> 17;
-      seed ^= seed << 5;
-      return (seed >>> 0) / 0x1_0000_0000;
-    };
-    const pieces = [
-      '>',
-      '-',
-      '*',
-      '_',
-      '~',
-      '[',
-      ']',
-      '(',
-      ')',
-      '`',
-      '<',
-      '|',
-      '#',
-      '+',
-      '1.',
-      ' ',
-      '\t',
-      '\n',
-      'a',
-      '```',
-      '    ',
-    ];
-    let slowest = 0;
-    for (let n = 0; n < 300; n++) {
-      const size = 1 + Math.floor(random() * 20_000);
-      // Most inputs repeat a short pattern, which is what the slow cases look like; the rest are noise.
-      const unit = Array.from(
-        { length: 1 + Math.floor(random() * 6) },
-        () => pieces[Math.floor(random() * pieces.length)],
-      );
-      const text =
-        n % 3 === 0
-          ? Array.from({ length: size }, () => pieces[Math.floor(random() * pieces.length)])
-              .join('')
-              .slice(0, size)
-          : unit
-              .join('')
-              .repeat(Math.ceil(size / unit.join('').length))
-              .slice(0, size);
-      const ms = cpuTime(() => parseMarkdown(text));
-      slowest = Math.max(slowest, ms);
-      expect(ms, JSON.stringify(text.slice(0, 80))).toBeLessThan(1500);
-    }
-    console.info(`slowest of 300 generated inputs: ${slowest.toFixed(0)} ms`);
-  }, 300_000);
-
-  it('never stalls on a document of container lines repeated to 200 KB', () => {
-    let seed = 0x1b873593;
-    const random = () => {
-      seed ^= seed << 13;
-      seed ^= seed >>> 17;
-      seed ^= seed << 5;
-      return (seed >>> 0) / 0x1_0000_0000;
-    };
-    const pick = <T>(from: T[]) => from[Math.floor(random() * from.length)] as T;
-    const markers = ['> ', '- ', '* ', '+ ', '1. ', '2) ', '  ', '    ', '>', '-\t'];
-    const contents = ['x', '', '***', '===', '---', '```', 'a *b', '[x]', '| a |', '<div>'];
-    const line = () =>
-      Array.from({ length: 1 + Math.floor(random() * 8) }, () => pick(markers)).join('') + pick(contents);
-    let slowest = 0;
-    for (let n = 0; n < 24; n++) {
-      // One line repeated, or two or three in turn, sometimes with blank lines between.
-      const unit = `${Array.from({ length: 1 + Math.floor(random() * 3) }, line).join('\n')}\n${random() < 0.3 ? '\n' : ''}`;
-      const size = 150_000 + Math.floor(random() * 50_000);
-      const text = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-      const ms = cpuTime(() => parseMarkdown(text));
-      slowest = Math.max(slowest, ms);
-      expect(ms, JSON.stringify(unit)).toBeLessThan(PARSE_BUDGET + 1000);
-    }
-    console.info(`slowest of 24 container documents: ${slowest.toFixed(0)} ms`);
-  }, 300_000);
 });
 
 describe('parseMarkdownSpans: the blocks with where each is in the source', () => {

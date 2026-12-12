@@ -2,11 +2,11 @@ import { useSyncExternalStore } from 'react';
 import { heldScreens } from './heldScreens.ts';
 import './HeldMark.css';
 
-export const HELD_TITLE =
+const HELD_TITLE =
   'Looping motion is paused while you’re not using this screen, to save your computer’s work. Content the page changes on a timer still updates. Point at the screen to let it all move, or turn on Motion in every screen in the eye menu.';
 
 /** What the mark is called, for someone who can't see its two bars. */
-export const HELD_NAME = 'Loops paused';
+const HELD_NAME = 'Loops paused';
 
 /** Two bars, as on a player: the mark says it without words, so it fits beside any name. */
 function PauseGlyph() {

@@ -22,7 +22,7 @@ export interface FoundRect {
   height: number;
 }
 
-export interface Capture {
+interface Capture {
   png: Buffer;
   /** For each selector asked for, in order: where its element was, or null when none matched. */
   found: (FoundRect | null)[];

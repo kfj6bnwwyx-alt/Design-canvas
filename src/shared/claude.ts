@@ -3,7 +3,7 @@ import { isPath } from './paths.ts';
 
 // Claude inside the canvas: what people ask for from the board, and how a run looks while it happens.
 
-export const MAX_PROMPT = 10_000;
+const MAX_PROMPT = 10_000;
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 5;
 export const DEFAULT_OPTIONS = 3;
@@ -68,11 +68,11 @@ export interface Approval {
 }
 
 /** The agents the canvas knows how to start. Claude's the one it's built around, and the default. */
-export const AGENT_IDS = ['claude', 'codex', 'devin'] as const;
+const AGENT_IDS = ['claude', 'codex', 'devin'] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 export const isAgentId = (v: unknown): v is AgentId => AGENT_IDS.some((id) => id === v);
 
-export interface AgentChoice {
+interface AgentChoice {
   id: AgentId;
   name: string;
 }

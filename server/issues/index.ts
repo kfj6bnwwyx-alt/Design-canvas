@@ -22,14 +22,14 @@ token: install it from https://cli.github.com and run \`gh auth login\`.
 `;
 
 /** What a pull found, to print. */
-export type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'notAgain' | 'leftOut'> & {
+type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'notAgain' | 'leftOut'> & {
   read: number;
   /** Issues whose body had no comment of ours to read. */
   skipped: number;
 };
 
 /** The pulled threads, how many issues weren't canvas comments, and how many messages there was no room for. */
-export function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; leftOut: number } {
+function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; leftOut: number } {
   const threads: Thread[] = [];
   let skipped = 0;
   let leftOut = 0;
@@ -64,7 +64,7 @@ function caveats(o: Outcome, check: boolean): string[] {
   return lines;
 }
 
-export function summary(o: Outcome, check: boolean): string {
+function summary(o: Outcome, check: boolean): string {
   const lines = [
     `${check ? 'Would read' : 'Read'} ${plural(o.read, 'issue')}.`,
     `Threads ${check ? 'to add' : 'added'}: ${o.threadsAdded}. Messages ${check ? 'to add' : 'added'}: ${o.messagesAdded}.`,

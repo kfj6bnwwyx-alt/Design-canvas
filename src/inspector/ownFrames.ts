@@ -8,12 +8,12 @@ import { openRootsIn } from './openRoots.ts';
 import { onRootMade } from './pageRoots.ts';
 
 /** At most this many frames are followed, so a page can't make the watch grow without end. */
-export const MAX_FRAMES = 200;
+const MAX_FRAMES = 200;
 
 type Tree = Document | ShadowRoot;
 
 /** The window of a frame whose document this page may read, or null (another origin, or no document yet). */
-export function reachableWindow(frame: HTMLIFrameElement): Window | null {
+function reachableWindow(frame: HTMLIFrameElement): Window | null {
   return attempt(() => {
     const win = frame.contentWindow;
     return win?.document ? win : null;

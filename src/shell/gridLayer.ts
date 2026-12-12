@@ -3,8 +3,6 @@ import type { View } from './viewport.ts';
 
 /** World px between dots. */
 export const GRID = 24;
-/** The largest tile on screen (at the most zoom): the layer is this much bigger than the board, so it always covers it. */
-export const GRID_MAX_TILE = GRID * 4;
 
 export interface GridPlacement {
   /** The tile on screen, in px. */

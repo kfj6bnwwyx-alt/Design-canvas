@@ -47,13 +47,13 @@ export function siteUrl(site: string, page: string): string {
 }
 
 /** A page on the dev server, which serves the app at its root as the canvas does. */
-export const targetUrl = (target: string, page: string): string => new URL(page, target).href;
+const targetUrl = (target: string, page: string): string => new URL(page, target).href;
 
 /**
  * What the board says a picture was of: a page of the public site by its address, with no password in it, and a page of
  * the dev server only by its path, since the board is public and the dev server's address is nobody's business.
  */
-export function pictureOf(plan: { url: string; site?: true }): string {
+function pictureOf(plan: { url: string; site?: true }): string {
   if (plan.site) return withoutCredentials(plan.url);
   const { pathname, search } = new URL(plan.url);
   return `${pathname}${search} from the dev server`;

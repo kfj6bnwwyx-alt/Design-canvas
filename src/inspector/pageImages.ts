@@ -104,7 +104,7 @@ export function rememberedImages(read: ReadImage): ReadImage {
 }
 
 /** Read an image from the browser's cache where it can, as a data URL, if it's no bigger than `max` characters. */
-export const fetchImage: ReadImage = async (url, max) => {
+const fetchImage: ReadImage = async (url, max) => {
   try {
     const res = await fetch(url, { cache: 'force-cache', credentials: 'same-origin' });
     if (!res.ok) return null;

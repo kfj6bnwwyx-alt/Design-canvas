@@ -40,7 +40,7 @@ function inlineNode(node: MdInline, marks: JsonMark[]): JSONContent[] {
 }
 
 /** Inline content, with the marks it's inside. */
-export function inlineJson(nodes: MdInline[], marks: JsonMark[] = []): JSONContent[] {
+function inlineJson(nodes: MdInline[], marks: JsonMark[] = []): JSONContent[] {
   return nodes.flatMap((n) => inlineNode(n, marks));
 }
 
@@ -53,7 +53,7 @@ const paragraph = (inline: MdInline[] = []): JSONContent => {
  * Strict: a block the editor can't hold as written is null, for the caller to keep as written. Lenient (pasting):
  * it's made into the nearest thing the editor has.
  */
-export type Mode = 'strict' | 'lenient';
+type Mode = 'strict' | 'lenient';
 
 function blocksJson(blocks: MdBlock[], mode: Mode): JSONContent[] | null {
   const out: JSONContent[] = [];
@@ -116,7 +116,7 @@ function tableJson(table: Extract<MdBlock, { t: 'table' }>): JSONContent {
   };
 }
 
-export function blockJson(b: MdBlock, mode: Mode): JSONContent | null {
+function blockJson(b: MdBlock, mode: Mode): JSONContent | null {
   switch (b.t) {
     case 'heading': {
       const content = inlineJson(b.children);

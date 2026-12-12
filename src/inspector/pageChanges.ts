@@ -20,7 +20,7 @@ import { Routine, type Source } from './routine.ts';
 
 const EVERYTHING: MutationObserverInit = { subtree: true, childList: true, attributes: true, characterData: true };
 /** The most open shadow roots watched besides the document: a page of many components still costs a bounded walk. */
-export const MAX_WATCHED_ROOTS = 200;
+const MAX_WATCHED_ROOTS = 200;
 
 export class PageChanges {
   private observer: MutationObserver | null = null;

@@ -32,12 +32,12 @@ const none = (why: string): ScreenSource => ({
   why: why.length > MAX_WHY ? `${why.slice(0, MAX_WHY - 1)}…` : why,
 });
 
-export const draftPath = (slug: string) => `drafts/${slug}.html`;
-export const shotPath = (screen: string) => `shots/${screen}.png`;
+const draftPath = (slug: string) => `drafts/${slug}.html`;
+const shotPath = (screen: string) => `shots/${screen}.png`;
 /** What was on the picture, beside it. */
-export const elementsPath = (screen: string) => `shots/${screen}.json`;
+const elementsPath = (screen: string) => `shots/${screen}.json`;
 
-export const elementMapText = (elements: ElementSnapshot[]): string =>
+const elementMapText = (elements: ElementSnapshot[]): string =>
   JSON.stringify({ version: ELEMENT_MAP_VERSION, elements } satisfies ElementMap);
 
 /**
@@ -57,7 +57,7 @@ function shownFor(frame: FrameModel, plan: Plan, shot: CaptureResult | undefined
 }
 
 /** What a screen shows on the published board, now its picture, if it needed one, has been taken. */
-export function sourceFor(frame: FrameModel, plan: Plan, shot: CaptureResult | undefined): ScreenSource {
+function sourceFor(frame: FrameModel, plan: Plan, shot: CaptureResult | undefined): ScreenSource {
   const source = shownFor(frame, plan, shot);
   return frame.variant ? { ...source, note: VARIANT_NOTE } : source;
 }
@@ -113,7 +113,7 @@ function boardFiles(input: AssembleInput, sources: Record<string, ScreenSource>)
 }
 
 /** The board's file. Its board carries the version `parseBoard` needs to read it back, which `Board` leaves out. */
-export const publishedText = (published: PublishedBoard): string =>
+const publishedText = (published: PublishedBoard): string =>
   `${JSON.stringify({ ...published, board: { version: BOARD_VERSION, ...published.board } }, null, 2)}\n`;
 
 /** The published board, and its files beside the viewer. */

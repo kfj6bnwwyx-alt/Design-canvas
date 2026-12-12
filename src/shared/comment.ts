@@ -33,7 +33,7 @@ export interface CommentMessage {
 }
 
 /** Someone asked Claude to act on a thread: when, and who. */
-export interface AskedClaude {
+interface AskedClaude {
   /** ISO time. */
   at: string;
   by: string;
