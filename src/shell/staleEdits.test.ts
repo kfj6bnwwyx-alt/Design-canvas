@@ -50,6 +50,12 @@ describe('resendPayload', () => {
     const out = resendPayload(t[0].edit.id, t, {}, () => 'Blue');
     expect(out.map((e) => [e.id, e.variant])).toEqual([[t[0].edit.id, 'Blue']]);
   });
+  it('keeps what was turned down alongside it', () => {
+    const t = tracked();
+    const rejected = [{ variant: 'Original', selector: '.x', changes: t[0].edit.changes }];
+    const out = resendPayload(t[0].edit.id, t, { [t[0].edit.id]: { ...t[0].edit, rejected } }, () => undefined);
+    expect(out[0].rejected).toEqual(rejected);
+  });
   it('sends the one the server holds when the board has none', () => {
     const e = edit({ id: 'z' });
     expect(resendPayload('z', [], { z: e }, () => undefined)).toEqual([e]);

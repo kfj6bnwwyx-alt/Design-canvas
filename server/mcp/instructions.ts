@@ -25,6 +25,9 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    The canvas then re-measures the element in the running app and marks the edit verified, or failed with the
    difference, so report honestly.
 
+An edit may carry "rejected": the other versions of that page that the user looked at and turned down when they
+chose this one (each with its variant name, selector and changes). It is context for taste, not work: never apply it.
+
 When the user asks to see options ("show me a roomier and a tighter version"), call propose_variant once per option
 instead of editing source; they pick one in the canvas and it comes back through get_pending_edits.
 

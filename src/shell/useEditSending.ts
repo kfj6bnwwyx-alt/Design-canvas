@@ -3,6 +3,7 @@ import type { FrameModel } from './board.ts';
 import { needsSending, sendState, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
+import { rejectedFor, withRejected } from './rejectedVersions.ts';
 import { resendPayload } from './staleEdits.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { SentEditsApi } from './useSentEdits.ts';
@@ -91,7 +92,9 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     if (dropped.length) await sentEdits.withdraw(dropped);
     const chosen = next.filter((t) => t.group === group && samePage(t.edit.element.page, frame.path));
     const toSend = needsSending(chosen, sentEdits.sent);
-    if (toSend.length) await sentEdits.send(toPayload(toSend, variantName));
+    // What wasn't chosen goes along as context, marked as turned down.
+    const rejected = rejectedFor(next, frame.path, variantName);
+    if (toSend.length) await sentEdits.send(withRejected(toPayload(toSend, variantName), rejected));
   };
 
   /** A discarded variant takes its edits with it (and back from Claude, if sent). */

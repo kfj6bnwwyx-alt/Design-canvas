@@ -256,7 +256,6 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Screenshots need Chrome | They use Google Chrome through the optional `playwright-core`; without them the tool says so | | |
 | No screenshots in edit context | Claude has to ask for a page; edits don't carry a picture of the element | Attach one when an edit is sent | Small |
 | Ready for dev is advisory | The flag and the instruction to treat a screen as settled don't stop Claude changing it, and nothing records who set it or when | Add to the activity log | Small |
-| Rejected versions | Claude sees only the chosen variant | Send the rest as context | Small |
 
 ## Going online
 

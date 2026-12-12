@@ -2,6 +2,7 @@
 import type { Edit } from '../shared/edit.ts';
 import { toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
+import { withRejected } from './rejectedVersions.ts';
 
 /** How long a sent edit may wait before the panel says so. */
 export const STALE_AFTER = 10 * 60_000;
@@ -35,6 +36,8 @@ export function resendPayload(
   variantName: (group: string) => string | undefined,
 ): Edit[] {
   const onBoard = edits.find((t) => t.edit.id === id);
-  if (onBoard) return toPayload([onBoard], variantName);
-  return sent[id] ? [sent[id]] : [];
+  if (!onBoard) return sent[id] ? [sent[id]] : [];
+  // What was turned down when its version was chosen goes with it again.
+  const rejected = sent[id]?.rejected;
+  return withRejected(toPayload([onBoard], variantName), rejected ?? []);
 }

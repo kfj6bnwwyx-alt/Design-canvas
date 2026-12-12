@@ -1,6 +1,6 @@
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
-import { isEdit } from '../src/shared/editParse.ts';
+import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
 import {
@@ -18,7 +18,8 @@ const FILE_NOTE =
   'Visual edits from the canvas, waiting to be applied to source. For each edit with status "pending": ' +
   'find the element (selector, classes, text, html; element.source when set), change "from" to "to" for each change ' +
   '(with a CSS framework these are classes: "from" is the class that sets the property today, "to" the class to use), ' +
-  'then report back through the canvas MCP tools mark_applied / mark_failed. This file is rewritten by the canvas.';
+  'then report back through the canvas MCP tools mark_applied / mark_failed. An edit\'s "rejected" lists versions the user turned down: context only, never to be applied. ' +
+  'This file is rewritten by the canvas.';
 
 /**
  * Edits sent from the shell, by id, with their status: what Claude pulls over
@@ -139,15 +140,19 @@ function fromLastTime(e: Edit): Edit {
 export function parseEdits(data: unknown): Edit[] {
   const list = isObject(data) ? data.edits : null;
   if (!Array.isArray(list)) return [];
-  return list
-    .filter(isEdit)
-    .slice(0, 500)
-    .map((e) => {
-      // A thread link is only kept when it reads as a thread id.
-      if (e.thread === undefined || isId(e.thread)) return e;
-      const { thread: _, ...rest } = e;
-      return rest;
-    });
+  return list.filter(isEdit).slice(0, 500).map(cleaned);
+}
+
+/** An edit as it is kept: a thread link only when it reads as a thread id, and only well-formed rejected versions. */
+function cleaned(e: Edit): Edit {
+  const { thread, rejected, sentAt: _, ...rest } = e;
+  const kept = cleanRejected(rejected);
+  return {
+    ...rest,
+    ...(thread !== undefined && isId(thread) && { thread }),
+    ...(kept && { rejected: kept }),
+    ...(typeof e.sentAt === 'number' && { sentAt: e.sentAt }),
+  };
 }
 
 /**

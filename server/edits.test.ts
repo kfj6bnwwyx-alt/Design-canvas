@@ -49,6 +49,16 @@ describe('EditStore', () => {
     expect(store.get('e_01')?.sentAt).toBeGreaterThanOrEqual(first);
   });
 
+  it('keeps the rejected versions sent with an edit, and drops what is not one', () => {
+    const rejected = { variant: 'Original', selector: '.a', changes: [{ prop: 'gap', from: '0px', to: '4px' }] };
+    const [kept] = parseEdits({ edits: [{ ...edit('e_01'), rejected: [rejected, { variant: 1 }, 'x'] }] });
+    expect(kept.rejected).toEqual([rejected]);
+    const [none] = parseEdits({ edits: [{ ...edit('e_01'), rejected: 'nope' }] });
+    expect(none.rejected).toBeUndefined();
+    const many = Array.from({ length: 30 }, () => rejected);
+    expect(parseEdits({ edits: [{ ...edit('e_01'), rejected: many }] })[0].rejected).toHaveLength(20);
+  });
+
   it('tells once per send, however many edits it held, and not for an empty one', () => {
     let sends = 0;
     const store = new EditStore(
