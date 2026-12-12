@@ -65,10 +65,7 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
     const parsed = parseThemeCss(text);
     if (!Object.keys(parsed).length) continue;
     used.push(file);
-    if (parsed.spacing !== undefined) theme.spacing = parsed.spacing;
-    if (parsed.text) theme.text = { ...theme.text, ...parsed.text };
-    if (parsed.radius) theme.radius = { ...theme.radius, ...parsed.radius };
-    if (parsed.breakpoints) theme.breakpoints = { ...theme.breakpoints, ...parsed.breakpoints };
+    mergeTheme(theme, parsed);
   }
   return { theme, files: used };
 }
@@ -77,4 +74,15 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
 async function readV3Theme(root: string, config: string): Promise<Omit<TailwindTheme, 'version'>> {
   const text = await readOwnFile(root, path.join(root, config), MAX_CONFIG_BYTES).catch(() => null);
   return text ? parseTailwindConfig(text) : {};
+}
+
+type Theme = Omit<TailwindTheme, 'version'>;
+
+/** A later file's values over an earlier one's: names by name, lists joined. */
+function mergeTheme(into: Theme, from: Theme): void {
+  if (from.spacing !== undefined) into.spacing = from.spacing;
+  if (from.colors) into.colors = [...new Set([...(into.colors ?? []), ...from.colors])];
+  for (const key of ['text', 'radius', 'breakpoints'] as const) {
+    if (from[key]) into[key] = { ...into[key], ...from[key] };
+  }
 }

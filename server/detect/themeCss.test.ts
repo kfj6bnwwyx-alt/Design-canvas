@@ -38,4 +38,15 @@ describe('parseThemeCss', () => {
       radius: { card: 12, xl: 14 },
     });
   });
+
+  it('reads colour names, whatever their values', () => {
+    expect(
+      parseThemeCss(`@theme {
+        --color-primary: oklch(0.6 0.2 250);
+        --color-brand-500: #f00;
+        --color-surface: var(--surface);
+        --color-primary: red;
+      }`),
+    ).toEqual({ colors: ['primary', 'brand-500', 'surface'] });
+  });
 });

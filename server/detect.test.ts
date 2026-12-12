@@ -72,6 +72,7 @@ describe('detectProject', () => {
       spacing: 4.8,
       text: { sm: 13, hero: 64 },
       radius: { card: 12 },
+      colors: ['brand'],
       breakpoints: { md: 800 },
     });
     expect(info.notes.join(' ')).toContain('src/index.css');

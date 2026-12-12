@@ -153,6 +153,31 @@ describe('tailwindScale v4', () => {
   });
 });
 
+describe('tailwindScale with the project palette', () => {
+  const palette = tailwindScale({ version: 4, colors: ['primary', 'brand-500', 'left-panel', 'noise'] });
+  const plain = tailwindScale({ version: 4 });
+
+  it('takes a name in the palette as a colour, even one that looks like another utility', () => {
+    expect(palette.current('background-color', 'p-2 bg-left-panel', null)).toBe('bg-left-panel');
+    expect(palette.current('color', 'text-brand-500/80 text-sm', null)).toBe('text-brand-500/80');
+    expect(palette.current('background-color', 'bg-primary', null)).toBe('bg-primary');
+    // `noise` is the project's colour here, but a plugin's utility in a project that has no such colour.
+    expect(palette.current('background-color', 'bg-noise', null)).toBe('bg-noise');
+  });
+
+  it('falls back to the families that are not colours for a name it does not know', () => {
+    expect(palette.current('background-color', 'bg-gradient-to-r bg-cover', null)).toBeNull();
+    expect(palette.current('background-color', 'bg-red-500', null)).toBe('bg-red-500');
+    expect(plain.current('background-color', 'bg-left-panel', null)).toBeNull();
+    expect(plain.current('background-color', 'bg-primary', null)).toBe('bg-primary');
+  });
+
+  it('keeps a text size a size, and a palette name a colour, under text-', () => {
+    expect(palette.current('color', 'text-lg', null)).toBeNull();
+    expect(palette.current('font-size', 'text-primary text-lg', null)).toBe('text-lg');
+  });
+});
+
 describe('tailwindScale v3 with its own spacing keys', () => {
   const custom = tailwindScale({ version: 3, spacingKeys: { '18': 72, '4': 20, gutter: 30 }, text: { hero: 64 } });
   it('names a project key, and gives up a default key the project changed', () => {

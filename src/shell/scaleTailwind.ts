@@ -88,6 +88,8 @@ interface Tailwind {
   radii: Record<string, number>;
   /** v3's `theme.spacing` keys the project added or changed (`18` = 72px): over the default keys. */
   keys: Record<string, number>;
+  /** Names in the project's palette, from its theme. */
+  colors: Set<string>;
 }
 
 const themed = (theme: TailwindTheme): Tailwind => ({
@@ -97,6 +99,7 @@ const themed = (theme: TailwindTheme): Tailwind => ({
   breakpoints: { ...BREAKPOINTS, ...theme.breakpoints },
   radii: { ...(theme.version === 4 ? RADII_V4 : RADII_V3), ...theme.radius },
   keys: theme.version === 4 ? {} : { ...theme.spacingKeys },
+  colors: new Set(theme.colors),
 });
 
 /** A value as a class, and whether that's on the scale rather than an arbitrary value. */
@@ -214,9 +217,10 @@ const BUILT_IN_COLORS = new Set(['black', 'white', 'transparent', 'current', 'in
 /** A theme colour's name: `red-500`, or one the project added, like `brand-50` or `muted-foreground`. */
 const COLOR_NAME = /^[a-z]+(-[a-z0-9]+)*$/;
 /**
- * Tailwind's own `bg-*` and `text-*` families that aren't colours. A name's
- * shape can't rule them out and the scale doesn't have the project's palette to
- * look it up in (docs/gaps.md), so these are the one thing checked by exclusion.
+ * Tailwind's own `bg-*` and `text-*` families that aren't colours. A name in the
+ * project's palette is a colour whatever it's called; any other name's shape
+ * can't rule these out, since the palette is only what the theme wrote out and
+ * doesn't have Tailwind's own colours, so they're checked by exclusion.
  */
 const OTHER_UTILITIES = new Set(
   'auto balance blend bottom center clip conic contain cover ellipsis end fixed gradient justify left linear local no none nowrap opacity origin position pretty radial repeat right scroll shadow size start top wrap'.split(
@@ -225,12 +229,13 @@ const OTHER_UTILITIES = new Set(
 );
 
 /** Whether what follows `bg-` or `text-` is a colour. */
-function isColor(v: string): boolean {
+function isColor({ colors, sizes }: Tailwind, v: string): boolean {
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
   const name = v.split('/')[0];
-  if (BUILT_IN_COLORS.has(name)) return true;
+  if (BUILT_IN_COLORS.has(name) || colors.has(name)) return true;
+  if (name in sizes) return false;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
 }
 
@@ -246,7 +251,7 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
     case 'opacity':
       return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
     case 'color':
-      return !(v.split('/')[0] in tw.sizes) && isColor(v);
+      return isColor(tw, v);
     default:
       return true;
   }
