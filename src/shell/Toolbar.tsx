@@ -54,6 +54,8 @@ interface Props {
   onToggleLayer: (layer: keyof Layers) => void;
   allMotion: boolean;
   onToggleAllMotion: () => void;
+  keepLive: boolean;
+  onToggleKeepLive: () => void;
   /** The outline of the board, a list to find things in. */
   outlineOpen: boolean;
   onToggleOutline: () => void;
@@ -86,6 +88,8 @@ export function Toolbar(props: Props) {
         onToggle={props.onToggleLayer}
         allMotion={props.allMotion}
         onToggleAllMotion={props.onToggleAllMotion}
+        keepLive={props.keepLive}
+        onToggleKeepLive={props.onToggleKeepLive}
       />
       <button
         type="button"

@@ -41,6 +41,24 @@ describe('showsSnapshot', () => {
   });
 });
 
+describe('showsSnapshot for a screen at rest', () => {
+  it('shows the snapshot with the app up and its page connected: it is standing for the page', () => {
+    const rest = { resting: true, appUp: true, upAt: null, connected: false, now: 5000 };
+    expect(showsSnapshot(input(rest))).toBe(true);
+    expect(showsSnapshot(input({ ...rest, appUp: null }))).toBe(true);
+  });
+
+  it('still shows nothing without a snapshot, and never for a draft', () => {
+    expect(showsSnapshot(input({ resting: true, snapshot: null }))).toBe(false);
+    expect(showsSnapshot(input({ resting: true, path: '/__canvas-draft/home' }))).toBe(false);
+  });
+
+  it('goes with the resting state, not with the page connecting, so it holds until the screen says it is live', () => {
+    expect(showsSnapshot(input({ resting: true, appUp: true, connected: true }))).toBe(true);
+    expect(showsSnapshot(input({ resting: false, appUp: true, connected: true }))).toBe(false);
+  });
+});
+
 describe('lastSeenLabel', () => {
   const minute = 60_000;
   it('says how long ago, and why', () => {

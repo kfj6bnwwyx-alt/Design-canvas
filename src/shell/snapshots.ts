@@ -19,6 +19,8 @@ export interface ShowInput {
   /** The live page has loaded and its inspector said hello. */
   connected: boolean;
   now: number;
+  /** The screen is resting, or waking back to a live page: it stands as its snapshot until the page is there. */
+  resting?: boolean;
 }
 
 /**
@@ -27,7 +29,7 @@ export interface ShowInput {
  */
 export function showsSnapshot(s: ShowInput): boolean {
   if (!s.snapshot || draftSlug(s.path)) return false;
-  if (s.appUp === false) return true;
+  if (s.resting || s.appUp === false) return true;
   if (s.appUp === null || s.upAt === null || s.connected) return false;
   return s.now - s.upAt < LIVE_GRACE;
 }

@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useSyncExternalStore } from 're
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
+import { restingScreens } from './restingScreens.ts';
 import { boardClock } from './slowClock.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { lastSeenLabel, showsSnapshot } from './snapshots.ts';
@@ -33,7 +34,9 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const id = frame.id;
   useEffect(() => () => snapshotStore.screenGone(id), [id]);
   const now = Date.now();
-  const shown = !!snapshot && showsSnapshot({ snapshot, path, appUp, upAt, connected, now });
+  // A screen at rest stands as its snapshot until its live page is there again (restingScreens.ts).
+  const resting = useSyncExternalStore(restingScreens.subscribe, () => restingScreens.showsSnapshot(id));
+  const shown = !!snapshot && showsSnapshot({ snapshot, path, appUp, upAt, connected, now, resting });
   // Said to the board, whose sizes then leave out a dialog that was open in the page under it.
   useEffect(() => {
     snapshotStore.setShowing(id, shown);
@@ -43,7 +46,8 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const src = `${origins.draft}${snapshotPage(snapshot.id)}?v=${snapshot.takenAt}${mark}`;
   return (
     <SnapshotFrame id={id} src={src} path={path}>
-      <LastSeenTag takenAt={snapshot.takenAt} appUp={appUp} />
+      {/* A screen at rest says so on its name bar instead. */}
+      {!resting && <LastSeenTag takenAt={snapshot.takenAt} appUp={appUp} />}
     </SnapshotFrame>
   );
 }

@@ -23,6 +23,8 @@ export interface BoardToolbarProps {
     | 'toggleLayer'
     | 'allMotion'
     | 'toggleAllMotion'
+    | 'keepLive'
+    | 'toggleKeepLive'
     | 'run'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
@@ -58,6 +60,8 @@ export function BoardToolbar({ ready, view, selection, outline, onAddScreens }: 
       onToggleLayer={view.toggleLayer}
       allMotion={view.allMotion}
       onToggleAllMotion={view.toggleAllMotion}
+      keepLive={view.keepLive}
+      onToggleKeepLive={view.toggleKeepLive}
       outlineOpen={outline.open}
       onToggleOutline={outline.toggle}
       run={view.run}
