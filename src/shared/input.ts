@@ -16,6 +16,7 @@ export type Action =
   | 'select-parent'
   | 'select-child'
   | 'toggle-ui'
+  | 'toggle-outline'
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
@@ -26,18 +27,32 @@ export type Action =
   | 'tidy-up'
   | 'copy-name'
   | 'duplicate'
+  | 'copy'
+  | 'paste'
   | 'context-menu'
   | 'help';
 
 /** What a held key does once: each repeat would add another copy, or open the menu again. */
-const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'context-menu']);
+const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'paste', 'context-menu']);
 export const runsOnRepeat = (action: Action): boolean => !ONCE_PER_PRESS.has(action);
 
 /**
  * Keys the board has that the published viewer doesn't: its screens leave them to the page, as they did before the
  * board had them (src/inspector/view.ts).
  */
-export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'context-menu']);
+export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>([
+  'duplicate',
+  'copy',
+  'paste',
+  'context-menu',
+  'toggle-outline',
+]);
+
+/**
+ * Keys a page keeps for itself, though the board has them: ⌘C and ⌘V copy and paste the page's own text, so a screen's
+ * inspector never takes them. They are the board's only while focus is on the board.
+ */
+export const PAGE_ACTIONS: ReadonlySet<Action> = new Set<Action>(['copy', 'paste']);
 
 export interface KeyLike {
   key: string;
@@ -89,6 +104,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     shortcuts: [
       { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
       { keys: '⌘D', label: 'Duplicate the selected screen or note' },
+      { keys: '⌘C / ⌘V', label: 'Copy the selected screen or note, and paste it (at the pointer)' },
       { keys: '⌫', label: 'Delete the selected screen, note or line' },
       { keys: 'Drag a frame’s name', label: 'Move the frame' },
       { keys: '⌥ + drag', label: 'Move one screen of a set of sizes on its own' },
@@ -109,6 +125,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: '⇧1', label: 'Zoom to fit' },
       { keys: '⇧2', label: 'Zoom to selection' },
       { keys: '⌘ \\', label: 'Show / hide UI' },
+      { keys: 'O', label: 'Open / close the outline' },
       { keys: '?', label: 'Keyboard shortcuts' },
     ],
   },
@@ -120,6 +137,8 @@ function commandShortcut(e: KeyLike): Action | null {
   if (e.code === 'KeyY' && !e.shiftKey) return 'redo';
   if (e.shiftKey) return null;
   if (e.code === 'KeyD') return 'duplicate';
+  if (e.code === 'KeyC') return 'copy';
+  if (e.code === 'KeyV') return 'paste';
   if (e.code === 'Equal' || e.key === '=' || e.key === '+') return 'zoom-in';
   if (e.code === 'Minus' || e.key === '-') return 'zoom-out';
   if (e.code === 'Backslash' || e.key === '\\') return 'toggle-ui';
@@ -148,6 +167,7 @@ const PLAIN_KEYS: Record<string, Action> = {
   f: 'add-frame',
   d: 'add-draft',
   n: 'add-note',
+  o: 'toggle-outline',
   backspace: 'delete',
   delete: 'delete',
   '=': 'zoom-in',
@@ -186,8 +206,8 @@ export function isTyping(target: EventTarget | null): boolean {
 export function keyBelongsToTarget(target: EventTarget | null, e: KeyLike): boolean {
   if (isTyping(target)) {
     if (!(e.metaKey || e.ctrlKey)) return true;
-    // Duplicating is for the board's things, not what's being typed.
-    if (e.code === 'KeyD') return true;
+    // Duplicating, copying and pasting are for the board's things, not what's being typed.
+    if (e.code === 'KeyD' || e.code === 'KeyC' || e.code === 'KeyV') return true;
     // Undoing typing belongs to the field, unless it applies values as they change and has no typing to undo.
     return (e.code === 'KeyZ' || e.code === 'KeyY') && !(target as HTMLElement).dataset.canvasUndo;
   }

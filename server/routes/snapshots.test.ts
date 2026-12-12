@@ -60,10 +60,18 @@ describe('the snapshot routes', () => {
     const list = await (await canvas.ask('snapshots')).json();
     expect(list.snapshots).toEqual([expect.objectContaining({ id, page: '/shop', width: 1280 })]);
     const served = await fetch(`${canvas.drafts}/__canvas-snapshot/${id}`);
-    expect(served.headers.get('content-security-policy')).toContain("script-src 'none'");
+    // The one script allowed is the inspector that reads, by its whole address, and nothing inline.
+    const policy = served.headers.get('content-security-policy') ?? '';
+    expect(policy).toContain(`script-src ${canvas.drafts}/__canvas-snapshot-inspector.js;`);
+    expect(policy).not.toMatch(/script-src[^;]*unsafe/);
     const body = await served.text();
     expect(body).toContain('<p>Shop</p>');
     expect(body).not.toContain('onerror');
+    expect(body.match(/<script[^>]*>/g)).toHaveLength(1);
+    expect(body).toContain('data-canvas-board="http://localhost:');
+    const script = await fetch(`${canvas.drafts}/__canvas-snapshot-inspector.js`);
+    expect(script.status).toBe(200);
+    expect(script.headers.get('content-type')).toContain('javascript');
   });
 
   it('refuses a snapshot from another origin, or one that reads wrong', async () => {

@@ -7,7 +7,7 @@ import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/prot
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
-import { hearChosen, pageHasFocus } from './inUse.ts';
+import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
 import { PageSnapshots } from './pageSnapshots.ts';
@@ -52,7 +52,7 @@ function start(shellOrigin: string): void {
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }));
-  const { parts, overlay, picker, pins, working, previews, chosen } = createParts(send, motion.allow);
+  const { parts, overlay, picker, pins, working, previews, chosen, use } = createParts(send, motion.allow);
   redrawWhileBusy(loop, motion, {
     // Whether anything drawn moved: the loop runs every frame only while something does (redraw.ts).
     draw: () => {
@@ -62,8 +62,9 @@ function start(shellOrigin: string): void {
       return boxes || pinned || marked;
     },
     busy: () => picker.active || pins.active || working.active,
-    // Claude working on something in it, focus in it, or the board having chosen it count as using it (inUse.ts).
-    inUse: () => picker.inUse || working.active || chosen() || pageHasFocus(),
+    // Claude working on something in it, focus in it, the board having chosen it or using it itself count as using it
+    // (inUse.ts).
+    inUse: () => picker.inUse || working.active || chosen() || use.active || pageHasFocus(),
   });
   listenToShell(shellOrigin, (msg) => {
     handleShellMessage(msg, parts);
@@ -114,6 +115,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   );
   const pins = new PinTracker(send);
   const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
+  const use = new BoardUse();
   const parts: InspectorParts = {
     send,
     setMode: (next) => {
@@ -125,6 +127,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     theme: new ThemeOverride(),
     pins,
     working,
+    use,
     holdMotion,
     windowUnits: new WindowUnits(),
     wheel,
@@ -136,5 +139,5 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       skip: (el) => el.localName.startsWith('canvas-inspector'),
     }),
   };
-  return { parts, overlay, picker, pins, working, previews, chosen };
+  return { parts, overlay, picker, pins, working, previews, chosen, use };
 }

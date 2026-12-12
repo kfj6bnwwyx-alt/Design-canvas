@@ -22,9 +22,15 @@ export interface TailwindTheme {
   version: 3 | 4;
   /** v4 `--spacing`: px per step (`p-4` = 4 × spacing). Absent: 4px, the default. */
   spacing?: number;
+  /** v3 `theme.spacing` keys (`18`, `4.5`) by name, merged over the defaults. */
+  spacingKeys?: Record<string, number>;
   /** Font sizes by name (`sm`, `base`, `2xl`…) from v4 `--text-*`, merged over the defaults. */
   text?: Record<string, number>;
-  /** Breakpoints by name (`md` = 768) from v4 `--breakpoint-*`, merged over the defaults. */
+  /** Corner radii by name (`lg`) from v4 `--radius-*`, merged over the defaults. */
+  radius?: Record<string, number>;
+  /** Colour names in the project's palette (`primary`, `brand-500`): v3 `theme.colors`, v4 `--color-*`. */
+  colors?: string[];
+  /** Breakpoints by name (`md` = 768) from v3 `screens` or v4 `--breakpoint-*`, merged over the defaults. */
   breakpoints?: Record<string, number>;
 }
 

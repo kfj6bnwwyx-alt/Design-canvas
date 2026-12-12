@@ -9,7 +9,7 @@ import type { CommentStore } from '../comments.ts';
 import { docCardCount, docsHiddenFromAI } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { mcpHandler } from '../mcp.ts';
-import { takeScreenshot } from '../screenshot.ts';
+import { sharedScreenBrowser, takeElementPicture, takeScreenshot } from '../screenshot.ts';
 import type { Stores } from './stores.ts';
 
 interface PromoteWiring {
@@ -52,10 +52,16 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
 export function mcpEndpoint({ stores, context, runs, token, appPort, draftPort, ...promote }: McpWiring) {
   const { edits, activity, comments } = stores;
   const { claude, drafts } = promote;
+  // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
+  const browser = sharedScreenBrowser();
+  stores.pictures.setTaker((page, selector) =>
+    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector),
+  );
   return mcpHandler(
     edits,
     context,
     {
+      pictures: stores.pictures,
       names: claude.names,
       setStatus: claude.setStatus,
       // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.

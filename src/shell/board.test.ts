@@ -10,7 +10,7 @@ import {
   sizeOf,
 } from './board.ts';
 import { copyOfFrame, screenOnPage, variantOfFrame } from './boardChanges.ts';
-import { boundsOf, knownHeight, placeFrame, planSwap, tidyUp } from './boardLayout.ts';
+import { boundsOf, knownHeight, placeFrame, planSwap } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
 import { heldBoardWins } from './boardStore.ts';
 import { boxesOverlap, itemBoxes, noteBox } from './freeSpace.ts';
@@ -149,17 +149,6 @@ describe('placeFrame', () => {
     const draft = screenOnPage(board, sizes, { path: '/tall', device: 'Laptop' });
     const d = { x: draft.x, y: draft.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
     for (const box of itemBoxes(board, sizes, {})) expect(boxesOverlap(d, box)).toBe(false);
-  });
-});
-
-describe('tidyUp', () => {
-  it('keeps the left-to-right order and spaces frames evenly on one row', () => {
-    const tidy = tidyUp([frame('b', 900, 120), frame('a', 10, 30), frame('c', 2000, -50, 'Tablet')]);
-    expect(tidy.map((f) => [f.id, f.x, f.y])).toEqual([
-      ['b', 10 + 390 + FRAME_GAP, -50],
-      ['a', 10, -50],
-      ['c', 10 + 2 * (390 + FRAME_GAP), -50],
-    ]);
   });
 });
 

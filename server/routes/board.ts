@@ -1,11 +1,15 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Actor } from '../../src/shared/activity.ts';
 import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
+import type { ActivityLog } from '../activity.ts';
 import type { BoardFile } from '../board.ts';
+import { boardConflict } from '../boardConflict.ts';
 import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
+import { readyChanges } from '../readyChanges.ts';
 import type { RouteOptions } from '../routes.ts';
 import { keepSavedHidden } from '../savedBoardKeep.ts';
 import type { TrackedEditsFile } from '../trackedEdits.ts';
@@ -14,8 +18,38 @@ import { answer, api, at, fromBody, type Handler, type Route } from './route.ts'
 /** A whole draft as JSON: every quote and line in it can take two bytes. */
 const MAX_DRAFT_BODY = MAX_DRAFT * 2 + 1000;
 
+interface SignedBy {
+  activity: ActivityLog;
+  person: Actor;
+}
+
+/** Ready for dev is advisory, so who set it and when is kept: the log's time is when the save arrived. */
+function recordReady(before: unknown, after: unknown, signedBy: SignedBy): void {
+  for (const c of readyChanges(before, after)) {
+    signedBy.activity.recordScreen(c.ready ? 'ready' : 'unready', c, signedBy.person);
+  }
+}
+
+/** A board a tab sent to be saved: held back if it was built on an older one, else saved with what the server keeps. */
+function saveSent(body: unknown, savedBoard: BoardFile, signedBy: SignedBy, res: ServerResponse): unknown {
+  if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
+  const { base, force, ...sent } = body;
+  // A save built on an older board than the one on disk is held back, with the stamp that's there, unless the
+  // person chose to keep it: the tab says so, and shows a notice. `keepSavedHidden` still guards what it hides.
+  const conflict = force === true ? null : boardConflict(savedBoard.get(), body);
+  if (conflict !== null) return json(res, { conflict: true, savedAt: conflict }, 409);
+  // A tab that missed a save can't un-hide or take off what the saved board hides from Claude.
+  const { board: safe, kept } = keepSavedHidden(savedBoard.get(), sent, base);
+  // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
+  const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
+  recordReady(savedBoard.get(), board, signedBy);
+  return savedBoard
+    .set(board)
+    .then((savedAt) => json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) }));
+}
+
 /** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. Deleting it takes the edits made on it too. */
-function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile): Handler {
+function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile, signedBy: SignedBy): Handler {
   return (req, res) => {
     if (req.method === 'GET') return json(res, savedBoard.get());
     if (req.method === 'DELETE') {
@@ -27,17 +61,7 @@ function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile):
     }
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
     return readJson(req)
-      .then((body) => {
-        if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
-        const { base, ...sent } = body;
-        // A tab that missed a save can't un-hide or take off what the saved board hides from Claude.
-        const { board: safe, kept } = keepSavedHidden(savedBoard.get(), sent, base);
-        // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
-        const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
-        return savedBoard
-          .set(board)
-          .then((savedAt) => json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) }));
-      })
+      .then((body) => saveSent(body, savedBoard, signedBy, res))
       .catch((err: Error) => refuse(res, err));
   };
 }
@@ -92,7 +116,7 @@ export function boardRoutes(o: RouteOptions): Route[] {
       'POST',
     ),
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
-    at(api('board/saved'), savedBoardRoute(o.savedBoard, o.trackedEdits)),
+    at(api('board/saved'), savedBoardRoute(o.savedBoard, o.trackedEdits, { activity: o.activity, person: o.person })),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
     { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },
   ];

@@ -1,4 +1,4 @@
-import { type Action, keyBelongsToTarget, matchShortcut, runsOnRepeat } from '../shared/input.ts';
+import { type Action, keyBelongsToTarget, matchShortcut, PAGE_ACTIONS, runsOnRepeat } from '../shared/input.ts';
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { shieldUntilChosen } from './embedShield.ts';
 import { hearEscape } from './escapeKey.ts';
@@ -115,7 +115,13 @@ function forwardKeys(send: Send, mode: () => InspectMode, forwards: (action: Act
         return;
       }
       const action = matchShortcut(e);
-      if (!action || !forwards(action) || (mode() === 'interact' && !e.metaKey && !e.ctrlKey)) return;
+      if (
+        !action ||
+        PAGE_ACTIONS.has(action) ||
+        !forwards(action) ||
+        (mode() === 'interact' && !e.metaKey && !e.ctrlKey)
+      )
+        return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat && !runsOnRepeat(action)) return;

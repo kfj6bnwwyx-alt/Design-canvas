@@ -1,5 +1,14 @@
 import { type KeyboardEvent, useRef, useState } from 'react';
-import { parseField, showField, stepPlain, stepStart, typedValue } from './fieldValue.ts';
+import {
+  type Named,
+  parseField,
+  showField,
+  stepPlain,
+  stepStartNamed,
+  typedValue,
+  typedWord,
+  wordFor,
+} from './fieldValue.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 
 interface Props {
@@ -19,6 +28,8 @@ interface Props {
   warn?: string;
   disabled?: boolean;
   title?: string;
+  /** A value past this reads as a word (`full` for a corner radius), and typing the word is that value. */
+  named?: Named;
 }
 
 /**
@@ -36,11 +47,13 @@ export function NumberField({
   warn,
   disabled,
   title,
+  named,
 }: Props) {
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
   const stepBy = unit === fieldUnit ? step : stepPlain;
-  const shown = parsed ? showField(parsed, fieldUnit) : '';
+  const word = parsed && wordFor(parsed, fieldUnit, named);
+  const shown = word || (parsed ? showField(parsed, fieldUnit) : '');
   const [draft, setDraft] = useState<string | null>(null);
   // A typed draft is dropped when the value changes underneath it.
   const [draftFor, setDraftFor] = useState(value);
@@ -51,20 +64,28 @@ export function NumberField({
   // The last number sent and the prop it was based on: until the inspector
   // echoes it back, fast repeated steps build on it instead of the stale prop.
   const sent = useRef<{ n: number; base: string } | null>(null);
-  const start = () => (sent.current?.base === value ? sent.current.n : stepStart(value, fallback));
+  const start = () => (sent.current?.base === value ? sent.current.n : stepStartNamed(value, fallback, named));
 
   const send = (css: string, n: number) => {
     sent.current = { n, base: value };
     onChange(css);
   };
   const stepTo = (n: number) => send(`${n}${unit}`, n);
-  const scrubbing = useScrubLabel({ disabled, from: () => stepStart(value, fallback), stepBy, onStep: stepTo });
+  const scrubbing = useScrubLabel({
+    disabled,
+    from: () => stepStartNamed(value, fallback, named),
+    stepBy,
+    onStep: stepTo,
+  });
 
   const commit = () => {
     if (draft === null) return;
-    const css = typedValue(draft, unit);
+    const atWord = typedWord(draft, named);
+    const css = atWord === null ? typedValue(draft, unit) : `${atWord}${unit}`;
     setDraft(null);
-    if (css !== null && css !== `${parsed?.n}${parsed?.unit}`) send(css, Number.parseFloat(css));
+    if (css !== null && css !== `${parsed?.n}${parsed?.unit}` && !(word && atWord !== null)) {
+      send(css, Number.parseFloat(css));
+    }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

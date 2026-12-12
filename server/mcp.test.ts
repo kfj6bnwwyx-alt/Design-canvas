@@ -85,6 +85,7 @@ describe('the canvas MCP server', () => {
       'read_doc',
       'remove_line',
       'remove_screen',
+      'rename_doc',
       'reply_to_comment',
       'resolve_comment',
       'resolve_name',
@@ -121,6 +122,25 @@ describe('the canvas MCP server', () => {
     const { added: fine, refused } = JSON.parse((some.content as { text: string }[])[0].text);
     expect(fine).toEqual([{ page: '/orders/', device: 'Laptop' }]);
     expect(refused[0]).toMatchObject({ page: '/nope', device: 'Laptop' });
+    await client.close();
+  });
+
+  it('lists the picture of an edit and serves it as a resource, when there is one', async () => {
+    const store = new EditStore(root, () => {});
+    store.send([edit('p1'), edit('p2')]);
+    const png = Buffer.from('not really a png');
+    const pictures = { has: (id: string) => id === 'p1', get: (id: string) => (id === 'p1' ? png : undefined) };
+    const server = createMcpServer(store, async () => ({}) as ProjectContext, { pictures });
+    const [ours, theirs] = InMemoryTransport.createLinkedPair();
+    await server.connect(ours);
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(theirs);
+    const pending = JSON.parse(textOf(await client.callTool({ name: 'get_pending_edits', arguments: {} })));
+    expect(pending.edits.find((e: Edit) => e.id === 'p1').picture).toBe('canvas://edits/p1/picture');
+    expect(pending.edits.find((e: Edit) => e.id === 'p2').picture).toBeUndefined();
+    const read = await client.readResource({ uri: 'canvas://edits/p1/picture' });
+    expect(read.contents[0]).toMatchObject({ mimeType: 'image/png', blob: png.toString('base64') });
+    await expect(client.readResource({ uri: 'canvas://edits/p2/picture' })).rejects.toThrow('No picture');
     await client.close();
   });
 

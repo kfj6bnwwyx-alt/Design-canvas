@@ -170,7 +170,7 @@ export function Stage(props: Props) {
   return (
     <main
       ref={viewport}
-      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}${tool === 'connect' ? ' is-connecting' : ''}`}
+      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}${tool === 'interact' ? ' is-interacting' : ''}${tool === 'connect' ? ' is-connecting' : ''}`}
       onPointerDownCapture={(e) => {
         // A field outside the board that has the focus lets go of it (fieldFocus.ts).
         letGoOfField(e.target, document.activeElement);

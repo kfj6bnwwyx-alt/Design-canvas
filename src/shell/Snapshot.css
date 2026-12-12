@@ -1,5 +1,6 @@
 /* A screen's last-seen snapshot, over its live page while the app is down. The board takes the pointer, as it does
-   over a picture: the snapshot is only to look at. */
+   over a picture, until the snapshot's inspector has answered (`is-reading`): then Inspect and Comment reach it. Interact
+   has nothing to do on a snapshot, whose page runs nothing, so the board keeps the pointer then too. */
 .device-snapshot {
   position: absolute;
   inset: 0;
@@ -13,6 +14,10 @@
   height: 100%;
   border: 0;
   pointer-events: none;
+}
+
+.stage:not(.is-interacting) .device-snapshot.is-reading iframe {
+  pointer-events: auto;
 }
 
 /* Stays the same size on screen at any zoom, like the screen's name: scaled back by the zoom from its corner, 8px in

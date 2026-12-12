@@ -187,3 +187,24 @@
   font: inherit;
   white-space: pre-wrap;
 }
+
+/* Footnotes: the marker in the text, and the notes at the foot of the document. */
+.md-fnref {
+  font-size: 0.8em;
+  line-height: 0;
+}
+
+.md-notes {
+  margin-top: 1.5em;
+  padding-top: 0.5em;
+  border-top: 1px solid var(--line);
+  font-size: 0.9em;
+}
+
+.md .md-notes ol {
+  padding-left: 1.5em;
+}
+
+.md .md-notes p {
+  margin: 0.25em 0;
+}

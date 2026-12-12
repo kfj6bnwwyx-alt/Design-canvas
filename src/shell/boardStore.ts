@@ -116,52 +116,51 @@ export function parseKept(answer: unknown): KeptHidden | null {
   };
 }
 
-/**
- * Save to the project and return the server's stamp. On failure browser storage holds the board, for the next load
- * to send, and this returns null. `onKept` hears of document cards the server kept under their saved names.
- */
-async function sendBoard(
-  target: string,
-  board: Board,
-  base: number | null,
-  onKept?: (slugs: Record<string, string>) => void,
-  onHidden?: (kept: KeptHidden) => void,
-): Promise<number | null> {
-  const answer = await fetch(SAVED_API, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    // `base`: the save this board was built on, so the server can tell a tab that missed one (`keepSavedHidden`).
-    body: JSON.stringify({ version: BOARD_VERSION, ...board, savedBy: PAGE_ID, base }),
-  })
-    .then((res) => (res.ok ? (res.json() as Promise<{ savedAt?: unknown }>) : null))
-    .catch(() => null);
-  const stamp = typeof answer?.savedAt === 'number' ? answer.savedAt : null;
-  if (stamp === null) holdBoard(target, board, base);
-  const kept = parseDocSlugs(answer);
-  if (kept) onKept?.(kept);
-  const hidden = parseKept(answer);
-  if (hidden) onHidden?.(hidden);
-  return stamp;
+/** The stamp of the board on disk, from a refused save's answer: the project's board is newer than the one sent. */
+export function parseConflict(status: number, answer: unknown): number | null {
+  const { conflict, savedAt } = (answer ?? {}) as { conflict?: unknown; savedAt?: unknown };
+  return status === 409 && conflict === true && typeof savedAt === 'number' ? savedAt : null;
 }
 
-/** `sendBoard`, and what the server kept from it as one change for the tab to adopt, or null when it kept nothing. */
+/** What one save came to: the server's stamp, or the stamp of a newer board that held it back, or neither. */
+interface Sent {
+  stamp: number | null;
+  conflict: number | null;
+  answer: unknown;
+}
+
+async function post(board: Board, base: number | null, keep: boolean): Promise<Sent> {
+  const res = await fetch(SAVED_API, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    // `base`: the save this board was built on, so the server can tell a tab that missed one (`keepSavedHidden`) and
+    // hold the save back (`boardConflict`) unless `force`: the person chose to keep this board.
+    body: JSON.stringify({ version: BOARD_VERSION, ...board, savedBy: PAGE_ID, base, ...(keep && { force: true }) }),
+  }).catch(() => null);
+  const answer: unknown = res ? await res.json().catch(() => null) : null;
+  const saved = res?.ok ? (answer as { savedAt?: unknown } | null)?.savedAt : null;
+  return {
+    stamp: typeof saved === 'number' ? saved : null,
+    conflict: res ? parseConflict(res.status, answer) : null,
+    answer,
+  };
+}
+
+/**
+ * Save to the project: the server's stamp, and what the server kept from the board as one change for the tab to adopt
+ * (null when it kept nothing). On failure browser storage holds the board, for the next load to send, and the stamp is
+ * null. A save held back by a newer board on disk holds nothing, since the person decides what happens to it: `conflict`
+ * is that board's stamp, and `keep` sends this board over it.
+ */
 export async function saveBoard(
   target: string,
   board: Board,
   base: number | null,
-): Promise<{ stamp: number | null; fix: BoardFix | null }> {
-  let slugs: Record<string, string> | null = null;
-  let kept: KeptHidden | null = null;
-  const stamp = await sendBoard(
-    target,
-    board,
-    base,
-    (s) => {
-      slugs = s;
-    },
-    (k) => {
-      kept = k;
-    },
-  );
-  return { stamp, fix: slugs || kept ? serverFix({ slugs, kept }) : null };
+  keep = false,
+): Promise<{ stamp: number | null; fix: BoardFix | null; conflict: number | null }> {
+  const { stamp, conflict, answer } = await post(board, base, keep);
+  if (stamp === null && conflict === null) holdBoard(target, board, base);
+  const slugs = parseDocSlugs(answer);
+  const kept = parseKept(answer);
+  return { stamp, conflict, fix: slugs || kept ? serverFix({ slugs, kept }) : null };
 }

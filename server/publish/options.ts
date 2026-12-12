@@ -6,7 +6,7 @@ import { outFolderProblem } from './folder.ts';
 import { issuesFromFlag } from './remote.ts';
 
 export const USAGE = `Usage: canvas publish --out <dir> [--project <dir>] [--site <url>] [--target <url>]
-                      [--issues <owner/name>] [--title <text>] [--yes]
+                      [--issues <owner/name>] [--title <text>] [--without-hidden] [--unsent-edits] [--yes]
 
 Writes the project's board out as static files, so anyone with the address can look at it in a
 browser, with no canvas running. Put the folder on any static host, GitHub Pages included.
@@ -19,6 +19,10 @@ browser, with no canvas running. Put the folder on any static host, GitHub Pages
       --issues   The GitHub repository comments go to as issues (default: the project's origin
                  remote, when it's on GitHub)
       --title    The board's title (default: the project folder's name)
+      --without-hidden
+                 Leave out the notes and documents marked Hide from AI, and the lines attached to them
+      --unsent-edits
+                 Show the edits not yet sent to Claude on the pictures and drafts, as the canvas shows them
       --yes      Publish without asking first
 `;
 
@@ -30,6 +34,10 @@ export interface PublishOptions {
   /** Given as a flag; otherwise the git remote is tried. */
   issues?: string;
   title: string;
+  /** Leave out what's marked Hide from AI. */
+  withoutHidden: boolean;
+  /** Show the edits not yet sent on pictures and drafts. */
+  unsentEdits: boolean;
   yes: boolean;
 }
 
@@ -90,7 +98,18 @@ function fromValues(values: Values): Parsed {
   if ('error' in where) return where;
   if ('error' in issues) return issues;
   const title = (values.title as string | undefined) ?? path.basename(project);
-  return { options: { out, project, ...where, ...issues, title, yes: values.yes === true } };
+  return {
+    options: {
+      out,
+      project,
+      ...where,
+      ...issues,
+      title,
+      withoutHidden: values['without-hidden'] === true,
+      unsentEdits: values['unsent-edits'] === true,
+      yes: values.yes === true,
+    },
+  };
 }
 
 /** `canvas publish`'s arguments, checked. */
@@ -106,6 +125,8 @@ export function parsePublishArgs(argv: string[]): Parsed {
         target: { type: 'string' },
         issues: { type: 'string' },
         title: { type: 'string' },
+        'without-hidden': { type: 'boolean', default: false },
+        'unsent-edits': { type: 'boolean', default: false },
         yes: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },

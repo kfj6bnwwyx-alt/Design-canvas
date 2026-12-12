@@ -16,6 +16,8 @@ export interface CameraApi {
   zoomTo: (z: (current: number) => number) => void;
   /** The world point at the centre of the viewport. */
   worldCenter: () => { x: number; y: number };
+  /** The world point under a point of the window (px), or null when it isn't over the viewport. */
+  worldAt: (client: { x: number; y: number }) => { x: number; y: number } | null;
   /** The clear part of the viewport as a world box, and the zoom it's seen at; null before the viewport is laid out. */
   safeView: () => { area: Box; z: number } | null;
   /**
@@ -87,6 +89,13 @@ export function useCamera(
     return r ? { x: (r.width / 2 - v.x) / v.z, y: (r.height / 2 - v.y) / v.z } : { x: 0, y: 0 };
   };
 
+  const worldAt = (client: { x: number; y: number }) => {
+    const r = rect();
+    if (!r || client.x < r.left || client.x > r.right || client.y < r.top || client.y > r.bottom) return null;
+    const v = store.get();
+    return { x: (client.x - r.left - v.x) / v.z, y: (client.y - r.top - v.y) / v.z };
+  };
+
   const insets = (): Insets => ({ left: leftInset(), bottom: bottomInset() });
 
   const safeView = () => {
@@ -112,6 +121,7 @@ export function useCamera(
     fitting,
     zoomTo,
     worldCenter,
+    worldAt,
     safeView,
     bringingInto,
   };

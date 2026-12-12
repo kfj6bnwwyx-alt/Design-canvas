@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, open } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -45,4 +45,30 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
   await expect(tab('Claude')).toBeVisible();
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.getByText('no network')).toHaveCount(0);
+});
+
+test('the activity log names the agent a thread was handed to', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.getByRole('tab', { name: 'Claude' }).click();
+  await page.getByLabel('Agent').selectOption('codex');
+  await page.getByRole('tab', { name: 'Comments' }).click();
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await page
+    .getByRole('region', { name: 'Comments' })
+    .getByRole('button', { name: /Header feels cramped/ })
+    .click();
+  await page.getByRole('region', { name: 'Thread' }).getByRole('button', { name: /^Ask/ }).click();
+
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('button', { name: /^Activity/ }).click();
+  // Newest first: the log says who was asked, not always Claude. The stand-in ends without answering, so the canvas
+  // takes the request back, and says that of Codex too.
+  const newest = page.locator('.activity-list li');
+  await expect(newest.nth(0)).toContainText('The canvas stopped asking Codex about a thread');
+  await expect(newest.nth(1)).toContainText('asked Codex about a thread');
+  await clearComments(page);
 });

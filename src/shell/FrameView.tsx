@@ -8,6 +8,8 @@ import { heldScreens } from './heldScreens.ts';
 import { pageInLabel } from './labelPage.ts';
 import { nudgeStyle, nudges } from './nudges.ts';
 import type { ChoiceRole } from './options.ts';
+import { RestingMark } from './RestingMark.tsx';
+import { restingScreens } from './restingScreens.ts';
 import { SnapshotView } from './SnapshotView.tsx';
 import { screenTabIndex } from './screenTabStop.ts';
 import { dragStyle, useDragPlace, useDragSize } from './useItemDragView.ts';
@@ -74,6 +76,7 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
       {draftSlug(frame.path) && !frame.optionOf && <span className="device-draft">Draft</span>}
       {frame.ready && <span className="device-ready">Ready</span>}
       <HeldMark frameId={frame.id} />
+      <RestingMark frameId={frame.id} />
       {frame.optionOf && choice === 'option' && <span className="device-option">Option</span>}
       {renaming !== null ? (
         <input
@@ -127,43 +130,70 @@ function FrameLabel({ frame, width, height, connected, choice, events }: FrameLa
   );
 }
 
+interface LiveFrameProps {
+  frame: FrameModel;
+  connected: boolean;
+  tabStop: boolean;
+  origins: FrameOrigins;
+  events: FrameEvents;
+}
+
+/**
+ * A screen's live page. It is there while the screen is, and not while the screen rests (restingScreens.ts), so a
+ * resting screen costs the board no page: the one that comes back loads the screen's page as it is now.
+ */
+function LiveFrame({ frame, connected, tabStop, origins, events }: LiveFrameProps) {
+  // The page navigates itself (links, history); later path changes come from
+  // the shell replacing the location, so src stays what it was at mount.
+  const [src] = useState(frameUrl(origins, frame.path));
+  const ref = useCallback((el: HTMLIFrameElement | null) => events.register(frame.id, el), [frame.id, events]);
+  // Its page's window made taller than the screen for a moment, to see whether the page sizes itself to it (screenWatch.ts).
+  const nudge = useSyncExternalStore(nudges.subscribe, () => nudges.get(frame.id));
+  return (
+    <iframe
+      ref={ref}
+      src={src}
+      title={`${frameLabel(frame)} ${frame.path}`}
+      // The page runs as itself on its own origin, but can't take the canvas with it by navigating the top window.
+      sandbox={PAGE_SANDBOX}
+      tabIndex={screenTabIndex(tabStop)}
+      // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer.
+      className={connected ? undefined : 'is-unheard'}
+      style={nudgeStyle(nudge)}
+      onLoad={() => {
+        // Whatever loaded, it holds nothing yet; a page with the inspector says so when it does.
+        heldScreens.set(frame.id, false);
+        // And it must answer, or the board takes the pointer from it (frameHearing.ts).
+        frameHearing.loaded(frame.id);
+        events.onLoad(frame.id);
+      }}
+    />
+  );
+}
+
 /** One screen on the board: its label and its page. The edge that sets its height is FrameEdge.tsx. */
 export const FrameView = memo(function FrameView(props: FrameViewProps) {
   const { frame, width, active, connected, selected, linkTarget, shield, choice, events } = props;
   // Its height as its edge (FrameEdge.tsx) is dragged: on the board once it's let go.
   const height = useDragSize(frame.id) ?? props.height;
-  // The page navigates itself (links, history); later path changes come from
-  // the shell replacing the location, so src stays what it was at mount.
-  const [src] = useState(frameUrl(props.origins, frame.path));
-  const ref = useCallback((el: HTMLIFrameElement | null) => events.register(frame.id, el), [frame.id, events]);
-  // Its page's window made taller than the screen for a moment, to see whether the page sizes itself to it (screenWatch.ts).
-  const nudge = useSyncExternalStore(nudges.subscribe, () => nudges.get(frame.id));
+  const resting = useSyncExternalStore(restingScreens.subscribe, () => restingScreens.isResting(frame.id));
   const dragged = dragStyle(useDragPlace(frame.id), frame.x, frame.y);
   return (
     <div
       data-canvas-item={`frame:${frame.id}`}
-      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}${props.layered ? ' is-layered' : ''}`}
+      className={`device${active ? ' is-active' : ''}${selected ? ' is-selected' : ''}${linkTarget ? ' is-link-target' : ''}${props.layered ? ' is-layered' : ''}${resting ? ' is-resting' : ''}`}
       style={{ left: frame.x, top: frame.y, width, height, ...dragged }}
     >
       <FrameLabel frame={frame} width={width} height={height} connected={connected} choice={choice} events={events} />
-      <iframe
-        ref={ref}
-        src={src}
-        title={`${frameLabel(frame)} ${frame.path}`}
-        // The page runs as itself on its own origin, but can't take the canvas with it by navigating the top window.
-        sandbox={PAGE_SANDBOX}
-        tabIndex={screenTabIndex(props.tabStop)}
-        // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer.
-        className={connected ? undefined : 'is-unheard'}
-        style={nudgeStyle(nudge)}
-        onLoad={() => {
-          // Whatever loaded, it holds nothing yet; a page with the inspector says so when it does.
-          heldScreens.set(frame.id, false);
-          // And it must answer, or the board takes the pointer from it (frameHearing.ts).
-          frameHearing.loaded(frame.id);
-          events.onLoad(frame.id);
-        }}
-      />
+      {!resting && (
+        <LiveFrame
+          frame={frame}
+          connected={connected}
+          tabStop={props.tabStop}
+          origins={props.origins}
+          events={events}
+        />
+      )}
       <SnapshotView frame={frame} connected={connected} origins={props.origins} />
       {props.working && <div className="device-working" aria-hidden="true" />}
       {shield && <div className="shield" />}

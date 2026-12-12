@@ -98,7 +98,15 @@ export function Panel({ ready, view, board, selection, edits, comments, claude }
       ) : view.panelView === 'comments' ? (
         <CommentsPanel {...commentsProps(ready.active.path, comments, edits)} />
       ) : (
-        <DesignPanel ready={ready} view={view} board={board} selection={selection} edits={edits} comments={comments} />
+        <DesignPanel
+          ready={ready}
+          view={view}
+          board={board}
+          selection={selection}
+          edits={edits}
+          comments={comments}
+          working={claude.runs.working}
+        />
       )}
     </aside>
   );

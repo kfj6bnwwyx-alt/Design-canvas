@@ -119,6 +119,9 @@ export class ClaudeRuns {
     return { ...CLAUDE, name };
   };
 
+  /** Who a request from the board goes to: the one chosen, or Claude when the person's own session does the work. */
+  readonly agentName = (): string => (this.o.disabled ? CLAUDE.name : this.agent.name);
+
   /** Switch to another agent for what's asked from here on. Returns why not, or null. */
   async choose(id: string): Promise<string | null> {
     if (this.o.disabled) return this.o.disabled;
@@ -238,7 +241,7 @@ export class ClaudeRuns {
     this.current = null;
     const key = this.queue.finished(id);
     if (key) this.ended(key);
-    this.approvals.denyAll('The run ended.');
+    this.approvals.endRun('The run ended.');
     this.update(id, (t) => ended(t, status, detail));
     this.o.setStatus(null);
     this.save();
@@ -250,7 +253,7 @@ export class ClaudeRuns {
   stop(): void {
     this.turns = withOpenStopped(this.turns);
     for (const key of this.queue.clear()) this.ended(key);
-    this.approvals.denyAll('The person stopped this run.');
+    this.approvals.endRun('The person stopped this run.');
     this.current?.stop();
     this.broadcast.now();
   }

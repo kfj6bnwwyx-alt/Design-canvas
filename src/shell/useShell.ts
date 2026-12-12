@@ -5,6 +5,7 @@ import { useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
 import type { FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
+import { verifyingScreens } from './busyScreens.ts';
 import { useDocRenaming } from './docRenaming.ts';
 import {
   boardDomain,
@@ -50,10 +51,12 @@ import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { usePointing } from './usePointing.ts';
 import { useBoardProposals } from './useProposals.ts';
+import { useResting } from './useResting.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { useShortcuts } from './useShortcuts.ts';
+import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorking } from './useWorking.ts';
 
@@ -139,11 +142,13 @@ export function useShell(): ShellView {
     sendInspectorSettings(frameId);
     sendFocus(frameId);
   };
+  const snapshots = useSnapshotReading(status.connected, selection);
   const commentFlow = useCommentFlow({
     frames: board?.frames,
     connectors: board?.connectors,
     sizes,
-    connected: status.connected,
+    connected: snapshots.pinnable,
+    reading: snapshots.reading,
     activeFrame: active,
     comments,
     camera,
@@ -169,12 +174,30 @@ export function useShell(): ShellView {
     onDraftAdded: ui.focusAsk,
   });
   const claude = useAskClaude(setPanelView, actions.reloadPage);
+  const verifying = useMemo(
+    () => verifyingScreens(edits.edits, editing.sentEdits.sent, frames, status.connected),
+    [edits.edits, editing.sentEdits.sent, frames, status.connected],
+  );
   const working = useWorking({
     turns: claude.runs.turns,
     status: agentStatus,
     frames,
     connected: status.connected,
     inspectors,
+    verifying,
+  });
+  useResting({
+    frames,
+    sizes,
+    getView: camera.getView,
+    viewport,
+    selection: selection.selection,
+    edits: edits.edits,
+    working: working.marks,
+    layered: boards.layered,
+    commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
+    keepLive: ui.keepLive,
+    pageLeaving: status.pageLeaving,
   });
   const { draftText, history, pageMoved } = useBoardHistory({
     boards,
@@ -296,6 +319,7 @@ export function useShell(): ShellView {
       setTool,
       show,
       toggleUi: ui.toggleUi,
+      toggleOutline: outline.toggle,
       // The panel's name control does the copying, with its own feedback.
       copyName: () => {
         const kind = selection.selection?.kind;

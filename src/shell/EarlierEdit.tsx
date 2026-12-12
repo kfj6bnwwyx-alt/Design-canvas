@@ -1,6 +1,7 @@
 import type { Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
 import { CloseIcon } from './icons.tsx';
+import { StaleNotice } from './StaleNotice.tsx';
 
 // Earlier edits can't be verified here: their previews and elements belong to a page load that's gone.
 const EARLIER_LABEL: Record<Edit['status'], string> = {
@@ -11,7 +12,15 @@ const EARLIER_LABEL: Record<Edit['status'], string> = {
 };
 
 /** An edit sent before this page loaded: all that can be done with it is to withdraw it. */
-export function EarlierEdit({ edit: e, onWithdraw }: { edit: Edit; onWithdraw: (id: string) => void }) {
+interface Props {
+  edit: Edit;
+  stale: boolean;
+  now: number;
+  onResend: (id: string) => void;
+  onWithdraw: (id: string) => void;
+}
+
+export function EarlierEdit({ edit: e, stale, now, onResend, onWithdraw }: Props) {
   const agent = useAgentName();
   return (
     <li>
@@ -29,6 +38,7 @@ export function EarlierEdit({ edit: e, onWithdraw }: { edit: Edit; onWithdraw: (
           <CloseIcon />
         </button>
       </div>
+      {stale && <StaleNotice edit={e} now={now} onResend={onResend} onWithdraw={onWithdraw} />}
       <p className={`edit-state is-${e.status}`} title={e.reason ?? e.note}>
         {EARLIER_LABEL[e.status]}
       </p>

@@ -53,11 +53,24 @@ test('marks a screen ready for dev, and Claude can read it', async ({ page }) =>
   await expect.poll(async () => (await list())[0].ready).toBe(true);
   await claude.close();
 
+  // The activity log says who signed it off, and when.
+  const events = () =>
+    page.request
+      .get('/__canvas/api/activity')
+      .then((r) => r.json() as Promise<{ event: string; at: string; who: { kind: string } }[]>);
+  await expect.poll(async () => (await events()).filter((e) => e.event === 'ready').length).toBeGreaterThan(0);
+  const ready = (await events()).filter((e) => e.event === 'ready').at(-1);
+  expect(ready?.who.kind).toBe('person');
+  expect(Number.isNaN(Date.parse(ready?.at ?? ''))).toBe(false);
+  await page.getByRole('button', { name: /^Activity/ }).click();
+  await expect(page.locator('.activity-list li').first()).toContainText('marked a screen ready for dev');
+
   await page.reload();
   await expect(page.locator('.device-ready')).toHaveText('Ready');
   await page.locator('.device-label').first().click();
   await page.getByRole('checkbox', { name: 'Ready for dev' }).uncheck();
   await expect(page.locator('.device-ready')).toHaveCount(0);
+  await expect.poll(async () => (await events()).at(-1)?.event).toBe('unready');
 });
 
 test("shows what Claude is doing, on the canvas and on the screen it's working on", async ({ page }) => {
@@ -106,6 +119,46 @@ test('Claude takes a screenshot of a page at a device size', async () => {
   };
   expect(await png({ page: '/', device: 'Mobile' })).toEqual({ width: 390, height: 844 });
   expect(await png({ page: '/' })).toEqual({ width: 1280, height: 800 });
+  await claude.close();
+});
+
+test('a sent edit comes with a picture of its element, read by reference', async ({ request }) => {
+  const id = 'pic-1';
+  const edit = {
+    id,
+    framework: 'react',
+    css: 'tailwind',
+    element: {
+      source: null,
+      page: '/',
+      selector: '.card-header',
+      classes: 'card-header',
+      text: '',
+      html: '<div class="card-header"></div>',
+    },
+    changes: [{ prop: 'padding-top', from: 'py-3', to: 'pt-4' }],
+    status: 'pending',
+  };
+  expect((await request.post('/__canvas/api/edits', { data: { edits: [edit] } })).ok()).toBe(true);
+  const claude = await connectClaude();
+  const picture = async () => {
+    const r = await claude.callTool({ name: 'get_pending_edits', arguments: {} });
+    const { edits } = JSON.parse((r.content as { text: string }[])[0].text);
+    return edits.find((e: { id: string }) => e.id === id)?.picture as string | undefined;
+  };
+  // Taken after the send, so it is there a moment later, never in its way.
+  await expect.poll(picture, { timeout: 20_000 }).toBe(`canvas://edits/${id}/picture`);
+  const read = await claude.readResource({ uri: `canvas://edits/${id}/picture` });
+  const [image] = read.contents as { mimeType: string; blob: string }[];
+  expect(image.mimeType).toBe('image/png');
+  const bytes = Buffer.from(image.blob, 'base64');
+  // The element and a little around it: a small picture, not the page.
+  expect(bytes.readUInt32BE(16)).toBeLessThan(1280);
+  expect(bytes.readUInt32BE(20)).toBeLessThan(800);
+
+  // Withdrawn, it goes with the edit.
+  await request.post('/__canvas/api/edits/withdraw', { data: { ids: [id] } });
+  await expect.poll(picture).toBeUndefined();
   await claude.close();
 });
 

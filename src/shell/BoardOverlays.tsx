@@ -2,6 +2,7 @@ import { AgentStatusLine } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
 import { AskBar } from './AskBar.tsx';
 import { askIconBox, pointerOnSelection } from './askTarget.ts';
+import { BoardConflictNotice } from './BoardConflictNotice.tsx';
 import { CommentPins } from './CommentPins.tsx';
 import type {
   BoardDomain,
@@ -20,12 +21,13 @@ import type { View } from './viewport.ts';
 interface PinsProps {
   /** The board, whose screens the pins are on. */
   drawn: Ready['board'];
-  board: Pick<BoardDomain, 'sizes' | 'connected'>;
+  board: Pick<BoardDomain, 'sizes'>;
   comments: Pick<
     CommentsDomain,
     | 'threads'
     | 'names'
     | 'pinRects'
+    | 'pinnable'
     | 'floating'
     | 'openThread'
     | 'draft'
@@ -51,7 +53,7 @@ function Pins({ board, comments, showing, camera, ...props }: PinsProps) {
       names={comments.names}
       frames={frames}
       sizes={sizes}
-      connected={board.connected}
+      connected={comments.pinnable}
       rects={comments.pinRects}
       view={camera}
       selectedId={comments.floating?.id ?? comments.openThread}
@@ -100,7 +102,7 @@ export interface BoardOverlaysProps {
   ready: Ready;
   config: Pick<ConfigDomain, 'target' | 'notice'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
-  board: PinsProps['board'];
+  board: PinsProps['board'] & Pick<BoardDomain, 'saveConflict'>;
   selection: AskProps['selection'];
   comments: PinsProps['comments'];
   claude: AskProps['claude'] & Pick<ClaudeDomain, 'status'>;
@@ -113,6 +115,7 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
     <>
       <AgentStatusLine status={claude.status} />
       <AppDownNotice target={config.target} />
+      {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
       {config.notice && (
         <div className="app-down" role="status">
           <span>{config.notice}</span>

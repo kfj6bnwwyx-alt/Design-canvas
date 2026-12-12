@@ -15,6 +15,7 @@ import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { cleanPastedHtml, markdownSlice } from './paste.ts';
 import { isBlank, meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
+import { addColumn, alignColumn, removeColumn } from './tableControls.ts';
 
 function seeded(seed: number) {
   let s = seed;
@@ -92,6 +93,16 @@ const KEYS = [
   'Mod-b',
   'Mod-i',
   'Mod-e',
+];
+/** What the table controls do: a column added or deleted, and one aligned each way or not at all. */
+const TABLE_STEPS = [
+  addColumn,
+  addColumn,
+  removeColumn,
+  alignColumn('left'),
+  alignColumn('center'),
+  alignColumn('right'),
+  alignColumn(null),
 ];
 const MARK_KEYS = ['Mod-b', 'Mod-i', 'Mod-e', 'Mod-Shift-s'];
 
@@ -176,6 +187,8 @@ function step(r: Random, s: Session): string {
     'replace',
     'mark',
     'undo',
+    'table',
+    'table',
   ]);
   if (kind === 'type') {
     ed.commands.setTextSelection(r.pick(spots));
@@ -199,6 +212,10 @@ function step(r: Random, s: Session): string {
   else if (kind === 'html') {
     ed.commands.setTextSelection(r.pick(spots));
     ed.view.pasteHTML(r.pick(PASTE_HTML));
+  } else if (kind === 'table') {
+    // Where there's no table the command does nothing, as a button isn't there.
+    ed.commands.setTextSelection(r.pick(spots));
+    r.pick(TABLE_STEPS)(ed.state, ed.view.dispatch);
   } else if (kind === 'move') move(r, ed);
   else if (kind === 'replace' && r.rnd() < 0.3) replace(r, s);
   else if (kind === 'undo') (r.rnd() < 0.7 ? ed.commands.undo : ed.commands.redo)();

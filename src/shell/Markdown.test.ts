@@ -2,14 +2,16 @@
 import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MdBlock } from '../shared/markdown.ts';
+import { projectImageUrl } from '../shared/projectImage.ts';
 import { Markdown } from './Markdown.tsx';
+import { ProjectImages } from './markdownImages.ts';
 import { render } from './testRender.ts';
 
 // The parser stays the real one unless a test hands the component a tree it can't draw.
 const parsed = vi.hoisted(() => ({ tree: null as unknown }));
 vi.mock('../shared/markdown.ts', async (load) => {
   const real = await load<typeof import('../shared/markdown.ts')>();
-  return { ...real, parseMarkdown: (text: string) => (parsed.tree as MdBlock[] | null) ?? real.parseMarkdown(text) };
+  return { ...real, parseDocument: (text: string) => (parsed.tree as MdBlock[] | null) ?? real.parseDocument(text) };
 });
 
 const show = (text: string, className?: string) => render(createElement(Markdown, { text, className })).host;
@@ -80,5 +82,77 @@ describe('Markdown', () => {
   it('draws a hostile document instead of throwing', () => {
     expect(() => show('>'.repeat(10_000))).not.toThrow();
     expect(show('- '.repeat(3000)).querySelector('.md')).not.toBeNull();
+  });
+});
+
+describe('links within a document', () => {
+  it('scroll to the heading, in that document only, and open no tab', () => {
+    const one = show('[go](#steps)\n\n## Intro\n\n## Steps');
+    const two = show('## Steps');
+    const scrolled: Element[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this);
+    };
+    const link = one.querySelector('a');
+    expect(link?.getAttribute('target')).toBeNull();
+    act(() => link?.click());
+    expect(scrolled).toEqual([one.querySelectorAll('h2')[1]]);
+    expect(scrolled[0]).not.toBe(two.querySelector('h2'));
+    // A link to nothing is left alone.
+    const lost = show('[go](#nowhere)');
+    act(() => lost.querySelector('a')?.click());
+    expect(scrolled).toHaveLength(1);
+  });
+});
+
+describe('footnotes', () => {
+  const doc = 'Claim[^a] and again[^a].\n\n[^a]: The source.\n';
+
+  it('number the marker, and draw the note at the foot with a way back for each citing', () => {
+    const host = show(doc);
+    expect(host.querySelector('sup a')?.textContent).toBe('1');
+    expect(host.querySelectorAll('sup')).toHaveLength(2);
+    const note = host.querySelector('.md-notes li');
+    expect(note?.textContent).toContain('The source.');
+    expect([...(note?.querySelectorAll('a') ?? [])].map((a) => a.textContent)).toEqual(['↩', '↩2']);
+  });
+
+  it('are linked both ways', () => {
+    const host = show(doc);
+    const scrolled: string[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.mdId ?? '');
+    };
+    act(() => host.querySelector<HTMLElement>('sup a')?.click());
+    act(() => host.querySelector<HTMLElement>('.md-notes a')?.click());
+    act(() => host.querySelectorAll<HTMLElement>('.md-notes a')[1]?.click());
+    expect(scrolled).toEqual(['fn:a', 'fnref:a', 'fnref:a:2']);
+  });
+});
+
+describe('images of the project', () => {
+  const doc = 'See ![the shot](docs/shot.png) here.';
+
+  it('are drawn from the canvas where it serves them, with no click', () => {
+    const host = render(
+      createElement(ProjectImages.Provider, { value: projectImageUrl }, createElement(Markdown, { text: doc })),
+    ).host;
+    const img = host.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('/__canvas/api/project-image?path=docs%2Fshot.png');
+    expect(img?.getAttribute('alt')).toBe('the shot');
+    expect(host.querySelector('button')).toBeNull();
+  });
+
+  it('show their alt text where nothing serves them, or when the file is not there', () => {
+    expect(show(doc).querySelector('img')).toBeNull();
+    expect(show(doc).textContent).toBe('See the shot here.');
+    const host = render(
+      createElement(ProjectImages.Provider, { value: projectImageUrl }, createElement(Markdown, { text: doc })),
+    ).host;
+    act(() => {
+      host.querySelector('img')?.dispatchEvent(new Event('error'));
+    });
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.textContent).toBe('See the shot here.');
   });
 });

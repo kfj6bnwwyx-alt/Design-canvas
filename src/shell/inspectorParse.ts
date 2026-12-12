@@ -75,6 +75,7 @@ const ACTIONS: Record<Action, true> = {
   'select-parent': true,
   'select-child': true,
   'toggle-ui': true,
+  'toggle-outline': true,
   'add-frame': true,
   'add-draft': true,
   'add-note': true,
@@ -85,6 +86,8 @@ const ACTIONS: Record<Action, true> = {
   'tidy-up': true,
   'copy-name': true,
   duplicate: true,
+  copy: true,
+  paste: true,
   'context-menu': true,
   help: true,
 };

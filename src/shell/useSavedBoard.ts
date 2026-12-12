@@ -13,15 +13,27 @@ export interface ServerFixed {
   n: number;
 }
 
+/** A save the server held back because the project's board is newer: what the person can do about it. */
+export interface SaveConflict {
+  /** Drop this tab's changes and open the project's board. */
+  reload: () => void;
+  /** Save this tab's board over the project's. */
+  keepMine: () => void;
+}
+
 /**
  * The board for one target app, loaded from and saved to `.canvas/board.json` in the project, and the last change the
  * server made to what was sent, for undo's history to adopt.
  */
 export function useSavedBoard(
   target: string | null,
-): [Board | null, Dispatch<SetStateAction<Board | null>>, ServerFixed | null] {
+): [Board | null, Dispatch<SetStateAction<Board | null>>, ServerFixed | null, SaveConflict | null] {
   const [board, setBoard] = useState<Board | null>(null);
   const [fixed, setFixed] = useState<ServerFixed | null>(null);
+  // The project's board is newer than the one this tab loaded: saving waits for the person's choice.
+  const [conflicted, setConflicted] = useState(false);
+  // The person chose to keep this tab's board: the next save goes over the project's.
+  const keeping = useRef(false);
   // What the project's .canvas/board.json holds, as far as we know: unchanged boards aren't written,
   // so opening the canvas alone leaves no .canvas/ in the project.
   const savedText = useRef<string | null>(null);
@@ -57,13 +69,15 @@ export function useSavedBoard(
   /** Send one board, and keep track of what the project now holds. */
   const send = useCallback(
     async (to: string, sent: Board, text: string) => {
-      const { stamp, fix } = await saveBoard(to, sent, base.current);
+      const { stamp, fix, conflict } = await saveBoard(to, sent, base.current, keeping.current);
       if (fix) adopt(fix);
+      if (conflict !== null) setConflicted(true);
       if (stamp === null) {
         // Didn't land: the next change tries again, and pagehide holds this one.
         if (queuedText.current === text) queuedText.current = savedText.current;
         return;
       }
+      keeping.current = false;
       base.current = stamp;
       savedText.current = text;
       if (latest.current && boardText(latest.current) === text) releaseHeldBoard(to);
@@ -72,7 +86,7 @@ export function useSavedBoard(
   );
 
   useEffect(() => {
-    if (!target || !board) return;
+    if (!target || !board || conflicted) return;
     const text = boardText(board);
     if (text === queuedText.current) return;
     const t = setTimeout(() => {
@@ -81,7 +95,7 @@ export function useSavedBoard(
       sending.current = sending.current.then(() => send(target, board, text));
     }, SAVE_DELAY);
     return () => clearTimeout(t);
-  }, [target, board, send]);
+  }, [target, board, send, conflicted]);
 
   // On reload or close, browser storage holds a change not sent yet, and the next load sends it:
   // a request might not finish as the page goes, and could lose a race with the reload's own read.
@@ -95,5 +109,17 @@ export function useSavedBoard(
     return () => window.removeEventListener('pagehide', flush);
   }, [target, latest]);
 
-  return [board, setBoard, fixed];
+  const conflict = conflicted
+    ? {
+        reload: () => {
+          if (target) releaseHeldBoard(target);
+          window.location.reload();
+        },
+        keepMine: () => {
+          keeping.current = true;
+          setConflicted(false);
+        },
+      }
+    : null;
+  return [board, setBoard, fixed, conflict];
 }

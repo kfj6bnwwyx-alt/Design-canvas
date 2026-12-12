@@ -7,6 +7,8 @@ export interface PointerSpot {
   over: (el: Element | null | undefined) => boolean;
   /** A trusted event with a pointer position. */
   seen: (e: { isTrusted: boolean; clientX: number; clientY: number }) => void;
+  /** Where the last real spot was, in window px; null when it isn't known. */
+  at: () => Spot | null;
   /** The pointer left the window, or the window lost focus to elsewhere: where it is isn't known. */
   forget: () => void;
 }
@@ -42,6 +44,7 @@ export function pointerSpot(hitAt: HitAt = (x, y) => document.elementFromPoint(x
       if (on && reach > 0) entered = el;
       return on;
     },
+    at: () => at,
     seen: (e) => {
       if (!e.isTrusted) return;
       at = { x: e.clientX, y: e.clientY };

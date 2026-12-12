@@ -1,4 +1,12 @@
 import type { StyleProp } from '../shared/protocol.ts';
+import {
+  isColorProp,
+  RADIUS_STEPS,
+  setsColor,
+  setsRadius,
+  themeColorClass,
+  themeRadiusClass,
+} from './scaleBootstrapTheme.ts';
 import { type CssScale, near, px, stepOnScale, stepRaw } from './scaleCore.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 
@@ -18,6 +26,7 @@ const STEPS: Partial<Record<Kind, number[]>> = {
   margin: BS_SPACERS,
   gap: BS_SPACERS,
   opacity: OPACITY_PERCENTS,
+  radius: RADIUS_STEPS,
 };
 
 function currentClass(prop: StyleProp, classes: string): string | null {
@@ -26,6 +35,8 @@ function currentClass(prop: StyleProp, classes: string): string | null {
   const own = classesOf(prop, 'bs');
   const hit = list.find((c) => own.includes(c) || spec.alsoSetBy?.bs?.test(c));
   if (hit) return hit;
+  const themed = themedClass(prop, list);
+  if (themed !== undefined) return themed;
   for (const prefix of spec.bs) {
     const pattern = new RegExp(`^${prefix}-([0-6]|auto)$`);
     const found = list.find((c) => pattern.test(c));
@@ -34,11 +45,20 @@ function currentClass(prop: StyleProp, classes: string): string | null {
   return null;
 }
 
+/** The class that sets a colour or a corner radius from the theme: null when none, undefined for any other property. */
+function themedClass(prop: StyleProp, list: string[]): string | null | undefined {
+  if (isColorProp(prop)) return list.find((c) => setsColor(prop, c)) ?? null;
+  if (prop === 'border-radius') return list.find(setsRadius) ?? null;
+  return undefined;
+}
+
 function bsClass(prop: StyleProp, value: string): string | null {
   const spec = PROPS[prop];
   const v = normalValue(prop, value);
   const row = spec.values?.[v]?.bs;
   if (row) return row;
+  if (isColorProp(prop)) return themeColorClass(prop, v);
+  if (prop === 'border-radius') return themeRadiusClass(v);
   const prefix = spec.bs[0];
   const n = px(v);
   if (!prefix || n === null) return null;
@@ -53,7 +73,9 @@ function bsClass(prop: StyleProp, value: string): string | null {
 
 /**
  * Bootstrap's utilities only go up from a breakpoint (`pt-md-4`), so a change
- * limited to one device's range can't be a class: those stay raw CSS. Line
+ * limited to one device's range can't be a class: those stay raw CSS. Colours
+ * and radii are classes when they're the default theme's and raw CSS when not,
+ * with no warning either way. Line
  * height (`lh-*`) is relative to the font size, so it stays raw too, as do
  * sizes: `w-50` is a utility, but no scale runs through px.
  */

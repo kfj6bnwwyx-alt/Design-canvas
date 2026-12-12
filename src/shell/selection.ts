@@ -7,7 +7,15 @@ import { DOC_HEIGHT } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
 /** What's selected on the canvas: an element inside a screen, a screen, a note, a document's card or a line. */
-export type Selection = { kind: 'element'; frameId: string; el: ElementSnapshot } | CanvasItem;
+export type Selection =
+  | {
+      kind: 'element';
+      frameId: string;
+      el: ElementSnapshot;
+      /** Picked on the screen's last-seen snapshot, not its live page: read, never edited (SPEC.md, "Last-seen snapshots"). */
+      snapshot?: boolean;
+    }
+  | CanvasItem;
 
 export type ElementSelection = Extract<Selection, { kind: 'element' }>;
 

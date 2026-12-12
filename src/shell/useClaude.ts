@@ -37,7 +37,8 @@ export interface ClaudeRunsApi extends ClaudeState {
   ask: (request: AskRequest) => Promise<boolean>;
   /** Tried, and it didn't work: says so in the panel. */
   report: (err: Error) => void;
-  approve: (id: string, allow: boolean) => Promise<unknown>;
+  /** `forRun`: also for the same kind of change in the same folder, until this run ends. */
+  approve: (id: string, allow: boolean, forRun?: boolean) => Promise<unknown>;
   stop: () => Promise<unknown>;
   clear: () => Promise<unknown>;
   /** Switch agents, for what's asked from here on. */
@@ -88,7 +89,8 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     working: state.turns.some(isOpenTurn),
     ask,
     report,
-    approve: (id: string, allow: boolean) => post('/approve', { id, allow }).catch(report),
+    approve: (id: string, allow: boolean, forRun?: boolean) =>
+      post('/approve', { id, allow, ...(forRun && { forRun }) }).catch(report),
     stop: () => post('/stop').catch(report),
     clear: () => post('/clear').catch(report),
     choose: (id: string) => {

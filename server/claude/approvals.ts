@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
+import { type Grant, grantFor, RunGrants } from './runGrants.ts';
 
 /** What Claude Code expects back from a permission tool. */
 export type Decision =
@@ -98,6 +99,8 @@ interface Waiting {
   approval: Approval;
   input: Input;
   resolve: (d: Decision) => void;
+  /** What a yes for the rest of the run would cover, when one was offered. */
+  grant: Grant | null;
   /** Lets go of what's watching for the request to end some other way. */
   release: () => void;
 }
@@ -106,6 +109,8 @@ interface Waiting {
 export class Approvals {
   private seq = 0;
   private readonly waiting = new Map<string, Waiting>();
+  /** What the person allowed for the run in progress, if anything: in memory, and gone when it ends. */
+  private readonly grants = new RunGrants();
 
   constructor(
     private readonly root: string,
@@ -117,11 +122,17 @@ export class Approvals {
     return [...this.waiting.values()].map((w) => w.approval);
   }
 
-  /** Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. */
-  request(tool: string, input: Input, gone?: AbortSignal): Promise<Decision> {
+  /**
+   * Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. `offerRun`
+   * lets the person say yes for the rest of the run to a plain change of a project file (`grantFor`): only for the agent
+   * whose tool names that means something for, and never for a command or anything on the network.
+   */
+  request(tool: string, input: Input, gone?: AbortSignal, offerRun = false): Promise<Decision> {
     if (isDraftChange(tool, input, this.root)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     const detail = approvalDetail(input, this.root);
     if (detail.length > MAX_DETAIL) return Promise.resolve({ behavior: 'deny', message: TOO_LONG });
+    const grant = offerRun ? grantFor(tool, input, this.root) : null;
+    if (this.grants.covers(grant)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     return new Promise((resolve) => {
       const id = `a${++this.seq}`;
       const refuse = (message: string) => () => this.settle(id, () => ({ behavior: 'deny', message }));
@@ -133,8 +144,8 @@ export class Approvals {
         clearTimeout(timer);
         gone?.removeEventListener('abort', left);
       };
-      const approval = { id, tool, detail };
-      this.waiting.set(id, { approval, input, resolve, release });
+      const approval: Approval = { id, tool, detail, ...(grant && { forRun: grant.scope }) };
+      this.waiting.set(id, { approval, input, resolve, release, grant });
       this.onChange();
     });
   }
@@ -149,15 +160,27 @@ export class Approvals {
     return true;
   }
 
-  /** The person's answer. Returns whether that request was still waiting. */
-  answer(id: string, allowed: boolean): boolean {
-    return this.settle(id, (w) =>
-      allowed ? { behavior: 'allow', updatedInput: w.input } : { behavior: 'deny', message: DENIED },
-    );
+  /**
+   * The person's answer. Returns whether that request was still waiting. A yes `forRun` also covers what the request
+   * offered (the same kind of change in the same folder) until the run ends; it does nothing for a request that offered
+   * none, so a forged answer can't widen what was asked about.
+   */
+  answer(id: string, allowed: boolean, forRun = false): boolean {
+    return this.settle(id, (w) => {
+      if (!allowed) return { behavior: 'deny', message: DENIED };
+      if (forRun && w.grant) this.grants.keep(w.grant);
+      return { behavior: 'allow', updatedInput: w.input };
+    });
   }
 
   /** Nobody's left to answer: the run stopped. */
   denyAll(message: string): void {
     for (const id of [...this.waiting.keys()]) this.settle(id, () => ({ behavior: 'deny', message }));
+  }
+
+  /** The run is over, however it ended: nothing allowed for it carries on into the next. */
+  endRun(message: string): void {
+    this.grants.clear();
+    this.denyAll(message);
   }
 }

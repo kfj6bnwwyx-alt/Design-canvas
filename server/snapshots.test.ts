@@ -216,6 +216,14 @@ describe('snapshotCsp', () => {
     expect(directive(csp, 'img-src')).toBe('img-src data: http://localhost:4401');
     expect(directive(csp, 'default-src')).toBe("default-src 'none'");
     expect(directive(csp, 'connect-src')).toBe('');
+    expect(directive(csp, 'script-src')).toBe("script-src 'none'");
+  });
+
+  it('allows the inspector that reads by its whole address, in a sandbox that gives the page an origin of its own', () => {
+    const csp = snapshotCsp('http://localhost:4401', 'http://localhost:4430/__canvas-snapshot-inspector.js');
+    expect(directive(csp, 'script-src')).toBe('script-src http://localhost:4430/__canvas-snapshot-inspector.js');
+    expect(csp.split('; ')).toContain('sandbox allow-scripts');
+    expect(csp).not.toContain('allow-same-origin');
   });
 });
 
@@ -287,6 +295,29 @@ describe('serveSnapshot', () => {
     const body = await res.text();
     expect(body).toContain('<p>hi</p>');
     expect(body).not.toMatch(/<script|onclick/);
+  });
+
+  it('serves a snapshot to a board that can inspect it with the inspector as its one script', async () => {
+    const inspector = {
+      script: 'http://localhost:4430/__canvas-snapshot-inspector.js',
+      board: 'http://localhost:4410',
+    };
+    const reading = http.createServer(
+      (req, res) => void serveSnapshot(files, req.url ?? '/', res, 'http://localhost:4401', inspector),
+    );
+    await new Promise<void>((resolve) => reading.listen(0, '127.0.0.1', resolve));
+    try {
+      const { id } = await files.write(upload('<p onclick="x()">hi</p><script>1</script>'));
+      const res = await fetch(`http://127.0.0.1:${(reading.address() as AddressInfo).port}/__canvas-snapshot/${id}`);
+      expect(res.headers.get('content-security-policy')).toBe(snapshotCsp('http://localhost:4401', inspector.script));
+      const body = await res.text();
+      expect(body.match(/<script[^>]*>/g)).toEqual([
+        `<script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="">`,
+      ]);
+      expect(body).not.toContain('onclick');
+    } finally {
+      await new Promise<void>((resolve) => reading.close(() => resolve()));
+    }
   });
 
   it("says there's none for a screen without one, or an address that isn't a screen's", async () => {

@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { restScripts } from './pageRest.ts';
-import { BROWSER, collectScript, findRects, reachScript, TO_TOP } from './screenshot.ts';
+import {
+  BROWSER,
+  collectScript,
+  findRects,
+  reachScript,
+  sharedScreenBrowser,
+  TO_TOP,
+  takeElementPicture,
+} from './screenshot.ts';
 
 // Playwright turns Chrome's sandbox off unless told otherwise.
 it('keeps Chrome in its sandbox', () => {
@@ -74,4 +82,58 @@ it('looks at the page for what is still arriving: animations that end, not endle
   });
   const sample = globalEval(restScripts.sample(800)) as Record<string, unknown>;
   expect(sample).toMatchObject({ running: 1, imagesPending: 1, fontsLoading: false });
+});
+
+const fakeBrowser = (rect: { x: number; y: number; width: number; height: number } | null) => {
+  const captures: unknown[] = [];
+  return {
+    captures,
+    closed: vi.fn(async () => {}),
+    browser: {
+      capture: async (_url: string, _size: unknown, options: unknown) => {
+        captures.push(options);
+        return { png: Buffer.from('png'), found: [rect] };
+      },
+      close: async () => {},
+    },
+  };
+};
+
+describe('pictures of an edited element', () => {
+  it('opens one browser for a burst of pictures, and closes it once nobody asks for a while', async () => {
+    const f = fakeBrowser({ x: 10, y: 10, width: 50, height: 20 });
+    const launch = vi.fn(async () => ({ ...f.browser, close: f.closed }));
+    const shared = sharedScreenBrowser(20, launch);
+    await Promise.all([takeElementPicture(shared, 'http://x/', '.a'), takeElementPicture(shared, 'http://x/', '.b')]);
+    expect(launch).toHaveBeenCalledOnce();
+    expect(f.captures).toEqual([
+      { find: ['.a'], ofElement: true },
+      { find: ['.b'], ofElement: true },
+    ]);
+    await vi.waitFor(() => expect(f.closed).toHaveBeenCalledOnce());
+    await takeElementPicture(shared, 'http://x/', '.a');
+    expect(launch).toHaveBeenCalledTimes(2);
+    shared.close();
+  });
+
+  it('gives nothing for an element the page does not have, or one with no size', async () => {
+    for (const rect of [null, { x: 0, y: 0, width: 0, height: 30 }]) {
+      const f = fakeBrowser(rect);
+      const shared = sharedScreenBrowser(20, async () => ({ ...f.browser, close: f.closed }));
+      await expect(takeElementPicture(shared, 'http://x/', '.a')).resolves.toBeNull();
+      shared.close();
+    }
+  });
+
+  it('tries the browser again after a launch that failed', async () => {
+    const f = fakeBrowser({ x: 0, y: 0, width: 5, height: 5 });
+    const launch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('no chrome'))
+      .mockResolvedValue({ ...f.browser, close: f.closed });
+    const shared = sharedScreenBrowser(20, launch);
+    await expect(takeElementPicture(shared, 'http://x/', '.a')).rejects.toThrow('no chrome');
+    await expect(takeElementPicture(shared, 'http://x/', '.a')).resolves.toBeInstanceOf(Buffer);
+    shared.close();
+  });
 });

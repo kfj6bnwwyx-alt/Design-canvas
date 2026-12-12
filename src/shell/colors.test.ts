@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { compactRgb, hexToRgb, isTransparent, parseColor, sameColor, wellHex } from './colors.ts';
+import {
+  alphaPercent,
+  compactRgb,
+  hexToRgb,
+  isTransparent,
+  parseColor,
+  pickedColor,
+  sameColor,
+  wellHex,
+  withAlpha,
+} from './colors.ts';
 
 describe('colours', () => {
   it('shows any colour it can read in the well, which has no alpha', () => {
@@ -80,5 +90,29 @@ describe('sameColor', () => {
 
   it("says when it can't tell", () => {
     expect(sameColor('red', 'rgb(255, 0, 0)')).toBeNull();
+  });
+});
+
+describe('alpha', () => {
+  it('sets the alpha of any colour it can read, in the way a browser reports it', () => {
+    expect(withAlpha('rgb(31, 111, 235)', 0.5)).toBe('rgba(31, 111, 235, 0.5)');
+    expect(withAlpha('rgba(31, 111, 235, 0.2)', 1)).toBe('rgb(31, 111, 235)');
+    expect(withAlpha('#1f6feb', 0.333)).toBe('rgba(31, 111, 235, 0.33)');
+    expect(withAlpha('oklch(0.637 0.237 25.331)', 0.5)).toBe('rgba(251, 44, 54, 0.5)');
+    expect(withAlpha('red', 0.5)).toBeNull();
+  });
+
+  it('reads alpha as a whole percent', () => {
+    expect(alphaPercent('rgba(0, 0, 0, 0.5)')).toBe(50);
+    expect(alphaPercent('rgb(0, 0, 0)')).toBe(100);
+    expect(alphaPercent('rgba(0, 0, 0, 0.375)')).toBe(38);
+    expect(alphaPercent('red')).toBe(100);
+  });
+
+  it('keeps the alpha when a colour is picked, but not over nothing', () => {
+    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0.5)')).toBe('rgba(31, 111, 235, 0.5)');
+    expect(pickedColor('#1f6feb', 'rgb(0, 0, 0)')).toBe('rgb(31, 111, 235)');
+    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0)')).toBe('rgb(31, 111, 235)');
+    expect(pickedColor('#1f6feb', 'red')).toBe('rgb(31, 111, 235)');
   });
 });

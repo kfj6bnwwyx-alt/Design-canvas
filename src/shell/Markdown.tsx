@@ -1,8 +1,18 @@
 // A document's Markdown shown as React elements built from the parsed tree, never as an HTML string. The published
 // viewer imports this too, so it leans on nothing but its own stylesheet.
 
-import { Component, Fragment, type ReactNode, useMemo, useState } from 'react';
-import { type MdAlign, type MdBlock, type MdInline, type MdItem, parseMarkdown } from '../shared/markdown.ts';
+import { Component, Fragment, type ReactNode, useContext, useMemo, useState } from 'react';
+import {
+  isRemoteImage,
+  type MdAlign,
+  type MdBlock,
+  type MdInline,
+  type MdItem,
+  type MdNote,
+  parseDocument,
+} from '../shared/markdown.ts';
+import { ProjectImages } from './markdownImages.ts';
+import { idOfHref, jumpTo } from './markdownJump.ts';
 import './Markdown.css';
 
 function Inlines({ nodes }: { nodes: MdInline[] }) {
@@ -43,15 +53,51 @@ function Inline({ node }: { node: MdInline }): ReactNode {
       );
     case 'link':
       return (
-        <a href={node.href} target="_blank" rel="noopener noreferrer">
+        <Link href={node.href}>
           <Inlines nodes={node.children} />
-        </a>
+        </Link>
       );
     case 'image':
       return <Picture src={node.src} alt={node.alt} />;
     case 'br':
       return <br />;
+    case 'note':
+      return (
+        <sup className="md-fnref" data-md-id={noteRefId(node.id, node.k)}>
+          <Link href={`#${noteId(node.id)}`} label={`Footnote ${node.n}`}>
+            {node.n}
+          </Link>
+        </sup>
+      );
   }
+}
+
+/** Where a footnote is at the foot of the document, and where its `k`th marker is: ids the links within it go to. */
+const noteId = (id: string) => `fn:${id}`;
+const noteRefId = (id: string, k: number) => (k === 1 ? `fnref:${id}` : `fnref:${id}:${k}`);
+
+/** A link: another site's in a new tab, or one within the document (`#id`), which scrolls to where it points. */
+function Link({ href, label, children }: { href: string; label?: string; children: ReactNode }) {
+  if (!href.startsWith('#')) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  }
+  return (
+    <a
+      href={href}
+      aria-label={label}
+      onClick={(e) => {
+        // Not the address bar's own `#`, which the board has no use for.
+        e.preventDefault();
+        jumpTo(e.currentTarget.closest('.md'), idOfHref(href));
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 /**
@@ -60,6 +106,23 @@ function Inline({ node }: { node: MdInline }): ReactNode {
  * could send what it knows that way with nobody clicking.
  */
 function Picture({ src, alt }: { src: string; alt: string }) {
+  if (!isRemoteImage(src)) return <ProjectPicture path={src} alt={alt} />;
+  return <RemotePicture src={src} alt={alt} />;
+}
+
+/**
+ * An image of the project's own. Where the page can reach the project's files (the canvas) it's drawn at once, since it
+ * asks no other site for anything; where it can't (a published board), or the file isn't there, its alt text is shown.
+ */
+function ProjectPicture({ path, alt }: { path: string; alt: string }) {
+  const urlOf = useContext(ProjectImages);
+  const [failed, setFailed] = useState(false);
+  const src = urlOf?.(path);
+  if (!src || failed) return <span className="md-picture-alt">{alt}</span>;
+  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />;
+}
+
+function RemotePicture({ src, alt }: { src: string; alt: string }) {
   const [shown, setShown] = useState(false);
   if (shown) return <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
   return (
@@ -86,6 +149,41 @@ function List({ block }: { block: Extract<MdBlock, { t: 'list' }> }) {
     <Item key={i} item={item} />
   ));
   return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;
+}
+
+/** The marks at the end of a note that lead back to where it was cited, one for each time. */
+function Backlinks({ note }: { note: MdNote }) {
+  return Array.from({ length: note.refs }, (_, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: one for each citation, in order
+    <Link key={i} href={`#${noteRefId(note.id, i + 1)}`} label={`Back to where footnote ${note.n} is cited`}>
+      {i === 0 ? '↩' : `↩${i + 1}`}
+    </Link>
+  ));
+}
+
+function Note({ note }: { note: MdNote }) {
+  const last = note.children.at(-1);
+  const before = last?.t === 'paragraph' ? note.children.slice(0, -1) : note.children;
+  return (
+    <li data-md-id={noteId(note.id)}>
+      <Blocks blocks={before} />
+      <p>
+        {last?.t === 'paragraph' && <Inlines nodes={last.children} />} <Backlinks note={note} />
+      </p>
+    </li>
+  );
+}
+
+function Notes({ items }: { items: MdNote[] }) {
+  return (
+    <section className="md-notes" aria-label="Footnotes">
+      <ol>
+        {items.map((note) => (
+          <Note key={note.id} note={note} />
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 const alignStyle = (a: MdAlign) => (a ? { textAlign: a } : undefined);
@@ -118,7 +216,7 @@ function BlockView({ block }: { block: MdBlock }): ReactNode {
     case 'heading': {
       const Tag = HEADINGS[block.depth];
       return (
-        <Tag>
+        <Tag data-md-id={block.id}>
           <Inlines nodes={block.children} />
         </Tag>
       );
@@ -147,6 +245,8 @@ function BlockView({ block }: { block: MdBlock }): ReactNode {
       return <Table block={block} />;
     case 'hr':
       return <hr />;
+    case 'notes':
+      return <Notes items={block.items} />;
   }
 }
 
@@ -164,7 +264,7 @@ function Blocks({ blocks }: { blocks: MdBlock[] }) {
 }
 
 function Rendered({ text, className }: { text: string; className: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  const blocks = useMemo(() => parseDocument(text), [text]);
   return (
     <div className={className}>
       <Blocks blocks={blocks} />

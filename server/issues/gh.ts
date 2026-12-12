@@ -11,7 +11,7 @@ const COMMAND_TIMEOUT = 180_000;
 /** A thousand issues with their comments rarely come near it, and a runaway command shouldn't fill memory. */
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-const GH_FIELDS = 'number,title,body,author,createdAt,state,url,comments';
+const GH_FIELDS = 'number,title,body,author,createdAt,updatedAt,state,url,comments';
 /** As many as GitHub's search gives for one query. */
 export const ISSUE_LIMIT = 1000;
 
@@ -38,8 +38,9 @@ export const ghBin = () => process.env.CANVAS_GH_BIN || 'gh';
  * Every issue of the repository, open and closed, the most recently updated first, so the ones still being talked about
  * come within the limit. Not by label: GitHub drops `labels=` from a new-issue link for anyone who may not label issues
  * there, so a comment from someone outside the project arrives with none. Which issues are comments is read from each.
+ * With `updatedBy`, only those last updated at or before that time: the next window, when a search gave all it can.
  */
-export const listArgs = (repo: string) => [
+export const listArgs = (repo: string, updatedBy?: string, limit = ISSUE_LIMIT) => [
   'issue',
   'list',
   '--repo',
@@ -47,9 +48,9 @@ export const listArgs = (repo: string) => [
   '--state',
   'all',
   '--search',
-  'sort:updated-desc',
+  updatedBy ? `sort:updated-desc updated:<=${updatedBy}` : 'sort:updated-desc',
   '--limit',
-  String(ISSUE_LIMIT),
+  String(limit),
   '--json',
   GH_FIELDS,
 ];

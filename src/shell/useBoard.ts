@@ -23,16 +23,17 @@ import {
   withoutFrames,
   withoutItem,
 } from './boardChanges.ts';
-import { tidyUp } from './boardLayout.ts';
+import { type Clip, pasteOf } from './boardClipboard.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { obstaclesFor } from './freeSpace.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
+import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
-import { type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
+import { type SaveConflict, type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
 const TIDY_DURATION = 450;
 
@@ -41,6 +42,8 @@ export interface BoardApi extends FrameSizesApi {
   board: Board | null;
   /** The last change the server made to a save (`useSavedBoard`): undo's history takes it too. */
   serverFixed: ServerFixed | null;
+  /** The project's board is newer than the one this tab loaded, and saving waits for a choice; null otherwise. */
+  saveConflict: SaveConflict | null;
   /** Put the whole board back as it was (undo). */
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
@@ -57,6 +60,8 @@ export interface BoardApi extends FrameSizesApi {
   moveItem: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
   /** A copy of a screen or note beside it (duplicates.ts). */
   addDuplicate: (item: CanvasItem) => Duplicate | null;
+  /** A paste of what was copied (boardClipboard.ts): at `at` when that's free, else beside the original. */
+  addPaste: (clip: Clip, at?: { x: number; y: number }) => Duplicate | null;
   /** `source`'s page at these sizes, in a row beside it and in a size set with it (sizeSets.ts). */
   addSizes: (source: FrameModel, devices: string[]) => SizeRow | null;
   /** Take a screen out of its size set. */
@@ -75,7 +80,7 @@ export interface BoardApi extends FrameSizesApi {
   removeItem: (item: CanvasItem) => boolean;
   /** Take several screens off the board at once, and the lines attached to them. */
   removeFrames: (ids: string[]) => void;
-  /** Line screens up in a row; `tidying` lets CSS glide them into place. */
+  /** Line screens up in a row, or a grid when the row would be very wide; `tidying` lets CSS glide them into place. */
   tidy: () => void;
   /** Several new screens, placed together. */
   addScreens: (screens: NewScreen[]) => FrameModel[];
@@ -85,7 +90,7 @@ export interface BoardApi extends FrameSizesApi {
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
 export function useBoard(target: string | null): BoardApi {
-  const [board, setBoard, serverFixed] = useSavedBoard(target);
+  const [board, setBoard, serverFixed, saveConflict] = useSavedBoard(target);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -118,6 +123,7 @@ export function useBoard(target: string | null): BoardApi {
   return {
     board,
     serverFixed,
+    saveConflict,
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,
@@ -145,6 +151,11 @@ export function useBoard(target: string | null): BoardApi {
       ) ?? [],
     addDuplicate: (item) => {
       const copy = latest.current && duplicateOf(latest.current, item, sizes, cardHeights.all());
+      if (copy) changeBoard((b) => withDuplicate(b, copy));
+      return copy ?? null;
+    },
+    addPaste: (clip, at) => {
+      const copy = latest.current && pasteOf(latest.current, clip, sizes, cardHeights.all(), at);
       if (copy) changeBoard((b) => withDuplicate(b, copy));
       return copy ?? null;
     },
@@ -186,7 +197,7 @@ export function useBoard(target: string | null): BoardApi {
     },
     tidy: () => {
       glide();
-      changeBoard((b) => ({ ...b, frames: tidyUp(b.frames) }));
+      changeBoard((b) => ({ ...b, frames: tidyUp(b.frames, pageSizes) }));
     },
     arrange: (request) => {
       glide();

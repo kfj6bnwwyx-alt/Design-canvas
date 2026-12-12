@@ -11,6 +11,8 @@ export interface CaptureJob {
   /** The screen's size, and the picture's: the top of the page, which can run below the device's window. */
   size: Size;
   find: { thread: string; selector: string }[];
+  /** A stylesheet to wear when the picture is taken: the unsent edits, with `--unsent-edits`. */
+  css?: string;
 }
 
 export type CaptureResult =
@@ -45,6 +47,7 @@ async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSet
       clip: job.size,
       find: job.find.map((f) => f.selector),
       collect: s.collect,
+      css: job.css,
     });
     // A picture of an error page would pass for the screen: say the page isn't there instead.
     if (status !== undefined && status >= 400) return { ok: false, why: `the page answered ${status}` };

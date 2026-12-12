@@ -50,6 +50,8 @@ export interface ViewDomain
       | 'uiHidden'
       | 'allMotion'
       | 'toggleAllMotion'
+      | 'keepLive'
+      | 'toggleKeepLive'
       | 'themeChoice'
       | 'setThemeChoice'
       | 'panelView'
@@ -71,6 +73,7 @@ export interface BoardDomain
       BoardApi,
       | 'sizes'
       | 'layered'
+      | 'saveConflict'
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
@@ -93,6 +96,8 @@ export interface BoardDomain
       | 'duplicateAsVariant'
       | 'addScreens'
       | 'duplicate'
+      | 'copy'
+      | 'paste'
       | 'addSizes'
       | 'detachSizes'
     >,
@@ -132,7 +137,15 @@ export interface EditsDomain
   extends Pick<Edits, 'changedProps' | 'offScaleProps' | 'change'>,
     Pick<
       Sending,
-      'held' | 'resetElement' | 'resetAll' | 'isDetached' | 'variantName' | 'send' | 'versionsOf' | 'sendVersion'
+      | 'held'
+      | 'resetElement'
+      | 'resetAll'
+      | 'isDetached'
+      | 'variantName'
+      | 'send'
+      | 'resend'
+      | 'versionsOf'
+      | 'sendVersion'
     >,
     Pick<Sent, 'sent' | 'unreachable' | 'withdraw'>,
     Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice'>,
@@ -146,6 +159,7 @@ export interface CommentsDomain
     Pick<
       CommentFlowApi,
       | 'pinRects'
+      | 'pinnable'
       | 'pins'
       | 'floating'
       | 'openThread'
@@ -218,6 +232,8 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
     uiHidden: ui.uiHidden,
     allMotion: ui.allMotion,
     toggleAllMotion: ui.toggleAllMotion,
+    keepLive: ui.keepLive,
+    toggleKeepLive: ui.toggleKeepLive,
     themeChoice: ui.themeChoice,
     setThemeChoice: ui.setThemeChoice,
     panelView: ui.panelView,
@@ -251,6 +267,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     docs: { bySlug: docs.bySlug, loaded: docs.loaded, save: docs.save },
     sizes: boards.sizes,
     layered: boards.layered,
+    saveConflict: boards.saveConflict,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,
@@ -270,6 +287,8 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
     duplicate: actions.duplicate,
+    copy: actions.copy,
+    paste: actions.paste,
     addSizes: actions.addSizes,
     detachSizes: actions.detachSizes,
     register: inspectors.register,
@@ -309,6 +328,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     isDetached: sending.isDetached,
     variantName: sending.variantName,
     send: sending.send,
+    resend: sending.resend,
     versionsOf: sending.versionsOf,
     sendVersion: sending.sendVersion,
     sent: sentEdits.sent,
@@ -334,6 +354,7 @@ export function commentsDomain(
     remove: comments.remove,
     ask: comments.ask,
     pinRects: flow.pinRects,
+    pinnable: flow.pinnable,
     pins: flow.pins,
     floating: flow.floating,
     openThread: flow.openThread,

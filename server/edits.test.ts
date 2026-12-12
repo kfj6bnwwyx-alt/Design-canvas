@@ -37,6 +37,28 @@ describe('EditStore', () => {
     expect(seen.at(-1)).toEqual(['e_01:applied', 'e_02:failed']);
   });
 
+  it('notes when each edit was sent, and again when it is resent', () => {
+    const store = new EditStore(null, () => {});
+    const before = Date.now();
+    store.send([edit('e_01')]);
+    const first = store.get('e_01')?.sentAt ?? 0;
+    expect(first).toBeGreaterThanOrEqual(before);
+    store.setStatus('e_01', 'applied');
+    expect(store.get('e_01')?.sentAt).toBe(first);
+    store.send([edit('e_01')]);
+    expect(store.get('e_01')?.sentAt).toBeGreaterThanOrEqual(first);
+  });
+
+  it('keeps the rejected versions sent with an edit, and drops what is not one', () => {
+    const rejected = { variant: 'Original', selector: '.a', changes: [{ prop: 'gap', from: '0px', to: '4px' }] };
+    const [kept] = parseEdits({ edits: [{ ...edit('e_01'), rejected: [rejected, { variant: 1 }, 'x'] }] });
+    expect(kept.rejected).toEqual([rejected]);
+    const [none] = parseEdits({ edits: [{ ...edit('e_01'), rejected: 'nope' }] });
+    expect(none.rejected).toBeUndefined();
+    const many = Array.from({ length: 30 }, () => rejected);
+    expect(parseEdits({ edits: [{ ...edit('e_01'), rejected: many }] })[0].rejected).toHaveLength(20);
+  });
+
   it('tells once per send, however many edits it held, and not for an empty one', () => {
     let sends = 0;
     const store = new EditStore(
@@ -56,7 +78,7 @@ describe('EditStore', () => {
     store.send([edit('e_01')]);
     store.setStatus('e_01', 'failed', 'nope');
     store.send([{ ...edit('e_01'), status: 'failed', reason: 'stale' }]);
-    expect(store.get('e_01')).toEqual(edit('e_01'));
+    expect(store.get('e_01')).toEqual({ ...edit('e_01'), sentAt: expect.any(Number) });
   });
 
   it('withdraws some or all', () => {
@@ -75,7 +97,7 @@ describe('EditStore', () => {
     await store.flushed();
     const file = JSON.parse(await fs.readFile(path.join(root, '.canvas/edits.json'), 'utf8'));
     expect(file.note).toMatch(/mark_applied/);
-    expect(file.edits).toEqual([edit('e_01')]);
+    expect(file.edits).toEqual([{ ...edit('e_01'), sentAt: expect.any(Number) }]);
     store.remove();
     await store.flushed();
     await expect(fs.stat(path.join(root, '.canvas/edits.json'))).rejects.toThrow();
@@ -147,7 +169,7 @@ describe('the edits API', () => {
     expect((await post('/status', { id: 'e_01', status: 'verified' })).status).toBe(409);
     await post('/status', { id: 'e_01', status: 'applied' });
     const res = await post('/status', { id: 'e_01', status: 'verified' });
-    expect(await res.json()).toEqual([{ ...edit('e_01'), status: 'verified' }]);
+    expect(await res.json()).toEqual([{ ...edit('e_01'), status: 'verified', sentAt: expect.any(Number) }]);
     expect(await (await fetch(base)).json()).toHaveLength(1);
     await post('/withdraw', {});
   });

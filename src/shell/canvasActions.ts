@@ -19,7 +19,14 @@ export interface ActionContext {
   boards: Pick<BoardApi, 'board' | 'tidy'>;
   actions: Pick<
     BoardActionsApi,
-    'addDoc' | 'addDraft' | 'addFrame' | 'addNote' | 'deleteSelected' | 'duplicateSelected'
+    | 'addDoc'
+    | 'addDraft'
+    | 'addFrame'
+    | 'addNote'
+    | 'copySelected'
+    | 'deleteSelected'
+    | 'duplicateSelected'
+    | 'pasteAtPointer'
   >;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'zoomTo' | 'getView'>;
   commentFlow: Pick<CommentFlowApi, 'dismiss'>;
@@ -32,6 +39,7 @@ export interface ActionContext {
   setTool: (tool: Tool) => void;
   show: (layer: keyof Layers) => void;
   toggleUi: () => void;
+  toggleOutline: () => void;
   copyName: () => void;
   undo: () => void;
   redo: () => void;
@@ -104,6 +112,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return selectChild(ctx);
     case 'toggle-ui':
       return ctx.toggleUi();
+    case 'toggle-outline':
+      return ctx.toggleOutline();
     case 'undo':
       return ctx.undo();
     case 'redo':
@@ -120,6 +130,10 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return actions.deleteSelected();
     case 'duplicate':
       return actions.duplicateSelected();
+    case 'copy':
+      return actions.copySelected();
+    case 'paste':
+      return actions.pasteAtPointer();
     case 'context-menu':
       return openSelectionMenu(ctx);
     case 'tidy-up':

@@ -36,6 +36,9 @@ function inlineNode(node: MdInline, marks: JsonMark[]): JSONContent[] {
       return [marked({ type: 'mdImage', attrs: { src: node.src, alt: node.alt } }, marks)];
     case 'br':
       return [{ type: 'hardBreak' }];
+    // Only a document being shown has one; a block with a footnote is kept as written, so is never made from the tree.
+    case 'note':
+      return [];
   }
 }
 
@@ -140,6 +143,8 @@ function blockJson(b: MdBlock, mode: Mode): JSONContent | null {
       return b.head.length ? tableJson(b) : null;
     case 'hr':
       return { type: 'horizontalRule' };
+    case 'notes':
+      return null;
   }
 }
 

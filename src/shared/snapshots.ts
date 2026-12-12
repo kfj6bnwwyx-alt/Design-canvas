@@ -10,6 +10,11 @@ import { isPath, withoutHash } from './paths.ts';
 
 /** Where a snapshot is served, on the drafts' origin. */
 export const SNAPSHOT_BASE = '/__canvas-snapshot/';
+/**
+ * The inspector that only reads, served on the drafts' origin for a snapshot to load: the one script a snapshot may
+ * run. Not under `SNAPSHOT_BASE`, whose paths are all snapshots'.
+ */
+export const SNAPSHOT_INSPECTOR = '/__canvas-snapshot-inspector.js';
 export const SNAPSHOT_FOLDER = `${CANVAS_FOLDER}/snapshots`;
 
 /** The most one snapshot may hold, in bytes as UTF-8, as it is on disk: the page, its stylesheets and inlined images. */

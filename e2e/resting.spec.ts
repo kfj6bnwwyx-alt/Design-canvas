@@ -1,0 +1,280 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+
+// Resting screens (SPEC.md, "Last-seen snapshots"): on a board of more screens than the live limit, a screen nobody is
+// using stands as its last-seen snapshot, and comes back live when it's used. A canvas of its own, in front of a small
+// site this file serves, with a board of nine screens written into its .canvas/ before it starts. The page opens with
+// `?rest-after=2000`, which shortens how long an unused screen waits (restTimes in src/shell/restingFacts.ts).
+
+const SITE = 5272;
+const CANVAS = 4572;
+const SCREENS = 9;
+const LIVE_LIMIT = 6;
+const REST_AFTER = 2000;
+
+/** Tall enough that its screen's fitted height is its own, not the device's. */
+const body = (title: string, rest = '') =>
+  `<!doctype html><html><head><title>${title}</title><style>body{margin:0}h1{font-size:20px;margin:0}.tall{height:1000px}</style></head>
+<body><h1 class="title">${title}</h1><p id="note">${rest}</p><div class="tall"></div></body></html>`;
+
+const pages: Record<string, string> = {
+  '/': body('Resting fixture'),
+  '/edit': body('Edit target'),
+};
+
+let site: http.Server;
+let canvas: ChildProcess;
+let project: string;
+
+const id = (i: number) => `f_rest${i}`;
+const device = (p: Page, i: number) => p.locator(`[data-canvas-item="frame:${id(i)}"]`);
+/** The live page's frame: a direct child of the screen, where its snapshot's is inside `.device-snapshot`. */
+const live = (p: Page, i: number) => device(p, i).locator('> iframe');
+const snapshot = (p: Page, i: number) => device(p, i).locator('.device-snapshot');
+
+async function waitFor(url: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${url} never came up`);
+}
+
+test.describe.configure({ mode: 'serial' });
+test.use({ baseURL: `http://localhost:${CANVAS}` });
+
+test.beforeAll(async () => {
+  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-resting-'));
+  await fs.writeFile(path.join(project, 'package.json'), '{}');
+  await fs.mkdir(path.join(project, '.canvas'));
+  const frames = Array.from({ length: SCREENS }, (_, i) => ({
+    id: id(i),
+    // The last one is another page, so an edit to it belongs to it alone.
+    path: i === SCREENS - 1 ? '/edit' : '/',
+    device: 'Mobile',
+    x: (i % 3) * 500,
+    y: Math.floor(i / 3) * 1100,
+  }));
+  const board = { version: 2, frames, notes: [], connectors: [] };
+  await fs.writeFile(path.join(project, '.canvas', 'board.json'), JSON.stringify(board));
+  site = http.createServer((req, res) => {
+    const html = pages[new URL(req.url ?? '/', 'http://x').pathname];
+    if (!html) return res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
+  });
+  await new Promise<void>((resolve) => site.listen(SITE, '127.0.0.1', resolve));
+  const args = ['bin/canvas.js', '--target', `http://localhost:${SITE}`, '--port', String(CANVAS)];
+  args.push('--app-port', String(CANVAS + 1), '--draft-port', String(CANVAS + 2), '--project', project);
+  canvas = spawn('node', args, { stdio: 'ignore' });
+  await waitFor(`http://localhost:${CANVAS}/__canvas/`);
+});
+
+test.afterAll(async () => {
+  canvas?.kill();
+  site?.closeAllConnections();
+  site?.close();
+  await fs.rm(project, { recursive: true, force: true });
+});
+
+const snapshotPages = async (p: Page) =>
+  [
+    ...new Set(
+      ((await (await p.request.get('/__canvas/api/snapshots')).json()).snapshots as { page: string }[]).map(
+        (s) => s.page,
+      ),
+    ),
+  ].sort();
+
+/** The board, open, with its snapshots kept: resting needs a snapshot of each page, taken after it loaded. */
+async function openBoard(p: Page) {
+  await p.goto(`/__canvas/?rest-after=${REST_AFTER}`);
+  await expect(live(p, 0)).toHaveCount(1);
+  // Off the screens, so nothing is in use.
+  await p.mouse.move(5, 450);
+  await expect.poll(() => snapshotPages(p), { timeout: 30_000 }).toEqual(['/', '/edit']);
+}
+
+/**
+ * Click the heading of a screen's page. The board is zoomed out to hold nine screens, and a click in a frame's own
+ * coordinates doesn't go through that, so the point is worked out from the screen's box: the heading is at the top left.
+ */
+async function clickHeading(p: Page, i: number) {
+  const box = await device(p, i).boundingBox();
+  if (!box) throw new Error(`screen ${i} is not on the board`);
+  const scale = box.width / 390;
+  await p.mouse.click(box.x + 40 * scale, box.y + 10 * scale);
+}
+
+const resting = (p: Page) => p.locator('.device.is-resting');
+
+/**
+ * Discard the edit just made and wait until the project holds none. The board saves its edits to the project a moment
+ * after each change (src/shell/useSavedEdits.ts), and a board opened by the next flow loads what the project holds:
+ * an edit left there keeps its screens live (restingNeeds.ts), so a flow that ends before the save lands starts the
+ * next one with screens that can't rest.
+ */
+async function discardEdit(p: Page) {
+  await p.getByRole('button', { name: 'Discard edit' }).click();
+  await expect
+    .poll(
+      async () =>
+        ((await (await p.request.get('/__canvas/api/edits/tracked')).json()) as { edits?: unknown[] } | null)?.edits ??
+        [],
+      { timeout: 10_000 },
+    )
+    .toEqual([]);
+}
+
+test('screens nobody is using come to rest, beyond the six most recently used, and show their snapshots', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE_LIMIT, { timeout: 30_000 });
+  // A resting screen has no live page, shows its snapshot, and says so on its name bar.
+  const rested = await resting(page).evaluateAll((els) =>
+    els.map((e) => e.getAttribute('data-canvas-item')?.replace('frame:', '')),
+  );
+  for (const frame of rested) {
+    const el = page.locator(`[data-canvas-item="frame:${frame}"]`);
+    await expect(el.locator('> iframe')).toHaveCount(0);
+    await expect(el.locator('.device-snapshot')).toHaveCount(1);
+    await expect(el.locator('.device-resting')).toHaveAttribute('aria-label', 'Resting');
+    // No "last seen, loading" tag: the name bar says it.
+    await expect(el.locator('.device-snapshot-tag')).toHaveCount(0);
+  }
+  await expect(page.locator('.device > iframe')).toHaveCount(LIVE_LIMIT);
+  // Nothing was written to the project's board, and a reload starts from live pages again.
+  const saved = JSON.parse(await fs.readFile(path.join(project, '.canvas', 'board.json'), 'utf8'));
+  expect(JSON.stringify(saved)).not.toMatch(/rest(ing)?"/i);
+});
+
+test('hovering a resting screen brings its live page back, with no change to its size', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  const target = device(page, 6);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  const before = await target.boundingBox();
+  if (!before) throw new Error('the resting screen is not on the board');
+
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  // The live page loads under the snapshot, which stays until the page has said it's ready: no blank, no jump.
+  await expect(target).not.toHaveClass(/is-resting/);
+  await expect(live(page, 6)).toHaveCount(1);
+  const during = await target.boundingBox();
+  expect(during?.height).toBeCloseTo(before.height, 0);
+  await expect(snapshot(page, 6)).toHaveCount(0, { timeout: 20_000 });
+  await expect(live(page, 6).contentFrame().locator('h1')).toHaveText('Resting fixture');
+  const after = await target.boundingBox();
+  expect(after?.height).toBeCloseTo(before.height, 0);
+  expect(after?.width).toBeCloseTo(before.width, 0);
+  await expect(device(page, 6).locator('.device-resting')).toHaveCount(0);
+});
+
+test('an element picked on a resting screen stays selected once its live page is back', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  const target = device(page, 7);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  const shot = snapshot(page, 7);
+  // Its inspector answers, and the board hands it the pointer.
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 20_000 });
+  await clickHeading(page, 7);
+
+  await expect(live(page, 7)).toHaveCount(1);
+  await expect(snapshot(page, 7)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('.sel-name')).toContainText('h1');
+  await expect(page.locator('.sel-readonly')).toHaveCount(0);
+  await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', false);
+  // And it's the live page that has it: a change shows there.
+  const size = page.locator('.field[title="font-size"] input');
+  await size.click();
+  await size.press('Shift+ArrowUp');
+  await expect(live(page, 7).contentFrame().locator('h1')).toHaveCSS('font-size', '30px');
+  await discardEdit(page);
+});
+
+test('an edit to a resting screen is applied once it is live, and verifies', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBoard(page);
+  const target = device(page, SCREENS - 1);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  const shot = snapshot(page, SCREENS - 1);
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 20_000 });
+  await clickHeading(page, SCREENS - 1);
+  await expect(snapshot(page, SCREENS - 1)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', false);
+
+  const size = page.locator('.field[title="font-size"] input');
+  await size.click();
+  await size.press('Shift+ArrowUp');
+  const h1 = live(page, SCREENS - 1)
+    .contentFrame()
+    .locator('h1');
+  await expect(h1).toHaveCSS('font-size', '30px');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+
+  // The screen has an edit on its page now: it stays live however long it's left alone.
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${CANVAS}/__canvas/mcp`)));
+  const [sent] = await claude
+    .callTool({ name: 'get_pending_edits', arguments: {} })
+    .then((r) => JSON.parse((r.content as { text: string }[])[0].text).edits);
+  // Claude applies it (a stylesheet stands in for the source change); the canvas measures the live page and says so.
+  await live(page, SCREENS - 1)
+    .contentFrame()
+    .locator('head')
+    .evaluate((head) => {
+      const style = document.createElement('style');
+      style.textContent = 'h1 { font-size: 30px !important; }';
+      head.append(style);
+    });
+  await claude.callTool({ name: 'mark_applied', arguments: { id: sent.id, note: 'src/App.tsx:1' } });
+  await claude.close();
+  await expect(page.locator('.edit-state')).toHaveClass(/is-verified/);
+  await expect(target).not.toHaveClass(/is-resting/);
+  // Discarded, so the next flow starts from the board as it was.
+  await discardEdit(page);
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+});
+
+test('Keep every screen live brings them all back and stops screens resting', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBoard(page);
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE_LIMIT, { timeout: 30_000 });
+
+  await page.getByRole('button', { name: 'Show or hide' }).click();
+  const keep = page.getByRole('menuitemcheckbox', { name: 'Keep every screen live' });
+  await expect(keep).toHaveAttribute('aria-checked', 'false');
+  await keep.click();
+  await expect(keep).toHaveAttribute('aria-checked', 'true');
+  await expect(resting(page)).toHaveCount(0);
+  await expect(page.locator('.device > iframe')).toHaveCount(SCREENS, { timeout: 30_000 });
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 20_000 });
+
+  // Remembered in this browser, so a reload keeps every screen live, from the start.
+  await page.reload();
+  await expect(page.locator('.device > iframe')).toHaveCount(SCREENS, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Show or hide' }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Keep every screen live' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+
+  // Turned off again, they rest again.
+  await page.getByRole('menuitemcheckbox', { name: 'Keep every screen live' }).click();
+  await page.mouse.move(5, 450);
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE_LIMIT, { timeout: 40_000 });
+});

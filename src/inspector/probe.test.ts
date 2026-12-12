@@ -11,6 +11,8 @@ function fakeElement(opts: {
   base: Record<string, string>;
   compute?: (prop: string, value: string) => string;
   locked?: string[];
+  /** The parent's computed style, for what depends on it. */
+  parentBase?: Record<string, string>;
 }) {
   const playing: { prop: string; value: string }[] = [];
   const kebab = (prop: string) => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -19,8 +21,9 @@ function fakeElement(opts: {
     const on = playing.find((p) => p.prop === prop);
     return on && !opts.locked?.includes(prop) ? computeOf(prop, on.value) : (opts.base[prop] ?? '');
   };
-  vi.stubGlobal('getComputedStyle', () => ({
-    getPropertyValue: read,
+  const parent = {};
+  vi.stubGlobal('getComputedStyle', (target: unknown) => ({
+    getPropertyValue: target === parent ? (prop: string) => opts.parentBase?.[prop] ?? '' : read,
     get rowGap() {
       return read('row-gap') || read('gap');
     },
@@ -29,6 +32,7 @@ function fakeElement(opts: {
     },
   }));
   const el = {
+    parentElement: parent,
     getAttribute: vi.fn(),
     setAttribute: vi.fn(),
     animate: vi.fn((keyframes: Record<string, string[]>) => {
@@ -95,6 +99,23 @@ describe('resolveValue', () => {
       locked: ['padding-top'],
     });
     expect(resolveValue(el, 'padding-top', '1rem')).toEqual({ computed: '16px' });
+  });
+
+  it('works out a line height under an !important rule from the element’s own font size', () => {
+    const { el } = fakeElement({ base: { 'line-height': '20px', 'font-size': '14px' }, locked: ['line-height'] });
+    expect(resolveValue(el, 'line-height', '1.5')).toEqual({ computed: '21px' });
+    expect(resolveValue(el, 'line-height', '150%')).toEqual({ computed: '21px' });
+    expect(resolveValue(el, 'line-height', '1.234')).toEqual({ computed: '17.276px' });
+  });
+
+  it('works out a font size in a percent or em under an !important rule from the parent’s', () => {
+    const { el } = fakeElement({
+      base: { 'font-size': '14px' },
+      locked: ['font-size'],
+      parentBase: { 'font-size': '20px' },
+    });
+    expect(resolveValue(el, 'font-size', '120%')).toEqual({ computed: '24px' });
+    expect(resolveValue(el, 'font-size', '0.5em')).toEqual({ computed: '10px' });
   });
 
   it("won't guess at a percent under an !important rule", () => {

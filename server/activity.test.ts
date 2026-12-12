@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { ActivityLog, CANVAS, CLAUDE } from './activity.ts';
 import { EditStore } from './edits.ts';
@@ -17,6 +18,30 @@ const edit = (id: string, page = '/'): Edit => ({
 const ana = { kind: 'person' as const, name: 'Ana' };
 
 describe('ActivityLog', () => {
+  it('records which agent a thread was handed to, for asking and taking it back only', () => {
+    const log = new ActivityLog(null);
+    const thread = { id: 't1', anchor: { kind: 'canvas' } } as unknown as Thread;
+    log.recordThread('asked', thread, ana, undefined, 'Codex');
+    log.recordThread('unasked', thread, ana, undefined, 'Codex');
+    log.recordThread('replied', thread, ana, 'hi', 'Codex');
+    expect(log.recent().map((e) => [e.event, e.agent])).toEqual([
+      ['asked', 'Codex'],
+      ['unasked', 'Codex'],
+      ['replied', undefined],
+    ]);
+  });
+
+  it('records who signed a screen off as ready for dev, and who took it back', () => {
+    const log = new ActivityLog(null);
+    log.recordScreen('ready', { id: 'f1', name: 'Checkout', page: '/checkout' }, ana);
+    log.recordScreen('unready', { id: 'f1', name: 'Checkout', page: '/checkout' }, ana);
+    expect(log.recent().map((e) => [e.event, e.who.name, e.screen, e.text, e.page])).toEqual([
+      ['ready', 'Ana', 'f1', 'Checkout', '/checkout'],
+      ['unready', 'Ana', 'f1', 'Checkout', '/checkout'],
+    ]);
+    expect(log.recent(100, '/other')).toEqual([]);
+  });
+
   it('appends events to .canvas/activity.jsonl and reads them back after a restart', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
     const log = new ActivityLog(root);

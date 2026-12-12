@@ -5,35 +5,58 @@
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
 
 export const PULLED_FILE = 'issues.json';
+/** The first version lists the pulled issues; the second also lists what was posted back, which an older canvas must not drop. */
 const VERSION = 1;
+const VERSION_WITH_PUSHED = 2;
 
-/** The file's text for these addresses. */
-export const pulledText = (pulled: string[]): string =>
-  `${JSON.stringify({ version: VERSION, pulled: [...new Set(pulled)].sort() }, null, 2)}\n`;
+/** What `canvas issues` remembers: the issues pulled, and what was posted to them from here (by `pushPlan.ts`'s keys). */
+export interface PulledState {
+  pulled: string[];
+  pushed: string[];
+}
 
-/** The addresses in the file's text; null when it can't be read all through, which nothing may then write over. */
-export function parsePulled(text: string): string[] | null {
+const sorted = (list: string[]) => [...new Set(list)].sort();
+
+/** The file's text for this state. Nothing posted yet is the first version, so a canvas that doesn't know of posting reads it. */
+export const pulledText = (pulled: string[], pushed: string[] = []): string =>
+  `${JSON.stringify(
+    {
+      version: pushed.length ? VERSION_WITH_PUSHED : VERSION,
+      pulled: sorted(pulled),
+      ...(pushed.length && { pushed: sorted(pushed) }),
+    },
+    null,
+    2,
+  )}\n`;
+
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((p) => typeof p === 'string');
+
+/** The state in the file's text; null when it can't be read all through, which nothing may then write over. */
+export function parsePulled(text: string): PulledState | null {
   try {
-    const { version, pulled } = JSON.parse(text) as { version?: unknown; pulled?: unknown };
-    if (version !== VERSION || !Array.isArray(pulled)) return null;
-    return pulled.every((p) => typeof p === 'string') ? (pulled as string[]) : null;
+    const { version, pulled, pushed } = JSON.parse(text) as Record<string, unknown>;
+    if (!isStrings(pulled)) return null;
+    if (version === VERSION && pushed === undefined) return { pulled, pushed: [] };
+    return version === VERSION_WITH_PUSHED && isStrings(pushed) ? { pulled, pushed } : null;
   } catch {
     return null;
   }
 }
 
-/** The issues pulled before: none with no file; null when there's a file the canvas can't read. */
-export async function readPulled(project: string): Promise<string[] | null> {
+const NOTHING: PulledState = { pulled: [], pushed: [] };
+
+/** The state kept before: none with no file; null when there's a file the canvas can't read. */
+export async function readPulled(project: string): Promise<PulledState | null> {
   try {
     const text = await readOwnFile(project, canvasFile(project, PULLED_FILE));
-    return text === null ? [] : parsePulled(text);
+    return text === null ? NOTHING : parsePulled(text);
   } catch {
     return null;
   }
 }
 
-export const writePulled = (project: string, pulled: string[]) =>
-  writeOwnFile(project, canvasFile(project, PULLED_FILE), pulledText(pulled));
+export const writePulled = (project: string, pulled: string[], pushed: string[] = []) =>
+  writeOwnFile(project, canvasFile(project, PULLED_FILE), pulledText(pulled, pushed));
 
 /** Whether the list changed, so the file needs writing. */
 export const pulledChanged = (before: string[], after: string[]) => pulledText(before) !== pulledText(after);

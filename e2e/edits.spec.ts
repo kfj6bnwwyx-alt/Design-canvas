@@ -26,6 +26,33 @@ test('sends edits to Claude, then withdraws one that is discarded', async ({ pag
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
 
+test('an edit nobody picks up for a long while is flagged, and can be sent again or withdrawn', async ({ page }) => {
+  // The page's clock runs 11 minutes ahead of the server's, so what was just sent has waited past the limit.
+  await page.addInitScript(() => {
+    const real = Date.now;
+    Date.now = () => real() + 11 * 60_000;
+  });
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  const notice = page.locator('.edit-stale');
+  await expect(notice).toContainText('Claude hasn’t picked this up');
+
+  const sentAt = () =>
+    page.request.get('/__canvas/api/edits').then((r) => r.json().then((list: { sentAt: number }[]) => list[0]?.sentAt));
+  const first = await sentAt();
+  await notice.getByRole('button', { name: 'Send again' }).click();
+  await expect.poll(sentAt).toBeGreaterThan(first);
+
+  await notice.getByRole('button', { name: 'Withdraw' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  await expect(notice).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
 test('edits survive a reload, previewed again and with their status', async ({ page }) => {
   await open(page);
   await bumpHeaderFont(page, 0);

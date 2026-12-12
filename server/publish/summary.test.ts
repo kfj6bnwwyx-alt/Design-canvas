@@ -32,10 +32,27 @@ it('says what will be published, and that it’s public', () => {
   expect(text).toContain('https://github.com/me/site/issues');
   expect(text).toContain('anyone with the folder’s address can read all of it');
   expect(text).toContain('every note, document, line and comment thread');
-  expect(text).toContain('notes and documents hidden from Claude too');
-  expect(text).toContain('a published document’s whole file, any other frontmatter in it included');
+  expect(text).toContain(
+    'Notes and documents marked Hide from AI are published too: --without-hidden leaves them out.',
+  );
+  expect(text).toContain('A document’s frontmatter goes out as its title and about lines only.');
   expect(text).toContain('Only documents with a card on the board are published; the rest of .canvas/docs/ isn’t.');
   expect(text).toContain('Note: Something.');
+});
+
+it('says what --without-hidden left out, instead of warning about it', () => {
+  const text = describePublish({
+    out: '/srv/board',
+    title: 'Site',
+    board,
+    plans: new Map(),
+    threads: 0,
+    docs: 0,
+    notices: [],
+    left: { notes: 2, docs: 1, lines: 3 },
+  });
+  expect(text).toContain("Left out, as they're hidden from Claude: 2 notes, 1 document, 3 lines.");
+  expect(text).not.toContain('are published too');
 });
 
 it('says how to look at it, and gives the tag for a site', () => {

@@ -25,6 +25,17 @@ describe('pointerSpot', () => {
     expect(pointerSpot(onTop).over(boxAt(0, 0, 100, 100))).toBe(false);
   });
 
+  it('says where the last real spot was, and nothing once it is forgotten or made up', () => {
+    const spot = pointerSpot(onTop);
+    expect(spot.at()).toBeNull();
+    spot.seen({ isTrusted: false, clientX: 1, clientY: 2 });
+    expect(spot.at()).toBeNull();
+    spot.seen({ isTrusted: true, clientX: 30, clientY: 40 });
+    expect(spot.at()).toEqual({ x: 30, y: 40 });
+    spot.forget();
+    expect(spot.at()).toBeNull();
+  });
+
   it('says whether the last real spot is inside a box as it is now', () => {
     const spot = pointerSpot(onTop);
     const box = boxAt(0, 0, 100, 100);

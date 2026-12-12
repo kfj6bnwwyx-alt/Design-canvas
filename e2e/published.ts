@@ -18,7 +18,7 @@ export function mapFixtureHosts(): void {
 /** Where serve.mjs publishes the boards, one folder each, to look at what was written. */
 export const PUBLISHED_FOLDER = path.join(os.tmpdir(), 'canvas-published-e2e', 'out');
 
-export type BoardName = 'board' | 'pictures' | 'same';
+export type BoardName = 'board' | 'pictures' | 'same' | 'unsent';
 
 /** Opens a published board from its sub-path and waits for its screens. */
 export async function openBoard(page: Page, name: BoardName): Promise<void> {

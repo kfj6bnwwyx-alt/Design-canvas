@@ -131,6 +131,22 @@
   color: var(--accent);
 }
 
+.sel-readonly {
+  margin: 8px 12px 0;
+  color: var(--muted);
+  font-size: var(--prose);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* The groups of an element's values, in a fieldset so one attribute can turn them all off. */
+.sel-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .scope {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -549,6 +565,7 @@
   font-size: var(--small);
 }
 
+.edit-stale,
 .edit-detached {
   margin: 2px 0 0;
   color: var(--warn);
@@ -732,6 +749,23 @@
   color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.field.color .color-alpha {
+  flex: none;
+  width: 40px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+
+.field.color .color-alpha:disabled {
+  opacity: 0.5;
 }
 
 .field.toggle {

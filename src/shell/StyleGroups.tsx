@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
+import type { Named } from './fieldValue.ts';
 import { LinkIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
 import { ColorField, type FieldProps, SelectField, ToggleField } from './StyleFields.tsx';
@@ -10,6 +11,9 @@ export interface GroupProps extends FieldProps {
   step: (prop: StyleProp) => (value: number, steps: number) => number;
 }
 
+/** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */
+const FULL_RADIUS: Named = { at: 9999, word: 'full' };
+
 const percent = (n: number) => Math.max(0, Math.min(100, n));
 
 interface LengthProps extends GroupProps {
@@ -19,10 +23,11 @@ interface LengthProps extends GroupProps {
   /** Where stepping starts when the value isn't a number. */
   fallback?: number;
   disabled?: boolean;
+  named?: Named;
 }
 
 /** A length that can also be typed over or scrubbed, on the framework's scale. */
-function Length({ prop, label, title, fallback, disabled, el, changed, onChange, warn, step }: LengthProps) {
+function Length({ prop, label, title, fallback, disabled, named, el, changed, onChange, warn, step }: LengthProps) {
   return (
     <NumberField
       label={label}
@@ -30,6 +35,7 @@ function Length({ prop, label, title, fallback, disabled, el, changed, onChange,
       value={el.styles[prop]}
       fallback={fallback}
       disabled={disabled}
+      named={named}
       onChange={(css) => onChange(prop, css)}
       step={step(prop)}
       changed={changed.has(prop)}
@@ -219,7 +225,7 @@ export function AppearanceGroup(props: GroupProps) {
       </div>
       <div className="row three spaced">
         <OpacityField {...props} />
-        <Length {...props} prop="border-radius" label="R" />
+        <Length {...props} prop="border-radius" label="R" named={FULL_RADIUS} />
         <ToggleField
           {...props}
           prop="visibility"

@@ -33,9 +33,13 @@ const frame = (id: string, more: Partial<FrameModel> = {}): FrameModel => ({
   ...more,
 });
 
-const actions = (whyNot: ScreenMenuActions['whyNot'] = { duplicate: null, sizes: () => null }): ScreenMenuActions => ({
+const actions = (
+  whyNot: ScreenMenuActions['whyNot'] = { duplicate: null, paste: null, sizes: () => null },
+): ScreenMenuActions => ({
   whyNot,
   duplicate: vi.fn(),
+  copy: vi.fn(),
+  paste: vi.fn(),
   duplicateAsVariant: vi.fn(),
   addSizes: vi.fn(),
   resize: vi.fn(),
@@ -72,6 +76,8 @@ describe("a screen's menu", () => {
     const entries = screenEntries(frames[0], frames, a);
     expect(labels(entries)).toEqual([
       'Duplicate',
+      'Copy',
+      'Paste',
       'Duplicate as variant',
       'Show at other sizes',
       '—',
@@ -141,19 +147,19 @@ describe("a screen's menu", () => {
 
   it('greys out adding when the board is full or has no room, and says why', () => {
     const frames = Array.from({ length: MAX_SCREENS }, (_, i) => frame(`f${i}`));
-    const full = { duplicate: FULL_BOARD, sizes: () => FULL_BOARD };
+    const full = { duplicate: FULL_BOARD, paste: FULL_BOARD, sizes: () => FULL_BOARD };
     const entries = screenEntries(frames[0], frames, actions(full));
     expect(find(entries, 'Duplicate')).toMatchObject({ disabled: true, hint: expect.stringContaining('50') });
     expect(find(entries, 'Duplicate as variant')).toMatchObject({ disabled: true });
     const sizes = sub(entries, 'Show at other sizes');
     expect(sizes).toMatchObject({ disabled: true, hint: expect.stringContaining('50') });
     // Room for one size only: all of them can't go, one can.
-    const one = { duplicate: null, sizes: (devices: string[]) => (devices.length > 1 ? NO_ROOM : null) };
+    const one = { duplicate: null, paste: null, sizes: (devices: string[]) => (devices.length > 1 ? NO_ROOM : null) };
     const some = sub(screenEntries(frame('a'), [frame('a')], actions(one)), 'Show at other sizes');
     expect(find(some.entries, 'All sizes')).toMatchObject({ disabled: true, hint: NO_ROOM });
     expect(find(some.entries, 'Mobile')).toMatchObject({ disabled: false });
     // At the board's edge nothing goes to its right.
-    const edge = { duplicate: NO_ROOM, sizes: () => NO_ROOM };
+    const edge = { duplicate: NO_ROOM, paste: NO_ROOM, sizes: () => NO_ROOM };
     const atEdge = screenEntries(frame('a'), [frame('a')], actions(edge));
     expect(find(atEdge, 'Duplicate')).toMatchObject({ disabled: true, hint: NO_ROOM });
     expect(sub(atEdge, 'Show at other sizes')).toMatchObject({ disabled: true, hint: NO_ROOM });
@@ -190,7 +196,7 @@ describe('the other menus', () => {
       setHiddenFromAI: set,
       remove: vi.fn(),
     });
-    expect(labels(note)).toEqual(['Edit text', 'Duplicate', 'Hide from AI', '—', 'Delete']);
+    expect(labels(note)).toEqual(['Edit text', 'Duplicate', 'Copy', 'Paste', 'Hide from AI', '—', 'Delete']);
     choose(note, 'Hide from AI');
     expect(set).toHaveBeenCalledWith(false);
     const doc = docEntries({
@@ -206,10 +212,30 @@ describe('the other menus', () => {
 
   it("the board's adds things and fits the view", () => {
     const run = vi.fn();
-    const entries = boardEntries(run);
+    const entries = boardEntries(run, { run: vi.fn(), why: null });
     choose(entries, 'Add note');
     choose(entries, 'Zoom to fit');
     expect(run.mock.calls).toEqual([['add-note'], ['zoom-fit']]);
+  });
+
+  it('pastes from the board’s menu, greyed out with the reason when nothing can be', () => {
+    const paste = vi.fn();
+    choose(boardEntries(vi.fn(), { run: paste, why: null }), 'Paste');
+    expect(paste).toHaveBeenCalled();
+    const none = find(boardEntries(vi.fn(), { run: paste, why: 'Nothing is copied' }), 'Paste');
+    expect(none).toMatchObject({ disabled: true, hint: 'Nothing is copied' });
+  });
+
+  it('a note copies and pastes, and says why it cannot paste', () => {
+    const copy = vi.fn();
+    const paste = vi.fn();
+    const base = { open: vi.fn(), hiddenFromAI: false, setHiddenFromAI: vi.fn(), remove: vi.fn(), copy, paste };
+    const can = noteEntries({ ...base, duplicate: vi.fn() });
+    choose(can, 'Copy');
+    choose(can, 'Paste');
+    expect([copy.mock.calls.length, paste.mock.calls.length]).toEqual([1, 1]);
+    const cannot = noteEntries({ ...base, whyNotPasted: 'Nothing is copied' });
+    expect(find(cannot, 'Paste')).toMatchObject({ disabled: true, hint: 'Nothing is copied' });
   });
 });
 

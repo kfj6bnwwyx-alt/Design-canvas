@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { type FrameOrigins, isFrameOrigin } from './frameOrigins.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
+import { needsLivePage, type RestingScreens, restingScreens } from './restingScreens.ts';
+import { SNAPSHOT_FROM, sentToSnapshot, takenFromLive, takenFromSnapshot } from './snapshotMessages.ts';
+import { type SnapshotWindows, snapshotWindows } from './snapshotWindows.ts';
 import { useLatest } from './useLatest.ts';
 
 export interface Inspectors {
@@ -26,6 +29,24 @@ function frameOf(frames: Map<string, HTMLIFrameElement>, source: MessageEventSou
 }
 
 /**
+ * The screen a message came from, and whether it was its snapshot: a page's window, on one of the board's two origins
+ * for pages, or a snapshot's, on the sandbox's origin ("null"). Neither is taken for the other.
+ */
+function whoSent(
+  e: MessageEvent,
+  origins: FrameOrigins,
+  frames: Map<string, HTMLIFrameElement>,
+  snapshots: SnapshotWindows,
+): { id: string; snapshot: boolean } | undefined {
+  if (e.origin === 'null') {
+    const id = snapshots.frameOf(e.source);
+    return id ? { id, snapshot: true } : undefined;
+  }
+  const id = isFrameOrigin(origins, e.origin) ? frameOf(frames, e.source) : undefined;
+  return id ? { id, snapshot: false } : undefined;
+}
+
+/**
  * postMessage links to the inspectors running inside every canvas frame. The
  * frames are the app's origin or the drafts', not the shell's: messages are only
  * taken from those, and go only to the one a frame is showing, as far as it's
@@ -33,8 +54,12 @@ function frameOf(frames: Map<string, HTMLIFrameElement>, source: MessageEventSou
  */
 export function useInspectors(
   origins: FrameOrigins | null,
-  /** `from` is the origin the browser says sent it, which a page can't forge. */
+  /** `from` is the origin the browser says sent it, which a page can't forge; `SNAPSHOT_FROM` for a snapshot's inspector. */
   onMessage: (frameId: string, msg: InspectorMessage, from: string) => void,
+  /** The frames showing snapshots: for tests, the page's own. */
+  snapshots: SnapshotWindows = snapshotWindows,
+  /** The screens at rest, which have no live page to hear a message: for tests, the page's own. */
+  resting: RestingScreens = restingScreens,
 ): Inspectors {
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const handler = useLatest(onMessage);
@@ -43,32 +68,91 @@ export function useInspectors(
   // Screens sent elsewhere, and when: the page they're leaving can go on talking (a timer that moves its address).
   const sentAway = useRef(new Map<string, number>());
 
-  const send = useCallback((frameId: string, msg: ShellMessage) => {
-    const el = frames.current.get(frameId);
-    if (!el) return;
-    // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
-    // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
-    // for a load goes ahead of that, to where the screen was sent.
-    const target = shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined);
-    if (!target) return;
-    el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
-  }, []);
+  /**
+   * To a screen's snapshot, once its inspector has been answered, and only what that inspector reads. Its page has an
+   * origin of its own that can't be named, so it's sent to any: the window is the one the snapshot's frame holds, which
+   * can't navigate (no link in it goes anywhere, and its only script is the inspector).
+   */
+  const sendToSnapshot = useCallback(
+    (frameId: string, msg: ShellMessage) => {
+      if (snapshots.isWelcomed(frameId) && sentToSnapshot(msg))
+        snapshots.iframe(frameId)?.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, '*');
+    },
+    [snapshots],
+  );
+
+  const sendToPage = useCallback(
+    (frameId: string, msg: ShellMessage) => {
+      const el = frames.current.get(frameId);
+      // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
+      // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
+      // for a load goes ahead of that, to where the screen was sent.
+      const target =
+        el && (shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined));
+      if (!el || !target) {
+        // A screen at rest has no page to take what reads or changes the page: it's woken, and told once it's live.
+        if (needsLivePage(msg) && resting.showsSnapshot(frameId)) {
+          resting.queue(frameId, msg);
+          resting.wake(frameId);
+        }
+        return;
+      }
+      el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
+    },
+    [resting],
+  );
+
+  const send = useCallback(
+    (frameId: string, msg: ShellMessage) => {
+      sendToPage(frameId, msg);
+      sendToSnapshot(frameId, msg);
+    },
+    [sendToPage, sendToSnapshot],
+  );
+
+  /** What a screen's snapshot says: heard from its own window only, whose origin is the sandbox's, "null". */
+  const fromSnapshot = useCallback(
+    (id: string, msg: InspectorMessage) => {
+      if (msg.type === 'hello') {
+        snapshots.welcomed(id);
+        snapshots.iframe(id)?.contentWindow?.postMessage({ type: 'welcome', channel: CHANNEL }, '*');
+      } else if (snapshots.isWelcomed(id) && (msg.type === 'ready' || takenFromSnapshot(msg)))
+        handler.current(id, msg, SNAPSHOT_FROM);
+    },
+    [snapshots, handler],
+  );
+
+  /** What a screen's page says, from the origin the browser says it came from. */
+  const fromPage = useCallback(
+    (id: string, msg: InspectorMessage, origin: string) => {
+      if (msg.type === 'hello') {
+        sentAway.current.delete(id);
+        shown.current.set(id, origin);
+        send(id, { type: 'welcome' });
+      } else if (
+        !isStale(sentAway.current.get(id)) &&
+        takenFromLive(msg, snapshots.isReading(id) && !snapshots.isHandingOver(id))
+      ) {
+        handler.current(id, msg, origin);
+        // What was said to the page while it wasn't there, now that it has loaded and been set up.
+        if (msg.type === 'ready') for (const queued of resting.take(id)) send(id, queued);
+      }
+    },
+    [handler, send, snapshots, resting],
+  );
 
   useEffect(() => {
     const listen = (e: MessageEvent) => {
-      if (!origins || !isFrameOrigin(origins, e.origin) || !isEnvelope<unknown>(e.data)) return;
+      if (!origins || !isEnvelope<unknown>(e.data)) return;
       const msg = parseInspectorMessage(e.data);
-      const id = msg && frameOf(frames.current, e.source);
-      if (!msg || !id) return;
-      if (msg.type === 'hello') {
-        sentAway.current.delete(id);
-        shown.current.set(id, e.origin);
-        send(id, { type: 'welcome' });
-      } else if (!isStale(sentAway.current.get(id))) handler.current(id, msg, e.origin);
+      const sender = msg && whoSent(e, origins, frames.current, snapshots);
+      if (!msg || !sender) return;
+      if (sender.snapshot) fromSnapshot(sender.id, msg);
+      else fromPage(sender.id, msg, e.origin);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [handler, origins, send]);
+  }, [origins, snapshots, fromSnapshot, fromPage]);
 
   const register = useCallback((frameId: string, el: HTMLIFrameElement | null) => {
     if (el) frames.current.set(frameId, el);
@@ -78,7 +162,11 @@ export function useInspectors(
     }
   }, []);
 
-  const iframe = useCallback((frameId: string) => frames.current.get(frameId), []);
+  /** The frame the person is looking at: the snapshot's while it can be inspected, which covers the page. */
+  const iframe = useCallback(
+    (frameId: string) => (snapshots.isReading(frameId) ? snapshots.iframe(frameId) : frames.current.get(frameId)),
+    [snapshots],
+  );
   const leaving = useCallback((frameId: string) => void sentAway.current.set(frameId, Date.now()), []);
   const welcome = useCallback((frameId: string) => send(frameId, { type: 'welcome' }), [send]);
 

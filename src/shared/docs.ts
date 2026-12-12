@@ -114,6 +114,12 @@ export function docText(parts: DocParts): string {
   return head.length ? `---\n${head.join('\n')}\n---\n\n${parts.body}` : parts.body;
 }
 
+/** A document as a published board carries it: the frontmatter keys the viewer reads (`title`, `about`) and no other. */
+export function withoutOtherFrontmatter(text: string): string {
+  const parts = parseDoc(text);
+  return parts.other.length ? docText({ ...parts, other: [] }) : text;
+}
+
 /** What to call a document: its title, else its first heading, else its file's name. */
 export function docTitle(slug: string, text: string): string {
   const { title, body } = parseDoc(text);

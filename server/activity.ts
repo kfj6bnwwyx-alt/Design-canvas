@@ -7,6 +7,7 @@ import {
   type CommentActivity,
   type EditActivity,
   parseActivity,
+  type ScreenActivity,
 } from '../src/shared/activity.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
@@ -70,8 +71,8 @@ export class ActivityLog {
     });
   }
 
-  /** A comment thread's event; `body` is the message posted, when there is one. */
-  recordThread(event: CommentActivity, thread: Thread, who: Actor, body?: string): void {
+  /** A comment thread's event; `body` is the message posted, when there is one, and `agent` who was asked, by name. */
+  recordThread(event: CommentActivity, thread: Thread, who: Actor, body?: string, agent?: string): void {
     const a = thread.anchor;
     this.add({
       at: new Date().toISOString(),
@@ -82,7 +83,22 @@ export class ActivityLog {
       selector: a.kind === 'element' ? a.selector : '',
       text: a.kind === 'element' ? a.text : '',
       changes: '',
+      ...(agent && (event === 'asked' || event === 'unasked') && { agent }),
       ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),
+    });
+  }
+
+  /** A screen marked ready for dev, or taken off it, with the screen's name in `text`. */
+  recordScreen(event: ScreenActivity, screen: { id: string; name: string; page: string }, who: Actor): void {
+    this.add({
+      at: new Date().toISOString(),
+      who,
+      event,
+      screen: screen.id,
+      page: screen.page,
+      selector: '',
+      text: screen.name,
+      changes: '',
     });
   }
 

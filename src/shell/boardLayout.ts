@@ -1,7 +1,7 @@
 // Where things go on the board.
 
 import { samePage } from '../shared/paths.ts';
-import { type Board, deviceOf, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
+import { type Board, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { freeRow } from './freeSpace.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
@@ -49,20 +49,6 @@ export function placeFrame(
   // The row below is the shorter way when it's nearer the first place than going further right is.
   const shorter = Math.hypot(underX - first, below - top) < beside - first;
   return shorter ? made(underX, below) : made(beside, top);
-}
-
-/** Line frames up left to right in their current order, top-aligned, evenly spaced. */
-export function tidyUp(frames: FrameModel[]): FrameModel[] {
-  if (!frames.length) return frames;
-  const ordered = [...frames].sort((a, b) => a.x - b.x || a.y - b.y);
-  const top = Math.min(...frames.map((f) => f.y));
-  let x = ordered[0].x;
-  const placed = new Map<string, { x: number; y: number }>();
-  for (const f of ordered) {
-    placed.set(f.id, { x, y: top });
-    x += deviceOf(f).width + FRAME_GAP;
-  }
-  return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
 }
 
 /** World-space box around everything (frame labels included), for zoom to fit. Unmeasured cards count at a default height. */

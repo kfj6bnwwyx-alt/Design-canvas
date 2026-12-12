@@ -3,6 +3,8 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { useInspectors } from './bridge.ts';
+import { SNAPSHOT_FROM } from './snapshotMessages.ts';
+import { SnapshotWindows } from './snapshotWindows.ts';
 import { renderHook } from './testRender.ts';
 
 const origins = { app: 'http://localhost:4420', draft: 'http://localhost:4430' };
@@ -105,5 +107,103 @@ describe('useInspectors', () => {
     expect(onMessage).toHaveBeenCalledTimes(1);
     view.unmount();
     unmount();
+  });
+});
+
+describe('useInspectors with a snapshot shown', () => {
+  /** A screen with a live page and a snapshot over it, each with a window of its own. */
+  function withSnapshot() {
+    const onMessage = vi.fn<(id: string, msg: InspectorMessage, from: string) => void>();
+    const snapshots = new SnapshotWindows();
+    const view = renderHook(() => useInspectors(origins, onMessage, snapshots));
+    const live = { postMessage: vi.fn() };
+    const shot = { postMessage: vi.fn() };
+    view.result.current.register('f1', { contentWindow: live, src: `${origins.app}/` } as unknown as HTMLIFrameElement);
+    const snapshotFrame = { contentWindow: shot } as unknown as HTMLIFrameElement;
+    snapshots.register('f1', snapshotFrame);
+    const hello = { channel: 'canvas', type: 'hello' };
+    return { view, snapshots, live, shot, onMessage, snapshotFrame, hello };
+  }
+  const ready = { channel: 'canvas', type: 'ready', url: 'http://localhost:4430/__canvas-snapshot/x', title: '' };
+
+  it('answers the snapshot’s hello to the sandbox’s origin, which can’t be named, and then hears it by its window', () => {
+    const { view, shot, onMessage, hello } = withSnapshot();
+    deliver('null', shot, { channel: 'canvas', type: 'pan-key', down: true });
+    expect(onMessage).not.toHaveBeenCalled();
+    deliver('null', shot, hello);
+    expect(shot.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'welcome', channel: 'canvas' }, '*');
+    deliver('null', shot, { channel: 'canvas', type: 'pan-key', down: true });
+    expect(onMessage).toHaveBeenCalledExactlyOnceWith(
+      'f1',
+      { channel: 'canvas', type: 'pan-key', down: true },
+      SNAPSHOT_FROM,
+    );
+    view.unmount();
+  });
+
+  it('hears nothing from a window that isn’t a snapshot’s frame, whatever origin it says', () => {
+    const { view, onMessage, hello } = withSnapshot();
+    deliver('null', {}, hello);
+    deliver('null', window, hello);
+    expect(onMessage).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('hears a snapshot only from the sandbox’s origin: one that came from a real origin is not the snapshot', () => {
+    const { view, shot, onMessage, hello } = withSnapshot();
+    deliver(origins.draft, shot, hello);
+    expect(shot.postMessage).not.toHaveBeenCalled();
+    expect(onMessage).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('takes from a snapshot what picks and comments, and its ready, but not what a page says of its own load', () => {
+    const { view, shot, onMessage, hello } = withSnapshot();
+    deliver('null', shot, hello);
+    deliver('null', shot, ready);
+    deliver('null', shot, { channel: 'canvas', type: 'navigated', url: 'http://localhost:4430/x', title: 't' });
+    deliver('null', shot, { channel: 'canvas', type: 'page-height', height: 900, viewport: 800 });
+    deliver('null', shot, { channel: 'canvas', type: 'deselected' });
+    expect(onMessage.mock.calls.map(([, msg]) => msg.type)).toEqual(['ready', 'deselected']);
+    view.unmount();
+  });
+
+  it('sends a snapshot only what reads, and only once it has been answered', () => {
+    const { view, shot, hello } = withSnapshot();
+    const { send } = view.result.current;
+    send('f1', { type: 'set-mode', mode: 'comment' });
+    expect(shot.postMessage).not.toHaveBeenCalled();
+    deliver('null', shot, hello);
+    shot.postMessage.mockClear();
+    send('f1', { type: 'set-mode', mode: 'comment' });
+    send('f1', { type: 'reset' });
+    expect(shot.postMessage).toHaveBeenCalledExactlyOnceWith(
+      { type: 'set-mode', mode: 'comment', channel: 'canvas' },
+      '*',
+    );
+    view.unmount();
+  });
+
+  it('puts the snapshot’s frame in the live page’s place while it can be inspected, and not before', () => {
+    const { view, snapshots, snapshotFrame, shot, hello } = withSnapshot();
+    const { iframe } = view.result.current;
+    expect(iframe('f1')).not.toBe(snapshotFrame);
+    deliver('null', shot, hello);
+    snapshots.ready('f1');
+    expect(iframe('f1')).toBe(snapshotFrame);
+    view.unmount();
+  });
+
+  it('leaves picking to the snapshot while it can be inspected, and still hears the live page’s own news', () => {
+    const { view, snapshots, live, shot, onMessage, hello } = withSnapshot();
+    const picked = { channel: 'canvas', type: 'deselected' };
+    deliver(origins.app, live, picked);
+    expect(onMessage).toHaveBeenCalledTimes(1);
+    deliver('null', shot, hello);
+    snapshots.ready('f1');
+    deliver(origins.app, live, picked);
+    deliver(origins.app, live, { channel: 'canvas', type: 'navigated', url: `${origins.app}/x`, title: '' });
+    expect(onMessage.mock.calls.map(([, msg]) => msg.type)).toEqual(['deselected', 'navigated']);
+    view.unmount();
   });
 });

@@ -54,6 +54,8 @@ interface Props {
   onToggleLayer: (layer: keyof Layers) => void;
   allMotion: boolean;
   onToggleAllMotion: () => void;
+  keepLive: boolean;
+  onToggleKeepLive: () => void;
   /** The outline of the board, a list to find things in. */
   outlineOpen: boolean;
   onToggleOutline: () => void;
@@ -78,7 +80,7 @@ export function Toolbar(props: Props) {
         run={run}
         Icon={TidyIcon}
         label="Tidy up screens"
-        title="Tidy up screens into a row  ⌃⌥T"
+        title="Tidy up screens into a row or grid  ⌃⌥T"
         disabled={!props.canTidy}
       />
       <ViewMenu
@@ -86,6 +88,8 @@ export function Toolbar(props: Props) {
         onToggle={props.onToggleLayer}
         allMotion={props.allMotion}
         onToggleAllMotion={props.onToggleAllMotion}
+        keepLive={props.keepLive}
+        onToggleKeepLive={props.onToggleKeepLive}
       />
       <button
         type="button"
@@ -94,7 +98,7 @@ export function Toolbar(props: Props) {
         aria-pressed={props.outlineOpen}
         aria-controls="outline"
         aria-label="Outline"
-        title="Outline: a list of the screens, drafts, documents and notes on the board"
+        title="Outline (O): a list of the screens, drafts, documents and notes on the board"
         onClick={props.onToggleOutline}
       >
         <OutlineIcon />

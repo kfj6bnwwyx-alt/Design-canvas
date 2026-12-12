@@ -475,3 +475,45 @@ test('a toolbar menu closes on a press on a screen’s name, on a note, and insi
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
   }
 });
+
+test('a tab that missed another tab’s save asks before it saves over it', async ({ page, context, request }) => {
+  const api = '/__canvas/api/board/saved';
+  const saved = async () => (await request.get(api)).json();
+  await open(page);
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved())?.frames?.length).toBe(2);
+
+  // A second tab opens that board and adds a note; the first tab doesn't hear of it.
+  const other = await context.newPage();
+  await open(other);
+  await other.keyboard.press('n');
+  await other.keyboard.press('Escape');
+  await expect.poll(async () => (await saved())?.notes?.length).toBe(1);
+
+  // The first tab's change is held back, and it says so.
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(3);
+  const notice = page.getByRole('alert').filter({ hasText: 'saved somewhere else' });
+  await expect(notice).toBeVisible();
+  expect((await saved()).frames).toHaveLength(2);
+
+  // Keep mine saves this tab's board over the other's.
+  await notice.getByRole('button', { name: 'Keep mine' }).click();
+  await expect.poll(async () => (await saved())?.frames?.length).toBe(3);
+  await expect(notice).toBeHidden();
+
+  // Reload drops what this tab changed and opens what the project holds: the note the other tab adds now, which
+  // Keep mine had left out.
+  await open(other);
+  await expect(other.locator('.device')).toHaveCount(3);
+  await other.keyboard.press('n');
+  await other.keyboard.press('Escape');
+  await expect.poll(async () => (await saved())?.notes?.length).toBe(1);
+  await page.bringToFront();
+  await page.keyboard.press('f');
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Reload' }).click();
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(notice).toBeHidden();
+});

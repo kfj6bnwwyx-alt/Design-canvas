@@ -32,4 +32,21 @@ describe('parseThemeCss', () => {
         }`),
     ).toEqual({ text: { xl: 22 } });
   });
+
+  it('reads radii by name', () => {
+    expect(parseThemeCss('@theme { --radius-card: 0.75rem; --radius-xl: 14px; --radius: 5px; }')).toEqual({
+      radius: { card: 12, xl: 14 },
+    });
+  });
+
+  it('reads colour names, whatever their values', () => {
+    expect(
+      parseThemeCss(`@theme {
+        --color-primary: oklch(0.6 0.2 250);
+        --color-brand-500: #f00;
+        --color-surface: var(--surface);
+        --color-primary: red;
+      }`),
+    ).toEqual({ colors: ['primary', 'brand-500', 'surface'] });
+  });
 });

@@ -43,6 +43,14 @@ export interface Change {
   media?: string;
 }
 
+/** A version of the page that wasn't chosen: what it changed, sent along as context and never to be applied. */
+export interface RejectedVersion {
+  /** `Original`, or the variant's name. */
+  variant: string;
+  selector: string;
+  changes: Change[];
+}
+
 export interface Edit {
   id: string;
   framework: Framework;
@@ -61,6 +69,13 @@ export interface Edit {
    * The canvas resolves the thread once every sent edit it became is verified.
    */
   thread?: string;
+  /**
+   * The other versions of this page that were turned down when this one was chosen (SPEC.md section 8), so Claude can see
+   * what was passed over. Context only: none of it is to be applied.
+   */
+  rejected?: RejectedVersion[];
+  /** When the server took it as sent (ms since the epoch), set by the server: how long `pending` has lasted. */
+  sentAt?: number;
 }
 
 /** Every status, for checking input from the shell or Claude. */

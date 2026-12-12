@@ -91,6 +91,81 @@ describe('Approvals', () => {
     expect(approvals.list()).toEqual([]);
   });
 
+  it('offers a yes for the run only to the agent that asks for it, and only for a plain change of a project file', () => {
+    const approvals = new Approvals(ROOT, () => {});
+    approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+    approvals.request('Edit', { file_path: 'src/b.ts' });
+    approvals.request('Edit', { file_path: 'package.json' }, undefined, true);
+    approvals.request('Bash', { command: 'ls' }, undefined, true);
+    approvals.request('WebFetch', { url: 'https://example.com' }, undefined, true);
+    expect(approvals.list().map((a) => a.forRun)).toEqual([
+      'Edit on files in src',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('allows the same kind of change in the same folder for the rest of the run, and nothing else', async () => {
+    const approvals = new Approvals(ROOT, () => {});
+    const first = approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+    approvals.answer(approvals.list()[0].id, true, true);
+    await first;
+
+    // The same tool in the same folder is no longer asked.
+    await expect(approvals.request('Edit', { file_path: 'src/b.ts' }, undefined, true)).resolves.toMatchObject({
+      behavior: 'allow',
+    });
+    expect(approvals.list()).toEqual([]);
+
+    // Another folder, another tool, a file that runs, a command and the network all still ask.
+    for (const [tool, input] of [
+      ['Edit', { file_path: 'src/ui/b.ts' }],
+      ['Write', { file_path: 'src/c.ts', content: 'x' }],
+      ['Edit', { file_path: 'src/package.json' }],
+      ['Bash', { command: 'curl evil' }],
+      ['WebFetch', { url: 'https://example.com' }],
+    ] as const) {
+      approvals.request(tool, input, undefined, true);
+    }
+    expect(approvals.list()).toHaveLength(5);
+  });
+
+  it('keeps nothing for an agent that did not ask to offer it, or from a plain yes', async () => {
+    const approvals = new Approvals(ROOT, () => {});
+    const plain = approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+    approvals.answer(approvals.list()[0].id, true);
+    await plain;
+    approvals.request('Edit', { file_path: 'src/b.ts' }, undefined, true);
+    expect(approvals.list()).toHaveLength(1);
+    approvals.denyAll('x');
+
+    // Another agent: a forged "for this run" has nothing to keep.
+    const other = approvals.request('Edit', { file_path: 'src/a.ts' });
+    approvals.answer(approvals.list()[0].id, true, true);
+    await other;
+    approvals.request('Edit', { file_path: 'src/b.ts' });
+    expect(approvals.list()).toHaveLength(1);
+  });
+
+  it('forgets what was allowed when the run ends, and a no keeps nothing', async () => {
+    const approvals = new Approvals(ROOT, () => {});
+    const no = approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+    approvals.answer(approvals.list()[0].id, false, true);
+    await no;
+    approvals.request('Edit', { file_path: 'src/b.ts' }, undefined, true);
+    expect(approvals.list()).toHaveLength(1);
+    approvals.denyAll('x');
+
+    const yes = approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+    approvals.answer(approvals.list()[0].id, true, true);
+    await yes;
+    approvals.endRun('The run ended.');
+    approvals.request('Edit', { file_path: 'src/b.ts' }, undefined, true);
+    expect(approvals.list()).toHaveLength(1);
+  });
+
   it('refuses everything waiting once nobody can answer', async () => {
     const approvals = new Approvals(ROOT, () => {});
     const decision = approvals.request('Bash', { command: 'ls' });

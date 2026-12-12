@@ -14,6 +14,7 @@ const parts = () => {
     theme: { set: vi.fn() },
     pins: { track: vi.fn() },
     working: { set: vi.fn() },
+    use: { set: vi.fn() },
     windowUnits: { pin: vi.fn() },
     measureHeight: vi.fn(),
   };
@@ -74,6 +75,8 @@ describe('handleShellMessage', () => {
     expect(fakes.measureHeight).toHaveBeenCalled();
     handleShellMessage({ type: 'working', selector: 'h1' }, all);
     expect(fakes.working.set).toHaveBeenCalledWith('h1');
+    handleShellMessage({ type: 'busy', busy: true }, all);
+    expect(fakes.use.set).toHaveBeenCalledWith(true);
     handleShellMessage({ type: 'track-pins', pins: [] }, all);
     expect(fakes.pins.track).toHaveBeenCalledWith([]);
     handleShellMessage({ type: 'deselect' }, all);

@@ -15,6 +15,7 @@ import {
   parseDocList,
   parseDocStamps,
   shouldRenameDoc,
+  withoutOtherFrontmatter,
 } from './docs.ts';
 
 const FILE = `---
@@ -61,6 +62,25 @@ describe('docText', () => {
   it('keeps a title on one line', () => {
     const text = docText({ title: 'One\ntwo: three', about: [], other: [], body: '' });
     expect(parseDoc(text).title).toBe('One two: three');
+  });
+});
+
+describe('withoutOtherFrontmatter', () => {
+  it('keeps the title and about lines and the body, and drops the rest of the head', () => {
+    const out = withoutOtherFrontmatter(FILE);
+    expect(out).not.toContain('owner');
+    expect(parseDoc(out)).toMatchObject({ title: 'Checkout: the brief', about: ['/checkout', '/cart'], other: [] });
+    expect(parseDoc(out).body).toBe(parseDoc(FILE).body);
+  });
+
+  it('leaves a file with nothing else in its head as it is', () => {
+    const plain = '---\ntitle: A\n---\n\nBody';
+    expect(withoutOtherFrontmatter(plain)).toBe(plain);
+    expect(withoutOtherFrontmatter('No head here')).toBe('No head here');
+  });
+
+  it('drops a head that was only other keys', () => {
+    expect(withoutOtherFrontmatter('---\nowner: Ana\n---\n\nBody')).toBe('Body');
   });
 });
 
