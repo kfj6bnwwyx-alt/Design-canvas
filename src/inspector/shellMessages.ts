@@ -1,5 +1,6 @@
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
+import { findLater } from './findLater.ts';
 import { measureStyles } from './measure.ts';
 import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
@@ -51,6 +52,12 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       if (el?.isConnected) picker.select(el);
       break;
     }
+    case 'select-anchored':
+      findLater(
+        () => resolveAnchor(msg)?.el ?? null,
+        (el) => picker.select(el),
+      );
+      break;
     case 'select-parent':
       picker.selectParent();
       break;

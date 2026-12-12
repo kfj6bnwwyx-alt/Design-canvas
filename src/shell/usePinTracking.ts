@@ -8,6 +8,8 @@ import { PinRectStore, pinRefsFor, statusOf } from './pins.ts';
 interface Options {
   frames: FrameModel[];
   connected: Record<string, boolean>;
+  /** Screens whose pins are followed in their last-seen snapshot, not their live page. */
+  reading?: Record<string, boolean>;
   threads: Thread[];
   /** The board's lines: an end on an element is followed with the pins. */
   connectors: Connector[];
@@ -17,7 +19,7 @@ interface Options {
 }
 
 /** Where pinned elements are, and those lines end on: each screen's inspector follows those on its page and reports their boxes. */
-export function usePinTracking({ frames, connected, threads, connectors, openId, inspectors }: Options) {
+export function usePinTracking({ frames, connected, reading, threads, connectors, openId, inspectors }: Options) {
   const pinRects = useMemo(() => new PinRectStore(), []);
   // Re-renders only when a pin is found, moved or lost: not as pages scroll.
   useSyncExternalStore(pinRects.subscribe, () => statusOf(pinRects.get()));
@@ -28,12 +30,13 @@ export function usePinTracking({ frames, connected, threads, connectors, openId,
     for (const f of frames) {
       if (!connected[f.id]) continue;
       const pins = [...pinRefsFor(threads, f, openId), ...endRefsFor(connectors, f)];
-      const key = JSON.stringify(pins);
+      // The same pins are sent again to a snapshot that took over from the page, and to the page that took over from it.
+      const key = JSON.stringify([pins, !!reading?.[f.id]]);
       if (tracked.current[f.id] === key) continue;
       tracked.current[f.id] = key;
       inspectors.send(f.id, { type: 'track-pins', pins });
     }
-  }, [frames, connected, threads, connectors, openId, inspectors]);
+  }, [frames, connected, reading, threads, connectors, openId, inspectors]);
 
   return {
     pinRects,

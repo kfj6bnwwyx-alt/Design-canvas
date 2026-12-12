@@ -7,6 +7,7 @@
 
 import type { InspectMode } from '../shared/protocol.ts';
 import { pointerOnScreen } from './boardWheel.ts';
+import { snapshotWindows } from './snapshotWindows.ts';
 
 /** The focused screen: in Interact mode the one last clicked into, else the selection's. */
 export function focusedScreen(selected: string | null, mode: InspectMode, clickedInto: string | null): string | null {
@@ -84,6 +85,8 @@ export function screenToFocus(press: Press | null, active: string | null, mode: 
 
 /** A screen's iframe on the board. */
 export function iframeOfScreen(frameId: string): HTMLIFrameElement | null {
+  // The snapshot covers the page while it can be inspected: it's the frame that gets the pointer and the focus.
+  if (snapshotWindows.isReading(frameId)) return snapshotWindows.iframe(frameId) ?? null;
   const item = `frame:${frameId}`;
   for (const el of document.querySelectorAll('[data-canvas-item]')) {
     if (el.getAttribute('data-canvas-item') === item) return el.querySelector('iframe');

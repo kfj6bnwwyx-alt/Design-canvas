@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import { frameGate } from './frameShortcuts.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
+import { SNAPSHOT_FROM } from './snapshotMessages.ts';
+import { snapshotWindows } from './snapshotWindows.ts';
 
 const origins = { app: 'http://localhost:4420', draft: 'http://localhost:4430' };
 const frame = { id: 'f1', path: '/__canvas-draft/plan', device: 'Laptop', x: 0, y: 0 };
@@ -153,6 +155,67 @@ describe('selected', () => {
     handle({ type: 'selected', element: el, again: true }, origins.app);
     expect(ctx.selection.setSelection).not.toHaveBeenCalled();
     expect(ctx.inspectors.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('a screen’s snapshot', () => {
+  const el = { id: 'e1', selector: 'h1', text: 'Hi', html: '<h1>Hi</h1>' } as ElementSnapshot;
+  const frameEl = { contentWindow: {} } as unknown as HTMLIFrameElement;
+
+  beforeEach(() => snapshotWindows.register('f1', frameEl));
+  afterEach(() => snapshotWindows.register('f1', null));
+
+  it('can be inspected once its page is ready: pins followed afresh and the mode given, but no load of the page’s own', () => {
+    snapshotWindows.welcomed('f1');
+    handle({ type: 'ready', url: 'http://localhost:4430/__canvas-snapshot/s1', title: 'T' }, SNAPSHOT_FROM);
+    expect(snapshotWindows.isReading('f1')).toBe(true);
+    expect(ctx.commentFlow.pageLoaded).toHaveBeenCalledExactlyOnceWith('f1');
+    expect(ctx.sendSettings).toHaveBeenCalledExactlyOnceWith('f1');
+    expect(ctx.status.pageLoaded).not.toHaveBeenCalled();
+    expect(ctx.boards.pageLoaded).not.toHaveBeenCalled();
+    expect(ctx.boards.updateFrame).not.toHaveBeenCalled();
+    expect(ctx.edits.replay).not.toHaveBeenCalled();
+  });
+
+  it('is read when an element is picked on it: the selection says so, so nothing can edit it', () => {
+    handle({ type: 'selected', element: el }, SNAPSHOT_FROM);
+    expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({
+      kind: 'element',
+      frameId: 'f1',
+      el,
+      snapshot: true,
+    });
+  });
+
+  it('keeps saying so when the picked element is measured again', () => {
+    ctx.selection.elementSel = { frameId: 'f1' };
+    handle({ type: 'selected', element: el, again: true }, SNAPSHOT_FROM);
+    expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({
+      kind: 'element',
+      frameId: 'f1',
+      el,
+      snapshot: true,
+    });
+  });
+
+  it('is replaced by the live page, which is asked to select what was picked, and heard while it does', () => {
+    const picked = { frameId: 'f1', kind: 'element', el, snapshot: true };
+    ctx.selection.elementSel = picked as unknown as { frameId: string };
+    handle({ type: 'ready', url: `${origins.app}/`, title: 'T' }, origins.app);
+    expect(ctx.inspectors.send).toHaveBeenCalledWith('f1', {
+      type: 'select-anchored',
+      selector: 'h1',
+      text: 'Hi',
+      html: '<h1>Hi</h1>',
+    });
+    expect(snapshotWindows.isHandingOver('f1')).toBe(true);
+  });
+
+  it('asks the live page for nothing when what was picked was on a live page', () => {
+    ctx.selection.elementSel = { frameId: 'f1', kind: 'element', el } as unknown as { frameId: string };
+    handle({ type: 'ready', url: `${origins.app}/`, title: 'T' }, origins.app);
+    expect(ctx.inspectors.send).not.toHaveBeenCalledWith('f1', expect.objectContaining({ type: 'select-anchored' }));
+    expect(snapshotWindows.isHandingOver('f1')).toBe(false);
   });
 });
 

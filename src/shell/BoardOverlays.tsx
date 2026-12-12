@@ -20,12 +20,13 @@ import type { View } from './viewport.ts';
 interface PinsProps {
   /** The board, whose screens the pins are on. */
   drawn: Ready['board'];
-  board: Pick<BoardDomain, 'sizes' | 'connected'>;
+  board: Pick<BoardDomain, 'sizes'>;
   comments: Pick<
     CommentsDomain,
     | 'threads'
     | 'names'
     | 'pinRects'
+    | 'pinnable'
     | 'floating'
     | 'openThread'
     | 'draft'
@@ -51,7 +52,7 @@ function Pins({ board, comments, showing, camera, ...props }: PinsProps) {
       names={comments.names}
       frames={frames}
       sizes={sizes}
-      connected={board.connected}
+      connected={comments.pinnable}
       rects={comments.pinRects}
       view={camera}
       selectedId={comments.floating?.id ?? comments.openThread}

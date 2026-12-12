@@ -42,9 +42,15 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       scope={scope}
       device={edits.scopeDevice?.name ?? ''}
       onScopeChange={edits.setScoped}
-      onChange={(prop: StyleProp, value: string) => edits.change(elementSel, prop, value, scope)}
+      // What was picked on a snapshot is read, never edited: a preview would be lost with it, and can't be verified.
+      onChange={(prop: StyleProp, value: string) => {
+        if (!elementSel.snapshot) edits.change(elementSel, prop, value, scope);
+      }}
       onSelectParent={() => run('select-parent')}
-      onReset={() => edits.resetElement(elementSel.el.id)}
+      onReset={() => {
+        if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);
+      }}
+      readOnly={!!elementSel.snapshot}
     />
   );
 }

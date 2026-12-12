@@ -12,7 +12,10 @@ import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { letGoOnEscape, screenKeys, screenPresses } from './screenFocus.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { SNAPSHOT_FROM } from './snapshotMessages.ts';
+import { carryOver } from './snapshotReading.ts';
 import { snapshotStore } from './snapshotStore.ts';
+import { snapshotWindows } from './snapshotWindows.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -98,6 +101,8 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   const { boards, commentFlow, inspectors, selection, status } = ctx;
   const frame = boards.board?.frames.find((f) => f.id === frameId);
   const path = pagePath(msg.url, from);
+  // What was picked on the screen's snapshot, which this page replaces: read before the selection is let go.
+  const carried = carryOver(selection.elementSel, frameId);
   // A page that's reloaded under the pointer never said it left.
   ctx.setPointerOver(frameId, false, false);
   // A new page holds nothing yet, and says so when it does.
@@ -112,8 +117,29 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   selection.elementGone(frameId);
   if (path) pageAddress(frameId, frame?.path, path, ctx);
   ctx.sendSettings(frameId);
+  if (carried) {
+    snapshotWindows.handOver(frameId);
+    inspectors.send(frameId, carried);
+  }
   if (path) ctx.edits.replay(frameId, path, ctx.inSource);
   snapshotStore.pageReady(frameId, from, ctx.origins, (m) => inspectors.send(frameId, m));
+}
+
+/**
+ * A screen's snapshot can be inspected: its inspector is up and its page has loaded. Its pins are followed afresh in it,
+ * and it's given the mode and focus the live page has. Nothing else a page's load means applies: it has no address,
+ * height or title of its own, and the live page's are still the screen's.
+ */
+function snapshotReady(frameId: string, ctx: MessageContext): void {
+  ctx.commentFlow.pageLoaded(frameId);
+  snapshotWindows.ready(frameId);
+  ctx.sendSettings(frameId);
+}
+
+/** A page, or a screen's snapshot, finished loading in a screen. */
+function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
+  if (from === SNAPSHOT_FROM) snapshotReady(frameId, ctx);
+  else pageReady(frameId, msg, from, ctx);
 }
 
 const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
@@ -122,24 +148,39 @@ const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => 
 };
 
 /** An element picked in a screen: the one selection on the canvas, its properties shown. */
-function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageContext): void {
+function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageContext, snapshot: boolean): void {
   const { selection, inspectors, commentFlow } = ctx;
   // One selection on the canvas: picking in another screen clears the old one.
   const { elementSel } = selection;
   if (elementSel && elementSel.frameId !== frameId) inspectors.send(elementSel.frameId, { type: 'deselect' });
-  selection.setSelection({ kind: 'element', frameId, el: msg.element });
+  selection.setSelection({ kind: 'element', frameId, el: msg.element, ...(snapshot && { snapshot }) });
   commentFlow.closeFloating();
   selection.setActiveId(frameId);
   ctx.setPanelView('design');
+}
+
+/** What's selected in a page, or in a screen's snapshot, which is read and never edited. */
+function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
+  const snapshot = from === SNAPSHOT_FROM;
+  if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);
+  else elementPicked(frameId, msg, ctx, snapshot);
 }
 
 /**
  * The selected element measured again, as its page resized or a preview changed it. Nobody picked anything, so only
  * its snapshot changes: the panel stays where the person left it, Claude's answer included.
  */
-function selectionMeasured(frameId: string, msg: Message<'selected'>, ctx: MessageContext): void {
+function selectionMeasured(frameId: string, msg: Message<'selected'>, ctx: MessageContext, snapshot: boolean): void {
   const { elementSel } = ctx.selection;
-  if (elementSel?.frameId === frameId) ctx.selection.setSelection({ kind: 'element', frameId, el: msg.element });
+  if (elementSel?.frameId === frameId)
+    ctx.selection.setSelection({ kind: 'element', frameId, el: msg.element, ...(snapshot && { snapshot }) });
+}
+
+/** How tall a page's content is. Nothing rendered yet (an app still mounting) is no height to fit. */
+function pageHeight(frameId: string, msg: Message<'page-height'>, ctx: MessageContext): void {
+  if (msg.height <= 0) return;
+  const { height, viewport, layer, rendered } = msg;
+  ctx.boards.pageMeasured(frameId, { height, viewport, layer, rendered });
 }
 
 /**
@@ -156,7 +197,7 @@ export function handleInspectorMessage(
   const frame = boards.board?.frames.find((f) => f.id === frameId);
   switch (msg.type) {
     case 'ready':
-      pageReady(frameId, msg, from, ctx);
+      pageOrSnapshotReady(frameId, msg, from, ctx);
       break;
     case 'draft-text':
       // A draft's own scripts don't run on the drafts' origin, so only the inspector can say this from there.
@@ -173,18 +214,10 @@ export function handleInspectorMessage(
       break;
     }
     case 'selected':
-      if (msg.again) selectionMeasured(frameId, msg, ctx);
-      else elementPicked(frameId, msg, ctx);
+      picked(frameId, msg, from, ctx);
       break;
     case 'page-height':
-      // Nothing rendered yet (an app still mounting) is no height to fit.
-      if (msg.height > 0)
-        boards.pageMeasured(frameId, {
-          height: msg.height,
-          viewport: msg.viewport,
-          layer: msg.layer,
-          rendered: msg.rendered,
-        });
+      pageHeight(frameId, msg, ctx);
       break;
     case 'deselected':
       selection.elementGone(frameId);

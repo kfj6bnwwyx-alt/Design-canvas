@@ -146,6 +146,7 @@ export interface CommentsDomain
     Pick<
       CommentFlowApi,
       | 'pinRects'
+      | 'pinnable'
       | 'pins'
       | 'floating'
       | 'openThread'
@@ -334,6 +335,7 @@ export function commentsDomain(
     remove: comments.remove,
     ask: comments.ask,
     pinRects: flow.pinRects,
+    pinnable: flow.pinnable,
     pins: flow.pins,
     floating: flow.floating,
     openThread: flow.openThread,

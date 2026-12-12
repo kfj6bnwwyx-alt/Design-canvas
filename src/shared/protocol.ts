@@ -216,6 +216,11 @@ export type ShellMessage =
    */
   | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string }
   | { type: 'select'; id: string }
+  /**
+   * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,
+   * back with the app, takes over. A page still drawing is given a moment to have the element.
+   */
+  | { type: 'select-anchored'; selector: string; text: string; html: string }
   | { type: 'select-parent' }
   | { type: 'select-child' }
   | { type: 'deselect' }
