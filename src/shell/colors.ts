@@ -109,6 +109,32 @@ export function compactRgb(value: string): string | null {
     : `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${c.a})`;
 }
 
+/** A colour a browser would report: `rgb(1, 2, 3)` when opaque, `rgba(1, 2, 3, 0.5)` when not. */
+export function rgbText({ r, g, b, a }: Srgb): string {
+  const [x, y, z] = [r, g, b].map((n) => Math.max(0, Math.min(255, Math.round(n))));
+  const alpha = Math.round(Math.max(0, Math.min(1, a)) * 100) / 100;
+  return alpha >= 1 ? `rgb(${x}, ${y}, ${z})` : `rgba(${x}, ${y}, ${z}, ${alpha})`;
+}
+
+/** The colour at another alpha, 0–1; null for what can't be read without the page. */
+export function withAlpha(value: string, alpha: number): string | null {
+  const c = parseColor(value);
+  return c && rgbText({ ...c, a: alpha });
+}
+
+/** A colour's alpha as a whole percent; 100 for what can't be read. */
+export const alphaPercent = (value: string): number => Math.round((parseColor(value)?.a ?? 1) * 100);
+
+/**
+ * What picking `hex` in the well makes of a property that has `current`: the
+ * pick keeps the alpha it had, except over nothing at all (alpha 0), where an
+ * invisible pick would show nothing.
+ */
+export function pickedColor(hex: string, current: string): string {
+  const alpha = parseColor(current)?.a ?? 1;
+  return withAlpha(hex, alpha > 0 ? alpha : 1) ?? hexToRgb(hex);
+}
+
 /** `#010203` as `rgb(1, 2, 3)`, which is how a browser reports it. */
 export function hexToRgb(hex: string): string {
   const n = Number.parseInt(hex.slice(1), 16);

@@ -153,6 +153,33 @@ describe('tailwindScale v4', () => {
   });
 });
 
+describe('tailwindScale colours with alpha', () => {
+  const v3 = tailwindScale({ version: 3 });
+  const v4 = tailwindScale({ version: 4 });
+
+  it('keeps the alpha as the modifier, on the scale where Tailwind has one', () => {
+    expect(v4.describe('background-color', 'rgba(31, 111, 235, 0.5)', null)).toBe('bg-[#1f6feb]/50');
+    expect(v4.describe('color', 'rgba(31, 111, 235, 0.37)', null)).toBe('text-[#1f6feb]/37');
+    expect(v3.describe('color', 'rgba(31, 111, 235, 0.3)', null)).toBe('text-[#1f6feb]/30');
+    // v3 only has steps like 30 and 40.
+    expect(v3.describe('color', 'rgba(31, 111, 235, 0.37)', null)).toBe('text-[#1f6feb]/[0.37]');
+    expect(v4.describe('color', 'rgba(31, 111, 235, 0.375)', null)).toBe('text-[#1f6feb]/[0.375]');
+  });
+
+  it('leaves an opaque colour, nothing at all, and what is not rgb() as they were', () => {
+    expect(v4.describe('background-color', 'rgb(31, 111, 235)', null)).toBe('bg-[#1f6feb]');
+    expect(v4.describe('background-color', 'rgba(0, 0, 0, 0)', null)).toBe('bg-transparent');
+    expect(v4.describe('color', 'oklch(0.637 0.237 25.331 / 0.5)', null)).toBe(
+      'text-[oklch(0.637_0.237_25.331_/_0.5)]',
+    );
+  });
+
+  it('finds the class that set a colour with alpha', () => {
+    expect(v4.current('background-color', 'p-2 bg-[#1f6feb]/50', null)).toBe('bg-[#1f6feb]/50');
+    expect(v4.current('color', 'text-[#1f6feb]/[0.375]', null)).toBe('text-[#1f6feb]/[0.375]');
+  });
+});
+
 describe('tailwindScale with the project palette', () => {
   const palette = tailwindScale({ version: 4, colors: ['primary', 'brand-500', 'left-panel', 'noise'] });
   const plain = tailwindScale({ version: 4 });
@@ -416,7 +443,7 @@ describe('the other properties', () => {
   });
 
   it('keeps a colour’s alpha', () => {
-    expect(tw.describe('color', 'rgba(0, 0, 0, 0.5)', null)).toBe('text-[rgba(0,0,0,0.5)]');
+    expect(tw.describe('color', 'rgba(0, 0, 0, 0.5)', null)).toBe('text-[#000000]/50');
     expect(tw.describe('color', 'rgba(1, 2, 3, 1)', null)).toBe('text-[#010203]');
   });
 

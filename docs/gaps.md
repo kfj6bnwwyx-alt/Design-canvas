@@ -278,7 +278,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 | Colour names outside the palette | A name in the theme's palette (`--color-*`, a v3 config's `colors`) is a colour whatever it's called. Any other name is still told by excluding Tailwind's own non-colour families, so a plugin's `bg-noise` reads as a colour | Name Tailwind's default colours too, then a name in neither is no colour |
 | Values under `!important` | A percent or unitless line height can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. Lengths and colours are fine | Resolve percents by hand against the parent |
 | Older browsers and `display` | Animating `display` needs a recent browser. Without it a keyword reads as written, so `inline` on a flex child, which computes to `block`, fails | |
-| Picking over alpha | The colour well has no alpha, so picking a colour makes it opaque | An alpha control |
 
 ## From earlier phases
 

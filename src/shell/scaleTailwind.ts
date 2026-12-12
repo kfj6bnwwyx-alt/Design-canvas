@@ -1,6 +1,6 @@
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import { compactRgb, isTransparent } from './colors.ts';
+import { compactRgb, isTransparent, parseColor, wellHex } from './colors.ts';
 import type { Scope } from './edits.ts';
 import {
   type CssScale,
@@ -120,14 +120,29 @@ const opacityClass = (value: string) => {
   return onFives ? named(`opacity-${fmt(percent)}`) : arbitrary(`opacity-[${value}]`);
 };
 
+/** Opacities v3 names by default, in percent: `bg-red-500/30` works, `/37` needs an arbitrary value. */
+const V3_ALPHAS = [0, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, 100];
+
+/** Tailwind's way to say a colour's alpha: `/50`, or `/[0.375]` where its scale has no such step. */
+function alphaModifier({ v4 }: Tailwind, alpha: number): string {
+  const percent = alpha * 100;
+  const whole = Math.round(percent);
+  const named = near(percent, whole) && (v4 || V3_ALPHAS.includes(whole));
+  return named ? `/${whole}` : `/[${fmt(alpha)}]`;
+}
+
 /**
- * The canvas can't see the project's palette, so it can't call any colour off
- * it: a picked colour goes as an arbitrary value, unflagged, and Claude uses
+ * The canvas can't see the project's palette values, so it can't call a colour
+ * off it: a picked colour goes as an arbitrary value, unflagged, and Claude uses
  * the palette's name when it has this same colour (server/mcp/instructions.ts).
+ * A colour with alpha keeps it as Tailwind's modifier: `bg-[#1f6feb]/50`.
  */
-const colorClass = (prefix: string, value: string) => {
+const colorClass = (tw: Tailwind, prefix: string, value: string) => {
   if (isTransparent(value)) return named(`${prefix}-transparent`);
   if (value.toLowerCase() === 'currentcolor') return named(`${prefix}-current`);
+  const alpha = /^rgba?\(/i.test(value.trim()) ? parseColor(value)?.a : undefined;
+  const hex = wellHex(value);
+  if (alpha !== undefined && alpha < 1 && hex) return named(`${prefix}-[${hex}]${alphaModifier(tw, alpha)}`);
   return named(`${prefix}-[${compactRgb(value) ?? underscored(value)}]`);
 };
 
@@ -187,7 +202,7 @@ function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
   if (row) return named(row);
   if (spec.kind === 'keyword') return arbitrary(`[${prop}:${underscored(v)}]`);
   if (spec.kind === 'opacity') return opacityClass(v);
-  if (spec.kind === 'color') return colorClass(spec.tw[0], v);
+  if (spec.kind === 'color') return colorClass(tw, spec.tw[0], v);
   if (spec.kind === 'radius') return radiusClass(tw, v);
   if (spec.kind === 'font-weight') return arbitrary(`font-[${v}]`);
   return lengthClass(tw, prop, v);

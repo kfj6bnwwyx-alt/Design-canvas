@@ -155,6 +155,38 @@ test('verifies a picked colour Claude mapped to a palette class, which computes 
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
 
+test('sets and keeps a colour’s alpha, written as Tailwind’s modifier', async ({ page }) => {
+  await selectHeader(page);
+  const header = screen(page).locator('.card-header');
+  const alpha = page.locator('.field[title^="color"] input[aria-label="color alpha"]');
+  await expect(alpha).toHaveValue('100%');
+
+  // Alpha alone: the colour stays.
+  await alpha.fill('50');
+  await alpha.press('Enter');
+  await expect(header).toHaveCSS('color', 'rgba(31, 35, 40, 0.5)');
+  await expect(change(page, 'color')).toHaveText(/text-\[#1f2328\]\/50$/);
+  await expect(alpha).toHaveValue('50%');
+
+  // Picking a colour keeps the alpha it had.
+  await page.locator('.field[title^="color"] input[type="color"]').fill('#1f6feb');
+  await expect(header).toHaveCSS('color', 'rgba(31, 111, 235, 0.5)');
+  await expect(change(page, 'color')).toHaveText(/text-\[#1f6feb\]\/50$/);
+  await expect(alpha).toHaveValue('50%');
+
+  // The arrows step it by one, and ten with Shift.
+  await alpha.press('ArrowUp');
+  await expect(header).toHaveCSS('color', 'rgba(31, 111, 235, 0.51)');
+  await alpha.press('Shift+ArrowUp');
+  await expect(alpha).toHaveValue('61%');
+
+  // Back to opaque is a plain colour again.
+  await alpha.fill('100');
+  await alpha.press('Enter');
+  await expect(header).toHaveCSS('color', 'rgb(31, 111, 235)');
+  await expect(change(page, 'color')).toHaveText(/text-\[#1f6feb\]$/);
+});
+
 test('switches every screen to the app’s dark theme and back', async ({ page }) => {
   await page.goto('/__canvas/');
   await expect(screen(page).locator('.card-header')).toBeVisible();
