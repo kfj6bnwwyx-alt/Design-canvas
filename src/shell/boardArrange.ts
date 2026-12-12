@@ -16,7 +16,7 @@ interface Point {
 }
 
 /** Rows sit further apart than columns, so that each reads as one thing. */
-const ROW_GAP = FRAME_GAP * 2;
+export const ROW_GAP = FRAME_GAP * 2;
 
 /** The pages in the order asked for, then any others in the order they first come. */
 function pageOrder(frames: FrameModel[], asked: string[] = []): string[] {
@@ -99,7 +99,7 @@ export const cornerOf = (frames: FrameModel[]): Point => ({
 });
 
 /** Where each row starts: a row's own height below the one before, or further down to go clear of `obstacles`. */
-function rowTops(rows: Map<number, Box[]>, top: number, obstacles: Box[]): Map<number, number> {
+export function rowTops(rows: Map<number, Box[]>, top: number, obstacles: Box[]): Map<number, number> {
   const at = new Map<number, number>();
   let next = top;
   for (const i of [...rows.keys()].sort((a, b) => a - b)) {

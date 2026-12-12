@@ -23,12 +23,12 @@ import {
   withoutFrames,
   withoutItem,
 } from './boardChanges.ts';
-import { tidyUp } from './boardLayout.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { obstaclesFor } from './freeSpace.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
+import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
@@ -75,7 +75,7 @@ export interface BoardApi extends FrameSizesApi {
   removeItem: (item: CanvasItem) => boolean;
   /** Take several screens off the board at once, and the lines attached to them. */
   removeFrames: (ids: string[]) => void;
-  /** Line screens up in a row; `tidying` lets CSS glide them into place. */
+  /** Line screens up in a row, or a grid when the row would be very wide; `tidying` lets CSS glide them into place. */
   tidy: () => void;
   /** Several new screens, placed together. */
   addScreens: (screens: NewScreen[]) => FrameModel[];
@@ -186,7 +186,7 @@ export function useBoard(target: string | null): BoardApi {
     },
     tidy: () => {
       glide();
-      changeBoard((b) => ({ ...b, frames: tidyUp(b.frames) }));
+      changeBoard((b) => ({ ...b, frames: tidyUp(b.frames, pageSizes) }));
     },
     arrange: (request) => {
       glide();
