@@ -2,7 +2,14 @@
 // viewer imports this too, so it leans on nothing but its own stylesheet.
 
 import { Component, Fragment, type ReactNode, useMemo, useState } from 'react';
-import { type MdAlign, type MdBlock, type MdInline, type MdItem, parseDocument } from '../shared/markdown.ts';
+import {
+  type MdAlign,
+  type MdBlock,
+  type MdInline,
+  type MdItem,
+  type MdNote,
+  parseDocument,
+} from '../shared/markdown.ts';
 import { idOfHref, jumpTo } from './markdownJump.ts';
 import './Markdown.css';
 
@@ -52,11 +59,23 @@ function Inline({ node }: { node: MdInline }): ReactNode {
       return <Picture src={node.src} alt={node.alt} />;
     case 'br':
       return <br />;
+    case 'note':
+      return (
+        <sup className="md-fnref" data-md-id={noteRefId(node.id, node.k)}>
+          <Link href={`#${noteId(node.id)}`} label={`Footnote ${node.n}`}>
+            {node.n}
+          </Link>
+        </sup>
+      );
   }
 }
 
+/** Where a footnote is at the foot of the document, and where its `k`th marker is: ids the links within it go to. */
+const noteId = (id: string) => `fn:${id}`;
+const noteRefId = (id: string, k: number) => (k === 1 ? `fnref:${id}` : `fnref:${id}:${k}`);
+
 /** A link: another site's in a new tab, or one within the document (`#id`), which scrolls to where it points. */
-function Link({ href, children }: { href: string; children: ReactNode }) {
+function Link({ href, label, children }: { href: string; label?: string; children: ReactNode }) {
   if (!href.startsWith('#')) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer">
@@ -67,6 +86,7 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a
       href={href}
+      aria-label={label}
       onClick={(e) => {
         // Not the address bar's own `#`, which the board has no use for.
         e.preventDefault();
@@ -110,6 +130,41 @@ function List({ block }: { block: Extract<MdBlock, { t: 'list' }> }) {
     <Item key={i} item={item} />
   ));
   return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;
+}
+
+/** The marks at the end of a note that lead back to where it was cited, one for each time. */
+function Backlinks({ note }: { note: MdNote }) {
+  return Array.from({ length: note.refs }, (_, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: one for each citation, in order
+    <Link key={i} href={`#${noteRefId(note.id, i + 1)}`} label={`Back to where footnote ${note.n} is cited`}>
+      {i === 0 ? '↩' : `↩${i + 1}`}
+    </Link>
+  ));
+}
+
+function Note({ note }: { note: MdNote }) {
+  const last = note.children.at(-1);
+  const before = last?.t === 'paragraph' ? note.children.slice(0, -1) : note.children;
+  return (
+    <li data-md-id={noteId(note.id)}>
+      <Blocks blocks={before} />
+      <p>
+        {last?.t === 'paragraph' && <Inlines nodes={last.children} />} <Backlinks note={note} />
+      </p>
+    </li>
+  );
+}
+
+function Notes({ items }: { items: MdNote[] }) {
+  return (
+    <section className="md-notes" aria-label="Footnotes">
+      <ol>
+        {items.map((note) => (
+          <Note key={note.id} note={note} />
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 const alignStyle = (a: MdAlign) => (a ? { textAlign: a } : undefined);
@@ -171,6 +226,8 @@ function BlockView({ block }: { block: MdBlock }): ReactNode {
       return <Table block={block} />;
     case 'hr':
       return <hr />;
+    case 'notes':
+      return <Notes items={block.items} />;
   }
 }
 

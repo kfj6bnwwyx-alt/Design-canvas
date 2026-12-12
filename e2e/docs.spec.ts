@@ -663,3 +663,23 @@ test('a link to a heading scrolls the open document to it, and leaves the addres
   expect(page.url()).toBe(before);
   await client.close();
 });
+
+test('a footnote shows at the foot of the document, and its marker and note link to each other', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  const filler = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join('\n\n');
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Cited', text: `A claim[^src].\n\n${filler}\n\n[^src]: Where it comes from.` },
+  });
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  const note = reader.locator('.md-notes li');
+  await expect(note).toContainText('Where it comes from.');
+  await expect(note).not.toBeInViewport();
+  await reader.getByRole('link', { name: 'Footnote 1', exact: true }).click();
+  await expect(note).toBeInViewport();
+  await note.getByRole('link', { name: /Back to where footnote 1/ }).click();
+  await expect(reader.getByRole('link', { name: 'Footnote 1', exact: true })).toBeInViewport();
+  await client.close();
+});

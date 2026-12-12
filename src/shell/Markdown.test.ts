@@ -102,3 +102,28 @@ describe('links within a document', () => {
     expect(scrolled).toHaveLength(1);
   });
 });
+
+describe('footnotes', () => {
+  const doc = 'Claim[^a] and again[^a].\n\n[^a]: The source.\n';
+
+  it('number the marker, and draw the note at the foot with a way back for each citing', () => {
+    const host = show(doc);
+    expect(host.querySelector('sup a')?.textContent).toBe('1');
+    expect(host.querySelectorAll('sup')).toHaveLength(2);
+    const note = host.querySelector('.md-notes li');
+    expect(note?.textContent).toContain('The source.');
+    expect([...(note?.querySelectorAll('a') ?? [])].map((a) => a.textContent)).toEqual(['↩', '↩2']);
+  });
+
+  it('are linked both ways', () => {
+    const host = show(doc);
+    const scrolled: string[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.mdId ?? '');
+    };
+    act(() => host.querySelector<HTMLElement>('sup a')?.click());
+    act(() => host.querySelector<HTMLElement>('.md-notes a')?.click());
+    act(() => host.querySelectorAll<HTMLElement>('.md-notes a')[1]?.click());
+    expect(scrolled).toEqual(['fn:a', 'fnref:a', 'fnref:a:2']);
+  });
+});

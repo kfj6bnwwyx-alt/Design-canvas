@@ -2,7 +2,7 @@
 // turned into an HTML string: whoever shows the tree builds elements from it, so nothing in a document can become
 // markup. Raw HTML in the source is kept as text, and a link or image only carries an address that is safe to follow.
 
-import type { Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
+import type { FootnoteDefinition, Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
@@ -19,7 +19,17 @@ export type MdInline =
   | { t: 'em' | 'strong' | 'del'; children: MdInline[] }
   | { t: 'link'; href: string; children: MdInline[] }
   | { t: 'image'; src: string; alt: string }
+  /** A footnote's marker: note number `n`, the `k`th time it's cited. Only `parseDocument` makes one. */
+  | { t: 'note'; id: string; n: number; k: number }
   | { t: 'br' };
+
+/** A footnote at the foot of a document: its number, how many times it's cited, and what it says. */
+export interface MdNote {
+  id: string;
+  n: number;
+  refs: number;
+  children: MdBlock[];
+}
 
 export type MdAlign = 'left' | 'right' | 'center' | null;
 
@@ -37,12 +47,18 @@ export type MdBlock =
   | { t: 'quote'; children: MdBlock[] }
   | { t: 'list'; ordered: boolean; start: number; items: MdItem[] }
   | { t: 'table'; align: MdAlign[]; head: MdInline[][]; rows: MdInline[][][] }
+  /** The footnotes cited, in the order they were first cited: after the document, from `parseDocument` only. */
+  | { t: 'notes'; items: MdNote[] }
   | { t: 'hr' };
 
 /** What only a document being shown needs, which a block being edited doesn't: it depends on the whole document. */
 interface DocState {
   /** The ids headings have taken, so each is its own. */
   ids: Set<string>;
+  /** The footnotes the document defines, by label. */
+  notes: Map<string, FootnoteDefinition>;
+  /** The footnotes cited so far: their number, and how often. */
+  cited: Map<string, { n: number; refs: number }>;
 }
 
 interface Ctx {
@@ -87,7 +103,8 @@ const plainOf = (nodes: MdInline[]): string =>
     .map((n) => {
       if (n.t === 'text' || n.t === 'code') return n.text;
       if (n.t === 'image') return n.alt;
-      return n.t === 'br' ? ' ' : plainOf(n.children);
+      if (n.t === 'br') return ' ';
+      return n.t === 'note' ? '' : plainOf(n.children);
     })
     .join('');
 
@@ -179,6 +196,16 @@ function pictured(url: string | undefined, alt: string | null | undefined): MdIn
   return src ? [{ t: 'image', src, alt: alt ?? '' }] : alt ? [text(alt)] : [];
 }
 
+/** A footnote's marker: numbered by where it's first cited, or its label as text where there's no note of that name. */
+function cite(ctx: Ctx, id: string, label: string): MdInline[] {
+  const doc = ctx.doc;
+  if (!doc?.notes.has(id)) return [text(`[${label}]`)];
+  const seen = doc.cited.get(id) ?? { n: doc.cited.size + 1, refs: 0 };
+  seen.refs++;
+  doc.cited.set(id, seen);
+  return [{ t: 'note', id, n: seen.n, k: seen.refs }];
+}
+
 function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
   switch (node.type) {
     case 'text':
@@ -202,7 +229,7 @@ function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
     case 'imageReference':
       return pictured(ctx.defs.get(node.identifier), node.alt);
     case 'footnoteReference':
-      return [text(`[${node.label ?? node.identifier}]`)];
+      return cite(ctx, node.identifier, node.label ?? node.identifier);
     // Raw HTML, and anything else with source text, is shown as the characters it was written with.
     default:
       return 'value' in node ? [text(String(node.value))] : [];
@@ -657,9 +684,37 @@ export const boundMarkdown = (source: string, budget = PARSE_BUDGET) =>
 
 /** A parsed tree as the canvas's blocks, with its reference links resolved and its size capped. */
 export function blocksOfTree(tree: Root, shown = false): MdBlock[] {
-  const ctx: Ctx = { nodes: 0, defs: new Map(), doc: shown ? { ids: new Set() } : undefined };
+  const doc = shown ? { ids: new Set<string>(), notes: footnotesIn(tree, new Map()), cited: new Map() } : undefined;
+  const ctx: Ctx = { nodes: 0, defs: new Map(), doc };
   collectDefs(tree, ctx.defs);
-  return blocksOf(tree.children, ctx, 0);
+  const blocks = blocksOf(tree.children, ctx, 0);
+  return doc ? [...blocks, ...notesBlock(ctx, doc)] : blocks;
+}
+
+/** The footnote definitions anywhere in the tree, the first of a label standing. */
+function footnotesIn(node: Nodes, found: Map<string, FootnoteDefinition>): Map<string, FootnoteDefinition> {
+  if (node.type === 'footnoteDefinition') {
+    if (!found.has(node.identifier)) found.set(node.identifier, node);
+  } else if ('children' in node) {
+    for (const child of node.children) footnotesIn(child, found);
+  }
+  return found;
+}
+
+/**
+ * The footnotes that were cited, as a block at the foot of the document, numbered as first cited. A note can cite
+ * another, which is then numbered after those before it. One that nothing cites isn't shown, as on GitHub.
+ */
+function notesBlock(ctx: Ctx, doc: DocState): MdBlock[] {
+  const items: MdNote[] = [];
+  for (const [id, seen] of doc.cited) {
+    if (!take(ctx)) break;
+    // `cited` grows as notes are read, and a map is walked to its end as it grows.
+    items.push({ id, n: seen.n, refs: seen.refs, children: blocksOf(doc.notes.get(id)?.children ?? [], ctx, 1) });
+  }
+  // How often each is cited is known only once every note has been read.
+  for (const item of items) item.refs = doc.cited.get(item.id)?.refs ?? item.refs;
+  return items.length ? [{ t: 'notes', items }] : [];
 }
 
 const parse = (text: string): Root => fromMarkdown(text, { extensions: [GFM], mdastExtensions: [GFM_TREE] });
