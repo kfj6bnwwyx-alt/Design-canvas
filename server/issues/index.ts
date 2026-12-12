@@ -5,11 +5,12 @@ import { formatComments, parseComments, storedThreads } from '../comments/format
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
 import { ghBin, ghProblem, ISSUE_LIMIT, listArgs, run } from './gh.ts';
 import { type Merged, mergeThreads } from './merge.ts';
-import { PULLED_FILE, pulledChanged, readPulled, writePulled } from './pulledList.ts';
+import { PULLED_FILE, type PulledState, pulledChanged, readPulled, writePulled } from './pulledList.ts';
+import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
 import { type GhIssue, issueToThread, parseGhIssues } from './toThreads.ts';
 
-const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--check]
+const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--push] [--check]
 
 Pulls the comments left on a published board, which arrive as GitHub issues, into this project's
 comment threads, pinned where they were left. It reads the repository's most recently updated
@@ -18,7 +19,10 @@ token: install it from https://cli.github.com and run \`gh auth login\`.
 
       --project  The project folder. Default: the current folder
       --repo     The repository, owner/name. Default: this project's github.com "origin"
-      --check    Only look: say what would change and write nothing
+      --push     After pulling, post what you wrote on the canvas under a pulled thread to its issue as a
+                 comment, and close the issue of a thread marked complete. Each is posted once. Replies
+                 from Claude or the canvas are never posted
+      --check    Only look: say what would change and write nothing (with --push, what would be posted)
 `;
 
 /** What a pull found, to print. */
@@ -108,7 +112,7 @@ const unreadable = (name: string) =>
   `.canvas/${name} is there but the canvas can't read it all (a merge conflict, perhaps), so nothing was changed. Fix it, or move it aside, and run again.`;
 
 /** The comments and the issues pulled before; what to say instead when either can't be read. */
-async function readState(project: string): Promise<{ have: Thread[]; before: string[] } | { problem: string }> {
+async function readState(project: string): Promise<{ have: Thread[]; before: PulledState } | { problem: string }> {
   const have = await readThreads(project);
   if (!have) return { problem: unreadable('comments.json') };
   const before = await readPulled(project);
@@ -117,9 +121,9 @@ async function readState(project: string): Promise<{ have: Thread[]; before: str
 }
 
 /** The threads first: an issue listed as pulled whose thread was never written would never be added. */
-async function save(project: string, before: string[], merged: Merged): Promise<void> {
+async function save(project: string, before: PulledState, merged: Merged): Promise<void> {
   if (merged.changed) await writeOwnFile(project, canvasFile(project, 'comments.json'), formatComments(merged.threads));
-  if (pulledChanged(before, merged.pulled)) await writePulled(project, merged.pulled);
+  if (pulledChanged(before.pulled, merged.pulled)) await writePulled(project, merged.pulled, before.pushed);
 }
 
 async function pull(project: string, repo: string, check: boolean): Promise<number> {
@@ -131,10 +135,17 @@ async function pull(project: string, repo: string, check: boolean): Promise<numb
   const state = await readState(project);
   if ('problem' in state) return fail(state.problem);
   const { threads, skipped, leftOut } = threadsFrom(issues);
-  const merged = mergeThreads(state.have, threads, state.before);
+  const merged = mergeThreads(state.have, threads, state.before.pulled);
   if (!check) await save(project, state.before, merged);
   process.stdout.write(summary({ ...merged, read: issues.length, skipped, leftOut: leftOut + merged.leftOut }, check));
   return 0;
+}
+
+/** What was written here, posted to the issues it's under, from the files as the pull left them. */
+async function push(project: string, repo: string, check: boolean): Promise<number> {
+  const state = await readState(project);
+  if ('problem' in state) return fail(state.problem);
+  return pushToGithub(project, repo, check, state.have, state.before, (t) => process.stdout.write(t), fail);
 }
 
 /** `canvas issues`. Returns the exit code. */
@@ -144,6 +155,7 @@ export async function runIssues(argv: string[]): Promise<number> {
     options: {
       project: { type: 'string' },
       repo: { type: 'string' },
+      push: { type: 'boolean', default: false },
       check: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -156,7 +168,8 @@ export async function runIssues(argv: string[]): Promise<number> {
   const found = await findRepo(project, values.repo);
   if ('problem' in found) return fail(found.problem);
   try {
-    return await pull(project, found.repo, values.check);
+    const pulled = await pull(project, found.repo, values.check);
+    return pulled === 0 && values.push ? await push(project, found.repo, values.check) : pulled;
   } catch (err) {
     return fail(`Couldn't update the comments: ${err instanceof Error ? err.message : String(err)}`);
   }

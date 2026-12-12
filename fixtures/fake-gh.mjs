@@ -5,10 +5,21 @@
 // Like gh, `--label` lists only the issues with that label.
 //   CANVAS_FAKE_GH_FAIL  missing-repo | signed-out: fail the way gh does
 //   CANVAS_FAKE_GH_LOG   a file the arguments are appended to
+//   CANVAS_FAKE_GH_FAIL_ON  comment | close: `gh issue comment` or `gh issue close` fails; the others work
+// `gh issue comment <url> --body <text>` and `gh issue close <url>` succeed and print nothing, as gh does with a tty-less stdout.
 import { appendFileSync, readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 if (process.env.CANVAS_FAKE_GH_LOG) appendFileSync(process.env.CANVAS_FAKE_GH_LOG, `${JSON.stringify(args)}\n`);
+
+const failOn = process.env.CANVAS_FAKE_GH_FAIL_ON;
+if (args[0] === 'issue' && (args[1] === 'comment' || args[1] === 'close')) {
+  if (failOn === args[1]) {
+    process.stderr.write('GraphQL: Resource not accessible by integration (addComment)\n');
+    process.exit(1);
+  }
+  process.exit(0);
+}
 
 const failures = {
   'missing-repo': "GraphQL: Could not resolve to a Repository with the name 'acme/site'. (repository)",
