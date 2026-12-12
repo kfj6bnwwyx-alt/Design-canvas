@@ -71,8 +71,8 @@ export class ActivityLog {
     });
   }
 
-  /** A comment thread's event; `body` is the message posted, when there is one. */
-  recordThread(event: CommentActivity, thread: Thread, who: Actor, body?: string): void {
+  /** A comment thread's event; `body` is the message posted, when there is one, and `agent` who was asked, by name. */
+  recordThread(event: CommentActivity, thread: Thread, who: Actor, body?: string, agent?: string): void {
     const a = thread.anchor;
     this.add({
       at: new Date().toISOString(),
@@ -83,6 +83,7 @@ export class ActivityLog {
       selector: a.kind === 'element' ? a.selector : '',
       text: a.kind === 'element' ? a.text : '',
       changes: '',
+      ...(agent && (event === 'asked' || event === 'unasked') && { agent }),
       ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),
     });
   }

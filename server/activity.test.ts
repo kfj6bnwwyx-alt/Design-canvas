@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { ActivityLog, CANVAS, CLAUDE } from './activity.ts';
 import { EditStore } from './edits.ts';
@@ -17,6 +18,19 @@ const edit = (id: string, page = '/'): Edit => ({
 const ana = { kind: 'person' as const, name: 'Ana' };
 
 describe('ActivityLog', () => {
+  it('records which agent a thread was handed to, for asking and taking it back only', () => {
+    const log = new ActivityLog(null);
+    const thread = { id: 't1', anchor: { kind: 'canvas' } } as unknown as Thread;
+    log.recordThread('asked', thread, ana, undefined, 'Codex');
+    log.recordThread('unasked', thread, ana, undefined, 'Codex');
+    log.recordThread('replied', thread, ana, 'hi', 'Codex');
+    expect(log.recent().map((e) => [e.event, e.agent])).toEqual([
+      ['asked', 'Codex'],
+      ['unasked', 'Codex'],
+      ['replied', undefined],
+    ]);
+  });
+
   it('records who signed a screen off as ready for dev, and who took it back', () => {
     const log = new ActivityLog(null);
     log.recordScreen('ready', { id: 'f1', name: 'Checkout', page: '/checkout' }, ana);

@@ -16,6 +16,15 @@ describe('describeEvent', () => {
     expect(describeEvent({ ...base, screen: 'f1' })).toBe('Ana marked a screen ready for dev');
     expect(describeEvent({ ...base, screen: 'f1', event: 'unready' })).toBe('Ana took a screen off ready for dev');
   });
+  it('names the agent that was asked, Claude when none is recorded', () => {
+    const asked: ActivityEvent = { ...base, event: 'asked', thread: 't1' };
+    expect(describeEvent({ ...asked, agent: 'Codex' })).toBe('Ana asked Codex about a thread');
+    expect(describeEvent({ ...asked, event: 'unasked', agent: 'Devin' })).toBe(
+      'Ana stopped asking Devin about a thread',
+    );
+    expect(describeEvent({ ...asked, event: 'unasked' })).toBe('Ana stopped asking Claude about a thread');
+    expect(describeEvent({ ...asked, event: 'replied', agent: 'Codex' })).toBe('Ana replied');
+  });
   it('still describes edits and threads', () => {
     expect(describeEvent({ ...base, event: 'sent', edit: 'e1', changes: 'gap 0px → 4px' })).toBe(
       'Ana sent: gap 0px → 4px',
@@ -28,5 +37,7 @@ describe('parseActivity', () => {
   it('takes a screen event, and refuses a screen id that is not text', () => {
     expect(parseActivity({ ...base, screen: 'f1' })).not.toBeNull();
     expect(parseActivity({ ...base, screen: 4 })).toBeNull();
+    expect(parseActivity({ ...base, agent: 'Codex' })?.agent).toBe('Codex');
+    expect(parseActivity({ ...base, agent: 7 })).toBeNull();
   });
 });

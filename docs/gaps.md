@@ -291,7 +291,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Other agents
 
-- `@Claude` goes to whichever agent is chosen, and the activity log's verbs still say "asked Claude about a thread".
 - Comments written by an agent over MCP are signed with the name of the one running. With none running they say Claude, which is what connects from outside.
 - Devin can read `.env` and the like. The canvas can't tell it not to except by writing to its config files, which it shouldn't.
 - Codex's commands have no network, even after a yes, so `npm install` from a run fails.

@@ -8,7 +8,7 @@ import type { EventStream } from '../events.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 
-type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded'>;
+type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
 async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: Runs) {
@@ -16,7 +16,7 @@ async function openComments(root: string, events: EventStream, activity: Activit
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
     (event, thread, who, body) => {
-      activity.recordThread(event, thread, who, body);
+      activity.recordThread(event, thread, who, body, claude.agentName());
       handOverThread(claude, event, thread, who, body);
     },
   );

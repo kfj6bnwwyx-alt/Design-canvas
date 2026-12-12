@@ -119,6 +119,9 @@ export class ClaudeRuns {
     return { ...CLAUDE, name };
   };
 
+  /** Who a request from the board goes to: the one chosen, or Claude when the person's own session does the work. */
+  readonly agentName = (): string => (this.o.disabled ? CLAUDE.name : this.agent.name);
+
   /** Switch to another agent for what's asked from here on. Returns why not, or null. */
   async choose(id: string): Promise<string | null> {
     if (this.o.disabled) return this.o.disabled;
