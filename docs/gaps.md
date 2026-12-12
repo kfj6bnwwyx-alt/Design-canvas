@@ -197,7 +197,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 
 | Gap | What happens |
 |---|---|
-| Two tabs | The last save wins, with no merge and no warning |
+| Two tabs | A save from a tab that missed another's is held back with a notice (*Reload* or *Keep mine*), but there's no merge: *Keep mine* overwrites the other tab's changes whole, and a tab that missed a save can't be brought up to date without reloading |
 | Outside changes | A `git pull` or an edit to `board.json` shows only after a reload. Comments reload live; the board doesn't |
 | Two canvases on one project | They share `board.json`, so each can overwrite the other |
 | Newer files | A board from a newer canvas that this one can't read opens as the default, and the next change overwrites the file. One that isn't JSON at all is kept as `board.json.unreadable` |

@@ -32,7 +32,7 @@ import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
-import { type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
+import { type SaveConflict, type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
 const TIDY_DURATION = 450;
 
@@ -41,6 +41,8 @@ export interface BoardApi extends FrameSizesApi {
   board: Board | null;
   /** The last change the server made to a save (`useSavedBoard`): undo's history takes it too. */
   serverFixed: ServerFixed | null;
+  /** The project's board is newer than the one this tab loaded, and saving waits for a choice; null otherwise. */
+  saveConflict: SaveConflict | null;
   /** Put the whole board back as it was (undo). */
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
@@ -85,7 +87,7 @@ export interface BoardApi extends FrameSizesApi {
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
 export function useBoard(target: string | null): BoardApi {
-  const [board, setBoard, serverFixed] = useSavedBoard(target);
+  const [board, setBoard, serverFixed, saveConflict] = useSavedBoard(target);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -118,6 +120,7 @@ export function useBoard(target: string | null): BoardApi {
   return {
     board,
     serverFixed,
+    saveConflict,
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,

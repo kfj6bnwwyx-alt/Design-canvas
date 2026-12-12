@@ -131,14 +131,19 @@ describe('the document routes', () => {
     const first = (await (await ask('board/saved', 'POST', board(false))).json()).savedAt;
     // Both tabs opened at the first save. Tab A hides the card.
     const a = (await (await ask('board/saved', 'POST', { ...board(true), base: first })).json()).savedAt;
-    // Tab B, still on the first save, sends its own change without the flag: it's kept, and B is told.
-    const b = await (await ask('board/saved', 'POST', { ...board(false), base: first })).json();
+    // Tab B, still on the first save, is held back with the newer stamp: nothing is written.
+    const held = await ask('board/saved', 'POST', { ...board(false), base: first });
+    expect([held.status, await held.json()]).toEqual([409, { conflict: true, savedAt: a }]);
+    expect((await (await ask('board/saved')).json()).docs[0]).toMatchObject({ hiddenFromAI: true });
+    // Once B chooses to keep its board, its change without the flag is kept hidden, and B is told.
+    const b = await (await ask('board/saved', 'POST', { ...board(false), base: first, force: true })).json();
     expect(b.kept).toEqual({ hidden: ['h1'], docs: [], notes: [] });
     let saved = await (await ask('board/saved')).json();
     expect(saved.docs[0]).toMatchObject({ id: 'h1', hiddenFromAI: true });
     expect(saved).not.toHaveProperty('base');
+    expect(saved).not.toHaveProperty('force');
     // B, stale again, takes the card off: it's put back.
-    const gone = await (await ask('board/saved', 'POST', { ...board(false, false), base: a })).json();
+    const gone = await (await ask('board/saved', 'POST', { ...board(false, false), base: a, force: true })).json();
     expect(gone.kept.docs).toHaveLength(1);
     saved = await (await ask('board/saved')).json();
     expect(saved.docs[0]).toMatchObject({ id: 'h1', hiddenFromAI: true });
