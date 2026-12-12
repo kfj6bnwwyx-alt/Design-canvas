@@ -4,9 +4,10 @@ import type { Size } from './camera.ts';
 import type { TrackedEdit } from './edits.ts';
 import { planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
-import { restTimes, ScreenHover } from './restingFacts.ts';
+import { restTimes } from './restingFacts.ts';
 import { screensNeedingPage } from './restingNeeds.ts';
 import { restingScreens } from './restingScreens.ts';
+import { screenHover } from './screenHover.ts';
 import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
 import { snapshotStore } from './snapshotStore.ts';
@@ -35,24 +36,25 @@ interface Options {
 }
 
 /** The screens someone is using now: selected in, the pointer resting on, clicked into or pointed at in Interact, or a comment on. */
-function inUse(o: Options, hover: ScreenHover): Set<string> {
+function inUse(o: Options): Set<string> {
   const using = new Set<string>();
   const selected = frameOfSelection(o.selection);
   for (const f of o.frames) {
-    if (f.id === selected || f.id === hover.resting() || f.id === o.commentOn || screenUse.isIn(f.id)) using.add(f.id);
+    if (f.id === selected || f.id === screenHover.resting() || f.id === o.commentOn || screenUse.isIn(f.id))
+      using.add(f.id);
   }
   return using;
 }
 
 /** What the board knows, for `candidates`. */
-function factsOf(o: Options, hover: ScreenHover, lastUsed: Map<string, number>): Facts {
+function factsOf(o: Options, lastUsed: Map<string, number>): Facts {
   const stage = o.viewport.current?.getBoundingClientRect();
   return {
     frames: o.frames,
     sizes: o.sizes,
     view: o.getView(),
     stage: { width: stage?.width ?? 0, height: stage?.height ?? 0 },
-    using: inUse(o, hover),
+    using: inUse(o),
     needsPage: screensNeedingPage({
       frames: o.frames,
       edits: o.edits,
@@ -78,12 +80,12 @@ function noteUse(facts: Facts, lastUsed: Map<string, number>, now: number): void
 }
 
 /** One look at the board: who has been using what, then who rests and who wakes. */
-function look(o: Options, hover: ScreenHover, lastUsed: Map<string, number>): void {
+function look(o: Options, lastUsed: Map<string, number>): void {
   const now = Date.now();
   for (const id of Object.keys(restingScreens.all())) {
     if (!o.frames.some((f) => f.id === id)) restingScreens.forget(id);
   }
-  const facts = factsOf(o, hover, lastUsed);
+  const facts = factsOf(o, lastUsed);
   noteUse(facts, lastUsed, now);
   const plan = planResting(candidates(facts), now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
@@ -99,18 +101,15 @@ function look(o: Options, hover: ScreenHover, lastUsed: Map<string, number>): vo
 export function useResting(opts: Options): void {
   const latest = useLatest(opts);
   const lastUsed = useRef(new Map<string, number>());
-  const hover = useRef<ScreenHover | null>(null);
-  if (!hover.current) hover.current = new ScreenHover(Date.now, (id) => restingScreens.wake(id));
-  const mine = hover.current;
 
   useEffect(() => {
-    const stop = mine.watch();
-    const timer = setInterval(() => look(latest.current, mine, lastUsed.current), LOOK_EVERY);
+    const stop = screenHover.watch();
+    const timer = setInterval(() => look(latest.current, lastUsed.current), LOOK_EVERY);
     return () => {
       stop();
       clearInterval(timer);
     };
-  }, [mine, latest]);
+  }, [latest]);
 
   useEffect(() => {
     restingScreens.setOff(opts.keepLive);
@@ -119,6 +118,6 @@ export function useResting(opts: Options): void {
   // What brings a screen back or keeps it live changes: don't wait for the next look.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a look reads the latest options through a ref
   useEffect(() => {
-    look(latest.current, mine, lastUsed.current);
+    look(latest.current, lastUsed.current);
   }, [opts.selection, opts.edits, opts.working, opts.layered, opts.commentOn, opts.frames, opts.keepLive]);
 }

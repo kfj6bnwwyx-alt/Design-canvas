@@ -51,6 +51,15 @@ export class ScreenHover {
     if (frameId) this.timer = setTimeout(() => this.rested(frameId), this.delay);
   }
 
+  /**
+   * A screen's page (or its snapshot) says the pointer is on it, or has left: the board hears nothing from the pointer
+   * inside a frame that takes it, so this is how a screen showing a snapshot that can be inspected is known to be pointed at.
+   */
+  pointerOn(frameId: string, on: boolean): void {
+    if (on) this.over(frameId);
+    else if (this.id === frameId) this.over(null);
+  }
+
   /** The screen the pointer has rested on, if it has been there long enough. */
   resting(): string | null {
     return this.id && this.now() - this.since >= this.delay ? this.id : null;

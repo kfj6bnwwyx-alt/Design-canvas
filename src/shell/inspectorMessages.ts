@@ -12,6 +12,7 @@ import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenKeys, screenPresses } from './screenFocus.ts';
+import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
@@ -261,6 +262,8 @@ export function handleInspectorMessage(
       break;
     case 'pointer-over':
       ctx.setPointerOver(frameId, msg.page, msg.selection);
+      // A screen at rest wakes when the pointer stays on it (restingFacts.ts).
+      screenHover.pointerOn(frameId, msg.page);
       break;
     case 'context-menu':
       if (frame) screenMenu(frameId, msg, ctx);

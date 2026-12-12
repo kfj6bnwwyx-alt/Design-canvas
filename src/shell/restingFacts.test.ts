@@ -75,6 +75,20 @@ describe('the screen the pointer rests on', () => {
     expect(rested).toHaveBeenCalledTimes(1);
   });
 
+  it('is told by a screen that the pointer is on it, and that it has left', () => {
+    const rested = vi.fn();
+    const hover = new ScreenHover(Date.now, rested);
+    hover.pointerOn('a', true);
+    vi.advanceTimersByTime(HOVER_WAKE);
+    expect(rested).toHaveBeenCalledWith('a');
+    expect(hover.resting()).toBe('a');
+    // Another screen leaving is not this one leaving.
+    hover.pointerOn('b', false);
+    expect(hover.resting()).toBe('a');
+    hover.pointerOn('a', false);
+    expect(hover.resting()).toBeNull();
+  });
+
   it('follows the pointer over the document, and off the window', () => {
     document.body.innerHTML = '<div data-canvas-item="frame:f_1"><i id="in"></i></div><b id="out"></b>';
     const hover = new ScreenHover();
