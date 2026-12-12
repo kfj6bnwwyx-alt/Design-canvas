@@ -350,7 +350,7 @@ The server sends its full instructions when you connect, and those are what to f
 | `list_comments` / `reply_to_comment` / `resolve_comment` | Work through comment threads |
 | `suggest_edits` | Preview concrete changes for someone to check and send |
 
-Resources: `canvas://context`, `canvas://edits/{id}/context` (how many similar elements the page has, and the components and tokens likely involved) and `canvas://activity`.
+Resources: `canvas://context`, `canvas://edits/{id}/context` (how many similar elements the page has, and the components and tokens likely involved), `canvas://edits/{id}/picture` (a PNG of the element as the page showed it when the edit was sent, before the change; `get_pending_edits` lists it as `picture` once taken, which needs Google Chrome and is done in the background after the send, so a missing browser costs only the picture) and `canvas://activity`.
 
 Three things to keep to:
 

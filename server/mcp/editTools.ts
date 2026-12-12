@@ -5,15 +5,17 @@ import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { CommentStore } from '../comments.ts';
+import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
-function forClaude(e: Edit) {
+function forClaude(e: Edit, pictures?: Pick<EditPictures, 'has'>) {
   const { status: _s, reason: _r, note: _n, ...rest } = e;
-  return rest;
+  // The picture is read by reference, so a long list of edits stays short.
+  return pictures?.has(e.id) ? { ...rest, picture: pictureUri(e.id) } : rest;
 }
 
 /** get_pending_edits, mark_applied and mark_failed. */
@@ -23,6 +25,7 @@ export function registerEditTools(
   comments: CommentStore | undefined,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
+  pictures?: Pick<EditPictures, 'has'>,
 ) {
   server.registerTool(
     'get_pending_edits',
@@ -41,7 +44,7 @@ export function registerEditTools(
             .filter(awaitingClaude)
             .map((t) => threadForClaude(t, comments))
         : [];
-      const edits = store.pending().map(forClaude);
+      const edits = store.pending().map((e) => forClaude(e, pictures));
       return text({
         edits,
         ...(edits.length && { editsNote: EDITS_NOTE }),

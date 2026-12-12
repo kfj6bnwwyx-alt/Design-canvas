@@ -2,6 +2,7 @@ import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/serv
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ActivityLog } from '../activity.ts';
+import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 
 /** The activity log, the project's context, and the context around one edit. */
@@ -10,6 +11,7 @@ export function registerResources(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   activity: ActivityLog | undefined,
+  pictures?: Pick<EditPictures, 'get'>,
 ) {
   const resource = (uri: string, data: unknown) => ({
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
@@ -59,6 +61,24 @@ export function registerResources(
       return resource(uri.href, editContext(e, await context()));
     },
   );
+
+  if (pictures) {
+    server.registerResource(
+      'edit-picture',
+      new ResourceTemplate('canvas://edits/{id}/picture', { list: undefined }),
+      {
+        title: 'Edit picture',
+        description:
+          'A picture of the element an edit is about, as the page showed it when the edit was sent, before the change. Only for an edit that lists a `picture`.',
+        mimeType: 'image/png',
+      },
+      async (_uri, { id }) => {
+        const png = pictures.get(String(id));
+        if (!png) throw new Error(`No picture of edit ${id}.`);
+        return { contents: [{ uri: pictureUri(String(id)), mimeType: 'image/png', blob: png.toString('base64') }] };
+      },
+    );
+  }
 }
 
 /**

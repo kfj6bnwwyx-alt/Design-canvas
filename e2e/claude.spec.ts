@@ -122,6 +122,46 @@ test('Claude takes a screenshot of a page at a device size', async () => {
   await claude.close();
 });
 
+test('a sent edit comes with a picture of its element, read by reference', async ({ request }) => {
+  const id = 'pic-1';
+  const edit = {
+    id,
+    framework: 'react',
+    css: 'tailwind',
+    element: {
+      source: null,
+      page: '/',
+      selector: '.card-header',
+      classes: 'card-header',
+      text: '',
+      html: '<div class="card-header"></div>',
+    },
+    changes: [{ prop: 'padding-top', from: 'py-3', to: 'pt-4' }],
+    status: 'pending',
+  };
+  expect((await request.post('/__canvas/api/edits', { data: { edits: [edit] } })).ok()).toBe(true);
+  const claude = await connectClaude();
+  const picture = async () => {
+    const r = await claude.callTool({ name: 'get_pending_edits', arguments: {} });
+    const { edits } = JSON.parse((r.content as { text: string }[])[0].text);
+    return edits.find((e: { id: string }) => e.id === id)?.picture as string | undefined;
+  };
+  // Taken after the send, so it is there a moment later, never in its way.
+  await expect.poll(picture, { timeout: 20_000 }).toBe(`canvas://edits/${id}/picture`);
+  const read = await claude.readResource({ uri: `canvas://edits/${id}/picture` });
+  const [image] = read.contents as { mimeType: string; blob: string }[];
+  expect(image.mimeType).toBe('image/png');
+  const bytes = Buffer.from(image.blob, 'base64');
+  // The element and a little around it: a small picture, not the page.
+  expect(bytes.readUInt32BE(16)).toBeLessThan(1280);
+  expect(bytes.readUInt32BE(20)).toBeLessThan(800);
+
+  // Withdrawn, it goes with the edit.
+  await request.post('/__canvas/api/edits/withdraw', { data: { ids: [id] } });
+  await expect.poll(picture).toBeUndefined();
+  await claude.close();
+});
+
 test('shows a variant Claude proposes over MCP', async ({ page }) => {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');

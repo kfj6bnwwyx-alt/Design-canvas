@@ -13,6 +13,7 @@ import { CLAUDE } from '../activity.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
+import type { EditPictures } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
@@ -56,6 +57,8 @@ export interface McpOptions {
   drafts?: Pick<DraftOptions, 'drafts' | 'promote'>;
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
+  /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */
+  pictures?: Pick<EditPictures, 'get' | 'has'>;
   /** Set only for a run the canvas started: its permission tool. */
   approvals?: Approvals;
 }
@@ -84,6 +87,7 @@ export function createMcpServer(
     drafts,
     docs,
     approvals,
+    pictures,
     who = () => CLAUDE,
   } = opts;
   const server = new McpServer(
@@ -91,7 +95,7 @@ export function createMcpServer(
     // Logging is the permission tool's keep-alive.
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
-  registerEditTools(server, store, comments, setStatus, who);
+  registerEditTools(server, store, comments, setStatus, who, pictures);
   const run = !!approvals;
   registerBoardTools(server, store, {
     names,
@@ -111,6 +115,6 @@ export function createMcpServer(
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);
-  registerResources(server, store, context, activity);
+  registerResources(server, store, context, activity, pictures);
   return server;
 }

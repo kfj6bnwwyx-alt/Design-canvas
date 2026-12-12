@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core';
+import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
 
 const LOAD_TIMEOUT = 20_000;
@@ -39,6 +40,8 @@ export interface CaptureOptions {
   clip?: Size;
   /** Selectors to find the elements of, in px from the page's top left. */
   find?: string[];
+  /** The picture is of the first of `find`'s elements, with a little around it, rather than of the page. */
+  ofElement?: boolean;
   /** The built dist/inspector-capture.js, to record what's on the picture with. */
   collect?: string;
 }
@@ -156,7 +159,8 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
         if (clip) await page.evaluate(reachScript(clip));
         await page.evaluate(TO_TOP);
         const found = find.length ? await page.evaluate(findRects, find) : [];
-        const png = await page.screenshot(shotArea(options));
+        const around = options.ofElement ? pictureClip(found[0]) : null;
+        const png = await page.screenshot(around ? { fullPage: true, clip: around } : shotArea(options));
         // After the picture, so nothing it does can show in it. Failing only means the picture can't be inspected.
         const elements = collect
           ? await page.evaluate(collectScript(collect, clip ?? viewport)).catch(() => undefined)
@@ -178,4 +182,49 @@ export async function takeScreenshot(url: string, size: Size, fullPage: boolean)
   } finally {
     await browser.close();
   }
+}
+
+/** Where the browser for pictures of edited elements looks: a laptop's window, as most of what's edited is built for one. */
+const ELEMENT_WINDOW: Size = { width: 1280, height: 800 };
+
+/**
+ * A browser kept open for a burst of work and closed once it has been idle, so pictures of a dozen edited elements
+ * cost one launch, and a canvas where none are taken has no browser at all.
+ */
+export function sharedScreenBrowser(idleMs = 5000, launch: () => Promise<ScreenBrowser> = launchScreenBrowser) {
+  let open: Promise<ScreenBrowser> | null = null;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    const was = open;
+    open = null;
+    was?.then((b) => b.close()).catch(() => {});
+  };
+  return {
+    async use<T>(work: (browser: ScreenBrowser) => Promise<T>): Promise<T> {
+      clearTimeout(idle);
+      open ??= launch().catch((err: Error) => {
+        open = null;
+        throw err;
+      });
+      try {
+        return await work(await open);
+      } finally {
+        idle = setTimeout(close, idleMs);
+        idle.unref();
+      }
+    },
+    close,
+  };
+}
+
+/** A picture of the element at `selector` on the page at `url`, or null when the page has no such element. */
+export async function takeElementPicture(
+  shared: Pick<ReturnType<typeof sharedScreenBrowser>, 'use'>,
+  url: string,
+  selector: string,
+): Promise<Buffer | null> {
+  return shared.use(async (browser) => {
+    const { png, found } = await browser.capture(url, ELEMENT_WINDOW, { find: [selector], ofElement: true });
+    return pictureClip(found[0] ?? null) ? png : null;
+  });
 }
