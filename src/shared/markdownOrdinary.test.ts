@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { MAX_DOC } from './docs.ts';
 import { blocksOfTree, boundMarkdown, parseMarkdown } from './markdown.ts';
 import { seeded } from './seeded.ts';
@@ -64,6 +65,9 @@ function ordinary(): [string, string][] {
   ];
 }
 
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
+
 describe('bounding hostile Markdown: ordinary documents', () => {
   it('parses ordinary documents, large ones too, to the same tree as the parser alone', () => {
     for (const [name, text] of ordinary()) {
@@ -77,7 +81,7 @@ describe('bounding hostile Markdown: ordinary documents', () => {
       expect(parseMarkdown(text, Number.POSITIVE_INFINITY), name).toEqual(blocksOfTree(plain));
     }
     // About 10 s on a quiet machine, and several times that beside other work.
-  }, 300_000);
+  });
 
   it('parses short texts, which skip the block pass, to the same tree as the parser alone', () => {
     const random = seeded(0x9e3779b9);

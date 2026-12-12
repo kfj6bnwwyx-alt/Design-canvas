@@ -9,7 +9,8 @@
 import { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { AllSelection } from '@tiptap/pm/state';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { hasStray } from './cleanText.ts';
 import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
@@ -26,6 +27,9 @@ function seeded(seed: number) {
   return { rnd, pick: <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)] as T };
 }
 type Random = ReturnType<typeof seeded>;
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const ESC = String.fromCharCode(0x1b);
 const BELL = String.fromCharCode(0x7);
@@ -381,20 +385,16 @@ function session(r: Random, steps: number, tally: Tally) {
 const SEEDS = Array.from({ length: Number(process.env.EDITOR_FUZZ_SEEDS ?? 3) }, (_, i) => i + 1);
 
 describe('editing sessions in the editor', () => {
-  it.each(SEEDS)(
-    'never fail to write, need no plain-text last resort, and save what is shown (seed %i)',
-    (seed) => {
-      const r = seeded(seed);
-      const tally: Tally = { steps: 0, fixed: 0, faults: [], flats: [] };
-      for (let k = 0; k < 40; k++) session(r, 30, tally);
-      if (process.env.EDITOR_FUZZ_SEEDS)
-        console.log(
-          `seed ${seed}: ${tally.steps} steps, ${tally.fixed} brought in line, ${tally.flats.length} made plain text, ${tally.faults.length} faults`,
-        );
-      expect(tally.faults.slice(0, 3)).toEqual([]);
-      expect([...new Set(tally.flats)].slice(0, 5)).toEqual([]);
-      expect(tally.steps).toBeGreaterThan(1000);
-    },
-    180_000,
-  );
+  it.each(SEEDS)('never fail to write, need no plain-text last resort, and save what is shown (seed %i)', (seed) => {
+    const r = seeded(seed);
+    const tally: Tally = { steps: 0, fixed: 0, faults: [], flats: [] };
+    for (let k = 0; k < 40; k++) session(r, 30, tally);
+    if (process.env.EDITOR_FUZZ_SEEDS)
+      console.log(
+        `seed ${seed}: ${tally.steps} steps, ${tally.fixed} brought in line, ${tally.flats.length} made plain text, ${tally.faults.length} faults`,
+      );
+    expect(tally.faults.slice(0, 3)).toEqual([]);
+    expect([...new Set(tally.flats)].slice(0, 5)).toEqual([]);
+    expect(tally.steps).toBeGreaterThan(1000);
+  });
 });

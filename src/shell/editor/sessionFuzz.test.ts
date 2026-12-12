@@ -8,11 +8,15 @@ import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from '@tiptap/pm/schema-list';
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdownSpans } from '../../shared/markdown.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { editorSchema } from './schema.ts';
 import { isBlank, meaning, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const schema = editorSchema();
 
@@ -237,6 +241,5 @@ describe('editing sessions', () => {
       expect(faults.slice(0, 3)).toEqual([]);
       expect(flats.slice(0, 5)).toEqual([]);
     },
-    120_000,
   );
 });

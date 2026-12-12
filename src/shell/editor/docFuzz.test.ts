@@ -4,15 +4,16 @@
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
 import { applyFixes } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, readDoc, sourcesOf, writeBlock, writeDocument } from './sourceDoc.ts';
 
-// Thousands of seeded cases: a busy machine can take far longer than the default 5 s by the clock to run them, and
-// nothing here is about speed, so the timeout is only a backstop.
-vi.setConfig({ testTimeout: 180_000 });
+// Thousands of seeded cases, all synchronous: a busy machine can take far longer than any limit by the clock, and
+// nothing here is about speed (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const schema = editorSchema();
 
@@ -264,7 +265,5 @@ describe('documents edited block by block', () => {
       // Unsaved ones, those that throw, are faults too.
       expect(faults.slice(0, 5)).toEqual([]);
     },
-    // Seeded runs of thousands: slow beside the rest of the suite.
-    60_000,
   );
 });

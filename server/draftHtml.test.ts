@@ -1,7 +1,10 @@
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
-import { describe, expect, it } from 'vitest';
-import { cpuTime } from '../scripts/cpuTime.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { cpuTime, NO_CLOCK_LIMIT } from '../scripts/cpuTime.ts';
 import { disarmedDraft, runsScript } from './draftHtml.ts';
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 type Node = DefaultTreeAdapterMap['node'];
 
@@ -48,13 +51,11 @@ describe('disarmedDraft', () => {
     });
     expect(out).toContain('too many tags');
     expect(ms).toBeLessThan(500);
-    // The CPU time is the guard; the timeout by the clock is only a backstop on a busy machine.
-  }, 60_000);
+  });
 
   it('shows a draft too deep to write back as a refusal, rather than breaking mid-answer', () => {
     expect(() => disarmedDraft('<div>'.repeat(20_000))).not.toThrow();
-    // Not about speed: the default 5 s by the clock is too short on a busy machine.
-  }, 60_000);
+  });
 
   it('leaves what a draft needs for its look', () => {
     const out = disarmedDraft(

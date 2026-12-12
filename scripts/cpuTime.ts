@@ -1,3 +1,11 @@
+/**
+ * The test timeout for a file of synchronous, CPU-bound tests (`vi.setConfig({ testTimeout: NO_CLOCK_LIMIT })`): none.
+ * Vitest's timeout can't stop code that never yields; it only fails a test, after the fact, for taking long by the
+ * clock, and on a busy machine that is the machine. What such a test bounds, it bounds in work (a count of cases, a
+ * budget of characters) or in CPU time (`cpuTime`).
+ */
+export const NO_CLOCK_LIMIT = 0;
+
 /** The CPU time this thread has had, in milliseconds; the whole process's where Node can't say (before 23.9). */
 export function cpuNow(): number {
   const { user, system } = process.threadCpuUsage?.() ?? process.cpuUsage();

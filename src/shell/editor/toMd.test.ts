@@ -1,9 +1,13 @@
 import type { Mark, Node as PmNode } from '@tiptap/pm/model';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { join } from './inline.ts';
 import { editorSchema } from './schema.ts';
 import { freshMarkdown, meaning, readDoc } from './sourceDoc.ts';
 import { blockMarkdown, blocksMarkdown, listMarker } from './toMd.ts';
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const schema = editorSchema();
 const NONE = { before: null, after: null };

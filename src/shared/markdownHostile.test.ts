@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { cpuTime } from '../../scripts/cpuTime.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { type MdBlock, PARSE_BUDGET, parseMarkdown } from './markdown.ts';
 import { seeded } from './seeded.ts';
 
 // In a file of its own, beside markdown.test.ts: it takes seconds, and test files run side by side.
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 describe('bounding hostile Markdown: what stalled the parser', () => {
   // Each of these crashed the parser or held the page for seconds or minutes before it was bounded.
@@ -46,7 +49,7 @@ describe('bounding hostile Markdown: what stalled the parser', () => {
       expect(ms).toBeLessThan(PARSE_BUDGET + 2500);
       expect(blocks.length).toBeGreaterThan(0);
       // The CPU time is the guard; the timeout by the clock is only a backstop, as a busy machine is slow by the clock.
-    }, 120_000);
+    });
   }
 
   it('never throws or stalls on text made of the characters that drive the parser', () => {
@@ -96,5 +99,5 @@ describe('bounding hostile Markdown: what stalled the parser', () => {
       expect(ms, JSON.stringify(text.slice(0, 80))).toBeLessThan(1500);
     }
     console.info(`slowest of 300 generated inputs: ${slowest.toFixed(0)} ms`);
-  }, 300_000);
+  });
 });
