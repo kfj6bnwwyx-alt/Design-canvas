@@ -73,6 +73,8 @@ The pointer on a screen used to keep the inspector's redraw loop going every fra
 | Review verifies against the deployed site | An edit applied in source shows as failed until the change is deployed, since the canvas re-measures the site it's showing |
 | Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
 | Links in scripts | `--review` keeps a deployed site's `<a href>` links in the canvas; a script navigating to its full URL still leaves it |
+| A draft changed on disk loads again | Its screens reload when the file changes, so text being typed in place in that draft and not yet saved is lost |
+| An option from one element needs a last-seen page | `draft_screen` with `from_page` builds on the page as the canvas last saw it, so there is none for a deployed site, under `--review` or with `--no-app`, nor for a page no screen has shown; Claude then has to send the whole page |
 
 ## Published board
 
@@ -145,7 +147,7 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 |---|---|
 | One conversation, one request at a time | Later requests wait in line, so two screens can't be worked on at once |
 | Runs alongside a connected session | *Send to Claude* and `@Claude` start a run here even if another Claude Code session is connected over MCP, and both may pick up the same edits |
-| Allow is per action | *Allow for this run* covers the same kind of change to a project file in the same folder, until the run ends. A command, a fetch, or a file that runs (a `package.json`, a script) still asks each time, so a big change that isn't file edits means many clicks |
+| Allow is per kind of action | *Allow for this run* covers the same kind of change to a project file in the same folder, or every later command where commands run in the sandbox, until the run ends. A fetch, a command that asks for the network or to leave the sandbox, and a file that runs (a `package.json`, a script) still ask each time; with no sandbox, so does every command |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
 | Drafts have no behaviour | None of a draft's scripts run, so it shows a look, not how something works. A script could send its frame elsewhere with data in the address, and no policy stops that |
@@ -298,7 +300,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Flaky tests
 
-- The causes of the flaky flows and unit tests found so far are fixed (see the git log for `test:` and `fix:` commits on the flaky-tests branch). One `e2e/fitLoops.spec.ts` flow other than the feed and list ones failed once in a 15-minute run on a busy machine and was not reproduced: the old code passed 46 of 46 at a load of 6 and 69 of 69 at a load of 12. Flows there that poll for a height and then read the 50 ms record of it (`:432`, `:451`, `:537`) read the record as the fixed ones did and could fail the same way under load; use `waitShown` if one does.
+- The causes of the flaky flows and unit tests found so far are fixed (see the `test:` and `fix:` commits merged with pull request 3). One `e2e/fitLoops.spec.ts` flow other than the feed and list ones failed once in a 15-minute run on a busy machine and was not reproduced: the old code passed 46 of 46 at a load of 6 and 69 of 69 at a load of 12. Flows there that poll for a height and then read the 50 ms record of it (`:432`, `:451`, `:537`) read the record as the fixed ones did and could fail the same way under load; use `waitShown` if one does.
 
 ## Small bugs
 
@@ -312,7 +314,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.
 - `canvas issues` past 1,000 issues, and `canvas issues --push`, against the real `gh` and a real repository. Both have only met `fixtures/fake-gh.mjs`; whether `gh` takes `updated:<=` inside `--search` isn't confirmed.
-- *Allow for this run* with the real Claude (`npm run test:claude` wasn't run after it was added).
+- *Allow for this run* on commands, clicked by hand in a run of the real Claude. `npm run test:claude` passes, including that a run allowed only its commands can't reach the machine's other servers, but the button itself has only met `fixtures/fake-claude.mjs`.
 - Resting screens on a heavy app. Memory didn't go down on the small fixture pages, where a snapshot's frame costs about what the page did; an app with a large bundle should save more, and wasn't measured.
 - A comment in hand, or a comment's pins, across a resting screen waking. They go through the snapshot path, which has its own flow, but no flow wakes a screen with a comment open.
 - Touch panning and pinching in the published viewer on a real touch screen; the flow sends touch pointers from a desktop browser.
