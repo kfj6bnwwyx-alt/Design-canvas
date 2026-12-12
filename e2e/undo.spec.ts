@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { addFromMenu, bumpHeaderFont, clearBoardBeforeEach, dragTo, open, screen } from './helpers.ts';
+import { addFromMenu, bumpHeaderFont, clearBoardBeforeEach, draftReady, dragTo, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -70,6 +70,7 @@ test('double-clicking text in a draft changes it in the file, and undo takes it 
   await addFromMenu(page, 'Draft');
   const heading = screen(page, 1).locator('h1');
   await expect(heading).toHaveText('New draft');
+  await draftReady(page, 1);
   const file = `${DRAFTS}/new-draft.html`;
 
   // Esc drops it.
@@ -97,6 +98,7 @@ test("an undo of draft text that can't be written says so", async ({ page }) => 
   await addFromMenu(page, 'Draft');
   const heading = screen(page, 1).locator('h1');
   await expect(heading).toHaveText('New draft');
+  await draftReady(page, 1);
   await heading.dblclick();
   await page.keyboard.type('Pricing');
   await page.keyboard.press('Enter');
@@ -116,6 +118,7 @@ test('undo puts a draft text change back, in the file and on the screen', async 
   await addFromMenu(page, 'Draft');
   const heading = screen(page, 1).locator('h1');
   await expect(heading).toHaveText('New draft');
+  await draftReady(page, 1);
   const file = `${DRAFTS}/new-draft.html`;
   await heading.dblclick();
   await page.keyboard.type('Pricing');
