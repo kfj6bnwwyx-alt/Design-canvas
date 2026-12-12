@@ -41,8 +41,8 @@ export function describePublish(s: SummaryInput): string {
   return (
     `\nPublishing “${s.title}” to ${s.out}\n\n${screenLines(board, s.plans).join('\n')}\n\n${counts}.${issues}${notices}\n\n` +
     'It’s public: anyone with the folder’s address can read all of it, every note, document, line and comment thread ' +
-    'with the names on them included, notes and documents hidden from Claude too, and a published document’s whole ' +
-    'file, any other frontmatter in it included. Only documents with a card on ' +
+    'with the names on them included, and notes and documents hidden from Claude too. ' +
+    'A document’s frontmatter goes out as its title and about lines only. Only documents with a card on ' +
     'the board are published; the rest of .canvas/docs/ isn’t. Edits not yet sent to Claude aren’t published.\n'
   );
 }

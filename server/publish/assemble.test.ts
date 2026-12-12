@@ -223,13 +223,13 @@ describe('documents', () => {
     connectors: [{ id: 'c_doc', from: { item: 'd_brief' }, to: { item: 'f_live' }, arrow: 'end', dash: false }],
   }) as Board;
   const texts = new Map([
-    ['brief', '---\ntitle: Brief\nabout: /\n---\n\n# Why\n\nBecause.'],
+    ['brief', '---\ntitle: Brief\nabout: /\nowner: ana@example.test\n---\n\n# Why\n\nBecause.'],
     ['private', 'No card, so never published.'],
   ]);
 
   it('publishes the documents with cards, hidden from Claude or not, and no other', () => {
     expect(publishedDocs(withCards, texts)).toEqual({
-      brief: { title: 'Brief', about: ['/'], text: texts.get('brief') },
+      brief: { title: 'Brief', about: ['/'], text: '---\ntitle: Brief\nabout: /\n---\n\n# Why\n\nBecause.' },
     });
   });
 

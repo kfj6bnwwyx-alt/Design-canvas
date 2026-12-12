@@ -128,7 +128,6 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Nothing to write in a published board | Documents are read-only there. A new document, or a change, needs the canvas and a publish | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
 | The outline has no shortcut | It opens from its toolbar button, or the viewer's bar, only | A key |
 | The outline covers the first screen | It floats over the board's left edge, so with it open the leftmost screen is partly under it until something is picked, which flies the board clear of it | Shift the board when it opens |
-| Other frontmatter is published | A published document is the whole file, so keys other than `title` and `about` go out with it. The summary now says so, but the keys still go out | Publish only the keys that are read |
 | *Hide from AI* on a document is published | As for notes ([above](#published-board)): the mark keeps a document from Claude, not from a published board | Leave them out of the publish, or ask |
 | A file that isn't UTF-8 is guessed at | A file is read as UTF-8, and one with the replacement character whose size doesn't match the text's is taken as another encoding and refused. A file that really holds that character, in a size that happens to match, can't be told from one that doesn't | Detect the encoding properly |
 | Limits | 200,000 characters a document, 200 documents, 2 MB of documents in a published board. A longer or later one is left out, with the reason in the summary | |

@@ -32,8 +32,8 @@ it('says what will be published, and that it’s public', () => {
   expect(text).toContain('https://github.com/me/site/issues');
   expect(text).toContain('anyone with the folder’s address can read all of it');
   expect(text).toContain('every note, document, line and comment thread');
-  expect(text).toContain('notes and documents hidden from Claude too');
-  expect(text).toContain('a published document’s whole file, any other frontmatter in it included');
+  expect(text).toContain('and notes and documents hidden from Claude too.');
+  expect(text).toContain('A document’s frontmatter goes out as its title and about lines only.');
   expect(text).toContain('Only documents with a card on the board are published; the rest of .canvas/docs/ isn’t.');
   expect(text).toContain('Note: Something.');
 });
