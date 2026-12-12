@@ -8,6 +8,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { MAX_DOC } from './docs.ts';
+import { projectImagePath } from './projectImage.ts';
 
 /** How deep blocks and inline marks may nest, and how many nodes one document may become: the rest is dropped. */
 export const MAX_DEPTH = 20;
@@ -88,10 +89,15 @@ export function safeHref(raw: string): string | null {
 }
 
 /**
- * An image keeps its address only if it is absolute http(s), by the same rule as a link. A project's own files have no
- * route to be served to a document yet, so a relative image is shown as its alt text instead.
+ * The address an image in a document may keep: absolute http(s), by the same rule as a link, or a path to an image in
+ * the project (`projectImagePath`), which the canvas serves to a document it shows. What shows the document says how
+ * a path becomes a picture, and a viewer that has no such files shows its alt text. The editor keeps an image of the
+ * project as written (`lossless.ts` asks `safeHref`), as it does any it can't show.
  */
-export const safeImageSrc = safeHref;
+export const safeImageSrc = (raw: string): string | null => safeHref(raw) ?? projectImagePath(raw);
+
+/** Whether an image's address is another site's, rather than a path in the project. */
+export const isRemoteImage = (src: string): boolean => /^https?:/i.test(src);
 
 const text = (value: string): MdInline => ({ t: 'text', text: value });
 
@@ -191,8 +197,9 @@ export function isTextAutolink(node: Link): boolean {
   return bare && safeHref(node.url) === null;
 }
 
-function pictured(url: string | undefined, alt: string | null | undefined): MdInline[] {
-  const src = url === undefined ? null : safeImageSrc(url);
+function pictured(url: string | undefined, alt: string | null | undefined, ctx: Ctx): MdInline[] {
+  // Only a document being shown has the project's files to draw; what the editor reads keeps what it always did.
+  const src = url === undefined ? null : (ctx.doc ? safeImageSrc : safeHref)(url);
   return src ? [{ t: 'image', src, alt: alt ?? '' }] : alt ? [text(alt)] : [];
 }
 
@@ -225,9 +232,9 @@ function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
     case 'linkReference':
       return linked(ctx.defs.get(node.identifier), node.children, ctx, depth);
     case 'image':
-      return pictured(node.url, node.alt);
+      return pictured(node.url, node.alt, ctx);
     case 'imageReference':
-      return pictured(ctx.defs.get(node.identifier), node.alt);
+      return pictured(ctx.defs.get(node.identifier), node.alt, ctx);
     case 'footnoteReference':
       return cite(ctx, node.identifier, node.label ?? node.identifier);
     // Raw HTML, and anything else with source text, is shown as the characters it was written with.

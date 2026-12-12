@@ -1,8 +1,9 @@
 // A document's Markdown shown as React elements built from the parsed tree, never as an HTML string. The published
 // viewer imports this too, so it leans on nothing but its own stylesheet.
 
-import { Component, Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Component, Fragment, type ReactNode, useContext, useMemo, useState } from 'react';
 import {
+  isRemoteImage,
   type MdAlign,
   type MdBlock,
   type MdInline,
@@ -10,6 +11,7 @@ import {
   type MdNote,
   parseDocument,
 } from '../shared/markdown.ts';
+import { ProjectImages } from './markdownImages.ts';
 import { idOfHref, jumpTo } from './markdownJump.ts';
 import './Markdown.css';
 
@@ -104,6 +106,23 @@ function Link({ href, label, children }: { href: string; label?: string; childre
  * could send what it knows that way with nobody clicking.
  */
 function Picture({ src, alt }: { src: string; alt: string }) {
+  if (!isRemoteImage(src)) return <ProjectPicture path={src} alt={alt} />;
+  return <RemotePicture src={src} alt={alt} />;
+}
+
+/**
+ * An image of the project's own. Where the page can reach the project's files (the canvas) it's drawn at once, since it
+ * asks no other site for anything; where it can't (a published board), or the file isn't there, its alt text is shown.
+ */
+function ProjectPicture({ path, alt }: { path: string; alt: string }) {
+  const urlOf = useContext(ProjectImages);
+  const [failed, setFailed] = useState(false);
+  const src = urlOf?.(path);
+  if (!src || failed) return <span className="md-picture-alt">{alt}</span>;
+  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />;
+}
+
+function RemotePicture({ src, alt }: { src: string; alt: string }) {
   const [shown, setShown] = useState(false);
   if (shown) return <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
   return (

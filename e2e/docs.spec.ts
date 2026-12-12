@@ -683,3 +683,28 @@ test('a footnote shows at the foot of the document, and its marker and note link
   await expect(reader.getByRole('link', { name: 'Footnote 1', exact: true })).toBeInViewport();
   await client.close();
 });
+
+test('an image of the project in a document is drawn, and one outside the project is not', async ({ page }) => {
+  await open(page);
+  // A 1 x 1 PNG, beside the documents, which the test removes with them.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  await fs.mkdir(DOCS, { recursive: true });
+  await fs.writeFile(`${DOCS}/shot.png`, Buffer.from(png, 'base64'));
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Pictured', text: 'Here ![the shot](.canvas/docs/shot.png) and ![away](../outside.png).' },
+  });
+  // Picked from the outline, which flies the card clear of the toolbar, wherever it was placed.
+  await expect(page.locator('.doc-card[data-doc="pictured"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Pictured/ }).click();
+  await page.locator('.doc-card[data-doc="pictured"]').dblclick();
+  const reader = page.getByRole('dialog');
+  const shot = reader.locator('.md img[alt="the shot"]');
+  await expect(shot).toBeVisible();
+  expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await expect(reader.locator('.md')).toContainText('and away.');
+  await expect(reader.locator('.md img')).toHaveCount(1);
+  await client.close();
+});

@@ -2,7 +2,9 @@
 import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MdBlock } from '../shared/markdown.ts';
+import { projectImageUrl } from '../shared/projectImage.ts';
 import { Markdown } from './Markdown.tsx';
+import { ProjectImages } from './markdownImages.ts';
 import { render } from './testRender.ts';
 
 // The parser stays the real one unless a test hands the component a tree it can't draw.
@@ -125,5 +127,32 @@ describe('footnotes', () => {
     act(() => host.querySelector<HTMLElement>('.md-notes a')?.click());
     act(() => host.querySelectorAll<HTMLElement>('.md-notes a')[1]?.click());
     expect(scrolled).toEqual(['fn:a', 'fnref:a', 'fnref:a:2']);
+  });
+});
+
+describe('images of the project', () => {
+  const doc = 'See ![the shot](docs/shot.png) here.';
+
+  it('are drawn from the canvas where it serves them, with no click', () => {
+    const host = render(
+      createElement(ProjectImages.Provider, { value: projectImageUrl }, createElement(Markdown, { text: doc })),
+    ).host;
+    const img = host.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('/__canvas/api/project-image?path=docs%2Fshot.png');
+    expect(img?.getAttribute('alt')).toBe('the shot');
+    expect(host.querySelector('button')).toBeNull();
+  });
+
+  it('show their alt text where nothing serves them, or when the file is not there', () => {
+    expect(show(doc).querySelector('img')).toBeNull();
+    expect(show(doc).textContent).toBe('See the shot here.');
+    const host = render(
+      createElement(ProjectImages.Provider, { value: projectImageUrl }, createElement(Markdown, { text: doc })),
+    ).host;
+    act(() => {
+      host.querySelector('img')?.dispatchEvent(new Event('error'));
+    });
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.textContent).toBe('See the shot here.');
   });
 });

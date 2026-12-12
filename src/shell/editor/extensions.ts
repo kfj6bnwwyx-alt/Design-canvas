@@ -19,7 +19,7 @@ import { Strike } from '@tiptap/extension-strike';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Text } from '@tiptap/extension-text';
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode, UndoRedo } from '@tiptap/extensions';
-import { safeHref, safeImageSrc } from '../../shared/markdown.ts';
+import { safeHref } from '../../shared/markdown.ts';
 import { enterInCell, shiftEnterInCell } from './cellKeys.ts';
 import { CleanText } from './cleanText.ts';
 import { imageView } from './imageView.ts';
@@ -70,7 +70,7 @@ const MdImage = Node.create({
   },
   parseHTML() {
     const read = (src: string | null, alt: string | null) => {
-      const safe = safeImageSrc(src ?? '');
+      const safe = safeHref(src ?? '');
       return safe ? { src: safe, alt: alt ?? '' } : false;
     };
     return [

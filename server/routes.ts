@@ -20,6 +20,7 @@ import { commentRoutes } from './routes/comments.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
+import { projectImageRoutes } from './routes/projectImage.ts';
 import { api, at } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
@@ -28,6 +29,8 @@ import type { TrackedEditsFile } from './trackedEdits.ts';
 
 export interface RouteOptions {
   config: () => unknown;
+  /** The project's folder: its images are served to the documents that show them. */
+  root: string;
   events: EventStream;
   claude: ClaudeOnCanvas;
   runs: ClaudeRuns;
@@ -57,6 +60,7 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...claudeRoutes(o),
     ...boardRoutes(o),
     ...documentRoutes(o),
+    ...projectImageRoutes(o),
     ...projectRoutes(o),
     ...commentRoutes(o),
     ...editRoutes(o),
