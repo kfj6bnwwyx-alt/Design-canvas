@@ -57,8 +57,10 @@ const secretRules = () => SECRET_FILES.flatMap((f) => [`Read(./${f})`, `Read(./*
 /**
  * The Read rules only cover the Read tool, and Claude Code lets read-only shell commands through without asking, so
  * `grep -r` would read those files anyway. Its sandbox stops that at the operating system, and sends anything reaching
- * the network to the permission tool. Commands can't opt out of it: what needs more is for the person to run themselves.
- * Where there's no sandbox to be had (Windows, Linux without bubblewrap) this does nothing, and only the rules are left.
+ * the network to the permission tool, as a request of its own that isn't the command's, so a yes "for this run" to
+ * commands (`grantFor`) never covers it. Commands can't opt out of it: what needs more is for the person to run
+ * themselves. Where there's no sandbox to be had (Windows, Linux without bubblewrap) this does nothing, only the rules
+ * are left, and every command is asked about.
  */
 const runSettings = (root: string) => ({
   // A cloned project's hooks would run with no one asked: headless, there's no dialog to trust the folder.

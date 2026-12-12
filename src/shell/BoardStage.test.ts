@@ -3,6 +3,7 @@ import { act, createElement, createRef } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStage, type BoardStageProps } from './BoardStage.tsx';
 import type { Board, FrameModel } from './board.ts';
+import type { ClaudeDomain } from './domains.ts';
 import { PinRectStore } from './pins.ts';
 import { render } from './testRender.ts';
 import { ViewStore } from './viewStore.ts';
@@ -65,7 +66,12 @@ const props = (): BoardStageProps => ({
   },
   selection: { canvasSel: null, selected: null, clearSelection: () => {}, selectItem: () => {} },
   comments: { closeFloating: () => {}, pinRects, placeComment: () => {} },
-  claude: { status: null, pickOption: async () => {}, report: () => {} },
+  claude: {
+    status: null,
+    pickOption: async () => {},
+    report: () => {},
+    runs: { working: false } as ClaudeDomain['runs'],
+  },
 });
 
 describe('BoardStage redrawing screens', () => {

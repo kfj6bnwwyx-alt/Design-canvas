@@ -59,6 +59,9 @@ export interface Turn {
   error?: string;
 }
 
+/** What a yes "for this run" says it covers when it's for every shell command (`Approval.forRun`). */
+export const COMMAND_SCOPE = 'any command';
+
 /** Something Claude wants to do that needs a yes first. */
 export interface Approval {
   id: string;
@@ -67,7 +70,8 @@ export interface Approval {
   detail: string;
   /**
    * What a yes for the rest of this run would cover, in words, when it can be given at all: a kind of change in one folder
-   * of the project, never a command, a fetch or anything touching the network. Missing means this yes is for this one.
+   * of the project, or `COMMAND_SCOPE` where commands run in a sandbox; never a fetch or anything touching the network.
+   * Missing means this yes is for this one.
    */
   forRun?: string;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { buildRequest, choiceRoles, planPick } from './options.ts';
+import { buildRequest, canPick, choiceRoles, pickRole, planPick } from './options.ts';
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -15,6 +15,21 @@ const draft = frame('d', '/__canvas-draft/plan');
 const a = frame('a', '/__canvas-draft/plan-a', { optionOf: 'd' });
 const b = frame('b', '/__canvas-draft/plan-b', { optionOf: 'd' });
 const ids = (fs: FrameModel[]) => fs.map((f) => f.id);
+
+describe('canPick and pickRole', () => {
+  it('opens a choice only when no run is working', () => {
+    expect(canPick(true)).toBe(false);
+    expect(canPick(false)).toBe(true);
+  });
+
+  it('shows no button on an option or its source while the options are being drawn', () => {
+    expect(pickRole('option', true)).toBeUndefined();
+    expect(pickRole('source', true)).toBeUndefined();
+    expect(pickRole('option', false)).toBe('option');
+    expect(pickRole('source', false)).toBe('source');
+    expect(pickRole(undefined, false)).toBeUndefined();
+  });
+});
 
 describe('choiceRoles', () => {
   it('marks the options and what they are options for', () => {

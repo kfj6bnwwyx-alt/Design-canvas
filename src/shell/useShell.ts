@@ -230,6 +230,7 @@ export function useShell(): ShellView {
   });
   const pickOption = useOptions({
     frames,
+    working: claude.runs.working,
     checkpoint: history.checkpoint,
     removeFrames: boards.removeFrames,
     updateFrame: boards.updateFrame,

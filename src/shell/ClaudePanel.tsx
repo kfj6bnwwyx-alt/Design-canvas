@@ -7,7 +7,7 @@ import {
   type ClaudeState,
   type Turn,
 } from '../shared/claude.ts';
-import { longDetailNote } from './approvalDetail.ts';
+import { longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
 import './Claude.css';
@@ -94,11 +94,7 @@ function ApprovalCard({
       </p>
       <code>{approval.detail}</code>
       {long && <p className="claude-approval-long">{long}</p>}
-      {approval.forRun && (
-        <p className="claude-approval-scope">
-          Allow for this run: {approval.forRun}, until this run ends. Anything else still asks.
-        </p>
-      )}
+      {approval.forRun && <p className="claude-approval-scope">{runGrantNote(approval.forRun)}</p>}
       <div className="claude-approval-actions">
         <button type="button" onClick={() => onApprove(approval.id, false)}>
           Don't allow
@@ -106,7 +102,7 @@ function ApprovalCard({
         {approval.forRun && (
           <button
             type="button"
-            title={`${approval.forRun}, until this run ends. Commands and anything on the network still ask.`}
+            title={runGrantTitle(approval.forRun)}
             onClick={() => onApprove(approval.id, true, true)}
           >
             Allow for this run

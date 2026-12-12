@@ -132,6 +132,80 @@ describe('Approvals', () => {
     expect(approvals.list()).toHaveLength(5);
   });
 
+  describe('for every command in a sandbox', () => {
+    const asked = (approvals: Approvals) => approvals.list().length;
+    const sandboxed = () =>
+      new Approvals(
+        ROOT,
+        () => {},
+        undefined,
+        () => true,
+      );
+
+    it('offers it only where commands are sandboxed, and says what it covers', () => {
+      const without = new Approvals(ROOT, () => {});
+      without.request('Bash', { command: 'ls' }, undefined, true);
+      expect(without.list()[0].forRun).toBeUndefined();
+      const inSandbox = sandboxed();
+      inSandbox.request('Bash', { command: 'ls' }, undefined, true);
+      expect(inSandbox.list()[0].forRun).toBe('any command');
+      const other = sandboxed();
+      other.request('Bash', { command: 'ls' });
+      expect(other.list()[0].forRun).toBeUndefined();
+    });
+
+    it('covers every later command in the run, and nothing that is not a command', async () => {
+      const approvals = sandboxed();
+      const first = approvals.request('Bash', { command: 'ls' }, undefined, true);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await first;
+      await expect(approvals.request('Bash', { command: 'curl x' }, undefined, true)).resolves.toMatchObject({
+        behavior: 'allow',
+      });
+      expect(asked(approvals)).toBe(0);
+      for (const [tool, input] of [
+        ['Edit', { file_path: 'src/a.ts' }],
+        ['Write', { file_path: 'src/a.ts', content: 'x' }],
+        ['SandboxNetworkAccess', { host: 'example.com' }],
+        ['WebFetch', { url: 'https://example.com' }],
+        ['mcp__x__y', { command: 'ls' }],
+      ] as const) {
+        approvals.request(tool, input, undefined, true);
+      }
+      expect(asked(approvals)).toBe(5);
+    });
+
+    it('is gone when the run ends, and a file grant does not cover commands', async () => {
+      const approvals = sandboxed();
+      const first = approvals.request('Bash', { command: 'ls' }, undefined, true);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await first;
+      approvals.endRun('over');
+      approvals.request('Bash', { command: 'ls' }, undefined, true);
+      expect(asked(approvals)).toBe(1);
+      approvals.denyAll('x');
+      const edit = approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await edit;
+      approvals.request('Bash', { command: 'ls' }, undefined, true);
+      expect(asked(approvals)).toBe(1);
+    });
+
+    it('keeps nothing from a forged answer when none was offered', async () => {
+      const approvals = new Approvals(
+        ROOT,
+        () => {},
+        undefined,
+        () => false,
+      );
+      const first = approvals.request('Bash', { command: 'ls' }, undefined, true);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await first;
+      approvals.request('Bash', { command: 'ls' }, undefined, true);
+      expect(asked(approvals)).toBe(1);
+    });
+  });
+
   it('keeps nothing for an agent that did not ask to offer it, or from a plain yes', async () => {
     const approvals = new Approvals(ROOT, () => {});
     const plain = approvals.request('Edit', { file_path: 'src/a.ts' }, undefined, true);

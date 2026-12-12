@@ -34,7 +34,7 @@ export interface BoardStageProps {
   >;
   selection: Pick<SelectionDomain, 'canvasSel' | 'selected' | 'clearSelection' | 'selectItem'>;
   comments: Pick<CommentsDomain, 'closeFloating' | 'pinRects' | 'placeComment'>;
-  claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report'>;
+  claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report' | 'runs'>;
   /** Drawn over the board in screen px. */
   children?: ReactNode;
 }
@@ -49,6 +49,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       sizes={board.sizes}
       layered={board.layered}
       working={board.working}
+      runWorking={claude.runs.working}
       view={camera}
       setView={view.setView}
       tool={view.tool}

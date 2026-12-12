@@ -37,7 +37,7 @@ export interface ClaudeRunsApi extends ClaudeState {
   ask: (request: AskRequest) => Promise<boolean>;
   /** Tried, and it didn't work: says so in the panel. */
   report: (err: Error) => void;
-  /** `forRun`: also for the same kind of change in the same folder, until this run ends. */
+  /** `forRun`: also for what the request offered (the same kind of change in the same folder, or every command), until this run ends. */
   approve: (id: string, allow: boolean, forRun?: boolean) => Promise<unknown>;
   stop: () => Promise<unknown>;
   clear: () => Promise<unknown>;

@@ -237,6 +237,49 @@ test('a yes for this run covers the same kind of change in the same folder, and 
   await page.getByRole('button', { name: 'Stop' }).click();
 });
 
+test('a yes for this run covers every later command, never the network, and a new run asks again', async ({ page }) => {
+  const state = await (await page.request.get('/__canvas/api/claude')).json();
+  test.skip(/no sandbox/i.test(state.notice ?? ''), 'commands are only kept for a run where they are sandboxed');
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('run commands');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  const card = page.locator('.claude-approval');
+  await expect(card).toContainText('ls');
+  await expect(card.locator('.claude-approval-scope')).toContainText('any command');
+  await expect(card.locator('.claude-approval-scope')).toContainText('change files in your project');
+  await card.getByRole('button', { name: 'Allow for this run' }).click();
+
+  // The second command goes through unasked; the network request asks, with no yes for the run on offer.
+  await expect(card).toContainText('SandboxNetworkAccess');
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+  await card.getByRole('button', { name: "Don't allow" }).click();
+  await expect(page.locator('.claude-text')).toHaveText('Bash allow, Bash allow, SandboxNetworkAccess deny');
+
+  // A new run starts with nothing allowed.
+  await page.getByLabel('Message Claude').fill('run commands');
+  await page.getByLabel('Message Claude').press('Enter');
+  await expect(card).toContainText('ls');
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+});
+
+test('options show no Pick this while they are being drawn, and do once the run ends', async ({ page }) => {
+  await addDraft(page);
+  await exploreOptions(page, 'A pricing page, hold the options');
+  await expect(page.locator('.device')).toHaveCount(4);
+  await expect(labelOf(page, 'Compact').locator('.device-option')).toHaveText('Option');
+  await expect(page.locator('.device-pick')).toHaveCount(0);
+
+  // Stopping lets go of them: now they can be picked.
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(labelOf(page, 'Roomy').locator('.device-pick')).toHaveText('Pick this');
+  await labelOf(page, 'Roomy').getByRole('button', { name: 'Pick this' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+});
+
 test('saying no is passed on, and a run can be stopped', async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();

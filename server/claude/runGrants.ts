@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { COMMAND_SCOPE } from '../../src/shared/claude.ts';
 
 type Input = Record<string, unknown>;
 
@@ -31,7 +32,7 @@ function realPath(file: string): string | null {
   }
 }
 
-/** What a yes for the rest of a run would cover: a kind of change in one folder. */
+/** What a yes for the rest of a run would cover: a kind of change in one folder, or every shell command. */
 export interface Grant {
   /** What two requests share when one is covered by the other's yes. */
   key: string;
@@ -39,13 +40,30 @@ export interface Grant {
   scope: string;
 }
 
+/** The shell tool, the only one whose yes covers more than one folder. */
+const SHELL_TOOL = 'Bash';
+
 /**
- * What a yes "for this run" would cover for this request, or null when it can't be kept: anything but a plain change to
- * an ordinary file of the project (a command, a fetch or a search, a file outside the project or through a link,
- * a hidden file or folder, or one that is run or installed from). The grant is the same tool in the same folder, so
- * allowing `Edit` on `src/Card.tsx` covers `Edit` on `src/Button.tsx` and nothing else.
+ * A command's yes for the rest of a run: every later `Bash` command, whatever it says. Only offered where commands run
+ * in Claude Code's sandbox (`sandboxed`), which keeps secrets from them and sends anything reaching the network, or
+ * leaving the sandbox, to the permission tool as a request of its own (some other tool than `Bash`) that still asks
+ * every time. A request that names an address or asks to leave the sandbox isn't a plain command: no grant either.
  */
-export function grantFor(tool: string, input: Input, root: string): Grant | null {
+function commandGrant(input: Input, sandboxed: boolean): Grant | null {
+  if (!sandboxed || typeof input.command !== 'string') return null;
+  if ('url' in input || 'host' in input || input.dangerouslyDisableSandbox) return null;
+  return { key: SHELL_TOOL, scope: COMMAND_SCOPE };
+}
+
+/**
+ * What a yes "for this run" would cover for this request, or null when it can't be kept. A plain change to an ordinary
+ * file of the project (not one outside it or through a link, a hidden file or folder, or one that is run or installed
+ * from) keeps the same tool in the same folder, so allowing `Edit` on `src/Card.tsx` covers `Edit` on `src/Button.tsx`
+ * and nothing else. A shell command keeps every later command, but only where `sandboxed`. A fetch, a search, a request
+ * to reach the network and anything unknown never keep one, and the two kinds never cover each other.
+ */
+export function grantFor(tool: string, input: Input, root: string, sandboxed = false): Grant | null {
+  if (tool === SHELL_TOOL) return commandGrant(input, sandboxed);
   if (!FILE_TOOLS.has(tool) || typeof input.file_path !== 'string') return null;
   const file = path.resolve(root, input.file_path);
   const realRoot = realPath(root) ?? root;
