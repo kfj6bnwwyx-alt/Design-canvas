@@ -1,4 +1,4 @@
-import { CANVAS_SYSTEM_PROMPT } from './prompt.ts';
+import { CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES } from './prompt.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
 export const APPROVAL_TOOL = 'approve_tool';
@@ -121,7 +121,7 @@ export function claudeArgs({ root, mcpUrl, token, sessionId }: RunSetup): string
     '--disallowedTools',
     ['AskUserQuestion', ...secretRules()].join(','),
     '--append-system-prompt',
-    CANVAS_SYSTEM_PROMPT,
+    `${CANVAS_SYSTEM_PROMPT}\n${CLAUDE_TOOL_NOTES}`,
     ...(sessionId ? ['--resume', sessionId] : []),
   ];
 }
