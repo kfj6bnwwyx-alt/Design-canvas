@@ -94,7 +94,7 @@ export function Toolbar(props: Props) {
         aria-pressed={props.outlineOpen}
         aria-controls="outline"
         aria-label="Outline"
-        title="Outline: a list of the screens, drafts, documents and notes on the board"
+        title="Outline (O): a list of the screens, drafts, documents and notes on the board"
         onClick={props.onToggleOutline}
       >
         <OutlineIcon />

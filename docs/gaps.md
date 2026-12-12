@@ -127,7 +127,6 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Claude can't rename a document | `write_doc` writes to a slug or makes a new file from a title; there's no rename. Writing to a new slug leaves the old file | A `rename_doc` tool |
 | Comments aren't on a document | A comment can't be attached to a document or its text. With the Comment tool in a published board a click on a card comments on that spot of the board | Anchors inside a document |
 | Nothing to write in a published board | Documents are read-only there. A new document, or a change, needs the canvas and a publish | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
-| The outline has no shortcut | It opens from its toolbar button, or the viewer's bar, only | A key |
 | The outline covers the first screen | It floats over the board's left edge, so with it open the leftmost screen is partly under it until something is picked, which flies the board clear of it | Shift the board when it opens |
 | Other frontmatter is published | A published document is the whole file, so keys other than `title` and `about` go out with it. The summary now says so, but the keys still go out | Publish only the keys that are read |
 | *Hide from AI* on a document is published | As for notes ([above](#published-board)): the mark keeps a document from Claude, not from a published board | Leave them out of the publish, or ask |
