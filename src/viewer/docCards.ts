@@ -5,7 +5,7 @@ import { parseDoc } from '../shared/docs.ts';
 import type { PublishedDoc } from '../shared/published.ts';
 
 /** As much of a document's text as a card renders; the rest would be clipped anyway. */
-export const PREVIEW_CHARS = 1200;
+const PREVIEW_CHARS = 1200;
 export const NOT_PUBLISHED = 'This document wasn’t published.';
 
 /** The first heading, if the body starts with one that says the title again. */

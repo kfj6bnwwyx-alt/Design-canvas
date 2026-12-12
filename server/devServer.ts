@@ -76,7 +76,7 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
 }
 
 /** How long the target's port may stay empty after the script first says where it is, before the canvas follows it. */
-export const FOLLOW_GRACE = 3000;
+const FOLLOW_GRACE = 3000;
 
 export interface DevServerOptions {
   /** The canvas's own ports, which the app is never followed to. */

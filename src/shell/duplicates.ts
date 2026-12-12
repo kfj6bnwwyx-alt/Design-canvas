@@ -27,7 +27,7 @@ export const NO_ROOM = 'No room by it: the board ends there';
 export const fitsAt = (x: number, width: number): boolean => x + width <= MAX_COORD;
 
 /** Whether this kind of thing can be duplicated. */
-export const canDuplicate = (kind: CanvasItem['kind']): boolean => kind === 'frame' || kind === 'note';
+const canDuplicate = (kind: CanvasItem['kind']): boolean => kind === 'frame' || kind === 'note';
 
 /**
  * A copy of a screen: the same page, size, height and name, as an ordinary screen. Its place in a choice, its variant

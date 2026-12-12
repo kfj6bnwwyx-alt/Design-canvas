@@ -27,7 +27,7 @@ export interface ReadComment {
   text: string;
 }
 
-export const ISSUE_LABEL = 'canvas';
+const ISSUE_LABEL = 'canvas';
 /** The first line of the body, for the person to write over. */
 export const INVITATION = 'Write your comment here in place of this line.';
 

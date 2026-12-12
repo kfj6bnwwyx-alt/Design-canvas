@@ -24,9 +24,6 @@ export const docSlug = (title: string): string | null => slugify(title);
 
 export const docFile = (slug: string) => `${DOC_FOLDER}/${slug}.md`;
 
-/** The name a new document gets with no title, or none that can name a file. */
-export const UNTITLED_SLUG = 'untitled';
-
 /** A slug with `-n` on the end that still fits the 60 characters a slug may have; the first is the slug itself. */
 export function numberedSlug(base: string, n: number): string {
   if (n === 1) return base;

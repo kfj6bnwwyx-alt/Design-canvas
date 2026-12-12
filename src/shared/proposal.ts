@@ -3,7 +3,7 @@
 
 import { STYLE_PROPS, type StyleProp } from './protocol.ts';
 
-export interface ProposedChange {
+interface ProposedChange {
   /** The element, as a selector from an edit or resolve_name. */
   selector: string;
   prop: StyleProp;

@@ -27,6 +27,3 @@ export interface ProjectContext {
   /** What couldn't be gathered, in plain words. */
   gaps: string[];
 }
-
-/** The theme to show in every screen: null leaves the app's own default. */
-export type ThemeChoice = string | null;

@@ -18,7 +18,7 @@ export const ARMS_AFTER = 300;
 const BETWEEN_OPENS = 1000;
 
 /** What shows the person has made the menu theirs, so a click on a dangerous row in it counts. */
-export interface DangerShown {
+interface DangerShown {
   /** The shell saw the pointer outside the menu since it opened. */
   beenOutside: boolean;
   /** They clicked elsewhere in it, not on a dangerous row. */

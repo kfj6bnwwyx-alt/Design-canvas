@@ -11,7 +11,7 @@ const COMMAND_TIMEOUT = 180_000;
 /** A thousand issues with their comments rarely come near it, and a runaway command shouldn't fill memory. */
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-export const GH_FIELDS = 'number,title,body,author,createdAt,state,url,comments';
+const GH_FIELDS = 'number,title,body,author,createdAt,state,url,comments';
 /** As many as GitHub's search gives for one query. */
 export const ISSUE_LIMIT = 1000;
 

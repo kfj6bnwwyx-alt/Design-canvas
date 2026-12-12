@@ -5,7 +5,7 @@
 import { isObject } from './guards.ts';
 import { STYLE_PROPS, type StyleProp } from './protocol.ts';
 
-export interface SuggestedChange {
+interface SuggestedChange {
   prop: StyleProp;
   /** A CSS value: `16px`, `600`. */
   value: string;

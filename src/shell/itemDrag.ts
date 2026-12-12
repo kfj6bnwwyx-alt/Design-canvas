@@ -47,7 +47,7 @@ export function sizedOnBoard(b: Board, { item, size }: Sizing): Board {
 }
 
 /** `b` with every change made. Each is to a place or a size, not by an amount, so making one twice changes nothing. */
-export function changedOnBoard(b: Board, changes: Iterable<Change>): Board {
+function changedOnBoard(b: Board, changes: Iterable<Change>): Board {
   let out = b;
   for (const c of changes) out = isSizing(c) ? sizedOnBoard(out, c) : movedOnBoard(out, c);
   return out;

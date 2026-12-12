@@ -6,7 +6,7 @@ import { ShadowWatch } from './shadowWatch.ts';
  * How tall the page's content is. Not the document's scrollHeight: that's never less than the frame, so a frame
  * could grow to fit but never shrink. Overlays are `fixed`, and don't count.
  */
-export function contentHeight(): number {
+function contentHeight(): number {
   const body = document.body;
   if (!body) return 0;
   let bottom = 0;

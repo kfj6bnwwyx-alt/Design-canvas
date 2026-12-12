@@ -60,7 +60,7 @@ interface Entry {
 }
 
 /** The worse of two statuses, the higher; null when neither says. */
-export const worseStatus = (a: number | null, b: number | null): number | null =>
+const worseStatus = (a: number | null, b: number | null): number | null =>
   a === null ? b : b === null ? a : Math.max(a, b);
 
 /** Run `use` on each, a few at a time. */

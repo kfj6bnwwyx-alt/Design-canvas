@@ -55,7 +55,7 @@ export interface CanvasOptions {
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
-export interface CanvasConfig {
+interface CanvasConfig {
   target: string;
   /** Where the proxied app is served: same host as the shell, this port. */
   appPort: number;

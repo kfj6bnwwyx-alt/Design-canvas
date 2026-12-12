@@ -43,7 +43,7 @@ function whenIdle(fn: () => void): void {
  * A change to the page this soon before it's told to stop counts as made during the outage: the board learns the app
  * is down only when it next asks (every 2 s), and the page may have shown its error before then.
  */
-export const SUSPECT = 10_000;
+const SUSPECT = 10_000;
 /**
  * A page that changed around an outage takes snapshots again without a reload once the app has been back this long
  * and the page looks like its last good one (`looksLike`): a clock's page does; one left showing its error doesn't.
@@ -81,8 +81,7 @@ export function untilDue(c: SnapshotClock, now: number, every = EVERY, jitter = 
 }
 
 /** A delay the board gave, held to the spread; none that's a number counts as none. */
-export const heldToSpread = (delay: number): number =>
-  Number.isFinite(delay) ? Math.min(Math.max(delay, 0), JITTER) : 0;
+const heldToSpread = (delay: number): number => (Number.isFinite(delay) ? Math.min(Math.max(delay, 0), JITTER) : 0);
 
 /** The time to the next snapshot: twice as long after one that differed from the last, back to a minute after one that didn't. */
 export const nextEvery = (every: number, differed: boolean): number =>
@@ -96,7 +95,7 @@ export function pageHash(html: string): string {
 }
 
 /** What a page too big to keep shows in its place, so the screen says why rather than nothing. */
-export function tooBigPage(elements: number): string {
+function tooBigPage(elements: number): string {
   return `<!doctype html><meta charset="utf-8"><title>Not kept</title><body style="font:14px/1.5 system-ui;padding:32px;color:#333"><p>This page has ${elements} elements, too many to keep a snapshot of. It shows again once the app is running.</p>`;
 }
 

@@ -65,7 +65,7 @@ const withOptions = (frames: FrameModel[], source: FrameModel | undefined): Fram
  * screen of its page, previewed for the user to check and send. Returns the
  * handler for the inspectors' `described` replies.
  */
-export function useProposals(opts: Options): (msg: Described) => void {
+function useProposals(opts: Options): (msg: Described) => void {
   const latest = useLatest(opts);
   const { snapshotOf, onDescribed } = useDescribe(opts.inspectors);
 

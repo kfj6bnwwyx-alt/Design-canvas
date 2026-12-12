@@ -34,7 +34,7 @@ export interface Probes {
 const MIN_NODE = 20;
 const INSTALL_CLAUDE = 'Install Claude Code from https://claude.com/claude-code';
 
-export const mcpUrl = (port: number) => `http://localhost:${port}${MCP_PATH}`;
+const mcpUrl = (port: number) => `http://localhost:${port}${MCP_PATH}`;
 
 /** The command that connects Claude in every folder. Without a scope it would only work in the folder it was run in. */
 export const connectArgs = (port: number) => [
@@ -64,7 +64,7 @@ export function isSignedIn(stdout: string): boolean {
   }
 }
 
-export async function checkClaude({ run, claudeBin }: Probes): Promise<Check[]> {
+async function checkClaude({ run, claudeBin }: Probes): Promise<Check[]> {
   const installed = await run(claudeBin, ['--version']);
   if (installed.code !== 0) {
     return [{ name: 'Claude Code', ok: false, detail: 'not found', fix: INSTALL_CLAUDE }];
@@ -79,7 +79,7 @@ export async function checkClaude({ run, claudeBin }: Probes): Promise<Check[]> 
 }
 
 /** `claude mcp list` names any server with this address, however it was added: by this command or by the plugin. */
-export const listsCanvas = (listed: string, port: number) => listed.includes(mcpUrl(port));
+const listsCanvas = (listed: string, port: number) => listed.includes(mcpUrl(port));
 
 const manualConnect = (claudeBin: string, port: number) => `Run: ${claudeBin} ${connectArgs(port).join(' ')}`;
 
@@ -94,14 +94,14 @@ export async function checkConnection({ run, claudeBin }: Probes, port: number, 
   return { name, ok: false, detail: added.stderr.trim().slice(0, 300), fix: manualConnect(claudeBin, port) };
 }
 
-export async function checkScreenshots({ screenshotsWork }: Probes): Promise<Check> {
+async function checkScreenshots({ screenshotsWork }: Probes): Promise<Check> {
   const base = { name: 'Screenshots (Chrome)', optional: true };
   return (await screenshotsWork())
     ? { ...base, ok: true }
     : { ...base, ok: false, detail: "Claude can't check how its work looks", fix: 'Install Google Chrome' };
 }
 
-export async function checkSandbox({ whyNoSandbox }: Probes): Promise<Check> {
+async function checkSandbox({ whyNoSandbox }: Probes): Promise<Check> {
   const why = await whyNoSandbox();
   return { name: "Sandbox for Claude's commands", ok: !why, optional: true, ...(why && { detail: why }) };
 }
@@ -119,7 +119,7 @@ export async function checkPorts({ portsInUse }: Probes, port: number): Promise<
   };
 }
 
-export async function checkOtherAgents({ otherAgents }: Probes): Promise<Check> {
+async function checkOtherAgents({ otherAgents }: Probes): Promise<Check> {
   const found = await otherAgents();
   return { name: 'Other agents', ok: true, optional: true, detail: found.join(', ') || 'none, which is fine' };
 }

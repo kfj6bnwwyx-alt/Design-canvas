@@ -23,7 +23,7 @@ export type Kind =
 export type Compare = 'length' | 'number' | 'color' | 'keyword';
 
 /** A value with a name in CSS: its class per framework, and its name in the panel if the panel offers it. */
-export interface ValueRow {
+interface ValueRow {
   label?: string;
   tw?: string;
   bs?: string;

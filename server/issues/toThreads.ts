@@ -5,7 +5,7 @@ import { isObject } from '../../src/shared/guards.ts';
 import { isId } from '../../src/shared/ids.ts';
 import { readIssueComment } from '../../src/shared/issueComment.ts';
 
-export interface GhComment {
+interface GhComment {
   id: string;
   author: string;
   body: string;

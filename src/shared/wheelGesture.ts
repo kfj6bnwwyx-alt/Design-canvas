@@ -54,7 +54,7 @@ export class WheelLatch {
 }
 
 /** The least time between two notices that the board is being wheeled, well inside the quiet time. */
-export const NOTICE_EVERY_MS = 50;
+const NOTICE_EVERY_MS = 50;
 
 /** Says "the board is being wheeled" at most every `NOTICE_EVERY_MS`, to whoever should hear it. */
 export class WheelNotice {

@@ -64,7 +64,7 @@ export function withoutBare(bare: Bare, screen: string): Bare {
 }
 
 /** How long after a page loads its hello may still arrive: the two come from different processes, in either order. */
-export const HELLO_GRACE_MS = 1000;
+const HELLO_GRACE_MS = 1000;
 
 /**
  * Whether a screen's inspector went with its page. A page with one says hello as it loads; one that loads and doesn't

@@ -12,7 +12,7 @@ import { warnIfFailed } from '../warn.ts';
 export type HandOver = Pick<ClaudeRuns, 'ask'>;
 
 /** Being asked, not everything that happens to a thread that's waiting: deleting one isn't a request. */
-export const asksClaude = (event: CommentActivity, who: Actor, body?: string): boolean =>
+const asksClaude = (event: CommentActivity, who: Actor, body?: string): boolean =>
   who.kind === 'person' && (event === 'asked' || (!!body && mentionsClaude(body)));
 
 const THREAD_KEY = 'thread:';

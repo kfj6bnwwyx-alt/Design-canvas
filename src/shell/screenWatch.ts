@@ -32,12 +32,12 @@ export const NUDGE_RETRY = 192;
 /** The least a page is given to answer, in ms, after the taller window was reported. */
 export const PROBE_WAIT = 1000;
 /** How long to wait for the taller window to be reported at all, in ms. */
-export const PROBE_GIVE_UP = 5000;
+const PROBE_GIVE_UP = 5000;
 /** The same once the taller window was reported by a page that has drawn no frame since, in ms. */
-export const PROBE_UNDRAWN = 1500;
+const PROBE_UNDRAWN = 1500;
 /** The time before a page is asked again, and the longest it comes to when the answer is the same each time, in ms. */
-export const FIRST_GAP = 2000;
-export const MAX_GAP = 5 * 60 * 1000;
+const FIRST_GAP = 2000;
+const MAX_GAP = 5 * 60 * 1000;
 /** What the gap is multiplied by each time the answer is the same. */
 const GAP_GROWTH = 3;
 // How long a page that has been measured is left alone before it is asked, in ms.
@@ -60,7 +60,7 @@ const GIVE_BACK_FACTOR = 1.5;
 const GIVE_BACK_OFF = 300;
 // How long a page at the cap is given to answer the taller window going out, in ms: past it nothing is told. Once it has
 // answered, the window going back is waited for as long as a question ever is.
-export const CAP_ANSWER = 3000;
+const CAP_ANSWER = 3000;
 // The wait before a page at the cap is asked again after a question there was voided, in ms; it triples each time.
 const CAP_GAP = 10_000;
 // How far a page found to grow by itself is followed before a staircase is asked about again, in px; doubled each time.

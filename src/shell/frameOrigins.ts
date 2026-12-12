@@ -7,7 +7,7 @@ export interface FrameOrigins {
   draft: string;
 }
 
-export const originFor = (origins: FrameOrigins, path: string): string =>
+const originFor = (origins: FrameOrigins, path: string): string =>
   path.startsWith(DRAFT_BASE) ? origins.draft : origins.app;
 
 /** The address a screen shows a page at. */

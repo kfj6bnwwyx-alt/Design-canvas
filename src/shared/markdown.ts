@@ -393,6 +393,10 @@ function batchEnd(lines: string[], from: number): number {
 /** Whether a line holds more than blank space and list or quote markers. */
 const hasContent = (line: string) => !/^(\s*([>*+-]|\d{1,9}[.)]))*\s*$/.test(line);
 
+// Made once: the parser reads them and never writes to them, and making them for every parse was a twentieth of a small one.
+const GFM = gfm();
+const GFM_TREE = gfmFromMarkdown();
+
 /**
  * micromark's block pass alone, where the code and the paragraphs are. It's given the text a batch of lines at a time
  * and stops at the end of the batch that runs past `deadline`, as if the text ended there: `done` is the lines it read.
@@ -404,7 +408,7 @@ function blockPass(lines: string[], deadline: number): Blocks & { done: number }
     starts.push(at);
     at += line.length + 1;
   }
-  const doc = parseEvents({ extensions: [gfm()] }).document();
+  const doc = parseEvents({ extensions: [GFM] }).document();
   const pre = preprocess();
   let done = 0;
   while (done < lines.length && (done === 0 || performance.now() < deadline)) {
@@ -541,11 +545,26 @@ interface Spent {
 }
 
 /**
+ * Whether the text is too small to need the block pass, which costs as much as parsing it does. It is when the pass
+ * could change nothing: the text fits the pass's first batch, which is read whatever the clock says; no run of inline
+ * text in it can be longer than PIECE, where step 2 starts counting, even with every character a run of its own; and
+ * step 1 escaped no marker, so where the code is makes no difference.
+ */
+function isSmall(source: string[], bounded: Line[]): boolean {
+  if (source.length > BATCH.lines) return false;
+  let chars = source.length;
+  for (const line of source) chars += line.length;
+  return chars * 2 <= PIECE && !bounded.some((l) => l.marker);
+}
+
+/**
  * The text as the parser will be given it, and how many source lines it covers: the rest didn't fit before `end` and
  * is shown as written. Throws if it couldn't be bounded, so it's all shown as written.
  */
 function boundText(source: string[], end: number, spent: Spent): { text: string; lines: number } {
   let bounded = boundLines(source);
+  if (isSmall(source, bounded))
+    return { text: bounded.map((l) => lineText(l, false)).join('\n'), lines: source.length };
   const toWork = (code: Set<number>) => ({
     lines: bounded.map((l, i) => lineText(l, code.has(i))),
     src: bounded.map((l) => l.src),
@@ -585,7 +604,7 @@ export function blocksOfTree(tree: Root): MdBlock[] {
   return blocksOf(tree.children, ctx, 0);
 }
 
-const parse = (text: string): Root => fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+const parse = (text: string): Root => fromMarkdown(text, { extensions: [GFM], mdastExtensions: [GFM_TREE] });
 
 // Parts. micromark closes a list or quote by rewriting the document's events so far, so a long document of ordinary
 // lists takes time in proportion to its length squared: 200 KB of them takes over a second. So the document is parsed

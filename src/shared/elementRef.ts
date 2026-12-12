@@ -15,7 +15,7 @@ export interface ElementRef {
 }
 
 export const MAX_SELECTOR = 2000;
-export const MAX_ELEMENT_TEXT = 10_000;
+const MAX_ELEMENT_TEXT = 10_000;
 
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 

@@ -13,7 +13,7 @@ export type BoardEnd =
   | { point: { x: number; y: number } };
 
 /** The element in a screen's page that a line's end is on: where it starts from, or what it points at. */
-export interface EndElement {
+interface EndElement {
   selector: string;
   text: string;
 }
@@ -35,7 +35,7 @@ export interface BoardDoc {
   over?: { screen: string; page: string };
 }
 
-export interface BoardLine {
+interface BoardLine {
   id: string;
   from: BoardEnd;
   to: BoardEnd;

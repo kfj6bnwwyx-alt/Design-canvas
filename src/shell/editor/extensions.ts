@@ -31,7 +31,7 @@ export const alignOf = (v: string | null | undefined): Align =>
   v === 'left' || v === 'right' || v === 'center' ? v : null;
 
 /** A link: an absolute http(s) address only, opened in a new tab and never followed by a click while writing. */
-export const Link = Mark.create({
+const Link = Mark.create({
   name: 'link',
   priority: 1000,
   inclusive: false,
@@ -59,7 +59,7 @@ export const Link = Mark.create({
  * An image. Its HTML is a span, never an `<img>`: anything drawn from the schema into this page would load it. In the
  * editor it's a node view with the same *Show image* button a document has when read.
  */
-export const MdImage = Node.create({
+const MdImage = Node.create({
   name: 'mdImage',
   group: 'inline',
   inline: true,
@@ -92,7 +92,7 @@ export const MdImage = Node.create({
  * kept exactly as written and edited as text. It has no rule to be made from pasted HTML, so a paste can never write
  * raw markup into the file through it.
  */
-export const MdKept = Node.create({
+const MdKept = Node.create({
   name: 'mdKept',
   // Its own group, which only the document holds: Markdown kept as written is a whole top-level block, and can't be
   // written inside a list, quote or cell (a Backspace or a join would otherwise pull it into one).
@@ -161,13 +161,13 @@ const CellKeys = Extension.create({
   },
 });
 
-export const PLACEHOLDER = 'Write here: # a heading, - a list, [ ] a checkbox, **bold**';
+const PLACEHOLDER = 'Write here: # a heading, - a list, [ ] a checkbox, **bold**';
 
 /** The largest number a Markdown list can start at: nine digits. */
 const MAX_START = 999_999_999;
 
 /** A start read from pasted HTML, as a Markdown list can have it. */
-export const listStart = (raw: string | null): number => {
+const listStart = (raw: string | null): number => {
   const n = Number.parseInt(raw ?? '', 10);
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_START) : 1;
 };

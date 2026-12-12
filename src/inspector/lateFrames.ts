@@ -29,7 +29,7 @@
 // second between steps is still seen across.
 
 /** How long after a window closes to wait for the loop to be kept again before saying nothing is. */
-export const SETTLE_MS = 250;
+const SETTLE_MS = 250;
 /** How long a window runs before the mark goes. */
 export const LONG_WINDOW_MS = 1000;
 /** How long the page's frames go without changing it before a window they used is closed early. */
@@ -43,7 +43,7 @@ export const LOOK_GAP_MS = 400;
 /** How many looks in a row that see nothing end the looking. */
 export const EMPTY_LOOKS = 2;
 /** Below this in hand, a look that saw nothing is paid for after all, so a page that keeps the budget dry runs no more than it refills. */
-export const GIVE_BACK_ABOVE_MS = BUDGET_MS / 2;
+const GIVE_BACK_ABOVE_MS = BUDGET_MS / 2;
 
 import type { FrameControl } from './frameWrap.ts';
 import { BUDGET_MS, Leeway, MIN_OPEN_MS } from './leeway.ts';

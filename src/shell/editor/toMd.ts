@@ -38,7 +38,7 @@ const pick = (choices: string[], around: Around) => {
 };
 
 /** The largest number a list can start at. */
-export const MAX_START = 999_999_999;
+const MAX_START = 999_999_999;
 
 const indent = (text: string, by: string, first: string): string =>
   text
