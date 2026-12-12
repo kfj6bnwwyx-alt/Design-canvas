@@ -250,14 +250,19 @@ const opacities = (page: Page, selector: string) =>
     .locator(selector)
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).style.opacity));
 
-test('an entrance in steps, each awaiting the same sleep, shows every step: a staggered list and a typewriter', async ({
-  page,
-}) => {
+// Each in a page of its own: a page's frames are let run for a while after it changes out of a budget (leeway.ts) that a
+// second entrance would meet half spent by the first, and that fills again by the clock, not by what the test waits for.
+test('an entrance in steps, each awaiting the same sleep, shows every step: a staggered list', async ({ page }) => {
   test.slow();
   await openLatePage(page);
   await call(page, 'stagger');
   await expect.poll(() => opacities(page, '#list li'), { timeout: 10_000 }).toEqual(Array(12).fill('1'));
   await expect.poll(() => drawing(page), { timeout: 10_000 }).toBe(false);
+});
+
+test('an entrance in steps, each awaiting the same sleep, shows every step: a typewriter', async ({ page }) => {
+  test.slow();
+  await openLatePage(page);
   await call(page, 'typewriter');
   await expect.poll(() => opacities(page, '#typed span'), { timeout: 10_000 }).toEqual(Array(40).fill('1'));
 });
