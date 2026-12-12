@@ -63,7 +63,14 @@ afterEach(() => {
 describe('withHeld', () => {
   it('puts what the browser held over the project’s edit of the same id, and keeps the rest', () => {
     const [a, b, later] = [made(1), made(2), made(2, '8px')];
-    expect(withHeld([a, b], [later])).toEqual([a, later]);
+    expect(withHeld([a, b], { edits: [later], known: [] })).toEqual([a, later]);
+  });
+
+  it('drops what the project had when the browser last was in step with it, and the browser no longer lists', () => {
+    const [a, b, c] = [made(1), made(2), made(3)];
+    // 1 and 2 were in the project; 1 was discarded here; 3 was made in another browser since.
+    expect(withHeld([a, b, c], { edits: [b], known: [a.edit.id, b.edit.id] })).toEqual([c, b]);
+    expect(withHeld([a], { edits: [], known: [a.edit.id] })).toEqual([]);
   });
 });
 
@@ -96,7 +103,7 @@ describe('useSavedEdits', () => {
     expect(result.current.edits.map((e) => e.edit.id)).toEqual([made(1).edit.id, made(7).edit.id]);
     await settle(400);
     expect(server.saved?.edits).toHaveLength(2);
-    expect(heldEdits(TARGET)).toEqual([]);
+    expect(heldEdits(TARGET)).toBeNull();
   });
 
   it('holds what was not sent yet when the page goes', async () => {
@@ -105,6 +112,22 @@ describe('useSavedEdits', () => {
     await settle();
     act(() => result.current.setEdits([made(3)]));
     window.dispatchEvent(new Event('pagehide'));
-    expect(heldEdits(TARGET).map((e) => e.edit.id)).toEqual([made(3).edit.id]);
+    expect(heldEdits(TARGET)?.edits.map((e) => e.edit.id)).toEqual([made(3).edit.id]);
+  });
+
+  it('keeps a discard made as the page went, so a reload before it was saved does not bring the edit back', async () => {
+    const server = project([made(1)]);
+    const first = open();
+    await settle();
+    act(() => first.result.current.setEdits([]));
+    window.dispatchEvent(new Event('pagehide'));
+    first.unmount();
+
+    const second = open();
+    await settle();
+    expect(second.result.current.edits).toEqual([]);
+    await settle(400);
+    expect(server.saved?.edits).toEqual([]);
+    expect(heldEdits(TARGET)).toBeNull();
   });
 });

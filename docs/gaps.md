@@ -298,11 +298,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Flaky tests
 
-- `e2e/undo.spec.ts:95` (an undo of draft text that can't be written) fails about 1 run in 20, and did before the Codex and Devin work. `e2e/edits.spec.ts:72` failed once in a full run and passed 5 of 5 alone.
-- `e2e/fitLoops.spec.ts:546` failed once in a full run and passed 3 of 3 alone; two other `fitLoops` timing flows failed once in a 15-minute run on a busy machine and passed alone.
-- `e2e/edits.spec.ts:100` ("a box can be changed beyond text and spacing") fails when its whole file runs and passes alone, on `main` as well.
-- `e2e/frames.spec.ts` "an entrance in steps" failed once and passed on rerun.
-- With several suites running at once on one machine, the unit tests that assert a time budget (`markdown.test.ts`, `markdownOrdinary.test.ts`, `docFuzz`, `sessionFuzz`, `pageRewrite`, `toMd.test.ts`) fail on timeouts and pass alone.
+- The causes of the flaky flows and unit tests found so far are fixed (see the git log for `test:` and `fix:` commits on the flaky-tests branch). One `e2e/fitLoops.spec.ts` flow other than the feed and list ones failed once in a 15-minute run on a busy machine and was not reproduced: the old code passed 46 of 46 at a load of 6 and 69 of 69 at a load of 12. Flows there that poll for a height and then read the 50 ms record of it (`:432`, `:451`, `:537`) read the record as the fixed ones did and could fail the same way under load; use `waitShown` if one does.
 
 ## Small bugs
 

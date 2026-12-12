@@ -54,27 +54,40 @@ export function parseSavedEdits(data: unknown): TrackedEdit[] {
 
 const TRACKED_API = '/__canvas/api/edits/tracked';
 
-/** What browser storage holds for the project: edits not sent as the page went, or kept there by an earlier version. */
-export function heldEdits(target: string): TrackedEdit[] {
+/** What the browser held as the page went: its list of edits, and which of them the project had at the time. */
+export interface HeldEdits {
+  edits: TrackedEdit[];
+  /** The ids the project held when this list was last in step with it: one of them missing from `edits` was discarded. */
+  known: string[];
+}
+
+/** What browser storage holds for the project: edits not sent as the page went, or kept there by an earlier version. Null when nothing. */
+export function heldEdits(target: string): HeldEdits | null {
   try {
     const raw = localStorage.getItem(storageKey(target));
-    if (raw && raw.length <= MAX_SAVED) return parseSavedEdits(JSON.parse(raw));
+    if (!raw || raw.length > MAX_SAVED) return null;
+    const data: unknown = JSON.parse(raw);
+    if (!isObject(data) || data.version !== EDITS_VERSION || !Array.isArray(data.edits)) return null;
+    const known = Array.isArray(data.known) ? data.known.filter((id): id is string => typeof id === 'string') : [];
+    return { edits: parseSavedEdits(data), known };
   } catch {
-    // unavailable or corrupt storage: nothing held
+    return null;
   }
-  return [];
 }
 
 /** The same limits loading applies: the newest edits, and nothing too big to read back. Null when it is too big. */
-function savedText(edits: TrackedEdit[]): string | null {
-  const json = JSON.stringify({ version: EDITS_VERSION, edits: edits.slice(-MAX_EDITS) });
+function savedText(edits: TrackedEdit[], known?: string[]): string | null {
+  const json = JSON.stringify({ version: EDITS_VERSION, edits: edits.slice(-MAX_EDITS), ...(known && { known }) });
   return json.length <= MAX_SAVED ? json : null;
 }
 
-/** Hold the edits in browser storage: a request might not finish as the page goes. */
-export function holdEdits(target: string, edits: TrackedEdit[]): void {
+/** Hold the edits in browser storage: a request might not finish as the page goes. `known` is what the project had. */
+export function holdEdits(target: string, edits: TrackedEdit[], known: TrackedEdit[] = []): void {
   try {
-    const json = savedText(edits);
+    const json = savedText(
+      edits,
+      known.map((k) => k.edit.id),
+    );
     if (json) localStorage.setItem(storageKey(target), json);
   } catch {
     // private mode or full: only the project's copy remains
@@ -111,8 +124,14 @@ export async function sendEdits(edits: TrackedEdit[]): Promise<boolean> {
   }
 }
 
-/** The project's edits with what the browser held on top: a held edit is the later word on the one it shares an id with. */
-export function withHeld(saved: TrackedEdit[], held: TrackedEdit[]): TrackedEdit[] {
-  const ids = new Set(held.map((h) => h.edit.id));
-  return [...saved.filter((s) => !ids.has(s.edit.id)), ...held];
+/**
+ * The project's edits with what the browser held on top: a held edit is the later word on the one it shares an id with,
+ * and one the project had when the browser last was in step with it, but the browser no longer lists, was discarded
+ * there (an empty list held is the whole discarding). What the project has besides was made elsewhere, and stays.
+ */
+export function withHeld(saved: TrackedEdit[], held: HeldEdits | null): TrackedEdit[] {
+  if (!held) return saved;
+  const ids = new Set(held.edits.map((h) => h.edit.id));
+  const discarded = new Set(held.known.filter((id) => !ids.has(id)));
+  return [...saved.filter((s) => !ids.has(s.edit.id) && !discarded.has(s.edit.id)), ...held.edits];
 }

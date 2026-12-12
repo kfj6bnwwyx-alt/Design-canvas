@@ -294,6 +294,17 @@ const timedHeights = (page: Page) =>
 const shownAt = (seen: [number, number][], height: number, after = 0) =>
   seen.find(([at, h]) => at >= after && h >= height)?.[0];
 
+/**
+ * Wait until the recorder has seen the screen at `height` or more, and say when. The board reads as drawn a moment
+ * before the recorder's next look at it, so reading the record at once can find the height not yet in it.
+ */
+const waitShown = async (page: Page, height: number) => {
+  await expect
+    .poll(async () => shownAt(await timedHeights(page), height), { timeout: 10_000, intervals: [50] })
+    .toBeDefined();
+  return shownAt(await timedHeights(page), height);
+};
+
 test('a list that arrives while the page is being asked about its window is drawn within a second, not after the question', async ({
   page,
 }) => {
@@ -305,7 +316,7 @@ test('a list that arrives while the page is being asked about its window is draw
   const arrived = await screen(page, 0)
     .locator('html')
     .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: number }).__arrived);
-  const at = shownAt(await timedHeights(page), 3000);
+  const at = await waitShown(page, 3000);
   // It came two seconds after the load, in the middle of the first question. It is the next reading that shows it.
   expect((at ?? Number.POSITIVE_INFINITY) - arrived).toBeLessThanOrEqual(1000);
 });
@@ -321,7 +332,7 @@ test('a block of about the size a taller window would add, arriving as the load 
   const arrived = await screen(page, 0)
     .locator('html')
     .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: number }).__arrived);
-  const at = shownAt(await timedHeights(page), 1300);
+  const at = await waitShown(page, 1300);
   // It lands while the question is on: the page's window is 128 px taller than its screen.
   const window = await screen(page, 0)
     .locator('html')
@@ -558,9 +569,15 @@ test('a feed whose lines come 3, 3 and 6 s apart is followed to each line at its
   await expect
     .poll(async () => (await marks()).length, { timeout: 60_000, intervals: [500] })
     .toBeGreaterThanOrEqual(8);
+  // The lines so far; the newest has only just arrived, so its screen is waited for before anyone is held to a second.
+  const arrived = await marks();
+  const [, last] = arrived[arrived.length - 1];
+  await expect
+    .poll(async () => shownAt(await timedHeights(page), last - 1), { timeout: 10_000, intervals: [100] })
+    .toBeDefined();
   const seen = await timedHeights(page);
   // Each line is on the screen within a second of arriving, whatever it was asked meanwhile.
-  for (const [at, height] of await marks()) {
+  for (const [at, height] of arrived) {
     const shown = shownAt(seen, height - 1, at - 100);
     expect((shown ?? Number.POSITIVE_INFINITY) - at, `line at ${at}`).toBeLessThanOrEqual(1000);
   }

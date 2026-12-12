@@ -30,11 +30,11 @@ export function useSavedEdits(
       if (!current) return;
       const loaded = withHeld(saved, held);
       setEdits((list) => {
-        const next = loaded.length
-          ? [...loaded.filter((s) => !list.some((t) => t.edit.id === s.edit.id)), ...list]
-          : list;
+        // A new list when the browser held something, even if it adds nothing: the project is still to be told.
+        const next =
+          loaded.length || held ? [...loaded.filter((s) => !list.some((t) => t.edit.id === s.edit.id)), ...list] : list;
         // What the browser held isn't in the project yet: leaving it unequal sends it.
-        inProject.current = held.length ? saved : next;
+        inProject.current = held ? saved : next;
         return next;
       });
       loadedFor.current = target;
@@ -60,7 +60,8 @@ export function useSavedEdits(
   useEffect(() => {
     if (!target) return;
     const flush = () => {
-      if (loadedFor.current === target && latest.current !== inProject.current) holdEdits(target, latest.current);
+      if (loadedFor.current === target && latest.current !== inProject.current)
+        holdEdits(target, latest.current, inProject.current ?? []);
     };
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);

@@ -129,6 +129,8 @@ test('a box can be changed beyond text and spacing: clip, size, flex, colour, op
   const card = screen(page, 0).locator('.card');
   await card.locator('.card-header').click();
   await page.getByRole('button', { name: 'Select parent' }).click();
+  // The panel is the header's until the screen has answered with the parent: a change made before it would go to the header.
+  await expect(page.locator('.sel-name')).toHaveText('section.card');
 
   const field = (prop: string) => page.locator(`.field[title^="${prop}"]`);
   const clip = page.getByRole('switch', { name: 'Clip' });

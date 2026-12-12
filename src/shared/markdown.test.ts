@@ -1,7 +1,7 @@
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { describe, expect, it, vi } from 'vitest';
-import { cpuTime } from '../../scripts/cpuTime.ts';
+import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { MAX_DOC } from './docs.ts';
 import {
   boundMarkdown,
@@ -13,6 +13,9 @@ import {
   REST_NOTE,
   safeHref,
 } from './markdown.ts';
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 // The parser stays the real one unless a test asks it to fail, to show what parseMarkdown does when it does.
 const parser = vi.hoisted(() => ({ fail: false }));
@@ -296,7 +299,7 @@ describe('bounding hostile Markdown', () => {
     // Bounding leaves it alone however long it takes: a busy machine would spend the time limit before the end.
     expect(boundMarkdown(doc, Number.POSITIVE_INFINITY)).toBe(doc);
     expect(cpuTime(() => parseMarkdown(doc))).toBeLessThan(1500);
-  }, 60_000);
+  });
 
   it('shows a code block verbatim, even past the bounds', () => {
     const code = `${'*a[b] '.repeat(400)}\n${'>'.repeat(30)} x`;

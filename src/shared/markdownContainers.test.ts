@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { cpuTime } from '../../scripts/cpuTime.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { PARSE_BUDGET, parseMarkdown } from './markdown.ts';
 import { seeded } from './seeded.ts';
 
 // In a file of its own, beside markdown.test.ts: it takes seconds, and test files run side by side.
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 describe('bounding hostile Markdown: container lines', () => {
   it('never stalls on a document of container lines repeated to 200 KB', () => {
@@ -24,5 +27,5 @@ describe('bounding hostile Markdown: container lines', () => {
       expect(ms, JSON.stringify(unit)).toBeLessThan(PARSE_BUDGET + 1000);
     }
     console.info(`slowest of 24 container documents: ${slowest.toFixed(0)} ms`);
-  }, 300_000);
+  });
 });

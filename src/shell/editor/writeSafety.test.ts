@@ -4,6 +4,7 @@
 import { Fragment, type MarkType, type Node as PmNode } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { type MdBlock, parseMarkdown } from '../../shared/markdown.ts';
 import { applyFixes, fixNames } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
@@ -19,9 +20,9 @@ import {
   writeDocument,
 } from './sourceDoc.ts';
 
-// Thousands of seeded cases: a busy machine can take far longer than the default 5 s by the clock to run them, and
-// nothing here is about speed, so the timeout is only a backstop.
-vi.setConfig({ testTimeout: 180_000 });
+// Thousands of seeded cases, all synchronous: a busy machine can take far longer than any limit by the clock, and
+// nothing here is about speed (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const schema = editorSchema();
 const NONE = { before: null, after: null };
@@ -299,7 +300,6 @@ describe('formatting Markdown can’t hold', () => {
       });
       expect(formatted).toBe(words);
     },
-    30_000,
   );
 
   it('keeps a link whose address is spelled another way, written normalised, and takes one it can’t follow off, saying so', () => {

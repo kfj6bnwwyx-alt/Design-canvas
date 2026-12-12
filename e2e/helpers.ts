@@ -3,6 +3,52 @@ import { expect, type Page, test } from '@playwright/test';
 /** The page inside screen `i` (0-based). */
 export const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
 
+/**
+ * Wait until screen `i`'s inspector is running in its page: its overlay is put in once it has started, and until
+ * then the page isn't listening for what the canvas does with a double-click or a click. A page shows before that.
+ */
+export const inspectorStarted = (page: Page, i: number) =>
+  expect(screen(page, i).locator('canvas-inspector-overlay')).toBeAttached();
+
+/**
+ * Wait until screen `i` has stopped moving or changing size on the board: its box is the same over ten frames in a
+ * row. A draft added just now is sized to its page and the view is fitted to it as they come in, and a click aimed at
+ * where its text was lands on the page's body if the screen has moved on.
+ */
+export const screenSettled = (page: Page, i: number) =>
+  page
+    .locator('.device')
+    .nth(i)
+    .evaluate(
+      (el) =>
+        new Promise<void>((resolve, reject) => {
+          const key = () => JSON.stringify(el.getBoundingClientRect());
+          const until = Date.now() + 10_000;
+          let last = key();
+          let still = 0;
+          const look = () => {
+            const now = key();
+            still = now === last ? still + 1 : 0;
+            last = now;
+            if (still >= 10) resolve();
+            else if (Date.now() > until) reject(new Error('the screen kept moving'));
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+
+/**
+ * Wait until a draft just added as screen `i` is ready to be worked in: its inspector has started, the box that asks
+ * what it should be has opened, and the screen has settled. That box takes the keyboard when it opens, so text typed
+ * into the draft before it does is typed into the box, or has it taken away partway.
+ */
+export async function draftReady(page: Page, i: number) {
+  await inspectorStarted(page, i);
+  await expect(page.locator('.ask-bar textarea')).toBeFocused();
+  await screenSettled(page, i);
+}
+
 export async function open(page: Page) {
   await page.goto('/__canvas/');
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();

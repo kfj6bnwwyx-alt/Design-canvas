@@ -2,10 +2,14 @@
 // back as that text. Random texts over every ASCII punctuation mark and the characters that start addresses, blocks
 // and entities; `npm run test:plain` runs 200,000 of them, the suite a smaller number.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { flattened } from './fresh.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, readDoc } from './sourceDoc.ts';
+
+// Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const schema = editorSchema();
 const NONE = { before: null, after: null };
@@ -131,7 +135,7 @@ describe('plain text', () => {
     }
     expect(bad.slice(0, 8)).toEqual([]);
     expect(bad.length).toBe(0);
-  }, 600_000);
+  });
 });
 
 // The reviewer's structured generator: lines that start like a block (a setext underline, a table's delimiter row, a
@@ -246,5 +250,5 @@ describe('plain text built to look like Markdown', () => {
     }
     expect(bad.slice(0, 8)).toEqual([]);
     expect(bad.length).toBe(0);
-  }, 600_000);
+  });
 });
