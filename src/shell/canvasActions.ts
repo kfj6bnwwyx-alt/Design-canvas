@@ -39,6 +39,7 @@ export interface ActionContext {
   setTool: (tool: Tool) => void;
   show: (layer: keyof Layers) => void;
   toggleUi: () => void;
+  toggleOutline: () => void;
   copyName: () => void;
   undo: () => void;
   redo: () => void;
@@ -111,6 +112,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return selectChild(ctx);
     case 'toggle-ui':
       return ctx.toggleUi();
+    case 'toggle-outline':
+      return ctx.toggleOutline();
     case 'undo':
       return ctx.undo();
     case 'redo':

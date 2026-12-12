@@ -2,12 +2,13 @@
 // turned into an HTML string: whoever shows the tree builds elements from it, so nothing in a document can become
 // markup. Raw HTML in the source is kept as text, and a link or image only carries an address that is safe to follow.
 
-import type { Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
+import type { FootnoteDefinition, Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { MAX_DOC } from './docs.ts';
+import { projectImagePath } from './projectImage.ts';
 
 /** How deep blocks and inline marks may nest, and how many nodes one document may become: the rest is dropped. */
 export const MAX_DEPTH = 20;
@@ -19,7 +20,17 @@ export type MdInline =
   | { t: 'em' | 'strong' | 'del'; children: MdInline[] }
   | { t: 'link'; href: string; children: MdInline[] }
   | { t: 'image'; src: string; alt: string }
+  /** A footnote's marker: note number `n`, the `k`th time it's cited. Only `parseDocument` makes one. */
+  | { t: 'note'; id: string; n: number; k: number }
   | { t: 'br' };
+
+/** A footnote at the foot of a document: its number, how many times it's cited, and what it says. */
+export interface MdNote {
+  id: string;
+  n: number;
+  refs: number;
+  children: MdBlock[];
+}
 
 export type MdAlign = 'left' | 'right' | 'center' | null;
 
@@ -30,17 +41,31 @@ export interface MdItem {
 }
 
 export type MdBlock =
-  | { t: 'heading'; depth: 1 | 2 | 3 | 4 | 5 | 6; children: MdInline[] }
+  /** `id` is what a link to it (`#id`) names; only `parseDocument` gives one. */
+  | { t: 'heading'; depth: 1 | 2 | 3 | 4 | 5 | 6; id?: string; children: MdInline[] }
   | { t: 'paragraph'; children: MdInline[] }
   | { t: 'code'; lang: string; text: string }
   | { t: 'quote'; children: MdBlock[] }
   | { t: 'list'; ordered: boolean; start: number; items: MdItem[] }
   | { t: 'table'; align: MdAlign[]; head: MdInline[][]; rows: MdInline[][][] }
+  /** The footnotes cited, in the order they were first cited: after the document, from `parseDocument` only. */
+  | { t: 'notes'; items: MdNote[] }
   | { t: 'hr' };
+
+/** What only a document being shown needs, which a block being edited doesn't: it depends on the whole document. */
+interface DocState {
+  /** The ids headings have taken, so each is its own. */
+  ids: Set<string>;
+  /** The footnotes the document defines, by label. */
+  notes: Map<string, FootnoteDefinition>;
+  /** The footnotes cited so far: their number, and how often. */
+  cited: Map<string, { n: number; refs: number }>;
+}
 
 interface Ctx {
   nodes: number;
   defs: Map<string, string>;
+  doc?: DocState;
 }
 
 /** Counts one more node; false once the document has used its share. */
@@ -64,12 +89,49 @@ export function safeHref(raw: string): string | null {
 }
 
 /**
- * An image keeps its address only if it is absolute http(s), by the same rule as a link. A project's own files have no
- * route to be served to a document yet, so a relative image is shown as its alt text instead.
+ * The address an image in a document may keep: absolute http(s), by the same rule as a link, or a path to an image in
+ * the project (`projectImagePath`), which the canvas serves to a document it shows. What shows the document says how
+ * a path becomes a picture, and a viewer that has no such files shows its alt text. The editor keeps an image of the
+ * project as written (`lossless.ts` asks `safeHref`), as it does any it can't show.
  */
-export const safeImageSrc = safeHref;
+export const safeImageSrc = (raw: string): string | null => safeHref(raw) ?? projectImagePath(raw);
+
+/** Whether an image's address is another site's, rather than a path in the project. */
+export const isRemoteImage = (src: string): boolean => /^https?:/i.test(src);
 
 const text = (value: string): MdInline => ({ t: 'text', text: value });
+
+/** The longest id a heading has. */
+const MAX_ID = 80;
+
+const plainOf = (nodes: MdInline[]): string =>
+  nodes
+    .map((n) => {
+      if (n.t === 'text' || n.t === 'code') return n.text;
+      if (n.t === 'image') return n.alt;
+      if (n.t === 'br') return ' ';
+      return n.t === 'note' ? '' : plainOf(n.children);
+    })
+    .join('');
+
+/**
+ * A heading's id, made as GitHub makes them: its text lowercased, with what isn't a letter, digit, space, hyphen or
+ * underscore taken out and the spaces made hyphens (`What's new?` is `whats-new`), then `-1`, `-2` after a repeat. A
+ * heading with nothing to make one from is `section`.
+ */
+export function headingId(taken: Set<string>, heading: string): string {
+  const base =
+    heading
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M} _-]/gu, '')
+      .trim()
+      .replace(/ /g, '-')
+      .slice(0, MAX_ID - 6) || 'section';
+  let id = base;
+  for (let n = 1; taken.has(id); n++) id = `${base}-${n}`;
+  taken.add(id);
+  return id;
+}
 
 function collectDefs(node: Nodes, defs: Map<string, string>): Map<string, string> {
   if (node.type === 'definition') {
@@ -94,9 +156,25 @@ const mark = (t: 'em' | 'strong' | 'del', kids: PhrasingContent[], ctx: Ctx, dep
   { t, children: inlineChildren(kids, ctx, depth + 1) },
 ];
 
+/**
+ * A link within the document, `#id`, as the id a heading may have (`headingId`): what follows the `#`, decoded and
+ * lowercased as ids are made, with no space or control character. Null for anything else, and for a bare `#`.
+ */
+export function safeFragment(raw: string): string | null {
+  if (!raw.startsWith('#') || raw.length < 2 || raw.length > MAX_ID * 3 || hasSpaceOrControl(raw)) return null;
+  let id: string;
+  try {
+    id = decodeURIComponent(raw.slice(1)).toLowerCase();
+  } catch {
+    return null;
+  }
+  return id && id.length <= MAX_ID && !hasSpaceOrControl(id) ? `#${id}` : null;
+}
+
 function linked(url: string | undefined, kids: PhrasingContent[], ctx: Ctx, depth: number): MdInline[] {
   const children = inlineChildren(kids, ctx, depth + 1);
-  const href = url === undefined ? null : safeHref(url);
+  // A link within the document is only kept when it's a document being shown, which has headings to go to.
+  const href = url === undefined ? null : (safeHref(url) ?? (ctx.doc ? safeFragment(url) : null));
   return href ? [{ t: 'link', href, children }] : children;
 }
 
@@ -119,9 +197,20 @@ export function isTextAutolink(node: Link): boolean {
   return bare && safeHref(node.url) === null;
 }
 
-function pictured(url: string | undefined, alt: string | null | undefined): MdInline[] {
-  const src = url === undefined ? null : safeImageSrc(url);
+function pictured(url: string | undefined, alt: string | null | undefined, ctx: Ctx): MdInline[] {
+  // Only a document being shown has the project's files to draw; what the editor reads keeps what it always did.
+  const src = url === undefined ? null : (ctx.doc ? safeImageSrc : safeHref)(url);
   return src ? [{ t: 'image', src, alt: alt ?? '' }] : alt ? [text(alt)] : [];
+}
+
+/** A footnote's marker: numbered by where it's first cited, or its label as text where there's no note of that name. */
+function cite(ctx: Ctx, id: string, label: string): MdInline[] {
+  const doc = ctx.doc;
+  if (!doc?.notes.has(id)) return [text(`[${label}]`)];
+  const seen = doc.cited.get(id) ?? { n: doc.cited.size + 1, refs: 0 };
+  seen.refs++;
+  doc.cited.set(id, seen);
+  return [{ t: 'note', id, n: seen.n, k: seen.refs }];
 }
 
 function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
@@ -143,11 +232,11 @@ function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
     case 'linkReference':
       return linked(ctx.defs.get(node.identifier), node.children, ctx, depth);
     case 'image':
-      return pictured(node.url, node.alt);
+      return pictured(node.url, node.alt, ctx);
     case 'imageReference':
-      return pictured(ctx.defs.get(node.identifier), node.alt);
+      return pictured(ctx.defs.get(node.identifier), node.alt, ctx);
     case 'footnoteReference':
-      return [text(`[${node.label ?? node.identifier}]`)];
+      return cite(ctx, node.identifier, node.label ?? node.identifier);
     // Raw HTML, and anything else with source text, is shown as the characters it was written with.
     default:
       return 'value' in node ? [text(String(node.value))] : [];
@@ -184,8 +273,11 @@ const HEADING_DEPTHS = [1, 2, 3, 4, 5, 6] as const;
 
 function block(node: RootContent, ctx: Ctx, depth: number): MdBlock[] {
   switch (node.type) {
-    case 'heading':
-      return [{ t: 'heading', depth: HEADING_DEPTHS[node.depth - 1] ?? 6, children: inlinesOf(node, ctx, depth) }];
+    case 'heading': {
+      const children = inlinesOf(node, ctx, depth);
+      const heading = { t: 'heading' as const, depth: HEADING_DEPTHS[node.depth - 1] ?? 6, children };
+      return [ctx.doc ? { ...heading, id: headingId(ctx.doc.ids, plainOf(children)) } : heading];
+    }
     case 'paragraph':
       return [{ t: 'paragraph', children: inlinesOf(node, ctx, depth) }];
     case 'code':
@@ -598,10 +690,38 @@ export const boundMarkdown = (source: string, budget = PARSE_BUDGET) =>
   boundText(sourceLines(source), performance.now() + budget, { left: PARAGRAPH_BUDGET }).text;
 
 /** A parsed tree as the canvas's blocks, with its reference links resolved and its size capped. */
-export function blocksOfTree(tree: Root): MdBlock[] {
-  const ctx: Ctx = { nodes: 0, defs: new Map() };
+export function blocksOfTree(tree: Root, shown = false): MdBlock[] {
+  const doc = shown ? { ids: new Set<string>(), notes: footnotesIn(tree, new Map()), cited: new Map() } : undefined;
+  const ctx: Ctx = { nodes: 0, defs: new Map(), doc };
   collectDefs(tree, ctx.defs);
-  return blocksOf(tree.children, ctx, 0);
+  const blocks = blocksOf(tree.children, ctx, 0);
+  return doc ? [...blocks, ...notesBlock(ctx, doc)] : blocks;
+}
+
+/** The footnote definitions anywhere in the tree, the first of a label standing. */
+function footnotesIn(node: Nodes, found: Map<string, FootnoteDefinition>): Map<string, FootnoteDefinition> {
+  if (node.type === 'footnoteDefinition') {
+    if (!found.has(node.identifier)) found.set(node.identifier, node);
+  } else if ('children' in node) {
+    for (const child of node.children) footnotesIn(child, found);
+  }
+  return found;
+}
+
+/**
+ * The footnotes that were cited, as a block at the foot of the document, numbered as first cited. A note can cite
+ * another, which is then numbered after those before it. One that nothing cites isn't shown, as on GitHub.
+ */
+function notesBlock(ctx: Ctx, doc: DocState): MdBlock[] {
+  const items: MdNote[] = [];
+  for (const [id, seen] of doc.cited) {
+    if (!take(ctx)) break;
+    // `cited` grows as notes are read, and a map is walked to its end as it grows.
+    items.push({ id, n: seen.n, refs: seen.refs, children: blocksOf(doc.notes.get(id)?.children ?? [], ctx, 1) });
+  }
+  // How often each is cited is known only once every note has been read.
+  for (const item of items) item.refs = doc.cited.get(item.id)?.refs ?? item.refs;
+  return items.length ? [{ t: 'notes', items }] : [];
 }
 
 const parse = (text: string): Root => fromMarkdown(text, { extensions: [GFM], mdastExtensions: [GFM_TREE] });
@@ -775,11 +895,19 @@ export const REST_NOTE = 'The rest is shown without formatting: it is too long o
  * or hostile file can't stall the board. It never throws: if the parser fails anyway, or the text can't be bounded, it
  * is shown as written.
  */
-export function parseMarkdown(source: string, budget = PARSE_BUDGET): MdBlock[] {
+export const parseMarkdown = (source: string, budget = PARSE_BUDGET): MdBlock[] => parseWith(source, budget, false);
+
+/**
+ * A document as it is shown: `parseMarkdown`, with what depends on the whole of it. Headings have ids, and a link to
+ * one (`[text](#id)`) is kept. The editor reads blocks one at a time, so it uses `parseMarkdown`.
+ */
+export const parseDocument = (source: string, budget = PARSE_BUDGET): MdBlock[] => parseWith(source, budget, true);
+
+function parseWith(source: string, budget: number, shown: boolean): MdBlock[] {
   const lines = sourceLines(source);
   try {
     const { parts, covered } = parseParts(lines, performance.now() + budget);
-    const blocks = blocksOfTree({ type: 'root', children: parts.flatMap((p) => p.nodes) });
+    const blocks = blocksOfTree({ type: 'root', children: parts.flatMap((p) => p.nodes) }, shown);
     const rest = lines.slice(covered).join('\n');
     if (!rest.trim()) return blocks;
     const note: MdBlock = { t: 'paragraph', children: [{ t: 'em', children: [text(REST_NOTE)] }] };

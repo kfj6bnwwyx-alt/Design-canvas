@@ -299,6 +299,7 @@ export function useShell(): ShellView {
       setTool,
       show,
       toggleUi: ui.toggleUi,
+      toggleOutline: outline.toggle,
       // The panel's name control does the copying, with its own feedback.
       copyName: () => {
         const kind = selection.selection?.kind;

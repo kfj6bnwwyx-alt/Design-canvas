@@ -3,7 +3,7 @@
 // link's title, a definition): written back from the editor, those would be lost. Such a block is kept as written.
 
 import type { Nodes } from 'mdast';
-import { isTextAutolink, MAX_DEPTH, safeHref, safeImageSrc } from '../../shared/markdown.ts';
+import { isTextAutolink, MAX_DEPTH, safeHref } from '../../shared/markdown.ts';
 
 const PLAIN = new Set([
   'paragraph',
@@ -31,7 +31,7 @@ function nodeFits(node: Nodes): boolean {
       // An address GFM links but the canvas shows as text is held as that text, and written back as it.
       return isTextAutolink(node) || (!node.title && safeHref(node.url) !== null);
     case 'image':
-      return !node.title && safeImageSrc(node.url) !== null;
+      return !node.title && safeHref(node.url) !== null;
     case 'code':
       return !node.meta;
     default:

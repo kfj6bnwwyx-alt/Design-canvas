@@ -630,3 +630,115 @@ test('Tab in the formatted text of a document with a link stays in the document'
   expect(await inside()).toBe(true);
   await expect(first).not.toBeFocused();
 });
+
+test('Claude renames a document, and its card follows', async ({ page }) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Untitled thing', 'Words to keep');
+  const client = await claude();
+  const res = (await client.callTool({
+    name: 'rename_doc',
+    arguments: { slug, title: 'Pricing brief' },
+  })) as { content: { text: string }[] };
+  expect(JSON.parse(res.content[0].text)).toMatchObject({ slug: 'pricing-brief', renamed: true });
+  await expect(page.locator('.doc-card[data-doc="pricing-brief"] .md')).toHaveText('Words to keep');
+  await expect(page.locator(`.doc-card[data-doc="${slug}"]`)).toHaveCount(0);
+  await client.close();
+});
+
+test('a link to a heading scrolls the open document to it, and leaves the address alone', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  const filler = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join('\n\n');
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Long one', text: `[Jump to the end](#the-end)\n\n${filler}\n\n## The end\n\nDone.` },
+  });
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  const heading = reader.getByRole('heading', { name: 'The end' });
+  await expect(heading).not.toBeInViewport();
+  const before = page.url();
+  await reader.getByRole('link', { name: 'Jump to the end' }).click();
+  await expect(heading).toBeInViewport();
+  expect(page.url()).toBe(before);
+  await client.close();
+});
+
+test('a footnote shows at the foot of the document, and its marker and note link to each other', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  const filler = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join('\n\n');
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Cited', text: `A claim[^src].\n\n${filler}\n\n[^src]: Where it comes from.` },
+  });
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  const note = reader.locator('.md-notes li');
+  await expect(note).toContainText('Where it comes from.');
+  await expect(note).not.toBeInViewport();
+  await reader.getByRole('link', { name: 'Footnote 1', exact: true }).click();
+  await expect(note).toBeInViewport();
+  await note.getByRole('link', { name: /Back to where footnote 1/ }).click();
+  await expect(reader.getByRole('link', { name: 'Footnote 1', exact: true })).toBeInViewport();
+  await client.close();
+});
+
+test('an image of the project in a document is drawn, and one outside the project is not', async ({ page }) => {
+  await open(page);
+  // A 1 x 1 PNG, beside the documents, which the test removes with them.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  await fs.mkdir(DOCS, { recursive: true });
+  await fs.writeFile(`${DOCS}/shot.png`, Buffer.from(png, 'base64'));
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Pictured', text: 'Here ![the shot](.canvas/docs/shot.png) and ![away](../outside.png).' },
+  });
+  // Picked from the outline, which flies the card clear of the toolbar, wherever it was placed.
+  await expect(page.locator('.doc-card[data-doc="pictured"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Pictured/ }).click();
+  await page.locator('.doc-card[data-doc="pictured"]').dblclick();
+  const reader = page.getByRole('dialog');
+  const shot = reader.locator('.md img[alt="the shot"]');
+  await expect(shot).toBeVisible();
+  expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await expect(reader.locator('.md')).toContainText('and away.');
+  await expect(reader.locator('.md img')).toHaveCount(1);
+  await client.close();
+});
+
+test('a table gets a column added, one aligned and one deleted from the toolbar, and is written as a table', async ({
+  page,
+}) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Grid', text: '| a | b |\n| --- | --- |\n| c | d |\n' },
+  });
+  await expect(page.locator('.doc-card[data-doc="grid"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Grid/ }).click();
+  await page.locator('.doc-card[data-doc="grid"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+
+  const tools = reader.getByRole('toolbar', { name: 'Formatting' });
+  // The table's buttons are there only with the caret in a table.
+  await expect(tools.getByRole('button', { name: 'Add column' })).toHaveCount(0);
+  await richText(page).locator('td', { hasText: 'c' }).click();
+  await tools.getByRole('button', { name: 'Add column' }).click();
+  await tools.getByRole('button', { name: 'Align column right' }).click();
+  await expect(tools.getByRole('button', { name: 'Align column right' })).toHaveAttribute('aria-pressed', 'true');
+  await richText(page).locator('td', { hasText: 'd' }).click();
+  await tools.getByRole('button', { name: 'Align column center' }).click();
+  await richText(page).locator('th', { hasText: 'b' }).click();
+  await tools.getByRole('button', { name: 'Delete column' }).click();
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+
+  const source = await sourceText(page);
+  await expect(source).toHaveValue(/\| a \| {3}\|\n\| --: \| --- \|\n\| c \| {3}\|/);
+  await client.close();
+});

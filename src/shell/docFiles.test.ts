@@ -96,7 +96,11 @@ describe('one document', () => {
     const get = answer(doc('pricing-brief', '---\ntitle: Pricing brief\n---\n'));
     expect((await renameDocFile('untitled', 'Pricing brief', get))?.slug).toBe('pricing-brief');
     expect(get.mock.calls[0][0]).toBe('/__canvas/api/docs/untitled/rename');
-    expect(get.mock.calls[0][1]).toMatchObject({ method: 'POST', body: '{"title":"Pricing brief"}' });
+    expect(get.mock.calls[0][1]).toMatchObject({
+      method: 'POST',
+      keepalive: true,
+      body: '{"title":"Pricing brief"}',
+    });
     expect(await renameDocFile('untitled', 'X', answer({ error: 'taken' }, 409))).toBeNull();
   });
 });

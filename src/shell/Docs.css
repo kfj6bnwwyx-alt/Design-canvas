@@ -263,6 +263,14 @@
   color: var(--text);
 }
 
+.doc-editor-table {
+  display: flex;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+
 .doc-editor-gap {
   flex: 1;
 }

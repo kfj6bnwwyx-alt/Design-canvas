@@ -194,9 +194,41 @@ function registerWriteDoc(server: McpServer, o: DocOptions) {
   );
 }
 
+function registerRenameDoc(server: McpServer, o: DocOptions) {
+  server.registerTool(
+    'rename_doc',
+    {
+      title: 'Rename a document',
+      description:
+        "Name a document's file after a title, as the canvas does when a person retitles one: " +
+        '.canvas/docs/<slug>.md becomes .canvas/docs/<new-slug>.md, the next free -2, -3 if the name is taken, and ' +
+        'never over another file. Its card on the board and any open tab follow. What the document says does not ' +
+        'change (write_doc changes its text and its title: line), and a name that already fits the title is kept. ' +
+        'The reply gives the slug it has now: use that from here on. A document hidden from you is refused.',
+      inputSchema: {
+        slug: z.string().min(1).max(60).describe('The document to rename, e.g. "untitled".'),
+        title: z.string().min(1).max(120).describe('The title to name its file after, e.g. "Checkout brief".'),
+      },
+    },
+    async ({ slug, title }) => {
+      if (!isDocSlug(slug) || o.hidden().has(slug)) return error(HIDDEN(slug));
+      if (!docSlug(title)) return error('Give a title with some letters or digits in it.');
+      try {
+        const doc = await o.docs.rename(slug, title);
+        o.setStatus({ text: `Renamed ${doc.title}` });
+        const file = `.canvas/docs/${doc.slug}.md`;
+        return text({ ok: true, slug: doc.slug, was: slug, renamed: doc.slug !== slug, title: doc.title, file });
+      } catch (err) {
+        return error((err as Error).message);
+      }
+    },
+  );
+}
+
 /** Documents: briefs, decisions and specs kept beside the screens, which Claude reads and writes. */
 export function registerDocTools(server: McpServer, o: DocOptions) {
   registerListDocs(server, o);
   registerReadDoc(server, o);
   registerWriteDoc(server, o);
+  registerRenameDoc(server, o);
 }

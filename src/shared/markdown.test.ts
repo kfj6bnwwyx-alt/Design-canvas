@@ -45,7 +45,7 @@ const inlineWords = (nodes: MdInline[]): string =>
       if (n.t === 'text' || n.t === 'code') return n.text;
       if (n.t === 'image') return n.alt;
       if (n.t === 'br') return ' ';
-      return inlineWords(n.children);
+      return n.t === 'note' ? '' : inlineWords(n.children);
     })
     .join('');
 

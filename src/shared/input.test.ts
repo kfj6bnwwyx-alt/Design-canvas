@@ -38,6 +38,8 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('n', 'KeyN'))).toBe('add-note');
     expect(matchShortcut(key('N', 'KeyN', { shiftKey: true }))).toBe('add-doc');
     expect(matchShortcut(key('l', 'KeyL'))).toBe('tool-connect');
+    expect(matchShortcut(key('o', 'KeyO'))).toBe('toggle-outline');
+    expect(matchShortcut(key('o', 'KeyO', { metaKey: true }))).toBeNull();
     expect(matchShortcut(key('Backspace', 'Backspace'))).toBe('delete');
     expect(matchShortcut(key('†', 'KeyT', { ctrlKey: true, altKey: true }))).toBe('tidy-up');
     // Layouts (and synthetic events) that report only the character

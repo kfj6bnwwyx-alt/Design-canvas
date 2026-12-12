@@ -16,6 +16,7 @@ export type Action =
   | 'select-parent'
   | 'select-child'
   | 'toggle-ui'
+  | 'toggle-outline'
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
@@ -39,7 +40,13 @@ export const runsOnRepeat = (action: Action): boolean => !ONCE_PER_PRESS.has(act
  * Keys the board has that the published viewer doesn't: its screens leave them to the page, as they did before the
  * board had them (src/inspector/view.ts).
  */
-export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'copy', 'paste', 'context-menu']);
+export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>([
+  'duplicate',
+  'copy',
+  'paste',
+  'context-menu',
+  'toggle-outline',
+]);
 
 /**
  * Keys a page keeps for itself, though the board has them: ⌘C and ⌘V copy and paste the page's own text, so a screen's
@@ -118,6 +125,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: '⇧1', label: 'Zoom to fit' },
       { keys: '⇧2', label: 'Zoom to selection' },
       { keys: '⌘ \\', label: 'Show / hide UI' },
+      { keys: 'O', label: 'Open / close the outline' },
       { keys: '?', label: 'Keyboard shortcuts' },
     ],
   },
@@ -159,6 +167,7 @@ const PLAIN_KEYS: Record<string, Action> = {
   f: 'add-frame',
   d: 'add-draft',
   n: 'add-note',
+  o: 'toggle-outline',
   backspace: 'delete',
   delete: 'delete',
   '=': 'zoom-in',

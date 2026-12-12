@@ -65,6 +65,19 @@ export const readOwnFile = (root: string, file: string, max = MAX_OWN_FILE): Pro
     return handle.readFile('utf8');
   });
 
+/**
+ * A file's bytes, under the same rules as `readOwnFile`: no link in the folders on the way or at the file, none read
+ * that isn't a plain file, and one over `max` bytes throws `OwnFileTooLarge`. Null if there's none. For a file anywhere in
+ * the project that the caller has already decided may be served (`server/routes/projectImage.ts`).
+ */
+export const readOwnBytes = (root: string, file: string, max: number): Promise<Buffer | null> =>
+  withOwnFile<Buffer | null>(root, file, null, async (handle) => {
+    const stat = await handle.stat();
+    if (!stat.isFile()) return null;
+    if (stat.size > max) throw new OwnFileTooLarge(path.relative(root, file));
+    return handle.readFile();
+  });
+
 /** The text of one of the project's files that isn't the canvas's, which can be any size too. */
 export async function readProjectFile(file: string, max = MAX_OWN_FILE): Promise<string> {
   if ((await fs.stat(file)).size > max) throw new OwnFileTooLarge(file);

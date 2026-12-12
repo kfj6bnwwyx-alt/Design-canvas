@@ -251,6 +251,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const server = shellServer(
     canvasRoutes({
       config: () => config,
+      root,
       events,
       claude,
       runs,

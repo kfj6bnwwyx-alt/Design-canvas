@@ -7,6 +7,7 @@ const context = () =>
     undo: vi.fn(),
     redo: vi.fn(),
     help: false,
+    toggleOutline: vi.fn(),
     commentFlow: { dismiss: vi.fn(() => false) },
     selection: { clearSelection: vi.fn(), elementSel: null, selection: null },
   }) as unknown as ActionContext;
@@ -27,5 +28,13 @@ describe('runCanvasAction mid-drag', () => {
     const ctx = context();
     runCanvasAction('undo', ctx);
     expect(ctx.undo).toHaveBeenCalledOnce();
+  });
+});
+
+describe('runCanvasAction outline', () => {
+  it('opens and closes the outline', () => {
+    const ctx = context();
+    runCanvasAction('toggle-outline', ctx);
+    expect(ctx.toggleOutline).toHaveBeenCalledOnce();
   });
 });

@@ -200,3 +200,15 @@ test('what is added while the outline is open is brought into view clear of it',
     await clearOfOutline('.device.is-selected', 0);
   }
 });
+
+test('O opens the outline, and Esc then O opens it again', async ({ page }) => {
+  await arrange(page);
+  const toggle = page.getByRole('button', { name: 'Outline', exact: true });
+  await page.keyboard.press('o');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('searchbox', { name: 'Filter the outline' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('o');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});

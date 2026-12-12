@@ -19,6 +19,7 @@ const VIEW_ONLY: ReadonlySet<Action> = new Set<Action>([
   'select-parent',
   'select-child',
   'toggle-ui',
+  'toggle-outline',
   'help',
 ]);
 
