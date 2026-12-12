@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
 import type { AgentId } from '../src/shared/claude.ts';
+import { draftPage } from '../src/shared/drafts.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
@@ -201,6 +202,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   events.onConnect(() => whatsGoingOn(runs, stores, claude));
   const context = contextCache(opts.project);
   const drafts = new DraftFiles(root);
+  // A draft's file changed by anything but the canvas (a script, an editor, git) is shown again on its screens.
+  const stopDraftWatch = drafts.watch((slugs) => events.send('drafts-changed', { pages: slugs.map(draftPage) }));
   // The project's dev server, if someone asks the canvas to start it.
   // It reaches the app through the proxy's address, so if the script comes up on another port, the proxy follows.
   const devServer = new DevServer(root, proxy.address, !!opts.noApp, {
@@ -280,6 +283,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   proxy.shellPort = shellPort;
   server.on('close', () => {
     stores.stopWatching();
+    stopDraftWatch();
     app.close();
     draftsServer.close();
     stopStarted();

@@ -38,3 +38,10 @@ export function optionSlug(page: string, name: string): string | null {
 }
 
 export const draftFile = (slug: string) => `${DRAFT_FOLDER}/${slug}.html`;
+
+/** The draft pages a `drafts-changed` event names, whatever else it carries: only a draft's page is a page to show again. */
+export function changedDraftPages(data: unknown): string[] {
+  const pages = (data as { pages?: unknown } | null)?.pages;
+  if (!Array.isArray(pages)) return [];
+  return pages.filter((p): p is string => typeof p === 'string' && draftSlug(p) !== null).slice(0, 200);
+}

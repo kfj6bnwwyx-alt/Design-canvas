@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DraftFiles, draftCsp, type PromoteDeps, pageServed, promoteDraft, serveDraft } from './drafts.ts';
 
 let root: string;
@@ -43,6 +43,51 @@ describe('DraftFiles', () => {
     const made = await Promise.all([1, 2, 3, 4].map(() => drafts.createBlank()));
     expect(new Set(made.map((d) => d.slug)).size).toBe(4);
     expect((await drafts.list()).sort()).toEqual(made.map((d) => d.slug).sort());
+  });
+});
+
+describe('DraftFiles.watch', () => {
+  const folder = () => path.join(root, '.canvas', 'drafts');
+
+  it('hears a draft written by anything else, once for a burst, and not what it wrote itself', async () => {
+    await drafts.write('plan', 'one');
+    await drafts.write('other', 'one');
+    const heard: string[][] = [];
+    const stop = drafts.watch((slugs) => heard.push(slugs), 250);
+    try {
+      // Its own writes are no news.
+      await drafts.write('plan', 'two');
+      await new Promise((r) => setTimeout(r, 700));
+      expect(heard).toEqual([]);
+
+      // A script writing the file twice, and another beside it, is one announcement.
+      await fs.writeFile(path.join(folder(), 'plan.html'), 'three');
+      await fs.writeFile(path.join(folder(), 'plan.html'), 'four');
+      await fs.writeFile(path.join(folder(), 'fresh.html'), 'new');
+      await vi.waitFor(() => expect(heard.flat().sort()).toEqual(['fresh', 'plan']), { timeout: 5000 });
+      expect(heard).toHaveLength(1);
+
+      // Written again with what it already says: nothing changed.
+      await fs.writeFile(path.join(folder(), 'plan.html'), 'four');
+      await new Promise((r) => setTimeout(r, 700));
+      expect(heard).toHaveLength(1);
+    } finally {
+      stop();
+    }
+  });
+
+  it('ignores what is set aside, and stops when told', async () => {
+    await drafts.write('plan', 'one');
+    const heard: string[][] = [];
+    const stop = drafts.watch((slugs) => heard.push(slugs), 250);
+    await fs.mkdir(path.join(folder(), '.removed'));
+    await fs.writeFile(path.join(folder(), '.removed', 'old.html'), 'x');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(heard).toEqual([]);
+    stop();
+    await fs.writeFile(path.join(folder(), 'plan.html'), 'two');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(heard).toEqual([]);
   });
 });
 

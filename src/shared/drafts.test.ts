@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { draftFile, draftPage, draftSlug, slugify } from './drafts.ts';
+import { changedDraftPages, draftFile, draftPage, draftSlug, slugify } from './drafts.ts';
+
+describe('changedDraftPages', () => {
+  it('keeps the draft pages an event names', () => {
+    expect(changedDraftPages({ pages: ['/__canvas-draft/plan', '/__canvas-draft/b'] })).toEqual([
+      '/__canvas-draft/plan',
+      '/__canvas-draft/b',
+    ]);
+  });
+
+  it('drops what is not a draft page, and anything that is not a list', () => {
+    expect(
+      changedDraftPages({ pages: ['/', 'https://x.dev/__canvas-draft/a', 4, null, '/__canvas-draft/A B'] }),
+    ).toEqual([]);
+    expect(changedDraftPages({ pages: 'x' })).toEqual([]);
+    expect(changedDraftPages(null)).toEqual([]);
+    expect(changedDraftPages(undefined)).toEqual([]);
+  });
+});
 
 describe('slugify', () => {
   it('makes a file name from a name', () => {
