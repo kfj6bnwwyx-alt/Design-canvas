@@ -219,6 +219,27 @@ describe('tailwindScale v3', () => {
 });
 
 describe('bootstrapScale', () => {
+  it('names the theme colours and corners the default theme has, and swaps the class that set them', () => {
+    expect(bootstrapScale.describe('color', 'rgb(13, 110, 253)', null)).toBe('text-primary');
+    expect(bootstrapScale.describe('background-color', 'rgb(25, 135, 84)', null)).toBe('bg-success');
+    expect(bootstrapScale.describe('background-color', 'rgba(0, 0, 0, 0)', null)).toBe('bg-transparent');
+    expect(bootstrapScale.describe('color', 'rgb(1, 2, 3)', null)).toBe('rgb(1, 2, 3)');
+    expect(bootstrapScale.onScale('color', 'rgb(1, 2, 3)')).toBe(true);
+    expect(bootstrapScale.current('color', 'lead text-center text-primary', null)).toBe('text-primary');
+    expect(bootstrapScale.current('color', 'text-center', null)).toBeNull();
+    expect(bootstrapScale.current('color', 'text-body-secondary', null)).toBe('text-body-secondary');
+    expect(bootstrapScale.current('background-color', 'card bg-light', null)).toBe('bg-light');
+    expect(bootstrapScale.describe('border-radius', '8px', null)).toBe('rounded-3');
+    expect(bootstrapScale.describe('border-radius', '6px', null)).toBe('rounded');
+    expect(bootstrapScale.describe('border-radius', '3.35544e+07px', null)).toBe('rounded-pill');
+    expect(bootstrapScale.describe('border-radius', '50%', null)).toBe('rounded-circle');
+    expect(bootstrapScale.describe('border-radius', '10px', null)).toBe('10px');
+    expect(bootstrapScale.current('border-radius', 'btn rounded-3', null)).toBe('rounded-3');
+    expect(bootstrapScale.current('border-radius', 'rounded-top', null)).toBeNull();
+    expect(bootstrapScale.step('border-radius', 8, 1)).toBe(16);
+    expect(bootstrapScale.describe('color', 'rgb(13, 110, 253)', scope('Tablet'))).toBe('rgb(13, 110, 253)');
+  });
+
   it('describes spacing 0–5, fs-1…6 and fw-* as classes', () => {
     expect(bootstrapScale.describe('padding-top', '16px', null)).toBe('pt-3');
     expect(bootstrapScale.describe('padding-right', '48px', null)).toBe('pe-5');

@@ -276,7 +276,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 | Gap | What happens | Way out |
 |---|---|---|
 | Colour names outside the palette | A name in the theme's palette (`--color-*`, a v3 config's `colors`) is a colour whatever it's called. Any other name is still told by excluding Tailwind's own non-colour families, so a plugin's `bg-noise` reads as a colour | Name Tailwind's default colours too, then a name in neither is no colour |
-| Bootstrap's colours and radii | `text-primary`, `bg-primary` and `rounded-3` aren't seen as what sets the property, so `from` is the computed value and the old class may stay. Colours and radii go as raw CSS | Add them to the table, with the default theme's values |
 | Values under `!important` | A percent or unitless line height can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. Lengths and colours are fine | Resolve percents by hand against the parent |
 | Older browsers and `display` | Animating `display` needs a recent browser. Without it a keyword reads as written, so `inline` on a flex child, which computes to `block`, fails | |
 | `rounded-full` in its field | Reads as the huge length the browser reports (33554400) | Show the class's name |
