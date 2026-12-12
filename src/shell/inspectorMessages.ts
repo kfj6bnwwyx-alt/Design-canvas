@@ -10,6 +10,7 @@ import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
+import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenKeys, screenPresses } from './screenFocus.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
@@ -108,6 +109,8 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   // A new page holds nothing yet, and says so when it does.
   (ctx.held ?? heldScreens).set(frameId, false);
   status.pageLoaded(frameId, msg.title);
+  // A screen that was at rest has its live page again: the snapshot standing for it goes (restingScreens.ts).
+  restingScreens.pageLoaded(frameId);
   frameHearing.heard(frameId);
   boards.pageLoaded(frameId);
   if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });

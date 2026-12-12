@@ -50,6 +50,7 @@ import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { usePointing } from './usePointing.ts';
 import { useBoardProposals } from './useProposals.ts';
+import { useResting } from './useResting.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
@@ -178,6 +179,19 @@ export function useShell(): ShellView {
     frames,
     connected: status.connected,
     inspectors,
+  });
+  useResting({
+    frames,
+    sizes,
+    getView: camera.getView,
+    viewport,
+    selection: selection.selection,
+    edits: edits.edits,
+    working: working.marks,
+    layered: boards.layered,
+    commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
+    keepLive: ui.keepLive,
+    pageLeaving: status.pageLeaving,
   });
   const { draftText, history, pageMoved } = useBoardHistory({
     boards,

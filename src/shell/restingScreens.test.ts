@@ -37,6 +37,18 @@ describe('resting screens', () => {
     expect(r.showsSnapshot('a')).toBe(false);
   });
 
+  it('remembers when a screen was woken, as use of it', () => {
+    let now = 5000;
+    const r = new RestingScreens(() => now);
+    r.rest(['a']);
+    expect(r.wokeAt('a')).toBeNull();
+    now = 7000;
+    r.wake('a');
+    expect(r.wokeAt('a')).toBe(7000);
+    r.forget('a');
+    expect(r.wokeAt('a')).toBeNull();
+  });
+
   it('wakes only a resting screen', () => {
     const r = new RestingScreens();
     r.wake('live');

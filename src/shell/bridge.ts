@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { type FrameOrigins, isFrameOrigin } from './frameOrigins.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
+import { needsLivePage, type RestingScreens, restingScreens } from './restingScreens.ts';
 import { SNAPSHOT_FROM, sentToSnapshot, takenFromLive, takenFromSnapshot } from './snapshotMessages.ts';
 import { type SnapshotWindows, snapshotWindows } from './snapshotWindows.ts';
 import { useLatest } from './useLatest.ts';
@@ -57,6 +58,8 @@ export function useInspectors(
   onMessage: (frameId: string, msg: InspectorMessage, from: string) => void,
   /** The frames showing snapshots: for tests, the page's own. */
   snapshots: SnapshotWindows = snapshotWindows,
+  /** The screens at rest, which have no live page to hear a message: for tests, the page's own. */
+  resting: RestingScreens = restingScreens,
 ): Inspectors {
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const handler = useLatest(onMessage);
@@ -78,16 +81,26 @@ export function useInspectors(
     [snapshots],
   );
 
-  const sendToPage = useCallback((frameId: string, msg: ShellMessage) => {
-    const el = frames.current.get(frameId);
-    if (!el) return;
-    // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
-    // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
-    // for a load goes ahead of that, to where the screen was sent.
-    const target = shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined);
-    if (!target) return;
-    el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
-  }, []);
+  const sendToPage = useCallback(
+    (frameId: string, msg: ShellMessage) => {
+      const el = frames.current.get(frameId);
+      // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
+      // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
+      // for a load goes ahead of that, to where the screen was sent.
+      const target =
+        el && (shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined));
+      if (!el || !target) {
+        // A screen at rest has no page to take what reads or changes the page: it's woken, and told once it's live.
+        if (needsLivePage(msg) && resting.showsSnapshot(frameId)) {
+          resting.queue(frameId, msg);
+          resting.wake(frameId);
+        }
+        return;
+      }
+      el.contentWindow?.postMessage({ ...msg, channel: CHANNEL }, target);
+    },
+    [resting],
+  );
 
   const send = useCallback(
     (frameId: string, msg: ShellMessage) => {
@@ -119,10 +132,13 @@ export function useInspectors(
       } else if (
         !isStale(sentAway.current.get(id)) &&
         takenFromLive(msg, snapshots.isReading(id) && !snapshots.isHandingOver(id))
-      )
+      ) {
         handler.current(id, msg, origin);
+        // What was said to the page while it wasn't there, now that it has loaded and been set up.
+        if (msg.type === 'ready') for (const queued of resting.take(id)) send(id, queued);
+      }
     },
-    [handler, send, snapshots],
+    [handler, send, snapshots, resting],
   );
 
   useEffect(() => {

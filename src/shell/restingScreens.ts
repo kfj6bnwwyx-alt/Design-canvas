@@ -35,6 +35,8 @@ export class RestingScreens {
   private readonly states = new Map<string, RestingState>();
   /** When each screen's live page last loaded, and so its snapshot must be newer than. */
   private readonly loaded = new Map<string, number>();
+  /** When each screen was last woken: waking is using, whatever woke it, so it isn't put back to rest straight away. */
+  private readonly woke = new Map<string, number>();
   /** Screens whose page may have changed since it loaded, by someone using it in Interact. */
   private readonly touchedSet = new Set<string>();
   private readonly queues = new Map<string, ShellMessage[]>();
@@ -91,6 +93,7 @@ export class RestingScreens {
   wake(frameId: string): void {
     if (this.states.get(frameId) !== 'resting') return;
     this.states.set(frameId, 'waking');
+    this.woke.set(frameId, this.now());
     this.graces.set(
       frameId,
       setTimeout(() => this.settle(frameId), WAKE_GRACE),
@@ -103,6 +106,11 @@ export class RestingScreens {
     this.loaded.set(frameId, this.now());
     this.touchedSet.delete(frameId);
     this.settle(frameId);
+  }
+
+  /** When the screen was last woken, if it has been. */
+  wokeAt(frameId: string): number | null {
+    return this.woke.get(frameId) ?? null;
   }
 
   /** When the screen's live page last loaded, if it has. */
@@ -145,6 +153,7 @@ export class RestingScreens {
   forget(frameId: string): void {
     this.settle(frameId, true);
     this.loaded.delete(frameId);
+    this.woke.delete(frameId);
     this.touchedSet.delete(frameId);
     this.queues.delete(frameId);
   }
