@@ -130,6 +130,7 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Windows line endings open in *Source* | A document with a carriage return (CR LF line endings) always opens in *Source*, with a note saying it's because of its line endings, which are kept as they are. The formatted editor would have to write every changed block with them | Read and write CR LF in the editor |
 | An address typed in text becomes a link | Text like `https://example.com` typed without a link is written as a link to itself (`<https://example.com>`, `www.` ones as `[www.…](http://www.…)`), since GitHub-flavoured Markdown reads a bare address as a link however it's escaped, and takes in the escapes after it. It shows as a link next time it's opened. An email address, and `www.` with nothing after it, stay text: GitHub-flavoured Markdown links them (an email to `mailto:`), but the canvas shows them as their text and writes them as typed, never as a link; on GitHub an email still shows as a mail link. `www.` followed by no name (`www.~`, `www._`) is text too. An email whose name starts `www.` (`www.-@e.f`) is an email | Make it a link as it's typed |
 | A rename can't be undone | The file's new name isn't a step in undo; every earlier step is rewritten to follow it, so undo never points a card at a name that's gone. Nothing goes back to the old name | |
+| A rename can still be lost as the tab closes | The rename is sent with `keepalive`, but the editor waits for the document's last write to be acknowledged before starting it, so a tab closed in that moment keeps the old file name | Rename on the server when the title is saved |
 | A card can say *missing* during a rename | The server announces the new file name before the answer to the rename arrives, so for a moment the card, or the open document, finds no file under the old name. The reader keeps writing through it | Move the card first, or hold the announcement |
 | Comments aren't on a document | A comment can't be attached to a document or its text. With the Comment tool in a published board a click on a card comments on that spot of the board | Anchors inside a document |
 | Nothing to write in a published board | Documents are read-only there. A new document, or a change, needs the canvas and a publish | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
@@ -277,6 +278,8 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 | Colour names outside the palette | A name in the theme's palette (`--color-*`, a v3 config's `colors`) is a colour whatever it's called. Any other name is still told by excluding Tailwind's own non-colour families, so a plugin's `bg-noise` reads as a colour | Name Tailwind's default colours too, then a name in neither is no colour |
 | Values under `!important` | A percent length, such as `width: 50%`, can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. A percent or unitless line height, a percent or `em` font size, lengths and colours are fine | Resolve percents by hand against the box they refer to |
 | Older browsers and `display` | Animating `display` needs a recent browser. Without it a keyword reads as written, so `inline` on a flex child, which computes to `block`, fails | |
+| No alpha in Bootstrap | The colour well's alpha is written as Tailwind's modifier (`bg-[#1f6feb]/50`). A Bootstrap project has no `bg-opacity-*` handling, so a colour with alpha goes as raw CSS | Add `bg-opacity-*` and `text-opacity-*` to Bootstrap's tables |
+| Bootstrap's own theme only | `text-*`, `bg-*` and `rounded-*` are known for Bootstrap 5.3's default theme. A project that changed its Sass variables still gets the default names and values | Read the project's compiled CSS for them |
 
 ## From earlier phases
 
@@ -296,6 +299,10 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 ## Flaky tests
 
 - `e2e/undo.spec.ts:95` (an undo of draft text that can't be written) fails about 1 run in 20, and did before the Codex and Devin work. `e2e/edits.spec.ts:72` failed once in a full run and passed 5 of 5 alone.
+- `e2e/fitLoops.spec.ts:546` failed once in a full run and passed 3 of 3 alone; two other `fitLoops` timing flows failed once in a 15-minute run on a busy machine and passed alone.
+- `e2e/edits.spec.ts:100` ("a box can be changed beyond text and spacing") fails when its whole file runs and passes alone, on `main` as well.
+- `e2e/frames.spec.ts` "an entrance in steps" failed once and passed on rerun.
+- With several suites running at once on one machine, the unit tests that assert a time budget (`markdown.test.ts`, `markdownOrdinary.test.ts`, `docFuzz`, `sessionFuzz`, `pageRewrite`, `toMd.test.ts`) fail on timeouts and pass alone.
 
 ## Small bugs
 
@@ -308,6 +315,11 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - `add_screen` on a single-page app. Such an app answers every path, so the check for a missing page passes and only `screenshot_page` shows the page isn't there.
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.
+- `canvas issues` past 1,000 issues, and `canvas issues --push`, against the real `gh` and a real repository. Both have only met `fixtures/fake-gh.mjs`; whether `gh` takes `updated:<=` inside `--search` isn't confirmed.
+- *Allow for this run* with the real Claude (`npm run test:claude` wasn't run after it was added).
+- Resting screens on a heavy app. Memory didn't go down on the small fixture pages, where a snapshot's frame costs about what the page did; an app with a large bundle should save more, and wasn't measured.
+- A comment in hand, or a comment's pins, across a resting screen waking. They go through the snapshot path, which has its own flow, but no flow wakes a screen with a comment open.
+- Touch panning and pinching in the published viewer on a real touch screen; the flow sends touch pointers from a desktop browser.
 
 ## Lines from an element
 
