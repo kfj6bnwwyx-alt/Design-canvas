@@ -61,6 +61,7 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
     used.push(file);
     if (parsed.spacing !== undefined) theme.spacing = parsed.spacing;
     if (parsed.text) theme.text = { ...theme.text, ...parsed.text };
+    if (parsed.radius) theme.radius = { ...theme.radius, ...parsed.radius };
     if (parsed.breakpoints) theme.breakpoints = { ...theme.breakpoints, ...parsed.breakpoints };
   }
   return { theme, files: used };

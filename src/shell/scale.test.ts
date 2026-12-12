@@ -105,6 +105,16 @@ describe('tailwindScale v4', () => {
     expect(custom.describe('padding-top', '20px', scope('Tablet'))).toBe('min-[768px]:max-xl:pt-4');
   });
 
+  it('names and steps through the theme radii', () => {
+    const custom = tailwindScale({ version: 4, radius: { card: 10, lg: 9 } });
+    expect(custom.describe('border-radius', '10px', null)).toBe('rounded-card');
+    expect(custom.describe('border-radius', '9px', null)).toBe('rounded-lg');
+    expect(custom.onScale('border-radius', '10px')).toBe(true);
+    expect(custom.step('border-radius', 9, 1)).toBe(10);
+    expect(custom.current('border-radius', 'p-2 rounded-card', null)).toBe('rounded-card');
+    expect(tw.describe('border-radius', '10px', null)).toBe('rounded-[10px]');
+  });
+
   it('prefixes breakpoint-scoped changes with the device range', () => {
     expect(tw.describe('padding-top', '16px', scope('Mobile'))).toBe('max-md:pt-4');
     expect(tw.describe('padding-top', '16px', scope('Tablet'))).toBe('md:max-xl:pt-4');

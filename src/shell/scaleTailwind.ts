@@ -93,7 +93,7 @@ const themed = (theme: TailwindTheme): Tailwind => ({
   v4: theme.version === 4,
   sizes: { ...TEXT_SIZES, ...theme.text },
   breakpoints: { ...BREAKPOINTS, ...theme.breakpoints },
-  radii: theme.version === 4 ? RADII_V4 : RADII_V3,
+  radii: { ...(theme.version === 4 ? RADII_V4 : RADII_V3), ...theme.radius },
 });
 
 /** A value as a class, and whether that's on the scale rather than an arbitrary value. */

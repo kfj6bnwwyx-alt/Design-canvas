@@ -24,6 +24,8 @@ export interface TailwindTheme {
   spacing?: number;
   /** Font sizes by name (`sm`, `base`, `2xl`…) from v4 `--text-*`, merged over the defaults. */
   text?: Record<string, number>;
+  /** Corner radii by name (`lg`) from v4 `--radius-*`, merged over the defaults. */
+  radius?: Record<string, number>;
   /** Breakpoints by name (`md` = 768) from v4 `--breakpoint-*`, merged over the defaults. */
   breakpoints?: Record<string, number>;
 }

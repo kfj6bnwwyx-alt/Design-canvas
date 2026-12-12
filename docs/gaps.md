@@ -275,7 +275,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 | Gap | What happens | Way out |
 |---|---|---|
-| Tailwind 4's `--radius-*` | Theme radii aren't read: detection (`parseThemeCss`) doesn't pass them to the scale, so a custom radius comes out arbitrary and flagged, and arrows step through the default names | Add `radius` to `TailwindTheme`, as `text` is |
 | Custom colour names | `bg-primary` is recognised by excluding Tailwind's own non-colour families, since the scale doesn't have the project's palette. A plugin's `bg-noise` reads as a colour; a colour named `left-panel` doesn't | Pass the theme's `--color-*` to the scale and look names up |
 | Bootstrap's colours and radii | `text-primary`, `bg-primary` and `rounded-3` aren't seen as what sets the property, so `from` is the computed value and the old class may stay. Colours and radii go as raw CSS | Add them to the table, with the default theme's values |
 | Values under `!important` | A percent or unitless line height can't be worked out on a property an `!important` rule holds, so the edit fails saying so, even if it landed. Lengths and colours are fine | Resolve percents by hand against the parent |

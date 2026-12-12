@@ -61,6 +61,7 @@ describe('detectProject', () => {
           --text-sm--line-height: 1.4;
           --text-hero: 4rem;
           --breakpoint-md: 50rem;
+          --radius-card: 12px;
           --color-brand: #f00;
         }`,
     });
@@ -70,6 +71,7 @@ describe('detectProject', () => {
       version: 4,
       spacing: 4.8,
       text: { sm: 13, hero: 64 },
+      radius: { card: 12 },
       breakpoints: { md: 800 },
     });
     expect(info.notes.join(' ')).toContain('src/index.css');

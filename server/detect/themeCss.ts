@@ -1,7 +1,7 @@
 import type { TailwindTheme } from '../../src/shared/project.ts';
 
 /**
- * The spacing, font sizes and breakpoints set in `@theme { … }` blocks.
+ * The spacing, font sizes, radii and breakpoints set in `@theme { … }` blocks.
  * Only plain lengths (px, rem) are read; `calc()` and `var()` values are skipped.
  */
 export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
@@ -18,6 +18,7 @@ export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
 function addToTheme(out: Omit<TailwindTheme, 'version'>, name: string, px: number): void {
   if (name === 'spacing') out.spacing = px;
   else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };
+  else if (/^radius-[\w-]+$/.test(name)) out.radius = { ...out.radius, [name.slice(7)]: px };
   else if (name.startsWith('breakpoint-')) out.breakpoints = { ...out.breakpoints, [name.slice(11)]: px };
 }
 
