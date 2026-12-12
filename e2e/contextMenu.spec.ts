@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, dragTo, middle, open, screen } from './helpers.ts';
+import { clearBoardBeforeEach, dragTo, middle, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -167,6 +167,9 @@ test('the menu opens from the keyboard, is moved through with arrows, and closes
   await expect(menu(page, 'Screen')).toBeVisible();
   await expect(item(page, 'Duplicate')).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  // Paste is greyed out until something is copied, and arrow keys step over it.
+  await expect(item(page, 'Copy')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(item(page, 'Duplicate as variant')).toBeFocused();
   // Into a submenu and back out.
   await page.keyboard.press('ArrowDown');
@@ -203,4 +206,64 @@ test("the empty board's menu adds things, and a note's menu acts on the note", a
   await item(page, 'Duplicate').click();
   await expect(page.locator('.note')).toHaveCount(2);
   await expect(page.locator('.note p').nth(1)).toHaveText('Remember');
+});
+
+/** The camera has come to rest: a menu closes when the board moves under it. */
+const cameraSettled = async (page: Page) => {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = await view(page);
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+};
+
+test('⌘C and ⌘V copy a screen and paste it, the menus paste, and a note is copied from its menu', async ({ page }) => {
+  await open(page);
+  const stage = await page.locator('.stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  const empty = { x: stage.x + 20, y: stage.y + stage.height - 120 };
+
+  // Nothing is copied yet, so there is nothing to paste.
+  await page.mouse.click(empty.x, empty.y, { button: 'right' });
+  await expect(item(page, 'Paste')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.locator('.device')).toHaveCount(1);
+
+  // ⌘C on the selected screen, ⌘V with the pointer over the board: one more screen, selected, in one undo step.
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.mouse.move(empty.x, empty.y);
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.device').nth(1)).toHaveClass(/is-selected/);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await cameraSettled(page);
+
+  // The empty board's menu pastes it again, and a screen's own menu pastes beside the original.
+  await page.mouse.click(empty.x, empty.y, { button: 'right' });
+  await item(page, 'Paste').click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await cameraSettled(page);
+  await page.locator('.device-label').first().click({ button: 'right' });
+  await item(page, 'Paste').click();
+  await expect(page.locator('.device')).toHaveCount(3);
+  await cameraSettled(page);
+
+  // A note: its menu copies it, and pastes a note with the same text.
+  await page.keyboard.press('n');
+  await page.keyboard.type('Remember');
+  await page.keyboard.press('Escape');
+  await page.locator('.note').click({ button: 'right' });
+  await item(page, 'Copy').click();
+  await page.locator('.note').click({ button: 'right' });
+  await item(page, 'Paste').click();
+  await expect(page.locator('.note')).toHaveCount(2);
+  await expect(page.locator('.note p').nth(1)).toHaveText('Remember');
+  await expect(page.locator('.device')).toHaveCount(3);
 });

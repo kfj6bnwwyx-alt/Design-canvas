@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import {
+  BOARD_ONLY_ACTIONS,
   enterAfterClick,
   type KeyLike,
   keyBelongsToTarget,
   matchShortcut,
   normalizeWheel,
+  PAGE_ACTIONS,
   runsOnRepeat,
 } from './input.ts';
 
@@ -61,8 +63,21 @@ describe('matchShortcut', () => {
     expect(keyBelongsToTarget(field, key('d', 'KeyD', { metaKey: true }))).toBe(true);
     expect(keyBelongsToTarget(document.body, key('d', 'KeyD', { metaKey: true }))).toBe(false);
   });
+  it('copies and pastes with ⌘C and ⌘V, which a page keeps for its own text', () => {
+    expect(matchShortcut(key('c', 'KeyC', { metaKey: true }))).toBe('copy');
+    expect(matchShortcut(key('v', 'KeyV', { ctrlKey: true }))).toBe('paste');
+    expect(matchShortcut(key('C', 'KeyC', { metaKey: true, shiftKey: true }))).toBeNull();
+    expect(PAGE_ACTIONS.has('copy') && PAGE_ACTIONS.has('paste')).toBe(true);
+    expect(BOARD_ONLY_ACTIONS.has('copy') && BOARD_ONLY_ACTIONS.has('paste')).toBe(true);
+    expect(runsOnRepeat('paste')).toBe(false);
+  });
+  it('leaves ⌘C and ⌘V to a field being typed in', () => {
+    const field = document.createElement('textarea');
+    expect(keyBelongsToTarget(field, key('c', 'KeyC', { metaKey: true }))).toBe(true);
+    expect(keyBelongsToTarget(field, key('v', 'KeyV', { metaKey: true }))).toBe(true);
+    expect(keyBelongsToTarget(document.body, key('v', 'KeyV', { metaKey: true }))).toBe(false);
+  });
   it('leaves other keys alone', () => {
-    expect(matchShortcut(key('c', 'KeyC', { metaKey: true }))).toBeNull();
     expect(matchShortcut(key('v', 'KeyV', { altKey: true }))).toBeNull();
     expect(matchShortcut(key('a', 'KeyA'))).toBeNull();
   });

@@ -2,6 +2,7 @@ import { draftPage } from '../shared/drafts.ts';
 import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
 import type { NewScreen } from './addPages.ts';
 import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
+import { boardClipboard, canCopy, clipOf } from './boardClipboard.ts';
 import { boundsOf } from './boardLayout.ts';
 import { cardHeights } from './cardHeights.ts';
 import { duplicateBox } from './duplicateBox.ts';
@@ -28,6 +29,7 @@ export interface AddingOptions {
     | 'addDuplicate'
     | 'addFrame'
     | 'addNoteNear'
+    | 'addPaste'
     | 'addScreen'
     | 'addScreens'
     | 'addSizes'
@@ -36,7 +38,7 @@ export interface AddingOptions {
     | 'sizes'
   >;
   docs: Pick<DocsApi, 'create'>;
-  camera: Pick<CameraApi, 'animateTo' | 'bringingInto' | 'fitting' | 'safeView' | 'worldCenter'>;
+  camera: Pick<CameraApi, 'animateTo' | 'bringingInto' | 'fitting' | 'safeView' | 'worldAt' | 'worldCenter'>;
   selection: Pick<SelectionApi, 'active' | 'selectItem'>;
   edits: Pick<EditsApi, 'fork'>;
   sending: Pick<EditSendingApi, 'inSource'>;
@@ -60,6 +62,13 @@ export interface AddingActions {
   addDraft: () => Promise<void>;
   /** A copy of a screen or note beside it, selected (duplicates.ts). Documents aren't duplicated. */
   duplicate: (item: CanvasItem) => void;
+  /** Copy a screen or note to the board's own clipboard (boardClipboard.ts). Nothing else is copied. */
+  copy: (item: CanvasItem) => void;
+  /**
+   * Paste what was copied, selected: at the point of the window `at` when that's over the board and free there, else
+   * beside the original. Documents aren't copied, so none is pasted.
+   */
+  paste: (at?: { x: number; y: number }) => void;
   /** A screen's page at these sizes, in a row beside it and in a size set with it, brought into view. */
   addSizes: (frameId: string, devices: string[]) => void;
   /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
@@ -149,6 +158,18 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       const box = duplicateBox(copy, item, board ?? null, sizes, cardHeights.all());
       if (copy.kind === 'frame') showAdded([copy.frame], [box, ...sourceBoxes(item)]);
       else bringIntoView(box);
+    },
+    copy: (item) => {
+      const clip = board && canCopy(item) ? clipOf(board, item, sizes, cardHeights.all()) : null;
+      if (clip) boardClipboard.set(clip);
+    },
+    paste: (at) => {
+      const clip = boardClipboard.get();
+      const copy = clip && boards.addPaste(clip, (at && camera.worldAt(at)) || undefined);
+      if (!copy) return;
+      selectItem(itemOf(copy));
+      if (copy.kind === 'frame') showAdded([copy.frame], []);
+      else bringIntoView(noteBox(copy.note, clip.kind === 'note' ? clip.height : NOTE_SIZE.height));
     },
     addSizes: (frameId, devices) => {
       const source = board?.frames.find((f) => f.id === frameId);

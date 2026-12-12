@@ -25,6 +25,8 @@ function boardAction(e: KeyboardEvent): Action | null {
   if (keyBelongsToTarget(e.target, e) && !enterAfterClick(e.target, e, clickedButton.is(e.target))) return null;
   const action = matchShortcut(e);
   if (!action) return null;
+  // Copying text that's selected on the board (a document's, the panel's) is the browser's, not a screen's.
+  if (action === 'copy' && window.getSelection()?.toString()) return null;
   e.preventDefault(); // e.g. not the browser's own ⌘+ page zoom
   return e.repeat && !runsOnRepeat(action) ? null : action;
 }

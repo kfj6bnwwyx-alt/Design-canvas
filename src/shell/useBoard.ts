@@ -23,6 +23,7 @@ import {
   withoutFrames,
   withoutItem,
 } from './boardChanges.ts';
+import { type Clip, pasteOf } from './boardClipboard.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { obstaclesFor } from './freeSpace.ts';
@@ -59,6 +60,8 @@ export interface BoardApi extends FrameSizesApi {
   moveItem: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
   /** A copy of a screen or note beside it (duplicates.ts). */
   addDuplicate: (item: CanvasItem) => Duplicate | null;
+  /** A paste of what was copied (boardClipboard.ts): at `at` when that's free, else beside the original. */
+  addPaste: (clip: Clip, at?: { x: number; y: number }) => Duplicate | null;
   /** `source`'s page at these sizes, in a row beside it and in a size set with it (sizeSets.ts). */
   addSizes: (source: FrameModel, devices: string[]) => SizeRow | null;
   /** Take a screen out of its size set. */
@@ -148,6 +151,11 @@ export function useBoard(target: string | null): BoardApi {
       ) ?? [],
     addDuplicate: (item) => {
       const copy = latest.current && duplicateOf(latest.current, item, sizes, cardHeights.all());
+      if (copy) changeBoard((b) => withDuplicate(b, copy));
+      return copy ?? null;
+    },
+    addPaste: (clip, at) => {
+      const copy = latest.current && pasteOf(latest.current, clip, sizes, cardHeights.all(), at);
       if (copy) changeBoard((b) => withDuplicate(b, copy));
       return copy ?? null;
     },

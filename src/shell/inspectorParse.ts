@@ -85,6 +85,8 @@ const ACTIONS: Record<Action, true> = {
   'tidy-up': true,
   'copy-name': true,
   duplicate: true,
+  copy: true,
+  paste: true,
   'context-menu': true,
   help: true,
 };
