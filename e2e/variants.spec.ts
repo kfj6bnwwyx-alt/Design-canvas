@@ -72,6 +72,11 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
     .toEqual([
       expect.objectContaining({ variant: 'Variant A', changes: [{ prop: 'font-size', from: '14px', to: '30px' }] }),
     ]);
+  // The version that wasn't chosen goes along, marked as turned down, for Claude to see what was passed over.
+  const [sent] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(sent.rejected).toEqual([
+    expect.objectContaining({ variant: 'Original', changes: [{ prop: 'font-size', from: '14px', to: '24px' }] }),
+  ]);
   await expect(page.locator('.edit-state').first()).toHaveText('Not chosen');
   // The original's preview is off: what Claude applies is the variant.
   await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '14px');

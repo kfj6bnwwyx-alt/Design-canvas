@@ -18,7 +18,7 @@ interface Props extends ClaudeState {
   /** What's selected, which a message here is about. */
   target: AskTarget | null;
   onAsk: (request: AskRequest) => Promise<boolean>;
-  onApprove: (id: string, allow: boolean) => void;
+  onApprove: (id: string, allow: boolean, forRun?: boolean) => void;
   onStop: () => void;
   onClear: () => void;
   onChoose: (id: string) => void;
@@ -94,10 +94,24 @@ function ApprovalCard({
       </p>
       <code>{approval.detail}</code>
       {long && <p className="claude-approval-long">{long}</p>}
+      {approval.forRun && (
+        <p className="claude-approval-scope">
+          Allow for this run: {approval.forRun}, until this run ends. Anything else still asks.
+        </p>
+      )}
       <div className="claude-approval-actions">
         <button type="button" onClick={() => onApprove(approval.id, false)}>
           Don't allow
         </button>
+        {approval.forRun && (
+          <button
+            type="button"
+            title={`${approval.forRun}, until this run ends. Commands and anything on the network still ask.`}
+            onClick={() => onApprove(approval.id, true, true)}
+          >
+            Allow for this run
+          </button>
+        )}
         <button type="button" className="claude-allow" onClick={() => onApprove(approval.id, true)}>
           Allow
         </button>

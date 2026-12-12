@@ -1,6 +1,7 @@
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
 import { findLater } from './findLater.ts';
+import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
 import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
@@ -23,6 +24,8 @@ export interface InspectorParts {
   theme: Pick<ThemeOverride, 'set'>;
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
+  /** Whether the board is using this screen itself. */
+  use: Pick<BoardUse, 'set'>;
   holdMotion: (hold: boolean) => void;
   windowUnits: Pick<WindowUnits, 'pin'>;
   measureHeight: () => void;
@@ -100,6 +103,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'working':
       parts.working.set(msg.selector);
+      break;
+    case 'busy':
+      parts.use.set(msg.busy);
       break;
     case 'set-focus':
       parts.wheel?.setFocus(msg.focused);

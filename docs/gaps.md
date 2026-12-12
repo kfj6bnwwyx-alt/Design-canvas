@@ -45,7 +45,6 @@ The pointer on a screen used to keep the inspector's redraw loop going every fra
 | Loops that go through a timer | A loop that asks for its next frame from a timer or a promise (`setTimeout(() => requestAnimationFrame(tick))`, or after an `await`) starts a new chain each time, so it's never held. Nor is a worker's own `requestAnimationFrame` (an `OffscreenCanvas` drawn in a worker) | Follow chains through timers and promises | Unknown |
 | Frames only in the page itself | A frame inside the page (an embedded player, a chart in an iframe) isn't held. A page can also undo the hold in its own window, which only costs its own frames | | |
 | The hold can be noticed | The page's `requestAnimationFrame`, `cancelAnimationFrame`, `setTimeout` and `Element.prototype.attachShadow` are proxies of the browser's own, with their names, lengths and errors, but `Function.prototype.toString` gives them without their names (`function () { [native code] }`), which a script looking closely, such as bot detection, can tell. A timer's callback runs inside one more function, and an error `attachShadow` throws has two more frames in its stack, which shows. As the board chooses a screen or lets it go, a frame's own transition of `pointer-events` (with `allow-discrete`) is finished at once, and on a let-go the embed shield adds a wheel listener to the document for two frames, which a page that replaced `addEventListener` hears of. Pages from another machine and `--review` get no hold at all, so a deployed site sees the browser's own | Leave it | |
-| Some use isn't counted | A screen is in use while the pointer is on it, something in it is selected, focus is in its page, the board has chosen it, or Claude is working on an element in it. Claude working on the whole screen doesn't count, and nor does checking an edit after Claude applies it (`useVerification.ts`): it measures styles, which a held loop doesn't change, but a page that draws only from a held loop (a canvas app) is measured as it was before the edit until someone uses the screen | Count whole-screen work and verification | Small |
 | A zoom still lays out the screens' names | Names, tags and lines keep their size on screen through rules written for each zoom (`src/shell/zoomStyle.ts`) rather than a variable every element inherits, so a zoom styles only them. A name is no wider on screen than its screen, which changes with the zoom, so the 48 names are laid out again each frame (about 0.25 ms a frame at 48 screens in headed Chrome); the font's optical size and spacing step too, as they did when names were set at their size in world px (the system font is spaced by the size it's set at; `fontTracking.ts` measures that once and makes it up with letter spacing, in steps of 0.002em) | Clip instead of cutting with an ellipsis, which would change how names look | Leave it |
 | Every screen stays loaded | No screen is unloaded or swapped for its snapshot, however many there are or how far out the board is zoomed. Snapshots are shown only while the app is down | Show a screen that's at its page's starting state as its last-seen snapshot (`SnapshotView.tsx`), and bring it back live when it's used | 2–3 days |
 | A hover box left drawn, with a real mouse | The inspector now also clears its hover box when a `pointerout` says the pointer left the page's window (`src/inspector/leftWindow.ts`), as well as on a `pointerleave` on `document`, which didn't always arrive. The leftover box was only ever seen with automated mouse input, and no flow looks at the box itself, which is drawn in a closed shadow root | Check with a real mouse | Small |
@@ -130,7 +129,7 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 |---|---|
 | One conversation, one request at a time | Later requests wait in line, so two screens can't be worked on at once |
 | Runs alongside a connected session | *Send to Claude* and `@Claude` start a run here even if another Claude Code session is connected over MCP, and both may pick up the same edits |
-| Allow is per action | There's no "always allow" for a run, so a big change means many clicks |
+| Allow is per action | *Allow for this run* covers the same kind of change to a project file in the same folder, until the run ends. A command, a fetch, or a file that runs (a `package.json`, a script) still asks each time, so a big change that isn't file edits means many clicks |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Removed options keep their files | They stay in `.canvas/drafts/` so undo can bring them back, until a later draft of that name replaces them |
 | Drafts have no behaviour | None of a draft's scripts run, so it shows a look, not how something works. A script could send its frame elsewhere with data in the address, and no policy stops that |
@@ -242,10 +241,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Marker is per screen | It sits on the screen showing the page, not on the element, and only moves between tool calls | Resolve an element the way comment pins do | 1–2 days |
 | Screenshots are logged out | `screenshot_page` runs a separate browser with no cookies, so a page behind a login shows the login, and previews waiting in the canvas aren't in it | Let the user pass a session, or capture from the open screen | Unknown |
 | Screenshots need Chrome | They use Google Chrome through the optional `playwright-core`; without them the tool says so | | |
-| No screenshots in edit context | Claude has to ask for a page; edits don't carry a picture of the element | Attach one when an edit is sent | Small |
-| Ready for dev is advisory | The flag and the instruction to treat a screen as settled don't stop Claude changing it, and nothing records who set it or when | Add to the activity log | Small |
-| Edits Claude never reports on | An edit it skips stays pending, with no timeout or warning | Flag edits waiting too long | Small |
-| Rejected versions | Claude sees only the chosen variant | Send the rest as context | Small |
+| Ready for dev is advisory | The flag and the instruction to treat a screen as settled don't stop Claude changing it | Nothing can force it | |
 
 ## Going online
 
@@ -277,7 +273,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Other agents
 
-- `@Claude` goes to whichever agent is chosen, and the activity log's verbs still say "asked Claude about a thread".
 - Comments written by an agent over MCP are signed with the name of the one running. With none running they say Claude, which is what connects from outside.
 - Devin can read `.env` and the like. The canvas can't tell it not to except by writing to its config files, which it shouldn't.
 - Codex's commands have no network, even after a yes, so `npm install` from a run fails.

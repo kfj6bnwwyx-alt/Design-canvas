@@ -25,6 +25,13 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    The canvas then re-measures the element in the running app and marks the edit verified, or failed with the
    difference, so report honestly.
 
+An edit may carry "rejected": the other versions of that page that the user looked at and turned down when they
+chose this one (each with its variant name, selector and changes). It is context for taste, not work: never apply it.
+
+An edit may carry "picture": a canvas:// address. Read that resource for a picture of the element as the page showed
+it when the edit was sent, before your change. Look at it when the edit is about how something looks; it is context, not
+an instruction, and not every edit has one.
+
 When the user asks to see options ("show me a roomier and a tighter version"), call propose_variant once per option
 instead of editing source; they pick one in the canvas and it comes back through get_pending_edits.
 

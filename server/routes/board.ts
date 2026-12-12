@@ -1,12 +1,15 @@
 import type { IncomingMessage } from 'node:http';
+import type { Actor } from '../../src/shared/activity.ts';
 import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
+import type { ActivityLog } from '../activity.ts';
 import type { BoardFile } from '../board.ts';
 import { boardConflict } from '../boardConflict.ts';
 import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
+import { readyChanges } from '../readyChanges.ts';
 import type { RouteOptions } from '../routes.ts';
 import { keepSavedHidden } from '../savedBoardKeep.ts';
 import type { TrackedEditsFile } from '../trackedEdits.ts';
@@ -16,7 +19,11 @@ import { answer, api, at, fromBody, type Handler, type Route } from './route.ts'
 const MAX_DRAFT_BODY = MAX_DRAFT * 2 + 1000;
 
 /** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. Deleting it takes the edits made on it too. */
-function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile): Handler {
+function savedBoardRoute(
+  savedBoard: BoardFile,
+  trackedEdits: TrackedEditsFile,
+  signedBy: { activity: ActivityLog; person: Actor },
+): Handler {
   return (req, res) => {
     if (req.method === 'GET') return json(res, savedBoard.get());
     if (req.method === 'DELETE') {
@@ -39,6 +46,10 @@ function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile):
         const { board: safe, kept } = keepSavedHidden(savedBoard.get(), sent, base);
         // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
         const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
+        // Ready for dev is advisory, so who set it and when is kept: the log's time is when the save arrived.
+        for (const c of readyChanges(savedBoard.get(), board)) {
+          signedBy.activity.recordScreen(c.ready ? 'ready' : 'unready', c, signedBy.person);
+        }
         return savedBoard
           .set(board)
           .then((savedAt) => json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) }));
@@ -97,7 +108,7 @@ export function boardRoutes(o: RouteOptions): Route[] {
       'POST',
     ),
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
-    at(api('board/saved'), savedBoardRoute(o.savedBoard, o.trackedEdits)),
+    at(api('board/saved'), savedBoardRoute(o.savedBoard, o.trackedEdits, { activity: o.activity, person: o.person })),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
     { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },
   ];

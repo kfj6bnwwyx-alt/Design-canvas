@@ -3,12 +3,13 @@ import { BoardFile } from '../board.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import { CommentStore } from '../comments.ts';
 import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
+import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 
-type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded'>;
+type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
 async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: Runs) {
@@ -16,7 +17,7 @@ async function openComments(root: string, events: EventStream, activity: Activit
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
     (event, thread, who, body) => {
-      activity.recordThread(event, thread, who, body);
+      activity.recordThread(event, thread, who, body, claude.agentName());
       handOverThread(claude, event, thread, who, body);
     },
   );
@@ -31,12 +32,16 @@ async function openEdits(
   activity: ActivityLog,
   comments: CommentStore,
   claude: HandOver,
+  pictures: EditPictures,
 ) {
   const edits: EditStore = new EditStore(
     root,
     (list) => events.send('edits', list),
     (event, edit, who, detail) => {
       activity.record(event, edit, who, detail);
+      // A picture of what the element looks like now goes with the send, taken after it; withdrawn, it goes too.
+      if (event === 'sent') pictures.request(edit);
+      if (event === 'withdrawn') pictures.drop(edit.id);
       if (event === 'verified' && edit.thread) resolveIfVerified(edit.thread, edits, comments);
     },
     (who) => handOverEdits(claude, who),
@@ -51,7 +56,8 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   const activity = new ActivityLog(root, (e) => events.send('activity', e));
   await activity.load();
   const comments = await openComments(root, events, activity, claude);
-  const edits = await openEdits(root, events, activity, comments, claude);
+  const pictures = new EditPictures();
+  const edits = await openEdits(root, events, activity, comments, claude, pictures);
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
   const savedBoard = new BoardFile(root);
   await savedBoard.load();
@@ -70,6 +76,7 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   return {
     activity,
     edits,
+    pictures,
     comments,
     savedBoard,
     trackedEdits,

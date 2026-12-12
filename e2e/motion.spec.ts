@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, middle, open, screen } from './helpers.ts';
+import { clearBoardBeforeEach, connectClaude, middle, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -44,4 +44,18 @@ test('lets every screen move when asked to', async ({ page }) => {
 
   await everywhere.click();
   await expect.poll(() => rate(page)).toBe(0);
+});
+
+test('lets a screen move while Claude is working on the whole of it', async ({ page }) => {
+  await open(page);
+  await expect.poll(() => rate(page)).toBe(0);
+
+  // A page, not an element: nothing is marked in the screen, but it is being worked on.
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'set_status', arguments: { text: 'Reworking the page', page: '/' } });
+  await expect.poll(() => rate(page)).toBe(1);
+
+  await claude.callTool({ name: 'set_status', arguments: { text: '' } });
+  await expect.poll(() => rate(page)).toBe(0);
+  await claude.close();
 });

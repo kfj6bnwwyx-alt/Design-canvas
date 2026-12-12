@@ -1,0 +1,28 @@
+// Versions of a page that weren't chosen: sent along with the one that was, as context Claude can see.
+import type { Edit, RejectedVersion } from '../shared/edit.ts';
+import { samePage } from '../shared/paths.ts';
+import type { TrackedEdit } from './edits.ts';
+
+/** The most that go along: enough to see what was turned down, not a second copy of the page. */
+export const MAX_REJECTED = 20;
+
+/** What was turned down on this page: its edits marked not chosen, each named after the version it came from. */
+export function rejectedFor(
+  edits: TrackedEdit[],
+  page: string,
+  variantName: (group: string) => string | undefined,
+): RejectedVersion[] {
+  return edits
+    .filter((t) => t.notChosen && samePage(t.edit.element.page, page))
+    .slice(0, MAX_REJECTED)
+    .map((t) => ({
+      variant: t.group ? (variantName(t.group) ?? 'Variant') : 'Original',
+      selector: t.edit.element.selector,
+      changes: t.edit.changes,
+    }));
+}
+
+/** The payload with what was turned down on its page attached to each edit. */
+export function withRejected(payload: Edit[], rejected: RejectedVersion[]): Edit[] {
+  return rejected.length ? payload.map((e) => ({ ...e, rejected })) : payload;
+}
