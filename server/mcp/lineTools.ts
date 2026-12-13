@@ -21,7 +21,7 @@ const lineEnd = () =>
     device: z.enum(DEVICE_NAMES).optional(),
     selector: z.string().min(1).max(MAX_SELECTOR).optional().describe('A CSS selector for one element of the page.'),
     note: z.string().min(1).max(64).optional(),
-    doc: z.string().min(1).max(200).optional(),
+    doc: z.string().min(1).max(60).optional(),
     point: z
       .object({
         page: pagePath(),

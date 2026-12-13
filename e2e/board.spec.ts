@@ -593,10 +593,15 @@ test('the tool group is one tab stop, and the arrow keys move to and choose the 
   await expect(radio('Inspect')).toHaveAttribute('tabindex', '0');
   await expect(radio('Hand')).toHaveAttribute('tabindex', '-1');
 
+  // With a screen selected, the arrow is still the group's: it changes the tool and doesn't nudge the screen.
+  await page.locator('.device-name').first().click();
+  await expect(page.locator('.device.is-selected')).toHaveCount(1);
+  const before = await page.locator('.device').first().boundingBox();
   await radio('Inspect').focus();
   await page.keyboard.press('ArrowRight');
   await expect(radio('Hand')).toBeFocused();
   await expect(radio('Hand')).toHaveAttribute('aria-checked', 'true');
+  expect(await page.locator('.device').first().boundingBox()).toEqual(before);
   await page.keyboard.press('ArrowDown');
   await expect(radio('Interact')).toBeFocused();
   await expect(radio('Interact')).toHaveAttribute('aria-checked', 'true');

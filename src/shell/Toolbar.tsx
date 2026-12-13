@@ -123,6 +123,8 @@ function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void
     const next = nextRadio(items, tool, e.key);
     if (!next) return;
     e.preventDefault();
+    // The key is the group's: the board has arrows of its own (a nudge, a pan), which this press isn't.
+    e.stopPropagation();
     onTool(next);
     const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
     radios[TOOLS.findIndex((t) => t.tool === next)]?.focus();
