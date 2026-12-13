@@ -8,7 +8,7 @@ import type { Size } from './camera.ts';
 import { docSpot } from './docSpot.ts';
 import type { Point } from './shapes.ts';
 
-export interface CardSpot extends Point {
+interface CardSpot extends Point {
   slug: string;
 }
 

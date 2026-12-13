@@ -4,7 +4,7 @@ import type { Ready } from './ready.ts';
 import { Toolbar } from './Toolbar.tsx';
 import { useView } from './useCamera.ts';
 
-export interface BoardToolbarProps {
+interface BoardToolbarProps {
   ready: Ready;
   view: Pick<
     ViewDomain,

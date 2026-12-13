@@ -5,7 +5,7 @@
 import { type Linear, labToRgb, lchToLab, linearToByte, oklabToRgb } from './colorSpaces.ts';
 
 /** sRGB channels 0–255 (not rounded), alpha 0–1. */
-export interface Srgb {
+interface Srgb {
   r: number;
   g: number;
   b: number;
@@ -110,7 +110,7 @@ export function compactRgb(value: string): string | null {
 }
 
 /** A colour a browser would report: `rgb(1, 2, 3)` when opaque, `rgba(1, 2, 3, 0.5)` when not. */
-export function rgbText({ r, g, b, a }: Srgb): string {
+function rgbText({ r, g, b, a }: Srgb): string {
   const [x, y, z] = [r, g, b].map((n) => Math.max(0, Math.min(255, Math.round(n))));
   const alpha = Math.round(Math.max(0, Math.min(1, a)) * 100) / 100;
   return alpha >= 1 ? `rgb(${x}, ${y}, ${z})` : `rgba(${x}, ${y}, ${z}, ${alpha})`;

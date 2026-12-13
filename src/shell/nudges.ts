@@ -3,7 +3,7 @@
 
 type Listener = () => void;
 
-export interface Nudges {
+interface Nudges {
   /** How many px taller the window is than the screen, 0 for none. */
   get: (frameId: string) => number;
   set: (frameId: string, px: number) => void;

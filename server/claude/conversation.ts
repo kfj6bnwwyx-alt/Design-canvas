@@ -8,7 +8,7 @@ import {
   writeOwnFile,
 } from '../ownFile.ts';
 
-export interface Conversation {
+interface Conversation {
   /** Whose it is. A file from before there was a choice was Claude's. */
   agent?: AgentId;
   sessionId?: string;

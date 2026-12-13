@@ -179,8 +179,6 @@ export interface DocStamp {
   updatedAt: string;
 }
 
-export const docStamp = (doc: DocInfo): DocStamp => ({ slug: doc.slug, updatedAt: doc.updatedAt });
-
 /** The `docs` event's list from untrusted JSON: what isn't a stamp is dropped, and each slug is taken once. */
 export function parseDocStamps(v: unknown): DocStamp[] {
   const list = isObject(v) && Array.isArray(v.docs) ? v.docs.slice(0, MAX_DOCS) : [];

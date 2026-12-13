@@ -30,7 +30,7 @@ import {
   withTurn,
 } from './turns.ts';
 
-export interface RunsOptions {
+interface RunsOptions {
   root: string;
   /** The `claude` command. */
   bin: string;

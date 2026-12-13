@@ -121,7 +121,7 @@ function messagesOf(issue: GhIssue, first: string): CommentMessage[] {
 const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\/\d{1,9}$/;
 
 /** A thread pulled from an issue, and how many of its messages there was no room for. */
-export interface PulledThread {
+interface PulledThread {
   thread: Thread;
   leftOut: number;
 }

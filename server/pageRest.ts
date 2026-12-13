@@ -41,7 +41,7 @@ export function atRest(sample: RestSample, sinceChange: number, { quiet }: RestO
   return !busy && sinceChange >= quiet;
 }
 
-export interface RestClock {
+interface RestClock {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }

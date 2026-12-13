@@ -10,7 +10,7 @@ import './Panel.css';
 
 const TAB_NAMES = { design: 'Design', comments: 'Comments' };
 
-export interface PanelProps extends Omit<ShellDomains, 'config'> {
+interface PanelProps extends Omit<ShellDomains, 'config'> {
   ready: Ready;
 }
 

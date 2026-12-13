@@ -65,7 +65,7 @@ import { useWorking } from './useWorking.ts';
 const NO_FRAMES: FrameModel[] = [];
 
 /** What App draws from: each area takes the domains it needs. */
-export interface ShellView {
+interface ShellView {
   /** Null until there's a board to draw. */
   ready: Ready | null;
   uiHidden: boolean;

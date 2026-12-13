@@ -21,7 +21,7 @@ const HOLD = 5000;
 const POLL = 2000;
 
 /** What one screen needs to know. The same object until something in it changes, so a screen redraws only then. */
-export interface FrameSnapshot {
+interface FrameSnapshot {
   snapshot: SnapshotInfo | null;
   appUp: boolean | null;
   upAt: number | null;

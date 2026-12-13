@@ -20,7 +20,7 @@ export interface IssueComment {
 }
 
 /** What `readIssueComment` finds in an issue's body. */
-export interface ReadComment {
+interface ReadComment {
   anchor: CommentAnchor;
   breakpoint?: string;
   /** What the person wrote, trimmed; empty when they left the invitation as it was. */

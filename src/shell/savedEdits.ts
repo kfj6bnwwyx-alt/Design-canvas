@@ -55,7 +55,7 @@ export function parseSavedEdits(data: unknown): TrackedEdit[] {
 const TRACKED_API = '/__canvas/api/edits/tracked';
 
 /** What the browser held as the page went: its list of edits, and which of them the project had at the time. */
-export interface HeldEdits {
+interface HeldEdits {
   edits: TrackedEdit[];
   /** The ids the project held when this list was last in step with it: one of them missing from `edits` was discarded. */
   known: string[];

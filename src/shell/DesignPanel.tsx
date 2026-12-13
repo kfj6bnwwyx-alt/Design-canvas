@@ -6,7 +6,7 @@ import { SelectedItem, type SelectedItemProps } from './SelectedItem.tsx';
 
 const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } as const;
 
-export interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
+interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   view: SelectedItemProps['view'] & Pick<ViewDomain, 'setPanelView'>;
   board: SelectedItemProps['board'] & Pick<BoardDomain, 'activity'>;
   selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage'>;

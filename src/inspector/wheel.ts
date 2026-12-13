@@ -27,7 +27,7 @@ function canScrollAt(target: EventTarget | null, w: Wheel): boolean {
 /** How often, at most, a key is told to the board, in ms. */
 const KEY_TOLD_MS = 100;
 
-export interface PageWheelOptions {
+interface PageWheelOptions {
   now?: () => number;
   /** Whether an event came from the person, not the page's own script. */
   trusted?: (e: Event) => boolean;

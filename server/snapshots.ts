@@ -40,7 +40,7 @@ const MAX_INFO_FILE = 8 * 1024;
 /** How many files are read at once when the folder is first looked at. */
 const READ_AT_ONCE = 16;
 
-export interface SnapshotOptions {
+interface SnapshotOptions {
   /** Whether this canvas keeps them: not for a deployed site (under `--review` or not), nor with no app. */
   on: boolean;
   now?: () => number;

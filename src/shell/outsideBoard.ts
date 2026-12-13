@@ -4,7 +4,7 @@ import type { Board } from './board.ts';
 import type { History } from './history.ts';
 
 /** What a tab does with the board the server now holds: take it, ask the person, or nothing. */
-export type OutsideAction = 'adopt' | 'ask' | 'ignore';
+type OutsideAction = 'adopt' | 'ask' | 'ignore';
 
 interface Facts {
   /** The board the server holds now, if the shell can read it. */

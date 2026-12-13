@@ -5,9 +5,7 @@ import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
 import { type Grant, grantFor, RunGrants } from './runGrants.ts';
 
 /** What Claude Code expects back from a permission tool. */
-export type Decision =
-  | { behavior: 'allow'; updatedInput: Record<string, unknown> }
-  | { behavior: 'deny'; message: string };
+type Decision = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
 
 type Input = Record<string, unknown>;
 

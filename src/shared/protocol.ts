@@ -284,7 +284,7 @@ export type ShellMessage =
    */
   | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null };
 
-export type Envelope<M> = M & { channel: typeof CHANNEL };
+type Envelope<M> = M & { channel: typeof CHANNEL };
 
 export function isEnvelope<M>(data: unknown): data is Envelope<M> {
   return typeof data === 'object' && data !== null && (data as { channel?: unknown }).channel === CHANNEL;

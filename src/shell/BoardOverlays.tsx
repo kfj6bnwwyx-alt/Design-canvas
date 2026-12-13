@@ -98,7 +98,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: A
   );
 }
 
-export interface BoardOverlaysProps {
+interface BoardOverlaysProps {
   ready: Ready;
   config: Pick<ConfigDomain, 'target' | 'notice'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;

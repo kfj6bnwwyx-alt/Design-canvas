@@ -18,7 +18,7 @@ const INPUT_WITHIN = 1000;
 const SAME_PRESS = 20;
 
 /** What `read` needs to know of the board. */
-export interface StairContext {
+interface StairContext {
   now: number;
   /** When someone last pressed in this screen, by the same clock as `now`; undefined for never. */
   inputAt?: number;

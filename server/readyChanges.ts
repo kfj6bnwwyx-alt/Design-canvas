@@ -3,7 +3,7 @@
 import { isObject } from '../src/shared/guards.ts';
 
 /** A screen whose ready flag is not what it was. */
-export interface ReadyChange {
+interface ReadyChange {
   /** The screen's id on the board. */
   id: string;
   /** What the screen is called on the board: its name, else its page. */
