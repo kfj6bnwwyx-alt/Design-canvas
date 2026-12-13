@@ -82,6 +82,8 @@ export interface DoneInput {
   site?: string;
   /** Whether the inspector was built, so drafts and tagged sites can be inspected. */
   inspector: boolean;
+  /** Whether what records a picture's elements was built. Without it pictures can't be inspected. Taken as built if left out. */
+  capture?: boolean;
   /** Screens that couldn't be shown, by label, with why. */
   notShown: string[];
 }
@@ -101,8 +103,12 @@ function siteHint(site: string | undefined, inspector: boolean): string {
 export function describeDone(d: DoneInput): string {
   const missing = d.notShown.length ? `\nNot shown:\n${d.notShown.map((n) => `  ${n}`).join('\n')}\n` : '';
   const noInspector = d.inspector ? '' : '\nThe inspector isn’t built, so nothing on this board can be inspected.\n';
+  const noCapture =
+    d.capture === false
+      ? '\nThe picture recorder isn’t built, so the pictures on this board can’t be inspected.\n'
+      : '';
   return (
-    `\nPublished to ${d.out}\n${missing}${noInspector}\n` +
+    `\nPublished to ${d.out}\n${missing}${noInspector}${noCapture}\n` +
     `Look at it here first: npx serve ${d.out}, then open the address it prints. Put the folder on any static ` +
     'host, GitHub Pages included, to share it.\n' +
     siteHint(d.site, d.inspector)
