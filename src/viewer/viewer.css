@@ -52,12 +52,7 @@ body {
 }
 
 body {
-  font-size: 12px;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  font-size: var(--prose);
 }
 
 .viewer {
@@ -233,11 +228,6 @@ body {
   cursor: inherit;
 }
 
-.viewer .shield:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 /* A screen too small for its label shows what fits, and no more. */
 .viewer .device-label {
   overflow: hidden;
@@ -254,7 +244,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--small);
   transform: translateY(6px);
   transform-origin: 0 0;
   white-space: nowrap;
@@ -657,7 +647,7 @@ body {
   background: var(--float-solid);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--prose);
   line-height: 1.45;
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -787,13 +777,13 @@ body {
 
 .viewer-copy.is-code .viewer-copy-text {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--small);
 }
 
 .viewer-copy-hint {
   flex: none;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--small);
 }
 
 .viewer-copy.is-failed {
@@ -830,7 +820,7 @@ body {
 
 .ep-crumbs code {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--small);
 }
 
 .ep-crumbs [aria-current] {
@@ -850,7 +840,7 @@ body {
 /* Margin outside, padding inside, the size in the middle, as a browser's own tools draw it. */
 .ep-box {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--small);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -884,7 +874,7 @@ body {
   top: 3px;
   left: 6px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: var(--small);
 }
 
 .ep-side {
@@ -918,7 +908,7 @@ body {
 .ep-group h3 {
   margin: 0 0 6px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--small);
   font-weight: 600;
 }
 
@@ -958,7 +948,7 @@ body {
 .ep-saved {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--prose);
   line-height: 1.45;
 }
 
@@ -971,7 +961,7 @@ body {
 
 .ep-note {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: var(--prose);
 }
 
 /* When nothing can be shown */

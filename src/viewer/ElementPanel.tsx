@@ -87,7 +87,7 @@ function Crumbs({ crumbs, onParent, onChild }: Pick<Props, 'onParent' | 'onChild
           className="viewer-btn"
           onClick={onParent}
           disabled={crumbs.length < 2}
-          title="Select the parent  ⇧↵"
+          title={crumbs.length < 2 ? 'This is the top of the page' : 'Select the parent  ⇧↵'}
         >
           Parent
         </button>
