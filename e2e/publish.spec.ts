@@ -180,6 +180,42 @@ test('an element picked in a second screen has the first let go of its own, and 
   expect(await since('f_draft')).toBe(1);
 });
 
+test('a draft that links the app’s stylesheet and logo is styled with --target, and plain without it', async ({
+  page,
+}) => {
+  // With --target the files were copied from the app, and the draft points at them.
+  await openBoard(page, 'pictures');
+  const styled = await frameOf(page, 'f_draft');
+  await expect(styled.locator('.app-banner')).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+  await expect(styled.locator('.app-banner')).toHaveCSS('padding', '7px 11px');
+  await expect
+    .poll(() => styled.locator('.app-logo').evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBe(4);
+  // The stylesheet's own background image came from a copy too, one level down.
+  const background = await styled
+    .locator('.app-banner')
+    .evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+  const copy = /url\("([^"]+)"\)/.exec(background)?.[1] ?? '';
+  expect(copy).toMatch(/\/pictures\/app\/[0-9a-f]{16}\.png$/);
+  // The draft is sandboxed, so it's the board's own page that asks for it.
+  expect(await page.evaluate(async (url) => (await fetch(url)).status, copy)).toBe(200);
+
+  const folder = path.join(PUBLISHED_FOLDER, 'pictures');
+  const copies = await fs.readdir(path.join(folder, 'app'));
+  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.png']);
+  const draft = await fs.readFile(path.join(folder, 'drafts/home.html'), 'utf8');
+  expect(draft).not.toContain('/app.css');
+  expect(draft).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);
+  expect(draft).not.toContain('__draftScriptRan');
+
+  // With no --target there was no app to copy from: the draft is as it was written, and shows without its stylesheet.
+  await expect(fs.stat(path.join(PUBLISHED_FOLDER, 'board', 'app'))).rejects.toThrow();
+  await openBoard(page, 'board');
+  const plain = await frameOf(page, 'f_draft');
+  await expect(plain.locator('.headline')).toBeVisible();
+  await expect(plain.locator('.app-banner')).not.toHaveCSS('background-color', 'rgb(1, 2, 3)');
+});
+
 test('inspects the tagged live page, and the untagged one says why it can’t be', async ({ page }) => {
   await openBoard(page, 'board');
   await useTool(page, 'Inspect');

@@ -197,6 +197,62 @@ describe('publish', () => {
     expect(said).toContain('--unsent-edits shows them on pictures and drafts');
   });
 
+  describe('a draft that links the app’s files', () => {
+    const linked =
+      '<!doctype html><html><head><link rel="stylesheet" href="/assets/app.css?v=1"></head>' +
+      '<body><img src="/logo.png"><script>alert(1)</script></body></html>';
+    const app: PublishDeps['fetchApp'] = async (url) => {
+      const file = new URL(url).pathname;
+      if (file === '/assets/app.css')
+        return { type: 'text/css', bytes: Buffer.from('a{background:url(/bg.png);font:url(/f.woff2)}') };
+      if (file === '/logo.png' || file === '/bg.png') return { type: 'image/png', bytes: Buffer.from('PNG') };
+      if (file === '/f.woff2') return { type: 'font/woff2', bytes: Buffer.from('FONT') };
+      return { why: 'the app answered 404' };
+    };
+
+    beforeEach(() => fs.writeFile(path.join(project, '.canvas/drafts/pricing.html'), linked));
+
+    it('copies them beside the board, points the draft at the copies, and says they are public', async () => {
+      expect(await publish(options(), deps({ fetchApp: app }))).toBe(0);
+      const copies = (await fs.readdir(path.join(out, 'app'))).sort();
+      expect(copies).toHaveLength(4);
+      expect(copies.filter((f) => f.endsWith('.css'))).toHaveLength(1);
+      const draft = await fs.readFile(path.join(out, 'drafts/pricing.html'), 'utf8');
+      expect(draft).not.toContain('/assets/app.css');
+      expect(draft).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);
+      expect(draft).toMatch(/src="\.\.\/app\/[0-9a-f]{16}\.png"/);
+      // The draft's own script is still taken out, and the inspector is the only one left.
+      expect(draft).not.toContain('alert(1)');
+      const css = copies.find((f) => f.endsWith('.css')) as string;
+      expect(await fs.readFile(path.join(out, 'app', css), 'utf8')).toMatch(/url\([0-9a-f]{16}\.png\)/);
+      expect(said).toContain('4 files of the app that drafts link');
+      expect(said).toContain('/assets/app.css');
+      expect(said).toContain('are public with it');
+    });
+
+    it('publishes the draft as it was, and says why, when the app is not running', async () => {
+      const down: PublishDeps['fetchApp'] = async () => ({ why: 'the app didn’t answer', down: true });
+      expect(await publish(options(), deps({ fetchApp: down }))).toBe(0);
+      expect(await fs.readdir(out)).not.toContain('app');
+      expect(await fs.readFile(path.join(out, 'drafts/pricing.html'), 'utf8')).toContain('/assets/app.css');
+      expect(said).toContain('isn’t running');
+    });
+
+    it('asks nothing of an app when there is no --target, and says so', async () => {
+      const asked = vi.fn(app);
+      expect(await publish(options({ target: undefined }), deps({ fetchApp: asked }))).toBe(0);
+      expect(asked).not.toHaveBeenCalled();
+      expect(said).toContain('no --target was given');
+    });
+
+    it('carries no file over from a --target that is not on this machine', async () => {
+      const asked = vi.fn(app);
+      expect(await publish(options({ target: 'https://app.example.com' }), deps({ fetchApp: asked }))).toBe(0);
+      expect(asked).not.toHaveBeenCalled();
+      expect(said).toContain('isn’t a dev server on this machine');
+    });
+  });
+
   it('publishes again over its own files', async () => {
     await publish(options(), deps());
     expect(await publish(options({ target: undefined }), deps())).toBe(0);
