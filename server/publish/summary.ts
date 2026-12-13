@@ -16,6 +16,8 @@ export interface SummaryInput {
   threads: number;
   /** How many documents will be published: those with a card on the board that could be read. */
   docs: number;
+  /** How many of the project's own images those documents show, which are copied beside the board. */
+  images?: number;
   issues?: string;
   notices: string[];
   /** With `--without-hidden`: what that left out. */
@@ -39,6 +41,7 @@ export function describePublish(s: SummaryInput): string {
     plural(board.frames.length, 'screen'),
     plural(board.notes.length, 'note'),
     plural(s.docs, 'document'),
+    ...(s.images ? [`${plural(s.images, 'image')} from the project in them`] : []),
     plural(board.connectors.length, 'line'),
     plural(s.threads, 'comment thread'),
   ].join(', ');

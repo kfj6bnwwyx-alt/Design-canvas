@@ -40,6 +40,13 @@ it('says what will be published, and that it’s public', () => {
   expect(text).toContain('Note: Something.');
 });
 
+it('counts the project’s images the documents show, only when there are some', () => {
+  const input = { out: '/b', title: 'Site', board, plans: new Map(), threads: 0, docs: 1, notices: [] };
+  expect(describePublish({ ...input, images: 2 })).toContain('1 document, 2 images from the project in them, 0 lines');
+  expect(describePublish({ ...input, images: 0 })).not.toContain('from the project');
+  expect(describePublish(input)).not.toContain('from the project');
+});
+
 it('says what --without-hidden left out, instead of warning about it', () => {
   const text = describePublish({
     out: '/srv/board',

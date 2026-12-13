@@ -181,6 +181,12 @@ describe('documents', () => {
     expect(parsePublished(withDocs([card('d_one', 'brief')], 'brief'))?.docs).toEqual({});
   });
 
+  it('keeps the images a document may show, and none a board published before images has', () => {
+    const images = { 'docs/a.png': 'images/0123456789abcdef.png', 'docs/b.png': 'https://evil.example/b.png' };
+    expect(parsePublished(published({ images }))?.images).toEqual({ 'docs/a.png': 'images/0123456789abcdef.png' });
+    expect(parsePublished(published())?.images).toEqual({});
+  });
+
   it('takes no document without a card, under a forged slug, or from the prototype', () => {
     const docs = JSON.parse(
       '{"other": {"text": "private"}, "../x": {"text": "x"}, "__proto__": {"text": "p"}, "brief": {"text": "# Hi"}}',

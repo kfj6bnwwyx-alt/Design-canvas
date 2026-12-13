@@ -306,6 +306,24 @@ test('a document shows on the board rendered, opens whole over it, and Escape cl
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a document’s image of the project’s own is copied beside the board and drawn; an SVG and a missing file show their alt text', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  const reader = await openDoc(page, 'd_brief', 'The fixture brief');
+  const shot = reader.locator('img[alt="A red square"]');
+  await expect(shot).toHaveAttribute('src', /^images\/[0-9a-f]{16}\.png$/);
+  await expect.poll(() => shot.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(4);
+  await expect(reader.locator('.md-picture-alt')).toHaveText(['Blue art', 'A missing shot']);
+  await expect(reader.locator('img')).toHaveCount(1);
+
+  // Only the image a document shows and may be published was copied: the SVG would run a script opened by its address.
+  const board = JSON.parse(await fs.readFile(path.join(PUBLISHED_FOLDER, 'board', 'board.json'), 'utf8'));
+  expect(Object.keys(board.images)).toEqual(['.canvas/docs/red.png']);
+  const files = await fs.readdir(path.join(PUBLISHED_FOLDER, 'board', 'images'));
+  expect(files).toEqual([path.basename(board.images['.canvas/docs/red.png'])]);
+});
+
 test('a document with no card on the board is in no published file', async () => {
   const files = await fs.readdir(PUBLISHED_FOLDER, { recursive: true });
   let briefs = 0;

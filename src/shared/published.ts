@@ -8,6 +8,7 @@ import { parseThread, type Thread } from './comment.ts';
 import { docTitle, isDocSlug, MAX_DOC, MAX_DOCS, parseDoc } from './docs.ts';
 import { isObject } from './guards.ts';
 import { isId } from './ids.ts';
+import { type PublishedImages, parsePublishedImages } from './publishedImages.ts';
 
 export const PUBLISHED_VERSION = 1;
 
@@ -74,6 +75,11 @@ export interface PublishedBoard {
    * published. A board published before there were documents has none.
    */
   docs: Record<string, PublishedDoc>;
+  /**
+   * The project's own images the documents show, by the path a document uses: the file beside the board. An image not
+   * here shows as its alt text. A board published before images were carried has none.
+   */
+  images?: PublishedImages;
   /** The repository comments go to as issues, `https://github.com/owner/name`. */
   issues?: string;
 }
@@ -232,6 +238,7 @@ export function parsePublished(data: unknown): PublishedBoard | null {
       .map((e) => parseEndBox(e, board))
       .filter((e): e is PublishedEnd => !!e),
     docs: parseDocs(data.docs, board),
+    images: parsePublishedImages(data.images),
     ...(isRepository(data.issues) && { issues: data.issues }),
   };
 }

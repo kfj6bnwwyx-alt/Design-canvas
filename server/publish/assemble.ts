@@ -17,6 +17,7 @@ import type { Board, FrameModel } from '../../src/shell/board.ts';
 import { BOARD_VERSION } from '../../src/shell/boardParse.ts';
 import type { CaptureResult } from './capture.ts';
 import { publishedDraft } from './draftPage.ts';
+import type { DocImages } from './images.ts';
 import { publishedEnds } from './lineEnds.ts';
 import { type FoundElements, publishedPins } from './pins.ts';
 import { noPicture, type Plan } from './sources.ts';
@@ -83,6 +84,8 @@ export interface AssembleInput {
   shots: Map<string, CaptureResult>;
   /** The text of the cards' documents, by slug, as `readProject` read them. */
   docs?: Map<string, string>;
+  /** The project's images those documents show, as `readDocImages` read them. */
+  images?: DocImages;
   issues?: string;
 }
 
@@ -134,9 +137,11 @@ export function assemble(input: AssembleInput): Published {
     pins: publishedPins(threads, board.frames, sources, foundIn(shots)).slice(0, MAX_PINS),
     ends: publishedEnds(board, sources, foundIn(shots)).slice(0, MAX_ENDS),
     docs: publishedDocs(board, input.docs ?? new Map()),
+    images: input.images?.map ?? {},
     ...(input.issues && { issues: input.issues }),
   };
   const files = boardFiles(input, sources);
+  for (const [rel, bytes] of input.images?.files ?? []) files.set(rel, bytes);
   files.set(PUBLISHED_FILE, publishedText(published));
   return { board: published, files };
 }

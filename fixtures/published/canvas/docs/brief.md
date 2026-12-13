@@ -47,3 +47,9 @@ Paragraph 12 of the background, long enough that the open document scrolls in a 
 ## The last section
 
 This line is near the end, so only the open document shows it.
+
+![A red square](.canvas/docs/red.png)
+
+![Blue art](.canvas/docs/art.svg)
+
+![A missing shot](.canvas/docs/gone.png)
