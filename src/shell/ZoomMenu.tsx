@@ -31,6 +31,7 @@ export function ZoomMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Zoom"
+        aria-label={`Zoom, ${Math.round(zoom * 100)}%`}
       >
         {Math.round(zoom * 100)}%
       </button>
@@ -42,6 +43,7 @@ export function ZoomMenu({
               key={it.action}
               role="menuitem"
               disabled={it.action === 'zoom-selection' && !canZoomToSelection}
+              title={it.action === 'zoom-selection' && !canZoomToSelection ? 'Select something first' : undefined}
               onClick={() => {
                 run(it.action);
                 setOpen(false);
