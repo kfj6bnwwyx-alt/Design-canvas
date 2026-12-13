@@ -1,6 +1,7 @@
-import type { Ref } from 'react';
+import type { KeyboardEvent, Ref } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
+import { nextRadio } from '../shared/radioArrows.ts';
 import { AddMenu } from './AddMenu.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
@@ -117,14 +118,24 @@ export function Toolbar(props: Props) {
 }
 
 function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
+  const items = TOOLS.map((t) => ({ value: t.tool }));
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next = nextRadio(items, tool, e.key);
+    if (!next) return;
+    e.preventDefault();
+    onTool(next);
+    const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios[TOOLS.findIndex((t) => t.tool === next)]?.focus();
+  };
   return (
-    <div className="tools" role="radiogroup" aria-label="Tool">
+    <div className="tools" role="radiogroup" aria-label="Tool" onKeyDown={onKeyDown}>
       {TOOLS.map(({ tool: t, label, key, Icon }) => (
         <button
           type="button"
           key={t}
           role="radio"
           aria-checked={tool === t}
+          tabIndex={tool === t ? 0 : -1}
           aria-label={label}
           title={`${label}  ${key}`}
           className={`tool${tool === t ? ' on' : ''}`}
