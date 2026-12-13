@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, connectClaude, open, screen, view } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, connectClaude, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -165,6 +165,72 @@ test('in Comment mode the click that drops a comment chooses the screen for the 
   await page.mouse.click(...(await emptyBoard(page)));
   await quiet(page);
   await wheelPans(page);
+});
+
+test('in Comment mode a screen chosen by its name scrolls under the wheel, and one that is not lets the board pan', async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('c');
+  await wheelPans(page);
+  await quiet(page);
+
+  await page.locator('.device-name').first().click();
+  await quiet(page);
+  await wheelScrollsFeed(page);
+
+  // Several wheels in a row, each one, scroll: none is lost to the screen's edge ring (FrameEdge.tsx).
+  const feed = await overFeed(page);
+  for (let i = 0; i < 3; i++) {
+    await quiet(page);
+    const before = await scrollTop(feed);
+    await page.mouse.wheel(0, 20);
+    await expect.poll(() => scrollTop(feed)).toBeGreaterThan(before);
+  }
+});
+
+test('in Comment mode a comment pins to an element that was below the fold, and its pin follows the page', async ({
+  page,
+}) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  const feed = await overFeed(page);
+  const last = feed.locator('li').last();
+  const outside = async () => {
+    const [box, li] = await Promise.all([feed.boundingBox(), last.boundingBox()]);
+    return !!box && !!li && li.y > box.y + box.height;
+  };
+  expect(await outside()).toBe(true);
+
+  // Choose the screen, scroll its feed to the end with the wheel, and comment on the last item.
+  await page.locator('.device-name').first().click();
+  await quiet(page);
+  await overFeed(page);
+  await page.mouse.wheel(0, 1000);
+  await expect.poll(() => outside()).toBe(false);
+  await last.click();
+  const box = page.getByRole('textbox', { name: 'Comment' });
+  await box.fill('The last item');
+  await page.getByRole('button', { name: 'Post' }).click();
+  const pin = page.locator('.comment-pin[data-thread]');
+  await expect(pin).toHaveCount(1);
+
+  // The pin sits on the item: the corner it points with, bottom left, is inside the item's box.
+  const onItem = async () => {
+    const [p, li] = await Promise.all([pin.boundingBox(), last.boundingBox()]);
+    if (!p || !li) return false;
+    const [x, y] = [p.x, p.y + p.height];
+    return x >= li.x - 1 && x <= li.x + li.width + 1 && y >= li.y - 1 && y <= li.y + li.height + 1;
+  };
+  await expect.poll(onItem).toBe(true);
+
+  // Scrolling back up moves the item, and the pin goes with it.
+  const at = (await pin.boundingBox())?.y;
+  await quiet(page);
+  await page.mouse.wheel(0, -1000);
+  await expect.poll(async () => (await pin.boundingBox())?.y).not.toBe(at);
+  await clearComments(page);
 });
 
 test('a page cannot pan the board further than a real wheel would, nor at all with the pointer elsewhere', async ({

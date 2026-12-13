@@ -214,16 +214,16 @@ export function Stage(props: Props) {
             />
           );
         })}
-        {resizable &&
-          board.frames.map((f) => (
-            <FrameEdge
-              key={f.id}
-              frame={f}
-              {...sizeOf(f, sizes)}
-              layered={!!props.layered[f.id]}
-              events={frameEvents}
-            />
-          ))}
+        {board.frames.map((f) => (
+          <FrameEdge
+            key={f.id}
+            frame={f}
+            {...sizeOf(f, sizes)}
+            layered={!!props.layered[f.id]}
+            resizable={resizable}
+            events={frameEvents}
+          />
+        ))}
         <Connectors
           board={board}
           sizes={sizes}

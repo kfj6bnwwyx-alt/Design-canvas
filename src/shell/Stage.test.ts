@@ -142,6 +142,25 @@ describe('Stage redrawing screens', () => {
     unmount();
   });
 
+  it('draws each screen’s edge with the Comment tool too, inert there, so a wheel over a page is never lost', () => {
+    const edges = (tool: 'inspect' | 'comment') => {
+      const view = render(createElement(Stage, props({ tool })));
+      const found = Array.from(view.host.querySelectorAll('.device-edge'));
+      const inert = found.map((e) => e.classList.contains('is-inert'));
+      const titled = found.map((e) => e.querySelector('.device-height')?.hasAttribute('title'));
+      view.unmount();
+      return { count: found.length, inert, titled };
+    };
+    const inspect = edges('inspect');
+    expect(inspect.count).toBeGreaterThan(0);
+    expect(inspect.inert.every((i) => !i)).toBe(true);
+    expect(inspect.titled.every(Boolean)).toBe(true);
+    const comment = edges('comment');
+    expect(comment.count).toBe(inspect.count);
+    expect(comment.inert.every(Boolean)).toBe(true);
+    expect(comment.titled.every((t) => !t)).toBe(true);
+  });
+
   it('keeps the page sandboxed so it cannot navigate the canvas away', () => {
     const { host, unmount } = draw();
     const sandbox = host.querySelector('iframe')?.getAttribute('sandbox') ?? '';
