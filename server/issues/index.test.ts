@@ -123,6 +123,38 @@ describe('runIssues', () => {
     expect(parseComments(fs.readFileSync(file(), 'utf8'))).toEqual([]);
   });
 
+  it('brings back the thread of an issue it was told to forget, and no other that was deleted here', async () => {
+    await run();
+    fs.writeFileSync(file(), '{"version":1,"threads":{}}\n');
+    out = '';
+    expect(await run('--forget', '12')).toBe(0);
+    expect(out).toContain('Forgot https://github.com/acme/site/issues/12.');
+    expect(out).toContain('Threads added: 1.');
+    expect(out).toContain('Not added again, since their threads were deleted here: 1.');
+    expect(parseComments(fs.readFileSync(file(), 'utf8'))?.map((t) => t.id)).toEqual(['gh-12']);
+    // Pulled again, so on the list again, and left alone from then on.
+    expect(fs.readFileSync(issuesFile(), 'utf8')).toContain('issues/12"');
+    out = '';
+    await run();
+    expect(out).toContain('Threads added: 0.');
+  });
+
+  it('with --check says which issues it would forget, by number or address, and which were not on the list, and writes nothing', async () => {
+    await run();
+    out = '';
+    expect(await run('--forget', 'https://github.com/acme/site/issues/99', '--forget', '#14', '--check')).toBe(0);
+    expect(out).toContain('Would forget https://github.com/acme/site/issues/14.');
+    expect(out).toContain('nothing to forget: https://github.com/acme/site/issues/99.');
+    // --check writes nothing.
+    expect(fs.readFileSync(issuesFile(), 'utf8')).toContain('issues/14"');
+  });
+
+  it('refuses a --forget that is not an issue, before reading anything', async () => {
+    expect(await run('--forget', 'twelve')).toBe(1);
+    expect(err).toMatch(/--forget is an issue's number/);
+    expect(fs.existsSync(file())).toBe(false);
+  });
+
   it('changes nothing when the list of pulled issues cannot be read', async () => {
     fs.mkdirSync(path.dirname(issuesFile()));
     fs.writeFileSync(issuesFile(), '<<<<<<< HEAD\n');
