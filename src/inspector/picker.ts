@@ -51,16 +51,17 @@ export class Picker {
     this.sendSelected(true);
   }
 
-  private sendSelected(again: boolean): void {
+  private sendSelected(again: boolean, under?: InspectMode): void {
     const el = this.selected;
     if (!el) return;
     const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el));
-    this.send(again ? { type: 'selected', element, again } : { type: 'selected', element });
+    this.send(again ? { type: 'selected', element, again } : { type: 'selected', element, ...(under && { under }) });
   }
 
-  select(el: Element | null): void {
+  /** `under`: the mode a click that picked it was made in, which the board checks against its own. */
+  select(el: Element | null, under?: InspectMode): void {
     this.selected = el;
-    if (el) this.sendSelected(false);
+    if (el) this.sendSelected(false, under);
     else this.send({ type: 'deselected' });
     // The pointer usually is on what was just clicked, and needn't move for that to count.
     const hovered = this.hovered;
@@ -134,7 +135,7 @@ export class Picker {
         block(e);
         const el = this.pick(e);
         if (this.mode() === 'comment') this.commentAt(e as MouseEvent, el);
-        else if (el) this.select(el);
+        else if (el) this.select(el, this.mode());
       },
       true,
     );

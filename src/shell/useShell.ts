@@ -301,6 +301,7 @@ export function useShell(): ShellView {
       onMeasured: editing.onMeasured,
       onDescribed,
       openMenu: menu.openMenu,
+      mode,
       interacting: tool === 'interact',
     },
     {
