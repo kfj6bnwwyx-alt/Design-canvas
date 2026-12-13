@@ -78,7 +78,10 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
       const verdict = addVerdict(await add(r, allow_missing));
       if (verdict.kind === 'refused') return error(verdict.why);
       const existed = verdict.kind === 'skipped';
-      setStatus({ text: `${existed ? 'Showed' : 'Added'} ${r.name ?? r.page} on the board`, page: r.page });
+      setStatus({
+        text: `${existed ? `Showed ${r.name ?? r.page} on the board` : `Added ${r.name ?? r.page} to the board`}`,
+        page: r.page,
+      });
       return text({ ok: true, page: r.page, device: r.device ?? 'Laptop', ...(existed && { existed: true }) });
     },
   );
