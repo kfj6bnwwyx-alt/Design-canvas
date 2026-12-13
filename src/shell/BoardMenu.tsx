@@ -11,9 +11,11 @@ import {
   noteEntries,
   type ScreenMenuActions,
   screenEntries,
+  titled,
 } from './contextMenu.ts';
 import type { BoardDomain, ClaudeDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNotDuplicated } from './duplicates.ts';
+import { menuTitle } from './menuTitle.ts';
 import type { Ready } from './ready.ts';
 import { whyNoSizes } from './sizeSets.ts';
 
@@ -38,6 +40,7 @@ export interface BoardMenuProps {
     | 'setOpenDoc'
     | 'deleteItem'
     | 'sizes'
+    | 'docs'
   >;
   selection: Pick<SelectionDomain, 'canvasSel'>;
   claude: Pick<ClaudeDomain, 'focusAsk' | 'runs'>;
@@ -81,6 +84,12 @@ const duplicateOrWhy = (why: string | null, duplicate: () => void) => (why ? { w
 
 /** The entries for what was right-clicked, or null when it's no longer on the board. */
 function entriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
+  const entries = bareEntriesFor(item, parts, menuAt);
+  if (!entries || !item) return entries;
+  return titled(menuTitle(item, parts.ready.board, parts.board.docs.bySlug), entries);
+}
+
+function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
   const { ready, view, board } = parts;
   const items = ready.board;
   if (!item) {

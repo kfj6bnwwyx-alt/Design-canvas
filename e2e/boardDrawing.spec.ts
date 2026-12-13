@@ -73,10 +73,10 @@ test('a dragged note moves its line as it goes, and the board takes the move onc
 
   await page.mouse.move(first.x, first.y);
   await page.mouse.down();
-  await page.mouse.move(first.x, first.y + 120, { steps: 8 });
-  await page.mouse.move(first.x, first.y + 200, { steps: 8 });
+  await page.mouse.move(first.x, first.y - 120, { steps: 8 });
+  await page.mouse.move(first.x, first.y - 200, { steps: 8 });
   // Mid-drag: the note and its line have moved; nothing has been saved yet.
-  await expect.poll(async () => (await box(page, '.note >> nth=0')).y - start.y).toBeCloseTo(200, 0);
+  await expect.poll(async () => (await box(page, '.note >> nth=0')).y - start.y).toBeCloseTo(-200, 0);
   expect(await line.getAttribute('d')).not.toBe(lineBefore);
   await page.waitForTimeout(500);
   expect(saves).toHaveLength(0);
@@ -86,7 +86,7 @@ test('a dragged note moves its line as it goes, and the board takes the move onc
   await expect.poll(() => saves.length).toBe(1);
   const style = (await note.getAttribute('style')) ?? '';
   expect(style).not.toContain('translate');
-  expect((await box(page, '.note >> nth=0')).y - start.y).toBeCloseTo(200, 0);
+  expect((await box(page, '.note >> nth=0')).y - start.y).toBeCloseTo(-200, 0);
   await page.waitForTimeout(800);
   expect(saves).toHaveLength(1);
 
@@ -95,7 +95,7 @@ test('a dragged note moves its line as it goes, and the board takes the move onc
   await expect.poll(async () => (await box(page, '.note >> nth=0')).y).toBeCloseTo(start.y, 0);
   await expect.poll(() => line.getAttribute('d')).toBe(lineBefore);
   await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expect.poll(async () => (await box(page, '.note >> nth=0')).y - start.y).toBeCloseTo(200, 0);
+  await expect.poll(async () => (await box(page, '.note >> nth=0')).y - start.y).toBeCloseTo(-200, 0);
 });
 
 test('a screen dragged by its name moves by a transform until it is let go', async ({ page }) => {

@@ -1,5 +1,6 @@
 import type { Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
+import { editName } from './EditRow.tsx';
 import { CloseIcon } from './icons.tsx';
 import { StaleNotice } from './StaleNotice.tsx';
 
@@ -25,9 +26,9 @@ export function EarlierEdit({ edit: e, stale, now, onResend, onWithdraw }: Props
   return (
     <li>
       <div className="edit-head">
-        <code className="edit-earlier-target" title={e.element.selector}>
-          {e.element.selector}
-        </code>
+        <span className="edit-earlier-target" title={e.element.selector}>
+          {editName(e.element)}
+        </span>
         <button
           type="button"
           className="icon"

@@ -321,7 +321,7 @@
   cursor: pointer;
 }
 
-.edit-target code {
+.edit-name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -329,7 +329,7 @@
   color: var(--muted);
 }
 
-.edit-target:hover code {
+.edit-target:hover .edit-name {
   color: var(--text);
 }
 
@@ -587,6 +587,15 @@
   margin: 2px 0 0;
   color: var(--warn);
   font-size: var(--small);
+}
+
+/* On the selected edit's tinted ground --faint falls under 4.5:1 (3.9), so its links read in --muted. */
+.edit-list .is-selected .link-btn {
+  color: var(--muted);
+}
+
+.edit-list .is-selected .link-btn:hover {
+  color: var(--text);
 }
 
 /* The activity log, collapsed under the edits. */

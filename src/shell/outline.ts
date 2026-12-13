@@ -55,6 +55,8 @@ function screenEntry(frame: FrameModel): OutlineEntry {
   };
 }
 
+export const EMPTY_NOTE = 'Empty note';
+
 /** A note's first line that says anything. */
 export function noteLabel(text: string): string {
   const first = text
@@ -62,7 +64,7 @@ export function noteLabel(text: string): string {
     .split('\n')
     .map((line) => line.trim())
     .find(Boolean);
-  return first ? clip(first) : 'Empty note';
+  return first ? clip(first) : EMPTY_NOTE;
 }
 
 /**

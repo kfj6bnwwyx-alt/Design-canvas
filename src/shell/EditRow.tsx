@@ -3,6 +3,7 @@ import { useAgentName } from './agentName.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
+import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -52,6 +53,9 @@ interface EditRowProps {
   onWithdraw: (id: string) => void;
 }
 
+/** An edit's element by name: its text, else its tag and first class (names.ts, as the Design header gives it). */
+export const editName = (el: Edit['element']): string => elementLabel(el.text, tagOf(el.html), el.classes);
+
 function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, agent: string): string {
   if (t.notChosen) return 'Not chosen';
   if (held && (state === 'unsent' || state === 'changed'))
@@ -81,9 +85,15 @@ export function EditRow({
   return (
     <li className={selected ? 'is-selected' : undefined}>
       <div className="edit-head">
-        <button type="button" className="edit-target" onClick={() => on.onSelect(t)} title={t.edit.element.selector}>
+        <button
+          type="button"
+          className="edit-target"
+          onClick={() => on.onSelect(t)}
+          // The path is for finding it in the source; the name is what tells one edit from the next.
+          title={t.edit.element.selector}
+        >
           {variant && <span className="edit-variant">{variant}</span>}
-          <code>{t.edit.element.selector}</code>
+          <span className="edit-name">{editName(t.edit.element)}</span>
         </button>
         <button
           type="button"

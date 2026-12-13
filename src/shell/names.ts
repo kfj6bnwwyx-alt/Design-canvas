@@ -28,9 +28,17 @@ export function screenName(frame: FrameModel, title: string | undefined): string
 
 /** `Recent orders · /orders · Tablet`: the element's text (or tag and first class), page and device. */
 export function elementName(text: string, tag: string, classes: string, page: string, device: string): string {
-  const first = classes.split(/\s+/).find(Boolean);
-  return `${short(text, tag + (first ? `.${first}` : ''))} · ${page} · ${device}`;
+  return `${elementLabel(text, tag, classes)} · ${page} · ${device}`;
 }
+
+/** What an element is called without its page: its text, or its tag and first class. Short enough for a list row. */
+export function elementLabel(text: string, tag: string, classes: string): string {
+  const first = classes.split(/\s+/).find(Boolean);
+  return short(text, tag + (first ? `.${first}` : ''));
+}
+
+/** The tag an element's html starts with. */
+export const tagOf = (html: string): string => /^<(\w+)/.exec(html)?.[1] ?? 'element';
 
 /**
  * The names with each screen's height on the board now: the height its page was fitted to, or the one set, or its
@@ -68,7 +76,7 @@ export function nameIndex(
   };
   for (const t of edits) {
     const { text, selector, page, classes } = t.edit.element;
-    const tag = /^<(\w+)/.exec(t.edit.element.html)?.[1] ?? 'element';
+    const tag = tagOf(t.edit.element.html);
     things.push({
       name: elementName(text, tag, classes, page, deviceIn(t.frameId)),
       kind: 'element',
