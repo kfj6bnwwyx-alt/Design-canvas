@@ -1,26 +1,19 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
-import {
-  type Fits,
-  followFit,
-  type HeightSource,
-  layeredScreens,
-  loadFits,
-  type Reading,
-  saveFits,
-  withFits,
-} from './fit.ts';
+import { type Fits, type HeightSource, layeredScreens, loadFits, type Reading, saveFits, withFits } from './fit.ts';
+import { fitsAfter, fullHeightOf, heightSourceOf, shownLayersOf, without } from './frameSizeParts.ts';
 import { heldScreens } from './heldScreens.ts';
 import { nudges } from './nudges.ts';
 import { screenKeys, screenPresses } from './screenFocus.ts';
 import { screenUse } from './screenUse.ts';
-import { type Action, type Context, NUDGE, ScreenWatch } from './screenWatch.ts';
+import { type Action, type Context, NUDGE } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { outdatedSprings } from './springDevices.ts';
 import { useLatest } from './useLatest.ts';
 import { useSavedFits } from './useSavedFits.ts';
 import { deviceByName } from './viewport.ts';
+import { WatchBook } from './watchBook.ts';
 
 /** When someone last pressed in a screen, by the clock `Date.now` gives; undefined if they never have. */
 function inputAt(frameId: string): number | undefined {
@@ -76,7 +69,7 @@ export function useFrameSizes(
   const [layers, setLayers] = useState<Record<string, boolean>>({});
   // What each screen's page has done when its window changed (screenWatch.ts), and the timer that ends a question it
   // hasn't answered.
-  const watches = useRef(new Map<string, { watch: ScreenWatch; timer?: ReturnType<typeof setTimeout> }>());
+  const watches = useRef(new WatchBook());
   const latestFits = useLatest(fits);
   const springs = useRef(new Map<string, SizeSpring>());
   // The device each screen's animated size was started for: one for another device is dropped (springDevices.ts).
@@ -84,10 +77,7 @@ export function useFrameSizes(
   const latest = useLatest(frames);
   // A screen showing its last-seen snapshot shows its page's own height: whatever was open in the page under it isn't seen.
   const covered = useSyncExternalStore(snapshotStore.subscribe, () => snapshotStore.shownKey);
-  const shownLayers = useMemo(() => {
-    const over = new Set(covered ? covered.split('\n') : []);
-    return Object.fromEntries(Object.entries(layers).filter(([id]) => !over.has(id)));
-  }, [layers, covered]);
+  const shownLayers = useMemo(() => shownLayersOf(layers, covered), [layers, covered]);
   const sizes = useMemo(
     () => withFits(frames ?? [], springSizes, fits, shownLayers),
     [frames, springSizes, fits, shownLayers],
@@ -118,11 +108,7 @@ export function useFrameSizes(
     const running = springs.current;
     const on = watches.current;
     return () => {
-      for (const [id, w] of on) {
-        clearTimeout(w.timer);
-        nudges.set(id, 0);
-      }
-      on.clear();
+      on.dropAll();
       for (const s of running.values()) s.cancel();
     };
   }, []);
@@ -131,21 +117,15 @@ export function useFrameSizes(
     springs.current.get(id)?.cancel();
     springs.current.delete(id);
     heading.current.delete(id);
-    setSizes(({ [id]: _gone, ...rest }) => rest);
+    setSizes((all) => without(all, id));
   };
 
   /** What a screen's page has shown is no more: its window goes back to its screen's. */
-  const dropWatch = (id: string) => {
-    const w = watches.current.get(id);
-    if (!w) return;
-    clearTimeout(w.timer);
-    watches.current.delete(id);
-    nudges.set(id, 0);
-  };
+  const dropWatch = (id: string) => watches.current.drop(id);
 
   const dropFit = (id: string) => {
     dropWatch(id);
-    setFits(({ [id]: _gone, ...rest }) => rest);
+    setFits((all) => without(all, id));
   };
 
   /** Switch a screen's device, springing its size. Returns the size it's heading to. */
@@ -180,15 +160,6 @@ export function useFrameSizes(
     changeFrame(id, ({ height: _old, ...rest }) => rest);
   };
 
-  const watchOf = (id: string) => {
-    let w = watches.current.get(id);
-    if (!w) {
-      w = { watch: new ScreenWatch() };
-      watches.current.set(id, w);
-    }
-    return w;
-  };
-
   /** What the board knows around a screen's page right now. */
   const contextOf = (frame: FrameModel): Context => {
     const fit = latestFits.current[frame.id];
@@ -206,21 +177,17 @@ export function useFrameSizes(
   const apply = (id: string, path: string, actions: Action[]) => {
     for (const action of actions) {
       if ('nudge' in action) nudges.set(id, action.nudge ? (action.by ?? NUDGE) : 0);
-      else if ('window' in action) {
+      else {
         // A size a change of device was animated to kept the height the screen then followed: it isn't the screen's now.
-        dropSpring(id);
-        setFits((all) => ({ ...all, [id]: { path, height: null } }));
-      } else
-        setFits((all) => {
-          const fit = followFit(path, all[id]?.path === path ? all[id] : undefined, action.follow);
-          return fit ? { ...all, [id]: fit } : all;
-        });
+        if ('window' in action) dropSpring(id);
+        setFits((all) => fitsAfter(all, id, path, action));
+      }
     }
   };
 
   /** Ends a question to a page that hasn't answered it in time. */
   const watchTimer = (id: string) => {
-    const w = watches.current.get(id);
+    const w = watches.current.peek(id);
     if (!w) return;
     clearTimeout(w.timer);
     const wake = w.watch.wake();
@@ -237,7 +204,7 @@ export function useFrameSizes(
   };
 
   const resetWatch = (id: string) => {
-    const w = watches.current.get(id);
+    const w = watches.current.peek(id);
     if (!w) return;
     apply(id, '', w.watch.reset());
     clearTimeout(w.timer);
@@ -249,7 +216,7 @@ export function useFrameSizes(
     if (!frame || frame.height !== undefined) return dropWatch(id);
     const layer = !!reading.layer;
     setLayers((all) => (!!all[id] === layer ? all : { ...all, [id]: layer }));
-    apply(id, frame.path, watchOf(id).watch.hear(reading, contextOf(frame)));
+    apply(id, frame.path, watches.current.entry(id).watch.hear(reading, contextOf(frame)));
     watchTimer(id);
   };
 
@@ -270,20 +237,17 @@ export function useFrameSizes(
   }, [frames]);
 
   /** Where a screen's height comes from. */
-  const heightSource = (frame: FrameModel): HeightSource => {
-    if (frame.height !== undefined) return 'set';
-    return fits[frame.id]?.height === null ? 'window' : 'page';
-  };
+  const heightSource = (frame: FrameModel): HeightSource => heightSourceOf(frame, fits);
 
   /** How long the page is when it's more than the screen follows. */
-  const fullHeight = (frame: FrameModel) => (frame.height === undefined ? fits[frame.id]?.full : undefined);
+  const fullHeight = (frame: FrameModel) => fullHeightOf(frame, fits);
 
   /** A screen left the board. */
   const forget = (id: string) => {
     // Its animated size goes too: a screen brought back by undo is its device's size.
     dropSpring(id);
     dropFit(id);
-    setLayers(({ [id]: _gone, ...rest }) => rest);
+    setLayers((all) => without(all, id));
   };
 
   return {
