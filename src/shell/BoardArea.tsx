@@ -66,6 +66,7 @@ export function BoardArea({ ready, config, view, board, selection, outline, comm
           open={board.openDoc}
           cards={ready.board.docs ?? []}
           docs={board.docs}
+          trouble={board.trouble}
           onRename={board.renameDoc}
           onChange={board.setOpenDoc}
         />

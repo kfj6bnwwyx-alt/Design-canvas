@@ -11,6 +11,7 @@ import { useKeepFocus } from './keepFocus.ts';
 import { Markdown } from './Markdown.tsx';
 import { type DocEditorApi, type SaveState, useDocEditor } from './useDocEditor.ts';
 import type { DocsApi } from './useDocs.ts';
+import type { Trouble } from './useTrouble.ts';
 import type { OpenDoc } from './useUiState.ts';
 import './Docs.css';
 
@@ -33,11 +34,13 @@ interface DocReaderProps {
   docs: Pick<DocsApi, 'bySlug' | 'loaded' | 'save'>;
   /** Name a document's file after its new title. */
   onRename?: RenameDoc;
+  /** What an action couldn't do while this is open: said inside the dialog, since the board's notices are behind it. */
+  trouble?: Pick<Trouble, 'text' | 'dismiss'>;
   onChange: (open: OpenDoc | null) => void;
 }
 
 /** The document a card shows, open over the board. It closes itself when its card leaves the board (undo, delete). */
-export function DocReader({ open, cards, docs, onRename, onChange }: DocReaderProps) {
+export function DocReader({ open, cards, docs, onRename, trouble, onChange }: DocReaderProps) {
   const card = cards.find((d) => d.id === open.id);
   useEffect(() => {
     if (!card) onChange(null);
@@ -54,6 +57,7 @@ export function DocReader({ open, cards, docs, onRename, onChange }: DocReaderPr
       fresh={!!open.fresh}
       save={docs.save}
       rename={onRename}
+      trouble={trouble}
       onEdit={(edit) => onChange({ id: open.id, edit })}
       onClose={() => onChange(null)}
     />
@@ -68,6 +72,7 @@ interface ViewProps {
   fresh: boolean;
   save: DocsApi['save'];
   rename?: RenameDoc;
+  trouble?: Pick<Trouble, 'text' | 'dismiss'>;
   onEdit: (edit: boolean) => void;
   onClose: () => void;
 }
@@ -83,7 +88,7 @@ function useReturnFocus() {
   }, []);
 }
 
-function DocReaderView({ slug, info, missing, edit, fresh, save, rename, onEdit, onClose }: ViewProps) {
+function DocReaderView({ slug, info, missing, edit, fresh, save, rename, trouble, onEdit, onClose }: ViewProps) {
   const editor = useDocEditor(slug, info, save, rename);
   const dialog = useRef<HTMLElement>(null);
   const conflict = useRef<HTMLDivElement>(null);
@@ -129,6 +134,7 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, onEdit,
         onKeyDown={onKeyDown}
       >
         <ReaderBar slug={slug} edit={edit} state={editor.state} onEdit={show} onClose={close} />
+        {trouble?.text && <ReaderTrouble text={trouble.text} dismiss={trouble.dismiss} />}
         {editor.draft?.elsewhere != null && <Conflict ref={conflict} editor={editor} />}
         {editor.state === 'gone' && <Gone editor={editor} canSave={!!rename} />}
         <div className="doc-reader-page">
@@ -183,6 +189,18 @@ function ReaderBar({
         <CloseIcon />
       </button>
     </header>
+  );
+}
+
+/** What an action couldn't do, said in the dialog: Tab reaches its Dismiss here, and it goes by itself after a while. */
+function ReaderTrouble({ text, dismiss }: { text: string; dismiss: () => void }) {
+  return (
+    <div className="doc-reader-conflict" role="alert">
+      <p>{text}</p>
+      <button type="button" onClick={dismiss}>
+        Dismiss
+      </button>
+    </div>
   );
 }
 

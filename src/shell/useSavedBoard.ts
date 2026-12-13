@@ -4,6 +4,7 @@ import type { BoardFix } from './boardChanges.ts';
 import { boardText } from './boardParse.ts';
 import { holdBoard, openBoard, releaseHeldBoard, saveBoard } from './boardStore.ts';
 import type { Adopted } from './outsideBoard.ts';
+import { saveNotice } from './saveNotice.ts';
 import { useLatest } from './useLatest.ts';
 import { useOutsideBoard } from './useOutsideBoard.ts';
 import { useSaveRetry } from './useSaveRetry.ts';
@@ -25,13 +26,20 @@ export interface SaveConflict {
 }
 
 /**
- * The board for one target app, loaded from and saved to `.canvas/board.json` in the project, and the last change the
- * server made to what was sent, for undo's history to adopt.
+ * The board for one target app, loaded from and saved to `.canvas/board.json` in the project, the last change the
+ * server made to what was sent, for undo's history to adopt, and what to tell the person while saves keep failing.
  */
 export function useSavedBoard(
   target: string | null,
   project: string | null = null,
-): [Board | null, Dispatch<SetStateAction<Board | null>>, ServerFixed | null, SaveConflict | null, Adopted | null] {
+): [
+  Board | null,
+  Dispatch<SetStateAction<Board | null>>,
+  ServerFixed | null,
+  SaveConflict | null,
+  Adopted | null,
+  string | null,
+] {
   const [board, setBoard] = useState<Board | null>(null);
   const [fixed, setFixed] = useState<ServerFixed | null>(null);
   // The project's board is newer than the one this tab loaded: saving waits for the person's choice.
@@ -47,7 +55,7 @@ export function useSavedBoard(
   // The server's stamp on the project's board, which a held change is on top of.
   const base = useRef<number | null>(null);
   const latest = useLatest(board);
-  const { due, failed, landed } = useSaveRetry();
+  const { due, streak, failed, landed } = useSaveRetry();
 
   useEffect(() => {
     if (!target) return;
@@ -74,13 +82,17 @@ export function useSavedBoard(
   /** Send one board, and keep track of what the project now holds. */
   const send = useCallback(
     async (to: string, sent: Board, text: string) => {
-      const { stamp, fix, conflict } = await saveBoard(to, project, sent, base.current, keeping.current);
+      const { stamp, fix, conflict, held } = await saveBoard(to, project, sent, base.current, keeping.current);
       if (fix) adopt(fix);
-      if (conflict !== null) setConflicted(true);
+      if (conflict !== null) {
+        // The server answered: the person chooses, so it's no longer a save that keeps failing.
+        setConflicted(true);
+        landed();
+      }
       if (stamp === null) {
         // Didn't land: pagehide holds this one, and it's sent again after a wait (or sooner, with the next change).
         if (queuedText.current === text) queuedText.current = savedText.current;
-        if (conflict === null) failed();
+        if (conflict === null) failed(held);
         return;
       }
       landed();
@@ -141,5 +153,5 @@ export function useSavedBoard(
         },
       }
     : null;
-  return [board, setBoard, fixed, conflict, adopted];
+  return [board, setBoard, fixed, conflict, adopted, saveNotice(streak.failures, streak.held)];
 }

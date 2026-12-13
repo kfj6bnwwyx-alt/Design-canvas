@@ -76,6 +76,7 @@ export interface BoardDomain
       | 'sizes'
       | 'layered'
       | 'saveConflict'
+      | 'saveTrouble'
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
@@ -284,6 +285,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     sizes: boards.sizes,
     layered: boards.layered,
     saveConflict: boards.saveConflict,
+    saveTrouble: boards.saveTrouble,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,

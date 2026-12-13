@@ -58,9 +58,22 @@ function NotRunning({ status, start, host }: { status: AppStatus; start: () => v
   );
 }
 
+/** The canvas's own server has stopped answering: nothing on the board loads or saves until it's started again. */
+function CanvasGone() {
+  return (
+    <div className="app-down" role="alert">
+      <span>The canvas isn't running, so screens and saves have stopped.</span>
+      <span className="app-down-output app-not-followed">
+        Start it again with <code>canvas</code> in the project's terminal, then reload this page.
+      </span>
+    </div>
+  );
+}
+
 /** Shown over the canvas while the app isn't running; screens load by themselves once it is. */
 export function AppDownNotice({ target }: { target: string | null }) {
-  const { status, start } = useAppStatus();
+  const { status, start, gone } = useAppStatus();
+  if (gone) return <CanvasGone />;
   if (!status) return null;
   if (status.up)
     return status.shownFrom && status.moveId && target ? (
