@@ -75,7 +75,9 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
           if (got.current) return true;
           const res = await fetch(API);
           if (!res.ok) return false;
-          takeLatest.current(parseClaudeState(await res.json()));
+          const state = parseClaudeState(await res.json());
+          // An event that came while this was on its way is newer than what this carries.
+          if (!got.current) takeLatest.current(state);
           return true;
         },
         () => setLoadFailed(!got.current),

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type CommentAnchor, parseThread, type Thread } from '../shared/comment.ts';
 import type { CommentsLoad } from './commentsList.ts';
+import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 const API = '/__canvas/api/comments';
-/** How long a failed first load waits before it quietly tries again. */
-const RETRY_MS = 5000;
 
 const threadsOf = (list: unknown): Thread[] =>
   Array.isArray(list) ? list.map(parseThread).filter((t): t is Thread => !!t) : [];
@@ -64,24 +63,25 @@ export function useComments(): CommentsApi {
     setThreads(listing.threads);
   }, []);
 
-  // `attempt` makes a failed first load run again: on a timer, or from the panel's button.
+  // `attempt` starts the load over from the panel's button; a failed one tries again by itself. Once a list has come,
+  // by this fetch, an event or an answer to something sent, there's nothing left to load.
+  const ready = useRef(false);
+  ready.current = load === 'ready';
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the trigger
-  useEffect(() => {
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const failed = () => {
-      setLoad((l) => (l === 'ready' ? l : 'failed'));
-      retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
-    };
-    fetch(API)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
-      .then((data: unknown) => {
-        const listing = listingOf(data);
-        if (listing) take(listing);
-        else failed();
-      })
-      .catch(failed);
-    return () => clearTimeout(retry);
-  }, [take, attempt]);
+  useEffect(
+    () =>
+      retryLoad(
+        async () => {
+          if (ready.current) return true;
+          const res = await fetch(API);
+          const listing = res.ok ? listingOf(await res.json()) : null;
+          take(listing);
+          return !!listing;
+        },
+        () => setLoad((l) => (l === 'ready' ? l : 'failed')),
+      ),
+    [take, attempt],
+  );
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   useServerEvent('comments', (data) => take(listingOf(data)));

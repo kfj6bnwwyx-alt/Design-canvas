@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ActivityEvent } from '../shared/activity.ts';
+import { withHeard } from './activityMerge.ts';
 import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 
@@ -26,7 +27,8 @@ export function useActivity(): { events: ActivityEvent[]; failed: boolean } {
           if (!res.ok) return false;
           const list: unknown = await res.json();
           if (!Array.isArray(list)) return false;
-          setEvents(list.filter(isEvent));
+          // What the stream brought meanwhile stays: the answer may have been written before it.
+          setEvents((heard) => withHeard(list.filter(isEvent), heard, SHOWN));
           setFailed(false);
           return true;
         },
