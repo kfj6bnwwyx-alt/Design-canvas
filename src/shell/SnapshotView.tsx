@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 import { restingScreens } from './restingScreens.ts';
 import { boardClock } from './slowClock.ts';
+import { takePointerWhenSettled } from './snapshotPointer.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { lastSeenLabel, showsSnapshot } from './snapshots.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
@@ -61,7 +62,10 @@ interface SnapshotFrameProps {
 
 /** The frame itself, there while the screen shows its snapshot: held by `snapshotWindows`, so the board can tell which window a message came from. */
 function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
-  const reading = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
+  const readable = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
+  // Takes the pointer a moment after it can be read: a frame only just drawn isn't hit yet (snapshotPointer.ts).
+  const [reading, setReading] = useState(false);
+  useEffect(() => takePointerWhenSettled(readable, setReading), [readable]);
   const register = useCallback((el: HTMLIFrameElement | null) => snapshotWindows.register(id, el), [id]);
   return (
     <div className={`device-snapshot${reading ? ' is-reading' : ''}`} data-snapshot={id}>
