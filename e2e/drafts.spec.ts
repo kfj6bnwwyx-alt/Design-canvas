@@ -217,3 +217,29 @@ test("a draft's script can't reach the running app, or send anything out", async
   });
   await claude.close();
 });
+
+// The canvas in front of fixtures/tailwind-html: plain files from a server that allows no other origin anything.
+test("a draft wears the font of an app that allows no other origin, though the browser kept the app's own copy", async ({
+  page,
+}) => {
+  const drafts = 'fixtures/tailwind-html/.canvas/drafts';
+  const fontPage = await fs.readFile('fixtures/tailwind-html/font.html', 'utf8');
+  await fs.mkdir(drafts, { recursive: true });
+  await fs.writeFile(`${drafts}/in-the-font.html`, fontPage);
+  const fontStatus = () =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].map((font) => font.status);
+    });
+  try {
+    // The app's own page first, so the browser has the font as that page was given it.
+    await page.goto('http://localhost:4421/font.html');
+    expect(await fontStatus()).toEqual(['loaded']);
+
+    await page.goto('http://localhost:4431/__canvas-draft/in-the-font');
+    await expect(page.locator('h1')).toHaveText('AAA');
+    expect(await fontStatus()).toEqual(['loaded']);
+  } finally {
+    await fs.rm(drafts, { recursive: true, force: true });
+  }
+});
