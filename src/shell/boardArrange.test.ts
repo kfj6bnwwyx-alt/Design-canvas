@@ -65,6 +65,12 @@ describe('arrangeScreens', () => {
     expect(arrangeScreens(frames, {}, { by: 'page' })[0]).toMatchObject({ x: 100, y: 200 });
     expect(arrangeScreens([], {}, { by: 'page' })).toEqual([]);
   });
+
+  it('puts hash routes in rows of their own', () => {
+    const frames = [screen('/#/orders', 'Laptop'), screen('/#/settings', 'Laptop')];
+    const out = arrangeScreens(frames, {}, { by: 'page' });
+    expect(at(out, '/#/settings', 'Laptop')?.y).toBeGreaterThan(at(out, '/#/orders', 'Laptop')?.y ?? 0);
+  });
 });
 
 describe('newScreens', () => {

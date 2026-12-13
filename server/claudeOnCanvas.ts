@@ -3,7 +3,7 @@ import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { ShellOutcome } from '../src/shared/outcome.ts';
-import { samePage, withoutHash } from '../src/shared/paths.ts';
+import { samePage } from '../src/shared/paths.ts';
 import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
@@ -77,7 +77,7 @@ export class ClaudeOnCanvas {
     // The screen must exist: by copied name, or a page an ordinary screen shows.
     const { screens } = this;
     const byName = 'match' in resolveName(screens, p.screen);
-    const byPath = p.screen.startsWith('/') && screens.some((n) => withoutHash(n.page) === withoutHash(p.screen));
+    const byPath = p.screen.startsWith('/') && screens.some((n) => samePage(n.page, p.screen));
     if (screens.length && !byName && !byPath) {
       const list = screens.map((n) => n.name).join('; ');
       return `No screen called "${p.screen}". Screens: ${list}. Use one of these names, or a page one of them shows.`;
@@ -88,7 +88,7 @@ export class ClaudeOnCanvas {
   /** Edits Claude suggests for a thread preview in the open canvas, on a screen showing the thread's page. */
   readonly suggest = async (s: Suggestion): Promise<Refusable> => {
     if (!this.events.listeners) return 'The canvas is not open in a browser, so there is nowhere to preview edits.';
-    const shown = this.screens.some((n) => withoutHash(n.page) === withoutHash(s.page));
+    const shown = this.screens.some((n) => samePage(n.page, s.page));
     if (this.currentNames.length && !shown) {
       return `No screen shows ${s.page}. Ask the user to open it in the canvas, or change the source and reply.`;
     }

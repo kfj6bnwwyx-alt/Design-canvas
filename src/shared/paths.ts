@@ -18,5 +18,14 @@ export const isPath = (v: unknown): v is string => {
 /** A path without its #hash, which names a spot on the page rather than another page. */
 export const withoutHash = (path: string) => path.split('#')[0];
 
-/** Two paths show the same page when they match without their #hash. */
-export const samePage = (a: string, b: string) => withoutHash(a) === withoutHash(b);
+/** A hash that names a route (`#/orders`, `#!/orders`) rather than a spot on the page. */
+export const isHashRoute = (path: string) => {
+  const at = path.indexOf('#');
+  return at >= 0 && /^#!?\//.test(path.slice(at));
+};
+
+/** What makes a page its own: the path and query, and the hash too when the app routes by it. */
+export const pageKey = (path: string) => (isHashRoute(path) ? path : withoutHash(path));
+
+/** Two paths show the same page when their keys match: a plain #anchor doesn't count, a #/route does. */
+export const samePage = (a: string, b: string) => pageKey(a) === pageKey(b);

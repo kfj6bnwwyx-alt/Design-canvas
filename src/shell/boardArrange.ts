@@ -1,6 +1,6 @@
 // Laying screens out in a grid, to be looked at or shown to people.
 
-import { samePage, withoutHash } from '../shared/paths.ts';
+import { pageKey, samePage } from '../shared/paths.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
@@ -22,7 +22,7 @@ export const ROW_GAP = FRAME_GAP * 2;
 function pageOrder(frames: FrameModel[], asked: string[] = []): string[] {
   const order: string[] = [];
   const add = (page: string) => {
-    if (!order.some((p) => samePage(p, page))) order.push(withoutHash(page));
+    if (!order.some((p) => samePage(p, page))) order.push(pageKey(page));
   };
   for (const page of asked) if (frames.some((f) => samePage(f.path, page))) add(page);
   for (const f of frames) add(f.path);
