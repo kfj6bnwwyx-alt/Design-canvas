@@ -11,7 +11,7 @@ import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { restingScreens } from './restingScreens.ts';
-import { letGoOnEscape, screenKeys, screenPresses } from './screenFocus.ts';
+import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
@@ -199,6 +199,8 @@ function selectionMeasured(frameId: string, msg: Message<'selected'>, ctx: Messa
 function commentClicked(frameId: string, msg: Message<'comment-at'>, ctx: MessageContext): void {
   if (ctx.mode && ctx.mode !== 'comment') return;
   ctx.commentFlow.startComment(frameId, msg.x, msg.y, msg.element);
+  // The click chooses the screen for the wheel, as a click in Interact does, though it picks nothing.
+  screenComments.pressed(frameId, ctx.inspectors.iframe(frameId), performance.now());
 }
 
 /** How tall a page's content is. Nothing rendered yet (an app still mounting) is no height to fit. */

@@ -8,6 +8,7 @@ import {
   focusedScreen,
   iframeOfScreen,
   pressLetsGo,
+  screenComments,
   screenOfIframe,
   screenPresses,
   screenToFocus,
@@ -63,6 +64,33 @@ function useClickedInto(mode: InspectMode): [string | null, () => void] {
 }
 
 /**
+ * The screen a comment was last dropped or pinned in, while Comment is the tool: that click picks nothing, so it is the
+ * click that chooses the screen. Let go by a press on the board, Esc, another tool, or the screen leaving the board.
+ */
+function useCommentedIn(mode: InspectMode, onBoard: readonly { id: string }[]): string | null {
+  const [commentedIn, setCommentedIn] = useState<string | null>(null);
+  useEffect(() => screenComments.subscribe(() => setCommentedIn(screenComments.last?.frameId ?? null)), []);
+  useEffect(() => {
+    // A press in the comment's own card or on a pin is the comment's: it keeps the screen.
+    const ownPress = (e: Event) => e.target instanceof Element && !!e.target.closest('.comment-layer');
+    const letGo = (e: Event) => {
+      if (e instanceof PointerEvent ? pressLetsGo(e) && !ownPress(e) : (e as KeyboardEvent).key === 'Escape')
+        setCommentedIn(null);
+    };
+    document.addEventListener('pointerdown', letGo, true);
+    document.addEventListener('keydown', letGo, true);
+    return () => {
+      document.removeEventListener('pointerdown', letGo, true);
+      document.removeEventListener('keydown', letGo, true);
+    };
+  }, []);
+  useEffect(() => {
+    if (mode !== 'comment') setCommentedIn(null);
+  }, [mode]);
+  return stillClickedInto(commentedIn, onBoard);
+}
+
+/**
  * Tells each screen whether it's focused (screenFocus.ts), so a plain wheel scrolls in it only then, and keeps the
  * board's wheel (boardWheel.ts) telling the focused one when the board is being wheeled. Returns how to tell a
  * screen that has just loaded.
@@ -79,7 +107,8 @@ export function useScreenFocus(
   useEffect(() => {
     if (pressedInto && !clickedInto) forget();
   }, [pressedInto, clickedInto, forget]);
-  const focused = focusedScreen(frameOfSelection(selection), mode, clickedInto);
+  const commentedIn = useCommentedIn(mode, onBoard);
+  const focused = focusedScreen(frameOfSelection(selection), mode, clickedInto, commentedIn);
   const told = useRef<string | null>(null);
   screenUse.set(focused, mode);
 

@@ -137,6 +137,36 @@ test('in Interact mode a click into the page chooses it, and a click on the boar
   await wheelScrollsFeed(page);
 });
 
+test('in Comment mode the click that drops a comment chooses the screen for the wheel, until it is let go', async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('c');
+  await wheelPans(page);
+  await quiet(page);
+
+  // The click comments on the element and picks nothing, but the screen is chosen for scrolling.
+  await screen(page, 0).locator('.feed li').first().click();
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toBeVisible();
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await wheelScrollsFeed(page);
+
+  // Esc lets go of it, and drops the unfinished comment.
+  await quiet(page);
+  await page.keyboard.press('Escape');
+  await quiet(page);
+  await wheelPans(page);
+
+  // A press on the empty board lets go too.
+  await quiet(page);
+  await screen(page, 0).locator('.feed li').first().click();
+  await wheelScrollsFeed(page);
+  await quiet(page);
+  await page.mouse.click(...(await emptyBoard(page)));
+  await quiet(page);
+  await wheelPans(page);
+});
+
 test('a page cannot pan the board further than a real wheel would, nor at all with the pointer elsewhere', async ({
   page,
 }) => {
