@@ -152,8 +152,9 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
       title: 'Take a screen off the board',
       description:
         "Take a page's screen off the canvas, at one size or at all of them: one added by mistake, say, or the empty " +
-        'first screen. It only changes the board, and undo in the canvas brings it back. Variants, and screens someone ' +
-        'marked ready, stay.',
+        'first screen. It only changes the board, and undo in the canvas brings it back. Variants stay. It is refused, ' +
+        'and removes nothing, if one of the screens is marked ready for dev (ask the user first) or if they are all ' +
+        'the screens the board has: it keeps one.',
       inputSchema: {
         page: pagePath().describe('The page the screen shows, as in list_screens.'),
         device: z.enum(DEVICE_NAMES).optional().describe('Only the screen at this size. Every size if left out.'),
@@ -194,7 +195,7 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
         'Show the user what you are working on, in a line on the canvas and a marker on the screen showing the page, ' +
         'or on the element when you name one. ' +
         'Call it when you start each piece of work, before the slow part. It fades after a minute with no activity; ' +
-        'empty text clears it.',
+        'empty text clears it. It changes only what the canvas shows, nothing in the project.',
       inputSchema: {
         text: z.string().max(MAX_STATUS).describe('A few words, e.g. "Building the checkout page". Empty clears it.'),
         page: pagePath().optional().describe('The page you are working on: "/checkout".'),
@@ -205,7 +206,8 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
           .optional()
           .describe('With page: the one element of it you are working on, so the marker sits there.'),
       },
-      annotations: { readOnlyHint: true },
+      // It changes what the canvas shows, though nothing in the project, and again with the same text changes nothing.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     async ({ text: status, page, selector }) => {
       setStatus(status.trim() ? { text: status, ...(page && { page, ...(selector && { selector }) }) } : null);
@@ -220,13 +222,15 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
       description:
         'A picture of a page of the app at a device size, so you can check how your work looks before telling the ' +
         "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
-        'it, and it has no login, so a page behind one shows what a logged-out visitor gets.',
+        'it, and it has no login, so a page behind one shows what a logged-out visitor gets. It changes nothing in ' +
+        'the project, but shows "Looking at the page" as your status on the canvas.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         full_page: z.boolean().optional().describe('The whole scrolling page instead of the first screenful.'),
       },
-      annotations: { readOnlyHint: true },
+      // It sets the status line, so what the canvas shows changes; nothing else does.
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ page, device, full_page }) => {
       if (!screenshot) return error('Screenshots are not available.');

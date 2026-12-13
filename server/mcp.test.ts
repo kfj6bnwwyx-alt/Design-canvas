@@ -99,6 +99,26 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('calls a tool read-only only when it changes nothing, not even what the canvas shows', async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
+    expect(readOnly.sort()).toEqual([
+      'get_board_notes',
+      'get_pending_edits',
+      'list_comments',
+      'list_docs',
+      'list_screens',
+      'read_doc',
+      'resolve_name',
+    ]);
+    // These set the status line Claude shows on the canvas.
+    for (const name of ['set_status', 'screenshot_page']) {
+      expect(tools.find((t) => t.name === name)?.annotations).toMatchObject({ readOnlyHint: false });
+    }
+    await client.close();
+  });
+
   it('refuses a page the app does not serve, unless told to wait for it', async () => {
     const added: string[] = [];
     const server = createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
