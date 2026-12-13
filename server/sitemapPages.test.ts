@@ -13,13 +13,19 @@ describe('sitemapPaths', () => {
     expect(found).toEqual(['/', '/about', '/a&b']);
   });
 
-  it('leaves out another origin, files, the canvas, and what is no address', () => {
+  it("keeps to the app's origin when the sitemap names it, and leaves out files, the canvas and what is no address", () => {
     expect(
       sitemapPaths(
-        xml('https://example.com/x', 'http://localhost:5174/y', `${ORIGIN}/feed.xml`, `${ORIGIN}/__canvas/api`, 'nope'),
+        xml('https://example.com/x', `${ORIGIN}/y`, `${ORIGIN}/feed.xml`, `${ORIGIN}/__canvas/api`, 'nope'),
         ORIGIN,
       ),
-    ).toEqual([]);
+    ).toEqual(['/y']);
+  });
+
+  it("takes the first entry's site when none is on the app's origin, and no other", () => {
+    expect(
+      sitemapPaths(xml('nope', 'https://example.com/x', 'https://other.com/y', 'https://example.com/z'), ORIGIN),
+    ).toEqual(['/x', '/z']);
   });
 
   it('stops at a limit', () => {

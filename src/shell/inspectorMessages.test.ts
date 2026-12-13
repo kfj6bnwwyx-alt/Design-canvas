@@ -160,6 +160,14 @@ describe('selected', () => {
     handle({ type: 'selected', element: el, under: 'inspect' }, origins.app);
     expect(ctx.selection.setSelection).not.toHaveBeenCalled();
     expect(ctx.inspectors.send).toHaveBeenCalledWith('f1', { type: 'deselect' });
+    expect(ctx.commentFlow.startComment).not.toHaveBeenCalled();
+
+    // With where it was, the click is the pin the person meant; on the body it's a pin on the page.
+    const button = { ...el, tag: 'button' };
+    handle({ type: 'selected', element: button, under: 'inspect', at: { x: 3, y: 4 } }, origins.app);
+    expect(ctx.commentFlow.startComment).toHaveBeenCalledWith('f1', 3, 4, button);
+    handle({ type: 'selected', element: { ...el, tag: 'BODY' }, under: 'inspect', at: { x: 5, y: 6 } }, origins.app);
+    expect(ctx.commentFlow.startComment).toHaveBeenLastCalledWith('f1', 5, 6, null);
   });
 
   it('drops a comment click made after the board left Comment', () => {
