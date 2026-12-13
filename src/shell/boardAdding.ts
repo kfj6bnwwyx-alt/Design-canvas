@@ -95,23 +95,31 @@ const frameBox = (f: FrameModel, sizes: BoardApi['sizes']): Box => ({
   height: sizeOf(f, sizes).height + LABEL_SPACE,
 });
 
-/** Adding to the board, with what has to follow: selecting what's new, and bringing it into view. */
-export function boardAdding(opts: AddingOptions): AddingActions {
-  const { boards, camera, selection, edits, sending } = opts;
-  const { board, sizes } = boards;
-  const { active, selectItem } = selection;
-
+/** What the adding actions share: panning to what was added, and selecting it. */
+interface AddingView {
   /** Pan, and zoom out if it has to, so that this is in view: no more than that. */
-  const bringIntoView = (box: Box) => {
-    const v = camera.bringingInto(box);
-    if (v) camera.animateTo(v);
-  };
-
+  bringIntoView: (box: Box) => void;
   /**
    * What was just added, in view. A board small enough that all of it can be seen at a zoom still worth reading is
    * fitted, as it always was (the first screen is centred this way). A larger one isn't zoomed out to its edges for one
    * addition: the addition is brought into view, and no more than that moves.
    */
+  showAdded: (frames: FrameModel[], more?: Box[]) => void;
+  reveal: (frame: FrameModel, alongside?: FrameModel[]) => void;
+  /** The screen a copy was made of, with its label: shown beside the copy. */
+  sourceBoxes: (item: CanvasItem) => Box[];
+  selectAndReveal: (frame: FrameModel) => void;
+}
+
+function addingView(opts: AddingOptions): AddingView {
+  const { boards, camera, selection } = opts;
+  const { board, sizes } = boards;
+
+  const bringIntoView = (box: Box) => {
+    const v = camera.bringingInto(box);
+    if (v) camera.animateTo(v);
+  };
+
   const showAdded = (frames: FrameModel[], more: Box[] = []) => {
     if (!board || !frames.length) return;
     // What each takes: the height its page is known to have, not the device's it would be counted at.
@@ -130,39 +138,31 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       alongside.map((f) => frameBox(f, sizes)),
     );
 
-  /** The screen a copy was made of, with its label: shown beside the copy. */
   const sourceBoxes = (item: CanvasItem): Box[] =>
     (board?.frames ?? []).filter((f) => f.id === item.id).map((f) => frameBox(f, sizes));
 
   const selectAndReveal = (frame: FrameModel) => {
-    selectItem({ kind: 'frame', id: frame.id });
+    selection.selectItem({ kind: 'frame', id: frame.id });
     reveal(frame);
   };
 
+  return { bringIntoView, showAdded, reveal, sourceBoxes, selectAndReveal };
+}
+
+/** Copies, pastes and duplicates of what's on the board. */
+function copyAdding(opts: AddingOptions, view: AddingView): Pick<AddingActions, 'duplicate' | 'copy' | 'paste'> {
+  const { boards, camera, selection } = opts;
+  const { board, sizes } = boards;
+  const { selectItem } = selection;
   return {
-    reveal,
-    addFrame: () => {
-      const frame = active && boards.addFrame(active);
-      if (frame) selectAndReveal(frame);
-    },
-    addScreens: (screens) => showAdded(boards.addScreens(screens)),
-    addDraft: async () => {
-      const res = await fetch('/__canvas/api/drafts', { method: 'POST' });
-      if (!res.ok) return;
-      const { slug, name } = (await res.json()) as { slug: string; name: string };
-      const frame = boards.addScreen(draftPage(slug), active?.device ?? DEFAULT_DEVICE.name, name);
-      if (!frame) return;
-      selectAndReveal(frame);
-      opts.onDraftAdded();
-    },
     duplicate: (item) => {
       const copy = boards.addDuplicate(item);
       if (!copy) return;
       selectItem(itemOf(copy));
       // Like anything else added, a copy is brought into view: it may be well away from what is on screen.
       const box = duplicateBox(copy, item, board ?? null, sizes, cardHeights.all());
-      if (copy.kind === 'frame') showAdded([copy.frame], [box, ...sourceBoxes(item)]);
-      else bringIntoView(box);
+      if (copy.kind === 'frame') view.showAdded([copy.frame], [box, ...view.sourceBoxes(item)]);
+      else view.bringIntoView(box);
     },
     copy: (item) => {
       const clip = board && canCopy(item) ? clipOf(board, item, sizes, cardHeights.all()) : null;
@@ -173,22 +173,17 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       const copy = clip && boards.addPaste(clip, (at && camera.worldAt(at)) || undefined);
       if (!copy) return;
       selectItem(itemOf(copy));
-      if (copy.kind === 'frame') showAdded([copy.frame], []);
-      else bringIntoView(noteBox(copy.note, clip.kind === 'note' ? clip.height : NOTE_SIZE.height));
+      if (copy.kind === 'frame') view.showAdded([copy.frame], []);
+      else view.bringIntoView(noteBox(copy.note, clip.kind === 'note' ? clip.height : NOTE_SIZE.height));
     },
-    addSizes: (frameId, devices) => {
-      const source = board?.frames.find((f) => f.id === frameId);
-      const row = source && boards.addSizes(source, devices);
-      // The row, with the screen it is beside.
-      if (source && row) showAdded(row.frames, [frameBox(source, sizes)]);
-    },
-    duplicateAsVariant: (frameId) => {
-      const source = board?.frames.find((f) => f.id === frameId);
-      const frame = source && boards.addVariant(source);
-      if (!source || !frame) return;
-      edits.fork(source, frame, sending.inSource);
-      selectAndReveal(frame);
-    },
+  };
+}
+
+/** Notes, documents and lines: the cards and lines that aren't screens. */
+function cardAdding(opts: AddingOptions, view: AddingView): Pick<AddingActions, 'addNote' | 'addDoc' | 'addConnector'> {
+  const { boards, camera, selection } = opts;
+  const { selectItem } = selection;
+  return {
     addNote: () => {
       opts.show('notes');
       const c = camera.worldCenter();
@@ -201,7 +196,7 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       if (!note) return;
       selectItem({ kind: 'note', id: note.id });
       opts.setEditingNote(note.id);
-      bringIntoView(noteBox(note, NOTE_SIZE.height));
+      view.bringIntoView(noteBox(note, NOTE_SIZE.height));
     },
     addDoc: async () => {
       // Typing a title can start before the server has made the file: until its field has focus, keys aren't shortcuts.
@@ -217,7 +212,7 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       if (!doc) return release();
       selectItem({ kind: 'doc', id: doc.id });
       // It may have been moved off the middle to clear what's there.
-      bringIntoView({ x: doc.x, y: doc.y, width: doc.width, height: DOC_HEIGHT });
+      view.bringIntoView({ x: doc.x, y: doc.y, width: doc.width, height: DOC_HEIGHT });
       opts.setOpenDoc({ id: doc.id, edit: true, fresh: true });
     },
     addConnector: (from, to) => {
@@ -226,5 +221,47 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       selectItem({ kind: 'connector', id: connector.id });
       opts.setTool('inspect');
     },
+  };
+}
+
+/** Adding to the board, with what has to follow: selecting what's new, and bringing it into view. */
+export function boardAdding(opts: AddingOptions): AddingActions {
+  const { boards, edits, sending } = opts;
+  const { board, sizes } = boards;
+  const { active } = opts.selection;
+  const view = addingView(opts);
+  const { showAdded, selectAndReveal } = view;
+
+  return {
+    reveal: view.reveal,
+    addFrame: () => {
+      const frame = active && boards.addFrame(active);
+      if (frame) selectAndReveal(frame);
+    },
+    addScreens: (screens) => showAdded(boards.addScreens(screens)),
+    addDraft: async () => {
+      const res = await fetch('/__canvas/api/drafts', { method: 'POST' });
+      if (!res.ok) return;
+      const { slug, name } = (await res.json()) as { slug: string; name: string };
+      const frame = boards.addScreen(draftPage(slug), active?.device ?? DEFAULT_DEVICE.name, name);
+      if (!frame) return;
+      selectAndReveal(frame);
+      opts.onDraftAdded();
+    },
+    ...copyAdding(opts, view),
+    addSizes: (frameId, devices) => {
+      const source = board?.frames.find((f) => f.id === frameId);
+      const row = source && boards.addSizes(source, devices);
+      // The row, with the screen it is beside.
+      if (source && row) showAdded(row.frames, [frameBox(source, sizes)]);
+    },
+    duplicateAsVariant: (frameId) => {
+      const source = board?.frames.find((f) => f.id === frameId);
+      const frame = source && boards.addVariant(source);
+      if (!source || !frame) return;
+      edits.fork(source, frame, sending.inSource);
+      selectAndReveal(frame);
+    },
+    ...cardAdding(opts, view),
   };
 }
