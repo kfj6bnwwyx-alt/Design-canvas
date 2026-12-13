@@ -230,10 +230,65 @@ describe('asking Claude', () => {
     // Writing goes through reading the file again, which doesn't know who asked.
     await store.create({ anchor, body: 'And another' }, ana);
     expect(store.get(made.id)?.askedClaude?.by).toBe(ana.name);
-    const fresh = new CommentStore(root, () => {});
-    await fresh.load();
-    expect(fresh.get(made.id)?.askedClaude).toBeUndefined();
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  describe('after a restart', () => {
+    const anchor = { kind: 'canvas', x: 0, y: 0 } as const;
+    const askedFile = (root: string) => path.join(root, '.canvas', 'asked.json');
+    const restarted = async (root: string) => {
+      const fresh = new CommentStore(root, () => {});
+      await fresh.load();
+      return fresh;
+    };
+    const asked = async (root: string) => {
+      const store = new CommentStore(root, () => {});
+      await store.load();
+      const made = (await store.create({ anchor, body: 'Hi' }, ana)) as Thread;
+      await store.ask(made.id, true, ana);
+      return { store, id: made.id };
+    };
+
+    it('still has the thread waiting for Claude, asked by the same person, in a file git ignores', async () => {
+      const root = await tempDir();
+      const { id } = await asked(root);
+      const fresh = await restarted(root);
+      expect(fresh.get(id)?.askedClaude?.by).toBe('Ana');
+      expect(awaitingClaude(fresh.get(id) as Thread)).toBe(true);
+      expect(await fs.readFile(path.join(root, '.canvas', '.gitignore'), 'utf8')).toContain('asked.json');
+      expect(await fs.readFile(path.join(root, '.canvas', 'comments.json'), 'utf8')).not.toContain('askedClaude');
+      await cleanUp(root);
+    });
+
+    it('forgets it once Claude answers, the ask is withdrawn, or the thread is deleted', async () => {
+      const root = await tempDir();
+      const answered = await asked(root);
+      await answered.store.reply(answered.id, 'Done', { kind: 'claude', name: 'Claude' });
+      await expect(fs.stat(askedFile(root))).rejects.toThrow();
+      expect((await restarted(root)).get(answered.id)?.askedClaude).toBeUndefined();
+
+      const withdrawn = await asked(root);
+      await withdrawn.store.ask(withdrawn.id, false, ana);
+      await expect(fs.stat(askedFile(root))).rejects.toThrow();
+
+      const deleted = await asked(root);
+      await deleted.store.remove(deleted.id, ana);
+      await expect(fs.stat(askedFile(root))).rejects.toThrow();
+      await cleanUp(root);
+    });
+
+    it('drops asks for threads gone from the comments file, and reads a damaged file as no asks', async () => {
+      const root = await tempDir();
+      const { id } = await asked(root);
+      await writeFromOutside(root, JSON.stringify({ version: 1, threads: {} }));
+      const fresh = await restarted(root);
+      await fresh.create({ anchor, body: 'New' }, ana);
+      expect(await fs.readFile(askedFile(root), 'utf8').catch(() => '')).not.toContain(id);
+
+      await fs.writeFile(askedFile(root), '{ not json');
+      expect((await restarted(root)).list().some((t) => t.askedClaude)).toBe(false);
+      await cleanUp(root);
+    });
   });
 
   it("refuses changes rather than replacing a file it isn't allowed to read", async () => {
