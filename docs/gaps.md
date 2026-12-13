@@ -284,7 +284,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 ## Small bugs
 
 - A tab that takes another tab's save starts its undo history over, as for a change from outside. A tab that was hidden looks for what it missed when it's back in view, but one whose connection dropped while it stayed in view learns of another tab's save only at its next save, through the conflict notice.
-- A `write_doc` followed by `add_note` is two undo steps, as the document's card is placed in a step of its own.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. Read from the code, a real release past the window's edge still lands the move (the pointer is captured, and losing it commits), but no test pins that.
 
 ## Not tried yet
