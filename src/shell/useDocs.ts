@@ -12,9 +12,9 @@ import {
   writeDoc,
 } from './docFiles.ts';
 import type { DocMove } from './docRenaming.ts';
-import { eventHold } from './eventHold.ts';
 import { restoreHeldDocs, setHeldDocsProject } from './heldDocs.ts';
 import { useServerEvent } from './serverEvents.ts';
+import { useEventHold } from './useEventHold.ts';
 import { useLatest } from './useLatest.ts';
 
 export interface DocsApi {
@@ -120,9 +120,8 @@ export function useDocs(projectKey: string | null = null): DocsApi {
     }
   };
   // A rename of this tab's own holds the stream's word until the cards have followed it (`eventHold.ts`).
-  const hold = useRef(eventHold<unknown>(() => {}));
-  hold.current.use(applyDocs);
-  useServerEvent('docs', (data) => hold.current.event(data));
+  const hold = useEventHold<unknown>(applyDocs);
+  useServerEvent('docs', (data) => hold.event(data));
 
   const create = useCallback((title?: string) => createDoc(title).then(take), [take]);
   const save = useCallback(
@@ -131,5 +130,5 @@ export function useDocs(projectKey: string | null = null): DocsApi {
   );
 
   const bySlug = useMemo(() => Object.fromEntries(list.map((d) => [d.slug, d])), [list]);
-  return { bySlug, loaded, omitted, create, save, renamed, moved, during: hold.current.during };
+  return { bySlug, loaded, omitted, create, save, renamed, moved, during: hold.during };
 }

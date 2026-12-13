@@ -1,12 +1,11 @@
 // What `canvas publish` tells the person: what will be copied out, before anything is, and how to look at it after.
 
 import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
+import { plural } from '../../src/shared/text.ts';
 import { type Board, frameLabel } from '../../src/shell/board.ts';
 import { describeLeftOut, type LeftOut } from './hidden.ts';
 import { describePlan, type Plan } from './sources.ts';
 import { describeUnsent, type UnsentLine } from './unsentSummary.ts';
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface SummaryInput {
   out: string;
