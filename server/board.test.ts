@@ -36,6 +36,7 @@ describe('BoardFile', () => {
     const text = await fs.readFile(saved, 'utf8');
     expect(await file.set({ ...board, savedBy: 'tab-b' })).toBe(first);
     expect(await fs.readFile(saved, 'utf8')).toBe(text);
+    expect(text).not.toContain('savedBy');
     await cleanUp(root);
   });
 
