@@ -1,0 +1,101 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { STYLE_PROPS } from '../shared/protocol.ts';
+import { label, parentOf, resolveSelector, snapshot } from './snapshot.ts';
+
+const page = (html: string) => {
+  document.body.innerHTML = html;
+};
+const $ = (selector: string) => document.querySelector(selector) as Element;
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('snapshot selectors', () => {
+  it('uses an id when the element has a plain one, and stops there', () => {
+    page('<main><div id="hero"><p class="lead">Hi</p></div></main>');
+    expect(snapshot($('p'), 'e1', []).selector).toBe('#hero > p.lead');
+  });
+
+  it('ignores ids that are not safe in a selector, using tag and classes instead', () => {
+    page('<div id="1a:b" class="box"><span>x</span></div>');
+    expect(snapshot($('span'), 'e1', []).selector).toBe('body > div.box > span');
+  });
+
+  it('adds :nth-of-type only where same-tag siblings make it ambiguous', () => {
+    page('<ul><li>a</li><li>b</li><li>c</li></ul><p>x</p>');
+    expect(snapshot(document.querySelectorAll('li')[1], 'e1', []).selector).toBe('body > ul > li:nth-of-type(2)');
+    expect(snapshot($('p'), 'e2', []).selector).toBe('body > p');
+  });
+
+  it('keeps at most three plain class names and drops ones a selector cannot hold', () => {
+    page('<div class="a b c d 1x w-1/2"></div>');
+    expect(snapshot($('div'), 'e1', []).selector).toBe('body > div.a.b.c');
+    page('<div class="1x w-1/2 ok"></div>');
+    expect(snapshot($('div'), 'e1', []).selector).toBe('body > div.ok');
+  });
+
+  it('goes at most four levels up', () => {
+    page('<section><div><div><div><i></i></div></div></div></section>');
+    expect(snapshot($('i'), 'e1', []).selector.split(' > ')).toHaveLength(4);
+  });
+
+  it('joins shadow roots with >>> and resolves them back to the same element', () => {
+    page('<div id="host"></div>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p class="in">Hi</p>';
+    const inner = root.querySelector('p') as Element;
+    const { selector } = snapshot(inner, 'e1', []);
+    expect(selector).toBe('#host >>> p.in');
+    expect(resolveSelector(selector)).toBe(inner);
+  });
+});
+
+describe('resolveSelector', () => {
+  it('is null for no match, an invalid selector, or a missing shadow host', () => {
+    page('<p class="a">x</p>');
+    expect(resolveSelector('p.a')).toBe($('p'));
+    expect(resolveSelector('p.b')).toBeNull();
+    expect(resolveSelector('p..')).toBeNull();
+    expect(resolveSelector('#nope >>> p')).toBeNull();
+  });
+});
+
+describe('label and parentOf', () => {
+  it('labels with tag, id and the first two classes', () => {
+    page('<div id="x" class="  a   b c "></div><svg class="s"></svg>');
+    expect(label($('div'))).toBe('div#x.a.b');
+    expect(label($('svg'))).toBe('svg.s');
+  });
+
+  it('steps out of a shadow root to its host', () => {
+    page('<div id="host"></div>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p></p>';
+    expect(parentOf(root.querySelector('p') as Element)).toBe($('#host'));
+    expect(parentOf(document.documentElement)).toBeNull();
+  });
+});
+
+describe('snapshot', () => {
+  it('records text clipped, html trimmed, ancestors outermost first, and every style prop', () => {
+    page(`<div class="card"><p class="t">${'w '.repeat(100)}<b><i><u><s>deep</s></u></i></b></p></div>`);
+    const s = snapshot($('p'), 'e9', ['gap']);
+    expect(s.id).toBe('e9');
+    expect(s.tag).toBe('p');
+    expect(s.text.length).toBe(120);
+    expect(s.text.endsWith('…')).toBe(true);
+    expect(s.ancestors).toEqual(['body', 'div.card']);
+    expect(s.overridden).toEqual(['gap']);
+    expect(Object.keys(s.styles).sort()).toEqual([...STYLE_PROPS].sort());
+    expect(s.html.length).toBeLessThanOrEqual(600);
+    expect(s.html).not.toContain('deep');
+  });
+
+  it('counts same-tag same-class elements in the same root, never fewer than one', () => {
+    page('<i class="a"></i><i class="a"></i><i class="a b"></i>');
+    expect(snapshot($('i'), 'e1', []).similar).toBe(2);
+    expect(snapshot(document.querySelectorAll('i')[2], 'e2', []).similar).toBe(1);
+  });
+});
