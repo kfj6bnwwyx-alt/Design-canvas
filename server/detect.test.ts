@@ -51,6 +51,31 @@ describe('detectProject', () => {
     expect(info).toMatchObject({ root: null, framework: 'unknown', css: 'none' });
   });
 
+  it('reads Tailwind 4 from a folder with no package.json', async () => {
+    const dir = await project({ 'site.css': '@import "tailwindcss";\n@theme { --color-brand: #123456; }' });
+    const info = await detectProject(dir);
+    expect(info).toMatchObject({ root: dir, framework: 'html', css: 'tailwind' });
+    expect(info.tailwind).toMatchObject({ version: 4, colors: ['brand'] });
+  });
+
+  it('reads Tailwind 3 from directives or a config with no package.json', async () => {
+    const byCss = await detectProject(await project({ 'a.css': '@tailwind base;\n@tailwind utilities;' }));
+    expect(byCss.tailwind?.version).toBe(3);
+    const byConfig = await detectProject(await project({ 'tailwind.config.js': 'module.exports = {}' }));
+    expect(byConfig).toMatchObject({ css: 'tailwind', tailwind: { version: 3 } });
+  });
+
+  it('reads Bootstrap linked in the index page with no package.json', async () => {
+    const html = '<link rel="stylesheet" href="https://cdn.example/bootstrap@5/dist/css/bootstrap.min.css">';
+    const info = await detectProject(await project({ 'index.html': html }));
+    expect(info).toMatchObject({ framework: 'html', css: 'bootstrap' });
+  });
+
+  it('leaves a folder with no package.json and no CSS framework unread', async () => {
+    const info = await detectProject(await project({ 'index.html': '<p>hi</p>', 'a.css': 'p { color: red }' }));
+    expect(info).toMatchObject({ root: null, framework: 'unknown', css: 'none' });
+  });
+
   it('detects Tailwind 4 and reads its @theme from CSS', async () => {
     const dir = await project({
       'package.json': { dependencies: { react: '19' }, devDependencies: { tailwindcss: '^4.1.0' } },
