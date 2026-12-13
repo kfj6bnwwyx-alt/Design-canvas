@@ -60,6 +60,8 @@ export function useSavedBoard(
   useEffect(() => {
     if (!target) return;
     let current = true;
+    // Another board: the last one's failed saves aren't this one's.
+    landed();
     openBoard(target, project).then(({ board: opened, held, base: stamp }) => {
       if (!current) return;
       base.current = stamp;
@@ -70,7 +72,7 @@ export function useSavedBoard(
     return () => {
       current = false;
     };
-  }, [target, project]);
+  }, [target, project, landed]);
 
   // A tab that missed a save adopts what the server kept (a document's name, a hide) and saves again; undo's history
   // adopts it too (`fixed`), so no step can send it away.
@@ -153,5 +155,8 @@ export function useSavedBoard(
         },
       }
     : null;
-  return [board, setBoard, fixed, conflict, adopted, saveNotice(streak.failures, streak.held)];
+  // Asked only while saves are failing: whether this board still differs from the project's, with nobody to choose.
+  const waiting = () => !conflicted && !!board && boardText(board) !== savedText.current;
+  const notice = streak.failures ? saveNotice(streak.failures, streak.held, waiting()) : null;
+  return [board, setBoard, fixed, conflict, adopted, notice];
 }
