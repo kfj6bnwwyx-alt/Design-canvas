@@ -261,6 +261,69 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
   });
 }
 
+/** What the canvas has made by the time its servers are built. */
+interface Parts {
+  opts: CanvasOptions;
+  project: Project;
+  events: EventStream;
+  claude: ClaudeOnCanvas;
+  runs: ClaudeRuns;
+  stores: Stores;
+  context: ReturnType<typeof contextCache>;
+  drafts: DraftFiles;
+  devServer: DevServer;
+  snapshots: SnapshotFiles;
+  pages: ReturnType<typeof pageSuggester>;
+  mcp: ReturnType<typeof mcpEndpoint>;
+  shellPort: () => number;
+}
+
+/** The app's and the drafts' servers, and the routes of the canvas's own (not yet listening), once the shell's files are read. */
+async function buildServers(parts: Parts) {
+  const { opts, project, events, claude, runs, stores, context, drafts, devServer, snapshots, pages, mcp } = parts;
+  const { proxy, root, config, person } = project;
+  const { shell, inspector, early, reader } = await shellAssets(opts.dev);
+  const appPort = () => config.appPort;
+  const app = appServer({ proxy, inspector, early, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
+  const kept = snapshotsOn(stores.savedBoard.get());
+  // Drafts whose files are unchanged for 14 days and that are on no screen (nor linked to from a draft that is) are
+  // set aside, and the canvas says which (draftTidy.ts).
+  const tidiedDrafts = await tidyDrafts(root, stores.savedBoard.get()).catch(() => []);
+  if (kept && snapshots.on) void snapshots.prune(kept).catch(() => {});
+  const draftsServer = draftServer({
+    drafts,
+    snapshots,
+    inspector,
+    snapshotInspector: reader,
+    appPort,
+    shellPort: parts.shellPort,
+  });
+  const routes = canvasRoutes({
+    config: () => config,
+    root,
+    events,
+    claude,
+    runs,
+    devServer,
+    savedBoard: stores.savedBoard,
+    trackedEdits: stores.trackedEdits,
+    fits: stores.fits,
+    drafts,
+    snapshots,
+    docs: stores.docs,
+    activity: stores.activity,
+    context,
+    project: () => detectProject(opts.project),
+    pages,
+    mcp,
+    comments: stores.comments,
+    edits: stores.edits,
+    person,
+    shell,
+  });
+  return { routes, app, draftsServer, tidiedDrafts };
+}
+
 /**
  * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
  * API, events and MCP. The app's (`appPort`) serves the target app through the
@@ -298,44 +361,20 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     target: proxy.address,
     noApp: opts.noApp,
   });
-  const { shell, inspector, early, reader } = await shellAssets(opts.dev);
-  const appPort = () => config.appPort;
-  const app = appServer({ proxy, inspector, early, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
-  const kept = snapshotsOn(stores.savedBoard.get());
-  // Drafts whose files are unchanged for 14 days and that are on no screen (nor linked to from a draft that is) are
-  // set aside, and the canvas says which (draftTidy.ts).
-  const tidiedDrafts = await tidyDrafts(root, stores.savedBoard.get()).catch(() => []);
-  if (kept && snapshots.on) void snapshots.prune(kept).catch(() => {});
-  const draftsServer = draftServer({
-    drafts,
-    snapshots,
-    inspector,
-    snapshotInspector: reader,
-    appPort,
-    shellPort: getShellPort,
-  });
-  const routes = canvasRoutes({
-    config: () => config,
-    root,
+  const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
+    opts,
+    project,
     events,
     claude,
     runs,
-    devServer,
-    savedBoard: stores.savedBoard,
-    trackedEdits: stores.trackedEdits,
-    fits: stores.fits,
-    drafts,
-    snapshots,
-    docs: stores.docs,
-    activity: stores.activity,
+    stores,
     context,
-    project: () => detectProject(opts.project),
+    drafts,
+    devServer,
+    snapshots,
     pages,
     mcp,
-    comments: stores.comments,
-    edits: stores.edits,
-    person,
-    shell,
+    shellPort: getShellPort,
   });
   const server = shellServer(routes, opts.dev);
 
