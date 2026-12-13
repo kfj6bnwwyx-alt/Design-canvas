@@ -19,8 +19,12 @@ export function forgetAddresses(given: string[], repo: string): { urls: string[]
   return { urls: [...new Set(urls)] };
 }
 
-/** The pulled issues without these, and which of them were on the list. */
+/**
+ * The pulled issues without these, and which of them were on the list (as the list spells them). GitHub's addresses
+ * are case-insensitive, and a git remote's casing needn't match the canonical one, so they're compared in lower case.
+ */
 export function forgetPulled(pulled: string[], urls: string[]): { pulled: string[]; forgot: string[] } {
-  const gone = new Set(urls);
-  return { pulled: pulled.filter((u) => !gone.has(u)), forgot: urls.filter((u) => pulled.includes(u)) };
+  const gone = new Set(urls.map((u) => u.toLowerCase()));
+  const forgot = pulled.filter((u) => gone.has(u.toLowerCase()));
+  return { pulled: pulled.filter((u) => !gone.has(u.toLowerCase())), forgot };
 }
