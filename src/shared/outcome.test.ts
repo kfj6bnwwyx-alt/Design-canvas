@@ -48,3 +48,15 @@ describe('parseOutcomeReport', () => {
     expect(parseOutcomeReport({ requestId: 'o1', existed: 'yes', error: 5 })).toEqual({ requestId: 'o1' });
   });
 });
+
+describe('parseOutcomeReport placedAt', () => {
+  it('keeps where a note went, when it is a pair of numbers', () => {
+    expect(parseOutcomeReport({ requestId: 'o1', id: 'n', placedAt: { x: 10, y: -4 } })).toEqual({
+      requestId: 'o1',
+      id: 'n',
+      placedAt: { x: 10, y: -4 },
+    });
+    expect(parseOutcomeReport({ requestId: 'o1', placedAt: { x: 'a', y: 1 } })).toEqual({ requestId: 'o1' });
+    expect(parseOutcomeReport({ requestId: 'o1', placedAt: 3 })).toEqual({ requestId: 'o1' });
+  });
+});
