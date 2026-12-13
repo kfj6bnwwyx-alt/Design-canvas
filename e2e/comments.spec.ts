@@ -383,6 +383,8 @@ test('a click that reaches a screen before it has heard of Comment drops a pin a
 
 test('a comments list that fails to load says so, rather than "No comments yet"', async ({ page }) => {
   let failed = false;
+  // The stream brings the list too, whenever any flow on this canvas comments: without it, only the load can.
+  await page.route('**/__canvas/api/events*', (route) => route.abort());
   await page.route('**/__canvas/api/comments', (route) => {
     if (route.request().method() !== 'GET' || failed) return route.continue();
     failed = true;
