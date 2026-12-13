@@ -11,6 +11,7 @@ import { answerWith, existingScreen, optionSource, scopeOf, sourceFrame } from '
 import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
+import { useClaimedEvent } from './useClaimedEvent.ts';
 import { type Described, useDescribe } from './useDescribe.ts';
 import type { EditsApi } from './useEdits.ts';
 import { useLatest } from './useLatest.ts';
@@ -122,7 +123,7 @@ function useProposals(opts: Options): (msg: Described) => void {
     return {};
   };
 
-  useServerEvent('add-screen', (data) => {
+  useClaimedEvent('add-screen', (data) => {
     const r = parseScreenRequest(data);
     if (r) answerWith(data, Promise.resolve(addScreen(r)));
     else answerWith(data, Promise.resolve({ error: 'That is not a page of the app.' }));
@@ -133,12 +134,12 @@ function useProposals(opts: Options): (msg: Described) => void {
     if (typeof from === 'string' && typeof to === 'string' && isPath(to)) latest.current.swapPage(from, to);
   });
 
-  useServerEvent('propose-variant', (data) => {
+  useClaimedEvent('propose-variant', (data) => {
     const p = parseProposal(data);
     if (p) answerWith(data, build(p));
   });
 
-  useServerEvent('suggest-edits', (data) => {
+  useClaimedEvent('suggest-edits', (data) => {
     const s = parseSuggestion(data);
     if (s) answerWith(data, suggestEdits(s));
   });

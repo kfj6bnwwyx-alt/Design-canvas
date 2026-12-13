@@ -15,4 +15,23 @@ describe('ShellOutcomes', () => {
     expect(await outcome).toBeNull();
     expect(outcomes.report({ requestId })).toBe(false);
   });
+
+  it('gives a request to the first claim, so one open tab among several acts and answers', () => {
+    const outcomes = new ShellOutcomes();
+    const { requestId } = outcomes.start();
+    expect(outcomes.claim(requestId)).toBe(true);
+    expect(outcomes.claim(requestId)).toBe(false);
+  });
+
+  it('gives nothing for a request nobody asked, or one that has been answered or has run out', async () => {
+    const outcomes = new ShellOutcomes(1);
+    expect(outcomes.claim('o99')).toBe(false);
+    const late = outcomes.start();
+    await late.outcome;
+    expect(outcomes.claim(late.requestId)).toBe(false);
+    const answered = new ShellOutcomes();
+    const { requestId } = answered.start();
+    answered.report({ requestId });
+    expect(answered.claim(requestId)).toBe(false);
+  });
 });

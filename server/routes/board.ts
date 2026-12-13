@@ -15,7 +15,7 @@ import { readyChanges } from '../readyChanges.ts';
 import type { RouteOptions } from '../routes.ts';
 import { keepSavedHidden } from '../savedBoardKeep.ts';
 import type { TrackedEditsFile } from '../trackedEdits.ts';
-import { answer, api, at, fromBody, type Handler, type Route } from './route.ts';
+import { answer, api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
 
 /** A whole draft as JSON: every quote and line in it can take two bytes. */
 const MAX_DRAFT_BODY = MAX_DRAFT * 2 + 1000;
@@ -127,6 +127,12 @@ export function boardRoutes(o: RouteOptions): Route[] {
         const report = parseOutcomeReport(body);
         return { heard: !!report && o.claude.outcomes.report(report) };
       }),
+      'POST',
+    ),
+    at(
+      api('commands/claim'),
+      // Every open tab hears what Claude asks of the board; the first to claim a request acts on it and answers it.
+      onBody((body, res) => json(res, { won: typeof body.id === 'string' && o.claude.outcomes.claim(body.id) })),
       'POST',
     ),
     at(
