@@ -20,6 +20,14 @@ describe('parseDrawLine', () => {
     });
   });
 
+  it('reads an end at a point, and refuses a far or unlike one', () => {
+    const point = { page: '/a', device: 'Laptop', x: -40, y: 12.5 };
+    expect(parseDrawLine({ from: { point }, to: { page: '/b' } })?.from).toEqual({ point });
+    expect(parseDrawLine({ from: { point: { page: '/a', x: 1e9, y: 0 } }, to: { page: '/b' } })).toBeNull();
+    expect(parseDrawLine({ from: { point: { page: '/a', x: '1', y: 0 } }, to: { page: '/b' } })).toBeNull();
+    expect(parseDrawLine({ from: { point: { x: 1, y: 0 } }, to: { page: '/b' } })).toBeNull();
+  });
+
   it('drops an arrow or label it does not know, and refuses an end that is nothing', () => {
     expect(parseDrawLine({ from: { page: '/a' }, to: { page: '/b' }, arrow: 'up', label: 4 })).toEqual({
       from: { page: '/a' },

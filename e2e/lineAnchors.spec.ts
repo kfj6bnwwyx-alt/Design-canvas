@@ -176,7 +176,7 @@ test('Claude draws a line from an element, reads it back, and takes it off', asy
     'No screen shows /nowhere',
   );
   expect((await call('draw_line', { from: { page: '/', note: 'n_1' }, to: { page: '/' } })).error).toContain(
-    'exactly one of page, note or doc',
+    'exactly one of page, note, doc or point',
   );
   await expect(page.locator('.connector')).toHaveCount(0);
 
@@ -218,4 +218,21 @@ test('Claude draws a line from an element, reads it back, and takes it off', asy
   expect(await call('remove_line', { id: drawn.id })).toEqual({ ok: true });
   await expect(page.locator('.connector')).toHaveCount(0);
   expect((await call('remove_line', { id: drawn.id })).error).toContain(`No line ${drawn.id}`);
+
+  // An end can be a spot of open canvas, found from a screen's corner and kept where it is.
+  const frame = (await saved(page)).frames.find((f: { path: string }) => f.path === '/');
+  const toPoint = await call('draw_line', {
+    from: { page: '/', selector: '.button' },
+    to: { point: { page: '/', x: -300, y: 40 } },
+  });
+  expect(toPoint.ok).toBe(true);
+  await expect(page.locator('.connector')).toHaveCount(1);
+  await expect
+    .poll(async () => (await saved(page))?.connectors?.[0]?.to)
+    .toEqual({ x: frame.x - 300, y: frame.y + 40 });
+  const back = await call('get_board_notes', {});
+  expect(back.lines[0].to).toEqual({ point: { x: frame.x - 300, y: frame.y + 40 } });
+  const noScreen = await call('draw_line', { from: { point: { page: '/nowhere', x: 0, y: 0 } }, to: { page: '/' } });
+  expect(noScreen.error).toContain('No screen shows /nowhere');
+  expect((await call('remove_line', { id: toPoint.id })).ok).toBe(true);
 });

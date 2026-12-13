@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { Board } from './board.ts';
-import { endOnElement, thingFor } from './lineCommands.ts';
+import { endOnElement, pointFor, thingFor } from './lineCommands.ts';
 
 const board: Board = {
   frames: [
@@ -20,6 +20,19 @@ const board: Board = {
   docs: [{ id: 'd_1', slug: 'brief', x: 0, y: 0, width: 400 }],
   connectors: [],
 };
+
+describe('pointFor', () => {
+  const moved: Board = { ...board, frames: [{ ...board.frames[0], x: 100, y: -50 }] };
+
+  it('offsets from the screen corner, outside the screen too', () => {
+    expect(pointFor(moved, { page: '/cards', x: 20, y: 30 })).toEqual({ x: 120, y: -20 });
+    expect(pointFor(moved, { page: '/cards', x: -500, y: 0 })).toEqual({ x: -400, y: -50 });
+  });
+
+  it('says why when no screen shows the page', () => {
+    expect(pointFor(moved, { page: '/nowhere', x: 0, y: 0 })).toHaveProperty('error');
+  });
+});
 
 describe('thingFor', () => {
   it('finds a screen by its page, at the size asked for', () => {
