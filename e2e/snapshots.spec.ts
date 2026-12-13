@@ -149,7 +149,12 @@ test('a board opened with the app down shows each screen as last seen, and goes 
   await page.reload();
   const shots = page.locator('.device-snapshot');
   await expect(shots).toHaveCount(count);
-  await expect(shots.first().locator('.device-snapshot-tag')).toHaveText(/^Last seen .*, app not running$/);
+  const tag = page.locator('.device').first().locator('.device-snapshot-tag');
+  await expect(tag).toHaveText(/^Last seen .*, app not running$/);
+  // It sits below the screen, so the page's top, where its headline is, stays uncovered.
+  const [tagBox, screenBox] = await Promise.all([tag.boundingBox(), page.locator('.device').first().boundingBox()]);
+  if (!tagBox || !screenBox) throw new Error('no boxes');
+  expect(tagBox.y).toBeGreaterThanOrEqual(screenBox.y + screenBox.height);
   const shot = shots.first().locator('iframe').contentFrame();
   await expect(shot.locator('h1')).toHaveText('Last seen fixture');
   await expect(shot.locator('h1')).toHaveCSS('color', 'rgb(200, 0, 0)');

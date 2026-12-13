@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
@@ -45,10 +45,11 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const mark = snapshot.scrollY > 0 ? `#${SCROLL_MARK}` : '';
   const src = `${origins.draft}${snapshotPage(snapshot.id)}?v=${snapshot.takenAt}${mark}`;
   return (
-    <SnapshotFrame id={id} src={src} path={path}>
-      {/* A screen at rest says so on its name bar instead. */}
+    <>
+      <SnapshotFrame id={id} src={src} path={path} />
+      {/* Below the screen, never over the page's top. A screen at rest says so on its name bar instead. */}
       {!resting && <LastSeenTag takenAt={snapshot.takenAt} appUp={appUp} />}
-    </SnapshotFrame>
+    </>
   );
 }
 
@@ -56,11 +57,10 @@ interface SnapshotFrameProps {
   id: string;
   src: string;
   path: string;
-  children: ReactNode;
 }
 
 /** The frame itself, there while the screen shows its snapshot: held by `snapshotWindows`, so the board can tell which window a message came from. */
-function SnapshotFrame({ id, src, path, children }: SnapshotFrameProps) {
+function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
   const reading = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
   const register = useCallback((el: HTMLIFrameElement | null) => snapshotWindows.register(id, el), [id]);
   return (
@@ -76,7 +76,6 @@ function SnapshotFrame({ id, src, path, children }: SnapshotFrameProps) {
         tabIndex={-1}
         aria-hidden="true"
       />
-      {children}
     </div>
   );
 }
