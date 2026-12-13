@@ -7,10 +7,13 @@ import {
   parseClaudeState,
   type Turn,
 } from '../shared/claude.ts';
+import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
 
 const API = '/__canvas/api/claude';
+
+const LOAD_FAILED = "Couldn't load the conversation so far. Trying again.";
 
 async function post(path: string, body?: unknown): Promise<unknown> {
   const res = await fetch(`${API}${path}`, {
@@ -49,6 +52,8 @@ export interface ClaudeRunsApi extends ClaudeState {
 export function useClaude(handlers: Handlers): ClaudeRunsApi {
   const [state, setState] = useState<ClaudeState>(NO_CLAUDE);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const got = useRef(false);
   const latest = useLatest(handlers);
   const seen = useRef<{ approvals: number; open: Set<string> }>({ approvals: 0, open: new Set() });
 
@@ -56,16 +61,27 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     if (next.approvals.length > seen.current.approvals) latest.current.onApproval();
     for (const t of next.turns) if (!isOpenTurn(t) && seen.current.open.has(t.id)) latest.current.onFinished(t);
     seen.current = { approvals: next.approvals.length, open: new Set(next.turns.filter(isOpenTurn).map((t) => t.id)) };
+    got.current = true;
+    setLoadFailed(false);
     setState(next);
   };
   const takeLatest = useLatest(take);
 
-  useEffect(() => {
-    fetch(API)
-      .then((r) => r.json())
-      .then((data: unknown) => takeLatest.current(parseClaudeState(data)))
-      .catch(() => {});
-  }, [takeLatest]);
+  useEffect(
+    () =>
+      retryLoad(
+        async () => {
+          // The stream may have brought the state already.
+          if (got.current) return true;
+          const res = await fetch(API);
+          if (!res.ok) return false;
+          takeLatest.current(parseClaudeState(await res.json()));
+          return true;
+        },
+        () => setLoadFailed(!got.current),
+      ),
+    [takeLatest],
+  );
   useServerEvent('claude', (data) => take(parseClaudeState(data)));
 
   /** Whether the request reached the server; if not, the panel says why. */
@@ -85,7 +101,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
 
   return {
     ...state,
-    error,
+    error: error ?? (loadFailed ? LOAD_FAILED : null),
     working: state.turns.some(isOpenTurn),
     ask,
     report,
