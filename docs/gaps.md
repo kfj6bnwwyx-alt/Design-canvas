@@ -192,7 +192,7 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 
 | Gap | What happens |
 |---|---|
-| Two tabs | A save from a tab that missed another's is held back with a notice (*Reload* or *Keep mine*), but there's no merge: *Keep mine* overwrites the other tab's changes whole, and a tab that missed a save can't be brought up to date without reloading |
+| Two tabs | A save from a tab that missed another's is held back with a notice (*Reload* or *Keep mine*), but there's no merge: *Keep mine* overwrites the other tab's changes whole |
 | A pull that leaves the file unreadable | A `board.json` changed on disk is followed, and a tab with changes of its own asks *Reload* or *Keep mine*. One left with merge markers isn't followed: the tab keeps its board, and its next save replaces the file |
 | Two canvases on one project | They share `board.json`, so each can overwrite the other |
 | Newer files | A board from a newer canvas that this one can't read opens as the default, and the next change overwrites the file. One that isn't JSON at all is kept as `board.json.unreadable` |
@@ -285,7 +285,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 - *Add pages* reads a sitemap's entries only on the app's own origin, so a sitemap that lists the production domain offers nothing for a dev server.
 
-- A tab that missed an event, or whose connection dropped, learns of another tab's save only at its next save, through the conflict notice; and a tab that takes another tab's save starts its undo history over, as for a change from outside.
+- A tab that takes another tab's save starts its undo history over, as for a change from outside. A tab that was hidden looks for what it missed when it's back in view, but one whose connection dropped while it stayed in view learns of another tab's save only at its next save, through the conflict notice.
 - A `write_doc` followed by `add_note` is two undo steps, as the document's card is placed in a step of its own.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. Read from the code, a real release past the window's edge still lands the move (the pointer is captured, and losing it commits), but no test pins that.
 

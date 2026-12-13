@@ -71,4 +71,29 @@ describe('useOutsideBoard', () => {
     expect(answers.pending).toHaveLength(1);
     hook.unmount();
   });
+
+  it('looks for a save it missed when the tab comes back into view, unless its own save is on its way', async () => {
+    const taken: Board[] = [];
+    const tracked = {
+      target: 'x',
+      project: null,
+      latest: { current: null },
+      base: { current: 1 },
+      savedText: { current: null as string | null },
+      queuedText: { current: null as string | null },
+      setBoard: (b: Board) => taken.push(b),
+      ask: () => {},
+    };
+    const hook = renderHook(() => useOutsideBoard(tracked));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(answers.pending).toHaveLength(1);
+    answers.pending[0]?.({ board: boardOf('missed'), savedAt: 4, savedBy: null });
+    await settle();
+    expect(tracked.base.current).toBe(4);
+    expect(taken).toHaveLength(1);
+    tracked.queuedText.current = 'on its way';
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(answers.pending).toHaveLength(1);
+    hook.unmount();
+  });
 });
