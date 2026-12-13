@@ -166,6 +166,26 @@ test('keeps typing when the file changes underneath, and offers the new version'
   await client.close();
 });
 
+test('the formatting toolbar is one Tab stop, and the arrow keys move along it', async ({ page }) => {
+  await open(page);
+  await addFromMenu(page, 'Doc');
+  const reader = page.getByRole('dialog');
+  const toolbar = reader.getByRole('toolbar', { name: 'Formatting' });
+  // The toolbar is one Tab stop, then the text: Shift+Tab from the text goes straight back to it.
+  await richText(page).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(toolbar.getByRole('button', { name: 'Bold' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(toolbar.getByRole('button', { name: 'Source' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(richText(page)).toBeFocused();
+  // Back into it, it stops where it was left.
+  await page.keyboard.press('Shift+Tab');
+  await expect(toolbar.getByRole('button', { name: 'Source' })).toBeFocused();
+});
+
 test('a document renamed in another tab: the card and the open editor follow it, typing and all', async ({ page }) => {
   await open(page);
   const slug = await writeDoc(page, 'Notes', 'One');
