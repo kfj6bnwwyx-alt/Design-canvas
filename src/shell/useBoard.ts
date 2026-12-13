@@ -28,6 +28,7 @@ import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { obstaclesFor } from './freeSpace.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
+import type { Adopted } from './outsideBoard.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
@@ -42,6 +43,8 @@ export interface BoardApi extends FrameSizesApi {
   board: Board | null;
   /** The last change the server made to a save (`useSavedBoard`): undo's history takes it too. */
   serverFixed: ServerFixed | null;
+  /** The last board taken from a change made outside the canvas (`useOutsideBoard`): undo's history starts from it. */
+  outsideAdopted: Adopted | null;
   /** The project's board is newer than the one this tab loaded, and saving waits for a choice; null otherwise. */
   saveConflict: SaveConflict | null;
   /** Put the whole board back as it was (undo). */
@@ -90,7 +93,7 @@ export interface BoardApi extends FrameSizesApi {
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
 export function useBoard(target: string | null): BoardApi {
-  const [board, setBoard, serverFixed, saveConflict] = useSavedBoard(target);
+  const [board, setBoard, serverFixed, saveConflict, outsideAdopted] = useSavedBoard(target);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -123,6 +126,7 @@ export function useBoard(target: string | null): BoardApi {
   return {
     board,
     serverFixed,
+    outsideAdopted,
     saveConflict,
     restore: (to) => change(() => to),
     ...frameSizes,

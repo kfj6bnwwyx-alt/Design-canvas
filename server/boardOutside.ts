@@ -1,0 +1,35 @@
+// Telling a board file changed by something other than the canvas (a git pull, an editor) from the canvas's own writes
+// (SPEC.md "Saved board"). The canvas keeps the text it last wrote or read; the file says the same, or it doesn't.
+
+import { isObject } from '../src/shared/guards.ts';
+
+/** What a look at `board.json` found. */
+export type OutsideLook =
+  /** The file says what the canvas last wrote or read: its own write, or nothing new. */
+  | { kind: 'same' }
+  /** The file went away. Not news: the canvas keeps its board and writes it again at the next save. */
+  | { kind: 'gone' }
+  /** There's text that isn't a board (half a merge, an editor mid-save): left alone until it reads as one. */
+  | { kind: 'unreadable' }
+  /** Someone else wrote this board. */
+  | { kind: 'changed'; board: Record<string, unknown> };
+
+export function lookAtBoardFile(lastText: string | null, text: string | null): OutsideLook {
+  if (text === lastText) return { kind: 'same' };
+  if (text === null) return { kind: 'gone' };
+  try {
+    const board: unknown = JSON.parse(text);
+    return isObject(board) ? { kind: 'changed', board } : { kind: 'unreadable' };
+  } catch {
+    return { kind: 'unreadable' };
+  }
+}
+
+/**
+ * The board with a stamp later than the one before it. A file written by hand may keep the old stamp, which a tab
+ * would take for its own save's, so what comes from outside gets a new one (in memory: the file isn't rewritten).
+ */
+export function restamped(board: Record<string, unknown>, previous: unknown, now: number): Record<string, unknown> {
+  const savedAt = Math.max(now, typeof previous === 'number' ? previous + 1 : 0);
+  return { ...board, savedAt };
+}

@@ -1,5 +1,5 @@
 import type { Action } from '../shared/input.ts';
-import type { InspectorMessage } from '../shared/protocol.ts';
+import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
@@ -57,6 +57,8 @@ export interface MessageContext {
   onMeasured: (msg: Message<'measured'>) => void;
   onDescribed: (msg: Message<'described'>) => void;
   openMenu: (at: MenuAt) => void;
+  /** The mode the board is in, which decides what a click a screen made as the mode changed meant. Absent in tests. */
+  mode?: InspectMode;
   /** The Interact tool is on: a page's right-clicks are its own, whatever its inspector says. */
   interacting: boolean;
   /** For tests: the gate a screen's shortcuts pass, what has focus in the shell, the menus' own gate, and the pointer. */
@@ -166,7 +168,9 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
 /** What's selected in a page, or in a screen's snapshot, which is read and never edited. */
 function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
   const snapshot = from === SNAPSHOT_FROM;
-  if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);
+  // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
+  if (!msg.again && msg.under && ctx.mode && msg.under !== ctx.mode) ctx.inspectors.send(frameId, { type: 'deselect' });
+  else if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);
   else elementPicked(frameId, msg, ctx, snapshot);
 }
 
@@ -178,6 +182,12 @@ function selectionMeasured(frameId: string, msg: Message<'selected'>, ctx: Messa
   const { elementSel } = ctx.selection;
   if (elementSel?.frameId === frameId)
     ctx.selection.setSelection({ kind: 'element', frameId, el: msg.element, ...(snapshot && { snapshot }) });
+}
+
+/** A click that asked for a comment pin: not when the board left Comment as it was made (it picks nothing either). */
+function commentClicked(frameId: string, msg: Message<'comment-at'>, ctx: MessageContext): void {
+  if (ctx.mode && ctx.mode !== 'comment') return;
+  ctx.commentFlow.startComment(frameId, msg.x, msg.y, msg.element);
 }
 
 /** How tall a page's content is. Nothing rendered yet (an app still mounting) is no height to fit. */
@@ -275,7 +285,7 @@ export function handleInspectorMessage(
       ctx.onDescribed(msg);
       break;
     case 'comment-at':
-      commentFlow.startComment(frameId, msg.x, msg.y, msg.element);
+      commentClicked(frameId, msg, ctx);
       break;
     case 'motion-held':
       (ctx.held ?? heldScreens).set(frameId, msg.held);

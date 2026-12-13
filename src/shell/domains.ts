@@ -48,6 +48,7 @@ export interface ViewDomain
       | 'setTool'
       | 'spaceHeld'
       | 'uiHidden'
+      | 'showUiThen'
       | 'allMotion'
       | 'toggleAllMotion'
       | 'keepLive'
@@ -230,6 +231,7 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
     setTool: ui.setTool,
     spaceHeld: ui.spaceHeld,
     uiHidden: ui.uiHidden,
+    showUiThen: ui.showUiThen,
     allMotion: ui.allMotion,
     toggleAllMotion: ui.toggleAllMotion,
     keepLive: ui.keepLive,

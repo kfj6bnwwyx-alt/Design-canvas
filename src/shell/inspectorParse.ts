@@ -41,6 +41,7 @@ const someProps =
   (v) =>
     isObject(v) && Object.entries(v).every(([prop, value]) => styleProp(prop) && check(value));
 
+const inspectMode: Check = (v) => v === 'inspect' || v === 'interact' || v === 'comment';
 const rect = shape({ x: num, y: num, width: num, height: num });
 const snapshot = shape({
   id: str,
@@ -99,7 +100,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   navigated: { url, title: str },
   'page-links': { links: listOf(str) },
   'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
-  selected: { element: snapshot, again: optional(bool) },
+  selected: { element: snapshot, again: optional(bool), under: optional(inspectMode) },
   'pointer-over': { page: bool, selection: bool },
   'context-menu': { x: num, y: num },
   deselected: {},

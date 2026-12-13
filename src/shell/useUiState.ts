@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { loadAllMotion, saveAllMotion } from './allMotion.ts';
 import type { PointerOver } from './askTarget.ts';
 import { loadKeepLive, saveKeepLive } from './keepLive.ts';
@@ -26,6 +26,8 @@ export interface UiApi {
   uiHidden: boolean;
   toggleUi: () => void;
   hideUi: () => void;
+  /** Show the interface if it's hidden, then run `then` once it's there: what it works through isn't mounted before. */
+  showUiThen: (then: () => void) => void;
   help: boolean;
   setHelp: Dispatch<SetStateAction<boolean>>;
   /** Edits are limited to the device of the screen being edited. */
@@ -65,6 +67,7 @@ export function useUiState(): UiApi {
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [uiHidden, setUiHidden] = useState(false);
   const [help, setHelp] = useState(false);
+  const afterShown = useRef<(() => void) | null>(null);
   const [scoped, setScoped] = useState(false);
   const [allMotion, setAllMotion] = useState(loadAllMotion);
   const [keepLive, setKeepLive] = useState(loadKeepLive);
@@ -79,6 +82,14 @@ export function useUiState(): UiApi {
   const setPointerOver = useCallback((frameId: string, page: boolean, selection: boolean) => {
     setPointer((now) => (page ? { frameId, selection } : now?.frameId === frameId ? null : now));
   }, []);
+  // The panel and the ask box mount with the interface and take a signal sent as they mount for no signal at all, so what
+  // needs them waits until they're there (a child's effects run before this one).
+  useEffect(() => {
+    if (uiHidden) return;
+    const run = afterShown.current;
+    afterShown.current = null;
+    run?.();
+  }, [uiHidden]);
   return {
     editingNote,
     setEditingNote,
@@ -91,6 +102,11 @@ export function useUiState(): UiApi {
     uiHidden,
     toggleUi: () => setUiHidden((h) => !h),
     hideUi: () => setUiHidden(true),
+    showUiThen: (then) => {
+      if (!uiHidden) return then();
+      afterShown.current = then;
+      setUiHidden(false);
+    },
     help,
     setHelp,
     scoped,

@@ -76,7 +76,12 @@ export async function openStores(root: string, events: EventStream, claude: Runs
     cards: () => docCardSlugs(savedBoard.get()),
     renaming: (from, to) => savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
   });
-  const watching = [comments.watch(), docs.watch()];
+  // A pull or an edit of board.json by hand reaches every open tab, as comments do (`useOutsideBoard`).
+  const watching = [
+    comments.watch(),
+    docs.watch(),
+    savedBoard.watch((savedAt) => events.send('board-changed', { savedAt })),
+  ];
   return {
     activity,
     edits,

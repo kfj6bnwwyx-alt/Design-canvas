@@ -19,7 +19,7 @@ import { whyNoSizes } from './sizeSets.ts';
 
 export interface BoardMenuProps {
   ready: Ready;
-  view: Pick<ViewDomain, 'menu' | 'closeMenu' | 'takeUpMenu' | 'run' | 'store' | 'setTool' | 'uiHidden'>;
+  view: Pick<ViewDomain, 'menu' | 'closeMenu' | 'takeUpMenu' | 'run' | 'store' | 'setTool' | 'uiHidden' | 'showUiThen'>;
   board: Pick<
     BoardDomain,
     | 'duplicate'
@@ -47,7 +47,8 @@ type Parts = Omit<BoardMenuProps, 'selection'>;
 
 function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts): ScreenMenuActions {
   const { id, path } = frame;
-  const shown = !view.uiHidden;
+  // Both work through the panel and the ask box, which hiding the interface takes away: choosing one shows them again.
+  const whenShown = (act: () => void) => () => (view.uiHidden ? view.showUiThen(act) : act());
   const items = ready.board;
   return {
     whyNot: {
@@ -65,15 +66,13 @@ function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts)
     fitHeight: () => board.fitFrame(id),
     setReady: (ready) => board.updateFrame(id, { ready }),
     detach: () => board.detachSizes(id),
-    // Both work through what the panel and the ask box show, which hiding the interface takes away.
-    copyName: shown ? () => view.run('copy-name') : undefined,
-    askClaude:
-      shown && !claude.runs.unavailable
-        ? () => {
-            view.setTool('inspect');
-            claude.focusAsk();
-          }
-        : undefined,
+    copyName: whenShown(() => view.run('copy-name')),
+    askClaude: claude.runs.unavailable
+      ? undefined
+      : whenShown(() => {
+          view.setTool('inspect');
+          claude.focusAsk();
+        }),
     remove: () => board.deleteItem({ kind: 'frame', id }),
   };
 }

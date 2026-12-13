@@ -175,13 +175,9 @@ describe("a screen's menu", () => {
   });
 
   it("keeps the last screen, and greys out what can't be done now", () => {
-    const entries = screenEntries(frame('a'), [frame('a')], {
-      ...actions(),
-      copyName: undefined,
-      askClaude: undefined,
-    });
+    const entries = screenEntries(frame('a'), [frame('a')], { ...actions(), askClaude: undefined });
     expect(find(entries, 'Delete')).toMatchObject({ disabled: true });
-    expect(find(entries, 'Copy name')).toMatchObject({ disabled: true });
+    expect(find(entries, 'Copy name')).not.toMatchObject({ disabled: true });
     expect(find(entries, 'Ask Claude')).toMatchObject({ disabled: true });
   });
 });
