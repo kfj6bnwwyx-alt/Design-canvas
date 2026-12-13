@@ -9,6 +9,7 @@ import type { BoardFile } from '../board.ts';
 import { boardConflict } from '../boardConflict.ts';
 import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
+import { TAB_ID } from '../events.ts';
 import type { FitsFile } from '../fitsFile.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import { readyChanges } from '../readyChanges.ts';
@@ -132,7 +133,11 @@ export function boardRoutes(o: RouteOptions): Route[] {
     at(
       api('commands/claim'),
       // Every open tab hears what Claude asks of the board; the first to claim a request acts on it and answers it.
-      onBody((body, res) => json(res, { won: typeof body.id === 'string' && o.claude.outcomes.claim(body.id) })),
+      onBody(async (body, res) => {
+        const { id, tab } = body;
+        const valid = typeof id === 'string' && typeof tab === 'string' && TAB_ID.test(tab);
+        json(res, { won: valid && (await o.claude.outcomes.claim(id, tab)) });
+      }),
       'POST',
     ),
     at(

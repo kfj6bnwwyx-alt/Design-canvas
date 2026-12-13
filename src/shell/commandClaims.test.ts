@@ -11,7 +11,7 @@ describe('claiming a command Claude sent to the board', () => {
     expect(await claimCommand(asked, post)).toBe(true);
     expect(post).toHaveBeenCalledWith(
       '/__canvas/api/commands/claim',
-      expect.objectContaining({ method: 'POST', body: '{"id":"o4"}' }),
+      expect.objectContaining({ method: 'POST', body: expect.stringMatching(/^\{"id":"o4","tab":"[\w-]+"\}$/) }),
     );
   });
 

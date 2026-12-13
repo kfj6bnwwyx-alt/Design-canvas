@@ -56,3 +56,25 @@ test('what Claude puts on the board is put there once, with two tabs open', asyn
   expect((await saved(page)).connectors).toHaveLength(1);
   await claude.close();
 });
+
+test('a run of Claude commands lands in one tab, so a line can end on the note just made', async ({ page, context }) => {
+  await page.request.post(API, { data: { version: 2, frames, notes: [], connectors: [] } });
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  const { claude, call } = await asClaude();
+
+  for (let i = 1; i <= 4; i++) {
+    const note = await call('add_note', { text: `Note ${i}`, near: { page: '/', device: 'Laptop' } });
+    expect(note.ok).toBe(true);
+    const line = await call('draw_line', { from: { note: note.id }, to: { page: '/', device: 'Mobile' } });
+    expect(line.error).toBeUndefined();
+    expect(line.ok).toBe(true);
+  }
+  await expect.poll(async () => (await saved(page)).notes?.length).toBe(4);
+  await expect.poll(async () => (await saved(page)).connectors?.length).toBe(4);
+  // All of it is in one tab; the other still shows what it had.
+  const counts = [await page.locator('.note').count(), await other.locator('.note').count()];
+  expect(counts.sort()).toEqual([0, 4]);
+  await claude.close();
+});

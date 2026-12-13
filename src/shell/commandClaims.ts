@@ -4,6 +4,7 @@
 // server answers is trusted.
 
 import { isObject } from '../shared/guards.ts';
+import { TAB_ID } from './tabId.ts';
 
 const CLAIM = '/__canvas/api/commands/claim';
 
@@ -24,7 +25,7 @@ export async function claimCommand(data: unknown, post: typeof fetch = fetch): P
     const res = await post(CLAIM, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, tab: TAB_ID }),
     });
     if (!res.ok) return false;
     const answer: unknown = await res.json().catch(() => null);

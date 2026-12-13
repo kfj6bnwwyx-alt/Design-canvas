@@ -31,12 +31,14 @@ const claim = (body: unknown, from = origin) =>
 
 describe('claiming a board command', () => {
   it('gives nothing for a request nobody asked, or a body that names none', async () => {
+    expect(await (await claim({ id: 'o1', tab: 't1' })).json()).toEqual({ won: false });
     expect(await (await claim({ id: 'o1' })).json()).toEqual({ won: false });
-    expect(await (await claim({ id: 7 })).json()).toEqual({ won: false });
+    expect(await (await claim({ id: 'o1', tab: 'not a tab id!' })).json()).toEqual({ won: false });
+    expect(await (await claim({ id: 7, tab: 't1' })).json()).toEqual({ won: false });
     expect(await (await claim({})).json()).toEqual({ won: false });
   });
 
   it('refuses a claim from another origin, as every route on the port does', async () => {
-    expect((await claim({ id: 'o1' }, 'http://evil.example')).status).toBe(403);
+    expect((await claim({ id: 'o1', tab: 't1' }, 'http://evil.example')).status).toBe(403);
   });
 });
