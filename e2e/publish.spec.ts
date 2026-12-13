@@ -536,3 +536,53 @@ test('a line from an element follows it in a page the board frames', async ({ pa
     })
     .toBeLessThan(frame.width / 2 - 4);
 });
+
+test('the tool switch is one tab stop, and the arrow keys move to and choose the next tool, wrapping', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  const look = page.getByRole('radio', { name: 'Look' });
+  const inspect = page.getByRole('radio', { name: 'Inspect' });
+  const comment = page.getByRole('radio', { name: 'Comment' });
+  await expect(look).toHaveAttribute('tabindex', '0');
+  await expect(inspect).toHaveAttribute('tabindex', '-1');
+  await expect(comment).toHaveAttribute('tabindex', '-1');
+
+  await look.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(inspect).toBeFocused();
+  await expect(inspect).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(comment).toBeFocused();
+  await expect(comment).toHaveAttribute('aria-checked', 'true');
+  // Past the last, round to the first; before the first, round to the last.
+  await page.keyboard.press('ArrowRight');
+  await expect(look).toBeFocused();
+  await expect(look).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(comment).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(inspect).toBeFocused();
+  await expect(inspect).toHaveAttribute('aria-checked', 'true');
+  await expect(inspect).toHaveAttribute('tabindex', '0');
+});
+
+test('Enter on a document’s card opens it in Look, and does nothing with the Comment tool, as no spot is meant', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  const card = page.locator('[data-doc-id=d_brief]');
+  const reader = page.getByRole('dialog', { name: 'The fixture brief' });
+  await useTool(page, 'Comment');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(' ');
+  await expect(reader).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
+
+  await useTool(page, 'Look');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(reader).toBeVisible();
+});

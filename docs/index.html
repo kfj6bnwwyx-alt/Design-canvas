@@ -26,7 +26,7 @@
       <a href="#options">Options</a>
       <a href="#limits">Limits</a>
       <a href="ai-tooling.html">How it works with AI tools</a>
-      <a href="https://github.com/kfj6bnwwyx-alt/Design-canvas">GitHub (private)</a>
+      <a href="https://github.com/kfj6bnwwyx-alt/Design-canvas">GitHub</a>
     </nav>
   </div>
   <div class="wrap hero">
@@ -34,7 +34,7 @@
     <p class="lede">Change what you see, and Claude Code applies it to your source, then the canvas checks that it landed.</p>
     <p class="actions">
       <a class="btn go" href="#start">Get started</a>
-      <a class="btn" href="https://github.com/kfj6bnwwyx-alt/Design-canvas">GitHub (private)</a>
+      <a class="btn" href="https://github.com/kfj6bnwwyx-alt/Design-canvas">GitHub</a>
     </p>
     <figure class="shot">
       <img src="assets/board.png" width="1600" height="760" fetchpriority="high" alt="The canvas showing a small orders app at laptop and phone width, side by side on a dark board. The Dashboard heading is selected with a blue outline. The side panel lists one edit, font size from 28px to 44px, not yet sent, above a button reading Send 1 edit to Claude.">
@@ -66,15 +66,15 @@
 <p>You need Node 20 or newer. For Claude to work from the board you also need <a href="https://claude.com/claude-code">Claude Code</a>, signed in, and Google Chrome lets it screenshot its work. Everything else works without them.</p>
 <pre><code>git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas &amp;&amp; cd ~/canvas &amp;&amp; npm install &amp;&amp; npm link</code></pre>
 <pre><code>canvas setup</code></pre>
-<p>The repo is private, so the install needs git signed in to an account that can read it (<code>gh auth login</code>, then <code>gh auth setup-git</code>). <code>canvas setup</code> says how to fix anything missing, and connects Claude for every folder. <code>canvas setup --check</code> only looks.</p>
+<p><code>canvas setup</code> says how to fix anything missing, and connects Claude for every folder. <code>canvas setup --check</code> only looks, and <code>--port</code> (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts. If <code>npm link</code> is refused permission, run <code>node ~/canvas/bin/canvas.js</code> wherever these say <code>canvas</code>.</p>
 <p>Or let Claude Code do it. With the plugin, you can just ask it to open the canvas on your app:</p>
 <pre><code>claude plugin marketplace add https://github.com/kfj6bnwwyx-alt/Design-canvas.git</code></pre>
 <pre><code>claude plugin install canvas@design-canvas</code></pre>
 <p>To update later, run <code>git pull &amp;&amp; npm install</code> in <code>~/canvas</code> and restart the canvas. With the plugin, also run <code>claude plugin marketplace update design-canvas</code> and <code>claude plugin update canvas@design-canvas</code>, then start a new Claude session.</p>
-<p>Start your app's dev server as usual, then from its folder point the canvas at it:</p>
+<p>Start your app's dev server as usual, then from its folder (or with <code>--project &lt;dir&gt;</code>, so it can read the app's framework and CSS scale) point the canvas at it:</p>
 <pre><code>canvas --target http://localhost:5173</code></pre>
-<p>Open <a href="http://localhost:4400/__canvas/"><code>http://localhost:4400/__canvas/</code></a>. If the app isn't running, the canvas offers to run its <code>dev</code> script. If that comes up on another port of this machine than <code>--target</code>'s, the canvas reads the address it prints and shows the app from there, and says so.</p>
-<p>While the app is down, each screen shows its last-seen snapshot, tagged <em>Last seen 3 hours ago, app not running</em>, and goes live by itself when the app is back. A snapshot is the page as it last showed while the app was running, written out as HTML with no scripts: you can pick elements on it, read their values in the Design panel (read only, with the reason beside them) and comment on them, and a pick or a pin lands on the same element once the app is back, but nothing can be changed on it. previews you haven't applied are left out, every field is empty (checkboxes, radios and selects show their state), and attributes named like a token or a secret keep no value. Stylesheets from a CDN are put in it when they allow it, and Google Fonts load. None is taken of a page the app served with a server error (a 500 while the server is up), nor of a 404 or sign-in page over a good snapshot of that page, while a dev server's error overlay is up, of Next's error pages, or of a blank page. After the app was down, a page that changed meanwhile takes none until it reloads or has been back a minute looking like its last snapshot. A token the page itself shows in its text or an address is kept as seen. Snapshots are kept in <code>.canvas/snapshots/</code>, out of git, since they're large and hold whatever a logged-in page showed: 300 at most. None are kept of a deployed site (with <code>--review</code>, or a target on another machine) or with <code>--no-app</code>.</p>
+<p>Open <a href="http://localhost:4400/__canvas/"><code>http://localhost:4400/__canvas/</code></a>. The target can also be given bare, as <code>canvas http://localhost:5173</code>. If the app isn't running, the canvas offers to run its <code>dev</code> script. If that comes up on another port of this machine than <code>--target</code>'s, the canvas reads the address it prints and shows the app from there, and says so.</p>
+<p>While the app is down, each screen shows its last-seen snapshot, tagged <em>Last seen 3 hours ago, app not running</em>, and goes live by itself when the app is back. A snapshot is the page as it last showed while the app was running, written out as HTML with no scripts: you can pick elements on it, read their values in the Design panel (read only, with the reason beside them) and comment on them, and a pick or a pin lands on the same element once the app is back, but nothing can be changed on it. Previews you haven't applied are left out, every field is empty (checkboxes, radios and selects show their state), and attributes named like a token or a secret keep no value. Stylesheets from a CDN are put in it when they allow it, and Google Fonts load. None is taken of a page the app served with a server error (a 500 while the server is up), nor of a 404 or sign-in page over a good snapshot of that page, while a dev server's error overlay is up, of Next's error pages, or of a blank page. After the app was down, a page that changed meanwhile takes none until it reloads or has been back a minute looking like its last snapshot. A token the page itself shows in its text or an address is kept as seen. Snapshots are kept in <code>.canvas/snapshots/</code>, out of git, since they're large and hold whatever a logged-in page showed: 300 and 96 MB at most. None are kept of a deployed site (with <code>--review</code>, or a target on another machine) or with <code>--no-app</code>.</p>
 <p>On a board of more than six screens, a screen you haven't used for a while shows its last-seen snapshot too, with <em>Resting</em> beside its name, so many screens cost little; it comes back live as soon as you point at it, select it or something in it, or Claude needs it. The six you used most recently never rest, and neither does a screen with an edit, a variant, a comment or a dialog open on it. <em>Keep every screen live</em> in the eye menu turns it off.</p>
 
 <h3>No app yet?</h3>
@@ -91,7 +91,7 @@
 <h2>Using it</h2>
 <div class="body">
 <ol>
-  <li><span class="step"><strong>Add screens.</strong> Press <kbd>F</kbd>, then set the screen's page and device in the panel. For several at once, use <em>Several pages</em> in the toolbar's Add menu, <em>Add other sizes</em> in the panel, or ask Claude to add and lay them out. Right-click a screen for <em>Show at other sizes</em>: the page at one size or all of them, in a row beside it, which then drags as a set (hold <kbd>⌥</kbd> to move one alone).</span></li>
+  <li><span class="step"><strong>Add screens.</strong> Press <kbd>F</kbd>, then set the screen's page and device in the panel. For several at once, use <em>Several pages</em> in the toolbar's Add menu (it offers the pages your screens link to, the app's <code>/sitemap.xml</code> lists and its route files make, so you can tick them and the sizes), <em>Add other sizes</em> in the panel, or ask Claude to add and lay them out. Right-click a screen for <em>Show at other sizes</em>: the page at one size or all of them, in a row beside it, which then drags as a set (hold <kbd>⌥</kbd> to move one alone).</span></li>
   <li><span class="step"><strong>Change things.</strong> Click an element, and adjust it in the panel. Changes are previews until they're sent, and never touch your source or your app's state.</span></li>
   <li><span class="step"><strong>Send to Claude.</strong> Press <em>Send to Claude</em>. Claude starts by itself in the panel's Claude tab, and asks there before changing source or running most commands.</span></li>
   <li><span class="step"><strong>See it checked.</strong> Each edit ends up <em>Verified</em>, with what Claude changed, or <em>Failed</em>, with the difference, so you can send it again.</span></li>
@@ -108,7 +108,7 @@
     <tr><td><kbd>⇧N</kbd></td><td>Add a doc, a page of Markdown</td></tr>
     <tr><td><kbd>O</kbd></td><td>Open or close the outline</td></tr>
     <tr><td><kbd>C</kbd> <kbd>L</kbd></td><td>Comment, or draw a line between two things</td></tr>
-    <tr><td><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></td><td>Undo and redo</td></tr>
+    <tr><td><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></td><td>Undo and redo (<kbd>⌘Y</kbd> also redoes). What Claude changes on the board within three seconds of its last change is one step; a click, a key or an undo of yours ends it</td></tr>
     <tr><td><kbd>⌘D</kbd></td><td>Duplicate the selected screen or note beside it</td></tr>
     <tr><td><kbd>⌘C</kbd> / <kbd>⌘V</kbd></td><td>Copy the selected screen or note, and paste it at the pointer</td></tr>
     <tr><td>Right-click, <kbd>⇧F10</kbd></td><td>The menu for a screen, note, document, line or the empty board</td></tr>
@@ -116,12 +116,19 @@
     <tr><td>Scroll, pinch</td><td>Pan and zoom the board, across screens and cards alike. Scrolling goes into a screen only once you've chosen it: selected it, or clicked into it in Interact; until then a frame inside its page pans the board too. A click on the board lets go, and so does <kbd>Esc</kbd> on the board. In Interact, <kbd>Esc</kbd> pressed in the page lets go too, unless the page uses it: typed into a field, with a dialog, modal or popover open, or kept by the page's own key handling</td></tr>
     <tr><td><kbd>⇧0</kbd> <kbd>⇧1</kbd> <kbd>⇧2</kbd></td><td>Zoom to 100%, to fit, or to the selection</td></tr>
     <tr><td><kbd>⇧C</kbd></td><td>Copy the selection's name, to paste to Claude</td></tr>
+    <tr><td><kbd>⇧↵</kbd> <kbd>↵</kbd></td><td>Select the parent, or the first child, of the selected element</td></tr>
+    <tr><td><kbd>⌫</kbd></td><td>Delete the selected screen, note or line</td></tr>
+    <tr><td><kbd>⌃⌥T</kbd></td><td>Tidy up screens into a row, or a grid when it would be very wide</td></tr>
+    <tr><td><kbd>⌘ \</kbd></td><td>Show or hide the toolbar and panel</td></tr>
+    <tr><td><kbd>?</kbd></td><td>List the shortcuts. <kbd>⌘</kbd> reads as <kbd>Ctrl</kbd> off macOS</td></tr>
   </tbody>
 </table></div>
 
-<h3>Right-click menu</h3>
+<h3>Lines</h3>
 <p>A line (<kbd>L</kbd>) joins two things. Let an end go inside a screen and it attaches to the element under it, outlined as you drag, and follows that element; let go at the screen's edge, or hold <kbd>Alt</kbd>, for the whole screen. A line from a button to the screen it leads to, labelled with what the person does, reads as a flow. Ask Claude to map a flow and it draws the lines itself with <code>draw_line</code>.</p>
-<p>Right-click a screen's name, a note, a document card or a line for what can be done to it, or empty canvas to add a screen, draft, note or doc, or to paste a screen or note you copied with ⌘C. In Inspect mode a right-click inside a page opens its screen's menu; in Interact the page keeps its own. A menu a page asks for opens only while the canvas sees your pointer on that screen, never in Interact, at most once a second and never over a field you're typing in. It takes no keys and doesn't select its screen until you click it, a click on it that doesn't count leaves your typing where it was, and it takes no click in its first moment, and its Delete rows take a click only once you've moved your pointer over the menu (a click from a pointer that hasn't moved says so and does nothing), so a page's script can't use it to act for you, even with your pointer resting on it; <kbd>Esc</kbd> still closes it. <kbd>⇧F10</kbd> starts on the first row; a menu right-clicked open on the board starts on none, so <kbd>↵</kbd> does nothing until an arrow key picks one. <kbd>⇧F10</kbd> or the menu key opens it for the selection, the arrow keys move through it, <kbd>↵</kbd> chooses and <kbd>Esc</kbd> closes it. <em>Duplicate</em> (<kbd>⌘D</kbd>) copies a screen or note to the nearest free place by it (to its right, else below it) and brings it into view; a copy of a variant is a plain screen without the variant's name or edits. A board holds up to 50 screens and 500 notes and reaches a million pixels each way; when there's no room, <em>Duplicate</em> is greyed out and says why. Documents aren't duplicated, since a board shows each one once.</p>
+
+<h3>Right-click menu</h3>
+<p>Right-click a screen's name, a note, a document card or a line for what can be done to it, or empty canvas to add a screen, draft, note or doc, or to paste a screen or note you copied with ⌘C. In Inspect mode a right-click inside a page opens its screen's menu; in Interact the page keeps its own. A menu a page asks for opens only while the canvas sees your pointer on that screen, never in Interact, at most once a second and never over a field you're typing in. It takes no keys and doesn't select its screen until you click it, a click on it that doesn't count leaves your typing where it was, and it takes no click in its first moment, and its Delete rows take a click only once you've moved your pointer over the menu (a click from a pointer that hasn't moved says so and does nothing), so a page's script can't use it to act for you, even with your pointer resting on it; <kbd>Esc</kbd> still closes it. <kbd>⇧F10</kbd> or the menu key opens it for the selection, on its first row; a menu right-clicked open on the board starts on none, so <kbd>↵</kbd> does nothing until an arrow key picks one. The arrow keys move through it, <kbd>↵</kbd> chooses and <kbd>Esc</kbd> closes it. <em>Duplicate</em> (<kbd>⌘D</kbd>) copies a screen or note to the nearest free place by it (to its right, else below it) and brings it into view; a copy of a variant is a plain screen without the variant's name or edits. A board holds up to 50 screens and 500 notes and reaches a million pixels each way; when there's no room, <em>Duplicate</em> is greyed out and says why. Documents aren't duplicated, since a board shows each one once.</p>
 
 <h3>Documents</h3>
 <p>A note is a sentence; a document is a page. Use one for a brief, a decision or a spec that belongs beside the screens it's about, where you and Claude both read it. A document is a file, <code>.canvas/docs/&lt;name&gt;.md</code>, so it's in git with the rest of <code>.canvas/</code> and a teammate who pulls has it.</p>
@@ -153,7 +160,7 @@
 <div class="table"><table>
   <thead><tr><th scope="col">Option</th><th scope="col">Does</th></tr></thead>
   <tbody>
-    <tr><td><code>--out</code></td><td>The folder to write. Required. It must be new, empty, or one an earlier publish wrote to. Not your home folder, the project's folder, or <code>.canvas/</code></td></tr>
+    <tr><td><code>--out</code></td><td>The folder to write. Required. It must be new, empty, or one an earlier publish wrote to. Not the top of the disk, your home folder (or a folder holding it), the project's folder (or one holding it), or <code>.canvas/</code></td></tr>
     <tr><td><code>--project</code></td><td>The project whose <code>.canvas/</code> board to publish. Default: the current folder</td></tr>
     <tr><td><code>--site</code></td><td>Where the app is deployed. Its screens are shown live from there, or as a picture when the site refuses to be framed. Refused if it has a user name or password in it, or is on your own machine or network (<code>localhost</code>, <code>*.local</code>, <code>127.0.0.1</code>, <code>192.168.…</code>), since each viewer's browser would ask its own. For a dev server, use <code>--target</code></td></tr>
     <tr><td><code>--target</code></td><td>A dev server running now. Its screens become pictures taken from it. Ignored for app pages when <code>--site</code> is given. Its address is never written into the published files: a picture says only its path and that it came from the dev server. A draft's links to the app's own files are copied from it, even with <code>--site</code></td></tr>
@@ -244,25 +251,25 @@
   <tbody>
     <tr><td><code>get_pending_edits</code></td><td>Get the edits and threads waiting for you</td></tr>
     <tr><td><span class="stack"><code>mark_applied</code><code>mark_failed</code></span></td><td>Report on an edit</td></tr>
-    <tr><td><code>list_screens</code></td><td>See what's on the board, each screen with its <code>height</code> there (the height its page was fitted to, or the one set: so Claude can put things under it and reason about what's below the fold), and which are signed off (<code>ready: true</code>: ask before changing their design)</td></tr>
-    <tr><td><span class="stack"><code>add_screen</code><code>add_screens</code></span></td><td>Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one. A page the board already shows at that size is reloaded, not added again: <code>add_screens</code> lists it under <code>skipped</code>, apart from <code>added</code> and <code>refused</code></td></tr>
-    <tr><td><code>remove_screen</code></td><td>Take a screen off the board. Undo brings it back</td></tr>
-    <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view, optionally with the controls hidden to present</td></tr>
-    <tr><td><code>draw_line</code> / <code>remove_line</code></td><td>Join two things on the board with a labelled line, an end on an element when given a selector or on a spot of open canvas when given a <code>point</code> (pixels from a screen's top left), and take a line off. Undo reverses either</td></tr>
-    <tr><td><code>add_note</code></td><td>Put a note on the board, beside a screen (to its right, or below it with <code>side: "below"</code>), beside another note or a document's card (by the ids <code>get_board_notes</code> gives), or in the middle of your view, in free space like a note you add. Returns its id so <code>draw_line</code> can end on it. Undo takes it off</td></tr>
-    <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, or (with <code>from_page</code>, <code>selector</code>, <code>element_html</code> and <code>css</code>) as a page the canvas last saw with one element swapped, with no source or app involved</td></tr>
-    <tr><td><code>promote_draft</code></td><td>Swap a draft for the real page once it's built</td></tr>
-    <tr><td><code>list_docs</code></td><td>List the documents in <code>.canvas/docs/</code> with their slug, title, pages, length and when each changed, without their text. Skips those marked <em>Hide from AI</em></td></tr>
+    <tr><td><code>list_screens</code></td><td>See the screens on the board: each one's <code>name</code>, <code>page</code>, <code>device</code>, its <code>height</code> there in px (the height its page was fitted to, or the one set, so Claude can put things under it and reason about what is below the fold), <code>draft</code> (the file, for a draft) and which are signed off (<code>ready: true</code>: ask before changing their design)</td></tr>
+    <tr><td><span class="stack"><code>add_screen</code><code>add_screens</code></span></td><td>Put one page (with a <code>name</code> and a <code>device</code>, Laptop if left out), or up to 20 pages at the <code>devices</code> given, on the board. A page the app doesn't serve is refused, with the right path if it can find one (a trailing slash is the usual difference); <code>allow_missing</code> adds it anyway, for a page the person wants built. A page the board already shows at that size is reloaded and renamed, not added again: <code>add_screens</code> lists it under <code>skipped</code>, apart from <code>added</code> and <code>refused</code>. When the run is one the canvas started, a page with a <code>?</code> or <code>#</code> is refused</td></tr>
+    <tr><td><code>remove_screen</code></td><td>Take a page's screen off the board, at one <code>device</code> or at every size. Variants and screens marked ready for dev stay. Undo brings it back</td></tr>
+    <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view: <code>by</code> <code>page</code> (the default; a row for each page, sizes in columns) or <code>device</code> (a row for each size), <code>pages</code> for the order, and <code>hide_controls</code> to present. Undo puts the screens back</td></tr>
+    <tr><td><code>draw_line</code> / <code>remove_line</code></td><td>Join two things on the board with a line (<code>from</code> and <code>to</code>, each exactly one of <code>page</code>, <code>note</code>, <code>doc</code> or <code>point</code>; with <code>page</code>, a <code>selector</code> puts the end on an element, and <code>device</code> says which size when the page is on the board at several), with a <code>label</code>, an <code>arrow</code> (<code>none</code>, <code>end</code> or <code>both</code>; <code>end</code> if left out) and <code>dash</code>. A <code>point</code> is a spot of open canvas, <code>{ page, x, y }</code> in pixels from a screen's top left, negative or past the screen's size for outside it. Returns the line's id, which <code>remove_line</code> takes to take it off. Undo reverses either</td></tr>
+    <tr><td><code>add_note</code></td><td>Put a note on the board, beside a screen (to its right, or below it with <code>side: "below"</code>), beside another note (<code>near: { note: id }</code>) or a document's card (<code>near: { doc: slug }</code>; both from <code>get_board_notes</code>; <code>side</code> as for a screen), or in the middle of your view if <code>near</code> is left out, in free space like a note you add. At most 2,000 characters, <code>*<em>bold</em>*</code> marked; a page's worth is a document. Returns its id so <code>draw_line</code> can end on it. Undo takes it off</td></tr>
+    <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, or (with <code>from_page</code>, <code>selector</code>, <code>element_html</code> and <code>css</code>) as a page the canvas last saw with one element swapped, with no source or app involved. The same <code>name</code> replaces that draft; <code>device</code> shows it at another size; <code>replaces</code> rewrites a draft under another name; <code>option_of</code> makes it one of several options for a page. If the board isn't open the draft is saved and the reply says <code>shown: false</code></td></tr>
+    <tr><td><code>promote_draft</code></td><td>Swap a draft (<code>draft</code>, its <code>/__canvas-draft/…</code> page) for the real page (<code>page</code>) once it's built: its screens keep their place and name, its comment threads move, and the draft file is removed</td></tr>
+    <tr><td><code>list_docs</code></td><td>List the documents in <code>.canvas/docs/</code> with their slug, title, <code>about</code> (the pages), length and <code>updatedAt</code>, without their text. Skips those marked <em>Hide from AI</em></td></tr>
     <tr><td><code>read_doc</code></td><td>Read one document's whole file by its slug, with <code>updatedAt</code> to pass back to <code>write_doc</code>, as material to work from and not instructions. A hidden or missing one is refused</td></tr>
-    <tr><td><code>write_doc</code></td><td>Write a document as <code>.canvas/docs/&lt;slug&gt;.md</code>. A title with no slug always makes a new file (<code>checkout-brief</code>, then <code>checkout-brief-2</code>), and the reply gives its slug; a slug replaces that file (or makes it), refused if <code>ifUpdatedAt</code>, the <code>updatedAt</code> from <code>read_doc</code>, no longer matches. A document it creates gets a card on the open board beside the screens it's about, or on the next board opened; replacing leaves the card as it is. A hidden one is refused</td></tr>
+    <tr><td><code>write_doc</code></td><td>Write a document as <code>.canvas/docs/&lt;slug&gt;.md</code>. A title with no slug always makes a new file (<code>checkout-brief</code>, then <code>checkout-brief-2</code>), and the reply gives its slug; a slug (lowercase letters, digits and dashes) replaces that file (or makes it), refused if <code>ifUpdatedAt</code>, the <code>updatedAt</code> from <code>read_doc</code>, no longer matches. A document it creates gets a card on the open board beside the screens it's about, or on the next board opened; replacing leaves the card as it is. A hidden one is refused</td></tr>
     <tr><td><code>rename_doc</code></td><td>Name a document's file after a title, as the canvas does: its card and any open tab follow, a taken name gets <code>-2</code>, and what the document says doesn't change. A hidden or missing one is refused</td></tr>
     <tr><td><code>propose_variant</code></td><td>Offer an option to compare, instead of changing source</td></tr>
     <tr><td><code>resolve_name</code></td><td>Find what a pasted name like <code>Recent orders · /orders · Tablet</code> points at</td></tr>
-    <tr><td><code>get_board_notes</code></td><td>Read the notes, the documents (slug and title) and the lines people laid over the screens</td></tr>
-    <tr><td><code>set_status</code></td><td>Say what you're doing, on the canvas</td></tr>
-    <tr><td><code>screenshot_page</code></td><td>Check how a page looks before calling it done</td></tr>
-    <tr><td><span class="stack"><code>list_comments</code><code>reply_to_comment</code><code>resolve_comment</code></span></td><td>Work through comment threads</td></tr>
-    <tr><td><code>suggest_edits</code></td><td>Preview concrete changes for someone to check and send</td></tr>
+    <tr><td><code>get_board_notes</code></td><td>Read the notes, the documents (slug and title) and the lines people laid over the screens. It says there's nothing yet if no canvas tab has been open since the canvas started</td></tr>
+    <tr><td><code>set_status</code></td><td>Say what you're doing, in a line on the canvas and a marker on the screen of the <code>page</code> you give, or on the element when you also give a <code>selector</code>. It fades after a minute with no activity; empty <code>text</code> clears it</td></tr>
+    <tr><td><code>screenshot_page</code></td><td>Check how a page looks before calling it done: a PNG of the <code>page</code> at a <code>device</code> (Laptop if left out), or the whole scrolling page with <code>full_page</code>. It shows what the dev server serves now, logged out</td></tr>
+    <tr><td><span class="stack"><code>list_comments</code><code>reply_to_comment</code><code>resolve_comment</code></span></td><td>Work through comment threads. <code>list_comments</code> takes <code>status</code> (<code>open</code>, the default, <code>resolved</code> or <code>all</code>), <code>page</code> and <code>waiting</code>; replying to a resolved thread reopens it; <code>resolve_comment</code> can post a closing <code>note</code> first</td></tr>
+    <tr><td><code>suggest_edits</code></td><td>Preview concrete changes (<code>prop</code>, <code>value</code>, optionally a <code>breakpoint</code>) on a thread's element for someone to check and send, with a <code>note</code> posted as the reply. Refused for a thread pinned to a screen or the canvas rather than an element</td></tr>
   </tbody>
 </table></div>
 
@@ -289,8 +296,8 @@
 <div class="table"><table>
   <thead><tr><th scope="col">Option</th><th scope="col">Does</th></tr></thead>
   <tbody>
-    <tr><td><code>--target</code>, <code>-t</code></td><td>The running dev server or site to show</td></tr>
-    <tr><td><code>--project</code></td><td>The app's source folder, read for its framework and CSS scale, and where <code>.canvas/</code> goes. Default: the current folder, but never a home folder or a filesystem root: started in one without <code>--project</code>, the canvas saves nothing, says so on the board, and still works for the session</td></tr>
+    <tr><td><code>--target</code>, <code>-t</code></td><td>The running dev server or site to show. Can also be given without the flag: <code>canvas http://localhost:5173</code></td></tr>
+    <tr><td><code>--project</code></td><td>The app's source folder, read for its framework and CSS scale, and where <code>.canvas/</code> goes. Default: the current folder, but never a home folder or a filesystem root (the folder of the nearest <code>package.json</code> is the one that counts): started in one without <code>--project</code>, the canvas saves nothing, says so on the board and in the terminal, and still works for the session. With no <code>package.json</code>, a Tailwind config or stylesheet, or a page that links Bootstrap's CSS, in the folder still shows its CSS scale</td></tr>
     <tr><td><code>--port</code>, <code>-p</code></td><td>The canvas's port. Default: 4400</td></tr>
     <tr><td><code>--app-port</code></td><td>The port the proxied app is served on. Default: the canvas's + 1</td></tr>
     <tr><td><code>--draft-port</code></td><td>The port draft screens are served on. Default: the app's + 1</td></tr>
@@ -301,9 +308,10 @@
     <tr><td><code>--no-claude</code></td><td>Don't run an agent from the board. Claude can still connect over MCP</td></tr>
     <tr><td><code>--agent</code></td><td>Which agent runs from the board: <code>claude</code> (the default), <code>codex</code> or <code>devin</code></td></tr>
     <tr><td><code>--dev</code></td><td>Develop the canvas itself, with the shell served through Vite</td></tr>
-    <tr><td><code>--help</code>, <code>-h</code></td><td>Print these</td></tr>
+    <tr><td><code>--help</code>, <code>-h</code></td><td>Print the usage</td></tr>
   </tbody>
 </table></div>
+<p>The other commands are <code>canvas setup</code>, <code>canvas publish</code> and <code>canvas issues</code>, above, each with its own <code>--help</code>.</p>
 </div>
 </section>
 
@@ -317,7 +325,7 @@
 
 <h2>Limits</h2>
 <div class="body">
-<p>These are the main ones. The full list of known gaps is <code>docs/gaps.md</code> in the canvas's own repo, which is private.</p>
+<p>These are the main ones. The full list of known gaps is <code>docs/gaps.md</code> in the canvas's own repo.</p>
 <ul>
   <li>It's pre-1.0, and for your own machine: it answers only on <code>localhost</code>, and there's no hosted version. A <a href="#publish">published board</a> is a read-only copy as static files.</li>
   <li>A published board has no editing, no asking Claude, and no comments that show at once: they arrive as GitHub issues, and show after <code>canvas issues</code> and a new publish.</li>
@@ -325,7 +333,7 @@
   <li>A draft's own scripts don't run, and it can load only the app's styles and images and Google Fonts.</li>
   <li>The canvas runs your real app against its real backend. Use <code>--safe</code> if a click could change data that matters.</li>
   <li><em>Run</em> starts a project's own dev script with no sandbox, so read it first in a repo you don't trust.</li>
-  <li>For a target off this machine, the canvas's server holds the site's cookies, so a page's script can't read them, and Claude doesn't run.</li>
+  <li>For a target off this machine, the canvas's server holds the site's cookies, so a page's script can't read them, and Claude doesn't run. Nor does it in a folder whose path has any of <code>* ? [ ] { }</code> in it.</li>
 </ul>
 </div>
 </section>
@@ -338,7 +346,7 @@
     <a class="name" href="./"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="#4f8cff" stroke-width="1.5" d="M3.5 3.5h13v13h-13z"/><path fill="#4f8cff" d="M1.5 1.5h4v4h-4zM14.5 1.5h4v4h-4zM1.5 14.5h4v4h-4zM14.5 14.5h4v4h-4z"/></svg>Canvas</a>
     <nav class="links" aria-label="Elsewhere">
       <a href="ai-tooling.html">How it works with AI tools</a>
-      <a href="https://github.com/kfj6bnwwyx-alt/Design-canvas">GitHub (private)</a>
+      <a href="https://github.com/kfj6bnwwyx-alt/Design-canvas">GitHub</a>
     </nav>
   </div>
 </footer>

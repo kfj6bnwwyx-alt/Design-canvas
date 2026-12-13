@@ -15,7 +15,7 @@ if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(
 if (process.argv[2] === 'publish') process.exit(await runPublish(process.argv.slice(3)));
 if (process.argv[2] === 'issues') process.exit(await runIssues(process.argv.slice(3)));
 
-const USAGE = `Usage: canvas setup
+const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --help)
        canvas publish --out <dir> [--project <dir>] [--site <url>] [--target <url>] (see canvas publish --help)
        canvas issues [--project <dir>] [--repo <owner/name>] [--check] (see canvas issues --help)
        canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]

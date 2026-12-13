@@ -1,6 +1,7 @@
-import type { Ref } from 'react';
+import type { KeyboardEvent, Ref } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
+import { nextRadio } from '../shared/radioArrows.ts';
 import { AddMenu } from './AddMenu.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
@@ -117,14 +118,29 @@ export function Toolbar(props: Props) {
 }
 
 function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
+  const items = TOOLS.map((t) => ({ value: t.tool }));
+  // An arrow moves the focus along the group and Enter chooses, as a click does: choosing on the way would show the
+  // comments or the lines for a tool only passed over.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const at = TOOLS[radios.indexOf(e.target as HTMLElement)]?.tool ?? tool;
+    const next = nextRadio(items, at, e.key);
+    if (!next) return;
+    e.preventDefault();
+    // The key is the group's: the board has arrows of its own (a nudge, a pan), which this press isn't.
+    e.stopPropagation();
+    radios[TOOLS.findIndex((t) => t.tool === next)]?.focus();
+  };
   return (
-    <div className="tools" role="radiogroup" aria-label="Tool">
+    <div className="tools" role="radiogroup" aria-label="Tool" onKeyDown={onKeyDown}>
       {TOOLS.map(({ tool: t, label, key, Icon }) => (
         <button
           type="button"
           key={t}
           role="radio"
           aria-checked={tool === t}
+          tabIndex={tool === t ? 0 : -1}
           aria-label={label}
           title={`${label}  ${key}`}
           className={`tool${tool === t ? ' on' : ''}`}

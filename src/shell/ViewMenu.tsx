@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { EyeIcon } from './icons.tsx';
 import { LAYER_LABELS, type Layers } from './layers.ts';
+import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
 /** Every row says where it stands: a tick when on, an empty ring when off, so an off row isn't taken for an action. */
@@ -29,9 +30,11 @@ export function ViewMenu({
 }: ViewMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
+  const onKeyDown = useMenuNav(ref, open);
   const hiding = LAYER_LABELS.some(({ layer }) => !layers[layer]);
   return (
-    <div className="zoom-menu" ref={ref}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
+    <div className="zoom-menu" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
         className={`tool${hiding ? ' is-hiding' : ''}`}
@@ -46,7 +49,7 @@ export function ViewMenu({
         <EyeIcon />
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu" role="menu" aria-label="Show or hide">
           {LAYER_LABELS.map(({ layer, label }) => (
             <button
               type="button"
