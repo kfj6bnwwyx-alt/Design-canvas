@@ -13,7 +13,7 @@ import { type AddReport, addVerdict, record } from './addVerdict.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
 import { registerNoteTools } from './noteTools.ts';
-import { whyPageMissing } from './pageCheck.ts';
+import { catchAllNote, whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
@@ -62,9 +62,10 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
 const OK_MISSING = 'Add it anyway, for a page the user wants built: the screen stays empty until it exists.';
 
 /** Adding screens: one, or several pages at several sizes. */
-function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus, run }: BoardOptions) {
+function registerAddTools(server: McpServer, { addScreen, pageExists, catchAll, setStatus, run }: BoardOptions) {
+  const checked = (page: string, allowMissing = false) => !allowMissing && !draftSlug(page);
   const add = async (r: ScreenRequest, allowMissing = false) => {
-    const missing = allowMissing || draftSlug(r.page) ? null : await whyPageMissing(r.page, pageExists);
+    const missing = checked(r.page, allowMissing) ? await whyPageMissing(r.page, pageExists) : null;
     return missing ?? (await addScreen(r));
   };
 
@@ -75,8 +76,9 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
       description:
         'Show a page of the app on the canvas, for example one you just built, at a device size and with a name. ' +
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
-        'comes into view instead of being added twice. A page the app answers with an error is refused. For several, ' +
-        'use add_screens, then arrange_screens.',
+        'comes into view instead of being added twice. A page the app answers with an error is refused. An app that ' +
+        "answers every path (a single-page app) can't be asked whether a page exists: the reply then carries a note " +
+        'saying to check with screenshot_page. For several, use add_screens, then arrange_screens.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
@@ -92,7 +94,14 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
         text: `${existed ? `Showed ${r.name ?? r.page} on the board` : `Added ${r.name ?? r.page} to the board`}`,
         page: r.page,
       });
-      return text({ ok: true, page: r.page, device: r.device ?? 'Laptop', ...(existed && { existed: true }) });
+      const note = checked(r.page, allow_missing) && (await catchAll()) && catchAllNote(`${r.page} exists`);
+      return text({
+        ok: true,
+        page: r.page,
+        device: r.device ?? 'Laptop',
+        ...(existed && { existed: true }),
+        ...(note && { note }),
+      });
     },
   );
 
@@ -127,7 +136,8 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
         }
       }
       if (report.added.length) setStatus({ text: `Added ${report.added.length} screens to the board` });
-      return text(report);
+      const unchecked = !allow_missing && pages.some((p) => checked(p.page)) && (await catchAll());
+      return text({ ...report, ...(unchecked && { note: catchAllNote('these pages exist') }) });
     },
   );
 }
@@ -142,8 +152,9 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
       title: 'Take a screen off the board',
       description:
         "Take a page's screen off the canvas, at one size or at all of them: one added by mistake, say, or the empty " +
-        'first screen. It only changes the board, and undo in the canvas brings it back. Variants, and screens someone ' +
-        'marked ready, stay.',
+        'first screen. It only changes the board, and undo in the canvas brings it back. Variants stay. It is refused, ' +
+        'and removes nothing, if one of the screens is marked ready for dev (ask the user first) or if they are all ' +
+        'the screens the board has: it keeps one.',
       inputSchema: {
         page: pagePath().describe('The page the screen shows, as in list_screens.'),
         device: z.enum(DEVICE_NAMES).optional().describe('Only the screen at this size. Every size if left out.'),
@@ -184,7 +195,7 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
         'Show the user what you are working on, in a line on the canvas and a marker on the screen showing the page, ' +
         'or on the element when you name one. ' +
         'Call it when you start each piece of work, before the slow part. It fades after a minute with no activity; ' +
-        'empty text clears it.',
+        'empty text clears it. It changes only what the canvas shows, nothing in the project.',
       inputSchema: {
         text: z.string().max(MAX_STATUS).describe('A few words, e.g. "Building the checkout page". Empty clears it.'),
         page: pagePath().optional().describe('The page you are working on: "/checkout".'),
@@ -195,7 +206,8 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
           .optional()
           .describe('With page: the one element of it you are working on, so the marker sits there.'),
       },
-      annotations: { readOnlyHint: true },
+      // It changes what the canvas shows, though nothing in the project, and again with the same text changes nothing.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     async ({ text: status, page, selector }) => {
       setStatus(status.trim() ? { text: status, ...(page && { page, ...(selector && { selector }) }) } : null);
@@ -210,13 +222,15 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
       description:
         'A picture of a page of the app at a device size, so you can check how your work looks before telling the ' +
         "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
-        'it, and it has no login, so a page behind one shows what a logged-out visitor gets.',
+        'it, and it has no login, so a page behind one shows what a logged-out visitor gets. It changes nothing in ' +
+        'the project, but shows "Looking at the page" as your status on the canvas.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         full_page: z.boolean().optional().describe('The whole scrolling page instead of the first screenful.'),
       },
-      annotations: { readOnlyHint: true },
+      // It sets the status line, so what the canvas shows changes; nothing else does.
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ page, device, full_page }) => {
       if (!screenshot) return error('Screenshots are not available.');

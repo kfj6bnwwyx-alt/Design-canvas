@@ -9,6 +9,7 @@ import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
 import { draftSource } from './draftSource.ts';
+import { catchAllNote } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
 
@@ -17,6 +18,8 @@ export interface DraftOptions {
   /** What pages last showed, which an element is swapped into. */
   snapshots: Pick<SnapshotFiles, 'on' | 'lastSeen'>;
   addScreen: (r: ScreenRequest) => Promise<Refusable>;
+  /** Whether the app answers every path, so that serving the built page proves nothing. */
+  catchAll: () => Promise<boolean>;
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
   setStatus: (status: AgentStatus | null) => void;
@@ -124,14 +127,16 @@ function registerDraftScreen(server: McpServer, { drafts, snapshots, addScreen, 
   );
 }
 
-function registerPromoteDraft(server: McpServer, { promote, setStatus, run }: DraftOptions) {
+function registerPromoteDraft(server: McpServer, { promote, catchAll, setStatus, run }: DraftOptions) {
   server.registerTool(
     'promote_draft',
     {
       title: 'Swap a draft for the page you built',
       description:
         "Once a draft's page is built in source and served by the app, put the real page where the draft was: its " +
-        'screens keep their place and name, its comment threads move to the new page, and the draft file is removed.',
+        'screens keep their place and name, its comment threads move to the new page, and the draft file is removed. ' +
+        'An app that answers every path (a single-page app) serves any page, so the reply then carries a note saying ' +
+        'to check the page with screenshot_page.',
       inputSchema: {
         draft: z
           .string()
@@ -148,7 +153,7 @@ function registerPromoteDraft(server: McpServer, { promote, setStatus, run }: Dr
       const why = await promote(slug, page);
       if (why) return error(why);
       setStatus({ text: `Swapped the draft for ${page}`, page });
-      return text({ ok: true, page });
+      return text({ ok: true, page, ...((await catchAll()) && { note: catchAllNote(`${page} exists`) }) });
     },
   );
 }

@@ -48,6 +48,8 @@ export interface McpOptions {
   addNote?: (r: AddNoteRequest) => Promise<Refusable>;
   /** Whether the app answers for a page. */
   pageExists?: (page: string) => Promise<boolean>;
+  /** Whether the app answers every path with a success (a single-page app), so `pageExists` can't tell a missing page. */
+  catchAll?: () => Promise<boolean>;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
   suggest?: (s: Suggestion) => Promise<Refusable>;
   /** Show what Claude is doing; null clears it. */
@@ -83,6 +85,7 @@ export function createMcpServer(
     removeLine = async () => 'Removing lines is not available.',
     addNote = async () => 'Adding notes is not available.',
     pageExists = async () => true,
+    catchAll = async () => false,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
     screenshot,
@@ -112,11 +115,12 @@ export function createMcpServer(
     removeLine,
     addNote,
     pageExists,
+    catchAll,
     setStatus,
     screenshot,
     run,
   });
-  if (drafts) registerDraftTools(server, { ...drafts, addScreen, setStatus, run });
+  if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, setStatus, run });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);
