@@ -55,7 +55,11 @@ function TurnView({ turn }: { turn: Turn }) {
         </p>
       ))}
       {note && <p className="claude-note">{note}</p>}
-      {turn.error && <p className="claude-error">{turn.error}</p>}
+      {turn.error && (
+        <p className="claude-error" role="alert">
+          {turn.error}
+        </p>
+      )}
     </li>
   );
 }
@@ -156,7 +160,11 @@ export function ClaudePanel(props: Props) {
           <ApprovalCard key={a.id} approval={a} name={name} onApprove={props.onApprove} />
         ))}
         {props.notice && <p className="claude-note">{props.notice}</p>}
-        {props.error && <p className="claude-error">{props.error}</p>}
+        {props.error && (
+          <p className="claude-error" role="alert">
+            {props.error}
+          </p>
+        )}
         <div ref={end} />
       </div>
       {!unavailable && (

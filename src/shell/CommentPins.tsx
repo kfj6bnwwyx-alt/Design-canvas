@@ -138,7 +138,11 @@ function Composer({
           onSubmit={post}
           onEscape={onCancel}
         />
-        {error && <p className="comment-error">{error}</p>}
+        {error && (
+          <p className="comment-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="comment-actions">
           <button type="button" className="link-btn" onClick={onCancel}>
             Cancel

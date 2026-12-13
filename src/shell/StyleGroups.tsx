@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
+import { fieldName } from './fieldName.ts';
 import type { Named } from './fieldValue.ts';
 import { LinkIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
@@ -32,6 +33,7 @@ function Length({ prop, label, title, fallback, disabled, named, el, changed, on
     <NumberField
       label={label}
       title={title ?? prop}
+      name={fieldName(prop)}
       value={el.styles[prop]}
       fallback={fallback}
       disabled={disabled}
@@ -105,7 +107,7 @@ function WeightField({ el, changed, onChange }: GroupProps) {
   const weights = Object.keys(optionsOf('font-weight'));
   return (
     <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`} title="font-weight">
-      <select value={value} onChange={(e) => onChange('font-weight', e.target.value)}>
+      <select aria-label="Font weight" value={value} onChange={(e) => onChange('font-weight', e.target.value)}>
         {!weights.includes(value) && <option>{value}</option>}
         {weights.map((w) => (
           <option key={w}>{w}</option>
@@ -158,6 +160,7 @@ function Sides({ name, el, changed, warn, onChange, step }: GroupProps & { name:
             key={side}
             label={SIDE_LABEL[side]}
             title={prop}
+            name={fieldName(prop)}
             value={el.styles[prop]}
             onChange={(css) => {
               for (const p of linked ? SIDES.map((s) => `${name}-${s}` as StyleProp) : [prop]) onChange(p, css);
@@ -207,6 +210,7 @@ function OpacityField({ el, changed, onChange, step }: GroupProps) {
   return (
     <NumberField
       label="Opac"
+      name="Opacity"
       title="opacity (percent)"
       value={String(Math.round((Number.isFinite(opacity) ? opacity : 1) * 100))}
       unit=""

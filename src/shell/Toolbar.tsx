@@ -80,7 +80,7 @@ export function Toolbar(props: Props) {
         run={run}
         Icon={TidyIcon}
         label="Tidy up screens"
-        title="Tidy up screens into a row or grid  ⌃⌥T"
+        title={props.canTidy ? 'Tidy up screens into a row or grid  ⌃⌥T' : 'Needs two or more screens to tidy up'}
         disabled={!props.canTidy}
       />
       <ViewMenu
