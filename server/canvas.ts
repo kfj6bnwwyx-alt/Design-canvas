@@ -19,13 +19,22 @@ import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
+import { refuseWritesIn } from './ownFile.ts';
+import { pageSuggester } from './pageSuggestions.ts';
+import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
+import { appFetcher } from './publish/appFetch.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
 
+/** The most of a sitemap that is read. */
+const SITEMAP_MAX = 512 * 1024;
+
 export interface CanvasOptions {
+  /** Whether `--project` was given. When it wasn't, a home or root folder gets no `.canvas/` (protectedRoot.ts). Default: it was. */
+  projectNamed?: boolean;
   target: string;
   /** The canvas's port: the shell, its API, events and MCP. */
   port: number;
@@ -87,6 +96,8 @@ export interface CanvasServer extends http.Server {
   draftsServer: http.Server;
   /** Drafts set aside as it started, for it to say which (draftTidy.ts). */
   tidiedDrafts: string[];
+  /** The project folder when nothing is saved there (protectedRoot.ts), for the command line to say so. */
+  keepsNothingIn?: string;
 }
 
 /** Where the project's `.canvas/` goes. */
@@ -181,6 +192,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const safe = safeMode(opts, events);
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const root = await projectRoot(opts.project);
+  const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
+  if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
   const config = firstConfig(proxy.target, safe, !!opts.review, person.name, root);
   const claude = new ClaudeOnCanvas(events, undefined, fileQueue(root));
@@ -200,7 +213,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     shellPort: () => shellPort,
   });
   const stores = await openStores(root, events, runs);
-  config.notice = stores.savedBoard.notice;
+  config.notice = keepsNothing ? protectedRootNote(root) : stores.savedBoard.notice;
   events.onConnect(() => whatsGoingOn(runs, stores, claude));
   const context = contextCache(opts.project);
   const drafts = new DraftFiles(root);
@@ -223,6 +236,11 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     on: !proxy.keepsCookies && !opts.noApp,
     appUp: () => devServer.status().then((s) => s.up),
     pageStatus: (page) => proxy.pages.of(page),
+  });
+  const pages = pageSuggester({
+    project: () => detectProject(opts.project),
+    app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
+    fetchApp: appFetcher(SITEMAP_MAX),
   });
   const mcp = mcpEndpoint({
     stores,
@@ -271,6 +289,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       activity: stores.activity,
       context,
       project: () => detectProject(opts.project),
+      pages,
       mcp,
       comments: stores.comments,
       edits: stores.edits,
@@ -291,7 +310,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     app.close();
     draftsServer.close();
     stopStarted();
+    if (keepsNothing) refuseWritesIn(root, false);
     process.off('exit', stopStarted);
   });
-  return Object.assign(server, { app, draftsServer, tidiedDrafts });
+  return Object.assign(server, { app, draftsServer, tidiedDrafts, ...(keepsNothing && { keepsNothingIn: root }) });
 }

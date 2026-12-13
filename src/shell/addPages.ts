@@ -1,6 +1,7 @@
 // Working out which screens to add when someone adds several at once.
 
 import { draftSlug } from '../shared/drafts.ts';
+import type { PageSuggestion, SuggestionSource } from '../shared/pageSuggestions.ts';
 import { samePage } from '../shared/paths.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { FrameModel } from './board.ts';
@@ -15,9 +16,22 @@ export interface NewScreen {
 export const showsPage = (frames: FrameModel[], page: string, device?: string) =>
   frames.some((f) => !f.variant && samePage(f.path, page) && (!device || f.device === device));
 
-/** The pages to offer, each saying whether it's on the board yet. */
-export const pagesToOffer = (seen: string[], frames: FrameModel[]) =>
-  seen.filter((page) => !draftSlug(page)).map((page) => ({ page, onBoard: showsPage(frames, page) }));
+export interface OfferedPage {
+  page: string;
+  onBoard: boolean;
+  /** Where a page the screens don't link to comes from; none for one they do. */
+  from?: SuggestionSource;
+}
+
+/** The pages to offer: those the screens link to, then those the project names that they don't. */
+export function pagesToOffer(seen: string[], frames: FrameModel[], named: PageSuggestion[] = []): OfferedPage[] {
+  const linked = seen.filter((page) => !draftSlug(page));
+  const rest = named.filter((s) => !draftSlug(s.path) && !linked.some((page) => samePage(page, s.path)));
+  return [
+    ...linked.map((page) => ({ page, onBoard: showsPage(frames, page) })),
+    ...rest.map((s) => ({ page: s.path, onBoard: showsPage(frames, s.path), from: s.from })),
+  ];
+}
 
 /** "/team-members/" reads as "Team members". Without a name, a screen's label says only its size. */
 export function pageName(path: string): string {

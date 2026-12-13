@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { type NewScreen, pagesToOffer, screensToAdd } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import { useSeenPages } from './seenPages.ts';
+import { usePageSuggestions } from './usePageSuggestions.ts';
 import { DEVICES } from './viewport.ts';
 
 const toggled = (list: string[], item: string) =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+
+const SOURCE_NOTE = { sitemap: 'in the sitemap', files: 'in the route files' } as const;
 
 const screensLabel = (n: number) => (n === 1 ? 'Add 1 screen' : `Add ${n} screens`);
 
@@ -16,9 +19,9 @@ interface Props {
   onAdd: (screens: NewScreen[]) => void;
 }
 
-/** Several of the pages the screens link to, at several sizes, to add in one go (opened from AddMenu.tsx). */
+/** Several of the pages the screens link to or the project names, at several sizes, to add in one go (opened from AddMenu.tsx). */
 export function AddPagesForm({ frames, device, onAdd }: Props) {
-  const offered = pagesToOffer(useSeenPages(), frames);
+  const offered = pagesToOffer(useSeenPages(), frames, usePageSuggestions());
   const [pages, setPages] = useState<string[]>([]);
   const [devices, setDevices] = useState([device]);
   const screens = screensToAdd(frames, pages, devices);
@@ -27,7 +30,9 @@ export function AddPagesForm({ frames, device, onAdd }: Props) {
   if (!offered.length) {
     return (
       <div className="menu add-pages" role="dialog" aria-label="Add pages">
-        <p className="hint">Your screens don't link to any pages yet. Press F to add one by its path.</p>
+        <p className="hint">
+          Your screens don't link to any pages yet, and the project names none. Press F to add one by its path.
+        </p>
       </div>
     );
   }
@@ -50,11 +55,12 @@ export function AddPagesForm({ frames, device, onAdd }: Props) {
         )}
       </div>
       <div className="add-pages-list">
-        {offered.map(({ page, onBoard }) => (
+        {offered.map(({ page, onBoard, from }) => (
           <label key={page} className="check-row">
             <input type="checkbox" checked={pages.includes(page)} onChange={() => setPages((p) => toggled(p, page))} />
             <span className="add-pages-path">{page}</span>
             {onBoard && <span className="add-pages-note">on the board</span>}
+            {from && <span className="add-pages-note">{SOURCE_NOTE[from]}</span>}
           </label>
         ))}
       </div>

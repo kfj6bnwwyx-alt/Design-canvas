@@ -2,6 +2,7 @@ import type http from 'node:http';
 import type { Connect } from 'vite';
 import type { Actor } from '../src/shared/activity.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
+import type { PageSuggestion } from '../src/shared/pageSuggestions.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
@@ -45,6 +46,8 @@ export interface RouteOptions {
   activity: ActivityLog;
   context: () => Promise<ProjectContext>;
   project: () => Promise<ProjectInfo>;
+  /** Pages the project names itself: its sitemap's and its route files'. */
+  pages: () => Promise<PageSuggestion[]>;
   mcp: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
   comments: CommentStore;
   edits: EditStore;
