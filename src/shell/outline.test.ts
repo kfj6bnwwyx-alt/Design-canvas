@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { draftPage } from '../shared/drafts.ts';
 import type { Board, FrameModel } from './board.ts';
-import { entryIdOf, filterOutline, itemOf, noteLabel, outlineOf } from './outline.ts';
+import { entryIdOf, filterOutline, itemOf, noteLabel, numberTwins, outlineOf } from './outline.ts';
 
 const frame = (id: string, x: number, y: number, extra: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -121,5 +121,22 @@ describe('what an entry stands for', () => {
     expect(entryIdOf(null)).toBeNull();
     expect(entryIdOf({ kind: 'note', id: 'n' })).toBe('n');
     expect(entryIdOf({ kind: 'connector', id: 'c' })).toBeNull();
+  });
+});
+
+describe('numberTwins', () => {
+  it('tells screens that read alike apart, in reading order, and leaves the rest as they are', () => {
+    const b = board({ frames: [frame('b', 500, 0), frame('a', 0, 0), frame('c', 900, 0, { path: '/pricing' })] });
+    expect(outlineOf(b).map((e) => [e.id, e.label])).toEqual([
+      ['a', 'Laptop'],
+      ['b', 'Laptop (2)'],
+      ['c', 'Laptop'],
+    ]);
+  });
+
+  it('numbers three, and does nothing to one', () => {
+    const e = (id: string) => ({ kind: 'screen' as const, id, label: 'Laptop', detail: '/' });
+    expect(numberTwins([e('1'), e('2'), e('3')]).map((x) => x.label)).toEqual(['Laptop', 'Laptop (2)', 'Laptop (3)']);
+    expect(numberTwins([e('1')])).toEqual([e('1')]);
   });
 });

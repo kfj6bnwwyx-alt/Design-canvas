@@ -161,7 +161,7 @@ export function ClaudePanel(props: Props) {
       </div>
       {!unavailable && (
         <div className="claude-compose">
-          {target && <span className="claude-about">{target.element?.selector ?? target.name}</span>}
+          {target && <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>}
           <textarea
             rows={2}
             aria-label={`Message ${name}`}
