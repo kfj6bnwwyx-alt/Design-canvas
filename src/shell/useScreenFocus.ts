@@ -5,6 +5,7 @@ import type { Inspectors } from './bridge.ts';
 import { letGoOfFieldOnScreenPress } from './fieldFocus.ts';
 import {
   chosenByClick,
+  commentChoice,
   focusedScreen,
   iframeOfScreen,
   pressLetsGo,
@@ -69,7 +70,11 @@ function useClickedInto(mode: InspectMode): [string | null, () => void] {
  */
 function useCommentedIn(mode: InspectMode, onBoard: readonly { id: string }[]): string | null {
   const [commentedIn, setCommentedIn] = useState<string | null>(null);
-  useEffect(() => screenComments.subscribe(() => setCommentedIn(screenComments.last?.frameId ?? null)), []);
+  const modeNow = useLatest(mode);
+  useEffect(
+    () => screenComments.subscribe(() => setCommentedIn(commentChoice(screenComments.last, modeNow.current))),
+    [modeNow],
+  );
   useEffect(() => {
     // A press in the comment's own card or on a pin is the comment's: it keeps the screen.
     const ownPress = (e: Event) => e.target instanceof Element && !!e.target.closest('.comment-layer');
@@ -87,7 +92,12 @@ function useCommentedIn(mode: InspectMode, onBoard: readonly { id: string }[]): 
   useEffect(() => {
     if (mode !== 'comment') setCommentedIn(null);
   }, [mode]);
-  return stillClickedInto(commentedIn, onBoard);
+  const still = stillClickedInto(commentedIn, onBoard);
+  // A screen taken off the board isn't chosen again when undo brings it back.
+  useEffect(() => {
+    if (commentedIn && !still) setCommentedIn(null);
+  }, [commentedIn, still]);
+  return still;
 }
 
 /**

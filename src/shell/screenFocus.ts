@@ -82,11 +82,22 @@ export class ScreenPresses {
     for (const l of this.listeners) l();
   }
 
+  /** Nothing is chosen by a press any more, as after Esc in a page. */
+  forget(): void {
+    if (!this.last) return;
+    this.last = null;
+    for (const l of this.listeners) l();
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 }
+
+/** The screen a comment's click chooses: only while Comment is the tool, so a pin opened under another chooses none. */
+export const commentChoice = (press: Press | null, mode: InspectMode): string | null =>
+  mode === 'comment' ? (press?.frameId ?? null) : null;
 
 /**
  * The screen to put focus into after a believed press (`press`), when focus didn't follow it: a page that prevents

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   chosenByClick,
+  commentChoice,
   focusedScreen,
   iframeOfScreen,
   letGoOnEscape,
@@ -98,6 +99,27 @@ describe('ScreenPresses.chose', () => {
     presses.chose('f1', 5);
     expect(presses.last).toEqual({ frameId: 'f1', at: 5 });
     expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ScreenPresses.forget', () => {
+  it('lets go of the last press and says so once', () => {
+    const presses = new ScreenPresses(() => false);
+    presses.chose('f1', 5);
+    const heard = vi.fn();
+    presses.subscribe(heard);
+    presses.forget();
+    presses.forget();
+    expect(presses.last).toBeNull();
+    expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('commentChoice', () => {
+  it('chooses the screen only while Comment is the tool', () => {
+    expect(commentChoice({ frameId: 'f1', at: 1 }, 'comment')).toBe('f1');
+    expect(commentChoice({ frameId: 'f1', at: 1 }, 'inspect')).toBeNull();
+    expect(commentChoice(null, 'comment')).toBeNull();
   });
 });
 

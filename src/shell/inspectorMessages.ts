@@ -150,7 +150,10 @@ function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: strin
 
 const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
   if (action === 'context-menu') return screenMenu(frameId, null, ctx);
-  if ((ctx.gate ?? screenGate).mayRun(action)) ctx.run(action);
+  if (!(ctx.gate ?? screenGate).mayRun(action)) return;
+  // Esc pressed in a page lets go of the screen a comment chose, as Esc on the board does.
+  if (action === 'deselect') screenComments.forget();
+  ctx.run(action);
 };
 
 /** An element picked in a screen: the one selection on the canvas, its properties shown. */
