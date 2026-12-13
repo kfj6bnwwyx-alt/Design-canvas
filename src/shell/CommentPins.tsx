@@ -5,6 +5,7 @@ import { CommentCard } from './CommentCard.tsx';
 import type { Size } from './camera.ts';
 import { MentionField } from './MentionField.tsx';
 import { type PinRectStore, placePins } from './pins.ts';
+import { screenComments } from './screenFocus.ts';
 import { useBusyAction } from './useBusyAction.ts';
 import type { View } from './viewport.ts';
 import './Comments.css';
@@ -77,7 +78,11 @@ export function CommentPins({ view, selectedId, floating, draft, onOpen, onPost,
             data-thread={t.id}
             // The canvas would take the press as a background click (clearing the selection).
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => onOpen(t.id, s.frameId)}
+            onClick={() => {
+              onOpen(t.id, s.frameId);
+              // The pin is on a screen: its page scrolls with the wheel, as after a comment dropped there.
+              if (s.frameId) screenComments.chose(s.frameId, performance.now());
+            }}
           >
             {initial(t)}
             {s.moved && <span className="comment-pin-badge" aria-hidden="true" />}
