@@ -61,6 +61,7 @@ function start(shellOrigin: string): void {
       const marked = working.update();
       return boxes || pinned || marked;
     },
+    changed: () => pins.pageChanged(),
     busy: () => picker.active || pins.active || working.active,
     // Claude working on something in it, focus in it, the board having chosen it or using it itself count as using it
     // (inUse.ts).

@@ -12,6 +12,8 @@ export interface Drawing {
   draw: () => boolean | void;
   /** Whether anything is shown. */
   busy: () => boolean;
+  /** The page changed: something not found may be there now. */
+  changed?: () => void;
 }
 
 export class Redraw {
@@ -22,7 +24,11 @@ export class Redraw {
     /** Restart the loop. */
     wake: () => void,
   ) {
-    this.stir = new PageStir(wake, () => this.moved());
+    this.stir = new PageStir(
+      wake,
+      () => this.moved(),
+      () => page.changed?.(),
+    );
   }
 
   /** One frame of the loop. */

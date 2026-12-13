@@ -11,9 +11,15 @@ const CHECK_MS = 500;
 const RETRY_MS = 500;
 const MAX_RETRY_MS = 8000;
 
+/** A look woken by a page change waits at least this many times as long as the last look took, so it costs a tenth at most. */
+const WAKE_COST_FACTOR = 10;
+
 interface Hit {
   el: Element | null;
   moved: boolean;
+  /** When it was last looked for, and how long that took (while missing). */
+  at: number;
+  cost: number;
   /** When to look (missing) or check (found) again. */
   next: number;
   /** The current back-off, while missing. */
@@ -33,6 +39,18 @@ export class PinTracker {
     this.found.clear();
     this.last = '';
     this.update();
+  }
+
+  /**
+   * The page changed: an element that is missing may be back, so its next look comes sooner than its back-off says,
+   * though never within `RETRY_MS` of its last, nor within ten times what that took. A page changing all the time looks
+   * at most that often, which is a share of its time the scan can't pass, however long the back-off has grown.
+   */
+  pageChanged(): void {
+    for (const hit of this.found.values()) {
+      if (hit.el) continue;
+      hit.next = Math.min(hit.next, hit.at + Math.max(RETRY_MS, hit.cost * WAKE_COST_FACTOR));
+    }
   }
 
   /** Whether there are pins to follow. */
@@ -85,10 +103,12 @@ export class PinTracker {
   }
 
   private resolve(pin: PinRef, now: number, wait: number): Hit {
+    const looked = performance.now();
     const r = resolveAnchor(pin);
+    const cost = performance.now() - looked;
     const hit: Hit = r
-      ? { el: r.el, moved: r.how === 'moved', next: now + CHECK_MS, wait: RETRY_MS }
-      : { el: null, moved: false, next: now + wait, wait };
+      ? { el: r.el, moved: r.how === 'moved', at: now, cost, next: now + CHECK_MS, wait: RETRY_MS }
+      : { el: null, moved: false, at: now, cost, next: now + wait, wait };
     this.found.set(pin.id, hit);
     return hit;
   }

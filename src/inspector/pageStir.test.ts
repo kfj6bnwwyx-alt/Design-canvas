@@ -32,6 +32,19 @@ describe('PageStir', () => {
     expect(stir.moving).toBe(false);
   });
 
+  it('says the page changed for a change to the page, never for one to the inspector’s own elements', async () => {
+    const wake = vi.fn();
+    const changed = vi.fn();
+    const stir = new PageStir(wake, () => false, changed);
+    stir.watch(true);
+    document.body.append(document.createElement('canvas-inspector-overlay'));
+    await Promise.resolve();
+    expect(changed).not.toHaveBeenCalled();
+    document.querySelector('p')?.append('more');
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    stir.watch(false);
+  });
+
   it('keeps it measuring for a while once something moves, or starts to', () => {
     const { wake, stir } = setUp();
     stir.watch(true);
