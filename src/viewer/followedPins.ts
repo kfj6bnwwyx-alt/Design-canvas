@@ -64,7 +64,7 @@ export function followedPins(
   pages: Record<string, string>,
   rects: PinRects,
 ): FollowedPins {
-  const spots = pinSpots(board).filter((s) => s.screen === null || !(s.screen in pages));
+  const spots = pinSpots(board).filter((s) => s.screen === null || !Object.hasOwn(pages, s.screen));
   const placed = new Set(spots.map((s) => s.thread.id));
   for (const frame of board.board.frames) {
     const page = pages[frame.id];

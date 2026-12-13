@@ -46,7 +46,7 @@ export const linked = (links: Links, screen: string, url: string): Links =>
   links[screen] === url ? links : { ...links, [screen]: url };
 
 export function unlinked(links: Links, screen: string): Links {
-  if (!(screen in links)) return links;
+  if (!Object.hasOwn(links, screen)) return links;
   const { [screen]: _, ...rest } = links;
   return rest;
 }

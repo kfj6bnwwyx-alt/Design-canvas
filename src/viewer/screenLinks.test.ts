@@ -69,6 +69,8 @@ describe('links', () => {
     expect(linked(one, 'f_a', 'https://x.test/')).toBe(one);
     expect(unlinked(one, 'f_a')).toEqual({});
     expect(unlinked(one, 'f_b')).toBe(one);
+    // A screen's id is a string from the board's file: one named like a built-in isn't linked for that.
+    expect(unlinked(one, 'toString')).toBe(one);
   });
 });
 
