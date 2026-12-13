@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Action } from '../shared/input.ts';
+import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
 const ZOOM_ITEMS: { action: Action; label: string; keys: string }[] = [
@@ -21,9 +22,11 @@ export function ZoomMenu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
+  const onKeyDown = useMenuNav(ref, open);
 
   return (
-    <div className="zoom-menu" ref={ref}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
+    <div className="zoom-menu" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
         className="menu-select"
@@ -36,7 +39,7 @@ export function ZoomMenu({
         {Math.round(zoom * 100)}%
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu" role="menu" aria-label="Zoom">
           {ZOOM_ITEMS.map((it) => (
             <button
               type="button"

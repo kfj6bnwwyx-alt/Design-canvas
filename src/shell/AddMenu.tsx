@@ -4,6 +4,7 @@ import { AddPagesForm } from './AddPagesForm.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import { DocIcon, DraftIcon, NoteIcon, PagesIcon, PlusIcon } from './icons.tsx';
+import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
 /** What the menu adds in one click, each with the key that does the same. */
@@ -32,12 +33,14 @@ export function AddMenu({ frames, device, onAddScreens, run }: Props) {
   const [open, setOpen] = useState<Open>('closed');
   const close = () => setOpen('closed');
   const ref = useOutsideClose(open !== 'closed', close);
+  const onKeyDown = useMenuNav(ref, open === 'menu');
   // The row that opened the pages is gone: the keyboard carries on in the list it opened.
   useEffect(() => {
     if (open === 'pages') ref.current?.querySelector<HTMLElement>('input, .hint')?.focus();
   }, [open, ref]);
   return (
-    <div className="zoom-menu" ref={ref}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
+    <div className="zoom-menu" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
         className="tool"
@@ -50,7 +53,7 @@ export function AddMenu({ frames, device, onAddScreens, run }: Props) {
         <PlusIcon />
       </button>
       {open === 'menu' && (
-        <div className="menu add-menu" role="menu">
+        <div className="menu add-menu" role="menu" aria-label="Add">
           <button
             type="button"
             role="menuitem"

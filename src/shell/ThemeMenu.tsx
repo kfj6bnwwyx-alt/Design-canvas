@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
+import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -16,13 +17,15 @@ export function ThemeMenu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
+  const onKeyDown = useMenuNav(ref, open);
   const values = theme.kind === 'class' ? ['light', theme.className] : theme.values;
   const items: { value: string | null; label: string }[] = [
     { value: null, label: 'App default' },
     ...values.map((v) => ({ value: v, label: titleCase(v) })),
   ];
   return (
-    <div className="zoom-menu" ref={ref}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
+    <div className="zoom-menu" ref={ref} onKeyDown={onKeyDown}>
       <button
         type="button"
         className="menu-select"
@@ -34,7 +37,7 @@ export function ThemeMenu({
         {choice === null ? 'Theme' : titleCase(choice)}
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu" role="menu" aria-label="Theme">
           {items.map((it) => (
             <button
               type="button"
