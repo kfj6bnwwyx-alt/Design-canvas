@@ -27,6 +27,17 @@ export function registerEditTools(
   who: () => Actor,
   pictures?: Pick<EditPictures, 'has'>,
 ) {
+  registerGetPendingEdits(server, store, comments, pictures);
+  registerMarkApplied(server, store, setStatus, who);
+  registerMarkFailed(server, store, who);
+}
+
+function registerGetPendingEdits(
+  server: McpServer,
+  store: EditStore,
+  comments: CommentStore | undefined,
+  pictures?: Pick<EditPictures, 'has'>,
+) {
   server.registerTool(
     'get_pending_edits',
     {
@@ -53,7 +64,14 @@ export function registerEditTools(
       });
     },
   );
+}
 
+function registerMarkApplied(
+  server: McpServer,
+  store: EditStore,
+  setStatus: (status: AgentStatus | null) => void,
+  who: () => Actor,
+) {
   server.registerTool(
     'mark_applied',
     {
@@ -81,7 +99,9 @@ export function registerEditTools(
       return text({ id, status: result.status });
     },
   );
+}
 
+function registerMarkFailed(server: McpServer, store: EditStore, who: () => Actor) {
   server.registerTool(
     'mark_failed',
     {
