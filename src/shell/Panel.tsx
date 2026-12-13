@@ -21,6 +21,8 @@ function commentsProps(
 ): ComponentProps<typeof CommentsPanel> {
   return {
     threads: comments.threads,
+    load: comments.load,
+    onReload: comments.reload,
     openId: comments.openThread,
     page,
     detached: comments.pins.detached,

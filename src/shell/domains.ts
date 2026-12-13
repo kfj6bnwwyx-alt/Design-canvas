@@ -156,7 +156,7 @@ export interface EditsDomain
 
 /** The threads, and what's going on with them on the board. */
 export interface CommentsDomain
-  extends Pick<CommentsApi, 'threads' | 'reply' | 'resolve' | 'remove' | 'ask'>,
+  extends Pick<CommentsApi, 'threads' | 'load' | 'reload' | 'reply' | 'resolve' | 'remove' | 'ask'>,
     Pick<
       CommentFlowApi,
       | 'pinRects'
@@ -351,6 +351,8 @@ export function commentsDomain(
   return {
     ...people,
     threads: comments.threads,
+    load: comments.load,
+    reload: comments.reload,
     reply: comments.reply,
     resolve: comments.resolve,
     remove: comments.remove,
