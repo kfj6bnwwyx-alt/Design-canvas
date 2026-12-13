@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { type DocPlacement, parsePlaceDocs } from '../src/shared/docPlacement.ts';
-import { canvasFile, readOwnFile, writeOwnFile } from './ownFile.ts';
+import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, writeOwnFile } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
 /** Where the cards still to be placed are kept: one person's, so it stays out of git (`LOCAL_FILES`). */
@@ -34,7 +34,10 @@ export function fileQueue(root: string): DocCardQueue {
     write(docs) {
       const text = `${JSON.stringify({ docs }, null, 2)}\n`;
       writing = writing
-        .then(() => writeOwnFile(root, file, text))
+        .then(async () => {
+          await keepLocalFilesOutOfGit(root);
+          await writeOwnFile(root, file, text);
+        })
         .catch(warnIfFailed(`couldn't keep ${path.basename(file)}`));
     },
   };

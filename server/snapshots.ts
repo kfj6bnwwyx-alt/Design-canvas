@@ -9,7 +9,7 @@ import type http from 'node:http';
 import path from 'node:path';
 import { deviceByName } from '../src/shared/devices.ts';
 import { isId } from '../src/shared/ids.ts';
-import { withoutHash } from '../src/shared/paths.ts';
+import { pageKey } from '../src/shared/paths.ts';
 import {
   MAX_SNAPSHOT,
   MAX_SNAPSHOTS_COUNT,
@@ -134,7 +134,7 @@ export class SnapshotFiles {
     if (!this.on) throw new Error('This canvas keeps no snapshots.');
     if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
     const { width, scrollY } = upload;
-    const page = withoutHash(upload.page);
+    const page = pageKey(upload.page);
     const id = snapshotKey(page, width);
     const index = await this.entries();
     const info: SnapshotInfo = {
@@ -215,7 +215,7 @@ export class SnapshotFiles {
    * width of the newest one. Null when it has none, this canvas keeps none, or it's too large to read.
    */
   async lastSeen(page: string, width: number): Promise<{ info: SnapshotInfo; html: string } | null> {
-    const own = withoutHash(page);
+    const own = pageKey(page);
     const ofPage = (await this.list()).filter((i) => i.page === own);
     const info = ofPage.find((i) => i.width === width) ?? ofPage[0];
     const html = info && (await this.read(info.id).catch(() => null));

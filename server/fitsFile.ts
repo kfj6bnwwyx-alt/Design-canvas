@@ -1,4 +1,12 @@
-import { canvasFile, isFileError, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
+import {
+  canvasFile,
+  isFileError,
+  keepLocalFilesOutOfGit,
+  readOwnFile,
+  removeOwnFile,
+  setAsideOwnFile,
+  writeOwnFile,
+} from './ownFile.ts';
 
 /**
  * What each screen's page measured, in `.canvas/fits.json`: the heights a screen with none of its own follows, so a new
@@ -46,8 +54,10 @@ export class FitsFile {
   }
 
   private async write(saved: object | null): Promise<void> {
-    if (saved) await writeOwnFile(this.root, this.file(), `${JSON.stringify(saved, null, 2)}\n`);
-    else await removeOwnFile(this.root, this.file());
+    if (saved) {
+      await keepLocalFilesOutOfGit(this.root);
+      await writeOwnFile(this.root, this.file(), `${JSON.stringify(saved, null, 2)}\n`);
+    } else await removeOwnFile(this.root, this.file());
   }
 
   private file(): string {

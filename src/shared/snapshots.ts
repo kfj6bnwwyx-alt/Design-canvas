@@ -6,7 +6,7 @@
 import { CANVAS_FOLDER } from './drafts.ts';
 import { isObject } from './guards.ts';
 import { isId } from './ids.ts';
-import { isPath, withoutHash } from './paths.ts';
+import { isPath, pageKey } from './paths.ts';
 
 /** Where a snapshot is served, on the drafts' origin. */
 export const SNAPSHOT_BASE = '/__canvas-snapshot/';
@@ -78,8 +78,8 @@ export const snapshotPage = (id: string) => `${SNAPSHOT_BASE}${id}`;
 /** The id of the mark at the spot the page was scrolled to: a snapshot opens at `#` this. */
 export const SCROLL_MARK = 'canvas-last-seen';
 
-/** How the shell and server match a screen to its snapshot: its page, without the #hash, at its width. */
-export const snapshotMatch = (page: string, width: number) => `${width} ${withoutHash(page)}`;
+/** How the shell and server match a screen to its snapshot: its page (a #/route is one, an #anchor isn't) at its width. */
+export const snapshotMatch = (page: string, width: number) => `${width} ${pageKey(page)}`;
 
 /** The snapshot an address is for, or null. */
 export function snapshotId(url: string): string | null {
@@ -99,7 +99,7 @@ export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
   if (!page(v.page) || !width(v.width) || !scroll(v.scrollY)) return null;
   if (typeof v.html !== 'string' || !v.html || snapshotBytes(v.html) > MAX_SNAPSHOT) return null;
   const upload: SnapshotUpload = {
-    page: withoutHash(v.page),
+    page: pageKey(v.page),
     width: v.width,
     html: v.html,
     scrollY: Math.round(v.scrollY),
