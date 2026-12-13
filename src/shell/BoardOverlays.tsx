@@ -103,7 +103,7 @@ interface BoardOverlaysProps {
   ready: Ready;
   config: Pick<ConfigDomain, 'target' | 'notice'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
-  board: PinsProps['board'] & Pick<BoardDomain, 'saveConflict' | 'trouble'>;
+  board: PinsProps['board'] & Pick<BoardDomain, 'saveConflict' | 'trouble' | 'openDoc'>;
   selection: AskProps['selection'];
   comments: PinsProps['comments'];
   claude: AskProps['claude'] & Pick<ClaudeDomain, 'status'>;
@@ -117,7 +117,10 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
       <AgentStatusLine status={claude.status} />
       <AppDownNotice target={config.target} />
       {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
-      {board.trouble.text && <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />}
+      {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
+      {board.trouble.text && !board.openDoc && (
+        <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
+      )}
       {config.notice && (
         <div className="app-down" role="status">
           <span>{config.notice}</span>
