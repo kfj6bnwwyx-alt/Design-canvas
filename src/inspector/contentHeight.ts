@@ -57,6 +57,152 @@ const LAYER_ATTRIBUTES = ['open', 'hidden', 'class', 'style', 'aria-modal', 'ari
  */
 const LAYER_EVENTS = ['transitionend', 'animationend', 'toggle', 'close', 'cancel'];
 
+const LAYER_INIT: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  attributes: true,
+  attributeFilter: LAYER_ATTRIBUTES,
+};
+
+type Report = (height: number, viewport: number, layer: boolean, rendered: boolean) => void;
+
+/** The state of one `watchContentHeight`: what was last said, and the timers for what is still to be looked at. */
+class HeightWatch {
+  private last = '';
+  // Since when a layer has been seen open without a break (pageLayer.ts), by `now`, and the timer for its moment.
+  private since: number | null = null;
+  private mark: ReturnType<typeof setTimeout> | undefined;
+  private looked = Number.NEGATIVE_INFINITY;
+  private settle: ReturnType<typeof setTimeout> | undefined;
+  private waiting = false;
+  private shown = false;
+  // When the last change came that a look was held back for: a layer found open by a look that was late can't have been opened before it.
+  private triggered: number | null = null;
+  // A look for a layer says nothing new of the height: that is measured once the page has settled (`measure`), not
+  // in the middle of a change, which can be a height the page never rests at.
+  // It goes with the window height it was measured at: said with a newer window, a height the page hasn't answered to yet
+  // would look like content that didn't follow its window.
+  private reported: { height: number; viewport: number } | null = null;
+  // Whether the page has drawn a frame since its window last changed: one that hasn't (out of view, where Chrome holds
+  // animation frames back) hasn't run what it does on a resize in a frame, so the height says nothing of it yet.
+  private rendered = true;
+  private heldSince: number | null = null;
+  private heldAlways = false;
+  private readonly mutations: MutationObserver;
+  // A modal in a component's open shadow root is as much the page's: its changes and events are followed there too.
+  private readonly shadows: ShadowWatch;
+
+  constructor(
+    private readonly report: Report,
+    private readonly layerSeen: (() => boolean) | undefined,
+    private readonly now: () => number,
+  ) {
+    this.mutations = new MutationObserver((records) => {
+      this.shadows.added(records);
+      this.lookSoon();
+    });
+    this.shadows = new ShadowWatch(this.mutations, LAYER_INIT, (target) => this.listenForLayers(target));
+  }
+
+  /** Begin watching the page; the way to ask for a report regardless. */
+  start(): () => void {
+    for (const at of LATE_LOOKS) setTimeout(this.changed, at);
+    const observer = new ResizeObserver(this.changed);
+    observer.observe(document.documentElement);
+    if (document.body) observer.observe(document.body);
+    window.addEventListener('resize', () => this.windowResized());
+    this.mutations.observe(document.documentElement, LAYER_INIT);
+    this.listenForLayers(document);
+    this.shadows.start(document);
+    return () => this.measure(true);
+  }
+
+  private readonly changed = () => this.measure(false);
+
+  private windowResized(): void {
+    this.rendered = false;
+    nextFrame(() => {
+      this.rendered = true;
+      this.changed();
+    });
+    this.changed();
+  }
+
+  private listenForLayers(target: Document | ShadowRoot): void {
+    for (const type of LAYER_EVENTS) target.addEventListener(type, this.lookSoon, true);
+  }
+
+  private open(): boolean {
+    return this.layerSeen ? this.layerSeen() : layerOpen(pageEnv(() => this.shadows.open()));
+  }
+
+  /** The height and window to say: the last ones for a look at a layer alone, else a fresh measure. */
+  private measured(layerOnly: boolean): { height: number; viewport: number } {
+    return (layerOnly && this.reported) || { height: contentHeight(), viewport: window.innerHeight };
+  }
+
+  /** Whether a layer is open and shown now; the timer for the moment it will have stayed long enough is set. */
+  private layerNow(): boolean {
+    const seen = this.open();
+    const state = layerShown(this.since ?? (seen ? this.triggered : null), seen, this.now(), LAYER_DELAY);
+    this.triggered = null;
+    this.since = state.since;
+    this.shown = state.shown;
+    clearTimeout(this.mark);
+    const since = this.since;
+    if (seen && !state.shown && since !== null)
+      this.mark = setTimeout(() => this.look(false, true), Math.max(0, LAYER_DELAY - (this.now() - since)));
+    return state.shown;
+  }
+
+  private look(always: boolean, layerOnly = false): void {
+    this.looked = this.now();
+    const { height, viewport } = this.measured(layerOnly);
+    const shown = this.layerNow();
+    // Before the first height has settled there is nothing to say about a layer that is not showing.
+    if (layerOnly && this.reported === null && !shown) return;
+    const key = `${height} ${viewport} ${shown} ${this.rendered}`;
+    if (!always && key === this.last) return;
+    this.last = key;
+    this.reported = { height, viewport };
+    this.report(height, viewport, shown, this.rendered);
+  }
+
+  /**
+   * The height or window changed: looked at when it settles, or at the latest `MAX_SETTLE` after the first change held
+   * back (by the clock, so a restart doesn't push it on), since a page that never settles is measured about that often.
+   */
+  private measure(always: boolean): void {
+    clearTimeout(this.settle);
+    this.heldSince ??= this.now();
+    this.heldAlways ||= always;
+    const wait = Math.min(SETTLE, Math.max(0, this.heldSince + MAX_SETTLE - this.now()));
+    this.settle = setTimeout(() => {
+      const every = this.heldAlways;
+      this.heldSince = null;
+      this.heldAlways = false;
+      this.look(every);
+    }, wait);
+  }
+
+  /** Something that may open or close a layer: looked at at once, and then not again for `LOOK_EVERY`. */
+  private readonly lookSoon = (): void => {
+    // While a layer is shown a look is cheap to ask for, so that its going is seen soon.
+    const wait = this.looked + (this.shown ? LOOK_WHILE_SHOWN : LOOK_EVERY) - this.now();
+    if (wait <= 0) {
+      this.look(false, true);
+      return;
+    }
+    this.triggered = this.now();
+    if (this.waiting) return;
+    this.waiting = true;
+    setTimeout(() => {
+      this.waiting = false;
+      this.look(false, true);
+    }, wait);
+  };
+}
+
 /**
  * Report the content's height when it or the window changes, and whether a layer is open over it (pageLayer.ts: a
  * modal opening doesn't resize anything). Returns a way to ask for a report regardless.
@@ -67,115 +213,9 @@ const LAYER_EVENTS = ['transitionend', 'animationend', 'toggle', 'close', 'cance
  * Rather than chained waits, each of which would take that long.
  */
 export function watchContentHeight(
-  report: (height: number, viewport: number, layer: boolean, rendered: boolean) => void,
+  report: Report,
   layerSeen?: () => boolean,
   now: () => number = () => performance.now(),
 ): () => void {
-  let last = '';
-  // Since when a layer has been seen open without a break (pageLayer.ts), by `now`, and the timer for its moment.
-  let since: number | null = null;
-  let mark: ReturnType<typeof setTimeout> | undefined;
-  let looked = Number.NEGATIVE_INFINITY;
-  let settle: ReturnType<typeof setTimeout> | undefined;
-  let waiting = false;
-  let shown = false;
-  // When the last change came that a look was held back for: a layer found open by a look that was late can't have been opened before it.
-  let triggered: number | null = null;
-
-  const open = (): boolean => (layerSeen ? layerSeen() : layerOpen(pageEnv(() => shadows.open())));
-
-  // A look for a layer says nothing new of the height: that is measured once the page has settled (`measure`), not
-  // in the middle of a change, which can be a height the page never rests at.
-  // It goes with the window height it was measured at: said with a newer window, a height the page hasn't answered to yet
-  // would look like content that didn't follow its window.
-  let reported: { height: number; viewport: number } | null = null;
-  // Whether the page has drawn a frame since its window last changed: one that hasn't (out of view, where Chrome holds
-  // animation frames back) hasn't run what it does on a resize in a frame, so the height says nothing of it yet.
-  let rendered = true;
-  const look = (always: boolean, layerOnly = false) => {
-    looked = now();
-    const { height, viewport } = (layerOnly && reported) || { height: contentHeight(), viewport: window.innerHeight };
-    const seen = open();
-    const state = layerShown(since ?? (seen ? triggered : null), seen, now(), LAYER_DELAY);
-    triggered = null;
-    since = state.since;
-    shown = state.shown;
-    clearTimeout(mark);
-    if (seen && !state.shown && since !== null)
-      mark = setTimeout(() => look(false, true), Math.max(0, LAYER_DELAY - (now() - since)));
-    // Before the first height has settled there is nothing to say about a layer that is not showing.
-    if (layerOnly && reported === null && !state.shown) return;
-    const key = `${height} ${viewport} ${state.shown} ${rendered}`;
-    if (!always && key === last) return;
-    last = key;
-    reported = { height, viewport };
-    report(height, viewport, state.shown, rendered);
-  };
-
-  /**
-   * The height or window changed: looked at when it settles, or at the latest `MAX_SETTLE` after the first change held
-   * back (by the clock, so a restart doesn't push it on), since a page that never settles is measured about that often.
-   */
-  let heldSince: number | null = null;
-  let heldAlways = false;
-  const measure = (always: boolean) => {
-    clearTimeout(settle);
-    heldSince ??= now();
-    heldAlways ||= always;
-    const wait = Math.min(SETTLE, Math.max(0, heldSince + MAX_SETTLE - now()));
-    settle = setTimeout(() => {
-      const every = heldAlways;
-      heldSince = null;
-      heldAlways = false;
-      look(every);
-    }, wait);
-  };
-  const changed = () => measure(false);
-
-  /** Something that may open or close a layer: looked at at once, and then not again for `LOOK_EVERY`. */
-  const lookSoon = () => {
-    // While a layer is shown a look is cheap to ask for, so that its going is seen soon.
-    const wait = looked + (shown ? LOOK_WHILE_SHOWN : LOOK_EVERY) - now();
-    if (wait <= 0) return look(false, true);
-    triggered = now();
-    if (waiting) return;
-    waiting = true;
-    setTimeout(() => {
-      waiting = false;
-      look(false, true);
-    }, wait);
-  };
-
-  const events = (target: Document | ShadowRoot) => {
-    for (const type of LAYER_EVENTS) target.addEventListener(type, lookSoon, true);
-  };
-  const mutations = new MutationObserver((records) => {
-    shadows.added(records);
-    lookSoon();
-  });
-  const init: MutationObserverInit = {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: LAYER_ATTRIBUTES,
-  };
-  // A modal in a component's open shadow root is as much the page's: its changes and events are followed there too.
-  const shadows = new ShadowWatch(mutations, init, events);
-
-  for (const at of LATE_LOOKS) setTimeout(changed, at);
-  const observer = new ResizeObserver(changed);
-  observer.observe(document.documentElement);
-  if (document.body) observer.observe(document.body);
-  window.addEventListener('resize', () => {
-    rendered = false;
-    nextFrame(() => {
-      rendered = true;
-      changed();
-    });
-    changed();
-  });
-  mutations.observe(document.documentElement, init);
-  events(document);
-  shadows.start(document);
-  return () => measure(true);
+  return new HeightWatch(report, layerSeen, now).start();
 }
