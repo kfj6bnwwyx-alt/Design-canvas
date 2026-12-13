@@ -21,7 +21,7 @@
   background: var(--accent-fill);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--small);
   font-weight: 700;
   transform: translateY(-100%);
   pointer-events: auto;
@@ -100,7 +100,7 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.225);
   color: var(--text);
   color-scheme: light;
-  font-size: 12px;
+  font-size: var(--prose);
 }
 
 .comment-card textarea,
@@ -296,7 +296,7 @@
 
 .thread-group {
   margin: 12px 12px 2px;
-  font-size: 11px;
+  font-size: var(--small);
   font-weight: 600;
 }
 
@@ -422,7 +422,7 @@
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #26282c;
+  background: var(--bg-input);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   list-style: none;
 }
