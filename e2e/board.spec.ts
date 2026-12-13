@@ -98,7 +98,9 @@ test('names a frame: its name and size sit above it, and Esc goes back', async (
   await open(page);
   const label = page.locator('.device-label');
   await expect(label.locator('.device-name')).toHaveText('Laptop');
-  await expect(label.locator('.device-meta')).toHaveText('1280×800');
+  // The height is the device's until the page has been measured, and the page's after: either is a size.
+  const size = /^1280×\d+$/;
+  await expect(label.locator('.device-meta')).toHaveText(size);
 
   await label.dblclick();
   const input = page.getByRole('textbox', { name: 'Screen name' });
@@ -107,7 +109,7 @@ test('names a frame: its name and size sit above it, and Esc goes back', async (
   await page.keyboard.press('Enter');
   await expect(input).toHaveCount(0);
   await expect(label.locator('.device-name')).toHaveText('Checkout');
-  await expect(label.locator('.device-meta')).toHaveText('1280×800');
+  await expect(label.locator('.device-meta')).toHaveText(size);
 
   // The panel has it too, and it survives a reload.
   await expect(page.getByRole('textbox', { name: 'Name of screen' })).toHaveValue('Checkout');

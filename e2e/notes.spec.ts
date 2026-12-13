@@ -1,7 +1,12 @@
+import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, dragTo, middle, open } from './helpers.ts';
 
 clearBoardBeforeEach();
+
+// A flow here has Claude write a document; it's taken away so the next flow's outline doesn't list it.
+const DOCS = process.env.CANVAS_E2E_DOCS ?? 'fixtures/vite-react/.canvas/docs';
+test.afterEach(() => fs.rm(DOCS, { recursive: true, force: true }));
 
 test('writes a note with bold text, keeps it across reloads and deletes it', async ({ page }) => {
   await open(page);
