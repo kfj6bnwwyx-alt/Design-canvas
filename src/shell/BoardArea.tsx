@@ -17,7 +17,7 @@ interface BoardAreaProps extends Omit<ShellDomains, 'edits'> {
 /** Why there's no theme menu when the app only follows the system setting. */
 function themeNote(context: ProjectContext | null): string {
   return context?.theme?.kind === 'media'
-    ? "The app's theme follows the system setting (prefers-color-scheme), which a page in a frame can't be given, so there's no theme menu."
+    ? "The app's theme follows the system setting (prefers-color-scheme), which a page in a screen can't be given, so there's no theme menu."
     : '';
 }
 
