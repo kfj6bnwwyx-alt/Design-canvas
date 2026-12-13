@@ -1,5 +1,6 @@
 // What the summary says about `--unsent-edits`: which screens show the edits, and which couldn't.
 
+import { plural } from '../../src/shared/text.ts';
 import type { UnsentReport } from './unsent.ts';
 
 export interface UnsentLine {
@@ -9,8 +10,6 @@ export interface UnsentLine {
   /** Each screen's name and page, by id. */
   labels: Record<string, string>;
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A sentence or two, for the paragraph on what's public. */
 export function describeUnsent({ report, edits, labels }: UnsentLine): string {

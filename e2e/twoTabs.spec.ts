@@ -1,0 +1,121 @@
+import { expect, type Page, test } from '@playwright/test';
+import { clearBoardBeforeEach, connectClaude, open } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+const API = '/__canvas/api/board/saved';
+const frames = [
+  { id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 0 },
+  { id: 'f_two', path: '/', device: 'Mobile', x: 1700, y: 0 },
+];
+const saved = async (page: Page) => (await page.request.get(API)).json();
+
+/** What Claude's tools answer, as `{ error }` for a refusal. */
+async function asClaude() {
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    const said = (r.content as { text: string }[])[0].text;
+    return r.isError ? { error: said } : JSON.parse(said);
+  };
+  return { claude, call };
+}
+
+test('what Claude puts on the board is put there once, with two tabs open', async ({ page, context }) => {
+  await page.request.post(API, { data: { version: 2, frames, notes: [], connectors: [] } });
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  const { claude, call } = await asClaude();
+
+  // A note is made by the tab that claimed it, which answers Claude with the note's id.
+  const made = await call('add_note', { text: 'Once only', near: { page: '/', device: 'Laptop' } });
+  expect(made.ok).toBe(true);
+  expect(made.id).toBeTruthy();
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(other.locator('.note')).toHaveCount(1);
+  await expect.poll(async () => (await saved(page)).notes?.length).toBe(1);
+  expect((await saved(page)).notes[0].id).toBe(made.id);
+
+  // So is a line, and taking it off.
+  const drawn = await call('draw_line', { from: { page: '/', device: 'Laptop' }, to: { page: '/', device: 'Mobile' } });
+  expect(drawn.ok).toBe(true);
+  await expect(page.locator('.connector')).toHaveCount(1);
+  await expect(other.locator('.connector')).toHaveCount(1);
+  await expect.poll(async () => (await saved(page)).connectors?.length).toBe(1);
+  expect((await saved(page)).connectors[0].id).toBe(drawn.id);
+
+  // The tab that lost follows the saved board by itself (one note and one line in each, never two), reloaded or not.
+  await page.reload();
+  await other.reload();
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(other.locator('.note')).toHaveCount(1);
+  await expect(page.locator('.connector')).toHaveCount(1);
+  await expect(other.locator('.connector')).toHaveCount(1);
+  expect((await saved(page)).notes).toHaveLength(1);
+  expect((await saved(page)).connectors).toHaveLength(1);
+  await claude.close();
+});
+
+test('a change saved in one tab shows in the other without a reload, and the saving tab keeps its undo', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(other.locator('.device')).toHaveCount(1);
+
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(other.locator('.device')).toHaveCount(2);
+  await expect(page.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toBeHidden();
+  await expect(other.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toBeHidden();
+
+  // The saving tab was not reloaded: its undo still has the step, and the other follows it back.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(other.locator('.device')).toHaveCount(1);
+});
+
+test('a tab with changes of its own is asked, not overwritten, by the other tab saving', async ({ page, context }) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  await other.route(`**${API}`, (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await other.keyboard.press('f');
+  await expect(other.locator('.device')).toHaveCount(2);
+
+  await page.keyboard.press('f');
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(3);
+  const notice = other.getByRole('alert').filter({ hasText: 'saved somewhere else' });
+  await expect(notice).toBeVisible();
+  await expect(other.locator('.device')).toHaveCount(2);
+});
+
+test('a run of Claude commands lands in one tab, so a line can end on the note just made', async ({
+  page,
+  context,
+}) => {
+  await page.request.post(API, { data: { version: 2, frames, notes: [], connectors: [] } });
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  const { claude, call } = await asClaude();
+
+  for (let i = 1; i <= 4; i++) {
+    const note = await call('add_note', { text: `Note ${i}`, near: { page: '/', device: 'Laptop' } });
+    expect(note.ok).toBe(true);
+    const line = await call('draw_line', { from: { note: note.id }, to: { page: '/', device: 'Mobile' } });
+    expect(line.error).toBeUndefined();
+    expect(line.ok).toBe(true);
+  }
+  await expect.poll(async () => (await saved(page)).notes?.length).toBe(4);
+  await expect.poll(async () => (await saved(page)).connectors?.length).toBe(4);
+  // All of it was done in one tab, and the other follows it.
+  const counts = [await page.locator('.note').count(), await other.locator('.note').count()];
+  expect(counts.sort()).toEqual([4, 4]);
+  await claude.close();
+});

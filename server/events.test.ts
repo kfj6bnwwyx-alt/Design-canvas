@@ -21,6 +21,25 @@ describe('EventStream', () => {
     expect(write).toHaveBeenCalledWith('event: claude\ndata: {"turns":[]}\n\n');
   });
 
+  it('knows which tabs are connected by the id they gave, and forgets one that leaves', () => {
+    const events = new EventStream();
+    const { req, res } = client();
+    (req as { url?: string }).url = '/__canvas/api/events?tab=abc-1';
+    events.subscribe(req, res);
+    expect(events.hasTab('abc-1')).toBe(true);
+    expect(events.hasTab('other')).toBe(false);
+    req.emit('close');
+    expect(events.hasTab('abc-1')).toBe(false);
+  });
+
+  it('takes no id that is not one', () => {
+    const events = new EventStream();
+    const { req, res } = client();
+    (req as { url?: string }).url = `/__canvas/api/events?tab=${'x'.repeat(65)}`;
+    events.subscribe(req, res);
+    expect(events.hasTab('x'.repeat(65))).toBe(false);
+  });
+
   it('sends later events to everyone connected, until they leave', () => {
     const events = new EventStream();
     const { req, res, write } = client();

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { TAB_ID } from './tabId.ts';
 import { useLatest } from './useLatest.ts';
 
 // One EventSource for the whole shell: browsers allow only about six open
@@ -8,7 +9,7 @@ let users = 0;
 
 function open(): EventSource {
   users++;
-  source ??= new EventSource('/__canvas/api/events');
+  source ??= new EventSource(`/__canvas/api/events?tab=${TAB_ID}`);
   return source;
 }
 

@@ -12,6 +12,11 @@ describe('lookAtBoardFile', () => {
     expect(lookAtBoardFile(null, '{"a":2}')).toEqual({ kind: 'changed', board: { a: 2 } });
   });
 
+  it('knows the same board in other formatting, or with the keys in another order', () => {
+    expect(lookAtBoardFile('{"a":1,"b":[1,2]}', '{\n  "b": [1, 2],\n  "a": 1\n}\n')).toEqual({ kind: 'same' });
+    expect(lookAtBoardFile('{"a":1,"b":[1,2]}', '{"a":1,"b":[2,1]}')).toHaveProperty('kind', 'changed');
+  });
+
   it('says a removed file is gone, not a board', () => {
     expect(lookAtBoardFile('{"a":1}', null)).toEqual({ kind: 'gone' });
   });

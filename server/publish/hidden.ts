@@ -2,6 +2,7 @@
 // published board is public, so this leaves them out of it, with the lines attached to them. A document is hidden if any
 // card for it is, as Claude's own tools judge it (src/shell/boardNotes.ts): every card for it goes.
 
+import { plural } from '../../src/shared/text.ts';
 import type { Board, ConnectorEnd } from '../../src/shell/board.ts';
 import { isAttached } from '../../src/shell/connectors.ts';
 import type { ProjectBoard } from './read.ts';
@@ -12,8 +13,6 @@ export interface LeftOut {
   docs: number;
   lines: number;
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The board without what's hidden from Claude, and what that took out. */
 export function withoutHiddenItems(board: Board): { board: Board; left: LeftOut } {

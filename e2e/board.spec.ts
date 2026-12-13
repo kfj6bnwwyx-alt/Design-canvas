@@ -522,6 +522,9 @@ test('a toolbar menu closes on a press on a screen’s name, on a note, and insi
 test('a tab that missed another tab’s save asks before it saves over it', async ({ page, context, request }) => {
   const api = '/__canvas/api/board/saved';
   const saved = async () => (await request.get(api)).json();
+  // The first tab's events are cut, as when its connection dropped meanwhile: other tabs' saves are announced to the
+  // open ones (`board-changed`), and a tab that doesn't hear one still finds out at its next save.
+  await page.route('**/__canvas/api/events*', (route) => route.abort());
   await open(page);
   await page.keyboard.press('f');
   await expect.poll(async () => (await saved())?.frames?.length).toBe(2);
