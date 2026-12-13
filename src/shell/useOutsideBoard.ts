@@ -1,9 +1,9 @@
 import { type MutableRefObject, type RefObject, useState } from 'react';
 import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
-import { fetchSaved, releaseHeldBoard } from './boardStore.ts';
+import { fetchSaved, PAGE_ID, releaseHeldBoard } from './boardStore.ts';
 import { latestOnly } from './latestOnly.ts';
-import { type Adopted, changedStamp, outsideAction } from './outsideBoard.ts';
+import { type Adopted, changedBy, changedStamp, outsideAction } from './outsideBoard.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 /** What `useSavedBoard` keeps track of, which a board changed outside the canvas has to agree with. */
@@ -33,7 +33,8 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
   useServerEvent(
     'board-changed',
     (data) => {
-      if (changedStamp(data) === t.base.current) return;
+      // This tab's own save is announced to the others, and it has what it saved.
+      if (changedBy(data) === PAGE_ID || changedStamp(data) === t.base.current) return;
       const latest = begin();
       fetchSaved().then(({ board, savedAt }) => {
         if (!latest()) return;

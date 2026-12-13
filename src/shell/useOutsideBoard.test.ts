@@ -14,6 +14,7 @@ vi.mock('./serverEvents.ts', () => ({
 vi.mock('./boardStore.ts', () => ({
   fetchSaved: () => new Promise((resolve) => answers.pending.push(resolve)),
   releaseHeldBoard: () => {},
+  PAGE_ID: 'p_me',
 }));
 
 const { useOutsideBoard } = await import('./useOutsideBoard.ts');
@@ -48,6 +49,26 @@ describe('useOutsideBoard', () => {
     await settle();
     expect(taken.map((b) => (b as unknown as { name: string }).name)).toEqual(['newer']);
     expect(tracked.base.current).toBe(3);
+    hook.unmount();
+  });
+
+  it('does not take the announcement of its own save', async () => {
+    const taken: Board[] = [];
+    const tracked = {
+      target: 'x',
+      project: null,
+      latest: { current: null },
+      base: { current: 1 },
+      savedText: { current: null },
+      queuedText: { current: null },
+      setBoard: (b: Board) => taken.push(b),
+      ask: () => {},
+    };
+    const hook = renderHook(() => useOutsideBoard(tracked));
+    hearing.handler?.({ savedAt: 2, savedBy: 'p_me' });
+    expect(answers.pending).toHaveLength(0);
+    hearing.handler?.({ savedAt: 3, savedBy: 'p_other' });
+    expect(answers.pending).toHaveLength(1);
     hook.unmount();
   });
 });

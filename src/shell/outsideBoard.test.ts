@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultBoard } from './board.ts';
 import { startHistory } from './history.ts';
-import { changedStamp, outsideAction, startedAt } from './outsideBoard.ts';
+import { changedBy, changedStamp, outsideAction, startedAt } from './outsideBoard.ts';
 
 const board = defaultBoard('http://localhost:3000');
 
@@ -23,6 +23,15 @@ describe('changedStamp', () => {
     expect(changedStamp({ savedAt: 5 })).toBe(5);
     expect(changedStamp({ savedAt: '5' })).toBeNull();
     expect(changedStamp(null)).toBeNull();
+  });
+});
+
+describe('changedBy', () => {
+  it('reads the saving tab from an announcement, and nothing from an outside change', () => {
+    expect(changedBy({ savedAt: 5, savedBy: 'p_1' })).toBe('p_1');
+    expect(changedBy({ savedAt: 5 })).toBeNull();
+    expect(changedBy({ savedBy: 7 })).toBeNull();
+    expect(changedBy(null)).toBeNull();
   });
 });
 
