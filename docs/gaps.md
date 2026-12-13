@@ -279,6 +279,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 ## Flaky tests
 
 - The causes of the flaky flows and unit tests found so far are fixed (see the `test:` and `fix:` commits merged with pull request 3). One `e2e/fitLoops.spec.ts` flow other than the feed and list ones failed once in a 15-minute run on a busy machine and was not reproduced: the old code passed 46 of 46 at a load of 6 and 69 of 69 at a load of 12. Flows there that poll for a height and then read the 50 ms record of it (`:432`, `:451`, `:537`) read the record as the fixed ones did and could fail the same way under load; use `waitShown` if one does.
+- `e2e/resting.spec.ts` "an edit to a resting screen is applied once it is live, and verifies" fails about one run in four when repeated on its own (3 of 12, the same before and after rounds 4 to 6): the click made in the snapshot wakes the screen, but the element isn't selected on the live page afterwards, so the panel has no fields. It is the hand-over of the pick (`select-anchored`, `src/inspector/findLater.ts`) racing the page's wake, which a person would see as a click that only woke the screen. Not yet found.
 
 ## Small bugs
 
