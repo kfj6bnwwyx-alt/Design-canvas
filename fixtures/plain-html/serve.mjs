@@ -8,7 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 const port = Number(process.argv[2] ?? 5500);
 const dir = path.resolve(process.argv[3] ?? path.dirname(fileURLToPath(import.meta.url)));
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf' };
+// A font is kept by the browser, as a site's are, and no other origin is allowed it (e2e/drafts.spec.ts).
+const headers = (ext) => ({
+  'content-type': types[ext] ?? 'application/octet-stream',
+  ...(ext === '.ttf' && { 'cache-control': 'max-age=600' }),
+});
 
 http
   .createServer(async (req, res) => {
@@ -17,7 +22,7 @@ http
     if (!file.startsWith(dir)) return res.writeHead(403).end();
     try {
       const body = await fs.readFile(file);
-      res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' }).end(body);
+      res.writeHead(200, headers(path.extname(file))).end(body);
     } catch {
       res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
     }
