@@ -16,4 +16,17 @@ describe('a request to place documents, as the board reads it', () => {
     expect(parsePlaceDocs(null)).toEqual([]);
     expect(parsePlaceDocs({ docs: 'plan' })).toEqual([]);
   });
+
+  it('keeps the id a request carries, if it is text', () => {
+    const docs = [
+      { slug: 'a', id: 'r1' },
+      { slug: 'b', id: 7 },
+      { slug: 'c', id: '' },
+    ];
+    expect(parsePlaceDocs({ docs })).toEqual([
+      { slug: 'a', about: [], id: 'r1' },
+      { slug: 'b', about: [] },
+      { slug: 'c', about: [] },
+    ]);
+  });
 });

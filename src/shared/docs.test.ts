@@ -14,6 +14,7 @@ import {
   parseDocInfo,
   parseDocList,
   parseDocStamps,
+  parseOmitted,
   shouldRenameDoc,
   withoutOtherFrontmatter,
 } from './docs.ts';
@@ -167,5 +168,13 @@ describe('the docs event', () => {
     expect(docStampsChanged(a, [{ slug: 'a', updatedAt: '2' }])).toBe(true);
     expect(docStampsChanged(a, [])).toBe(true);
     expect(docStampsChanged(null, [])).toBe(true);
+  });
+});
+
+describe('the count of documents left out', () => {
+  it('is a positive whole number, else none', () => {
+    expect(parseOmitted({ omitted: 5 })).toBe(5);
+    for (const bad of [{ omitted: -1 }, { omitted: 1.5 }, { omitted: '5' }, {}, null, 'x'])
+      expect(parseOmitted(bad)).toBe(0);
   });
 });

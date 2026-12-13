@@ -290,16 +290,27 @@ describe('DocFiles and the board', () => {
     const names = Array.from({ length: MAX_DOCS + 5 }, (_, i) => `doc-${String(i).padStart(3, '0')}`);
     await Promise.all(names.map((n) => fs.writeFile(path.join(folder(), `${n}.md`), n)));
     const warned: string[] = [];
-    docs = new DocFiles(root, (list) => changes.push(list), {
-      cards: () => new Set(['doc-204']),
-      warn: (message) => warned.push(message),
-    });
+    const omittedSaid: number[] = [];
+    docs = new DocFiles(
+      root,
+      (list, omitted) => {
+        changes.push(list);
+        omittedSaid.push(omitted);
+      },
+      {
+        cards: () => new Set(['doc-204']),
+        warn: (message) => warned.push(message),
+      },
+    );
     const listed = (await docs.list()).map((d) => d.slug);
     expect(listed).toHaveLength(MAX_DOCS);
     expect(listed).toContain('doc-204');
     await docs.announce();
     expect(changes.at(-1)?.map((s) => s.slug)).toContain('doc-204');
     expect(warned[0]).toMatch(/205 documents.*200/);
+    // And the five left out are counted, to the list and to the event, for the outline to say.
+    expect(docs.omitted).toBe(5);
+    expect(omittedSaid.at(-1)).toBe(5);
   });
 
   it('says when each document changed from the file’s time alone, even one it could not read', async () => {

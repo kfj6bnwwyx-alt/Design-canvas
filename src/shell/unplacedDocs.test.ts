@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DocInfo } from '../shared/docs.ts';
 import type { Board } from './board.ts';
-import { docsWithoutCards, filterUnplaced } from './unplacedDocs.ts';
+import { docsWithoutCards, filterUnplaced, omittedNotice } from './unplacedDocs.ts';
 
 const info = (slug: string, title: string): DocInfo => ({
   slug,
@@ -40,5 +40,13 @@ describe('documents with no card', () => {
     expect(filterUnplaced(all, ' CHECKOUT ')).toHaveLength(2);
     expect(filterUnplaced(all, 'brief-2').map((d) => d.slug)).toEqual(['brief-2']);
     expect(filterUnplaced(all, '')).toBe(all);
+  });
+});
+
+describe('the notice of documents left out', () => {
+  it('says nothing when none is, and counts the ones that are', () => {
+    expect(omittedNotice(0)).toBe('');
+    expect(omittedNotice(1)).toMatch(/200 documents.*1 more document in .*isn't listed.*file is missing/);
+    expect(omittedNotice(5)).toMatch(/5 more documents in .*aren't listed/);
   });
 });

@@ -742,3 +742,40 @@ test('a table gets a column added, one aligned and one deleted from the toolbar,
   await expect(source).toHaveValue(/\| a \| {3}\|\n\| --: \| --- \|\n\| c \| {3}\|/);
   await client.close();
 });
+
+test('a document Claude makes gets one card, with two tabs open', async ({ page, context, request }) => {
+  const saved = async () => (await request.get('/__canvas/api/board/saved')).json();
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+
+  const client = await claude();
+  await client.callTool({ name: 'write_doc', arguments: { title: 'Shared brief', text: 'Two tabs, one card.' } });
+  const cards = async () => (await page.locator('.doc-card').count()) + (await other.locator('.doc-card').count());
+  await expect.poll(cards).toBe(1);
+  await expect.poll(async () => ((await saved())?.docs ?? []).length).toBe(1);
+
+  // Neither tab was left with a card of its own to save over the other's.
+  await expect(page.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toHaveCount(0);
+  await expect(other.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toHaveCount(0);
+  await page.reload();
+  await other.reload();
+  await expect(page.locator('.doc-card[data-doc="shared-brief"]')).toHaveCount(1);
+  await expect(other.locator('.doc-card[data-doc="shared-brief"]')).toHaveCount(1);
+  expect((await saved()).docs).toHaveLength(1);
+  await client.close();
+});
+
+test('the outline says when the project holds more documents than the canvas lists', async ({ page }) => {
+  await fs.mkdir(DOCS, { recursive: true });
+  const names = Array.from({ length: 203 }, (_, i) => `doc-${String(i).padStart(3, '0')}`);
+  await Promise.all(names.map((n) => fs.writeFile(`${DOCS}/${n}.md`, `Document ${n}.`)));
+  await open(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(page.locator('.outline-notice')).toContainText('lists 200 documents');
+  await expect(page.locator('.outline-notice')).toContainText('3 more documents in .canvas/docs/');
+
+  // Taking them away takes the notice with them.
+  await Promise.all(names.slice(0, 5).map((n) => fs.rm(`${DOCS}/${n}.md`)));
+  await expect(page.locator('.outline-notice')).toHaveCount(0);
+});

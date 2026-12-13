@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type DocPlacement, PLACE_DOCS_EVENT, parsePlaceDocs } from '../shared/docPlacement.ts';
 import { type CanvasItem, DOC_WIDTH } from './board.ts';
+import { claimPlacements } from './docClaims.ts';
 import { cardsToPlace } from './docPlacing.ts';
 import type { Layers } from './layers.ts';
 import { fitBeside, OUTLINE_INSET } from './outlineFly.ts';
@@ -15,18 +16,30 @@ import { useLatest } from './useLatest.ts';
 export interface DocPlacingApi {
   /** The project's documents with no card on the board, by title. */
   unplaced: UnplacedDoc[];
+  /** How many documents the project holds past what the canvas lists, which the outline says. */
+  omitted: number;
   /** A card for the document where a new note would go, selected and brought into view: one step to undo. */
   place: (slug: string) => void;
 }
 
 interface Options {
   boards: Pick<BoardApi, 'addDoc' | 'board' | 'sizes'>;
-  docs: Pick<DocsApi, 'bySlug'>;
+  docs: Pick<DocsApi, 'bySlug' | 'omitted'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'worldCenter'>;
   selectItem: (item: CanvasItem) => void;
   show: (layer: keyof Layers) => void;
   /** So that placing is a step of its own to undo. */
   checkpoint: () => void;
+}
+
+/** Cards beside the screens the documents are about, as one step to undo, without touching the selection or view. */
+function placeCards(options: Options, placements: DocPlacement[]): void {
+  const { boards, camera, checkpoint } = options;
+  if (!boards.board || !placements.length) return;
+  const spots = cardsToPlace(boards.board, boards.sizes, placements, camera.worldCenter());
+  if (!spots.length) return;
+  checkpoint();
+  for (const s of spots) boards.addDoc(s.x, s.y, s.slug);
 }
 
 /**
@@ -47,13 +60,11 @@ export function useDocPlacing(options: Options): DocPlacingApi {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a request arrives or the board first loads
   useEffect(() => {
-    const { boards, camera, checkpoint } = latest.current;
-    if (!boards.board || !waiting.current.length) return;
-    const spots = cardsToPlace(boards.board, boards.sizes, waiting.current, camera.worldCenter());
+    if (!latest.current.boards.board || !waiting.current.length) return;
+    const asked = waiting.current;
     waiting.current = [];
-    if (!spots.length) return;
-    checkpoint();
-    for (const s of spots) boards.addDoc(s.x, s.y, s.slug);
+    // Claimed first: a tab that lost the claim leaves the card to the one that won it.
+    void claimPlacements(asked).then((mine) => placeCards(latest.current, mine));
   }, [arrived, board !== null]);
 
   const unplaced = useMemo(() => docsWithoutCards(options.docs.bySlug, board), [options.docs.bySlug, board]);
@@ -73,5 +84,5 @@ export function useDocPlacing(options: Options): DocPlacingApi {
     if (view) camera.animateTo(view);
   };
 
-  return { unplaced, place };
+  return { unplaced, omitted: options.docs.omitted, place };
 }

@@ -72,7 +72,7 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // A rename moves the saved board's cards with the file, so a card marked Hide from AI hides it under its new name
   // from that moment, not once the tab's next save arrives. A save from a tab that hadn't heard of it can't move a card
   // back (`keepSavedDocSlugs`, in the board's route).
-  const docs = new DocFiles(root, (stamps) => events.send('docs', { docs: stamps }), {
+  const docs = new DocFiles(root, (stamps, omitted) => events.send('docs', { docs: stamps, omitted }), {
     cards: () => docCardSlugs(savedBoard.get()),
     renaming: (from, to) => savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
   });
