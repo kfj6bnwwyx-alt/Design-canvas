@@ -56,6 +56,7 @@ export function describePublish(s: SummaryInput): string {
     `with the names on them included.${hidden} ` +
     'A document’s frontmatter goes out as its title and about lines only. Only documents with a card on ' +
     'the board are published; the rest of .canvas/docs/ isn’t. ' +
+    `${s.images ? 'The project’s images those documents show are copied beside the board, and are public with it. ' : ''}` +
     `${s.unsent ? describeUnsent(s.unsent) : 'Edits not yet sent to Claude aren’t published: --unsent-edits shows them on pictures and drafts.'}\n`
   );
 }

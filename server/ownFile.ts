@@ -176,8 +176,11 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
   return path.relative(root, kept);
 }
 
-/** What's in `.canvas/` that's one person's rather than the project's. */
-const LOCAL_FILES = ['claude.json*', 'edits.json', '*.unreadable', '*.damaged', 'snapshots/'];
+/**
+ * What's in `.canvas/` that's one person's rather than the project's. Measured heights (`fits.json`) are one machine's:
+ * they follow its fonts and change whenever a page does, so in git they would show a change at every look.
+ */
+const LOCAL_FILES = ['claude.json*', 'edits.json', '*.unreadable', '*.damaged', 'snapshots/', 'fits.json'];
 
 /** The rest of `.canvas/` is shared through git; these aren't. Adds to a `.gitignore` that's already there. */
 export async function keepLocalFilesOutOfGit(root: string): Promise<void> {
