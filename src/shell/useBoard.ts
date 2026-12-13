@@ -1,21 +1,10 @@
 import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
-import {
-  type Board,
-  type CanvasItem,
-  type Connector,
-  type ConnectorEnd,
-  DOC_WIDTH,
-  type Doc,
-  type FrameModel,
-  type Note,
-} from './board.ts';
-import { arrangeScreens, cornerOf, newScreensAt } from './boardArrange.ts';
+import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Note } from './board.ts';
 import {
   copyOfFrame,
   newConnector,
-  newDoc,
   newNote,
   renamedVariant,
   screenOnPage,
@@ -33,13 +22,12 @@ import {
   withoutItem,
 } from './boardChanges.ts';
 import { type Clip, pasteOf } from './boardClipboard.ts';
+import { arrangedBoard, docAt, noteNear, screensAdded, sizesAdded } from './boardMaking.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
-import { obstaclesFor } from './freeSpace.ts';
-import { freeDocAt, freeNoteAt } from './newCardSpot.ts';
-import { freeNoteSpot, type NoteView } from './noteSpot.ts';
+import type { NoteView } from './noteSpot.ts';
 import type { Adopted } from './outsideBoard.ts';
-import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
+import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
@@ -159,11 +147,10 @@ export function useBoard(target: string | null, project: string | null = null): 
     addFrame: (like) => added((b) => copyOfFrame(b, like, sizes, cardHeights.all()), withFrame),
     addScreens: (screens) =>
       added(
-        (b) => {
-          const { frames, origin } = newScreensAt(b, pageSizes, screens, cardHeights.all());
-          placed.trackGrid(frames, pageSizes, { by: 'page' }, origin);
-          return frames;
-        },
+        (b) =>
+          screensAdded(b, pageSizes, screens, (frames, origin) =>
+            placed.trackGrid(frames, pageSizes, { by: 'page' }, origin),
+          ),
         (b, frames) => frames.reduce(withFrame, b),
       ) ?? [],
     addDuplicate: (item) => {
@@ -179,12 +166,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     addSizes: (source, devices) =>
       devices.length
         ? added(
-            (b) => {
-              const from = b.frames.find((f) => f.id === source.id) ?? source;
-              const row = sizeRow(b, from, devices, pageSizes, cardHeights.all());
-              placed.trackRow(row.frames, from, pageSizes);
-              return row;
-            },
+            (b) => sizesAdded(b, source, devices, pageSizes, (row, from) => placed.trackRow(row, from, pageSizes)),
             (b, row) => withSizeRow(b, source.id, row),
           )
         : null,
@@ -194,18 +176,8 @@ export function useBoard(target: string | null, project: string | null = null): 
       added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }, cardHeights.all()), withFrame),
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),
-    addNoteNear: (x, y, view) =>
-      added((b) => {
-        const heights = cardHeights.all();
-        const wanted = freeNoteSpot(b, heights, x, y, view);
-        const at = freeNoteAt(b, sizes, heights, wanted.x, wanted.y);
-        return newNote(at.x, at.y);
-      }, withNote),
-    addDoc: (x, y, slug) =>
-      added((b) => {
-        const at = freeDocAt(b, sizes, cardHeights.all(), x, y, DOC_WIDTH.default);
-        return newDoc(at.x, at.y, slug);
-      }, withDoc),
+    addNoteNear: (x, y, view) => added((b) => noteNear(b, sizes, x, y, view), withNote),
+    addDoc: (x, y, slug) => added((b) => docAt(b, sizes, x, y, slug), withDoc),
     addConnector: (from, to) => added(() => newConnector(from, to), withConnector),
     removeItem: (item) => {
       const base = latest.current;
@@ -224,14 +196,9 @@ export function useBoard(target: string | null, project: string | null = null): 
     },
     arrange: (request) => {
       glide();
-      changeBoard((b) => {
-        const everyScreen = new Set(b.frames.map((f) => f.id));
-        const around = obstaclesFor(b, pageSizes, cardHeights.all(), everyScreen);
-        const origin = cornerOf(b.frames);
-        const frames = arrangeScreens(b.frames, pageSizes, request, around, origin);
-        placed.trackGrid(frames, pageSizes, request, origin);
-        return { ...b, frames };
-      });
+      changeBoard((b) =>
+        arrangedBoard(b, pageSizes, request, (frames, origin) => placed.trackGrid(frames, pageSizes, request, origin)),
+      );
     },
   };
 }

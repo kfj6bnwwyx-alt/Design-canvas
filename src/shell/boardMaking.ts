@@ -1,0 +1,72 @@
+// What the board makes for an add or an arrange, from the board as it stands: the plain half of useBoard.ts. The `track`
+// callbacks are told what was placed, so the screens the canvas laid out can be laid out again when their pages turn out
+// another height (usePlacedScreens.ts).
+
+import type { ArrangeRequest } from '../shared/screenCommands.ts';
+import type { NewScreen } from './addPages.ts';
+import { type Board, DOC_WIDTH, type Doc, type FrameModel, type Note } from './board.ts';
+import { arrangeScreens, cornerOf, newScreensAt } from './boardArrange.ts';
+import { newDoc, newNote } from './boardChanges.ts';
+import type { Size } from './camera.ts';
+import { cardHeights } from './cardHeights.ts';
+import { obstaclesFor } from './freeSpace.ts';
+import { freeDocAt, freeNoteAt } from './newCardSpot.ts';
+import { freeNoteSpot, type NoteView } from './noteSpot.ts';
+import { type SizeRow, sizeRow } from './sizeSets.ts';
+
+type Sizes = Record<string, Size>;
+
+/** A note wanted at x, y, moved to the nearest spot in sight and not on top of anything. */
+export function noteNear(b: Board, sizes: Sizes, x: number, y: number, view?: NoteView): Note {
+  const heights = cardHeights.all();
+  const wanted = freeNoteSpot(b, heights, x, y, view);
+  const at = freeNoteAt(b, sizes, heights, wanted.x, wanted.y);
+  return newNote(at.x, at.y);
+}
+
+/** A card for the document in `slug`, its top left at x, y or the nearest spot clear of what's there. */
+export function docAt(b: Board, sizes: Sizes, x: number, y: number, slug: string): Doc {
+  const at = freeDocAt(b, sizes, cardHeights.all(), x, y, DOC_WIDTH.default);
+  return newDoc(at.x, at.y, slug);
+}
+
+/** Several new screens placed together, and told to `track`. */
+export function screensAdded(
+  b: Board,
+  pageSizes: Sizes,
+  screens: NewScreen[],
+  track: (frames: FrameModel[], origin: { x: number; y: number }) => void,
+): FrameModel[] {
+  const { frames, origin } = newScreensAt(b, pageSizes, screens, cardHeights.all());
+  track(frames, origin);
+  return frames;
+}
+
+/** `source`'s page at these sizes in a row beside it, told to `track`. */
+export function sizesAdded(
+  b: Board,
+  source: FrameModel,
+  devices: string[],
+  pageSizes: Sizes,
+  track: (row: FrameModel[], from: FrameModel) => void,
+): SizeRow {
+  const from = b.frames.find((f) => f.id === source.id) ?? source;
+  const row = sizeRow(b, from, devices, pageSizes, cardHeights.all());
+  track(row.frames, from);
+  return row;
+}
+
+/** The board with its screens laid out as asked, told to `track`. */
+export function arrangedBoard(
+  b: Board,
+  pageSizes: Sizes,
+  request: ArrangeRequest,
+  track: (frames: FrameModel[], origin: { x: number; y: number }) => void,
+): Board {
+  const everyScreen = new Set(b.frames.map((f) => f.id));
+  const around = obstaclesFor(b, pageSizes, cardHeights.all(), everyScreen);
+  const origin = cornerOf(b.frames);
+  const frames = arrangeScreens(b.frames, pageSizes, request, around, origin);
+  track(frames, origin);
+  return { ...b, frames };
+}

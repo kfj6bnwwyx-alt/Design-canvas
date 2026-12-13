@@ -1,7 +1,8 @@
 import { type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
-import { type Board, type CanvasItem, clampDocWidth, clampFrameHeight, type Doc, type FrameModel } from './board.ts';
+import type { Board, CanvasItem, Doc, FrameModel } from './board.ts';
 import { pastSlop, viewMoved } from './clickSlop.ts';
+import { type DragKind, heightDrag, moveDrag, widthDrag } from './dragKinds.ts';
 import { type ClientPoint, dragDelta } from './dragPoint.ts';
 import { type Change, itemDrag } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
@@ -46,12 +47,7 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
    * Follow the pointer, drawing `changeAt` where it's dragged (itemDrag.ts), and `commit` what it was let go at: the
    * one change to the board. Undo or Esc mid-drag cancels it, with nothing committed.
    */
-  const startDrag = (
-    e: PointerEvent<HTMLElement>,
-    item: CanvasItem,
-    changeAt: (dx: number, dy: number) => Change,
-    commit: (last: Change) => void,
-  ) => {
+  const startDrag = (e: PointerEvent<HTMLElement>, { item, changeAt, commit }: DragKind) => {
     e.stopPropagation();
     e.preventDefault();
     onSelect(item);
@@ -111,40 +107,17 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
     dragItem: (e: PointerEvent<HTMLElement>, item: CanvasItem, origin: { x: number; y: number }) => {
       if (e.button !== 0 || canPan || isTyping(e.target)) return;
       const alone = e.altKey;
-      startDrag(
-        e,
-        item,
-        (dx, dy) => ({ item, x: origin.x + dx, y: origin.y + dy, alone }),
-        (last) => {
-          if (!('size' in last)) onMove(item, last.x, last.y, alone);
-        },
-      );
+      startDrag(e, moveDrag(item, origin, alone, onMove));
     },
     /** Drag a screen's bottom edge: its height follows. */
     dragHeight: (e: PointerEvent<HTMLElement>, frame: FrameModel, height: number) => {
       if (e.button !== 0 || canPan) return;
-      const item = { kind: 'frame' as const, id: frame.id };
-      startDrag(
-        e,
-        item,
-        (_dx, dy) => ({ item, size: clampFrameHeight(height + dy) }),
-        (last) => {
-          if ('size' in last) onFrameHeight(frame.id, last.size);
-        },
-      );
+      startDrag(e, heightDrag(frame, height, onFrameHeight));
     },
     /** Drag a document card's right edge: its width follows, within limits. */
     dragWidth: (e: PointerEvent<HTMLElement>, doc: Doc) => {
       if (e.button !== 0 || canPan) return;
-      const item = { kind: 'doc' as const, id: doc.id };
-      startDrag(
-        e,
-        item,
-        (dx) => ({ item, size: clampDocWidth(doc.width + dx) }),
-        (last) => {
-          if ('size' in last) onDocWidth(doc.id, last.size);
-        },
-      );
+      startDrag(e, widthDrag(doc, onDocWidth));
     },
   };
 }
