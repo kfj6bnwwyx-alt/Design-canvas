@@ -94,10 +94,16 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
         timer.current = setTimeout(settle, SETTLE);
       }
     };
+    // A key is a person's doing too: what Claude did before it is a step of its own, not one with what the key does.
+    const key = () => {
+      if (joining.current.isOpen(Date.now())) settle();
+    };
+    window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
     return () => {
+      window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);

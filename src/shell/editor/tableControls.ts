@@ -20,11 +20,11 @@ export function canRemoveColumn(state: EditorState): boolean {
   return isInTable(state) && selectedRect(state).map.width > 1;
 }
 
-/** Whether the caret is in a body row of a table that has another, so that this one can be taken out. */
+/** Whether what's selected is body rows of a table that would keep another, so that they can be taken out. */
 export function canRemoveRow(state: EditorState): boolean {
   if (!isInTable(state)) return false;
-  const { top, map } = selectedRect(state);
-  return top > 0 && map.height > 2;
+  const { top, bottom, map } = selectedRect(state);
+  return top > 0 && map.height - (bottom - top) >= 2;
 }
 
 /** The body row the caret is in taken out. False where `canRemoveRow` is: the head row and a last body row stay. */

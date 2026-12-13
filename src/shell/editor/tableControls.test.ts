@@ -1,5 +1,6 @@
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import type { Align } from './extensions.ts';
 import { editorSchema } from './schema.ts';
@@ -93,6 +94,17 @@ describe('deleting a row', () => {
     expect(canRemoveRow(caretIn(THREE, 'e'))).toBe(true);
     expect(written(run(caretIn(TABLE, 'c'), removeRow)).md).toBe('| a | b |\n| --- | :-: |\n| c | d |');
     expect(removeRow(caretIn('Para.\n', 'Para.'))).toBe(false);
+  });
+
+  it('keeps a body row when the selection spans every one of them', () => {
+    const state = caretIn(THREE, 'c');
+    const cells: number[] = [];
+    state.doc.descendants((node, pos) => {
+      if (node.type.name === 'tableCell') cells.push(pos);
+    });
+    const across = state.apply(state.tr.setSelection(CellSelection.create(state.doc, cells[0] ?? 0, cells.at(-1))));
+    expect(canRemoveRow(across)).toBe(false);
+    expect(written(run(across, removeRow)).md).toBe('| a | b |\n| --- | --- |\n| c | d |\n| e | f |');
   });
 });
 

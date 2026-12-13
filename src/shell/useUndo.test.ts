@@ -208,4 +208,17 @@ describe('useUndo: what Claude does', () => {
     expect(h.restore).toHaveBeenCalledOnce();
     expect(h.restore.mock.calls[0]?.[0]).toBe(card);
   });
+
+  it("is a step apart from what a person's key does while its window is open", () => {
+    const h = setup();
+    act(() => h.api().claudeCheckpoint());
+    const card = h.becomes('card');
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+    });
+    const mine = h.becomes('deleted');
+    wait(PAUSE);
+    h.undo();
+    expect(h.restore).toHaveBeenCalledExactlyOnceWith(card, mine);
+  });
 });
