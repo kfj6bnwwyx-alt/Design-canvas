@@ -3,7 +3,15 @@ import { isObject } from '../src/shared/guards.ts';
 import { lookAtBoardFile, restamped } from './boardOutside.ts';
 import { boardFileText, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
-import { canvasFile, isFileError, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
+import {
+  canvasFile,
+  isFileError,
+  keepLocalFilesOutOfGit,
+  readOwnFile,
+  removeOwnFile,
+  setAsideOwnFile,
+  writeOwnFile,
+} from './ownFile.ts';
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -153,7 +161,9 @@ export class BoardFile {
   private async writeStamp(board: object, text: string): Promise<void> {
     const savedAt = (board as { savedAt?: unknown }).savedAt;
     if (typeof savedAt !== 'number') return;
-    await writeOwnFile(this.root, this.stampFile(), stampText(savedAt, text)).catch(() => {});
+    await keepLocalFilesOutOfGit(this.root)
+      .then(() => writeOwnFile(this.root, this.stampFile(), stampText(savedAt, text)))
+      .catch(() => {});
   }
 
   /** A board that came from outside has its new stamp kept as a save's would be, after what's queued. */

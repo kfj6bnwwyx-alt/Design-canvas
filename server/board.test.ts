@@ -62,6 +62,16 @@ describe('BoardFile', () => {
     await cleanUp(root);
   });
 
+  it('keeps the file of its stamp out of git from the first save', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const ignored = await fs.readFile(path.join(root, '.canvas', '.gitignore'), 'utf8');
+    expect(ignored.split('\n')).toContain('board-stamp.json');
+    await cleanUp(root);
+  });
+
   it('keeps its stamp over a restart when the file is as it was left, and takes a new one when it is not', async () => {
     const root = await tempDir();
     const saved = path.join(root, '.canvas', 'board.json');
