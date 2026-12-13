@@ -19,6 +19,7 @@ import { type Action, type Context, NUDGE, ScreenWatch } from './screenWatch.ts'
 import { snapshotStore } from './snapshotStore.ts';
 import { outdatedSprings } from './springDevices.ts';
 import { useLatest } from './useLatest.ts';
+import { useSavedFits } from './useSavedFits.ts';
 import { deviceByName } from './viewport.ts';
 
 /** When someone last pressed in a screen, by the clock `Date.now` gives; undefined if they never have. */
@@ -103,6 +104,12 @@ export function useFrameSizes(
   useEffect(() => {
     if (target && opened) saveFits(target, fits);
   }, [target, opened, fits]);
+  useSavedFits(
+    target,
+    useMemo(() => frames?.map((f) => f.id), [frames]),
+    fits,
+    setFits,
+  );
 
   const latestPageSizes = useLatest(pageSizes);
   const latestLayers = useLatest(shownLayers);

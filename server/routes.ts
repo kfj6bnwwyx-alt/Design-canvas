@@ -13,6 +13,7 @@ import type { DocFiles } from './documents.ts';
 import type { DraftFiles } from './drafts.ts';
 import type { EditStore } from './edits.ts';
 import type { EventStream } from './events.ts';
+import type { FitsFile } from './fitsFile.ts';
 import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
@@ -37,6 +38,7 @@ export interface RouteOptions {
   devServer: DevServer;
   savedBoard: BoardFile;
   trackedEdits: TrackedEditsFile;
+  fits: FitsFile;
   drafts: DraftFiles;
   snapshots: SnapshotFiles;
   docs: DocFiles;
