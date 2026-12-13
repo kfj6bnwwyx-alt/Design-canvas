@@ -75,7 +75,7 @@ export function movedBetween(from: Board, to: Board): Record<string, Point> {
 export function sizesWithout(sizes: Record<string, Size>, changes: Iterable<Change>): Record<string, Size> {
   let out = sizes;
   for (const c of changes) {
-    if (!isSizing(c) || c.item.kind !== 'frame' || !(c.item.id in out)) continue;
+    if (!isSizing(c) || c.item.kind !== 'frame' || !Object.hasOwn(out, c.item.id)) continue;
     const { [c.item.id]: _dragged, ...rest } = out;
     out = rest;
   }

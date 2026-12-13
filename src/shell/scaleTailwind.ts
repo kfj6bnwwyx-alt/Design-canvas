@@ -250,7 +250,7 @@ function isColor({ colors, sizes }: Tailwind, v: string): boolean {
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
   const name = v.split('/')[0];
   if (BUILT_IN_COLORS.has(name) || colors.has(name)) return true;
-  if (name in sizes) return false;
+  if (Object.hasOwn(sizes, name)) return false;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
 }
 
@@ -258,11 +258,11 @@ function isColor({ colors, sizes }: Tailwind, v: string): boolean {
 function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
   switch (PROPS[prop].kind) {
     case 'font-size':
-      return v.split('/')[0] in tw.sizes || ARBITRARY_LENGTH.test(v);
+      return Object.hasOwn(tw.sizes, v.split('/')[0]) || ARBITRARY_LENGTH.test(v);
     case 'font-weight':
       return /^\[\d+\]$/.test(v);
     case 'radius':
-      return v in tw.radii || v === 'full' || v.startsWith('[');
+      return Object.hasOwn(tw.radii, v) || v === 'full' || v.startsWith('[');
     case 'opacity':
       return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
     case 'color':

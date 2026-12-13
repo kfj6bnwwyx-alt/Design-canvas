@@ -33,7 +33,7 @@ const OTHER_COLOR_CLASSES = {
 const COLOR_PREFIX = { color: 'text', 'background-color': 'bg' } as const;
 export type ColorProp = keyof typeof COLOR_PREFIX;
 
-export const isColorProp = (prop: string): prop is ColorProp => prop in COLOR_PREFIX;
+export const isColorProp = (prop: string): prop is ColorProp => Object.hasOwn(COLOR_PREFIX, prop);
 
 /** The steps of `bg-opacity-*` and `text-opacity-*`, in percent: 100 is no class at all. */
 const OPACITY_STEPS: Record<ColorProp, number[]> = {
