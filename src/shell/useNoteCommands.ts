@@ -4,7 +4,7 @@ import { MAX_NOTES } from './boardParse.ts';
 import { cardHeights } from './cardHeights.ts';
 import { FULL_NOTES } from './duplicates.ts';
 import { isError } from './lineCommands.ts';
-import { wantedSpot } from './noteCommands.ts';
+import { placedAt, wantedSpot } from './noteCommands.ts';
 import type { NoteView } from './noteSpot.ts';
 import { runsFromMarked } from './notes.ts';
 import { answerWith } from './proposals.ts';
@@ -30,13 +30,14 @@ export function useNoteCommands(options: Options): void {
     if (!board) return { error: 'The board is not ready yet.' };
     if (board.notes.length >= MAX_NOTES) return { error: `${FULL_NOTES}; remove some first.` };
     const { center, view: sight } = view();
-    const spot = wantedSpot(board, boards.sizes, request.near, center, cardHeights.all());
+    const spot = wantedSpot(board, boards.sizes, request.near, center, cardHeights.all(), request.point);
     if (isError(spot)) return spot;
     checkpoint();
-    const note = boards.addNoteNear(spot.x, spot.y, request.near ? undefined : (sight ?? undefined));
+    const note = boards.addNoteNear(spot.x, spot.y, request.near || request.point ? undefined : (sight ?? undefined));
     if (!note) return { error: 'The board is not ready yet.' };
     boards.updateNote(note.id, { runs: runsFromMarked(request.text) });
-    return { id: note.id };
+    const moved = request.point && placedAt(request.point, spot, note);
+    return { id: note.id, ...(moved && { placedAt: moved }) };
   };
 
   useClaimedEvent('add-note', (data) => {

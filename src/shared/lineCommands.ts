@@ -45,7 +45,7 @@ const text = (v: unknown, max: number): v is string => typeof v === 'string' && 
 
 const offset = (v: unknown): v is number => typeof v === 'number' && Math.abs(v) <= MAX_POINT_OFFSET;
 
-function parsePoint(v: unknown): PointRequest | null {
+export function parsePoint(v: unknown): PointRequest | null {
   if (!isObject(v) || !isPath(v.page) || !offset(v.x) || !offset(v.y)) return null;
   return { page: v.page, ...(text(v.device, 64) && { device: v.device }), x: v.x, y: v.y };
 }
