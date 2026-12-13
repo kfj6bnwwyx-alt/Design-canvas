@@ -2,6 +2,7 @@ import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
+import type { AddNoteRequest } from '../src/shared/noteCommands.ts';
 import type { ShellOutcome } from '../src/shared/outcome.ts';
 import { samePage } from '../src/shared/paths.ts';
 import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
@@ -131,6 +132,12 @@ export class ClaudeOnCanvas {
   readonly removeLine = async (r: RemoveLineRequest): Promise<Refusable> => {
     if (!this.events.listeners) return NOT_OPEN;
     return this.ask('remove-line', r);
+  };
+
+  /** A note Claude adds goes on the open canvas's board, in free space. */
+  readonly addNote = async (r: AddNoteRequest): Promise<Refusable> => {
+    if (!this.events.listeners) return NOT_OPEN;
+    return this.ask('add-note', r);
   };
 
   /** Lay the board's screens out to be looked at. */

@@ -9,7 +9,7 @@ export type Found<T> = T | { error: string };
 export const isError = <T extends object>(found: Found<T>): found is { error: string } => 'error' in found;
 
 /** The screen an end names: an ordinary one showing the page, at the size asked for when one is. */
-function screenFor(board: Board, page: string, device: string | undefined): Found<FrameModel> {
+export function screenFor(board: Board, page: string, device: string | undefined): Found<FrameModel> {
   const showing = board.frames.filter((f) => !f.variant && samePage(f.path, page));
   if (!showing.length) return { error: `No screen shows ${page}. Add it with add_screens first.` };
   const frame = device ? showing.find((f) => deviceOf(f).name === device) : showing[0];
@@ -22,12 +22,13 @@ export function thingFor(
   end: LineEndRequest,
 ): Found<{ item: string; frame?: FrameModel; selector?: string }> {
   if ('note' in end) {
-    return board.notes.some((n) => n.id === end.note)
+    // A note kept from Claude is as good as not there, as it is for get_board_notes.
+    return board.notes.some((n) => n.id === end.note && !n.hiddenFromAI)
       ? { item: end.note }
       : { error: `No note ${end.note}. See get_board_notes.` };
   }
   if ('doc' in end) {
-    const card = board.docs?.find((d) => d.slug === end.doc);
+    const card = board.docs?.find((d) => d.slug === end.doc && !d.hiddenFromAI);
     return card
       ? { item: card.id }
       : { error: `The document ${end.doc} has no card on the board. See get_board_notes.` };
