@@ -79,7 +79,10 @@ export function ColorField({ prop, label, el, changed, onChange }: ColorProps) {
   const value = el.styles[prop];
   const shown = isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
   return (
-    <label className={fieldClass(changed, prop, ' color')} title={`${prop}: ${value}`}>
+    <label
+      className={fieldClass(changed, prop, isTransparent(value) ? ' color is-none' : ' color')}
+      title={`${prop}: ${value}`}
+    >
       <span className="color-label">{label}</span>
       <input
         type="color"

@@ -327,7 +327,8 @@
 }
 
 .note p.empty {
-  color: rgba(30, 20, 54, 0.5);
+  /* 5.4:1 on the note's lilac. */
+  color: rgba(30, 20, 54, 0.72);
 }
 
 .note-hide {
@@ -512,7 +513,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #d97757;
+  background: var(--agent);
   color: #fff;
   font-size: 11px;
   font-weight: 600;
