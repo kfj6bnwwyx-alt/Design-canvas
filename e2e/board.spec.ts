@@ -583,3 +583,33 @@ test('a tab that missed another tab’s save asks before it saves over it', asyn
   await expect(page.locator('.note')).toHaveCount(1);
   await expect(notice).toBeHidden();
 });
+
+test('the tool group is one tab stop, and the arrow keys move to and choose the next tool, wrapping', async ({
+  page,
+}) => {
+  await open(page);
+  const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+  await radio('Inspect').click();
+  await expect(radio('Inspect')).toHaveAttribute('tabindex', '0');
+  await expect(radio('Hand')).toHaveAttribute('tabindex', '-1');
+
+  await radio('Inspect').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(radio('Hand')).toBeFocused();
+  await expect(radio('Hand')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(radio('Interact')).toBeFocused();
+  await expect(radio('Interact')).toHaveAttribute('aria-checked', 'true');
+  // Before the first, round to the last; past the last, round to the first.
+  await radio('Inspect').click();
+  await radio('Inspect').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(radio('Connector')).toBeFocused();
+  await expect(radio('Connector')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(radio('Comment')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(radio('Inspect')).toBeFocused();
+  await expect(radio('Inspect')).toHaveAttribute('aria-checked', 'true');
+});
