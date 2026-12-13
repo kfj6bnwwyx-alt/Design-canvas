@@ -1,9 +1,10 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
 import { frameLabel } from '../shell/board.ts';
 import type { View } from '../shell/viewport.ts';
 import { CommentPopover } from './CommentPopover.tsx';
 import { boardAddress, type CommentDraft, issueLink } from './commentDraft.ts';
+import { focusBack } from './focusBack.ts';
 
 interface Props {
   published: PublishedBoard;
@@ -18,6 +19,15 @@ interface Props {
  * in a framed page never gets here, but a click there with the Comment tool starts another comment in its place.
  */
 export function ViewerPopover({ published, draft, view, viewport, onClose }: Props) {
+  // Esc or the close button gives focus back to what had it before the card took it: a press elsewhere leaves it where
+  // it went. A layout effect, so it reads the opener before the card's own link takes focus.
+  const open = Boolean(draft && published.issues);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    return () => focusBack(opener, () => null);
+  }, [open]);
+
   useEffect(() => {
     if (!draft) return;
     const onPress = (e: PointerEvent) => {

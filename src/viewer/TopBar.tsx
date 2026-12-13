@@ -72,10 +72,11 @@ export function TopBar(props: Props) {
           className="viewer-btn"
           aria-pressed={props.commentsOpen}
           aria-controls="viewer-comments"
+          aria-label={`Comments, ${props.openThreads} open`}
           onClick={props.onToggleComments}
         >
           Comments
-          <span className="viewer-count" title={`${props.openThreads} open`}>
+          <span className="viewer-count" aria-hidden="true">
             {props.openThreads}
           </span>
         </button>
