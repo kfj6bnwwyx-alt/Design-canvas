@@ -1,5 +1,5 @@
 /** What a key does in a comment's text box. */
-export type MentionKey =
+type MentionKey =
   | { do: 'move'; step: 1 | -1 }
   | { do: 'pick' }
   | { do: 'close-list' }

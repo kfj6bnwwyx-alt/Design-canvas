@@ -6,7 +6,7 @@ import { NumberField } from './NumberField.tsx';
 import { ColorField, type FieldProps, SelectField, ToggleField } from './StyleFields.tsx';
 import { optionsOf, sizeApplies } from './styleProps.ts';
 
-export interface GroupProps extends FieldProps {
+interface GroupProps extends FieldProps {
   warn: (prop: StyleProp) => string | undefined;
   step: (prop: StyleProp) => (value: number, steps: number) => number;
 }

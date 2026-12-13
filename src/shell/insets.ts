@@ -2,7 +2,7 @@
 // into view is clear of it. Where a thing sits in the DOM says nothing about whether it covers the stage; its box does.
 
 /** A box on the screen, as `getBoundingClientRect` gives it. */
-export interface ScreenRect {
+interface ScreenRect {
   left: number;
   top: number;
   right: number;

@@ -23,7 +23,7 @@ const RUNNERS: [lockfile: string, runner: string][] = [
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
 
-export interface DevCommand {
+interface DevCommand {
   runner: string;
   script: string;
   /** What the script runs, as package.json has it. */
@@ -78,7 +78,7 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
 /** How long the target's port may stay empty after the script first says where it is, before the canvas follows it. */
 const FOLLOW_GRACE = 3000;
 
-export interface DevServerOptions {
+interface DevServerOptions {
   /** The canvas's own ports, which the app is never followed to. */
   ownPorts?: () => number[];
   /** In place of `FOLLOW_GRACE`. */

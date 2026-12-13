@@ -26,7 +26,7 @@ const STATE_LABEL: Record<SaveState, string> = {
 /** Whether leaving the formatted text may go ahead: a change in it that couldn't be saved is asked about first. */
 const mayLeave = (state: SaveState) => state !== 'stuck' || window.confirm(STUCK_CONFIRM);
 
-export interface DocReaderProps {
+interface DocReaderProps {
   open: OpenDoc;
   /** The documents' cards on the board. */
   cards: Doc[];

@@ -4,7 +4,7 @@
 // letter spacing, so a name is as wide on screen as it was at every zoom.
 
 /** How much wider than at `base` px text set at each size is, in em of `base`, once its optical size is made up for. */
-export interface Tracking {
+interface Tracking {
   sizes: number[];
   em: number[];
 }

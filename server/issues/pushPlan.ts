@@ -9,7 +9,7 @@ export type Post =
   | { kind: 'comment'; key: string; thread: string; issue: string; body: string }
   | { kind: 'close'; key: string; thread: string; issue: string };
 
-export interface PushPlan {
+interface PushPlan {
   posts: Post[];
   /** Replies of Claude's or the canvas's own, which are never posted: only what a person wrote is. */
   notPosted: number;

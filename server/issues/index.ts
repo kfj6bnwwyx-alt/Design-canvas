@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { MAX_MESSAGES, type Thread } from '../../src/shared/comment.ts';
+import { plural } from '../../src/shared/text.ts';
 import { formatComments, parseComments, storedThreads } from '../comments/format.ts';
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
 import { forgetAddresses, forgetPulled } from './forget.ts';
@@ -57,8 +58,6 @@ function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; l
   }
   return { threads, skipped, leftOut };
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const STOPPED = {
   windows: `It reads ${MAX_WINDOWS} windows of ${ISSUE_LIMIT} issues at most, the most recently updated first; older issues weren't read.`,

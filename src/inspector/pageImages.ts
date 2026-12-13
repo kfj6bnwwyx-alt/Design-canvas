@@ -7,7 +7,7 @@
 
 import { MAX_SNAPSHOT_IMAGE, MAX_SNAPSHOT_IMAGES } from '../shared/snapshots.ts';
 
-export interface ImageBudget {
+interface ImageBudget {
   total: number;
   each: number;
 }
@@ -15,7 +15,7 @@ export interface ImageBudget {
 const DEFAULT_BUDGET: ImageBudget = { total: MAX_SNAPSHOT_IMAGES, each: MAX_SNAPSHOT_IMAGE };
 
 /** How a picture's data is read; a test stands in for it. */
-export type ReadImage = (url: string, max: number) => Promise<string | null>;
+type ReadImage = (url: string, max: number) => Promise<string | null>;
 
 /** In view first, then down the page in document order. */
 export function viewOrder<T extends Element>(els: T[], viewport: number): T[] {

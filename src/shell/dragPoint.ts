@@ -6,7 +6,7 @@ export interface ClientPoint {
 }
 
 /** Where the board's page is on the window. */
-export interface StageOrigin {
+interface StageOrigin {
   left: number;
   top: number;
 }

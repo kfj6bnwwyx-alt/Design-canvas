@@ -4,7 +4,7 @@
 
 import type { Actor } from './activity.ts';
 import { parseElementRef } from './elementRef.ts';
-import { isObject } from './guards.ts';
+import { isObject, str } from './guards.ts';
 import { isId } from './ids.ts';
 import { isPath } from './paths.ts';
 
@@ -69,7 +69,6 @@ export const MAX_THREADS = 2000;
 
 const ACTOR_KINDS: readonly Actor['kind'][] = ['person', 'claude', 'canvas'];
 
-const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const unit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
 

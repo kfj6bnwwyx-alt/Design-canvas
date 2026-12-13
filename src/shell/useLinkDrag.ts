@@ -9,7 +9,7 @@ import { type Heights, itemAt, type Point, shapeOf, sideAt } from './shapes.ts';
 import type { View } from './viewport.ts';
 
 /** A line following the pointer: being drawn, or (with an id) having an end re-attached. */
-export interface LinkDrag {
+interface LinkDrag {
   id?: string;
   which: EndName;
   from: ConnectorEnd;

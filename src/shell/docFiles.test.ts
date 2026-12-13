@@ -4,7 +4,7 @@ import {
   createDoc,
   createDocWith,
   KEEPALIVE_BODY,
-  listDocs,
+  listedDocs,
   movedDoc,
   readDoc,
   renameDocFile,
@@ -22,14 +22,14 @@ const doc = (slug: string, text: string) => ({ slug, text, updatedAt: '2026-12-0
 describe('the server’s documents', () => {
   it('lists them, dropping what isn’t one', async () => {
     const get = answer({ docs: [doc('brief', '# Brief'), { slug: '../x', text: '' }] });
-    const list = await listDocs(get);
+    const list = (await listedDocs(get))?.docs;
     expect(list?.map((d) => [d.slug, d.title])).toEqual([['brief', 'Brief']]);
     expect(get).toHaveBeenCalledWith('/__canvas/api/docs');
   });
 
   it('says it couldn’t list them when the server fails', async () => {
-    expect(await listDocs(answer({ error: 'no' }, 500))).toBeNull();
-    expect(await listDocs(answer({}))).toBeNull();
+    expect(await listedDocs(answer({ error: 'no' }, 500))).toBeNull();
+    expect(await listedDocs(answer({}))).toBeNull();
   });
 
   it('makes one holding a whole text', async () => {

@@ -153,28 +153,33 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
     async capture(url, viewport, options = {}) {
       const page = await browser.newPage({ viewport });
       try {
-        const requests = lookAtRequests(page);
-        await page.addInitScript(restScripts.watch);
-        const answer = await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
-        const { find = [], collect, clip, css } = options;
-        if (css) await page.addStyleTag({ content: css });
-        await settle(page, requests, clip?.height ?? viewport.height);
-        if (clip) await page.evaluate(reachScript(clip));
-        await page.evaluate(TO_TOP);
-        const found = find.length ? await page.evaluate(findRects, find) : [];
-        const around = options.ofElement ? pictureClip(found[0]) : null;
-        const png = await page.screenshot(around ? { fullPage: true, clip: around } : shotArea(options));
-        // After the picture, so nothing it does can show in it. Failing only means the picture can't be inspected.
-        const elements = collect
-          ? await page.evaluate(collectScript(collect, clip ?? viewport)).catch(() => undefined)
-          : undefined;
-        return { png, found, elements, status: answer?.status() };
+        return await pictureOf(page, url, viewport, options);
       } finally {
         await page.close();
       }
     },
     close: () => browser.close(),
   };
+}
+
+/** Load `url` in a fresh page, wait for it to come to rest, and take its picture and what's asked about its elements. */
+async function pictureOf(page: Page, url: string, viewport: Size, options: CaptureOptions): Promise<Capture> {
+  const requests = lookAtRequests(page);
+  await page.addInitScript(restScripts.watch);
+  const answer = await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
+  const { find = [], collect, clip, css } = options;
+  if (css) await page.addStyleTag({ content: css });
+  await settle(page, requests, clip?.height ?? viewport.height);
+  if (clip) await page.evaluate(reachScript(clip));
+  await page.evaluate(TO_TOP);
+  const found = find.length ? await page.evaluate(findRects, find) : [];
+  const around = options.ofElement ? pictureClip(found[0]) : null;
+  const png = await page.screenshot(around ? { fullPage: true, clip: around } : shotArea(options));
+  // After the picture, so nothing it does can show in it. Failing only means the picture can't be inspected.
+  const elements = collect
+    ? await page.evaluate(collectScript(collect, clip ?? viewport)).catch(() => undefined)
+    : undefined;
+  return { png, found, elements, status: answer?.status() };
 }
 
 /** A PNG of `url` at this size, in a browser opened for it alone. */

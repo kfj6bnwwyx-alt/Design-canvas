@@ -12,7 +12,7 @@ export interface Announced {
 }
 
 /** Where to look for an announced server, given the address the canvas was pointed at; or where it is, if not followed. */
-export type Candidates = { urls: URL[] } | { elsewhere: string };
+type Candidates = { urls: URL[] } | { elsewhere: string };
 
 const MAX_LINE = 1000;
 /** Of a line still coming in, colours taken out: past this it's not an announcement, and isn't kept. */

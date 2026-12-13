@@ -21,7 +21,7 @@ export interface PlacedMoves {
   moves: Move[];
 }
 
-export interface PlacedScreensApi {
+interface PlacedScreensApi {
   /** A grid of screens just placed, to be laid out again if their pages measure differently. */
   trackGrid: (
     frames: FrameModel[],

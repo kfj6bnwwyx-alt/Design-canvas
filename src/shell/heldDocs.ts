@@ -21,7 +21,7 @@ export function setHeldDocsProject(key: string | null): void {
 const keyOf = (slug: string) => (project ? `${PREFIX}${project}:${slug}` : null);
 
 /** Typing not sent, and the file's text it was typed over. */
-export interface HeldDoc {
+interface HeldDoc {
   text: string;
   base: string;
 }

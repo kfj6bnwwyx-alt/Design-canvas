@@ -73,9 +73,9 @@ export function adoptedStyles(root: Document | ShadowRoot, base: string): string
 }
 
 /** How another site's stylesheet is fetched: its text, or null; a test stands in for it. */
-export type ReadSheet = (url: string, signal: AbortSignal) => Promise<string | null>;
+type ReadSheet = (url: string, signal: AbortSignal) => Promise<string | null>;
 
-export interface RemoteSheetOptions {
+interface RemoteSheetOptions {
   read?: ReadSheet;
   /** Whether a `<link>`'s rules can't be read in the page: another site's, without `crossorigin`. */
   unreadable?: (link: HTMLLinkElement) => boolean;

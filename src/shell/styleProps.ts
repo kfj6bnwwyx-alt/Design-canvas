@@ -29,7 +29,7 @@ interface ValueRow {
   bs?: string;
 }
 
-export interface PropSpec {
+interface PropSpec {
   kind: Kind;
   /** The unit its field shows and types in when the value has none of its own. */
   unit: string;

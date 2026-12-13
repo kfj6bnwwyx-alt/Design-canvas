@@ -1,6 +1,6 @@
 // A number field's value keeps its unit: `border-radius: 50%` isn't 50px.
 
-export interface FieldValue {
+interface FieldValue {
   n: number;
   /** `px`, `%`, or '' for a bare number. */
   unit: string;

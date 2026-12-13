@@ -25,11 +25,6 @@ export async function listedDocs(get: Fetch = fetch): Promise<{ docs: DocInfo[];
   return data && Array.isArray(data.docs) ? { docs: parseDocList(data.docs), omitted: parseOmitted(data) } : null;
 }
 
-/** Every document in the project, or null when the server couldn't say. */
-export async function listDocs(get: Fetch = fetch): Promise<DocInfo[] | null> {
-  return (await listedDocs(get))?.docs ?? null;
-}
-
 /** One document as the server has it now, or null when it's gone or the server couldn't say. */
 export async function readDoc(slug: string, get: Fetch = fetch): Promise<DocInfo | null> {
   return infoFrom(await get(`${API}/${slug}`));

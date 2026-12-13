@@ -71,7 +71,7 @@ export function projectImagePath(raw: string): string | null {
 export const imageTypeOf = (path: string): string => IMAGE_TYPES[extensionOf(path)] ?? 'application/octet-stream';
 
 /** Where the canvas serves a project image from. */
-export const PROJECT_IMAGE_ROUTE = '/__canvas/api/project-image';
+const PROJECT_IMAGE_ROUTE = '/__canvas/api/project-image';
 
 /** The address of a project image on the canvas, for an `<img>`. */
 export const projectImageUrl = (path: string): string => `${PROJECT_IMAGE_ROUTE}?path=${encodeURIComponent(path)}`;

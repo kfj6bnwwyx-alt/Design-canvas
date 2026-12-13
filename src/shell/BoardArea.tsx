@@ -10,7 +10,7 @@ import { OutlinePanel } from './OutlinePanel.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
 
-export interface BoardAreaProps extends Omit<ShellDomains, 'edits'> {
+interface BoardAreaProps extends Omit<ShellDomains, 'edits'> {
   ready: Ready;
 }
 

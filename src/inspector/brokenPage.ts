@@ -8,7 +8,7 @@
 import { devOverlayShown, frameworkErrorShown } from './devOverlays.ts';
 import { blankShape, type PageShape, pageShape } from './pageShape.ts';
 
-export type Broken = 'status' | 'overlay' | 'error-page' | 'blank';
+type Broken = 'status' | 'overlay' | 'error-page' | 'blank';
 
 /** The proxy's mark of the page's status, on the inspector's own tag. */
 const STATUS_MARK = 'script[data-canvas-inspector][data-page-status]';

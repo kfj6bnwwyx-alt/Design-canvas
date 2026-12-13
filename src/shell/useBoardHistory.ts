@@ -23,7 +23,7 @@ interface Options {
   report: (err: Error) => void;
 }
 
-export interface BoardHistoryApi {
+interface BoardHistoryApi {
   draftText: DraftTextApi;
   history: UndoApi;
   /** A page took its screen to another address: every step has it there, and it isn't a step. */

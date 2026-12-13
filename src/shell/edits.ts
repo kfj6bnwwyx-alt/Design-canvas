@@ -29,7 +29,7 @@ export interface Pair {
 }
 
 /** How a change reads in the payload, plus whether `to` is off the scale (see CssScale.onScale). */
-export interface PayloadPair extends Pair {
+interface PayloadPair extends Pair {
   offScale?: boolean;
 }
 

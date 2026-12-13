@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ALL_LAYERS, type Layers, loadLayers, saveLayers } from './layers.ts';
 
-export interface LayersApi {
+interface LayersApi {
   layers: Layers;
   /** Using a tool or adding a note brings its kind back into view, so what's made is never invisible. */
   show: (layer: keyof Layers) => void;

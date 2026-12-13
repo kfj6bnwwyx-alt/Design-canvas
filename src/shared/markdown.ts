@@ -94,7 +94,7 @@ export function safeHref(raw: string): string | null {
  * a path becomes a picture, and a viewer that has no such files shows its alt text. The editor keeps an image of the
  * project as written (`lossless.ts` asks `safeHref`), as it does any it can't show.
  */
-export const safeImageSrc = (raw: string): string | null => safeHref(raw) ?? projectImagePath(raw);
+const safeImageSrc = (raw: string): string | null => safeHref(raw) ?? projectImagePath(raw);
 
 /** Whether an image's address is another site's, rather than a path in the project. */
 export const isRemoteImage = (src: string): boolean => /^https?:/i.test(src);

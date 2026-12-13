@@ -11,14 +11,14 @@
 /** How long the wheel must be still before the next event starts a new gesture. Momentum events come every frame. */
 export const WHEEL_QUIET_MS = 180;
 
-export type WheelOwner = 'board' | 'item';
+type WheelOwner = 'board' | 'item';
 
 /**
  * Where one wheel event goes. `board`: pan or zoom the board. `item`: leave it to the focused thing under the pointer
  * (it scrolls, or holds still at its end for the rest of the gesture). `item-first`: nothing there can scroll this way,
  * so the page's own handlers may use it (a map, a carousel) and the board takes it if none does.
  */
-export type WheelRoute = 'board' | 'item' | 'item-first';
+type WheelRoute = 'board' | 'item' | 'item-first';
 
 export interface WheelSituation {
   zoom: boolean;

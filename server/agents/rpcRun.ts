@@ -7,14 +7,14 @@ import type { AgentRun } from './types.ts';
 /** A run asked to stop gets this long before it's made to. */
 const KILL_AFTER = 5000;
 
-export interface RpcLaunch {
+interface RpcLaunch {
   bin: string;
   args: string[];
   cwd: string;
   env: NodeJS.ProcessEnv;
 }
 
-export interface RpcHandlers {
+interface RpcHandlers {
   onRequest: RequestHandler;
   onNotification: NotificationHandler;
 }

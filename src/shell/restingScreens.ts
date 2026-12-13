@@ -8,7 +8,7 @@ import type { ShellMessage } from '../shared/protocol.ts';
 type Listener = () => void;
 
 /** `resting`: no live page. `waking`: its live page is loading, and the snapshot is still shown. */
-export type RestingState = 'resting' | 'waking';
+type RestingState = 'resting' | 'waking';
 
 /** How long a screen waking is let take before it's taken as live whether or not its page said so, in ms. */
 export const WAKE_GRACE = 10_000;

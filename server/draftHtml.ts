@@ -59,7 +59,7 @@ function removeScriptAttributes(el: Element): void {
  * How far a pass goes. `scripts` also takes out every script, handler and `javascript:` address. `head` makes nodes to
  * put first in the head of the page that's written out, after the last pass has checked everything else.
  */
-export interface DisarmOptions {
+interface DisarmOptions {
   scripts?: boolean;
   head?: () => ChildNode[];
   /** More tags than a draft may have: a snapshot of a page (server/snapshots.ts), which is flatter than it is long. */
