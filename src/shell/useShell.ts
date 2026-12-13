@@ -97,7 +97,7 @@ export function useShell(): ShellView {
   // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: kept up to date at the end.
   const events = useRef<ShellEvents | null>(null);
   const inspectors = useInspectors(origins, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
-  const activity = useActivity();
+  const { events: activity, failed: activityFailed } = useActivity();
   const comments = useComments();
   const docs = useDocs(config.projectKey);
   const status = useFrameStatus();
@@ -383,6 +383,7 @@ export function useShell(): ShellView {
         working: working.marks,
         names,
         activity,
+        activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors),
       outline: { ...outline, ...placing },

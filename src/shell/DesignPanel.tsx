@@ -8,7 +8,7 @@ const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } a
 
 interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   view: SelectedItemProps['view'] & Pick<ViewDomain, 'setPanelView'>;
-  board: SelectedItemProps['board'] & Pick<BoardDomain, 'activity'>;
+  board: SelectedItemProps['board'] & Pick<BoardDomain, 'activity' | 'activityFailed'>;
   selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage'>;
   edits: SelectedItemProps['edits'] &
     Pick<
@@ -57,7 +57,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
           comments.openFromList(id);
         }}
       />
-      <ActivityList events={board.activity} page={ready.active.path} />
+      <ActivityList events={board.activity} failed={board.activityFailed} page={ready.active.path} />
     </>
   );
 }

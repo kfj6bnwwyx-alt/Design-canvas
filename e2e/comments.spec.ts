@@ -380,3 +380,21 @@ test('a click that reaches a screen before it has heard of Comment drops a pin a
   await expect(page.getByRole('textbox', { name: 'Comment' })).toHaveCount(1);
   await expect(page.locator('.sel-name')).toHaveCount(0);
 });
+
+test('a comments list that fails to load says so, rather than "No comments yet"', async ({ page }) => {
+  let failed = false;
+  await page.route('**/__canvas/api/comments', (route) => {
+    if (route.request().method() !== 'GET' || failed) return route.continue();
+    failed = true;
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' });
+  });
+  await open(page);
+  await page.getByRole('tab', { name: /Comments/ }).click();
+  const list = page.getByRole('region', { name: 'Comments' });
+  await expect(list.getByRole('alert')).toHaveText(/Couldn't load the comments/);
+  await expect(list.getByText(/No comments yet/)).toHaveCount(0);
+
+  await list.getByRole('button', { name: 'Try again now' }).click();
+  await expect(list.getByRole('alert')).toHaveCount(0);
+  await expect(list.getByText(/No comments yet|No open threads here/)).toBeVisible();
+});

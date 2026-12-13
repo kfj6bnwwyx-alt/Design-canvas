@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { pageOf, type Thread } from '../shared/comment.ts';
 import { samePage } from '../shared/paths.ts';
+import { type CommentsListSays, type CommentsLoad, commentsListSays } from './commentsList.ts';
 import { ThreadItem } from './ThreadItem.tsx';
 import { ThreadView, type ThreadViewProps } from './ThreadView.tsx';
 
@@ -8,6 +9,9 @@ type Show = 'open' | 'resolved';
 
 interface Props extends ThreadViewProps {
   threads: Thread[];
+  /** Whether the first list has arrived; until it has, an empty list says nothing. */
+  load: CommentsLoad;
+  onReload: () => void;
   openId: string | null;
   /** The active screen's page, for "This page". */
   page: string;
@@ -17,7 +21,7 @@ interface Props extends ThreadViewProps {
 
 /** The panel's Comments view: every thread, filtered, or one thread with its replies. */
 export function CommentsPanel(props: Props) {
-  const { threads, openId, page } = props;
+  const { threads, openId, page, load } = props;
   const [show, setShow] = useState<Show>('open');
   const [onlyPage, setOnlyPage] = useState(false);
   const open = openId ? threads.find((t) => t.id === openId) : undefined;
@@ -30,6 +34,7 @@ export function CommentsPanel(props: Props) {
   const shown = threads
     .filter((t) => (show === 'resolved' ? t.resolved : !t.resolved) && (!onlyPage || onPage(t)))
     .reverse();
+  const says = commentsListSays(load, { all: threads.length, shown: shown.length }, show);
 
   return (
     <section className="comments" aria-label="Comments">
@@ -38,10 +43,10 @@ export function CommentsPanel(props: Props) {
         <input type="checkbox" checked={onlyPage} onChange={(e) => setOnlyPage(e.target.checked)} />
         Only this page ({page})
       </label>
-      {shown.length ? (
+      {says === 'threads' ? (
         <ThreadLists shown={shown} {...props} />
       ) : (
-        <EmptyHint anyThreads={!!threads.length} show={show} />
+        <ListNote says={says} onReload={props.onReload} />
       )}
     </section>
   );
@@ -87,14 +92,23 @@ function ThreadLists({ shown, ...props }: { shown: Thread[] } & Props) {
   );
 }
 
-function EmptyHint({ anyThreads, show }: { anyThreads: boolean; show: Show }) {
+const NOTES: Record<Exclude<CommentsListSays, 'threads' | 'failed'>, string> = {
+  loading: 'Loading comments…',
+  empty: 'No comments yet. Press C, then click an element, a screen or the canvas.',
+  'none-resolved': 'No resolved threads.',
+  'none-open': 'No open threads here.',
+};
+
+function ListNote({ says, onReload }: { says: Exclude<CommentsListSays, 'threads'>; onReload: () => void }) {
+  if (says !== 'failed') return <p className="hint comments-empty">{NOTES[says]}</p>;
   return (
-    <p className="hint comments-empty">
-      {!anyThreads
-        ? 'No comments yet. Press C, then click an element, a screen or the canvas.'
-        : show === 'resolved'
-          ? 'No resolved threads.'
-          : 'No open threads here.'}
-    </p>
+    <div className="comments-empty">
+      <p className="comment-error" role="alert">
+        Couldn't load the comments. Trying again.
+      </p>
+      <button type="button" onClick={onReload}>
+        Try again now
+      </button>
+    </div>
   );
 }
