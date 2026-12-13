@@ -23,6 +23,7 @@ import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { StageGrid } from './StageGrid.tsx';
 import type { Heights } from './shapes.ts';
+import { stageClass } from './stageClass.ts';
 import { useItemDrag } from './useItemDrag.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
 import { useStableEvents } from './useStableEvents.ts';
@@ -98,6 +99,95 @@ interface Props {
   children?: ReactNode;
 }
 
+/** The screens, and below them the edges that resize them; only the screens are drawn while a tool takes presses there. */
+function StageFrames({
+  props,
+  linkTarget,
+  shield,
+  resizable,
+  events,
+}: {
+  props: Props;
+  linkTarget: string | null;
+  shield: boolean;
+  resizable: boolean;
+  events: FrameEvents;
+}) {
+  const { board, sizes } = props;
+  const roles = choiceRoles(board.frames);
+  return (
+    <>
+      {board.frames.map((f) => {
+        const { width, height } = sizeOf(f, sizes);
+        return (
+          <FrameView
+            key={f.id}
+            frame={f}
+            width={width}
+            height={height}
+            layered={!!props.layered[f.id]}
+            active={f.id === props.activeFrameId}
+            connected={!!props.connected[f.id]}
+            selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
+            tabStop={props.tabStop === f.id}
+            linkTarget={linkTarget === f.id}
+            shield={shield}
+            working={props.working[f.id] === null}
+            origins={props.origins}
+            choice={roles[f.id]}
+            pick={pickRole(roles[f.id], props.runWorking)}
+            events={events}
+          />
+        );
+      })}
+      {resizable &&
+        board.frames.map((f) => (
+          <FrameEdge key={f.id} frame={f} {...sizeOf(f, sizes)} layered={!!props.layered[f.id]} events={events} />
+        ))}
+    </>
+  );
+}
+
+/** The documents and the notes. */
+function StageCards({
+  props,
+  linkTarget,
+  docEvents,
+  noteEvents,
+}: {
+  props: Props;
+  linkTarget: string | null;
+  docEvents: DocEvents;
+  noteEvents: NoteEvents;
+}) {
+  const { board } = props;
+  return (
+    <>
+      {board.docs?.map((d) => (
+        <DocCard
+          key={d.id}
+          doc={d}
+          info={props.docs.bySlug[d.slug]}
+          missing={props.docs.loaded && !props.docs.bySlug[d.slug]}
+          selected={props.selected?.kind === 'doc' && props.selected.id === d.id}
+          linkTarget={linkTarget === d.id}
+          events={docEvents}
+        />
+      ))}
+      {board.notes.map((n) => (
+        <NoteCard
+          key={n.id}
+          note={n}
+          selected={props.selected?.kind === 'note' && props.selected.id === n.id}
+          linkTarget={linkTarget === n.id}
+          editing={props.editingNote === n.id}
+          events={noteEvents}
+        />
+      ))}
+    </>
+  );
+}
+
 /**
  * An infinite, pannable, zoomable canvas of frames (the app at a device size),
  * notes and the lines between them. Figma conventions: scroll pans (Shift: sideways), pinch or
@@ -143,15 +233,17 @@ export function Stage(props: Props) {
     onFit: props.onFitFrame,
     onPick: props.onPick,
   });
+  // A card tells how tall it is drawn: kept for the lines that end on it.
+  const onCardHeight = (id: string, height: number) => {
+    cardHeights.set(id, height);
+    setHeights((h) => (h[id] === height ? h : { ...h, [id]: height }));
+  };
   const noteEvents = useStableEvents<NoteEvents>({
     onPointerDown: (e, n) => dragItem(e, { kind: 'note', id: n.id }, n),
     onEdit: props.onEditNote,
     onChange: (id, runs) => props.onNoteChange(id, { runs }),
     onHideFromAI: (id, hiddenFromAI) => props.onNoteChange(id, { hiddenFromAI }),
-    onHeight: (id, height) => {
-      cardHeights.set(id, height);
-      setHeights((h) => (h[id] === height ? h : { ...h, [id]: height }));
-    },
+    onHeight: onCardHeight,
   });
 
   const docEvents = useStableEvents<DocEvents>({
@@ -159,20 +251,16 @@ export function Stage(props: Props) {
     onWidthPointerDown: dragWidth,
     onOpen: props.onOpenDoc,
     onHideFromAI: (id, hiddenFromAI) => props.onDocChange(id, { hiddenFromAI }),
-    onHeight: (id, height) => {
-      cardHeights.set(id, height);
-      setHeights((h) => (h[id] === height ? h : { ...h, [id]: height }));
-    },
+    onHeight: onCardHeight,
   });
 
-  const roles = choiceRoles(board.frames);
   const resizable = tool !== 'connect' && tool !== 'comment';
   // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines.
   const shield = canPan || panning || moving || !!link || tool === 'connect';
   return (
     <main
       ref={viewport}
-      className={`stage${canPan ? ' can-pan' : ''}${panning ? ' is-panning' : ''}${tool === 'comment' ? ' is-commenting' : ''}${tool === 'interact' ? ' is-interacting' : ''}${tool === 'connect' ? ' is-connecting' : ''}`}
+      className={stageClass(canPan, panning, tool)}
       onPointerDownCapture={(e) => {
         // A field outside the board that has the focus lets go of it (fieldFocus.ts).
         letGoOfField(e.target, document.activeElement);
@@ -191,39 +279,7 @@ export function Stage(props: Props) {
     >
       <StageGrid view={view} />
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-        {board.frames.map((f) => {
-          const { width, height } = sizeOf(f, sizes);
-          return (
-            <FrameView
-              key={f.id}
-              frame={f}
-              width={width}
-              height={height}
-              layered={!!props.layered[f.id]}
-              active={f.id === props.activeFrameId}
-              connected={!!props.connected[f.id]}
-              selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
-              tabStop={props.tabStop === f.id}
-              linkTarget={linkTarget === f.id}
-              shield={shield}
-              working={props.working[f.id] === null}
-              origins={props.origins}
-              choice={roles[f.id]}
-              pick={pickRole(roles[f.id], props.runWorking)}
-              events={frameEvents}
-            />
-          );
-        })}
-        {resizable &&
-          board.frames.map((f) => (
-            <FrameEdge
-              key={f.id}
-              frame={f}
-              {...sizeOf(f, sizes)}
-              layered={!!props.layered[f.id]}
-              events={frameEvents}
-            />
-          ))}
+        <StageFrames props={props} linkTarget={linkTarget} shield={shield} resizable={resizable} events={frameEvents} />
         <Connectors
           board={board}
           sizes={sizes}
@@ -237,27 +293,7 @@ export function Stage(props: Props) {
           onLinePointerDown={onLinePointerDown}
           onHandlePointerDown={onHandlePointerDown}
         />
-        {board.docs?.map((d) => (
-          <DocCard
-            key={d.id}
-            doc={d}
-            info={props.docs.bySlug[d.slug]}
-            missing={props.docs.loaded && !props.docs.bySlug[d.slug]}
-            selected={props.selected?.kind === 'doc' && props.selected.id === d.id}
-            linkTarget={linkTarget === d.id}
-            events={docEvents}
-          />
-        ))}
-        {board.notes.map((n) => (
-          <NoteCard
-            key={n.id}
-            note={n}
-            selected={props.selected?.kind === 'note' && props.selected.id === n.id}
-            linkTarget={linkTarget === n.id}
-            editing={props.editingNote === n.id}
-            events={noteEvents}
-          />
-        ))}
+        <StageCards props={props} linkTarget={linkTarget} docEvents={docEvents} noteEvents={noteEvents} />
         {props.marker}
       </div>
       {props.children}

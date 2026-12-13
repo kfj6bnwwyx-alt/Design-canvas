@@ -172,43 +172,71 @@ export function ClaudePanel(props: Props) {
         <div ref={end} />
       </div>
       {!unavailable && (
-        <div className="claude-compose">
-          {target && <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>}
-          <textarea
-            rows={2}
-            aria-label={`Message ${name}`}
-            placeholder={`Message ${name}…`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (isSendKey(e)) {
-                e.preventDefault();
-                send();
-              }
-            }}
-          />
-          <div className="claude-compose-actions">
-            <button
-              type="button"
-              className="link-btn"
-              disabled={!turns.length || working}
-              title={clearWhy(turns.length, working)}
-              onClick={props.onClear}
-            >
-              New conversation
-            </button>
-            {working ? (
-              <button type="button" className="claude-stop" onClick={props.onStop}>
-                Stop
-              </button>
-            ) : (
-              <button type="button" className="claude-allow" disabled={!text.trim()} onClick={send}>
-                Send
-              </button>
-            )}
-          </div>
-        </div>
+        <ClaudeCompose
+          name={name}
+          target={target}
+          text={text}
+          setText={setText}
+          onSend={send}
+          turnCount={turns.length}
+          working={working}
+          onClear={props.onClear}
+          onStop={props.onStop}
+        />
       )}
+    </div>
+  );
+}
+
+/** The message box under the conversation, with what to do about it: send, stop, or start over. */
+function ClaudeCompose(p: {
+  name: string;
+  target: AskTarget | null;
+  text: string;
+  setText: (text: string) => void;
+  onSend: () => void;
+  turnCount: number;
+  working: boolean;
+  onClear: () => void;
+  onStop: () => void;
+}) {
+  const { name, target, text, working } = p;
+  return (
+    <div className="claude-compose">
+      {target && <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>}
+      <textarea
+        rows={2}
+        aria-label={`Message ${name}`}
+        placeholder={`Message ${name}…`}
+        value={text}
+        onChange={(e) => p.setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (isSendKey(e)) {
+            e.preventDefault();
+            p.onSend();
+          }
+        }}
+      />
+      <div className="claude-compose-actions">
+        <button
+          type="button"
+          className="link-btn"
+          disabled={!p.turnCount || working}
+          title={clearWhy(p.turnCount, working)}
+          onClick={p.onClear}
+        >
+          New conversation
+        </button>
+        {working ? (
+          <button type="button" className="claude-stop" onClick={p.onStop}>
+            Stop
+          </button>
+        ) : (
+          <button type="button" className="claude-allow" disabled={!text.trim()} onClick={p.onSend}>
+            Send
+          </button>
+        )}
+      </div>
     </div>
   );
 }

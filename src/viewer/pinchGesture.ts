@@ -31,3 +31,9 @@ export function firstTwo(touches: ReadonlyMap<number, Point>): Pair | undefined 
   const [a, b] = [...touches.values()];
   return a && b ? [a, b] : undefined;
 }
+
+/** Two points in the page's px as the viewport's own, whose top left is `origin` (nothing, if it isn't there). */
+export function pairInViewport(pair: Pair, origin: { left: number; top: number } | undefined): Pair {
+  const at = (p: Point) => ({ x: p.x - (origin?.left ?? 0), y: p.y - (origin?.top ?? 0) });
+  return [at(pair[0]), at(pair[1])];
+}
