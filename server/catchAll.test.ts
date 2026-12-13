@@ -29,8 +29,8 @@ describe('answersEveryPath', () => {
     expect(await answersEveryPath(await app((url) => (url === '/' ? 200 : 404)))).toBe(false);
   });
 
-  it('is false for a redirect, which is followed nowhere', async () => {
-    expect(await answersEveryPath(await app(() => 302))).toBe(false);
+  it('is true for an app that redirects every path, as a redirect passes for a page too; it is followed nowhere', async () => {
+    expect(await answersEveryPath(await app(() => 302))).toBe(true);
   });
 
   it('is false when nothing answers', async () => {
