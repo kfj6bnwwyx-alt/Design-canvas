@@ -67,7 +67,7 @@ Files that change in .canvas/drafts/ by any other means (a script) reload on the
 to go: scripts and commands each ask the user.
 
 Being seen: call set_status with a few words when you start each piece of work, so the user can see what you're doing
-on the canvas. Before calling a screen done, call screenshot_page to check how it looks. list_screens marks screens
+on the canvas; give it the page, and the selector of the element when you work on one, so the marker sits there. Before calling a screen done, call screenshot_page to check how it looks. list_screens marks screens
 someone has signed off as ready: true; treat their design as settled, and ask before changing it.
 
 Notes on the board: people lay notes and lines over the screens to explain what they want, or how things relate. A

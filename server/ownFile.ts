@@ -182,6 +182,7 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
  */
 const LOCAL_FILES = [
   'claude.json*',
+  'asked.json',
   'edits.json',
   'doc-cards.json',
   '*.unreadable',

@@ -10,7 +10,9 @@ import {
   type Thread,
 } from '../src/shared/comment.ts';
 import { mentionsClaude } from '../src/shared/mentions.ts';
+import { AskedFile, type AskedMap, waitingAsks } from './comments/asked.ts';
 import { CommentsFile } from './comments/file.ts';
+import { warnIfFailed } from './warn.ts';
 
 let seq = 0;
 /** Ids sort in creation order, even within one millisecond: time, then a counter, then a little randomness. */
@@ -35,6 +37,9 @@ export class CommentStore {
   /** Every read and write, one after another. */
   private queue: Promise<unknown> = Promise.resolve();
   private readonly file: CommentsFile;
+  private readonly askedFile: AskedFile;
+  /** Who asked about each waiting thread, as `.canvas/asked.json` has it: what a thread comes back with after a restart. */
+  private remembered: AskedMap = new Map();
   private readonly written = new Set<string>();
   /** Set while the file can't be read: changes are refused rather than written over it. */
   private problem: string | null = null;
@@ -49,11 +54,13 @@ export class CommentStore {
     private readonly onEvent: (event: CommentActivity, thread: Thread, who: Actor, body?: string) => void = () => {},
   ) {
     this.file = new CommentsFile(root);
+    this.askedFile = new AskedFile(root);
   }
 
   /** Pick up the threads in `.canvas/comments.json`. */
   load(): Promise<void> {
     return this.serial(async () => {
+      this.remembered = await this.askedFile.load();
       await this.sync();
     });
   }
@@ -209,6 +216,7 @@ export class CommentStore {
       const out = apply();
       if (typeof out === 'string' || !out.event) return typeof out === 'string' ? out : out.thread;
       await this.file.write(this.list());
+      await this.keepAsks();
       this.emit();
       this.onEvent(out.event, out.thread, who, out.body);
       return out.thread;
@@ -231,10 +239,18 @@ export class CommentStore {
       return false;
     }
     this.problem = null;
-    // Who asked Claude is only held here, so it outlives a re-read of the file.
-    const held = (t: Thread) => this.threads.get(t.id)?.askedClaude;
+    // Who asked Claude isn't in the comments file (it comes with a clone), so it outlives a re-read of it: held here,
+    // and after a restart in `.canvas/asked.json`.
+    const held = (t: Thread) => this.threads.get(t.id)?.askedClaude ?? this.remembered.get(t.id);
     this.threads = new Map(found.map((t) => [t.id, held(t) ? { ...t, askedClaude: held(t) } : t]));
+    await this.keepAsks();
     return true;
+  }
+
+  /** Write down who's waiting on Claude: a thread answered or deleted drops out. A file that won't write refuses nothing. */
+  private async keepAsks(): Promise<void> {
+    this.remembered = waitingAsks(this.threads.values());
+    await this.askedFile.save(this.remembered).catch(warnIfFailed('keeping who asked Claude'));
   }
 
   private emit(): void {
