@@ -60,7 +60,8 @@ interface BoxProps {
   text: string;
   setText: (text: string) => void;
   onAsk: (request: AskRequest) => Promise<boolean>;
-  onClose: () => void;
+  /** `restoreFocus`: Esc, which puts the focus back on the icon that opened the box. */
+  onClose: (restoreFocus?: boolean) => void;
 }
 
 /** The box itself. It updates what's selected; drawing several options to choose from is something to opt into. */
@@ -98,7 +99,7 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
       e.preventDefault();
       send();
     }
-    if (e.key === 'Escape') onClose();
+    if (e.key === 'Escape') onClose(true);
   };
 
   return (
@@ -154,6 +155,7 @@ export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailab
   const [text, setText] = useState('');
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [measure, height] = useMeasuredHeight(ASK_HEIGHT);
+  const icon = useRef<HTMLButtonElement>(null);
   const key = keyOf(target);
   const latestKey = useLatest(key);
   if (openFor && openFor !== key) setOpenFor(null);
@@ -166,7 +168,7 @@ export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailab
   if (!target || !box || !iconBox || !stage || unavailable) return null;
   const size = { width: stage.clientWidth, height: stage.clientHeight };
   const open = openFor === key;
-  const icon = askIconSpot(iconBox, view, size);
+  const iconSpot = askIconSpot(iconBox, view, size);
   const spot = askSpot(box, view, size, height);
 
   return (
@@ -174,7 +176,8 @@ export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailab
       <button
         type="button"
         className={`ask-icon${pointerOn ? ' is-near' : ''}${open ? ' is-open' : ''}`}
-        style={icon}
+        ref={icon}
+        style={iconSpot}
         aria-label={`Ask ${agent} about this`}
         aria-expanded={open}
         title={`Ask ${agent}`}
@@ -193,7 +196,10 @@ export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailab
           text={text}
           setText={setText}
           onAsk={onAsk}
-          onClose={() => setOpenFor(null)}
+          onClose={(restoreFocus) => {
+            setOpenFor(null);
+            if (restoreFocus) requestAnimationFrame(() => icon.current?.focus());
+          }}
         />
       )}
     </>

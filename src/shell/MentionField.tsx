@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import { CLAUDE_NAME, mentionAt, splitMentions, suggestNames } from '../shared/mentions.ts';
 import { mentionKey } from './mentionKeys.ts';
 
@@ -22,6 +22,7 @@ interface Props {
  */
 export function MentionField({ value, onChange, names, onSubmit, onEscape, label, placeholder, autoFocus }: Props) {
   const box = useRef<HTMLTextAreaElement>(null);
+  const prefix = useId();
   const [typing, setTyping] = useState<{ start: number; query: string } | null>(null);
   const [pick, setPick] = useState(0);
   const options = typing ? suggestNames(names, typing.query) : [];
@@ -66,6 +67,7 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
         // biome-ignore lint/a11y/noAutofocus: dropping a pin starts typing, as in Figma
         autoFocus={autoFocus}
         aria-label={label}
+        aria-activedescendant={options.length > 0 ? `${prefix}-${Math.min(pick, options.length - 1)}` : undefined}
         placeholder={placeholder}
         value={value}
         maxLength={10_000}
@@ -83,7 +85,9 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
             <li key={name}>
               <button
                 type="button"
+                id={`${prefix}-${i}`}
                 tabIndex={-1}
+                aria-current={i === pick ? 'true' : undefined}
                 className={i === pick ? 'is-picked' : undefined}
                 // Pick before the textarea loses focus and closes the list.
                 onPointerDown={(e) => {

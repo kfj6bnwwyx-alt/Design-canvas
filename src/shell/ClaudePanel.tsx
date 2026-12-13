@@ -30,6 +30,10 @@ const STATUS_NOTE: Partial<Record<Turn['status'], string>> = {
   stopped: 'Stopped',
 };
 
+/** Why "New conversation" can't be pressed, if it can't. */
+const clearWhy = (turns: number, working: boolean) =>
+  working ? 'Stop the request first' : turns ? undefined : 'There is no conversation yet';
+
 /** Claude's **bold**, the one bit of Markdown it reliably uses. The rest stays as written. */
 function Marked({ text }: { text: string }) {
   return boldRuns(text).map((run, i) =>
@@ -145,7 +149,7 @@ export function ClaudePanel(props: Props) {
   return (
     <div className="claude-panel">
       <AgentPicker agent={props.agent} agents={props.agents} working={working} onChoose={props.onChoose} />
-      <div className="claude-log">
+      <div className="claude-log" role="log" aria-label="Conversation">
         {!turns.length && (
           <p className="claude-empty">
             {unavailable ?? `Select a screen or an element and ask ${name} to change it, or write here.`}
@@ -184,7 +188,13 @@ export function ClaudePanel(props: Props) {
             }}
           />
           <div className="claude-compose-actions">
-            <button type="button" className="link-btn" disabled={!turns.length || working} onClick={props.onClear}>
+            <button
+              type="button"
+              className="link-btn"
+              disabled={!turns.length || working}
+              title={clearWhy(turns.length, working)}
+              onClick={props.onClear}
+            >
               New conversation
             </button>
             {working ? (
