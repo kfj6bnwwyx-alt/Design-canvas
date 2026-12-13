@@ -244,7 +244,7 @@
   <tbody>
     <tr><td><code>get_pending_edits</code></td><td>Get the edits and threads waiting for you</td></tr>
     <tr><td><span class="stack"><code>mark_applied</code><code>mark_failed</code></span></td><td>Report on an edit</td></tr>
-    <tr><td><code>list_screens</code></td><td>See what's on the board, and which screens are signed off (<code>ready: true</code>: ask before changing their design)</td></tr>
+    <tr><td><code>list_screens</code></td><td>See what's on the board, each screen with its <code>height</code> there (the height its page was fitted to, or the one set: so Claude can put things under it and reason about what's below the fold), and which are signed off (<code>ready: true</code>: ask before changing their design)</td></tr>
     <tr><td><span class="stack"><code>add_screen</code><code>add_screens</code></span></td><td>Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one. A page the board already shows at that size is reloaded, not added again: <code>add_screens</code> lists it under <code>skipped</code>, apart from <code>added</code> and <code>refused</code></td></tr>
     <tr><td><code>remove_screen</code></td><td>Take a screen off the board. Undo brings it back</td></tr>
     <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view, optionally with the controls hidden to present</td></tr>

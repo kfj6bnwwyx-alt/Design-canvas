@@ -35,4 +35,14 @@ describe('parseNames', () => {
     ]);
     expect(parseNames('nope')).toEqual([]);
   });
+
+  it('keeps a screen’s height when it is one a screen could have, and drops it otherwise', () => {
+    const screen = (height: unknown) => ({ ...thing('S', 'screen'), height });
+    expect(parseNames({ names: [screen(812.4)] })).toEqual([{ ...thing('S', 'screen'), height: 812 }]);
+    for (const bad of [0, -5, 1e9, Number.NaN, '800', null, {}]) {
+      expect(parseNames({ names: [screen(bad)] })).toEqual([thing('S', 'screen')]);
+    }
+    // An element has no height of its own to report.
+    expect(parseNames({ names: [{ ...thing('E'), height: 500 }] })).toEqual([thing('E')]);
+  });
 });

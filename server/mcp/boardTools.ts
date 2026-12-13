@@ -29,8 +29,10 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
       title: 'List the screens on the board',
       description:
         'The screens on the canvas, each with its name (usable with resolve_name and propose_variant), page and ' +
-        'device. ready: true means someone marked the screen ready for dev: its design is signed off. draft is the ' +
-        "file of a screen that isn't in the app yet.",
+        'device. height is how tall the screen is on the board now, in px: the height its page was fitted to (the whole ' +
+        'page, so what is below the first screenful is in it) or the one set, so you can put things under it (add_note ' +
+        'with side "below") and reason about what is below the fold. ready: true means someone marked the screen ready ' +
+        "for dev: its design is signed off. draft is the file of a screen that isn't in the app yet.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -38,9 +40,16 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
       text(
         names()
           .filter((n) => n.kind === 'screen')
-          .map(({ name, page, device, ready }) => {
+          .map(({ name, page, device, height, ready }) => {
             const slug = draftSlug(page);
-            return { name, page, device, ...(ready && { ready }), ...(slug && { draft: draftFile(slug) }) };
+            return {
+              name,
+              page,
+              device,
+              ...(height !== undefined && { height }),
+              ...(ready && { ready }),
+              ...(slug && { draft: draftFile(slug) }),
+            };
           }),
       ),
   );

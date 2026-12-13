@@ -254,6 +254,28 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('lists each screen with the height it has on the board', async () => {
+    await fetch(`${origin}/__canvas/api/names`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        names: [
+          { name: 'Home · / · Laptop', kind: 'screen', page: '/', device: 'Laptop', height: 2400.2 },
+          { name: 'Old · /old · Laptop', kind: 'screen', page: '/old', device: 'Laptop' },
+          { name: 'Odd · /odd · Laptop', kind: 'screen', page: '/odd', device: 'Laptop', height: 'tall' },
+        ],
+      }),
+    });
+    const client = await connect();
+    const listed = JSON.parse(textOf(await client.callTool({ name: 'list_screens', arguments: {} })));
+    expect(listed).toEqual([
+      { name: 'Home · / · Laptop', page: '/', device: 'Laptop', height: 2400 },
+      { name: 'Old · /old · Laptop', page: '/old', device: 'Laptop' },
+      { name: 'Odd · /odd · Laptop', page: '/odd', device: 'Laptop' },
+    ]);
+    await client.close();
+  });
+
   it('resolves a name the shell registered', async () => {
     await fetch(`${origin}/__canvas/api/names`, {
       method: 'POST',

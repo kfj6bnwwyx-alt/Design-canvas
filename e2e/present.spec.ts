@@ -122,6 +122,33 @@ test('adds several linked pages at several sizes in one go, leaving the board wh
   await expect(page.locator('.device')).toHaveCount(1);
 });
 
+test('list_screens gives each screen the height it has on the board, and follows it as it changes', async ({
+  page,
+}) => {
+  await open(page);
+  const claude = await connectClaude();
+  const screens = async (): Promise<{ page: string; device: string; height?: number }[]> => {
+    const r = await claude.callTool({ name: 'list_screens', arguments: {} });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  const agree = async () =>
+    JSON.stringify((await screens()).map((s) => s.height)) === JSON.stringify(await boardHeights());
+  const boardHeights = () =>
+    page
+      .locator('.device')
+      .evaluateAll((els) => els.map((el) => Math.round(Number.parseFloat((el as HTMLElement).style.height))));
+
+  await expect.poll(agree).toBe(true);
+  // A screen at another size has that size's height, which the page isn't fitted to yet or has been.
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/a', device: 'Mobile' } });
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(agree).toBe(true);
+  const [laptop, mobile] = await screens();
+  expect(laptop.height).toBeGreaterThan(0);
+  expect(mobile.height).toBeGreaterThan(0);
+  await claude.close();
+});
+
 test("adds a screen's page at its other sizes, then has none left to add", async ({ page }) => {
   await open(page);
   await page.locator('.device-label').first().click();

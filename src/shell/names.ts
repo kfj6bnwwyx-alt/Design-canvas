@@ -2,7 +2,8 @@
 // paste one into Claude and the canvas MCP server's resolve_name finds it.
 
 import type { NamedThing } from '../shared/names.ts';
-import { deviceOf, type FrameModel } from './board.ts';
+import { deviceOf, type FrameModel, sizeOf } from './board.ts';
+import type { Size } from './camera.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { ElementSelection, Selection } from './selection.ts';
 
@@ -29,6 +30,18 @@ export function screenName(frame: FrameModel, title: string | undefined): string
 export function elementName(text: string, tag: string, classes: string, page: string, device: string): string {
   const first = classes.split(/\s+/).find(Boolean);
   return `${short(text, tag + (first ? `.${first}` : ''))} · ${page} · ${device}`;
+}
+
+/**
+ * The names with each screen's height on the board now: the height its page was fitted to, or the one set, or its
+ * device's. Kept apart from `nameIndex` so that a page growing doesn't make every name new, only what is reported.
+ */
+export function withHeights(names: NamedThing[], frames: FrameModel[], sizes: Record<string, Size>): NamedThing[] {
+  const byId = new Map(frames.map((f) => [f.id, f]));
+  return names.map((n) => {
+    const frame = n.kind === 'screen' && n.frameId ? byId.get(n.frameId) : undefined;
+    return frame ? { ...n, height: Math.round(sizeOf(frame, sizes).height) } : n;
+  });
 }
 
 /**
