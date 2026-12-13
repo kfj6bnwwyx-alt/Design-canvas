@@ -66,13 +66,21 @@ export class DocFiles {
   private reading = new Set<Promise<unknown>>();
   /** How many documents the folder held when the person was last told it holds too many. */
   private warnedAt = 0;
+  /** How many documents the last listing left out for being past `MAX_DOCS`, which the shell says in the outline. */
+  private left = 0;
+  private saidLeft = 0;
 
   constructor(
     private readonly root: string,
     /** Every document's name and when it last changed, after any of them changes, by whoever changed it. */
-    private readonly onChange: (docs: DocStamp[]) => void = () => {},
+    private readonly onChange: (docs: DocStamp[], omitted: number) => void = () => {},
     private readonly options: DocFilesOptions = {},
   ) {}
+
+  /** How many documents were left out of the last listing: more files than the canvas lists. */
+  get omitted(): number {
+    return this.left;
+  }
 
   private folder() {
     return path.dirname(this.file('x'));
@@ -201,9 +209,10 @@ export class DocFiles {
   announce(): Promise<void> {
     const next = this.announcing.then(async () => {
       const stamps = await this.stamps();
-      if (!docStampsChanged(this.said, stamps)) return;
+      if (!docStampsChanged(this.said, stamps) && this.saidLeft === this.left) return;
       this.said = stamps;
-      this.onChange(stamps);
+      this.saidLeft = this.left;
+      this.onChange(stamps, this.left);
     });
     this.announcing = next.catch(() => {});
     return next;
@@ -233,6 +242,7 @@ export class DocFiles {
       .map((name) => name.replace(SUFFIX, ''))
       .filter(isDocSlug)
       .sort();
+    this.left = Math.max(0, all.length - MAX_DOCS);
     if (all.length <= MAX_DOCS) return all;
     this.tooMany(all.length);
     const cards = this.options.cards?.() ?? new Set<string>();

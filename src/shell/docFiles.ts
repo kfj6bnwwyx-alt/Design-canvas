@@ -1,7 +1,7 @@
 // The canvas's server's documents (`src/shared/docs.ts`): listing them, making one and writing one. Nothing it answers
 // is trusted: each answer goes through the same parsers as the event stream's.
 
-import { type DocInfo, type DocStamp, parseDocInfo, parseDocList } from '../shared/docs.ts';
+import { type DocInfo, type DocStamp, parseDocInfo, parseDocList, parseOmitted } from '../shared/docs.ts';
 
 const API = '/__canvas/api/docs';
 
@@ -17,12 +17,17 @@ async function infoFrom(res: Response): Promise<DocInfo | null> {
   return parseDocInfo(await res.json().catch(() => null));
 }
 
-/** Every document in the project, or null when the server couldn't say. */
-export async function listDocs(get: Fetch = fetch): Promise<DocInfo[] | null> {
+/** Every document in the project and how many more it left out as too many, or null when the server couldn't say. */
+export async function listedDocs(get: Fetch = fetch): Promise<{ docs: DocInfo[]; omitted: number } | null> {
   const res = await get(API);
   if (!res.ok) return null;
   const data = (await res.json().catch(() => null)) as { docs?: unknown } | null;
-  return data && Array.isArray(data.docs) ? parseDocList(data.docs) : null;
+  return data && Array.isArray(data.docs) ? { docs: parseDocList(data.docs), omitted: parseOmitted(data) } : null;
+}
+
+/** Every document in the project, or null when the server couldn't say. */
+export async function listDocs(get: Fetch = fetch): Promise<DocInfo[] | null> {
+  return (await listedDocs(get))?.docs ?? null;
 }
 
 /** One document as the server has it now, or null when it's gone or the server couldn't say. */

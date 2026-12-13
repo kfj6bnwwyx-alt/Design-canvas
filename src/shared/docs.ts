@@ -194,6 +194,12 @@ export function parseDocStamps(v: unknown): DocStamp[] {
   return out;
 }
 
+/** How many documents a list or the `docs` event says were left out for being past `MAX_DOCS`: a count, or none. */
+export function parseOmitted(v: unknown): number {
+  const n = isObject(v) ? v.omitted : 0;
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
 /** Whether `next` says anything `last` didn't: a document added, gone or changed. */
 export function docStampsChanged(last: DocStamp[] | null, next: DocStamp[]): boolean {
   if (!last || last.length !== next.length) return true;

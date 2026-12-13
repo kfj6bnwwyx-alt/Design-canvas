@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type DocInfo, parseDocStamps } from '../shared/docs.ts';
+import { type DocInfo, parseDocStamps, parseOmitted } from '../shared/docs.ts';
 import {
   createDoc,
   type DocWrite,
-  listDocs,
+  listedDocs,
   movedDoc,
   readDoc,
   staleDocs,
@@ -19,6 +19,8 @@ import { useLatest } from './useLatest.ts';
 export interface DocsApi {
   /** Every document in the project, by its file's name. */
   bySlug: Record<string, DocInfo>;
+  /** How many documents past the limit the server left out of the list, so they're in no list here. */
+  omitted: number;
   /** The list has come from the server: a card whose file isn't in it has lost its file. */
   loaded: boolean;
   /** A new file, or null if the server wouldn't make one. */
@@ -41,6 +43,7 @@ export interface DocsApi {
 export function useDocs(projectKey: string | null = null): DocsApi {
   const [list, setList] = useState<DocInfo[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [omitted, setOmitted] = useState(0);
   const current = useLatest(list);
   // What the last event listed: a fetch that comes back after its document has gone isn't put back.
   const listed = useRef<Set<string> | null>(null);
@@ -53,10 +56,11 @@ export function useDocs(projectKey: string | null = null): DocsApi {
   }, []);
 
   useEffect(() => {
-    listDocs()
-      .then((docs) => {
-        if (!docs) return;
-        setList(docs);
+    listedDocs()
+      .then((listing) => {
+        if (!listing) return;
+        setList(listing.docs);
+        setOmitted(listing.omitted);
         setLoaded(true);
       })
       .catch(() => {});
@@ -97,6 +101,7 @@ export function useDocs(projectKey: string | null = null): DocsApi {
 
   useServerEvent('docs', (data) => {
     const stamps = parseDocStamps(data);
+    setOmitted(parseOmitted(data));
     listed.current = new Set(stamps.map((s) => s.slug));
     const move = movedDoc(current.current, stamps);
     setList((now) => withListedDocs(now, stamps));
@@ -116,5 +121,5 @@ export function useDocs(projectKey: string | null = null): DocsApi {
   );
 
   const bySlug = useMemo(() => Object.fromEntries(list.map((d) => [d.slug, d])), [list]);
-  return { bySlug, loaded, create, save, renamed, moved };
+  return { bySlug, loaded, omitted, create, save, renamed, moved };
 }

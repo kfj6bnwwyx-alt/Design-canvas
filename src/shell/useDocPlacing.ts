@@ -16,13 +16,15 @@ import { useLatest } from './useLatest.ts';
 export interface DocPlacingApi {
   /** The project's documents with no card on the board, by title. */
   unplaced: UnplacedDoc[];
+  /** How many documents the project holds past what the canvas lists, which the outline says. */
+  omitted: number;
   /** A card for the document where a new note would go, selected and brought into view: one step to undo. */
   place: (slug: string) => void;
 }
 
 interface Options {
   boards: Pick<BoardApi, 'addDoc' | 'board' | 'sizes'>;
-  docs: Pick<DocsApi, 'bySlug'>;
+  docs: Pick<DocsApi, 'bySlug' | 'omitted'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'worldCenter'>;
   selectItem: (item: CanvasItem) => void;
   show: (layer: keyof Layers) => void;
@@ -82,5 +84,5 @@ export function useDocPlacing(options: Options): DocPlacingApi {
     if (view) camera.animateTo(view);
   };
 
-  return { unplaced, place };
+  return { unplaced, omitted: options.docs.omitted, place };
 }

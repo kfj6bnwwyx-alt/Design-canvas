@@ -765,3 +765,17 @@ test('a document Claude makes gets one card, with two tabs open', async ({ page,
   expect((await saved()).docs).toHaveLength(1);
   await client.close();
 });
+
+test('the outline says when the project holds more documents than the canvas lists', async ({ page }) => {
+  await fs.mkdir(DOCS, { recursive: true });
+  const names = Array.from({ length: 203 }, (_, i) => `doc-${String(i).padStart(3, '0')}`);
+  await Promise.all(names.map((n) => fs.writeFile(`${DOCS}/${n}.md`, `Document ${n}.`)));
+  await open(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(page.locator('.outline-notice')).toContainText('lists 200 documents');
+  await expect(page.locator('.outline-notice')).toContainText('3 more documents in .canvas/docs/');
+
+  // Taking them away takes the notice with them.
+  await Promise.all(names.slice(0, 5).map((n) => fs.rm(`${DOCS}/${n}.md`)));
+  await expect(page.locator('.outline-notice')).toHaveCount(0);
+});

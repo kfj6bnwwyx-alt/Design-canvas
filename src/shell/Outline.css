@@ -75,6 +75,14 @@
   white-space: nowrap;
 }
 
+.outline-notice {
+  margin: 0;
+  padding: 4px 12px 8px;
+  color: var(--muted);
+  font-size: var(--prose);
+  line-height: 1.4;
+}
+
 .outline-list {
   flex: 1;
   min-height: 0;

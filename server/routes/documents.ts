@@ -86,7 +86,7 @@ export function documentRoutes(o: Pick<RouteOptions, 'docs' | 'claude'>): Route[
       api('docs'),
       (_req, res) =>
         o.docs.list().then(
-          (docs) => json(res, { docs }),
+          (docs) => json(res, { docs, omitted: o.docs.omitted }),
           (err: Error) => json(res, { error: err.message }, 500),
         ),
       'GET',
