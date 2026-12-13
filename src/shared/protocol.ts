@@ -108,10 +108,11 @@ export type InspectorMessage =
    * What's selected in the page. `again` when it's the same selection measured again (the page resized, a preview or
    * theme changed it), not a new pick. `under` is the mode the screen was in for a click that picked, so the board can
    * tell a click made just as it changed the mode (its own message not yet there) from one meant as a pick:
-   * the board's mode is the one that counts.
+   * the board's mode is the one that counts. `at` is where the click was in the page, so a click the board takes
+   * for a comment (it had just entered Comment) can still drop its pin.
    * Not a new pick: the board updates what it shows and leaves the rest as it was.
    */
-  | { type: 'selected'; element: ElementSnapshot; again?: boolean; under?: InspectMode }
+  | { type: 'selected'; element: ElementSnapshot; again?: boolean; under?: InspectMode; at?: { x: number; y: number } }
   /** Where the pointer is: over this page at all, and over what's selected in it. Sent when either changes. */
   | { type: 'pointer-over'; page: boolean; selection: boolean }
   /**

@@ -169,9 +169,20 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
 function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
   const snapshot = from === SNAPSHOT_FROM;
   // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
-  if (!msg.again && msg.under && ctx.mode && msg.under !== ctx.mode) ctx.inspectors.send(frameId, { type: 'deselect' });
+  if (!msg.again && msg.under && ctx.mode && msg.under !== ctx.mode) staleClick(frameId, msg, ctx);
   else if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);
   else elementPicked(frameId, msg, ctx, snapshot);
+}
+
+/**
+ * A click the screen took for a pick in the mode it was still in. It picks nothing; and if the board had just entered
+ * Comment, the person meant a pin, which is dropped where the click was, so a click right after `C` isn't lost.
+ */
+function staleClick(frameId: string, msg: Message<'selected'>, ctx: MessageContext): void {
+  ctx.inspectors.send(frameId, { type: 'deselect' });
+  if (ctx.mode !== 'comment' || !msg.at) return;
+  const onPage = msg.element.tag.toLowerCase() === 'body';
+  ctx.commentFlow.startComment(frameId, msg.at.x, msg.at.y, onPage ? null : msg.element);
 }
 
 /**

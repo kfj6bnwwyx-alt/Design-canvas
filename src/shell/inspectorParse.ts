@@ -100,7 +100,12 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   navigated: { url, title: str },
   'page-links': { links: listOf(str) },
   'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
-  selected: { element: snapshot, again: optional(bool), under: optional(inspectMode) },
+  selected: {
+    element: snapshot,
+    again: optional(bool),
+    under: optional(inspectMode),
+    at: optional(shape({ x: num, y: num })),
+  },
   'pointer-over': { page: bool, selection: bool },
   'context-menu': { x: num, y: num },
   deselected: {},

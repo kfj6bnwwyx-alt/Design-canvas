@@ -287,8 +287,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - A `write_doc` followed by `add_note` is two undo steps, as the document's card is placed in a step of its own.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. Read from the code, a real release past the window's edge still lands the move (the pointer is captured, and losing it commits), but no test pins that.
 
-- A click within milliseconds of pressing `C`, before the mode has reached the screen, is dropped: it neither selects nor comments.
-
 ## Not tried yet
 
 - A real Devin. It isn't installed on the machine this was written on, so its run has only met `fixtures/fake-devin.mjs`, written from the Agent Client Protocol's schema. How it names canvas tools, and whether it trusts a folder under ACP without asking, are guesses until it does.
