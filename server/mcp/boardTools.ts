@@ -62,12 +62,19 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
 const OK_MISSING = 'Add it anyway, for a page the user wants built: the screen stays empty until it exists.';
 
 /** Adding screens: one, or several pages at several sizes. */
-function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus, run }: BoardOptions) {
+function registerAddTools(server: McpServer, options: BoardOptions) {
+  const { addScreen, pageExists } = options;
   const add = async (r: ScreenRequest, allowMissing = false) => {
     const missing = allowMissing || draftSlug(r.page) ? null : await whyPageMissing(r.page, pageExists);
     return missing ?? (await addScreen(r));
   };
+  registerAddScreen(server, options, add);
+  registerAddScreens(server, options, add);
+}
 
+type AddChecked = (r: ScreenRequest, allowMissing?: boolean) => ReturnType<BoardOptions['addScreen']>;
+
+function registerAddScreen(server: McpServer, { setStatus, run }: BoardOptions, add: AddChecked) {
   server.registerTool(
     'add_screen',
     {
@@ -95,7 +102,9 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
       return text({ ok: true, page: r.page, device: r.device ?? 'Laptop', ...(existed && { existed: true }) });
     },
   );
+}
 
+function registerAddScreens(server: McpServer, { setStatus, run }: BoardOptions, add: AddChecked) {
   server.registerTool(
     'add_screens',
     {
