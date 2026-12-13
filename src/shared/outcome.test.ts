@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { parseOutcomeReport } from './outcome.ts';
+
+describe('parseOutcomeReport', () => {
+  it('reads a report that names only its request', () => {
+    expect(parseOutcomeReport({ requestId: 'r1' })).toEqual({ requestId: 'r1' });
+  });
+
+  it('keeps an error, the selectors skipped and the id of what was made', () => {
+    expect(parseOutcomeReport({ requestId: 'r1', error: 'no screen', skipped: ['.a', '.b'], id: 'line_1' })).toEqual({
+      requestId: 'r1',
+      error: 'no screen',
+      skipped: ['.a', '.b'],
+      id: 'line_1',
+    });
+  });
+
+  it('drops what is not a string from the skipped list', () => {
+    expect(parseOutcomeReport({ requestId: 'r1', skipped: ['.a', 3, null, '.b'] })?.skipped).toEqual(['.a', '.b']);
+  });
+
+  it('ignores fields of the wrong kind, and an id past 64 characters', () => {
+    expect(parseOutcomeReport({ requestId: 'r1', error: 4, skipped: 'x', id: 'x'.repeat(65) })).toEqual({
+      requestId: 'r1',
+    });
+    expect(parseOutcomeReport({ requestId: 'r1', id: 'x'.repeat(64) })?.id).toHaveLength(64);
+  });
+
+  it('is nothing without a request id, or from something that is not an object', () => {
+    expect(parseOutcomeReport({ error: 'x' })).toBeNull();
+    expect(parseOutcomeReport({ requestId: 7 })).toBeNull();
+    expect(parseOutcomeReport(null)).toBeNull();
+    expect(parseOutcomeReport('r1')).toBeNull();
+  });
+});

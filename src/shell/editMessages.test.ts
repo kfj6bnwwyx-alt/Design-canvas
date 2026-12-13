@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Change } from '../shared/edit.ts';
+import { changedIn, offScaleIn, setStyleMessage, valuesFor } from './editMessages.ts';
+import { rawCss } from './scaleCore.ts';
+
+const change = (prop: string, offScale?: true): Change => ({ prop, from: '1px', to: '2px', offScale });
+
+describe('setStyleMessage', () => {
+  const el = { selector: 'main > p', text: 'Hello', html: '<p>Hello</p>' };
+
+  it('names the element by what finds it again, and carries the value and the scope’s media', () => {
+    expect(setStyleMessage(el, 'e1', 'padding-top', '12px', { breakpoint: 'md', media: '(min-width: 768px)' })).toEqual(
+      {
+        type: 'set-style',
+        id: 'e1',
+        selector: 'main > p',
+        text: 'Hello',
+        html: '<p>Hello</p>',
+        prop: 'padding-top',
+        value: '12px',
+        media: '(min-width: 768px)',
+      },
+    );
+  });
+
+  it('has no media outside a scope, and a null value takes the preview off', () => {
+    const msg = setStyleMessage(el, 'e1', 'opacity', null, null);
+    expect(msg.value).toBeNull();
+    expect(msg.media).toBeNull();
+  });
+});
+
+describe('valuesFor', () => {
+  it('says what the change is as CSS, from what the page really has', () => {
+    const { css } = valuesFor(rawCss, { classes: '' }, 'padding-top', '8px', '12px', null);
+    expect(css).toEqual({ from: '8px', to: '12px' });
+  });
+
+  it('puts it in the project’s terms for Claude: the class that sets it today, else the real value', () => {
+    const scale = {
+      ...rawCss,
+      current: vi.fn(() => 'pt-2'),
+      describe: vi.fn(() => 'pt-3'),
+      onScale: vi.fn(() => true),
+    };
+    const { payload } = valuesFor(scale, { classes: 'pt-2 flex' }, 'padding-top', '8px', '12px', null);
+    expect(payload).toEqual({ from: 'pt-2', to: 'pt-3', offScale: false });
+    expect(scale.current).toHaveBeenCalledWith('padding-top', 'pt-2 flex', null);
+
+    const none = { ...scale, current: () => null };
+    expect(valuesFor(none, { classes: '' }, 'padding-top', '8px', '12px', null).payload.from).toBe('8px');
+  });
+
+  it('flags a value off the scale', () => {
+    const scale = { ...rawCss, onScale: () => false };
+    expect(valuesFor(scale, { classes: '' }, 'padding-top', '8px', '13px', null).payload.offScale).toBe(true);
+  });
+});
+
+describe('changedIn and offScaleIn', () => {
+  const changes = [change('padding-top', true), change('color'), change('padding-top'), change('margin-top', true)];
+
+  it('lists each prop changed once', () => {
+    expect([...changedIn(changes)].sort()).toEqual(['color', 'margin-top', 'padding-top']);
+  });
+
+  it('lists the props whose value is off the scale', () => {
+    expect([...offScaleIn(changes)].sort()).toEqual(['margin-top', 'padding-top']);
+    expect(offScaleIn([change('color')]).size).toBe(0);
+  });
+
+  it('is empty for no changes', () => {
+    expect(changedIn([]).size).toBe(0);
+    expect(offScaleIn([]).size).toBe(0);
+  });
+});
