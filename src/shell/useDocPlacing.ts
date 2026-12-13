@@ -30,11 +30,13 @@ interface Options {
   show: (layer: keyof Layers) => void;
   /** So that placing is a step of its own to undo. */
   checkpoint: () => void;
+  /** For cards Claude's documents ask for: one step with whatever else Claude just put on the board. */
+  claudeCheckpoint: () => void;
 }
 
 /** Cards beside the screens the documents are about, as one step to undo, without touching the selection or view. */
 function placeCards(options: Options, placements: DocPlacement[]): void {
-  const { boards, camera, checkpoint } = options;
+  const { boards, camera, claudeCheckpoint: checkpoint } = options;
   if (!boards.board || !placements.length) return;
   const spots = cardsToPlace(boards.board, boards.sizes, placements, camera.worldCenter());
   if (!spots.length) return;
