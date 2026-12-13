@@ -182,8 +182,8 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 
 | Gap | What happens |
 |---|---|
-| Nothing is detected | Framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
-| No project context | Tokens, breakpoints and components stay empty. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
+| Nothing is detected | Unless a stylesheet, a `tailwind.config.*` or the `index.html` shows Tailwind or Bootstrap, framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
+| No project context | Where nothing is detected, tokens, breakpoints and components stay empty. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
 
 Generated output (a build folder or a static mirror) has a related catch: Claude's changes land in the generated files, and the next build overwrites them. The canvas can't tell that a folder is generated.
 

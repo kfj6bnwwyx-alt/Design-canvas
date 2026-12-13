@@ -3,6 +3,7 @@ import type { ProjectInfo } from '../src/shared/project.ts';
 import { detectCss } from './detect/css.ts';
 import { asRecord, isFile, readJson } from './detect/files.ts';
 import { frameworkNote, frameworkOf } from './detect/framework.ts';
+import { detectLoose } from './detect/loose.ts';
 
 /**
  * Read the target project's framework and CSS framework from its files
@@ -11,13 +12,22 @@ import { frameworkNote, frameworkOf } from './detect/framework.ts';
  */
 export async function detectProject(dir: string): Promise<ProjectInfo> {
   const root = await findRoot(dir);
-  if (!root) return { root: null, framework: 'unknown', css: 'none', notes: [`No package.json found from ${dir}.`] };
+  if (!root) return detectWithoutPackage(dir);
 
   const pkg = await readJson(path.join(root, 'package.json'));
   const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
   const framework = frameworkOf((name) => name in deps);
   const { note, ...css } = await detectCss(root, deps);
   return { root, framework, ...css, notes: [frameworkNote(framework), note] };
+}
+
+/** No package.json: a folder whose own files show Tailwind or Bootstrap is still read; otherwise nothing is known. */
+async function detectWithoutPackage(dir: string): Promise<ProjectInfo> {
+  const folder = path.resolve(dir);
+  const found = await detectLoose(folder);
+  if (!found) return { root: null, framework: 'unknown', css: 'none', notes: [`No package.json found from ${dir}.`] };
+  const { note, ...css } = await detectCss(folder, found.deps);
+  return { root: folder, framework: 'html', ...css, notes: [found.note, note] };
 }
 
 /** The folder with the nearest package.json, from `dir` up a few levels. */
