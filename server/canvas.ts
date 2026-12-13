@@ -178,6 +178,14 @@ async function listenAll(opts: CanvasOptions, server: http.Server, app: http.Ser
   return { shellPort, appPort, draftPort };
 }
 
+/** The other two servers go with the canvas's, and so does whatever it started. */
+function closeOthers(app: http.Server, draftsServer: http.Server, stopStarted: () => void): void {
+  app.close();
+  draftsServer.close();
+  stopStarted();
+  process.off('exit', stopStarted);
+}
+
 /**
  * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
  * API, events and MCP. The app's (`appPort`) serves the target app through the
@@ -307,11 +315,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   server.on('close', () => {
     stores.stopWatching();
     stopDraftWatch();
-    app.close();
-    draftsServer.close();
-    stopStarted();
+    closeOthers(app, draftsServer, stopStarted);
     if (keepsNothing) refuseWritesIn(root, false);
-    process.off('exit', stopStarted);
   });
   return Object.assign(server, { app, draftsServer, tidiedDrafts, ...(keepsNothing && { keepsNothingIn: root }) });
 }
