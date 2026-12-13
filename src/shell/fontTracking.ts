@@ -12,10 +12,10 @@ export interface Tracking {
 /** Per base size: 11px names and asides, 12px notices. */
 export type TrackingTable = Record<number, Tracking>;
 
-/** The sizes measured: a base of 11 or 12px at zooms from 0.1 to 4, closely where the spacing changes. */
+/** The sizes measured: a base of 11 or 12px at zooms from 0.01 to 4, closely where the spacing changes. */
 export const TRACKING_SIZES = [
   2, 2.5, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-  24, 25, 26, 27, 28, 30, 33, 36, 40, 44, 50, 55, 66, 80, 100, 120,
+  24, 25, 26, 27, 28, 30, 33, 36, 40, 44, 50, 55, 66, 80, 100, 120, 150, 200, 300, 500, 800, 1200,
 ];
 
 /** Read off the table between the sizes measured; beyond them, the nearest. */

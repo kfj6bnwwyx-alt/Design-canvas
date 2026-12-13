@@ -12,11 +12,12 @@ export interface View {
   z: number;
 }
 
-const MIN_ZOOM = 0.1;
+/** Low enough for a row of the most screens a board holds (50 laptops, about 70,000 px) to fit a 1440 px window. */
+export const MIN_ZOOM = 0.01;
 const MAX_ZOOM = 4;
 /** Space above the frame for its label, in world px. */
 export const LABEL_SPACE = 28;
-const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const ZOOM_STEPS = [0.02, 0.05, 0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 const clamp = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 

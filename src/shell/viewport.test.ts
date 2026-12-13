@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyWheel, bringInto, fitRect, LABEL_SPACE, safeWorld, stepZoom, zoomAt } from './viewport.ts';
+import { applyWheel, bringInto, fitRect, LABEL_SPACE, MIN_ZOOM, safeWorld, stepZoom, zoomAt } from './viewport.ts';
 
 describe('zoomAt', () => {
   it('keeps the point under the cursor fixed', () => {
@@ -11,7 +11,7 @@ describe('zoomAt', () => {
   });
   it('clamps zoom', () => {
     expect(zoomAt({ x: 0, y: 0, z: 1 }, 0, 0, 100).z).toBe(4);
-    expect(zoomAt({ x: 0, y: 0, z: 1 }, 0, 0, 0).z).toBe(0.1);
+    expect(zoomAt({ x: 0, y: 0, z: 1 }, 0, 0, 0).z).toBe(MIN_ZOOM);
   });
 });
 
@@ -30,6 +30,23 @@ describe('stepZoom', () => {
     expect(stepZoom(1, 1)).toBe(1.25);
     expect(stepZoom(1, -1)).toBe(0.75);
     expect(stepZoom(0.6, 1)).toBe(0.67);
+  });
+
+  it('goes down to the floor, and stops there', () => {
+    expect(stepZoom(0.1, -1)).toBe(0.05);
+    expect(stepZoom(0.05, -1)).toBe(0.02);
+    expect(stepZoom(0.02, -1)).toBe(MIN_ZOOM);
+    expect(stepZoom(MIN_ZOOM, -1)).toBe(MIN_ZOOM);
+  });
+});
+
+describe('the zoom floor', () => {
+  it('lets the longest row a board holds fit a window: 50 laptops, side by side', () => {
+    const row = { x: 0, y: 0, width: 50 * 1280 + 49 * 80, height: 800 };
+    const v = fitRect(row, 1440, 900);
+    expect(v.z).toBeGreaterThan(MIN_ZOOM);
+    expect(row.width * v.z).toBeLessThanOrEqual(1440 - 80 + 1e-6);
+    expect(zoomAt(v, 0, 0, 0.0001).z).toBe(MIN_ZOOM);
   });
 });
 

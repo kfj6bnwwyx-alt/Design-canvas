@@ -13,6 +13,21 @@ const rule = (css: string, selector: string) => {
   return css.slice(start + selector.length + 2, css.indexOf('}', start)).trim();
 };
 
+describe('at the lowest zoom', () => {
+  it('writes finite rules, keeping lines and outlines their width on screen', () => {
+    const z = 0.01;
+    const css = boardRules(z) + viewerRules(z) + boardSheets(z).optical;
+    expect(css).not.toMatch(/NaN|Infinity|e[+-]\d/);
+    expect(rule(boardRules(z), '.connector-line')).toBe('stroke-width: 200px;');
+    // A label is as wide on screen as its screen, so it never reaches over the next one's; what doesn't fit is cut.
+    expect(rule(boardRules(z), '.device-label')).toBe('transform: scale(100); max-width: calc(1%);');
+    // Every part beside the name gives way, the name last.
+    expect(boardRules(z)).toContain(
+      '@container screen (width < 15000px) { .device-label .device-meta { display: none; } }',
+    );
+  });
+});
+
 describe('boardRules', () => {
   it('keeps lines and outlines their width on screen', () => {
     // A spread shadow, which Chrome doesn't round to whole px as it does an outline's width.
