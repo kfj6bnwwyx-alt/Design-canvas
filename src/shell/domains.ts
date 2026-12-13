@@ -118,6 +118,8 @@ export interface BoardDomain
   working: WorkingApi['marks'];
   names: NamedThing[];
   activity: ActivityEvent[];
+  /** The log's earlier events couldn't be loaded. */
+  activityFailed: boolean;
 }
 
 /** What's selected, on the board or in a page. */
@@ -156,7 +158,7 @@ export interface EditsDomain
 
 /** The threads, and what's going on with them on the board. */
 export interface CommentsDomain
-  extends Pick<CommentsApi, 'threads' | 'reply' | 'resolve' | 'remove' | 'ask'>,
+  extends Pick<CommentsApi, 'threads' | 'load' | 'reload' | 'reply' | 'resolve' | 'remove' | 'ask'>,
     Pick<
       CommentFlowApi,
       | 'pinRects'
@@ -254,7 +256,15 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
 interface BoardParts
   extends Pick<
     BoardDomain,
-    'target' | 'connected' | 'pointing' | 'lineRects' | 'working' | 'names' | 'activity' | 'renameDoc'
+    | 'target'
+    | 'connected'
+    | 'pointing'
+    | 'lineRects'
+    | 'working'
+    | 'names'
+    | 'activity'
+    | 'activityFailed'
+    | 'renameDoc'
   > {
   docs: DocsApi;
   boards: BoardApi;
@@ -351,6 +361,8 @@ export function commentsDomain(
   return {
     ...people,
     threads: comments.threads,
+    load: comments.load,
+    reload: comments.reload,
     reply: comments.reply,
     resolve: comments.resolve,
     remove: comments.remove,

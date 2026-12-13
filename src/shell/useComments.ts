@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type CommentAnchor, parseThread, type Thread } from '../shared/comment.ts';
+import type { CommentsLoad } from './commentsList.ts';
+import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 const API = '/__canvas/api/comments';
@@ -31,6 +33,9 @@ async function post(path: string, body: unknown): Promise<{ listing: Listing | n
 
 export interface CommentsApi {
   threads: Thread[];
+  /** Whether the first list has arrived, and a way to ask for it again. */
+  load: CommentsLoad;
+  reload: () => void;
   create: (anchor: CommentAnchor, body: string, breakpoint?: string) => Promise<Thread | null>;
   reply: (id: string, body: string) => Promise<Thread | null>;
   resolve: (id: string, resolved: boolean) => Promise<Thread | null>;
@@ -47,19 +52,37 @@ export interface CommentsApi {
  */
 export function useComments(): CommentsApi {
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [load, setLoad] = useState<CommentsLoad>('loading');
+  const [attempt, setAttempt] = useState(0);
   const rev = useRef(-1);
   const take = useCallback((listing: Listing | null) => {
-    if (!listing || listing.rev <= rev.current) return;
+    if (!listing) return;
+    setLoad('ready');
+    if (listing.rev <= rev.current) return;
     rev.current = listing.rev;
     setThreads(listing.threads);
   }, []);
 
-  useEffect(() => {
-    fetch(API)
-      .then((r) => r.json())
-      .then((data: unknown) => take(listingOf(data)))
-      .catch(() => {});
-  }, [take]);
+  // `attempt` starts the load over from the panel's button; a failed one tries again by itself. Once a list has come,
+  // by this fetch, an event or an answer to something sent, there's nothing left to load.
+  const ready = useRef(false);
+  ready.current = load === 'ready';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the trigger
+  useEffect(
+    () =>
+      retryLoad(
+        async () => {
+          if (ready.current) return true;
+          const res = await fetch(API);
+          const listing = res.ok ? listingOf(await res.json()) : null;
+          take(listing);
+          return !!listing;
+        },
+        () => setLoad((l) => (l === 'ready' ? l : 'failed')),
+      ),
+    [take, attempt],
+  );
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   useServerEvent('comments', (data) => take(listingOf(data)));
 
@@ -86,5 +109,5 @@ export function useComments(): CommentsApi {
   /** Hand a thread to Claude, or take it back. */
   const ask = useCallback((id: string, asking: boolean) => run('/ask', { id, asking }), [run]);
 
-  return { threads, create, reply, resolve, move, remove, ask };
+  return { threads, load, reload, create, reply, resolve, move, remove, ask };
 }

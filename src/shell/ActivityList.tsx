@@ -4,6 +4,8 @@ import { samePage } from '../shared/paths.ts';
 
 interface Props {
   events: ActivityEvent[];
+  /** The earlier events couldn't be loaded, so the list may be missing some. */
+  failed?: boolean;
   /** The active screen's page, for "This page". */
   page: string;
 }
@@ -11,7 +13,7 @@ interface Props {
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The activity log, newest first: who sent, applied, verified, failed or withdrew each edit. */
-export function ActivityList({ events, page }: Props) {
+export function ActivityList({ events, failed, page }: Props) {
   const [open, setOpen] = useState(false);
   const [onlyPage, setOnlyPage] = useState(false);
   const shown = (onlyPage ? events.filter((e) => samePage(e.page, page)) : events).slice().reverse();
@@ -43,6 +45,11 @@ export function ActivityList({ events, page }: Props) {
               {page}
             </button>
           </div>
+          {failed && (
+            <p className="comment-error" role="alert">
+              Couldn't load the earlier activity. Trying again.
+            </p>
+          )}
           {shown.length ? (
             <ol className="activity-list">
               {shown.map((e) => (
@@ -64,7 +71,7 @@ export function ActivityList({ events, page }: Props) {
               ))}
             </ol>
           ) : (
-            <p className="hint activity-empty">Nothing yet: sending an edit starts the log.</p>
+            !failed && <p className="hint activity-empty">Nothing yet: sending an edit starts the log.</p>
           )}
         </>
       )}

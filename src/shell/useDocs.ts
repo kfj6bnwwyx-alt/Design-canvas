@@ -13,6 +13,7 @@ import {
 } from './docFiles.ts';
 import type { DocMove } from './docRenaming.ts';
 import { restoreHeldDocs, setHeldDocsProject } from './heldDocs.ts';
+import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useEventHold } from './useEventHold.ts';
 import { useLatest } from './useLatest.ts';
@@ -58,16 +59,22 @@ export function useDocs(projectKey: string | null = null): DocsApi {
     return doc;
   }, []);
 
-  useEffect(() => {
-    listedDocs()
-      .then((listing) => {
-        if (!listing) return;
-        setList(listing.docs);
-        setOmitted(listing.omitted);
-        setLoaded(true);
-      })
-      .catch(() => {});
-  }, []);
+  // Tried again until the server answers: until then no card can say its document is missing or show its title.
+  useEffect(
+    () =>
+      retryLoad(
+        async () => {
+          const listing = await listedDocs();
+          if (!listing) return false;
+          setList(listing.docs);
+          setOmitted(listing.omitted);
+          setLoaded(true);
+          return true;
+        },
+        () => {},
+      ),
+    [],
+  );
 
   // Typing held in browser storage as the page last went, too large to send then: only this project's, once both the
   // project and its documents are known.
