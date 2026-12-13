@@ -804,6 +804,35 @@ test('a table gets a column added, one aligned and one deleted from the toolbar,
   await client.close();
 });
 
+test('a table row is deleted from the toolbar, except the head row and the last row', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Rows', text: '| a | b |\n| --- | --- |\n| c | d |\n| e | f |\n' },
+  });
+  await expect(page.locator('.doc-card[data-doc="rows"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Rows/ }).click();
+  await page.locator('.doc-card[data-doc="rows"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+
+  const tools = reader.getByRole('toolbar', { name: 'Formatting' });
+  const deleteRow = tools.getByRole('button', { name: 'Delete row' });
+  await richText(page).locator('th', { hasText: 'a' }).click();
+  await expect(deleteRow).toBeDisabled();
+  await richText(page).locator('td', { hasText: 'c' }).click();
+  await expect(deleteRow).toBeEnabled();
+  await deleteRow.click();
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await richText(page).locator('td', { hasText: 'e' }).click();
+  await expect(deleteRow).toBeDisabled();
+
+  await expect(await sourceText(page)).toHaveValue(/\| a \| b \|\n\| --- \| --- \|\n\| e \| f \|/);
+  await client.close();
+});
+
 test('a document Claude makes gets one card, with two tabs open', async ({ page, context, request }) => {
   const saved = async () => (await request.get('/__canvas/api/board/saved')).json();
   await open(page);

@@ -301,7 +301,7 @@ A brief, a decision or a spec belongs beside the screens it's about, where the p
 **Not yet.** Each is in [docs/gaps.md](docs/gaps.md).
 - Two tabs open can each place a card for a document Claude creates, and placements waiting for a board are lost if the canvas restarts.
 - Images from the project's own files don't show, and footnote definitions are dropped.
-- In the formatted editor, a block with anything it can't show (raw HTML, a footnote, a reference link) is edited as its text as a whole; emphasis next to punctuation inside a word can fail to read back; tables can't gain columns or merge cells; a document past the parser's limits opens in *Source*.
+- In the formatted editor, a block with anything it can't show (raw HTML, a footnote, a reference link) is edited as its text as a whole; emphasis next to punctuation inside a word can fail to read back; tables can't merge cells or move rows and columns; a document past the parser's limits opens in *Source*.
 - Headings have no ids, so a link can't go to one.
 - A rename can't be undone, can be lost as the tab closes, and can make a card say *missing* for a moment; Claude can't rename a document.
 - No comments on a document, and no editing in a published board.
