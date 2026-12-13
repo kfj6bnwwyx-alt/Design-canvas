@@ -13,7 +13,7 @@ import { type AddReport, addVerdict, record } from './addVerdict.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
 import { registerNoteTools } from './noteTools.ts';
-import { whyPageMissing } from './pageCheck.ts';
+import { catchAllNote, whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
@@ -62,9 +62,10 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
 const OK_MISSING = 'Add it anyway, for a page the user wants built: the screen stays empty until it exists.';
 
 /** Adding screens: one, or several pages at several sizes. */
-function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus, run }: BoardOptions) {
+function registerAddTools(server: McpServer, { addScreen, pageExists, catchAll, setStatus, run }: BoardOptions) {
+  const checked = (page: string, allowMissing = false) => !allowMissing && !draftSlug(page);
   const add = async (r: ScreenRequest, allowMissing = false) => {
-    const missing = allowMissing || draftSlug(r.page) ? null : await whyPageMissing(r.page, pageExists);
+    const missing = checked(r.page, allowMissing) ? await whyPageMissing(r.page, pageExists) : null;
     return missing ?? (await addScreen(r));
   };
 
@@ -75,8 +76,9 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
       description:
         'Show a page of the app on the canvas, for example one you just built, at a device size and with a name. ' +
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
-        'comes into view instead of being added twice. A page the app answers with an error is refused. For several, ' +
-        'use add_screens, then arrange_screens.',
+        'comes into view instead of being added twice. A page the app answers with an error is refused. An app that ' +
+        "answers every path (a single-page app) can't be asked whether a page exists: the reply then carries a note " +
+        'saying to check with screenshot_page. For several, use add_screens, then arrange_screens.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
@@ -92,7 +94,14 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
         text: `${existed ? `Showed ${r.name ?? r.page} on the board` : `Added ${r.name ?? r.page} to the board`}`,
         page: r.page,
       });
-      return text({ ok: true, page: r.page, device: r.device ?? 'Laptop', ...(existed && { existed: true }) });
+      const note = checked(r.page, allow_missing) && (await catchAll()) && catchAllNote(`${r.page} exists`);
+      return text({
+        ok: true,
+        page: r.page,
+        device: r.device ?? 'Laptop',
+        ...(existed && { existed: true }),
+        ...(note && { note }),
+      });
     },
   );
 
@@ -127,7 +136,8 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
         }
       }
       if (report.added.length) setStatus({ text: `Added ${report.added.length} screens to the board` });
-      return text(report);
+      const unchecked = !allow_missing && pages.some((p) => checked(p.page)) && (await catchAll());
+      return text({ ...report, ...(unchecked && { note: catchAllNote('these pages exist') }) });
     },
   );
 }

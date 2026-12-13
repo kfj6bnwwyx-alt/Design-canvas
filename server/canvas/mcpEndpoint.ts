@@ -3,6 +3,7 @@ import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
 import type { AppAddress } from '../appAddress.ts';
+import { answersEveryPath } from '../catchAll.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
@@ -81,6 +82,7 @@ export function mcpEndpoint({ stores, snapshots, context, runs, token, appPort, 
       removeLine: claude.removeLine,
       addNote: claude.addNote,
       pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
+      catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
       boardNotes: claude.boardNotes,
       propose: claude.propose,
       suggest: claude.suggest,

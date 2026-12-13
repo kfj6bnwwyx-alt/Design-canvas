@@ -128,6 +128,48 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('says so when the app answers every path, so a missing page cannot be told', async () => {
+    const swapped: string[] = [];
+    const make = (catchAll: boolean) =>
+      createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
+        catchAll: async () => catchAll,
+        addScreen: async () => null,
+        drafts: {
+          drafts: { read: async () => '<p>x</p>' } as never,
+          snapshots: {} as never,
+          promote: async (slug, page) => {
+            swapped.push(`${slug} ${page}`);
+            return null;
+          },
+        },
+      });
+    const run = async (catchAll: boolean) => {
+      const [ours, theirs] = InMemoryTransport.createLinkedPair();
+      await make(catchAll).connect(ours);
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(theirs);
+      const call = async (name: string, args: Record<string, unknown>) =>
+        JSON.parse(textOf(await client.callTool({ name, arguments: args })));
+      return {
+        one: await call('add_screen', { page: '/orders' }),
+        waiting: await call('add_screen', { page: '/later', allow_missing: true }),
+        many: await call('add_screens', { pages: [{ page: '/a' }, { page: '/b' }] }),
+        promoted: await call('promote_draft', { draft: '/__canvas-draft/x', page: '/x' }),
+      };
+    };
+    const spa = await run(true);
+    expect(spa.one.note).toContain('/orders exists');
+    expect(spa.many.note).toContain('screenshot_page');
+    expect(spa.promoted.note).toContain('/x exists');
+    expect(swapped).toEqual(['x /x']);
+    // A screen asked for as waiting for its page has nothing to check.
+    expect(spa.waiting).not.toHaveProperty('note');
+    const plain = await run(false);
+    expect(plain.one).not.toHaveProperty('note');
+    expect(plain.many).not.toHaveProperty('note');
+    expect(plain.promoted).not.toHaveProperty('note');
+  });
+
   it('lists the picture of an edit and serves it as a resource, when there is one', async () => {
     const store = new EditStore(root, () => {});
     store.send([edit('p1'), edit('p2')]);
