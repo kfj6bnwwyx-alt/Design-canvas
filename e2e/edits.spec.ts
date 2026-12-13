@@ -8,6 +8,9 @@ test('sends edits to Claude, then withdraws one that is discarded', async ({ pag
   await bumpHeaderFont(page);
   const send = page.getByRole('button', { name: /^Send 1 edit to Claude$/ });
   await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  // The row names the element as the Design header does; the CSS path is its tooltip.
+  await expect(page.locator('.edit-target .edit-name')).not.toContainText('>');
+  await expect(page.locator('.edit-target')).toHaveAttribute('title', /card-header/);
   await send.click();
   await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
   await expect(page.getByRole('button', { name: 'All edits sent' })).toBeDisabled();
