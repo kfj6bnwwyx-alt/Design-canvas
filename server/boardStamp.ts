@@ -17,9 +17,9 @@ export interface StampNote {
 
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-/** The board as it goes in the file: no stamp. */
+/** The board as it goes in the file: no stamp, and not which tab saved it (`savedBy` is only for the tabs' events). */
 export function withoutStamp(board: object): object {
-  const { savedAt: _stamp, ...rest } = board as Record<string, unknown>;
+  const { savedAt: _stamp, savedBy: _by, ...rest } = board as Record<string, unknown>;
   return rest;
 }
 
@@ -30,10 +30,7 @@ export const boardFileText = (board: object): string => `${JSON.stringify(withou
  * What a board says, whoever saved it: its text without the stamp and without `savedBy`, the page that saved it. Two
  * tabs holding the same board differ only in that, and neither's save changes anything.
  */
-export function boardSays(board: object): string {
-  const { savedBy: _by, ...rest } = board as Record<string, unknown>;
-  return boardFileText(rest);
-}
+export const boardSays = (board: object): string => boardFileText(board);
 
 /** The sidecar's text for a stamp given to this text of the file. */
 export const stampText = (savedAt: number, text: string): string => JSON.stringify({ savedAt, hash: hashOf(text) });

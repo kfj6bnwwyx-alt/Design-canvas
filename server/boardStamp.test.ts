@@ -5,6 +5,7 @@ describe('boardStamp', () => {
   it('leaves the stamp out of the file', () => {
     expect(withoutStamp({ a: 1, savedAt: 5 })).toEqual({ a: 1 });
     expect(boardFileText({ a: 1, savedAt: 5 })).toBe('{\n  "a": 1\n}\n');
+    expect(boardFileText({ a: 1, savedAt: 5, savedBy: 'p_1' })).toBe('{\n  "a": 1\n}\n');
   });
 
   it('reads the sidecar as untrusted', () => {
