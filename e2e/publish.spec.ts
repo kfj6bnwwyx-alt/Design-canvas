@@ -11,6 +11,7 @@ import {
   clickAt,
   frameOf,
   inspectIn,
+  letGoCount,
   mapFixtureHosts,
   openBoard,
   openDoc,
@@ -155,6 +156,28 @@ test('inspects a button in a draft, with its real padding, and walks to its pare
   // The board has the keys back after a pick in a page: its own key changes the tool.
   await page.keyboard.press('i');
   await expect(page.getByRole('radio', { name: 'Look' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('an element picked in a second screen has the first let go of its own, and the panel is on the second', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_draft');
+  await waitForInspector(page, 'f_tagged');
+  // Choosing the tool told every screen to let go once; count from there.
+  const start = { f_draft: await letGoCount(page, 'f_draft'), f_tagged: await letGoCount(page, 'f_tagged') };
+  const since = async (screen: 'f_draft' | 'f_tagged') => (await letGoCount(page, screen)) - start[screen];
+  await inspectIn(page, 'f_draft', '#buy', 'button.buy');
+  expect(await since('f_draft')).toBe(0);
+  // Straight on to the other screen: the first is told to let go once, and the other is not.
+  await inspectIn(page, 'f_tagged', '#cta', 'button.cta');
+  await expect.poll(() => since('f_draft')).toBe(1);
+  expect(await since('f_tagged')).toBe(0);
+  // Back again, the same way round.
+  await inspectIn(page, 'f_draft', '#buy', 'button.buy');
+  await expect.poll(() => since('f_tagged')).toBe(1);
+  expect(await since('f_draft')).toBe(1);
 });
 
 test('inspects the tagged live page, and the untagged one says why it can’t be', async ({ page }) => {
