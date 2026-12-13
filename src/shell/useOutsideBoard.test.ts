@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Board } from './board.ts';
+import { renderHook } from './testRender.ts';
+
+const hearing = vi.hoisted(() => ({ handler: null as null | ((data: unknown) => void) }));
+const answers = vi.hoisted(() => ({ pending: [] as Array<(saved: unknown) => void> }));
+
+vi.mock('./serverEvents.ts', () => ({
+  useServerEvent: (_event: string, handler: (data: unknown) => void) => {
+    hearing.handler = handler;
+  },
+}));
+vi.mock('./boardStore.ts', () => ({
+  fetchSaved: () => new Promise((resolve) => answers.pending.push(resolve)),
+  releaseHeldBoard: () => {},
+}));
+
+const { useOutsideBoard } = await import('./useOutsideBoard.ts');
+
+const boardOf = (name: string) => ({ name }) as unknown as Board;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('useOutsideBoard', () => {
+  beforeEach(() => {
+    answers.pending = [];
+  });
+
+  it('ends on the latest board when the fetches are answered out of order', async () => {
+    const taken: Board[] = [];
+    const tracked = {
+      target: 'x',
+      project: null,
+      latest: { current: null },
+      base: { current: 1 },
+      savedText: { current: null },
+      queuedText: { current: null },
+      setBoard: (b: Board) => taken.push(b),
+      ask: () => {},
+    };
+    const hook = renderHook(() => useOutsideBoard(tracked));
+    hearing.handler?.({ savedAt: 2 });
+    hearing.handler?.({ savedAt: 3 });
+    expect(answers.pending).toHaveLength(2);
+    answers.pending[1]?.({ board: boardOf('newer'), savedAt: 3, savedBy: null });
+    await settle();
+    answers.pending[0]?.({ board: boardOf('older'), savedAt: 2, savedBy: null });
+    await settle();
+    expect(taken.map((b) => (b as unknown as { name: string }).name)).toEqual(['newer']);
+    expect(tracked.base.current).toBe(3);
+    hook.unmount();
+  });
+});

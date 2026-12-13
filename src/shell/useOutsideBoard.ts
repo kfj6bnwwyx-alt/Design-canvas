@@ -2,6 +2,7 @@ import { type MutableRefObject, type RefObject, useState } from 'react';
 import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
 import { fetchSaved, releaseHeldBoard } from './boardStore.ts';
+import { latestOnly } from './latestOnly.ts';
 import { type Adopted, changedStamp, outsideAction } from './outsideBoard.ts';
 import { useServerEvent } from './serverEvents.ts';
 
@@ -27,11 +28,15 @@ interface Tracked {
  */
 export function useOutsideBoard(t: Tracked): Adopted | null {
   const [adopted, setAdopted] = useState<Adopted | null>(null);
+  // Two events close together have their fetches answered in any order: only the latest ask's answer is taken.
+  const [begin] = useState(latestOnly);
   useServerEvent(
     'board-changed',
     (data) => {
       if (changedStamp(data) === t.base.current) return;
+      const latest = begin();
       fetchSaved().then(({ board, savedAt }) => {
+        if (!latest()) return;
         const mine = t.latest.current;
         const unsaved =
           !!mine && (boardText(mine) !== t.savedText.current || t.queuedText.current !== t.savedText.current);
