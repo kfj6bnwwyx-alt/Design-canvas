@@ -222,13 +222,24 @@ test.describe("a page opening its screen's menu", () => {
     page,
   }) => {
     await open(page);
-    const { box, zoom } = await pointerOnScreen(page, 20);
-    // Its first row, Duplicate, comes up under the pointer.
+    // Where its first row, Duplicate, comes up, below the heading that names the screen.
+    const first = await pointerOnScreen(page, 20);
+    await forge(page, { type: 'context-menu', x: 8 / first.zoom, y: 8 / first.zoom });
+    const row = await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).boundingBox();
+    if (!row) throw new Error('no row');
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    // The pointer rests there, and then the page opens the menu under it.
+    const spot = [row.x + 12, row.y + row.height / 2] as const;
+    await page.mouse.move(...spot);
+    // A screen opens its menu at most once a second.
+    await page.waitForTimeout(1100);
+    const { zoom } = first;
     await forge(page, { type: 'context-menu', x: 8 / zoom, y: 8 / zoom });
     await expect(menu(page)).toBeVisible();
     const under = await page.evaluate(
       ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent,
-      [box.x + 20, box.y + 20],
+      spot,
     );
     expect(under).toContain('Duplicate');
     await expect(menu(page)).not.toBeFocused();

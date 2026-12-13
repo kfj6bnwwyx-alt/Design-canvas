@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 // The canvas in front of fixtures/bootstrap-html, which detection reads as a Bootstrap 5 project.
-test.use({ baseURL: 'http://localhost:4414' });
+test.use({ baseURL: 'http://localhost:4418' });
 
 const screen = (page: Page) => page.locator('.device iframe').first().contentFrame();
 
