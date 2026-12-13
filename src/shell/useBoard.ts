@@ -57,6 +57,8 @@ export interface BoardApi extends FrameSizesApi {
   outsideAdopted: Adopted | null;
   /** The project's board is newer than the one this tab loaded, and saving waits for a choice; null otherwise. */
   saveConflict: SaveConflict | null;
+  /** What to tell the person while saves to the project keep failing (`saveNotice`); null when nothing is wrong. */
+  saveTrouble: string | null;
   /** Put the whole board back as it was (undo). */
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
@@ -103,7 +105,7 @@ export interface BoardApi extends FrameSizesApi {
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
 export function useBoard(target: string | null, project: string | null = null): BoardApi {
-  const [board, setBoard, serverFixed, saveConflict, outsideAdopted] = useSavedBoard(target, project);
+  const [board, setBoard, serverFixed, saveConflict, outsideAdopted, saveTrouble] = useSavedBoard(target, project);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -138,6 +140,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     serverFixed,
     outsideAdopted,
     saveConflict,
+    saveTrouble,
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,

@@ -375,3 +375,59 @@ test('Claude puts notes below a screen, beside another note and beside a documen
   await expect(page.locator('.note')).toHaveCount(1);
   await claude.close();
 });
+
+test('Claude puts a note at a point of open canvas, and a taken one beside it', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    // A request the tool's own schema refuses may come back as an error result or as a protocol error.
+    const r = await claude
+      .callTool({ name, arguments: args })
+      .catch((err: Error) => ({ isError: true, content: [{ text: err.message }] }));
+    const said = (r.content as { text: string }[])[0].text;
+    return r.isError ? { error: said } : JSON.parse(said);
+  };
+  const box = async (selector: string, nth: number) => {
+    const b = await page.locator(selector).nth(nth).boundingBox();
+    if (!b) throw new Error(`no ${selector}`);
+    return b;
+  };
+
+  // Both near and a point, a page with no screen, and a spot the board can't hold are refused, and put nothing down.
+  const spot = { page: '/', x: 120, y: 160 };
+  expect((await call('add_note', { text: 'x', near: { page: '/' }, point: spot })).error).toContain('not both');
+  expect((await call('add_note', { text: 'x', point: { ...spot, page: '/nowhere' } })).error).toContain(
+    'No screen shows',
+  );
+  expect((await call('add_note', { text: 'x', point: { ...spot, x: 100_001 } })).error).toBeTruthy();
+  await expect(page.locator('.note')).toHaveCount(0);
+
+  // A free spot: the note's top left is there, on the screen, and the reply doesn't say it moved.
+  const first = await call('add_note', { text: 'At the spot', point: spot });
+  expect(first.ok).toBe(true);
+  expect(first.placedAt).toBeUndefined();
+  await expect(page.locator('.note')).toHaveCount(1);
+  const screen = await box('.device', 0);
+  const placed = await box('.note', 0);
+  expect(placed.x).toBeGreaterThan(screen.x);
+  expect(placed.y).toBeGreaterThan(screen.y);
+  expect(placed.x + placed.width).toBeLessThan(screen.x + screen.width);
+
+  // The same spot again is taken: the note goes to free space, and the reply says where.
+  await ownStep(page);
+  const second = await call('add_note', { text: 'Same spot', point: spot });
+  expect(second.ok).toBe(true);
+  expect(second.placedAt).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+  expect(second.placedAt).not.toEqual({ x: spot.x, y: spot.y });
+  await expect(page.locator('.note')).toHaveCount(2);
+  const a = await box('.note', 0);
+  const b = await box('.note', 1);
+  expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+
+  // Each is one step of undo.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(0);
+  await claude.close();
+});

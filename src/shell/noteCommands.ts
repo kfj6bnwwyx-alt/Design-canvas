@@ -1,11 +1,13 @@
 // Where a note Claude adds is wanted: beside the screen, note or document card it's about (to its right, or below it),
 // or in the middle of what the person is looking at. The nearest free spot to that (noteSpot.ts) is where it lands.
 
+import type { PointRequest } from '../shared/lineCommands.ts';
 import type { AddNoteRequest, NoteNear, NoteSide } from '../shared/noteCommands.ts';
 import { type Board, NOTE_SIZE, sizeOf } from './board.ts';
+import { MAX_COORD } from './boardParse.ts';
 import type { Size } from './camera.ts';
 import { noteBox } from './freeSpace.ts';
-import { type Found, isError, screenFor } from './lineCommands.ts';
+import { type Found, isError, pointFor, screenFor } from './lineCommands.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import type { Box } from './viewport.ts';
 
@@ -51,9 +53,18 @@ function besideThing(board: Board, sizes: Record<string, Size>, heights: Heights
   return besideScreen(board, sizes, near);
 }
 
+/** A spot the board can hold a note at, as a saved board is read (|coordinate| up to MAX_COORD), or why not. */
+function onTheBoard(spot: Found<Point>): Found<Point> {
+  if (isError(spot)) return spot;
+  const inside = (v: number, size: number) => Math.abs(v) <= MAX_COORD && v + size <= MAX_COORD;
+  const ok = inside(spot.x, NOTE_SIZE.width) && inside(spot.y, NOTE_SIZE.height);
+  return ok ? spot : { error: "That spot is past the edge of the board. Give a point nearer the screen's corner." };
+}
+
 /**
- * The top left a note is wanted at: beside what it is about, or with its middle at `center`. Or why there's no such
- * thing on the board. `heights` are the cards' heights as drawn, which a note or a document's card grows to.
+ * The top left a note is wanted at: at the spot asked for (a screen's corner plus an offset), beside what it is about,
+ * or with its middle at `center`. Or why there's no such thing on the board. `heights` are the cards' heights as drawn,
+ * which a note or a document's card grows to.
  */
 export function wantedSpot(
   board: Board,
@@ -61,7 +72,15 @@ export function wantedSpot(
   near: AddNoteRequest['near'],
   center: Point,
   heights: Heights = {},
+  point?: PointRequest,
 ): Found<Point> {
+  if (point) return onTheBoard(pointFor(board, point));
   if (!near) return { x: center.x - NOTE_SIZE.width / 2, y: center.y - NOTE_SIZE.height / 2 };
   return besideThing(board, sizes, heights, near);
+}
+
+/** Where a note asked for at `point` (wanted at `spot`) went, as an offset from the screen's corner; none if it's there. */
+export function placedAt(point: PointRequest, spot: Point, note: Point): Point | undefined {
+  const moved = Math.abs(note.x - spot.x) > 0.5 || Math.abs(note.y - spot.y) > 0.5;
+  return moved ? { x: point.x + (note.x - spot.x), y: point.y + (note.y - spot.y) } : undefined;
 }

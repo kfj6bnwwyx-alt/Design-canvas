@@ -35,9 +35,9 @@ export interface RenameDeps {
 }
 
 /** Said when a document's file keeps its old name: the title the person typed is theirs, and is saved with the text. */
-export const RENAME_FAILED = 'Couldn’t rename the document’s file after its new title, so it keeps its old file name.';
+export const RENAME_FAILED = "Couldn't rename the document's file after its new title, so it keeps its old file name.";
 /** Said when typing whose file went elsewhere could not be saved as a new document. */
-export const RECREATE_FAILED = 'Couldn’t save what you typed as a new document.';
+export const RECREATE_FAILED = "Couldn't save what you typed as a new document.";
 
 /**
  * The file's new name isn't something undo can take back, so every step of the history follows it before the cards

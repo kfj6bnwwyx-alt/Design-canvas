@@ -4,72 +4,92 @@ import { existsSync, type FSWatcher, unwatchFile, watch, watchFile } from 'node:
 const LOOK_EVERY = 1000;
 
 /**
- * Call `onChange` shortly after anything in `dir` changes, once for a burst of changes (a save writes a file beside it
- * and renames it over, git writes many). The folder needn't exist yet: until it does, it's looked for now and then,
- * and if it goes away it's looked for again. Returns a function that stops watching. Nothing here keeps the process up.
+ * One folder's watch. Its callbacks (`changed`, `appeared`, `stop`) are arrow properties because they're handed to the
+ * file system's listeners, and `appeared` must be the very function that was registered when it's taken away again.
  */
-export function watchFolder(dir: string, onChange: () => void, wait = 150): () => void {
-  let watcher: FSWatcher | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
+class FolderWatch {
+  private watcher: FSWatcher | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private stopped = false;
   // Looking for the folder now and then. Only ever once at a time: each registration is a listener `stop` must remove.
-  let polling = false;
+  private polling = false;
 
-  const changed = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      // A folder removed is heard as a change to it, after which this watcher hears nothing more.
-      if (!existsSync(dir)) lost();
-      if (!stopped) onChange();
-    }, wait);
+  constructor(
+    private readonly dir: string,
+    private readonly onChange: () => void,
+    private readonly wait: number,
+  ) {}
+
+  /** Watch the folder, or if it isn't there, look for it. */
+  begin() {
+    if (!this.start()) this.poll();
+  }
+
+  stop = () => {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.watcher?.close();
+    this.watcher = null;
+    this.unpoll();
   };
 
-  const start = (): boolean => {
+  private changed = () => {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      // A folder removed is heard as a change to it, after which this watcher hears nothing more.
+      if (!existsSync(this.dir)) this.lost();
+      if (!this.stopped) this.onChange();
+    }, this.wait);
+  };
+
+  private start(): boolean {
     try {
-      watcher = watch(dir, { persistent: false }, changed);
-      watcher.on('error', () => {
-        lost();
-        changed();
+      this.watcher = watch(this.dir, { persistent: false }, this.changed);
+      this.watcher.on('error', () => {
+        this.lost();
+        this.changed();
       });
       return true;
     } catch {
       return false;
     }
-  };
+  }
 
-  const poll = () => {
-    if (stopped || polling) return;
-    polling = true;
-    watchFile(dir, { interval: LOOK_EVERY, persistent: false }, appeared);
-  };
+  private poll() {
+    if (this.stopped || this.polling) return;
+    this.polling = true;
+    watchFile(this.dir, { interval: LOOK_EVERY, persistent: false }, this.appeared);
+  }
 
-  const unpoll = () => {
-    if (!polling) return;
-    polling = false;
-    unwatchFile(dir, appeared);
-  };
+  private unpoll() {
+    if (!this.polling) return;
+    this.polling = false;
+    unwatchFile(this.dir, this.appeared);
+  }
 
   // While the folder isn't there, its stat changing means it has been made.
-  function appeared() {
-    if (stopped || watcher || !start()) return;
-    unpoll();
-    changed();
-  }
+  private appeared = () => {
+    if (this.stopped || this.watcher || !this.start()) return;
+    this.unpoll();
+    this.changed();
+  };
 
   // The watcher has stopped hearing: watch again straight away if the folder is there, else look for it.
-  function lost() {
-    watcher?.close();
-    watcher = null;
-    if (stopped) return;
-    if (!(existsSync(dir) && start())) poll();
+  private lost() {
+    this.watcher?.close();
+    this.watcher = null;
+    if (this.stopped) return;
+    if (!(existsSync(this.dir) && this.start())) this.poll();
   }
+}
 
-  if (!start()) poll();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    watcher?.close();
-    watcher = null;
-    unpoll();
-  };
+/**
+ * Call `onChange` shortly after anything in `dir` changes, once for a burst of changes (a save writes a file beside it
+ * and renames it over, git writes many). The folder needn't exist yet: until it does, it's looked for now and then,
+ * and if it goes away it's looked for again. Returns a function that stops watching. Nothing here keeps the process up.
+ */
+export function watchFolder(dir: string, onChange: () => void, wait = 150): () => void {
+  const folder = new FolderWatch(dir, onChange, wait);
+  folder.begin();
+  return folder.stop;
 }

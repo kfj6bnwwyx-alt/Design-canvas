@@ -1,16 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppStatus } from '../shared/appStatus.ts';
+import { canvasGone, nextMisses } from './canvasReach.ts';
 
 const POLL = 2000;
 
-/** Whether the app is running, kept current from the server, and a way to ask the server to start it. */
-export function useAppStatus(): { status: AppStatus | null; start: () => void } {
+/**
+ * Whether the app is running, kept current from the server, a way to ask the server to start it, and whether the
+ * canvas's own server has stopped answering (then `status` is the last it said, which no longer means anything).
+ */
+export function useAppStatus(): { status: AppStatus | null; start: () => void; gone: boolean } {
   const [status, setStatus] = useState<AppStatus | null>(null);
+  const [gone, setGone] = useState(false);
+  const misses = useRef(0);
   const read = useCallback(() => {
+    const answered = (ok: boolean) => {
+      misses.current = nextMisses(misses.current, ok);
+      setGone(canvasGone(misses.current));
+    };
     fetch('/__canvas/api/app')
       .then((res) => res.json())
-      .then((data: AppStatus) => setStatus(data))
-      .catch(() => {});
+      .then((data: AppStatus) => {
+        setStatus(data);
+        answered(true);
+      })
+      .catch(() => answered(false));
   }, []);
   useEffect(() => {
     read();
@@ -22,5 +35,5 @@ export function useAppStatus(): { status: AppStatus | null; start: () => void } 
       .then(read)
       .catch(() => {});
   };
-  return { status, start };
+  return { status, start, gone };
 }

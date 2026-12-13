@@ -22,7 +22,7 @@ import type { OpenDoc } from './useUiState.ts';
 import { type Box, DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 /** Said when the server made no file for a new document. */
-export const DOC_NOT_MADE = 'Couldn’t make a new document. The canvas didn’t save one, so nothing was added.';
+export const DOC_NOT_MADE = "Couldn't make a new document. The canvas didn't save one, so nothing was added.";
 
 export interface AddingOptions {
   boards: Pick<

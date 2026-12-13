@@ -34,72 +34,88 @@ function framesIn(node: Node): HTMLIFrameElement[] {
 }
 
 /**
+ * The frames followed in one document. `observe` is an arrow property because it's handed to `onRootMade` to be called
+ * later; the rest are only called as methods.
+ */
+class OwnFrames {
+  private readonly held = new Map<HTMLIFrameElement, () => void>();
+  private readonly observed = new WeakSet<Tree>();
+  private readonly tracked = new WeakSet<HTMLIFrameElement>();
+  private readonly stops: Array<() => void> = [];
+
+  constructor(
+    private readonly doc: Document,
+    private readonly on: (win: Window) => () => void,
+  ) {}
+
+  /** Follow the document's frames, and those of any shadow root made in it later. Returns how to stop. */
+  start(): () => void {
+    this.observe(this.doc);
+    const win = this.doc.defaultView;
+    if (win) this.stops.push(onRootMade(win, this.observe));
+    return () => {
+      for (const stop of this.stops.splice(0)) stop();
+      for (const frame of [...this.held.keys()]) this.release(frame);
+    };
+  }
+
+  private release(frame: HTMLIFrameElement) {
+    this.held.get(frame)?.();
+    this.held.delete(frame);
+  }
+
+  private attach(frame: HTMLIFrameElement) {
+    this.release(frame);
+    const win = reachableWindow(frame);
+    if (!win || this.held.size >= MAX_FRAMES) return;
+    const off = this.on(win);
+    const inner = watchOwnFrames(win.document, this.on);
+    this.held.set(frame, () => {
+      attempt(inner, undefined);
+      attempt(off, undefined);
+    });
+  }
+
+  private track(frame: HTMLIFrameElement) {
+    if (this.tracked.has(frame)) return;
+    this.tracked.add(frame);
+    const reload = () => this.attach(frame);
+    frame.addEventListener('load', reload);
+    this.stops.push(() => frame.removeEventListener('load', reload));
+    this.attach(frame);
+  }
+
+  private prune() {
+    for (const frame of [...this.held.keys()]) if (!frame.isConnected) this.release(frame);
+  }
+
+  private seen(nodes: Node[]) {
+    for (const node of nodes) {
+      for (const frame of framesIn(node)) this.track(frame);
+      for (const root of openRootsIn(node)) this.observe(root);
+    }
+  }
+
+  readonly observe = (tree: Tree) => {
+    const View = this.doc.defaultView;
+    const top = 'documentElement' in tree ? tree.documentElement : tree;
+    if (this.observed.has(tree) || !View?.MutationObserver || !top) return;
+    this.observed.add(tree);
+    const observer = new View.MutationObserver((records) => {
+      this.prune();
+      this.seen(records.flatMap((r) => [...r.addedNodes]));
+    });
+    observer.observe(top, { childList: true, subtree: true });
+    this.stops.push(() => observer.disconnect());
+    this.seen([top]);
+  };
+}
+
+/**
  * Calls `on` with the window of each reachable frame in `doc`, and again for each frame's own frames, whenever one is
  * there or loads again (a new document has none of what was put on the last). `on` returns how to undo what it did.
  * Returns how to stop; that undoes it all.
  */
 export function watchOwnFrames(doc: Document, on: (win: Window) => () => void): () => void {
-  const held = new Map<HTMLIFrameElement, () => void>();
-  const observed = new WeakSet<Tree>();
-  const tracked = new WeakSet<HTMLIFrameElement>();
-  const stops: Array<() => void> = [];
-
-  const release = (frame: HTMLIFrameElement) => {
-    held.get(frame)?.();
-    held.delete(frame);
-  };
-
-  const attach = (frame: HTMLIFrameElement) => {
-    release(frame);
-    const win = reachableWindow(frame);
-    if (!win || held.size >= MAX_FRAMES) return;
-    const off = on(win);
-    const inner = watchOwnFrames(win.document, on);
-    held.set(frame, () => {
-      attempt(inner, undefined);
-      attempt(off, undefined);
-    });
-  };
-
-  const track = (frame: HTMLIFrameElement) => {
-    if (tracked.has(frame)) return;
-    tracked.add(frame);
-    const reload = () => attach(frame);
-    frame.addEventListener('load', reload);
-    stops.push(() => frame.removeEventListener('load', reload));
-    attach(frame);
-  };
-
-  const prune = () => {
-    for (const frame of [...held.keys()]) if (!frame.isConnected) release(frame);
-  };
-
-  const seen = (nodes: Node[]) => {
-    for (const node of nodes) {
-      for (const frame of framesIn(node)) track(frame);
-      for (const root of openRootsIn(node)) observe(root);
-    }
-  };
-
-  const observe = (tree: Tree) => {
-    const View = doc.defaultView;
-    const top = 'documentElement' in tree ? tree.documentElement : tree;
-    if (observed.has(tree) || !View?.MutationObserver || !top) return;
-    observed.add(tree);
-    const observer = new View.MutationObserver((records) => {
-      prune();
-      seen(records.flatMap((r) => [...r.addedNodes]));
-    });
-    observer.observe(top, { childList: true, subtree: true });
-    stops.push(() => observer.disconnect());
-    seen([top]);
-  };
-
-  observe(doc);
-  const win = doc.defaultView;
-  if (win) stops.push(onRootMade(win, observe));
-  return () => {
-    for (const stop of stops.splice(0)) stop();
-    for (const frame of [...held.keys()]) release(frame);
-  };
+  return new OwnFrames(doc, on).start();
 }
