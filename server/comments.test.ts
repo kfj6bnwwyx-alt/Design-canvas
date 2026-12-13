@@ -481,6 +481,18 @@ describe('the comments API', () => {
     expect((await post('/delete', { id })).status).toBe(200);
   });
 
+  it('moves a thread to another anchor and breakpoint, and refuses a move with no anchor or no thread', async () => {
+    const id = (await (await post('', { anchor: header, breakpoint: 'Mobile', body: 'Move me' })).json()).thread.id;
+    const there: CommentAnchor = { kind: 'canvas', x: 12, y: 34 };
+    const moved = await (await post('/move', { id, anchor: there, breakpoint: 'Tablet' })).json();
+    expect(moved.thread.anchor).toEqual(there);
+    expect(moved.thread.breakpoint).toBe('Tablet');
+    expect(moved.threads).toHaveLength(1);
+    expect((await post('/move', { id, anchor: { kind: 'element' } })).status).toBe(400);
+    expect((await post('/move', { id: 't_none', anchor: there })).status).toBe(404);
+    expect((await post('/delete', { id })).status).toBe(200);
+  });
+
   it('refuses changes from another site, bad anchors and unknown threads', async () => {
     expect((await post('', { anchor: header, body: 'x' }, { origin: 'http://evil.example' })).status).toBe(403);
     expect((await post('', { anchor: { kind: 'element' }, body: 'x' })).status).toBe(400);
