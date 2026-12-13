@@ -833,6 +833,23 @@ test('a table row is deleted from the toolbar, except the head row and the last 
   await client.close();
 });
 
+test('a document and the note Claude adds about it are one step to undo', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({ name: 'write_doc', arguments: { title: 'Pair', text: 'Written first.' } });
+  await expect(page.locator('.doc-card[data-doc="pair"]')).not.toHaveClass(/is-missing/);
+  // Longer than the pause that ends a step (400 ms), shorter than the window Claude's changes share.
+  await page.waitForTimeout(900);
+  await client.callTool({ name: 'add_note', arguments: { text: 'About the pair', near: { doc: 'pair' } } });
+  await expect(page.locator('.note')).toHaveCount(1);
+  await page.waitForTimeout(900);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.doc-card[data-doc="pair"]')).toHaveCount(0);
+  await client.close();
+});
+
 test('a document Claude makes gets one card, with two tabs open', async ({ page, context, request }) => {
   const saved = async () => (await request.get('/__canvas/api/board/saved')).json();
   await open(page);

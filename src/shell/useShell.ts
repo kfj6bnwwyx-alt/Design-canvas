@@ -222,7 +222,7 @@ export function useShell(): ShellView {
   });
   const onProposalDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
   const pointing = usePointing(inspectors, status.connected);
-  const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.checkpoint });
+  const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.claudeCheckpoint });
   const onDescribed = (msg: Described) => {
     onProposalDescribed(msg);
     pointing.onDescribed(msg);
@@ -231,12 +231,12 @@ export function useShell(): ShellView {
   useNoteCommands({
     boards,
     view: () => ({ center: camera.worldCenter(), view: camera.safeView() }),
-    checkpoint: history.checkpoint,
+    checkpoint: history.claudeCheckpoint,
   });
   useScreenCommands({
     boards,
     selection,
-    checkpoint: history.checkpoint,
+    checkpoint: history.claudeCheckpoint,
     run: (action) => events.current?.run(action),
     hideUi: ui.hideUi,
   });
@@ -272,6 +272,7 @@ export function useShell(): ShellView {
     selectItem: selection.selectItem,
     show,
     checkpoint: history.checkpoint,
+    claudeCheckpoint: history.claudeCheckpoint,
   });
 
   // Something hidden lets go of the selection and any open comment.
