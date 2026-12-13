@@ -28,6 +28,12 @@ export function changedStamp(data: unknown): number | null {
   return typeof savedAt === 'number' ? savedAt : null;
 }
 
+/** Who saved, in a `board-changed` event announcing a tab's save: that tab's page id, or null for a change from outside. */
+export function changedBy(data: unknown): string | null {
+  const by = (data as { savedBy?: unknown } | null)?.savedBy;
+  return typeof by === 'string' ? by : null;
+}
+
 /** A board taken from outside, numbered so each is taken once. */
 export interface Adopted {
   board: Board;

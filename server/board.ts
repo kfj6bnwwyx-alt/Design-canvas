@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { isObject } from '../src/shared/guards.ts';
 import { lookAtBoardFile, restamped } from './boardOutside.ts';
-import { boardFileText, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
+import { boardFileText, boardSays, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
 import {
   canvasFile,
@@ -27,8 +27,8 @@ export class BoardFile {
   private lastText: string | null = null;
   /** Counts each write's start and end, so a look at the file can tell a write came in while it read. */
   private writes = 0;
-  /** What the file will hold once what's queued is written: a save that changes nothing isn't written. */
-  private wantedText: string | null = null;
+  /** What the file will say once what's queued is written (`boardSays`): a save that changes nothing isn't written. */
+  private wanted: string | null = null;
 
   constructor(private readonly root: string) {}
 
@@ -37,7 +37,7 @@ export class BoardFile {
       const text = await readOwnFile(this.root, this.file());
       this.board = text === null ? null : await this.stampedOnLoad(text);
       this.lastText = text;
-      this.wantedText = text;
+      this.wanted = saysOf(this.board);
     } catch (err) {
       if (isFileError(err)) throw err;
       this.board = null;
@@ -66,12 +66,16 @@ export class BoardFile {
    */
   async set(board: object): Promise<number> {
     const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
-    if (typeof previous === 'number' && boardFileText(board) === this.wantedText) return previous;
+    if (typeof previous === 'number' && boardSays(board) === this.wanted) return previous;
     const savedAt = Math.max(Date.now(), typeof previous === 'number' ? previous + 1 : 0);
     const stamped = { ...board, savedAt };
     this.board = stamped;
-    this.wantedText = boardFileText(board);
-    await this.queue(stamped);
+    this.wanted = boardSays(board);
+    // A write that failed left the file as it was: the same board sent again is written, not taken as saved.
+    await this.queue(stamped).catch((err: unknown) => {
+      this.wanted = null;
+      throw err;
+    });
     return savedAt;
   }
 
@@ -84,7 +88,7 @@ export class BoardFile {
     const next = change(this.board);
     if (next === this.board || !next || typeof next !== 'object') return Promise.resolve();
     this.board = next;
-    this.wantedText = boardFileText(next);
+    this.wanted = boardSays(next);
     return this.queue(next);
   }
 
@@ -103,12 +107,12 @@ export class BoardFile {
       // A write that came in while this read may have been read before or after: its own writes aren't news.
       if (stopped || writes !== this.writes) return;
       const found = lookAtBoardFile(this.lastText, text);
-      if (found.kind === 'gone') this.lastText = null;
+      if (found.kind === 'gone') this.forgetFile();
       if (found.kind !== 'changed' || text === null) return;
       const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
       const board = restamped(found.board, previous, Date.now());
       this.lastText = text;
-      this.wantedText = text;
+      this.wanted = boardSays(board);
       this.board = board;
       this.keepStamp(board, text);
       onChanged(board.savedAt as number);
@@ -128,8 +132,14 @@ export class BoardFile {
 
   clear(): Promise<void> {
     this.board = null;
-    this.wantedText = null;
+    this.wanted = null;
     return this.queue(null);
+  }
+
+  /** The file was taken away by something else: the next save writes it again, whatever it says. */
+  private forgetFile(): void {
+    this.lastText = null;
+    this.wanted = null;
   }
 
   /** Writes run in order, each replacing the file whole. */
@@ -179,3 +189,6 @@ export class BoardFile {
     return canvasFile(this.root, 'board.json');
   }
 }
+
+/** What a board read from the file says, or nothing for no board or one that isn't an object. */
+const saysOf = (board: unknown): string | null => (board && typeof board === 'object' ? boardSays(board) : null);

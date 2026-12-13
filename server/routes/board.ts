@@ -9,16 +9,23 @@ import type { BoardFile } from '../board.ts';
 import { boardConflict } from '../boardConflict.ts';
 import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
+import { type EventStream, TAB_ID } from '../events.ts';
 import type { FitsFile } from '../fitsFile.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import { readyChanges } from '../readyChanges.ts';
 import type { RouteOptions } from '../routes.ts';
 import { keepSavedHidden } from '../savedBoardKeep.ts';
 import type { TrackedEditsFile } from '../trackedEdits.ts';
-import { answer, api, at, fromBody, type Handler, type Route } from './route.ts';
+import { answer, api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
 
 /** A whole draft as JSON: every quote and line in it can take two bytes. */
 const MAX_DRAFT_BODY = MAX_DRAFT * 2 + 1000;
+
+/** Who saved a board, as the tab says in `savedBy`: an id, bounded, or nothing. */
+function savedByOf(sent: Record<string, unknown>): string | undefined {
+  const by = sent.savedBy;
+  return typeof by === 'string' && by.length > 0 && by.length <= 64 ? by : undefined;
+}
 
 interface SignedBy {
   activity: ActivityLog;
@@ -33,7 +40,13 @@ function recordReady(before: unknown, after: unknown, signedBy: SignedBy): void 
 }
 
 /** A board a tab sent to be saved: held back if it was built on an older one, else saved with what the server keeps. */
-function saveSent(body: unknown, savedBoard: BoardFile, signedBy: SignedBy, res: ServerResponse): unknown {
+function saveSent(
+  body: unknown,
+  savedBoard: BoardFile,
+  signedBy: SignedBy,
+  events: EventStream,
+  res: ServerResponse,
+): unknown {
   if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
   const { base, force, ...sent } = body;
   // A save built on an older board than the one on disk is held back, with the stamp that's there, unless the
@@ -45,9 +58,12 @@ function saveSent(body: unknown, savedBoard: BoardFile, signedBy: SignedBy, res:
   // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
   const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
   recordReady(savedBoard.get(), board, signedBy);
-  return savedBoard
-    .set(board)
-    .then((savedAt) => json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) }));
+  const before = (savedBoard.get() as { savedAt?: unknown } | null)?.savedAt;
+  return savedBoard.set(board).then((savedAt) => {
+    // The other open tabs are told, as for a board changed outside: the saving tab is named so that it needn't reload.
+    if (savedAt !== before) events.send('board-changed', { savedAt, savedBy: savedByOf(sent) });
+    json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) });
+  });
 }
 
 /** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. Deleting it takes the edits made on it too. */
@@ -56,6 +72,7 @@ function savedBoardRoute(
   trackedEdits: TrackedEditsFile,
   fits: FitsFile,
   signedBy: SignedBy,
+  events: EventStream,
 ): Handler {
   return (req, res) => {
     if (req.method === 'GET') return json(res, savedBoard.get());
@@ -68,7 +85,7 @@ function savedBoardRoute(
     }
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
     return readJson(req)
-      .then((body) => saveSent(body, savedBoard, signedBy, res))
+      .then((body) => saveSent(body, savedBoard, signedBy, events, res))
       .catch((err: Error) => refuse(res, err));
   };
 }
@@ -130,6 +147,16 @@ export function boardRoutes(o: RouteOptions): Route[] {
       'POST',
     ),
     at(
+      api('commands/claim'),
+      // Every open tab hears what Claude asks of the board; the first to claim a request acts on it and answers it.
+      onBody(async (body, res) => {
+        const { id, tab } = body;
+        const valid = typeof id === 'string' && typeof tab === 'string' && TAB_ID.test(tab);
+        json(res, { won: valid && (await o.claude.outcomes.claim(id, tab)) });
+      }),
+      'POST',
+    ),
+    at(
       api('names'),
       fromBody((body) => ({ count: o.claude.reportNames(body) })),
       'POST',
@@ -145,7 +172,7 @@ export function boardRoutes(o: RouteOptions): Route[] {
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
     at(
       api('board/saved'),
-      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }),
+      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }, o.events),
     ),
     at(api('fits'), fitsRoute(o.fits)),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),

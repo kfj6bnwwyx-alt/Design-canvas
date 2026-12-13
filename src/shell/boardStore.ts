@@ -14,7 +14,8 @@ const storageKey = (target: string, project: string | null) => (project ? `canva
 const legacyKey = (target: string) => `canvas:board:${target}`;
 
 /** This page load, so a later load can tell the project's last save was its own. */
-const PAGE_ID = newId('p');
+/** This page's id in the boards it saves (`savedBy`), so that it can tell the announcement of its own save. */
+export const PAGE_ID = newId('p');
 
 const SAVED_API = '/__canvas/api/board/saved';
 /** The most kept items read from one answer: as many as a board can hold of each. */

@@ -45,7 +45,7 @@ export class ClaudeOnCanvas {
     patience?: number,
     docQueue?: DocCardQueue,
   ) {
-    this.outcomes = new ShellOutcomes(patience);
+    this.outcomes = new ShellOutcomes(patience, (tab) => events.hasTab(tab));
     this.docCards = new DocPlacements(events, docQueue);
   }
 

@@ -27,6 +27,31 @@ describe('BoardFile', () => {
     await cleanUp(root);
   });
 
+  it('writes nothing for the same board saved by another page, and keeps its stamp', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    const first = await file.set({ ...board, savedBy: 'tab-a' });
+    const saved = path.join(root, '.canvas', 'board.json');
+    const text = await fs.readFile(saved, 'utf8');
+    expect(await file.set({ ...board, savedBy: 'tab-b' })).toBe(first);
+    expect(await fs.readFile(saved, 'utf8')).toBe(text);
+    await cleanUp(root);
+  });
+
+  it('writes the same board again after a write that failed', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    // A file where the folder should be: the write fails.
+    await fs.writeFile(path.join(root, '.canvas'), '');
+    await expect(file.set(board)).rejects.toThrow();
+    await fs.rm(path.join(root, '.canvas'));
+    await file.set(board);
+    expect(JSON.parse(await fs.readFile(path.join(root, '.canvas', 'board.json'), 'utf8')).frames).toHaveLength(1);
+    await cleanUp(root);
+  });
+
   it('keeps the board in .canvas/board.json, for the next start', async () => {
     const root = await tempDir();
     const file = new BoardFile(root);
@@ -125,7 +150,7 @@ describe('BoardFile', () => {
     await fs.writeFile(path.join(root, '.canvas', 'board.json'), JSON.stringify({ savedAt: ahead }));
     const again = new BoardFile(root);
     await again.load();
-    expect(await again.set({})).toBeGreaterThan(ahead);
+    expect(await again.set({})).toBe(ahead + 1);
     await cleanUp(root);
   });
 

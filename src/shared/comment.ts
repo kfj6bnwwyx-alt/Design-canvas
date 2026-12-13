@@ -33,7 +33,7 @@ export interface CommentMessage {
 }
 
 /** Someone asked Claude to act on a thread: when, and who. */
-interface AskedClaude {
+export interface AskedClaude {
   /** ISO time. */
   at: string;
   by: string;
@@ -98,7 +98,7 @@ function parseActor(v: unknown): Actor | null {
   return { kind: v.kind as Actor['kind'], name: v.name };
 }
 
-function parseAsked(v: unknown): AskedClaude | null {
+export function parseAsked(v: unknown): AskedClaude | null {
   return isObject(v) && str(v.at, 64) && str(v.by, 200) ? { at: v.at, by: v.by } : null;
 }
 

@@ -5,8 +5,8 @@ import type { Inspectors } from './bridge.ts';
 import { canConnect } from './connectors.ts';
 import { endOnElement, type Found, isError, thingFor } from './lineCommands.ts';
 import { answerWith } from './proposals.ts';
-import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
+import { useClaimedEvent } from './useClaimedEvent.ts';
 import { useDescribe } from './useDescribe.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -59,12 +59,12 @@ export function useLineCommands(options: Options) {
     return {};
   };
 
-  useServerEvent('draw-line', (data) => {
+  useClaimedEvent('draw-line', (data) => {
     const r = parseDrawLine(data);
     if (r) answerWith(data, draw(r));
   });
 
-  useServerEvent('remove-line', (data) => {
+  useClaimedEvent('remove-line', (data) => {
     const r = parseRemoveLine(data);
     if (r) answerWith(data, remove(r.id));
   });

@@ -1,7 +1,9 @@
 // Telling a board file changed by something other than the canvas (a git pull, an editor) from the canvas's own writes
 // (SPEC.md "Saved board"). The canvas keeps the text it last wrote or read; the file says the same, or it doesn't.
 
+import { isDeepStrictEqual } from 'node:util';
 import { isObject } from '../src/shared/guards.ts';
+import { withoutStamp } from './boardStamp.ts';
 
 /** What a look at `board.json` found. */
 export type OutsideLook =
@@ -14,12 +16,24 @@ export type OutsideLook =
   /** Someone else wrote this board. */
   | { kind: 'changed'; board: Record<string, unknown> };
 
+/** Whether two texts say the same board: formatting and the order of keys aren't what a board says. */
+function sameBoard(lastText: string | null, board: Record<string, unknown>): boolean {
+  if (lastText === null) return false;
+  try {
+    const last: unknown = JSON.parse(lastText);
+    return isObject(last) && isDeepStrictEqual(withoutStamp(last), withoutStamp(board));
+  } catch {
+    return false;
+  }
+}
+
 export function lookAtBoardFile(lastText: string | null, text: string | null): OutsideLook {
   if (text === lastText) return { kind: 'same' };
   if (text === null) return { kind: 'gone' };
   try {
     const board: unknown = JSON.parse(text);
-    return isObject(board) ? { kind: 'changed', board } : { kind: 'unreadable' };
+    if (!isObject(board)) return { kind: 'unreadable' };
+    return sameBoard(lastText, board) ? { kind: 'same' } : { kind: 'changed', board };
   } catch {
     return { kind: 'unreadable' };
   }

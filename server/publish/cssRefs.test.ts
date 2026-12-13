@@ -31,6 +31,14 @@ describe('cssRefs', () => {
     ]);
   });
 
+  it('reads nothing after a comment that never ends, and takes no time over many of them', () => {
+    expect(cssRefs('a{background:url(/a.png)} /* b{background:url(/b.png)}').map((r) => r.value)).toEqual(['/a.png']);
+    expect(cssRefs('/* x */ a{background:url(/a.png)}').map((r) => r.value)).toEqual(['/a.png']);
+    const started = performance.now();
+    expect(cssRefs('/*'.repeat(MAX_CSS_READ / 2))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('reads nothing of a stylesheet over the limit', () => {
     expect(cssRefs(`a{background:url(/a.png)}${' '.repeat(MAX_CSS_READ)}`)).toEqual([]);
   });

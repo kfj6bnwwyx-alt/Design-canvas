@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
+import { agentRefsFor } from './agentPin.ts';
 import type { Connector, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { endRefsFor } from './lineEnds.ts';
@@ -16,10 +17,23 @@ interface Options {
   /** The thread open just now: followed even when resolved. */
   openId: string | null;
   inspectors: Inspectors;
+  /** The element Claude is working on in each screen: followed too, for its marker. */
+  agentMarks?: Record<string, string | null>;
 }
 
+const NO_MARKS: Record<string, string | null> = {};
+
 /** Where pinned elements are, and those lines end on: each screen's inspector follows those on its page and reports their boxes. */
-export function usePinTracking({ frames, connected, reading, threads, connectors, openId, inspectors }: Options) {
+export function usePinTracking({
+  frames,
+  connected,
+  reading,
+  threads,
+  connectors,
+  openId,
+  inspectors,
+  agentMarks = NO_MARKS,
+}: Options) {
   const pinRects = useMemo(() => new PinRectStore(), []);
   // Re-renders only when a pin is found, moved or lost: not as pages scroll.
   useSyncExternalStore(pinRects.subscribe, () => statusOf(pinRects.get()));
@@ -29,14 +43,14 @@ export function usePinTracking({ frames, connected, reading, threads, connectors
   useEffect(() => {
     for (const f of frames) {
       if (!connected[f.id]) continue;
-      const pins = [...pinRefsFor(threads, f, openId), ...endRefsFor(connectors, f)];
+      const pins = [...pinRefsFor(threads, f, openId), ...endRefsFor(connectors, f), ...agentRefsFor(agentMarks, f)];
       // The same pins are sent again to a snapshot that took over from the page, and to the page that took over from it.
       const key = JSON.stringify([pins, !!reading?.[f.id]]);
       if (tracked.current[f.id] === key) continue;
       tracked.current[f.id] = key;
       inspectors.send(f.id, { type: 'track-pins', pins });
     }
-  }, [frames, connected, reading, threads, connectors, openId, inspectors]);
+  }, [frames, connected, reading, threads, connectors, openId, inspectors, agentMarks]);
 
   return {
     pinRects,

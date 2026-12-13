@@ -104,8 +104,26 @@ export async function listOwnFolder(root: string, dir: string): Promise<string[]
   }
 }
 
+/** A folder `.canvas/` was refused for (protectedRoot.ts): nothing is written there, though the board goes on in memory. */
+export class CanvasFolderRefused extends Error {
+  constructor(root: string) {
+    super(
+      `${root} is a home or root folder, so nothing was saved there. Start the canvas with --project to keep its files.`,
+    );
+  }
+}
+
+const refused = new Set<string>();
+
+/** From now on, nothing is written under `root`; `false` takes it back (the canvas that refused it closed). */
+export function refuseWritesIn(root: string, on = true): void {
+  if (on) refused.add(root);
+  else refused.delete(root);
+}
+
 /** Make a folder of the project, a step at a time: going through a link would make folders wherever it leads. */
 export async function makeOwnFolder(root: string, dir: string): Promise<void> {
+  if (refused.has(root)) throw new CanvasFolderRefused(root);
   let at = root;
   for (const part of path.relative(root, dir).split(path.sep).filter(Boolean)) {
     at = path.join(at, part);
@@ -182,6 +200,7 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
  */
 const LOCAL_FILES = [
   'claude.json*',
+  'asked.json',
   'edits.json',
   'doc-cards.json',
   '*.unreadable',

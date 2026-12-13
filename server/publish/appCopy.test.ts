@@ -31,6 +31,20 @@ const FILES = {
 };
 
 describe('copying the app’s files for a draft', () => {
+  it('copies nothing from a target that isn’t this machine, even one on the local network', async () => {
+    const source = '<link rel="stylesheet" href="/assets/app.css"><img src="/logo.png">';
+    for (const target of [
+      'http://192.168.1.20:3000',
+      'http://169.254.169.254',
+      'http://printer.local',
+      'https://example.com',
+    ]) {
+      const { fetchApp, asked } = app(FILES);
+      expect(await withAppFiles(source, appCopier(target, fetchApp))).toBe(source);
+      expect(asked).toEqual([]);
+    }
+  });
+
   it('copies the stylesheet, what it names and the draft’s images, and points the draft at them', async () => {
     const { fetchApp } = app(FILES);
     const copier = appCopier(TARGET, fetchApp);

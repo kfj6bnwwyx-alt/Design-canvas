@@ -41,4 +41,12 @@ describe('forgetPulled', () => {
       forgot: ['https://github.com/acme/site/issues/12'],
     });
   });
+
+  it('finds the issue whatever the casing of the repository in either address', () => {
+    const cased = ['https://github.com/Acme/Site/issues/12', 'https://github.com/Acme/Site/issues/14'];
+    expect(forgetPulled(cased, ['https://github.com/acme/site/issues/12'])).toEqual({
+      pulled: ['https://github.com/Acme/Site/issues/14'],
+      forgot: ['https://github.com/Acme/Site/issues/12'],
+    });
+  });
 });

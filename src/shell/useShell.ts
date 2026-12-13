@@ -60,7 +60,7 @@ import { useSelection } from './useSelection.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useUiState } from './useUiState.ts';
-import { useWorking } from './useWorking.ts';
+import { useWorkedOn, useWorking } from './useWorking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 
@@ -145,20 +145,6 @@ export function useShell(): ShellView {
     sendFocus(frameId);
   };
   const snapshots = useSnapshotReading(status.connected, selection);
-  const commentFlow = useCommentFlow({
-    frames: board?.frames,
-    connectors: board?.connectors,
-    sizes,
-    connected: snapshots.pinnable,
-    reading: snapshots.reading,
-    activeFrame: active,
-    comments,
-    camera,
-    inspectors,
-    tool,
-    setTool,
-    setPanelView,
-  });
   const actions = useBoardActions({
     boards,
     camera,
@@ -181,9 +167,26 @@ export function useShell(): ShellView {
     () => verifyingScreens(edits.edits, editing.sentEdits.sent, frames, status.connected),
     [edits.edits, editing.sentEdits.sent, frames, status.connected],
   );
+  // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
+  const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, frames);
+  const commentFlow = useCommentFlow({
+    frames: board?.frames,
+    connectors: board?.connectors,
+    sizes,
+    connected: snapshots.pinnable,
+    reading: snapshots.reading,
+    activeFrame: active,
+    comments,
+    camera,
+    inspectors,
+    agentMarks,
+    tool,
+    setTool,
+    setPanelView,
+  });
   const working = useWorking({
-    turns: claude.runs.turns,
-    status: agentStatus,
+    worked: agentMarks,
+    rects: commentFlow.pinRects,
     frames,
     connected: status.connected,
     inspectors,

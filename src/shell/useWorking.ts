@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { AgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
+import { withMissingAsWhole } from './agentPin.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { busyScreens } from './busyScreens.ts';
+import { type PinRectStore, statusOf } from './pins.ts';
 import { workingOn, workingScreens } from './working.ts';
 
 interface Options {
-  turns: Turn[];
-  status: AgentStatus | null;
+  /** What Claude is working on in each screen, as it was told (`useWorkedOn`). */
+  worked: Record<string, string | null>;
+  /** Where each screen found the element Claude is working on: one that can't is worked on as a whole. */
+  rects: PinRectStore;
   frames: FrameModel[];
   connected: Record<string, boolean>;
   inspectors: Inspectors;
@@ -23,9 +27,21 @@ export interface WorkingApi {
   pageLoaded: (frameId: string) => void;
 }
 
+/** What Claude is working on in each screen, as told by the run in progress and its status: the element, or null for the whole screen. */
+export function useWorkedOn(
+  turns: Turn[],
+  status: AgentStatus | null,
+  frames: FrameModel[],
+): Record<string, string | null> {
+  return useMemo(() => workingScreens(workingOn(turns, status), frames), [turns, status, frames]);
+}
+
 /** What Claude is working on, shown on the board: screens by the shell, elements by the inspector in their page. */
-export function useWorking({ turns, status, frames, connected, inspectors, verifying }: Options): WorkingApi {
-  const marks = useMemo(() => workingScreens(workingOn(turns, status), frames), [turns, status, frames]);
+export function useWorking({ worked, rects, frames, connected, inspectors, verifying }: Options): WorkingApi {
+  // Heard again only when an element is found or lost, not as pages scroll.
+  const found = useSyncExternalStore(rects.subscribe, () => statusOf(rects.get()));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `found` says when the boxes' status changed.
+  const marks = useMemo(() => withMissingAsWhole(worked, rects.get()), [worked, rects, found]);
   const sent = useRef<Record<string, string | null>>({});
   const busy = useMemo(() => busyScreens(marks, verifying), [marks, verifying]);
   const busySent = useRef<Record<string, boolean>>({});

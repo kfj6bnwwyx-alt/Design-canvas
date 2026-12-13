@@ -8,7 +8,7 @@
 // address, which is an image there and can't run anything.
 
 import { createHash } from 'node:crypto';
-import { isPrivateHost } from './addresses.ts';
+import { isThisMachine } from '../http.ts';
 import { appUrl } from './appAddress.ts';
 import type { AppFetch, AppRefusal, AppResponse } from './appFetch.ts';
 import { type Classified, classify, type Want } from './appTypes.ts';
@@ -64,7 +64,7 @@ function reachOf(target: string | undefined): Reach {
   if (!target || !URL.canParse(target))
     return { ok: false, why: 'no --target was given, so there is no running app to copy them from' };
   const url = new URL(target);
-  if (!/^https?:$/.test(url.protocol) || !isPrivateHost(url.hostname))
+  if (!/^https?:$/.test(url.protocol) || !isThisMachine(url.hostname))
     return { ok: false, why: '--target isn’t a dev server on this machine, so nothing is copied from it' };
   return { ok: true, origin: url.origin };
 }

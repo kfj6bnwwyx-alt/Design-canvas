@@ -28,5 +28,12 @@ export function projectRoutes(o: RouteOptions): Route[] {
     at(api('context'), (_req, res) => answer(res, o.context())),
     // Read fresh each time: installing Tailwind or editing @theme shows up on the next load.
     at(api('project'), (_req, res) => answer(res, o.project())),
+    // Asked when someone opens Add pages, so a new route file or sitemap entry shows the next time.
+    at(api('pages'), (_req, res) =>
+      answer(
+        res,
+        o.pages().then((pages) => ({ pages })),
+      ),
+    ),
   ];
 }

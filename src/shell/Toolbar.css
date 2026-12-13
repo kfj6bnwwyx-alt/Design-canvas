@@ -139,6 +139,10 @@
   color: var(--muted);
 }
 
+.add-pages-note + .add-pages-note {
+  margin-left: 8px;
+}
+
 .add-pages-sizes {
   display: grid;
   grid-template-columns: 1fr 1fr;

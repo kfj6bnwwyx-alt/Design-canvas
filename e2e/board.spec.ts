@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, dragTo, open, screen, view } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, connectClaude, dragTo, open, screen, view } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -53,6 +53,24 @@ test('shows and hides comments, notes and connectors, and remembers it', async (
   await expect(pin).toHaveCount(0);
   await expect(page.locator('.comment-float')).toHaveCount(0);
   await expect(item('Notes')).toHaveAttribute('aria-checked', 'false');
+
+  // Hiding is only how the board is drawn here: Claude still reads the note and the line, and the saved board keeps both.
+  const claude = await connectClaude();
+  const read = async () => {
+    const r = await claude.callTool({ name: 'get_board_notes', arguments: {} });
+    return JSON.parse((r.content as { text: string }[])[0].text) as { notes: unknown[]; lines: unknown[] };
+  };
+  await expect.poll(async () => [(await read()).notes.length, (await read()).lines.length]).toEqual([1, 1]);
+  await claude.close();
+  await expect
+    .poll(async () => {
+      const saved = (await (await page.request.get('/__canvas/api/board/saved')).json()) as {
+        notes?: unknown[];
+        connectors?: unknown[];
+      } | null;
+      return [saved?.notes?.length, saved?.connectors?.length];
+    })
+    .toEqual([1, 1]);
 
   // It's remembered, and the threads themselves are all still there.
   // Not waiting for the save: a reload straight after a change has to keep it.
@@ -524,6 +542,9 @@ test('a toolbar menu closes on a press on a screen’s name, on a note, and insi
 test('a tab that missed another tab’s save asks before it saves over it', async ({ page, context, request }) => {
   const api = '/__canvas/api/board/saved';
   const saved = async () => (await request.get(api)).json();
+  // The first tab's events are cut, as when its connection dropped meanwhile: other tabs' saves are announced to the
+  // open ones (`board-changed`), and a tab that doesn't hear one still finds out at its next save.
+  await page.route('**/__canvas/api/events*', (route) => route.abort());
   await open(page);
   await page.keyboard.press('f');
   await expect.poll(async () => (await saved())?.frames?.length).toBe(2);

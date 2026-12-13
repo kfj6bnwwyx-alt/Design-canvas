@@ -20,6 +20,22 @@ describe('pagesToOffer', () => {
       { page: '/b', onBoard: false },
     ]);
   });
+
+  it('adds the pages the project names after the linked ones, with their source, once each', () => {
+    const frames = [screen('/c', 'Laptop')];
+    expect(
+      pagesToOffer(['/a'], frames, [
+        { path: '/a', from: 'sitemap' },
+        { path: '/c', from: 'files' },
+        { path: '/d', from: 'sitemap' },
+        { path: draftPage('idea'), from: 'files' },
+      ]),
+    ).toEqual([
+      { page: '/a', onBoard: false },
+      { page: '/c', onBoard: true, from: 'files' },
+      { page: '/d', onBoard: false, from: 'sitemap' },
+    ]);
+  });
 });
 
 describe('pageName', () => {

@@ -8,8 +8,8 @@ import { wantedSpot } from './noteCommands.ts';
 import type { NoteView } from './noteSpot.ts';
 import { runsFromMarked } from './notes.ts';
 import { answerWith } from './proposals.ts';
-import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
+import { useClaimedEvent } from './useClaimedEvent.ts';
 import { useLatest } from './useLatest.ts';
 
 interface Options {
@@ -39,7 +39,7 @@ export function useNoteCommands(options: Options): void {
     return { id: note.id };
   };
 
-  useServerEvent('add-note', (data) => {
+  useClaimedEvent('add-note', (data) => {
     const request = parseAddNote(data);
     if (request) answerWith(data, add(request));
   });

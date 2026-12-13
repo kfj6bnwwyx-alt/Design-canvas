@@ -122,6 +122,20 @@ test('adds several linked pages at several sizes in one go, leaving the board wh
   await expect(page.locator('.device')).toHaveCount(1);
 });
 
+test('Add pages also offers what the project names: its sitemap, for pages nothing links to', async ({ page }) => {
+  await open(page);
+  await addFromMenu(page, 'Several pages');
+  const menu = page.getByRole('dialog', { name: 'Add pages' });
+  // /pricing and /team are in the app's sitemap; the entry for another site and the query are left out.
+  const pricing = menu.locator('label', { has: page.getByRole('checkbox', { name: /\/pricing/ }) });
+  await expect(pricing.getByText('in the sitemap')).toBeVisible();
+  await expect(menu.getByRole('checkbox', { name: /\/team/ })).toHaveCount(1);
+  await expect(menu.getByRole('checkbox', { name: /elsewhere/ })).toHaveCount(0);
+  await menu.getByRole('checkbox', { name: /\/pricing/ }).check();
+  await menu.getByRole('button', { name: 'Add 1 screen' }).click();
+  await expect(page.locator('.device-name').filter({ hasText: 'Pricing' })).toHaveCount(1);
+});
+
 test('list_screens gives each screen the height it has on the board, and follows it as it changes', async ({
   page,
 }) => {
