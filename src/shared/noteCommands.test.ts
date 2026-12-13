@@ -19,4 +19,25 @@ describe('parseAddNote', () => {
     expect(parseAddNote({ text: 'x', near: 3 })).toBeNull();
     expect(parseAddNote(null)).toBeNull();
   });
+
+  it('keeps which side of a screen, another note or a document the note goes on', () => {
+    expect(parseAddNote({ text: 'x', near: { page: '/a', side: 'below' } })?.near).toEqual({
+      page: '/a',
+      side: 'below',
+    });
+    expect(parseAddNote({ text: 'x', near: { note: 'n_1', side: 'right' } })?.near).toEqual({
+      note: 'n_1',
+      side: 'right',
+    });
+    expect(parseAddNote({ text: 'x', near: { doc: 'brief' } })?.near).toEqual({ doc: 'brief' });
+  });
+
+  it('refuses a side that is not one, and an id or slug that is not one', () => {
+    expect(parseAddNote({ text: 'x', near: { page: '/a', side: 'above' } })).toBeNull();
+    expect(parseAddNote({ text: 'x', near: { note: '' } })).toBeNull();
+    expect(parseAddNote({ text: 'x', near: { note: 'n'.repeat(65) } })).toBeNull();
+    expect(parseAddNote({ text: 'x', near: { doc: '../etc' } })).toBeNull();
+    expect(parseAddNote({ text: 'x', near: { doc: 3 } })).toBeNull();
+    expect(parseAddNote({ text: 'x', near: {} })).toBeNull();
+  });
 });

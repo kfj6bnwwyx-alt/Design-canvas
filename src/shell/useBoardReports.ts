@@ -4,6 +4,7 @@ import type { NamedThing } from '../shared/names.ts';
 import type { Board } from './board.ts';
 import { boardNotes } from './boardNotes.ts';
 import type { Size } from './camera.ts';
+import { withHeights } from './names.ts';
 
 const REPORT_DELAY = 300;
 
@@ -32,7 +33,11 @@ export function useBoardReports(
   sizes: Record<string, Size>,
   docs: Record<string, DocInfo>,
 ) {
-  useReport('/__canvas/api/names', JSON.stringify({ names }));
+  const named = useMemo(
+    () => JSON.stringify({ names: withHeights(names, board?.frames ?? [], sizes) }),
+    [names, board, sizes],
+  );
+  useReport('/__canvas/api/names', named);
   const titles = useMemo(() => docTitles(docs), [docs]);
   // Moving things around doesn't change this text.
   useReport('/__canvas/api/board', board ? JSON.stringify(boardNotes(board, names, sizes, titles)) : null);

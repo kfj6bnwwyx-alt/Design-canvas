@@ -105,7 +105,7 @@ describe('the canvas MCP server', () => {
       pageExists: async (page) => page === '/orders/',
       addScreen: async (r) => {
         added.push(r.page);
-        return null;
+        return r.page === '/orders/' && added.length > 1 ? { existed: true } : null;
       },
     });
     const [ours, theirs] = InMemoryTransport.createLinkedPair();
@@ -120,8 +120,10 @@ describe('the canvas MCP server', () => {
     await call('add_screen', { page: '/later', allow_missing: true });
     expect(added).toEqual(['/later']);
     const some = await call('add_screens', { pages: [{ page: '/orders/' }, { page: '/nope' }] });
-    const { added: fine, refused } = JSON.parse((some.content as { text: string }[])[0].text);
-    expect(fine).toEqual([{ page: '/orders/', device: 'Laptop' }]);
+    const { added: fine, skipped, refused } = JSON.parse((some.content as { text: string }[])[0].text);
+    // The mock says the board already had /orders/ by now: it is skipped, not reported as added.
+    expect(fine).toEqual([]);
+    expect(skipped).toEqual([{ page: '/orders/', device: 'Laptop', why: expect.stringContaining('already had') }]);
     expect(refused[0]).toMatchObject({ page: '/nope', device: 'Laptop' });
     await client.close();
   });
@@ -249,6 +251,28 @@ describe('the canvas MCP server', () => {
       { id: 'c1', from: { note: 'n1', side: 'left' }, to: { point: { x: 1, y: 2 } }, arrow: 'end', label: 'see' },
     ]);
     expect(board.note).toMatch(/feedback/);
+    await client.close();
+  });
+
+  it('lists each screen with the height it has on the board', async () => {
+    await fetch(`${origin}/__canvas/api/names`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        names: [
+          { name: 'Home · / · Laptop', kind: 'screen', page: '/', device: 'Laptop', height: 2400.2 },
+          { name: 'Old · /old · Laptop', kind: 'screen', page: '/old', device: 'Laptop' },
+          { name: 'Odd · /odd · Laptop', kind: 'screen', page: '/odd', device: 'Laptop', height: 'tall' },
+        ],
+      }),
+    });
+    const client = await connect();
+    const listed = JSON.parse(textOf(await client.callTool({ name: 'list_screens', arguments: {} })));
+    expect(listed).toEqual([
+      { name: 'Home · / · Laptop', page: '/', device: 'Laptop', height: 2400 },
+      { name: 'Old · /old · Laptop', page: '/old', device: 'Laptop' },
+      { name: 'Odd · /odd · Laptop', page: '/odd', device: 'Laptop' },
+    ]);
     await client.close();
   });
 

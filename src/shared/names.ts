@@ -13,8 +13,28 @@ export interface NamedThing {
   text?: string;
   /** A screen someone marked ready for dev. */
   ready?: boolean;
+  /** A screen's height on the board now, in px: the one its page was fitted to, else the one set, else its device's. */
+  height?: number;
   /** The edit on this element, if there is one. */
   editId?: string;
+}
+
+/** The tallest a screen's height is read as: past it, none is kept. */
+export const MAX_NAMED_HEIGHT = 100_000;
+
+/** The height a report says, if it is one. */
+const heightOf = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_NAMED_HEIGHT ? Math.round(v) : undefined;
+
+/** A name from untrusted JSON, or null; its height is kept only when it's one a screen could have. */
+function parseNamed(n: unknown): NamedThing | null {
+  if (typeof n !== 'object' || n === null) return null;
+  const t = n as NamedThing;
+  const ok = typeof t.name === 'string' && (t.kind === 'screen' || t.kind === 'element');
+  if (!ok || typeof t.page !== 'string' || typeof t.device !== 'string') return null;
+  const { height: reported, ...rest } = t;
+  const height = t.kind === 'screen' ? heightOf(reported) : undefined;
+  return { ...rest, ...(height !== undefined && { height }) };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -40,14 +60,7 @@ export function parseNames(data: unknown): NamedThing[] {
   const list = typeof data === 'object' && data !== null ? (data as { names?: unknown }).names : null;
   if (!Array.isArray(list)) return [];
   return list
-    .filter(
-      (n): n is NamedThing =>
-        typeof n === 'object' &&
-        n !== null &&
-        typeof n.name === 'string' &&
-        (n.kind === 'screen' || n.kind === 'element') &&
-        typeof n.page === 'string' &&
-        typeof n.device === 'string',
-    )
+    .map(parseNamed)
+    .filter((n): n is NamedThing => n !== null)
     .slice(0, 1000);
 }

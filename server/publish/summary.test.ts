@@ -47,6 +47,24 @@ it('counts the project’s images the documents show, only when there are some',
   expect(describePublish(input)).not.toContain('from the project');
 });
 
+it('says which of the app’s files drafts link were copied, and that they are public, only when there are some', () => {
+  const input = { out: '/b', title: 'Site', board, plans: new Map(), threads: 0, docs: 0, notices: [] };
+  const text = describePublish({ ...input, appFiles: 2, appPaths: ['/assets/app.css', '/logo.png'] });
+  expect(text).toContain('2 files of the app that drafts link');
+  expect(text).toContain('/assets/app.css, /logo.png');
+  expect(text).toContain('beside the board, in app/, and are public with it');
+  expect(describePublish({ ...input, appFiles: 0 })).not.toContain('of the app that drafts link');
+  expect(describePublish(input)).not.toContain('of the app that drafts link');
+});
+
+it('names only the first of many copied files, and counts the rest', () => {
+  const input = { out: '/b', title: 'Site', board, plans: new Map(), threads: 0, docs: 0, notices: [] };
+  const paths = Array.from({ length: 12 }, (_, i) => `/f${i}.png`);
+  const text = describePublish({ ...input, appFiles: 12, appPaths: paths });
+  expect(text).toContain('/f7.png, and 4 more');
+  expect(text).not.toContain('/f8.png');
+});
+
 it('says what --without-hidden left out, instead of warning about it', () => {
   const text = describePublish({
     out: '/srv/board',

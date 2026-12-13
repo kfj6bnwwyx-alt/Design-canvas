@@ -8,6 +8,7 @@ import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
 import type { EditStore } from '../edits.ts';
+import { type AddReport, addVerdict, record } from './addVerdict.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
 import { registerNoteTools } from './noteTools.ts';
@@ -28,8 +29,10 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
       title: 'List the screens on the board',
       description:
         'The screens on the canvas, each with its name (usable with resolve_name and propose_variant), page and ' +
-        'device. ready: true means someone marked the screen ready for dev: its design is signed off. draft is the ' +
-        "file of a screen that isn't in the app yet.",
+        'device. height is how tall the screen is on the board now, in px: the height its page was fitted to (the whole ' +
+        'page, so what is below the first screenful is in it) or the one set, so you can put things under it (add_note ' +
+        'with side "below") and reason about what is below the fold. ready: true means someone marked the screen ready ' +
+        "for dev: its design is signed off. draft is the file of a screen that isn't in the app yet.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -37,9 +40,16 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
       text(
         names()
           .filter((n) => n.kind === 'screen')
-          .map(({ name, page, device, ready }) => {
+          .map(({ name, page, device, height, ready }) => {
             const slug = draftSlug(page);
-            return { name, page, device, ...(ready && { ready }), ...(slug && { draft: draftFile(slug) }) };
+            return {
+              name,
+              page,
+              device,
+              ...(height !== undefined && { height }),
+              ...(ready && { ready }),
+              ...(slug && { draft: draftFile(slug) }),
+            };
           }),
       ),
   );
@@ -74,10 +84,14 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
       },
     },
     async ({ allow_missing, ...r }) => {
-      const why = await add(r, allow_missing);
-      if (why) return error(why);
-      setStatus({ text: `Added ${r.name ?? r.page} to the board`, page: r.page });
-      return text({ ok: true, page: r.page, device: r.device ?? 'Laptop' });
+      const verdict = addVerdict(await add(r, allow_missing));
+      if (verdict.kind === 'refused') return error(verdict.why);
+      const existed = verdict.kind === 'skipped';
+      setStatus({
+        text: `${existed ? `Showed ${r.name ?? r.page} on the board` : `Added ${r.name ?? r.page} to the board`}`,
+        page: r.page,
+      });
+      return text({ ok: true, page: r.page, device: r.device ?? 'Laptop', ...(existed && { existed: true }) });
     },
   );
 
@@ -86,8 +100,9 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
     {
       title: 'Add several screens to the board',
       description:
-        'Show several pages at once, each at each of the sizes given. Like add_screen for each, and it says which it ' +
-        "couldn't add and why. Finish with arrange_screens.",
+        'Show several pages at once, each at each of the sizes given. Like add_screen for each. It says which it ' +
+        'added, which it skipped because the board already had them (those were reloaded, and renamed if you gave ' +
+        "a name) and which it couldn't add and why. Finish with arrange_screens.",
       inputSchema: {
         pages: z
           .array(
@@ -103,17 +118,15 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, setStatus,
       },
     },
     async ({ pages, devices = ['Laptop'], allow_missing }) => {
-      const added: { page: string; device: string }[] = [];
-      const refused: { page: string; device: string; why: string }[] = [];
+      const report: AddReport = { added: [], skipped: [], refused: [] };
       for (const { page, name } of pages) {
         for (const device of devices) {
-          const why = await add({ page, device, ...(name && { name }) }, allow_missing);
-          if (why) refused.push({ page, device, why });
-          else added.push({ page, device });
+          const verdict = addVerdict(await add({ page, device, ...(name && { name }) }, allow_missing));
+          record(report, page, device, verdict);
         }
       }
-      if (added.length) setStatus({ text: `Added ${added.length} screens to the board` });
-      return text({ added, refused });
+      if (report.added.length) setStatus({ text: `Added ${report.added.length} screens to the board` });
+      return text(report);
     },
   );
 }

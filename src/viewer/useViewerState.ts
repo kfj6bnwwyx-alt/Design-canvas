@@ -10,14 +10,19 @@ export function useViewerState() {
   const selectThread = useCallback((thread: string | null) => dispatch({ type: 'select', thread }), []);
   const setElement = useCallback((element: SelectedElement | null) => dispatch({ type: 'element', element }), []);
   const setDraft = useCallback((draft: CommentDraft | null) => dispatch({ type: 'draft', draft }), []);
+  const pick = useCallback(
+    (screen: string, element: ElementSnapshot) => dispatch({ type: 'picked', screen, element }),
+    [],
+  );
+  const released = useCallback((screens: string[]) => dispatch({ type: 'released', screens }), []);
   const elementGone = useCallback((screen: string) => dispatch({ type: 'element-gone', screen }), []);
   const elementMeasured = useCallback(
     (screen: string, element: ElementSnapshot) => dispatch({ type: 'element-measured', screen, element }),
     [],
   );
   return useMemo(
-    () => ({ ...state, setTool, selectThread, setElement, setDraft, elementGone, elementMeasured }),
-    [state, setTool, selectThread, setElement, setDraft, elementGone, elementMeasured],
+    () => ({ ...state, setTool, selectThread, setElement, setDraft, elementGone, elementMeasured, pick, released }),
+    [state, setTool, selectThread, setElement, setDraft, elementGone, elementMeasured, pick, released],
   );
 }
 

@@ -8,7 +8,7 @@ const draft: CommentDraft = { anchor: { kind: 'canvas', x: 1, y: 2 }, at: { x: 1
 
 describe('viewerReducer', () => {
   it('starts looking, with nothing picked', () => {
-    expect(initialViewerState).toEqual({ tool: 'look', thread: null, element: null, draft: null });
+    expect(initialViewerState).toEqual({ tool: 'look', thread: null, element: null, draft: null, release: [] });
   });
 
   it('picks a thread and lets go of it', () => {
@@ -76,5 +76,63 @@ describe('escapeStep', () => {
     expect(escapeStep({ ...none, thread: 't' }, 'f_a')).toBe('screen');
     expect(escapeStep({ ...none, thread: 't' }, null)).toBe('thread');
     expect(escapeStep(none, null)).toBeNull();
+  });
+});
+
+describe('picking in one screen after another', () => {
+  const inspecting = viewerReducer(initialViewerState, { type: 'tool', tool: 'inspect' });
+  const snap = (id: string) => ({ id }) as ElementSnapshot;
+  const pick = (s: ReturnType<typeof viewerReducer>, screen: string, id: string) =>
+    viewerReducer(s, { type: 'picked', screen, element: snap(id) });
+
+  it('picks the element, with nothing for another screen to let go of the first time', () => {
+    const s = pick(inspecting, 'f_a', 'e1');
+    expect(s.element).toEqual({ screen: 'f_a', element: snap('e1'), from: 'inspector' });
+    expect(s.release).toEqual([]);
+  });
+
+  // Two picks before the board has drawn the first: which screen to tell is decided by the state, not by what was drawn.
+  it('has the screen that held the last pick let go, even when the picks come before anything was drawn', () => {
+    let s = pick(inspecting, 'f_a', 'e1');
+    s = pick(s, 'f_b', 'e2');
+    expect(s.element?.screen).toBe('f_b');
+    expect(s.release).toEqual(['f_a']);
+    s = pick(s, 'f_c', 'e3');
+    expect(s.element?.screen).toBe('f_c');
+    expect(s.release).toEqual(['f_a', 'f_b']);
+  });
+
+  it('does not tell the screen holding the pick to let go, if it is picked in again before it was told', () => {
+    let s = pick(inspecting, 'f_a', 'e1');
+    s = pick(s, 'f_b', 'e2');
+    s = pick(s, 'f_a', 'e3');
+    expect(s.element?.screen).toBe('f_a');
+    expect(s.release).toEqual(['f_b']);
+  });
+
+  it('keeps one screen’s next pick to itself: nothing to let go of', () => {
+    const s = pick(pick(inspecting, 'f_a', 'e1'), 'f_a', 'e2');
+    expect(s.release).toEqual([]);
+    expect(s.element?.element.id).toBe('e2');
+  });
+
+  it('leaves a picture’s element to the board, which draws it', () => {
+    const fromPicture = viewerReducer(inspecting, { type: 'element', element: { ...element, from: 'picture' } });
+    expect(pick(fromPicture, 'f_b', 'e2').release).toEqual([]);
+  });
+
+  it('forgets the screens it was told to let go, and only those', () => {
+    let s = pick(pick(pick(inspecting, 'f_a', 'e1'), 'f_b', 'e2'), 'f_c', 'e3');
+    s = viewerReducer(s, { type: 'released', screens: ['f_a'] });
+    expect(s.release).toEqual(['f_b']);
+    expect(viewerReducer(s, { type: 'released', screens: ['f_x'] })).toBe(s);
+    expect(viewerReducer(s, { type: 'released', screens: ['f_b'] }).release).toEqual([]);
+  });
+
+  it('keeps what is still to be let go of when the tool changes', () => {
+    const s = pick(pick(inspecting, 'f_a', 'e1'), 'f_b', 'e2');
+    const looking = viewerReducer(s, { type: 'tool', tool: 'look' });
+    expect(looking.element).toBeNull();
+    expect(looking.release).toEqual(['f_a']);
   });
 });

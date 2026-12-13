@@ -253,6 +253,17 @@ describe('documents', () => {
     expect(assemble(input).board.docs).toEqual({});
   });
 
+  it('writes the app’s files its drafts link beside the board, where the drafts point', () => {
+    const css = new Uint8Array([4, 5]);
+    const { files } = assemble({
+      ...input,
+      plans: new Map(),
+      shots: new Map(),
+      appFiles: new Map([['app/0123456789abcdef.css', css]]),
+    });
+    expect(files.get('app/0123456789abcdef.css')).toBe(css);
+  });
+
   it('writes the images its documents show beside the board, named in its data, which reads back the same', () => {
     const png = new Uint8Array([1, 2, 3]);
     const images = {

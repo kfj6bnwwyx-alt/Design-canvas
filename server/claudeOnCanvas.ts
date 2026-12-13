@@ -99,16 +99,18 @@ export class ClaudeOnCanvas {
   };
 
   /** A screen Claude asks for goes on the open canvas's board. */
-  readonly addScreen = async (r: ScreenRequest): Promise<string | null> => {
+  readonly addScreen = async (r: ScreenRequest): Promise<Refusable> => {
     if (!this.events.listeners) return NOT_OPEN;
     if (this.screens.length >= MAX_SCREENS) {
       return `The board already has ${MAX_SCREENS} screens; remove some first with remove_screen.`;
     }
-    this.events.send('add-screen', r);
+    // The canvas says whether it added the screen or already had it.
+    const said = await this.ask('add-screen', r);
+    if (said?.error) return said.error;
     // So that a list_screens straight after has it.
     const device = r.device ?? 'Laptop';
     await this.until(() => this.screens.some((n) => samePage(n.page, r.page) && n.device === device));
-    return null;
+    return said;
   };
 
   /** Screens Claude asks to take off the board, unless someone has signed them off. */

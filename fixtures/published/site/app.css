@@ -1,0 +1,13 @@
+/* The fixture app's own stylesheet, which the draft links as `/app.css`: a published draft shows this only if the file is copied beside the board. */
+.app-banner {
+  padding: 7px 11px;
+  background-color: rgb(1, 2, 3);
+  color: #fff;
+}
+.app-banner::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  background: url(/logo.png) no-repeat;
+}

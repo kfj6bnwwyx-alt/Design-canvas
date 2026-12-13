@@ -35,7 +35,7 @@ export interface McpOptions {
   /** Show a variant in the canvas; returns why it couldn't, or null. */
   propose?: (p: Proposal) => Promise<Refusable>;
   /** Put a screen on the open canvas's board; returns why it couldn't, or null. */
-  addScreen?: (r: ScreenRequest) => Promise<string | null>;
+  addScreen?: (r: ScreenRequest) => Promise<Refusable>;
   /** Take screens off the open canvas's board; returns why it couldn't, or null. */
   removeScreens?: (r: RemoveScreensRequest) => Promise<string | null>;
   /** Lay out the open canvas's board; returns why it couldn't, or null. */

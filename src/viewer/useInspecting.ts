@@ -69,6 +69,14 @@ export function useInspecting(o: Options) {
     if (pickedIn !== null && !(pickedIn in bridge.links)) elementGone(pickedIn);
   }, [bridge.links, pinRects, pickedIn, elementGone]);
 
+  // An element picked in one screen is the only one picked on the board: the screens that had the last let go of it.
+  const { release, released } = state;
+  useEffect(() => {
+    if (!release.length) return;
+    for (const screen of release) send(screen, { type: 'deselect' });
+    released(release);
+  }, [release, released, send]);
+
   const element = state.element;
   const clearElement = useCallback(() => {
     if (element?.from === 'inspector') send(element.screen, { type: 'deselect' });
@@ -108,7 +116,7 @@ function screenHandlers(
       // A page that's loaded again has lost what was picked in it.
       state.elementGone(screen);
     },
-    selected: (screen, element) => picked(now(), send, screen, element),
+    selected: (screen, element) => picked(now(), screen, element),
     measured: (screen, element) => now().state.elementMeasured(screen, element),
     deselected: (screen) => {
       const { state } = now();
@@ -146,17 +154,10 @@ function screenHandlers(
   };
 }
 
-/** An element picked in a screen: the only one picked on the board, so the screen that had the last lets go of it. */
-function picked(
-  { o, state }: { o: Options; state: ViewerStateApi },
-  send: ReturnType<typeof useScreenBridge>['send'],
-  screen: string,
-  element: ElementSnapshot,
-): void {
+/** An element picked in a screen. The state decides which screen had the last pick; the effect tells it to let go. */
+function picked({ o, state }: { o: Options; state: ViewerStateApi }, screen: string, element: ElementSnapshot): void {
   if (state.tool !== 'inspect') return;
-  const before = state.element;
-  if (before && before.screen !== screen && before.from === 'inspector') send(before.screen, { type: 'deselect' });
-  state.setElement({ screen, element, from: 'inspector' });
+  state.pick(screen, element);
   o.onInspected();
   takeKeysBack();
 }

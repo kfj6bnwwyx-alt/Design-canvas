@@ -32,4 +32,19 @@ describe('parseOutcomeReport', () => {
     expect(parseOutcomeReport(null)).toBeNull();
     expect(parseOutcomeReport('r1')).toBeNull();
   });
+
+  it('needs a request id', () => {
+    expect(parseOutcomeReport({ existed: true })).toBeNull();
+    expect(parseOutcomeReport('x')).toBeNull();
+  });
+
+  it('keeps what the canvas said, and only what is well formed', () => {
+    expect(parseOutcomeReport({ requestId: 'o1', existed: true, id: 'a', skipped: ['x', 2] })).toEqual({
+      requestId: 'o1',
+      existed: true,
+      id: 'a',
+      skipped: ['x'],
+    });
+    expect(parseOutcomeReport({ requestId: 'o1', existed: 'yes', error: 5 })).toEqual({ requestId: 'o1' });
+  });
 });
