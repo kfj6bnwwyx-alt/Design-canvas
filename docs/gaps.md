@@ -283,8 +283,6 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Small bugs
 
-- *Add pages* reads a sitemap's entries only on the app's own origin, so a sitemap that lists the production domain offers nothing for a dev server.
-
 - A tab that missed an event, or whose connection dropped, learns of another tab's save only at its next save, through the conflict notice; and a tab that takes another tab's save starts its undo history over, as for a change from outside.
 - A `write_doc` followed by `add_note` is two undo steps, as the document's card is placed in a step of its own.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. Read from the code, a real release past the window's edge still lands the move (the pointer is captured, and losing it commits), but no test pins that.

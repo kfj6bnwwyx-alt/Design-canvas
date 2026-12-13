@@ -1,7 +1,8 @@
 import { MAX_SUGGESTIONS, offerable } from '../src/shared/pageSuggestions.ts';
 
-// The pages an app's `/sitemap.xml` lists: read as text, never followed. Only entries on the app's own origin count,
-// as a path with no query or fragment; a sitemap that names the production site gives nothing for the dev server.
+// The pages an app's `/sitemap.xml` lists: read as text, never followed, as a path with no query or fragment. Entries
+// on the app's own origin count; a sitemap that names only the production site counts by that site's first entry's
+// origin, since the paths are what the dev server is asked for. Entries of any other origin are left out.
 
 const MAX_LOCS = 5000;
 const LOC = /<loc>\s*([^<]{1,2048}?)\s*<\/loc>/g;
@@ -9,16 +10,25 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 
 const unescaped = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_m, name: string) => ENTITIES[name]);
 
+/** The addresses a sitemap lists that can be read as one, in its order, capped. */
+function listed(xml: string): URL[] {
+  const urls: URL[] = [];
+  for (const match of xml.matchAll(LOC)) {
+    if (urls.length >= MAX_LOCS) break;
+    const address = unescaped(match[1]);
+    if (URL.canParse(address)) urls.push(new URL(address));
+  }
+  return urls;
+}
+
 /** The app's pages a sitemap lists, once each, in its order. */
 export function sitemapPaths(xml: string, origin: string): string[] {
+  const urls = listed(xml);
+  const site = urls.some((u) => u.origin === origin) ? origin : urls[0]?.origin;
   const found = new Set<string>();
-  let seen = 0;
-  for (const match of xml.matchAll(LOC)) {
-    if (++seen > MAX_LOCS || found.size >= MAX_SUGGESTIONS) break;
-    const address = unescaped(match[1]);
-    if (!URL.canParse(address)) continue;
-    const url = new URL(address);
-    if (url.origin === origin && offerable(url.pathname)) found.add(url.pathname);
+  for (const url of urls) {
+    if (found.size >= MAX_SUGGESTIONS) break;
+    if (url.origin === site && offerable(url.pathname)) found.add(url.pathname);
   }
   return [...found];
 }
