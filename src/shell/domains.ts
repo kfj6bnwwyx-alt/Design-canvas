@@ -118,6 +118,8 @@ export interface BoardDomain
   working: WorkingApi['marks'];
   names: NamedThing[];
   activity: ActivityEvent[];
+  /** The log's earlier events couldn't be loaded. */
+  activityFailed: boolean;
 }
 
 /** What's selected, on the board or in a page. */
@@ -254,7 +256,15 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
 interface BoardParts
   extends Pick<
     BoardDomain,
-    'target' | 'connected' | 'pointing' | 'lineRects' | 'working' | 'names' | 'activity' | 'renameDoc'
+    | 'target'
+    | 'connected'
+    | 'pointing'
+    | 'lineRects'
+    | 'working'
+    | 'names'
+    | 'activity'
+    | 'activityFailed'
+    | 'renameDoc'
   > {
   docs: DocsApi;
   boards: BoardApi;

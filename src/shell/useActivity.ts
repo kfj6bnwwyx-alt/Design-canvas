@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ActivityEvent } from '../shared/activity.ts';
+import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 const SHOWN = 100;
@@ -10,17 +11,31 @@ const isEvent = (e: unknown): e is ActivityEvent =>
   typeof (e as ActivityEvent).event === 'string' &&
   typeof (e as ActivityEvent).at === 'string';
 
-/** The activity log's latest events, oldest first, kept up to date from the event stream. */
-export function useActivity(): ActivityEvent[] {
+/**
+ * The activity log's latest events, oldest first, kept up to date from the event stream. `failed` while the earlier
+ * ones couldn't be loaded, which is tried again until they can: the list is then missing some, not empty.
+ */
+export function useActivity(): { events: ActivityEvent[]; failed: boolean } {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
-  useEffect(() => {
-    fetch(`/__canvas/api/activity?limit=${SHOWN}`)
-      .then((r) => r.json())
-      .then((list: unknown) => setEvents(Array.isArray(list) ? list.filter(isEvent) : []))
-      .catch(() => {});
-  }, []);
+  const [failed, setFailed] = useState(false);
+  useEffect(
+    () =>
+      retryLoad(
+        async () => {
+          const res = await fetch(`/__canvas/api/activity?limit=${SHOWN}`);
+          if (!res.ok) return false;
+          const list: unknown = await res.json();
+          if (!Array.isArray(list)) return false;
+          setEvents(list.filter(isEvent));
+          setFailed(false);
+          return true;
+        },
+        () => setFailed(true),
+      ),
+    [],
+  );
   useServerEvent('activity', (e) => {
     if (isEvent(e)) setEvents((list) => [...list, e].slice(-SHOWN));
   });
-  return events;
+  return { events, failed };
 }
