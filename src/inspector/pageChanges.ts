@@ -129,13 +129,16 @@ function changedKinds(records: MutationRecord[]): { kinds: Map<Node, Set<string>
     if (!pageChanged([record]) || within(record.target, added)) continue;
     if (record.type === 'childList')
       growth.set(record.target, (growth.get(record.target) ?? 0) + elementsGained(record));
-    const kind = record.type === 'attributes' ? `@${record.attributeName}` : record.type;
-    const seen = kinds.get(record.target);
-    if (seen) seen.add(kind);
-    else kinds.set(record.target, new Set([kind]));
+    noteKind(kinds, record.target, record.type === 'attributes' ? `@${record.attributeName}` : record.type);
   }
   for (const [target, gained] of growth) if (gained <= 0) growth.delete(target);
   return { kinds, growth };
+}
+
+function noteKind(kinds: Map<Node, Set<string>>, target: Node, kind: string): void {
+  const seen = kinds.get(target);
+  if (seen) seen.add(kind);
+  else kinds.set(target, new Set([kind]));
 }
 
 function addedElements(records: MutationRecord[]): Set<Node> {

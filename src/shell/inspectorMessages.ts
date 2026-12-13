@@ -197,6 +197,20 @@ function pageHeight(frameId: string, msg: Message<'page-height'>, ctx: MessageCo
   ctx.boards.pageMeasured(frameId, { height, viewport, layer, rendered });
 }
 
+/** A wheel turned in a screen's page that the board takes: it pans or zooms the board. */
+function wheelOnBoard(frameId: string, msg: Message<'wheel'>, ctx: MessageContext): void {
+  // No more than a real wheel could give: the page could have made it up.
+  const now = performance.now();
+  const iframe = ctx.inspectors.iframe(frameId);
+  const wheel = boardWheel.fromScreen(frameId, iframe, msg.wheel, now);
+  // Page coords → viewport coords: the iframe's rect is already transformed.
+  const f = iframe?.getBoundingClientRect();
+  const vp = ctx.stage?.getBoundingClientRect();
+  if (!wheel || !f || !vp) return;
+  ctx.camera.setView((v) => applyWheel(v, wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
+  boardWheel.moved(now, frameId);
+}
+
 /**
  * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
  * scripts can post anything the inspector can, so what changes saved things is checked against it.
@@ -236,19 +250,9 @@ export function handleInspectorMessage(
     case 'deselected':
       selection.elementGone(frameId);
       break;
-    case 'wheel': {
-      // No more than a real wheel could give: the page could have made it up.
-      const now = performance.now();
-      const iframe = inspectors.iframe(frameId);
-      const wheel = boardWheel.fromScreen(frameId, iframe, msg.wheel, now);
-      // Page coords → viewport coords: the iframe's rect is already transformed.
-      const f = iframe?.getBoundingClientRect();
-      const vp = ctx.stage?.getBoundingClientRect();
-      if (!wheel || !f || !vp) break;
-      camera.setView((v) => applyWheel(v, wheel, f.left - vp.left + msg.x * v.z, f.top - vp.top + msg.y * v.z));
-      boardWheel.moved(now, frameId);
+    case 'wheel':
+      wheelOnBoard(frameId, msg, ctx);
       break;
-    }
     case 'wheel-kept':
       boardWheel.kept(frameId, inspectors.iframe(frameId), performance.now());
       break;

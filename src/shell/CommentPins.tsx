@@ -35,6 +35,19 @@ interface Props {
 
 const initial = (t: Thread) => (t.messages[0]?.author.name.trim()[0] ?? '?').toUpperCase();
 
+/** What a pin says to a screen reader and as its tooltip: the opening comment, the replies, and a warning if it moved. */
+function pinLabel(t: Thread, moved: boolean | undefined): string {
+  const replies = t.messages.length - 1;
+  return (
+    `Comment by ${t.messages[0].author.name}: ${t.messages[0].body}` +
+    (replies ? ` (${replies} ${replies === 1 ? 'reply' : 'replies'})` : '') +
+    (moved ? '. Its element may have changed.' : '')
+  );
+}
+
+const pinClass = (selected: boolean, moved: boolean | undefined, resolved: boolean | undefined) =>
+  `comment-pin${selected ? ' is-selected' : ''}${moved ? ' is-moved' : ''}${resolved ? ' is-resolved' : ''}`;
+
 /**
  * Comment pins over the board. They stay the same size at any zoom (like
  * frame names), so they're drawn in screen px rather than inside the world.
@@ -52,17 +65,12 @@ export function CommentPins({ view, selectedId, floating, draft, onOpen, onPost,
     <div className="comment-layer">
       {spots.map((s) => {
         const t = s.thread;
-        const first = t.messages[0];
-        const replies = t.messages.length - 1;
-        const label =
-          `Comment by ${first.author.name}: ${first.body}` +
-          (replies ? ` (${replies} ${replies === 1 ? 'reply' : 'replies'})` : '') +
-          (s.moved ? '. Its element may have changed.' : '');
+        const label = pinLabel(t, s.moved);
         return (
           <button
             type="button"
             key={`${t.id}:${s.frameId ?? ''}`}
-            className={`comment-pin${t.id === selectedId ? ' is-selected' : ''}${s.moved ? ' is-moved' : ''}${t.resolved ? ' is-resolved' : ''}`}
+            className={pinClass(t.id === selectedId, s.moved, t.resolved)}
             style={screen(s)}
             aria-label={label}
             title={label}

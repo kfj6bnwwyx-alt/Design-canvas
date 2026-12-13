@@ -27,37 +27,59 @@ export function frameOfSelection(s: Selection | null): string | null {
   return s?.kind === 'element' ? s.frameId : null;
 }
 
-/** Where the selection is on the board, for zooming to it. */
-export function selectionBox(selection: Selection | null, board: Board, sizes: Record<string, Size>): Box | null {
-  if (!selection) return null;
-  if (selection.kind === 'element') {
-    const frame = board.frames.find((f) => f.id === selection.frameId);
-    if (!frame) return null;
-    const r = selection.el.rect;
-    return { x: frame.x + r.x, y: frame.y + r.y, width: r.width, height: r.height };
-  }
-  if (selection.kind === 'frame') {
-    const f = board.frames.find((x) => x.id === selection.id);
-    if (!f) return null;
-    const s = sizeOf(f, sizes);
-    return { x: f.x, y: f.y - LABEL_SPACE, width: s.width, height: s.height + LABEL_SPACE };
-  }
-  if (selection.kind === 'connector') {
-    const c = board.connectors.find((x) => x.id === selection.id);
-    const line = c && connectorLine(board, c, sizes, {});
-    if (!line) return null;
-    const route = connectorRoute(line);
-    const xs = route.map((p) => p.x);
-    const ys = route.map((p) => p.y);
-    const [x, y] = [Math.min(...xs), Math.min(...ys)];
-    return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-  }
-  if (selection.kind === 'note') {
-    const n = board.notes.find((x) => x.id === selection.id);
-    return n ? { x: n.x, y: n.y, ...NOTE_SIZE } : null;
-  }
-  const d = board.docs?.find((x) => x.id === selection.id);
+type Sizes = Record<string, Size>;
+
+function elementBox(selection: ElementSelection, board: Board): Box | null {
+  const frame = board.frames.find((f) => f.id === selection.frameId);
+  if (!frame) return null;
+  const r = selection.el.rect;
+  return { x: frame.x + r.x, y: frame.y + r.y, width: r.width, height: r.height };
+}
+
+function frameBox(id: string, board: Board, sizes: Sizes): Box | null {
+  const f = board.frames.find((x) => x.id === id);
+  if (!f) return null;
+  const s = sizeOf(f, sizes);
+  return { x: f.x, y: f.y - LABEL_SPACE, width: s.width, height: s.height + LABEL_SPACE };
+}
+
+/** The box around a line's whole route. */
+function connectorBox(id: string, board: Board, sizes: Sizes): Box | null {
+  const c = board.connectors.find((x) => x.id === id);
+  const line = c && connectorLine(board, c, sizes, {});
+  if (!line) return null;
+  const route = connectorRoute(line);
+  const xs = route.map((p) => p.x);
+  const ys = route.map((p) => p.y);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+function noteBox(id: string, board: Board): Box | null {
+  const n = board.notes.find((x) => x.id === id);
+  return n ? { x: n.x, y: n.y, ...NOTE_SIZE } : null;
+}
+
+function docBox(id: string, board: Board): Box | null {
+  const d = board.docs?.find((x) => x.id === id);
   return d ? { x: d.x, y: d.y, width: d.width, height: DOC_HEIGHT } : null;
+}
+
+/** Where the selection is on the board, for zooming to it. */
+export function selectionBox(selection: Selection | null, board: Board, sizes: Sizes): Box | null {
+  if (!selection) return null;
+  switch (selection.kind) {
+    case 'element':
+      return elementBox(selection, board);
+    case 'frame':
+      return frameBox(selection.id, board, sizes);
+    case 'connector':
+      return connectorBox(selection.id, board, sizes);
+    case 'note':
+      return noteBox(selection.id, board);
+    default:
+      return docBox(selection.id, board);
+  }
 }
 
 /** Whether the selection is still on the board as drawn, after hiding something. */
