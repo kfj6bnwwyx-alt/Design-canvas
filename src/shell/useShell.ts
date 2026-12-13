@@ -87,6 +87,7 @@ export function useShell(): ShellView {
   const { tool, setTool, uiHidden, setPanelView } = ui;
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
+  const trouble = useTrouble();
 
   const boards = useBoard(target, config.projectKey);
   const agentStatus = useAgentStatus();
@@ -146,7 +147,6 @@ export function useShell(): ShellView {
     sendFocus(frameId);
   };
   const snapshots = useSnapshotReading(status.connected, selection);
-  const trouble = useTrouble();
   const actions = useBoardActions({
     boards,
     camera,
@@ -217,6 +217,7 @@ export function useShell(): ShellView {
     report: claude.report,
   });
   const renameDoc = useDocRenaming({
+    failed: trouble.say,
     moved: docs.moved,
     during: docs.during,
     renamed: docs.renamed,
