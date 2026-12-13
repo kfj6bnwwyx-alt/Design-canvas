@@ -1,6 +1,6 @@
 // Laying screens out in a grid, to be looked at or shown to people.
 
-import { samePage, withoutHash } from '../shared/paths.ts';
+import { pageKey, samePage } from '../shared/paths.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
@@ -22,7 +22,7 @@ export const ROW_GAP = FRAME_GAP * 2;
 function pageOrder(frames: FrameModel[], asked: string[] = []): string[] {
   const order: string[] = [];
   const add = (page: string) => {
-    if (!order.some((p) => samePage(p, page))) order.push(withoutHash(page));
+    if (!order.some((p) => samePage(p, page))) order.push(pageKey(page));
   };
   for (const page of asked) if (frames.some((f) => samePage(f.path, page))) add(page);
   for (const f of frames) add(f.path);
@@ -41,6 +41,13 @@ interface Cell {
   column: number;
 }
 
+/** The first screen of each size set, which the rest of the set follow into a row. A screen on its own leads itself. */
+function setLeaders(frames: FrameModel[]): (f: FrameModel) => FrameModel {
+  const first = new Map<string, FrameModel>();
+  for (const f of frames) if (f.sizeSet && !first.has(f.sizeSet)) first.set(f.sizeSet, f);
+  return (f) => (f.sizeSet ? (first.get(f.sizeSet) ?? f) : f);
+}
+
 /**
  * Which row and column each frame goes in. A second screen of a page at one size, such as a variant, gets a column
  * of its own beside the first.
@@ -49,7 +56,10 @@ function cellsOf(frames: FrameModel[], { by, pages }: ArrangeRequest): Cell[] {
   const pageList = pageOrder(frames, pages);
   const devices = deviceOrder(frames);
   const indexOfPage = (f: FrameModel) => pageList.findIndex((p) => samePage(p, f.path));
-  const rowOf = (f: FrameModel) => (by === 'page' ? indexOfPage(f) : devices.indexOf(f.device));
+  const leader = setLeaders(frames);
+  const rowOfOwn = (f: FrameModel) => (by === 'page' ? indexOfPage(f) : devices.indexOf(f.device));
+  // A size set shares one row, the row of its first screen. Rows by size are what was asked for, so sets split there.
+  const rowOf = (f: FrameModel) => (by === 'page' ? rowOfOwn(leader(f)) : rowOfOwn(f));
   const columnOf = (f: FrameModel) => (by === 'page' ? devices.indexOf(f.device) : indexOfPage(f));
   const taken = new Map<string, number>();
   const keyed = frames.map((frame) => {

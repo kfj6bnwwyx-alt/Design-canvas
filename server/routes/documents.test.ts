@@ -40,6 +40,12 @@ describe('the document routes', () => {
     expect((await (await ask('docs')).json()).docs.map((d: { slug: string }) => d.slug)).toEqual(['brief']);
   });
 
+  it('gives a card request to the first claim and to no other', async () => {
+    const res = await ask('doc-cards/claim', 'POST', { ids: ['nothing-asked', 7] });
+    expect(await res.json()).toEqual({ won: [] });
+    expect((await ask('doc-cards/claim', 'POST', { ids: 'x' })).status).toBe(200);
+  });
+
   it('renames a document after its title', async () => {
     await ask('docs', 'POST', {});
     const res = await ask('docs/untitled/rename', 'POST', { title: 'Pricing brief' });

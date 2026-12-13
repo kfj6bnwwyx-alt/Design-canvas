@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { lookAtBoardFile, restamped } from './boardOutside.ts';
+import { watchFolder } from './folderWatch.ts';
 import { canvasFile, isFileError, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
 
 /**
@@ -10,6 +13,10 @@ export class BoardFile {
   /** Something the person should know, such as a saved board that couldn't be read. */
   notice: string | null = null;
   private writing: Promise<void> = Promise.resolve();
+  /** The file's text as last written or read here, to tell what someone else wrote (`watch`). */
+  private lastText: string | null = null;
+  /** Counts each write's start and end, so a look at the file can tell a write came in while it read. */
+  private writes = 0;
 
   constructor(private readonly root: string) {}
 
@@ -17,6 +24,7 @@ export class BoardFile {
     try {
       const text = await readOwnFile(this.root, this.file());
       this.board = text === null ? null : (JSON.parse(text) as unknown);
+      this.lastText = text;
     } catch (err) {
       if (isFileError(err)) throw err;
       this.board = null;
@@ -54,6 +62,42 @@ export class BoardFile {
     return this.queue(next);
   }
 
+  /**
+   * Hear the file changed by anything but this (a git pull, an editor), once for a burst of writes, and take the board it
+   * now holds with a new stamp, so a tab that built on the old one is held back at its next save. What this writes
+   * itself isn't heard. Returns a function that stops listening.
+   */
+  watch(onChanged: (savedAt: number) => void, wait?: number): () => void {
+    let looking: Promise<void> = Promise.resolve();
+    let stopped = false;
+    const look = async () => {
+      await this.writing;
+      const writes = this.writes;
+      const text = await readOwnFile(this.root, this.file());
+      // A write that came in while this read may have been read before or after: its own writes aren't news.
+      if (stopped || writes !== this.writes) return;
+      const found = lookAtBoardFile(this.lastText, text);
+      if (found.kind === 'gone') this.lastText = null;
+      if (found.kind !== 'changed') return;
+      const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
+      const board = restamped(found.board, previous, Date.now());
+      this.lastText = text;
+      this.board = board;
+      onChanged(board.savedAt as number);
+    };
+    const stop = watchFolder(
+      path.dirname(this.file()),
+      () => {
+        looking = looking.then(look).catch(() => {});
+      },
+      wait,
+    );
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }
+
   clear(): Promise<void> {
     this.board = null;
     return this.queue(null);
@@ -67,8 +111,19 @@ export class BoardFile {
   }
 
   private async write(board: object | null): Promise<void> {
-    if (board) await writeOwnFile(this.root, this.file(), `${JSON.stringify(board, null, 2)}\n`);
-    else await removeOwnFile(this.root, this.file());
+    this.writes++;
+    try {
+      if (board) {
+        const text = `${JSON.stringify(board, null, 2)}\n`;
+        await writeOwnFile(this.root, this.file(), text);
+        this.lastText = text;
+      } else {
+        await removeOwnFile(this.root, this.file());
+        this.lastText = null;
+      }
+    } finally {
+      this.writes++;
+    }
   }
 
   private file(): string {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MIN_ZOOM } from '../shell/viewport.ts';
 import { firstTwo, pinchView } from './pinchGesture.ts';
 
 const v = { x: 10, y: 20, z: 1 };
@@ -48,7 +49,7 @@ describe('pinchView', () => {
         { x: 100, y: 50 },
       ],
     );
-    expect(next.z).toBeCloseTo(0.1);
+    expect(next.z).toBeCloseTo(MIN_ZOOM);
     expect((100 - next.x) / next.z).toBeCloseTo((50 - v.x) / v.z);
     expect((50 - next.y) / next.z).toBeCloseTo((0 - v.y) / v.z);
   });

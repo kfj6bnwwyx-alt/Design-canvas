@@ -11,7 +11,7 @@ const frame = { id: 'f1', path: '/__canvas-draft/plan', device: 'Laptop', x: 0, 
 function fakeContext() {
   return {
     boards: { board: { frames: [frame] }, pageLoaded: vi.fn(), updateFrame: vi.fn() },
-    commentFlow: { pageLoaded: vi.fn(), closeFloating: vi.fn() },
+    commentFlow: { pageLoaded: vi.fn(), closeFloating: vi.fn(), startComment: vi.fn() },
     edits: { replay: vi.fn() },
     selection: {
       elementGone: vi.fn(),
@@ -148,6 +148,24 @@ describe('selected', () => {
     expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({ kind: 'element', frameId: 'f1', el });
     expect(ctx.setPanelView).not.toHaveBeenCalled();
     expect(ctx.commentFlow.closeFloating).not.toHaveBeenCalled();
+  });
+
+  it('takes a click made in the mode the board is in, and drops one made as the mode changed', () => {
+    (ctx as unknown as Record<string, unknown>).mode = 'comment';
+    handle({ type: 'selected', element: el, under: 'comment' }, origins.app);
+    expect(ctx.selection.setSelection).toHaveBeenCalledOnce();
+    vi.mocked(ctx.selection.setSelection).mockClear();
+
+    // The screen hadn't heard of Comment yet, so it picked: that click is not a selection, and the screen lets go.
+    handle({ type: 'selected', element: el, under: 'inspect' }, origins.app);
+    expect(ctx.selection.setSelection).not.toHaveBeenCalled();
+    expect(ctx.inspectors.send).toHaveBeenCalledWith('f1', { type: 'deselect' });
+  });
+
+  it('drops a comment click made after the board left Comment', () => {
+    (ctx as unknown as Record<string, unknown>).mode = 'inspect';
+    handle({ type: 'comment-at', x: 1, y: 2, element: null }, origins.app);
+    expect(ctx.commentFlow.startComment).not.toHaveBeenCalled();
   });
 
   it('ignores a selection measured again in a screen the canvas has since moved on from', () => {

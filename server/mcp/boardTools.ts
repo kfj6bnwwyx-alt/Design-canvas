@@ -10,6 +10,7 @@ import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
 import type { EditStore } from '../edits.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
+import { registerNoteTools } from './noteTools.ts';
 import { whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
@@ -317,6 +318,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
   registerReadingTools(server, store, options);
   registerVariantTool(server, options);
   registerLineTools(server, options);
+  registerNoteTools(server, options);
 }
 
 type BoardOptions = Required<

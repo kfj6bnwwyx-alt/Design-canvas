@@ -1,0 +1,51 @@
+import { type MutableRefObject, type RefObject, useState } from 'react';
+import type { Board } from './board.ts';
+import { boardText } from './boardParse.ts';
+import { fetchSaved, releaseHeldBoard } from './boardStore.ts';
+import { type Adopted, changedStamp, outsideAction } from './outsideBoard.ts';
+import { useServerEvent } from './serverEvents.ts';
+
+/** What `useSavedBoard` keeps track of, which a board changed outside the canvas has to agree with. */
+interface Tracked {
+  target: string | null;
+  latest: RefObject<Board | null>;
+  /** The stamp of the project's board this tab built on. */
+  base: MutableRefObject<number | null>;
+  /** What the project's board holds as far as this tab knows, and what will be there once what's on its way lands. */
+  savedText: MutableRefObject<string | null>;
+  queuedText: MutableRefObject<string | null>;
+  setBoard: (board: Board) => void;
+  /** The person must choose: this tab has changes of its own the new board would overwrite. */
+  ask: () => void;
+}
+
+/**
+ * Follow `.canvas/board.json` when something other than the canvas writes it (a `git pull`, an editor): a tab with
+ * nothing unsaved takes the new board, and one with changes of its own asks, so they aren't lost silently. Returns the
+ * last board taken, for undo's history to start from.
+ */
+export function useOutsideBoard(t: Tracked): Adopted | null {
+  const [adopted, setAdopted] = useState<Adopted | null>(null);
+  useServerEvent(
+    'board-changed',
+    (data) => {
+      if (changedStamp(data) === t.base.current) return;
+      fetchSaved().then(({ board, savedAt }) => {
+        const mine = t.latest.current;
+        const unsaved =
+          !!mine && (boardText(mine) !== t.savedText.current || t.queuedText.current !== t.savedText.current);
+        const action = outsideAction({ board, savedAt, base: t.base.current, unsaved });
+        if (action === 'ask') t.ask();
+        if (action !== 'adopt' || !board) return;
+        if (t.target) releaseHeldBoard(t.target);
+        t.base.current = savedAt;
+        t.savedText.current = boardText(board);
+        t.queuedText.current = t.savedText.current;
+        t.setBoard(board);
+        setAdopted((last) => ({ board, n: (last?.n ?? 0) + 1 }));
+      });
+    },
+    !!t.target,
+  );
+  return adopted;
+}

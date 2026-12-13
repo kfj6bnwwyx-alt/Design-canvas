@@ -48,7 +48,10 @@ function Length({ prop, label, title, fallback, disabled, named, el, changed, on
 export function LayoutGroup(props: GroupProps) {
   const { el } = props;
   const sized = sizeApplies(el);
-  const sizeTitle = (prop: string) => (sized ? prop : `${prop}: does nothing on a ${el.display} element`);
+  const sizeTitle = (prop: string) =>
+    sized
+      ? `${prop}: the CSS property. The size beside the name is the whole box, padding and border included.`
+      : `${prop}: does nothing on a ${el.display} element`;
   const isFlex = /flex/.test(el.display);
   return (
     <div className="group">
@@ -203,7 +206,7 @@ function OpacityField({ el, changed, onChange, step }: GroupProps) {
   const opacity = Number.parseFloat(el.styles.opacity);
   return (
     <NumberField
-      label="%"
+      label="Opac"
       title="opacity (percent)"
       value={String(Math.round((Number.isFinite(opacity) ? opacity : 1) * 100))}
       unit=""
@@ -225,7 +228,7 @@ export function AppearanceGroup(props: GroupProps) {
       </div>
       <div className="row three spaced">
         <OpacityField {...props} />
-        <Length {...props} prop="border-radius" label="R" named={FULL_RADIUS} />
+        <Length {...props} prop="border-radius" label="Rad" named={FULL_RADIUS} />
         <ToggleField
           {...props}
           prop="visibility"

@@ -92,11 +92,11 @@ function NameGroup({ frame, onRename, onRenameVariant }: Pick<FrameProps, 'frame
       <label className="field wide">
         <input
           value={frame.name ?? ''}
-          placeholder="Name of frame"
+          placeholder="Name of screen"
           onChange={(e) => onRename(e.target.value)}
           maxLength={MAX_FRAME_NAME}
           spellCheck={false}
-          aria-label="Name of frame"
+          aria-label="Name of screen"
         />
       </label>
     </div>

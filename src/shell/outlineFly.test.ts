@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Board } from './board.ts';
-import { fitBeside, OUTLINE_INSET, viewForEntry } from './outlineFly.ts';
+import { fitBeside, OUTLINE_INSET, panClearOfOutline, viewForEntry } from './outlineFly.ts';
 import type { Box, View } from './viewport.ts';
 
 /** A stage 1000 wide with 40 px of padding, as `fitRect` would make it, never zoomed in past 1. */
@@ -39,5 +39,28 @@ describe('viewForEntry', () => {
   it('is null for an entry that is no longer on the board', () => {
     expect(viewForEntry({ kind: 'note', id: 'gone', label: '' }, board, {}, fitTo)).toBeNull();
     expect(OUTLINE_INSET).toBeGreaterThan(0);
+  });
+});
+
+describe('panClearOfOutline', () => {
+  const screen = (x: number): Box => ({ x, y: 0, width: 400, height: 300 });
+
+  it('pans the board right so the screen under the panel clears it, and nothing else', () => {
+    const view = { x: 20, y: 7, z: 0.5 };
+    const to = panClearOfOutline(view, [screen(0), screen(2000)], 276) as View;
+    expect(to.z).toBe(0.5);
+    expect(to.y).toBe(7);
+    expect(0 * to.z + to.x).toBe(276);
+  });
+
+  it('follows the leftmost of several screens under the panel', () => {
+    const to = panClearOfOutline({ x: 0, y: 0, z: 1 }, [screen(100), screen(10)], 276) as View;
+    expect(10 + to.x).toBe(276);
+  });
+
+  it('leaves the view alone when no screen is under the panel, or one is wholly off to the left', () => {
+    expect(panClearOfOutline({ x: 0, y: 0, z: 1 }, [screen(300)], 276)).toBeNull();
+    expect(panClearOfOutline({ x: -900, y: 0, z: 1 }, [screen(0)], 276)).toBeNull();
+    expect(panClearOfOutline({ x: 0, y: 0, z: 1 }, [], 276)).toBeNull();
   });
 });

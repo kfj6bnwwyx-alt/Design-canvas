@@ -1,0 +1,43 @@
+// A board file changed by something other than this canvas (a git pull, an edit by hand) reaches the open tab.
+
+import type { Board } from './board.ts';
+import type { History } from './history.ts';
+
+/** What a tab does with the board the server now holds: take it, ask the person, or nothing. */
+export type OutsideAction = 'adopt' | 'ask' | 'ignore';
+
+interface Facts {
+  /** The board the server holds now, if the shell can read it. */
+  board: Board | null;
+  /** Its stamp, and the stamp of the save this tab last built on. */
+  savedAt: number | null;
+  base: number | null;
+  /** This tab has changes the project's board doesn't hold yet (waiting to be sent, or on their way). */
+  unsaved: boolean;
+}
+
+/** A change this tab already knows, or a board it can't read, is left alone; one over unsaved changes is asked about. */
+export function outsideAction({ board, savedAt, base, unsaved }: Facts): OutsideAction {
+  if (!board || savedAt === null || savedAt === base) return 'ignore';
+  return unsaved ? 'ask' : 'adopt';
+}
+
+/** The stamp in a `board-changed` event, or null. */
+export function changedStamp(data: unknown): number | null {
+  const savedAt = (data as { savedAt?: unknown } | null)?.savedAt;
+  return typeof savedAt === 'number' ? savedAt : null;
+}
+
+/** A board taken from outside, numbered so each is taken once. */
+export interface Adopted {
+  board: Board;
+  n: number;
+}
+
+/**
+ * Undo's history with nothing before the adopted board. Steps from before it hold the old board, and undoing into one
+ * would save it over what was pulled; what the person changed here before it is theirs to have saved, not to undo.
+ */
+export const startedAt =
+  <S extends { board: Board }>(board: Board) =>
+  (h: History<S>): History<S> => ({ past: [], present: { ...h.present, board }, future: [] });

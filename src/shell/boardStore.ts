@@ -81,13 +81,17 @@ export function heldBoardWins(
   return held.base === saved.savedAt || held.by === saved.savedBy;
 }
 
-/** The board to open: a held change if it's still current, else the project's, else a fresh one. */
-export async function openBoard(target: string): Promise<{ board: Board; held: boolean; base: number | null }> {
+/** The project's saved board as the server holds it now, with its stamp and saver; the board is null if there's none. */
+export async function fetchSaved(): Promise<{ board: Board | null; savedAt: number | null; savedBy: string | null }> {
   const data: unknown = await fetch(SAVED_API)
     .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
     .catch(() => null);
-  const board = parseBoard(data);
-  const { savedAt, savedBy } = savedFields(data);
+  return { board: parseBoard(data), ...savedFields(data) };
+}
+
+/** The board to open: a held change if it's still current, else the project's, else a fresh one. */
+export async function openBoard(target: string): Promise<{ board: Board; held: boolean; base: number | null }> {
+  const { board, savedAt, savedBy } = await fetchSaved();
   const held = readHeldBoard(target);
   if (held && heldBoardWins(held, { board, savedAt, savedBy })) return { board: held.board, held: true, base: savedAt };
   // A change someone else's save overtook is dropped; a board from before `.canvas/` is kept until the next save.

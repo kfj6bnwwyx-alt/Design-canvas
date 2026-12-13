@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, dragTo, middle, open } from './helpers.ts';
+import { clearBoardBeforeEach, connectClaude, dragTo, middle, open } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -241,4 +241,55 @@ test('dragging inside a note being written selects the text between', async ({ p
   await page.mouse.move(box.x + box.width - 12, y, { steps: 8 });
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString().length ?? 0)).toBeGreaterThan(8);
+});
+
+test('Claude puts a note beside a screen, ends a line on it, and undo takes the note off', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    const said = (r.content as { text: string }[])[0].text;
+    return r.isError ? { error: said } : JSON.parse(said);
+  };
+
+  expect((await call('add_note', { text: 'x', near: { page: '/nowhere' } })).error).toContain('No screen shows');
+  await expect(page.locator('.note')).toHaveCount(0);
+
+  const made = await call('add_note', { text: 'Check **this** first', near: { page: '/' } });
+  expect(made.ok).toBe(true);
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(page.locator('.note p')).toHaveText('Check this first');
+  await expect(page.locator('.note b')).toHaveText('this');
+  // Beside the screen, not over it.
+  const screenBox = await page.locator('.device').first().boundingBox();
+  const noteBox = await page.locator('.note').boundingBox();
+  expect(noteBox?.x ?? 0).toBeGreaterThanOrEqual((screenBox?.x ?? 0) + (screenBox?.width ?? 0));
+
+  // A second one doesn't land on the first.
+  await call('add_note', { text: 'Second', near: { page: '/' } });
+  await expect(page.locator('.note')).toHaveCount(2);
+  const [a, b] = await page.locator('.note').evaluateAll((els) =>
+    els.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+  expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+
+  // Claude reads it back, and draws a line from it to the screen.
+  await expect
+    .poll(async () => {
+      const { notes } = await call('get_board_notes', {});
+      return notes.find((n: { id: string }) => n.id === made.id)?.text;
+    })
+    .toBe('Check **this** first');
+  expect((await call('draw_line', { from: { note: made.id }, to: { page: '/' } })).ok).toBe(true);
+  await expect(page.locator('.connector')).toHaveCount(1);
+
+  // One step of undo each, the line first.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.connector')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await claude.close();
 });

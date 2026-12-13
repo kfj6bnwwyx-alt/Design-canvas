@@ -1,10 +1,11 @@
 import type { IncomingMessage } from 'node:http';
-import { isDocSlug, MAX_DOC } from '../../src/shared/docs.ts';
+import { isDocSlug, MAX_DOC, MAX_DOCS } from '../../src/shared/docs.ts';
 import { isObject } from '../../src/shared/guards.ts';
+import type { DocPlacements } from '../docPlacements.ts';
 import type { DocFiles } from '../documents.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { api, at, type Handler, type Route } from './route.ts';
+import { api, at, type Handler, onBody, type Route } from './route.ts';
 
 /** A whole document as JSON: every quote and line in it can take two bytes. */
 const MAX_DOC_BODY = MAX_DOC * 2 + 1000;
@@ -65,16 +66,27 @@ function renameRoute(docs: DocFiles): Handler {
   };
 }
 
+/**
+ * `POST doc-cards/claim` with `{ ids }`: of the card requests named, the `won` ones are this tab's to place. Each is
+ * won once, so two tabs told of the same new document make one card.
+ */
+function claimRoute(cards: DocPlacements): Handler {
+  return onBody((body, res) => {
+    const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : [];
+    json(res, { won: cards.claim(ids.slice(0, MAX_DOCS)) });
+  });
+}
+
 const isRename = (path: string) => path.startsWith(DOC_PATH) && path.endsWith(RENAME);
 
 /** Documents in `.canvas/docs/`: the list, a new one, and each one. The `docs` event goes out from the store. */
-export function documentRoutes(o: Pick<RouteOptions, 'docs'>): Route[] {
+export function documentRoutes(o: Pick<RouteOptions, 'docs' | 'claude'>): Route[] {
   return [
     at(
       api('docs'),
       (_req, res) =>
         o.docs.list().then(
-          (docs) => json(res, { docs }),
+          (docs) => json(res, { docs, omitted: o.docs.omitted }),
           (err: Error) => json(res, { error: err.message }, 500),
         ),
       'GET',
@@ -95,6 +107,7 @@ export function documentRoutes(o: Pick<RouteOptions, 'docs'>): Route[] {
       },
       'POST',
     ),
+    at(api('doc-cards/claim'), claimRoute(o.claude.docCards), 'POST'),
     { matches: (path, _url, method) => isRename(path) && method === 'POST', handle: renameRoute(o.docs) },
     { matches: (path) => path.startsWith(DOC_PATH) && !isRename(path), handle: docRoute(o.docs) },
   ];

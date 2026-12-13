@@ -120,3 +120,27 @@ test("adds a screen's page at its other sizes, then has none left to add", async
   await expect(page.locator('.device')).toHaveCount(4);
   await expect(page.getByRole('button', { name: 'Add other sizes' })).toBeHidden();
 });
+
+test('hash routes are separate pages for Claude, and a plain anchor is the same page', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  const { added } = await call('add_screens', { pages: [{ page: '/#/orders' }, { page: '/#/settings' }] });
+  expect(added).toHaveLength(2);
+  await expect(page.locator('.device')).toHaveCount(3);
+
+  // The same route again is already there, and so is the page with an anchor on it.
+  await call('add_screens', { pages: [{ page: '/#/orders' }, { page: '/#pricing' }] });
+  expect(await call('list_screens', {})).toHaveLength(3);
+  await expect(page.locator('.device')).toHaveCount(3);
+
+  // Taking one route off leaves the other.
+  expect(await call('remove_screen', { page: '/#/orders' })).toEqual({ ok: true });
+  await expect(page.locator('.device')).toHaveCount(2);
+  const left = await call('list_screens', {});
+  expect(left.map((s: { page: string }) => s.page).sort()).toEqual(['/', '/#/settings']);
+  await claude.close();
+});

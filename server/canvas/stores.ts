@@ -6,6 +6,7 @@ import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
 import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
+import { FitsFile } from '../fitsFile.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 
@@ -64,15 +65,23 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // The edits made on the canvas, sent or not, in .canvas/tracked-edits.json: shared through git like the board.
   const trackedEdits = new TrackedEditsFile(root);
   await trackedEdits.load();
+  // What each screen's page measured, in .canvas/fits.json: so a new browser, and a published board, have the heights.
+  const fits = new FitsFile(root);
+  await fits.load();
   // Documents, in .canvas/docs/: every change, by the board, by Claude or on disk, goes to every tab as names and times.
   // A rename moves the saved board's cards with the file, so a card marked Hide from AI hides it under its new name
   // from that moment, not once the tab's next save arrives. A save from a tab that hadn't heard of it can't move a card
   // back (`keepSavedDocSlugs`, in the board's route).
-  const docs = new DocFiles(root, (stamps) => events.send('docs', { docs: stamps }), {
+  const docs = new DocFiles(root, (stamps, omitted) => events.send('docs', { docs: stamps, omitted }), {
     cards: () => docCardSlugs(savedBoard.get()),
     renaming: (from, to) => savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
   });
-  const watching = [comments.watch(), docs.watch()];
+  // A pull or an edit of board.json by hand reaches every open tab, as comments do (`useOutsideBoard`).
+  const watching = [
+    comments.watch(),
+    docs.watch(),
+    savedBoard.watch((savedAt) => events.send('board-changed', { savedAt })),
+  ];
   return {
     activity,
     edits,
@@ -80,6 +89,7 @@ export async function openStores(root: string, events: EventStream, claude: Runs
     comments,
     savedBoard,
     trackedEdits,
+    fits,
     docs,
     stopWatching: () => {
       for (const stop of watching) stop();

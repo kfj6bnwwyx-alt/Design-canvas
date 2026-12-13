@@ -212,3 +212,28 @@ test('O opens the outline, and Esc then O opens it again', async ({ page }) => {
   await page.keyboard.press('o');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('opening it moves the board clear of it, once, and a pan after that is left alone', async ({ page }) => {
+  await arrange(page);
+  const stage = (await page.locator('.stage').boundingBox()) as { x: number };
+  const first = page.locator('.device').first();
+  const left = async () => ((await first.boundingBox()) as { x: number }).x - stage.x;
+
+  // Panned so the first screen's left edge sits under where the panel will be.
+  await page.mouse.move(700, 450);
+  // The wheel pans by a fraction of what it's given, so it's brought there in steps.
+  for (let step = 0; step < 8 && Math.abs((await left()) - 100) > 30; step++)
+    await page.mouse.wheel((await left()) - 100, 0);
+  expect(await left()).toBeGreaterThan(50);
+  expect(await left()).toBeLessThan(150);
+
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const panel = (await page.locator('.outline').boundingBox()) as { x: number; width: number };
+  await expect.poll(async () => (await left()) + stage.x).toBeGreaterThanOrEqual(panel.x + panel.width - 2);
+
+  // The person's own pan afterwards isn't taken back.
+  const settled = await left();
+  await page.mouse.move(700, 450);
+  await page.mouse.wheel(120, 0);
+  await expect.poll(left).toBeLessThan(settled - 60);
+});

@@ -16,14 +16,20 @@ export interface DocPlacement {
   slug: string;
   /** The pages (or screens' names) the document is about, so its card goes beside the screens showing them. */
   about: string[];
+  /** Which request this is, given by the server: a board claims it before placing, so one of several tabs does. */
+  id?: string;
 }
+
+const MAX_ID = 100;
+const isRequestId = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= MAX_ID && [...v].every((c) => c.charCodeAt(0) >= 0x20);
 
 export const PLACE_DOCS_EVENT = 'place-docs';
 
 function placementOf(value: unknown): DocPlacement | null {
   if (!isObject(value) || !isDocSlug(value.slug)) return null;
   const about = Array.isArray(value.about) ? value.about.filter(isAboutEntry).slice(0, MAX_ABOUT) : [];
-  return { slug: value.slug, about };
+  return isRequestId(value.id) ? { slug: value.slug, about, id: value.id } : { slug: value.slug, about };
 }
 
 /** The documents to place, from a `place-docs` event: `{ docs: DocPlacement[] }`. Anything malformed is left out. */

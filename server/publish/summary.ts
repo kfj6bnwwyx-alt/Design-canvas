@@ -16,6 +16,8 @@ export interface SummaryInput {
   threads: number;
   /** How many documents will be published: those with a card on the board that could be read. */
   docs: number;
+  /** How many of the project's own images those documents show, which are copied beside the board. */
+  images?: number;
   issues?: string;
   notices: string[];
   /** With `--without-hidden`: what that left out. */
@@ -39,6 +41,7 @@ export function describePublish(s: SummaryInput): string {
     plural(board.frames.length, 'screen'),
     plural(board.notes.length, 'note'),
     plural(s.docs, 'document'),
+    ...(s.images ? [`${plural(s.images, 'image')} from the project in them`] : []),
     plural(board.connectors.length, 'line'),
     plural(s.threads, 'comment thread'),
   ].join(', ');
@@ -53,6 +56,7 @@ export function describePublish(s: SummaryInput): string {
     `with the names on them included.${hidden} ` +
     'A document’s frontmatter goes out as its title and about lines only. Only documents with a card on ' +
     'the board are published; the rest of .canvas/docs/ isn’t. ' +
+    `${s.images ? 'The project’s images those documents show are copied beside the board, and are public with it. ' : ''}` +
     `${s.unsent ? describeUnsent(s.unsent) : 'Edits not yet sent to Claude aren’t published: --unsent-edits shows them on pictures and drafts.'}\n`
   );
 }

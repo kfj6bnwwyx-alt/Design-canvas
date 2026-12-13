@@ -11,6 +11,7 @@ import { type CaptureJob, type CaptureResult, captureAll } from './capture.ts';
 import { checkOutFolder, NO_JEKYLL, prepareOutFolder, writeOutFolder } from './folder.ts';
 import { checkAll } from './framing.ts';
 import { withoutHidden } from './hidden.ts';
+import { readDocImages } from './images.ts';
 import { endsToFind } from './lineEnds.ts';
 import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
 import { elementsToFind } from './pins.ts';
@@ -153,16 +154,20 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
   try {
     const { board, threads, docs } = project;
     const planned = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
-    const { plans, unsent, notices } = await dressedWithUnsent(o, board, planned, project.notices);
+    const images = await readDocImages(o.project, docs);
+    const { plans, unsent, notices } = await dressedWithUnsent(o, board, planned, [
+      ...project.notices,
+      ...images.notices,
+    ]);
     const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, docs: docs.size, issues };
-    deps.say(describePublish({ ...summary, notices, left, unsent }));
+    deps.say(describePublish({ ...summary, images: images.files.size, notices, left, unsent }));
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
     const jobs = captureJobs(board, plans, threads);
     const shots = browser
       ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
       : new Map<string, CaptureResult>();
     const publishedAt = deps.now().toISOString();
-    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, issues });
+    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, images, issues });
   } finally {
     await browser?.close();
   }

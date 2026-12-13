@@ -3,7 +3,9 @@ import type { Board } from './board.ts';
 import type { BoardFix } from './boardChanges.ts';
 import { boardText } from './boardParse.ts';
 import { holdBoard, openBoard, releaseHeldBoard, saveBoard } from './boardStore.ts';
+import type { Adopted } from './outsideBoard.ts';
 import { useLatest } from './useLatest.ts';
+import { useOutsideBoard } from './useOutsideBoard.ts';
 
 const SAVE_DELAY = 300;
 
@@ -27,7 +29,7 @@ export interface SaveConflict {
  */
 export function useSavedBoard(
   target: string | null,
-): [Board | null, Dispatch<SetStateAction<Board | null>>, ServerFixed | null, SaveConflict | null] {
+): [Board | null, Dispatch<SetStateAction<Board | null>>, ServerFixed | null, SaveConflict | null, Adopted | null] {
   const [board, setBoard] = useState<Board | null>(null);
   const [fixed, setFixed] = useState<ServerFixed | null>(null);
   // The project's board is newer than the one this tab loaded: saving waits for the person's choice.
@@ -109,6 +111,17 @@ export function useSavedBoard(
     return () => window.removeEventListener('pagehide', flush);
   }, [target, latest]);
 
+  // A pull or an edit by hand: taken when nothing here is unsaved, else the same choice as a newer save.
+  const adopted = useOutsideBoard({
+    target,
+    latest,
+    base,
+    savedText,
+    queuedText,
+    setBoard,
+    ask: useCallback(() => setConflicted(true), []),
+  });
+
   const conflict = conflicted
     ? {
         reload: () => {
@@ -121,5 +134,5 @@ export function useSavedBoard(
         },
       }
     : null;
-  return [board, setBoard, fixed, conflict];
+  return [board, setBoard, fixed, conflict, adopted];
 }

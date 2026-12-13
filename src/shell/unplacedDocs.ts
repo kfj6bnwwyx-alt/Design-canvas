@@ -1,7 +1,7 @@
 // The project's documents that have no card on the board: a file Claude wrote, one put in `.canvas/docs/` by hand or
 // pulled with git, or one whose card was removed. The outline offers to place them.
 
-import { type DocInfo, docFile } from '../shared/docs.ts';
+import { type DocInfo, docFile, MAX_DOCS } from '../shared/docs.ts';
 import type { Board } from './board.ts';
 
 export interface UnplacedDoc {
@@ -26,4 +26,11 @@ export function filterUnplaced(docs: UnplacedDoc[], query: string): UnplacedDoc[
   const q = query.trim().toLowerCase();
   if (!q) return docs;
   return docs.filter((d) => d.title.toLowerCase().includes(q) || d.file.toLowerCase().includes(q));
+}
+
+/** What the outline says when the folder holds more documents than the canvas lists; nothing when it holds no more. */
+export function omittedNotice(omitted: number): string {
+  if (omitted <= 0) return '';
+  const rest = omitted === 1 ? '1 more document in' : `${omitted} more documents in`;
+  return `The canvas lists ${MAX_DOCS} documents, those with cards first. ${rest} .canvas/docs/ ${omitted === 1 ? "isn't" : "aren't"} listed, and a card for one says its file is missing.`;
 }

@@ -3,7 +3,7 @@ import { CloseIcon, DocIcon, DraftIcon, FrameIcon, NoteIcon } from './icons.tsx'
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, movedBy } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
-import { filterUnplaced, type UnplacedDoc } from './unplacedDocs.ts';
+import { filterUnplaced, omittedNotice, type UnplacedDoc } from './unplacedDocs.ts';
 import './Outline.css';
 
 const ICONS: Record<OutlineKind, () => ReactNode> = {
@@ -23,6 +23,8 @@ interface Props {
   /** Documents with no card, offered to place: the canvas has them, the published viewer doesn't. */
   unplaced?: UnplacedDoc[];
   onPlace?: (slug: string) => void;
+  /** How many documents the project holds that the canvas doesn't list: the outline says so. */
+  omittedDocs?: number;
 }
 
 const nameOf = (e: OutlineEntry) => [KIND_NAMES[e.kind], e.label, e.detail].filter(Boolean).join(', ');
@@ -31,7 +33,7 @@ const nameOf = (e: OutlineEntry) => [KIND_NAMES[e.kind], e.label, e.detail].filt
  * What's on the board, in the order it sits, with a filter. It floats over the board's left edge so the board is
  * neither moved nor resized. The list is one tab stop: the arrows move through it, Enter picks, and Escape closes.
  */
-export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, onPlace }: Props) {
+export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, onPlace, omittedDocs = 0 }: Props) {
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const field = useRef<HTMLInputElement>(null);
@@ -115,6 +117,7 @@ export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, o
       <p className="outline-status" role="status">
         {shown.length ? `${shown.length} ${shown.length === 1 ? 'item' : 'items'}` : 'Nothing matches'}
       </p>
+      {omittedDocs > 0 && <p className="outline-notice">{omittedNotice(omittedDocs)}</p>}
       {shown.length > 0 ? (
         <div
           ref={list}

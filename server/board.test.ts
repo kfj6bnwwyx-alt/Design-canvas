@@ -3,7 +3,7 @@ import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BoardFile } from './board.ts';
 import { startCanvas } from './canvas.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
@@ -95,6 +95,37 @@ describe('BoardFile', () => {
     await file.load();
     expect(file.get()).toBeNull();
     await cleanUp(root);
+  });
+
+  describe('watch', () => {
+    const settle = () => new Promise((r) => setTimeout(r, 400));
+    const HEARD = { timeout: 10_000 };
+
+    it('hears a board changed on disk with a later stamp, and not its own saves', async () => {
+      const root = await tempDir();
+      const file = new BoardFile(root);
+      await file.load();
+      const heard: number[] = [];
+      const stop = file.watch((savedAt) => heard.push(savedAt), 20);
+      await settle();
+      const first = await file.set({ n: 1 });
+      await settle();
+      expect(heard).toEqual([]);
+
+      // A pull that kept the old stamp is still a change someone else made.
+      await fs.writeFile(path.join(root, '.canvas', 'board.json'), JSON.stringify({ n: 2, savedAt: first }));
+      await vi.waitFor(() => expect(heard).toHaveLength(1), HEARD);
+      expect(heard[0]).toBeGreaterThan(first);
+      expect(file.get()).toEqual({ n: 2, savedAt: heard[0] });
+
+      // Text that isn't a board is left alone until it reads as one.
+      await fs.writeFile(path.join(root, '.canvas', 'board.json'), '<<<<<<< HEAD\n{');
+      await settle();
+      expect(heard).toHaveLength(1);
+      expect(file.get()).toMatchObject({ n: 2 });
+      stop();
+      await cleanUp(root);
+    });
   });
 
   it('keeps a board that has merge conflicts, which the next save would otherwise replace', async () => {

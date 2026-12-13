@@ -5,6 +5,7 @@ import type { BoardNotes } from '../../src/shared/boardNotes.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../../src/shared/lineCommands.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
+import type { AddNoteRequest } from '../../src/shared/noteCommands.ts';
 import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../../src/shared/screenCommands.ts';
 import type { Suggestion } from '../../src/shared/suggestion.ts';
@@ -43,6 +44,8 @@ export interface McpOptions {
   drawLine?: (r: DrawLineRequest) => Promise<Refusable>;
   /** Take a line off the open canvas's board; returns why it couldn't, or null. */
   removeLine?: (r: RemoveLineRequest) => Promise<Refusable>;
+  /** Put a note on the open canvas's board; says the note's id, or why it couldn't. */
+  addNote?: (r: AddNoteRequest) => Promise<Refusable>;
   /** Whether the app answers for a page. */
   pageExists?: (page: string) => Promise<boolean>;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
@@ -78,6 +81,7 @@ export function createMcpServer(
     arrangeScreens = () => 'Arranging screens is not available.',
     drawLine = async () => 'Drawing lines is not available.',
     removeLine = async () => 'Removing lines is not available.',
+    addNote = async () => 'Adding notes is not available.',
     pageExists = async () => true,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
@@ -106,6 +110,7 @@ export function createMcpServer(
     arrangeScreens,
     drawLine,
     removeLine,
+    addNote,
     pageExists,
     setStatus,
     screenshot,

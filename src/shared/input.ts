@@ -84,7 +84,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   {
     title: 'Add',
     shortcuts: [
-      { keys: 'F', label: 'Add a screen (frame)' },
+      { keys: 'F', label: 'Add a screen' },
       { keys: 'D', label: 'Add a draft, a screen not in the app yet' },
       { keys: 'N', label: 'Add a note' },
       { keys: '⇧N', label: 'Add a doc, a page of Markdown' },
@@ -106,9 +106,9 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: '⌘D', label: 'Duplicate the selected screen or note' },
       { keys: '⌘C / ⌘V', label: 'Copy the selected screen or note, and paste it (at the pointer)' },
       { keys: '⌫', label: 'Delete the selected screen, note or line' },
-      { keys: 'Drag a frame’s name', label: 'Move the frame' },
+      { keys: 'Drag a screen’s name', label: 'Move the screen' },
       { keys: '⌥ + drag', label: 'Move one screen of a set of sizes on its own' },
-      { keys: '⌃⌥T', label: 'Tidy up frames' },
+      { keys: '⌃⌥T', label: 'Tidy up screens' },
       { keys: 'Double-click', label: 'Change text in a draft' },
       { keys: '⌘B', label: 'Bold, while writing a note' },
     ],

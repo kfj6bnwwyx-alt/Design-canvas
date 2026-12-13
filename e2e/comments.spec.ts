@@ -356,3 +356,27 @@ test('a thread that came from a GitHub issue links to it', async ({ page }) => {
   await expect(link).toHaveAttribute('href', 'https://github.com/someone/project/issues/12');
   await clearComments(page);
 });
+
+test('a click that reaches a screen before it has heard the mode changed picks nothing', async ({ page }) => {
+  // The screen never hears of a mode, as when the click comes within milliseconds of the key: it picks an element as
+  // it does in Inspect, and the board, which is in Comment, takes that for no pick. Before any script of the page's own.
+  await page.addInitScript(() => {
+    window.addEventListener('message', (e) => e.data?.type === 'set-mode' && e.stopImmediatePropagation(), true);
+  });
+  await open(page);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { picks: string[] }).picks = seen;
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'selected') seen.push(e.data.under);
+    });
+  });
+  await page.keyboard.press('c');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
+  await screen(page, 0).locator('.button').click();
+
+  await expect.poll(() => page.evaluate(() => (window as unknown as { picks: string[] }).picks)).toEqual(['inspect']);
+  // It's a pick for nobody: no panel for the element, and no comment being written.
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toHaveCount(0);
+});

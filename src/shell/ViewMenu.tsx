@@ -3,6 +3,10 @@ import { EyeIcon } from './icons.tsx';
 import { LAYER_LABELS, type Layers } from './layers.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
+/** Every row says where it stands: a tick when on, an empty ring when off, so an off row isn't taken for an action. */
+const ON = '✓';
+const OFF = '○';
+
 interface ViewMenuProps {
   layers: Layers;
   onToggle: (layer: keyof Layers) => void;
@@ -52,7 +56,9 @@ export function ViewMenu({
               onClick={() => onToggle(layer)}
             >
               <span>{label}</span>
-              <span aria-hidden="true">{layers[layer] ? '✓' : ''}</span>
+              <span className="menu-state" aria-hidden="true">
+                {layers[layer] ? ON : OFF}
+              </span>
             </button>
           ))}
           <button
@@ -63,7 +69,9 @@ export function ViewMenu({
             onClick={onToggleAllMotion}
           >
             <span>Motion in every screen</span>
-            <span aria-hidden="true">{allMotion ? '✓' : ''}</span>
+            <span className="menu-state" aria-hidden="true">
+              {allMotion ? ON : OFF}
+            </span>
           </button>
           <button
             type="button"
@@ -73,7 +81,9 @@ export function ViewMenu({
             onClick={onToggleKeepLive}
           >
             <span>Keep every screen live</span>
-            <span aria-hidden="true">{keepLive ? '✓' : ''}</span>
+            <span className="menu-state" aria-hidden="true">
+              {keepLive ? ON : OFF}
+            </span>
           </button>
         </div>
       )}

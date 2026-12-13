@@ -1,9 +1,10 @@
 // A screen with no height of its own follows its page. The fitted heights are measurements, not decisions, so they
-// stay out of the saved board (opening the canvas writes nothing to the project) and live in browser storage, where
-// they stop a screen jumping on every reload.
+// stay out of the saved board and its undo, and live in browser storage, where they stop a screen jumping on every
+// reload, and in the project's `.canvas/fits.json` (`savedFits.ts`), which a new browser and a published board read.
 
 import { clampFrameHeight, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
+import { parseFitMap } from './fitsParse.ts';
 import { deviceByName } from './viewport.ts';
 
 export interface Fit {
@@ -92,17 +93,7 @@ const storageKey = (target: string) => `canvas:fits:v2:${target}`;
 /** Fits stored for this target; anything malformed is dropped, since the next reading replaces it. */
 export function loadFits(target: string): Fits {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(storageKey(target)) ?? '{}');
-    if (typeof stored !== 'object' || stored === null) return {};
-    const fits: Fits = {};
-    for (const [id, fit] of Object.entries(stored)) {
-      const { path, height, full } = (fit ?? {}) as { path?: unknown; height?: unknown; full?: unknown };
-      if (typeof path !== 'string') continue;
-      if (height === null) fits[id] = { path, height };
-      else if (typeof height === 'number' && Number.isFinite(height))
-        fits[id] = { path, height: clampFrameHeight(height), ...(typeof full === 'number' && { full }) };
-    }
-    return fits;
+    return parseFitMap(JSON.parse(localStorage.getItem(storageKey(target)) ?? '{}'));
   } catch {
     return {};
   }

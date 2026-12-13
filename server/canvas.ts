@@ -15,6 +15,7 @@ import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { contextCache } from './context.ts';
 import { detectProject } from './detect.ts';
 import { DevServer } from './devServer.ts';
+import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
@@ -150,7 +151,7 @@ const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas) 
   comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
   agent: claude.status(),
   // Cards for documents Claude wrote while no board was open.
-  ...claude.docCards.takeWaiting(),
+  ...claude.docCards.pending(),
 });
 
 /** Each origin on its port: asked for by name, or the one after the last, or any if the canvas's was. */
@@ -182,7 +183,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const root = await projectRoot(opts.project);
   const person = await localPerson(root);
   const config = firstConfig(proxy.target, safe, !!opts.review, person.name, root);
-  const claude = new ClaudeOnCanvas(events);
+  const claude = new ClaudeOnCanvas(events, undefined, fileQueue(root));
+  await claude.docCards.load();
   const token = randomUUID();
   const runs = await startRuns({
     root,
@@ -262,6 +264,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       devServer,
       savedBoard: stores.savedBoard,
       trackedEdits: stores.trackedEdits,
+      fits: stores.fits,
       drafts,
       snapshots,
       docs: stores.docs,
