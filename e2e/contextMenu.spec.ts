@@ -267,3 +267,30 @@ test('⌘C and ⌘V copy a screen and paste it, the menus paste, and a note is c
   await expect(page.locator('.note p').nth(1)).toHaveText('Remember');
   await expect(page.locator('.device')).toHaveCount(3);
 });
+
+test('Copy name and Ask Claude in a screen’s menu bring the controls back when the interface is hidden', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  const hidden = () => expect(page.locator('.app')).toHaveClass(/ui-hidden/);
+  const label = page.locator('.device-label').first();
+
+  await page.keyboard.press('ControlOrMeta+\\');
+  await hidden();
+  await label.click({ button: 'right' });
+  await expect(item(page, 'Copy name')).toBeEnabled();
+  await expect(item(page, 'Ask Claude')).toBeEnabled();
+  await item(page, 'Copy name').click();
+  await expect(page.locator('.app')).not.toHaveClass(/ui-hidden/);
+  await expect(page.locator('.copy-name')).toContainText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/ · \/ · Laptop$/);
+
+  await page.keyboard.press('ControlOrMeta+\\');
+  await hidden();
+  await label.click({ button: 'right' });
+  await item(page, 'Ask Claude').click();
+  await expect(page.locator('.app')).not.toHaveClass(/ui-hidden/);
+  await expect(page.getByLabel('Ask Claude', { exact: true })).toBeFocused();
+});

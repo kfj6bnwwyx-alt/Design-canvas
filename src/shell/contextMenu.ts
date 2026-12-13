@@ -69,8 +69,7 @@ export interface ScreenMenuActions {
   fitHeight: () => void;
   setReady: (ready: boolean) => void;
   detach: () => void;
-  /** Absent when the name can't be copied now (the panel that copies it is hidden). */
-  copyName?: () => void;
+  copyName: () => void;
   /** Absent when Claude can't be asked. */
   askClaude?: () => void;
   remove: () => void;
