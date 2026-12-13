@@ -191,6 +191,16 @@
   opacity: 0.6;
 }
 
+.context-menu .menu-heading {
+  max-width: 280px;
+  padding: 2px 8px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .menu-separator {
   height: 1px;
   margin: 4px 2px;
