@@ -19,11 +19,16 @@ import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
+import { pageSuggester } from './pageSuggestions.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
+import { appFetcher } from './publish/appFetch.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
+
+/** The most of a sitemap that is read. */
+const SITEMAP_MAX = 512 * 1024;
 
 export interface CanvasOptions {
   target: string;
@@ -224,6 +229,11 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appUp: () => devServer.status().then((s) => s.up),
     pageStatus: (page) => proxy.pages.of(page),
   });
+  const pages = pageSuggester({
+    project: () => detectProject(opts.project),
+    app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
+    fetchApp: appFetcher(SITEMAP_MAX),
+  });
   const mcp = mcpEndpoint({
     stores,
     snapshots,
@@ -271,6 +281,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
       activity: stores.activity,
       context,
       project: () => detectProject(opts.project),
+      pages,
       mcp,
       comments: stores.comments,
       edits: stores.edits,
