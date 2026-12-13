@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
+import { withChangeCarried } from './carriedChange.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { startedAt } from './outsideBoard.ts';
 import { pageMoved as pageMovedIn } from './pageMoves.ts';
@@ -55,11 +56,15 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
   useEffect(() => {
     if (fixed) history.rewrite(fixSnapshot(fixed.fix));
   }, [fixed]);
-  // A board taken from a pull or an edit by hand starts the history over: no step may put the old one back.
+  // Another tab's save is put into every step, so undo here goes on working; a board taken from a pull or an edit by
+  // hand starts the history over: no step may put the old one back.
   const adopted = boards.outsideAdopted;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each board taken
   useEffect(() => {
-    if (adopted) history.reshape(startedAt(adopted.board));
+    if (!adopted) return;
+    history.reshape(
+      adopted.carriedFrom ? withChangeCarried(adopted.carriedFrom, adopted.board) : startedAt(adopted.board),
+    );
   }, [adopted]);
   // Screens laid out again for their pages' heights are where they are in every step, not a step of their own.
   const placed = boards.placementMoved;

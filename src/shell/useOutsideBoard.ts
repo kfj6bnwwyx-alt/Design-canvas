@@ -31,7 +31,7 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
   const [adopted, setAdopted] = useState<Adopted | null>(null);
   // Two events close together have their fetches answered in any order: only the latest ask's answer is taken.
   const [begin] = useState(latestOnly);
-  const take = () => {
+  const take = (byTab: boolean) => {
     const latest = begin();
     fetchSaved().then(({ board, savedAt }) => {
       if (!latest()) return;
@@ -46,7 +46,7 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
       t.savedText.current = boardText(board);
       t.queuedText.current = t.savedText.current;
       t.setBoard(board);
-      setAdopted((last) => ({ board, n: (last?.n ?? 0) + 1 }));
+      setAdopted((last) => ({ board, carriedFrom: byTab ? mine : null, n: (last?.n ?? 0) + 1 }));
     });
   };
   const takeNow = useLatest(take);
@@ -55,7 +55,7 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
     (data) => {
       // This tab's own save is announced to the others, and it has what it saved.
       if (changedBy(data) === PAGE_ID || changedStamp(data) === t.base.current) return;
-      take();
+      take(changedBy(data) !== null);
     },
     !!t.target,
   );
@@ -65,7 +65,8 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
   useEffect(() => {
     if (!enabled) return;
     const back = () => {
-      if (document.visibilityState === 'visible' && t.queuedText.current === t.savedText.current) takeNow.current();
+      if (document.visibilityState === 'visible' && t.queuedText.current === t.savedText.current)
+        takeNow.current(false);
     };
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);

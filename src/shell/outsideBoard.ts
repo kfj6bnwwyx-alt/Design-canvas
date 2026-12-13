@@ -37,6 +37,8 @@ export function changedBy(data: unknown): string | null {
 /** A board taken from outside, numbered so each is taken once. */
 export interface Adopted {
   board: Board;
+  /** The board this tab held before, when another open tab's save is what it took: its changes can be carried into undo. */
+  carriedFrom: Board | null;
   n: number;
 }
 

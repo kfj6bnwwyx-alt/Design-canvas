@@ -283,7 +283,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 ## Small bugs
 
-- A tab that takes another tab's save starts its undo history over, as for a change from outside. A tab that was hidden looks for what it missed when it's back in view, but one whose connection dropped while it stayed in view learns of another tab's save only at its next save, through the conflict notice.
+- A tab hidden or with a dropped connection that learns of another tab's save only when it's back in view, or at its next save through the conflict notice, can't tell whose save it is, so it starts its undo history over; a save announced to a tab that's looking is put into every step (`src/shell/carriedChange.ts`). A thing both tabs changed is as the other tab left it in every step, so undoing this tab's own change to it is a press that changes nothing.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. Read from the code, a real release past the window's edge still lands the move (the pointer is captured, and losing it commits), but no test pins that.
 - A tab coming back into view that asks for the saved board while its own save is on its way can be asked *Reload* or *Keep mine* over a change that was its own.
 - `Esc` in Interact doesn't let go of a screen whose page leaves `aria-expanded="true"` on a menu button after the menu has closed.
