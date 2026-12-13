@@ -24,4 +24,10 @@ describe('a save that would overwrite a newer board', () => {
     expect(boardConflict(board, { base: 3, notes: [], frames: [{ id: 'a' }] })).toBeNull();
     expect(boardConflict(board, { base: 3, notes: [], frames: [{ id: 'b' }] })).toBe(7);
   });
+
+  it('is not one when the two differ only in which page saved them', () => {
+    const board = { frames: [{ id: 'a' }], savedBy: 'tab-a', savedAt: 7 };
+    expect(boardConflict(board, { base: 3, frames: [{ id: 'a' }], savedBy: 'tab-b' })).toBeNull();
+    expect(boardConflict(board, { base: 3, frames: [{ id: 'b' }], savedBy: 'tab-b' })).toBe(7);
+  });
 });

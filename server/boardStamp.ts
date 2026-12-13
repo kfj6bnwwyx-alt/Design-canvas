@@ -26,6 +26,15 @@ export function withoutStamp(board: object): object {
 /** The text of a board file. */
 export const boardFileText = (board: object): string => `${JSON.stringify(withoutStamp(board), null, 2)}\n`;
 
+/**
+ * What a board says, whoever saved it: its text without the stamp and without `savedBy`, the page that saved it. Two
+ * tabs holding the same board differ only in that, and neither's save changes anything.
+ */
+export function boardSays(board: object): string {
+  const { savedBy: _by, ...rest } = board as Record<string, unknown>;
+  return boardFileText(rest);
+}
+
 /** The sidecar's text for a stamp given to this text of the file. */
 export const stampText = (savedAt: number, text: string): string => JSON.stringify({ savedAt, hash: hashOf(text) });
 
