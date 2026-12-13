@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+
+import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Board } from './board.ts';
+import { type Board, defaultBoard } from './board.ts';
+import { boardText } from './boardParse.ts';
 import { renderHook } from './testRender.ts';
 
 const hearing = vi.hoisted(() => ({ handler: null as null | ((data: unknown) => void) }));
@@ -94,6 +97,35 @@ describe('useOutsideBoard', () => {
     tracked.queuedText.current = 'on its way';
     document.dispatchEvent(new Event('visibilitychange'));
     expect(answers.pending).toHaveLength(1);
+    hook.unmount();
+  });
+
+  it("says which board another tab's save replaced, and nothing for a change from outside", async () => {
+    const mine = defaultBoard('http://localhost:3000');
+    const tracked = {
+      target: 'x',
+      project: null,
+      latest: { current: mine },
+      base: { current: 1 },
+      savedText: { current: boardText(mine) },
+      queuedText: { current: boardText(mine) },
+      setBoard: () => {},
+      ask: () => {},
+    };
+    const hook = renderHook(() => useOutsideBoard(tracked));
+    const theirs = { ...mine, notes: [] };
+    await act(async () => {
+      hearing.handler?.({ savedAt: 2, savedBy: 'p_other' });
+      answers.pending[0]?.({ board: theirs, savedAt: 2 });
+      await settle();
+    });
+    expect(hook.result.current?.carriedFrom).toBe(mine);
+    await act(async () => {
+      hearing.handler?.({ savedAt: 3 });
+      answers.pending[1]?.({ board: theirs, savedAt: 3 });
+      await settle();
+    });
+    expect(hook.result.current?.carriedFrom).toBeNull();
     hook.unmount();
   });
 });

@@ -79,6 +79,35 @@ test('a change saved in one tab shows in the other without a reload, and the sav
   await expect(other.locator('.device')).toHaveCount(1);
 });
 
+test('a tab that follows the other tab’s save keeps its own undo, which leaves the other tab’s work', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+
+  // This tab writes a note, and the other follows it.
+  await page.keyboard.press('n');
+  await page.keyboard.type('Mine');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await expect(other.locator('.note')).toHaveCount(1);
+
+  // The other tab adds a screen, and this one follows that.
+  await other.keyboard.press('f');
+  await expect(other.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.device')).toHaveCount(2);
+
+  // Undo here still takes back the note, and only the note: the other tab's screen stays, in both.
+  await page.locator('.stage').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(other.locator('.note')).toHaveCount(0);
+  await expect(other.locator('.device')).toHaveCount(2);
+});
+
 test('a tab with changes of its own is asked, not overwritten, by the other tab saving', async ({ page, context }) => {
   await open(page);
   const other = await context.newPage();

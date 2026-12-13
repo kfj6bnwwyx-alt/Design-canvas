@@ -39,6 +39,15 @@ export function threadForClaude(t: Thread, store: Pick<CommentStore, 'wroteHere'
   };
 }
 
+/** What the comment tools share: the threads, how to preview edits, the status line and who is writing. */
+interface CommentToolsContext {
+  server: McpServer;
+  comments: CommentStore;
+  suggest: (s: Suggestion) => Promise<Refusable>;
+  setStatus: (status: AgentStatus | null) => void;
+  who: () => Actor;
+}
+
 /** list_comments, reply_to_comment, resolve_comment and suggest_edits. */
 export function registerCommentTools(
   server: McpServer,
@@ -47,9 +56,17 @@ export function registerCommentTools(
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
 ) {
-  const outcome = (result: Thread | string) =>
-    typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
+  const ctx = { server, comments, suggest, setStatus, who };
+  registerListComments(ctx);
+  registerReplyToComment(ctx);
+  registerResolveComment(ctx);
+  registerSuggestEdits(ctx);
+}
 
+const threadOutcome = (comments: CommentStore) => (result: Thread | string) =>
+  typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
+
+function registerListComments({ server, comments }: CommentToolsContext) {
   server.registerTool(
     'list_comments',
     {
@@ -73,7 +90,10 @@ export function registerCommentTools(
       return text({ note: COMMENTS_NOTE, threads: threads.map((t) => threadForClaude(t, comments)) });
     },
   );
+}
 
+function registerReplyToComment({ server, comments, setStatus, who }: CommentToolsContext) {
+  const outcome = threadOutcome(comments);
   server.registerTool(
     'reply_to_comment',
     {
@@ -92,7 +112,10 @@ export function registerCommentTools(
       return outcome(await comments.reply(id, body, who()));
     },
   );
+}
 
+function registerResolveComment({ server, comments, who }: CommentToolsContext) {
+  const outcome = threadOutcome(comments);
   server.registerTool(
     'resolve_comment',
     {
@@ -113,7 +136,10 @@ export function registerCommentTools(
       return outcome(await comments.setResolved(id, true, who()));
     },
   );
+}
 
+function registerSuggestEdits({ server, comments, suggest, setStatus, who }: CommentToolsContext) {
+  const outcome = threadOutcome(comments);
   server.registerTool(
     'suggest_edits',
     {

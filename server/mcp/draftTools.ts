@@ -33,10 +33,12 @@ function slugForDraft({ name, replaces, option_of }: { name: string; replaces?: 
 }
 
 /** Screens that don't exist in the app yet: drawing one, and swapping it for the real page once that's built. */
-export function registerDraftTools(
-  server: McpServer,
-  { drafts, snapshots, addScreen, promote, setStatus, run }: DraftOptions,
-) {
+export function registerDraftTools(server: McpServer, options: DraftOptions) {
+  registerDraftScreen(server, options);
+  registerPromoteDraft(server, options);
+}
+
+function registerDraftScreen(server: McpServer, { drafts, snapshots, addScreen, setStatus }: DraftOptions) {
   server.registerTool(
     'draft_screen',
     {
@@ -120,7 +122,9 @@ export function registerDraftTools(
       return text({ ok: true, file, page, shown: true, ...from });
     },
   );
+}
 
+function registerPromoteDraft(server: McpServer, { promote, setStatus, run }: DraftOptions) {
   server.registerTool(
     'promote_draft',
     {
