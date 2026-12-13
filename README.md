@@ -345,7 +345,7 @@ The server sends its full instructions when you connect, and those are what to f
 | `get_pending_edits` | Get the edits and threads waiting for you |
 | `mark_applied` / `mark_failed` | Report on an edit |
 | `list_screens` | See the screens on the board, and which are signed off (`ready: true`: ask before changing their design) |
-| `add_screen` / `add_screens` | Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one |
+| `add_screen` / `add_screens` | Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one. A page the board already shows at that size is reloaded, not added again: `add_screens` lists it under `skipped`, apart from `added` and `refused` |
 | `remove_screen` | Take a screen off the board. Undo brings it back |
 | `arrange_screens` | Lay the board out in a grid and fit it in view, optionally with the controls hidden to present |
 | `draw_line` / `remove_line` | Join two things on the board with a labelled line, an end on an element when given a selector, and take a line off. Undo reverses either |

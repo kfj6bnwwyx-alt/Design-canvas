@@ -4,6 +4,7 @@ import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
+import type { Refusable } from '../claudeOnCanvas.ts';
 import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
@@ -15,7 +16,7 @@ export interface DraftOptions {
   drafts: DraftFiles;
   /** What pages last showed, which an element is swapped into. */
   snapshots: Pick<SnapshotFiles, 'on' | 'lastSeen'>;
-  addScreen: (r: ScreenRequest) => Promise<string | null>;
+  addScreen: (r: ScreenRequest) => Promise<Refusable>;
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
   setStatus: (status: AgentStatus | null) => void;
@@ -105,7 +106,13 @@ export function registerDraftTools(
       if ('error' in source) return error(source.error);
       const file = await drafts.write(slug, source.html);
       const page = draftPage(slug);
-      const why = await addScreen({ page, name, ...(device && { device }), ...(option_of && { optionOf: option_of }) });
+      const said = await addScreen({
+        page,
+        name,
+        ...(device && { device }),
+        ...(option_of && { optionOf: option_of }),
+      });
+      const why = typeof said === 'string' ? said : null;
       // It's saved either way, and goes on the board by calling this again once the canvas is open.
       const from = source.from && { madeFrom: source.from };
       if (why) return text({ ok: true, file, page, shown: false, why, ...from });

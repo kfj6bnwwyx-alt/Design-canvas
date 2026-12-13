@@ -19,7 +19,7 @@ test('Claude puts several pages on the board, clears up and lays them out to pre
     return JSON.parse((r.content as { text: string }[])[0].text);
   };
 
-  const { added, refused } = await call('add_screens', {
+  const { added, skipped, refused } = await call('add_screens', {
     pages: [
       { page: '/a', name: 'A' },
       { page: '/b', name: 'B' },
@@ -27,7 +27,16 @@ test('Claude puts several pages on the board, clears up and lays them out to pre
     devices: ['Laptop', 'Mobile'],
   });
   expect(added).toHaveLength(4);
+  expect(skipped).toEqual([]);
   expect(refused).toEqual([]);
+  await expect(page.locator('.device')).toHaveCount(5);
+
+  // Asking again for a page that is there says it was skipped, and adds only the size that is new.
+  const again = await call('add_screens', { pages: [{ page: '/a' }], devices: ['Laptop', 'Tablet'] });
+  expect(again.added).toEqual([{ page: '/a', device: 'Tablet' }]);
+  expect(again.skipped).toMatchObject([{ page: '/a', device: 'Laptop' }]);
+  await expect(page.locator('.device')).toHaveCount(6);
+  expect(await call('remove_screen', { page: '/a', device: 'Tablet' })).toEqual({ ok: true });
   await expect(page.locator('.device')).toHaveCount(5);
   // It's there as soon as the call comes back, for whoever asks next.
   expect(await call('list_screens', {})).toHaveLength(5);

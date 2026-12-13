@@ -104,24 +104,28 @@ function useProposals(opts: Options): (msg: Described) => void {
     o.reveal(shown, withOptions(o.frames, source));
   };
 
-  const addScreen = (r: ScreenRequest) => {
+  /** Add the screen, or show the one that's already there; what was done is told to the tool that asked. */
+  const addScreen = (r: ScreenRequest): ShellOutcome => {
     const o = latest.current;
-    if (!isPath(r.page)) return;
+    if (!isPath(r.page)) return { error: `${r.page} is not a page path.` };
     const source = optionSource(r.optionOf, o.frames);
     // An option goes at its screen's size, unless Claude says otherwise.
     const device = r.device ?? source?.device ?? DEFAULT_DEVICE.name;
     const shown = existingScreen({ ...r, device }, o.frames);
     if (shown) {
       showAgain(shown, r, source);
-      return;
+      return { existed: true };
     }
     const frame = o.addScreen(r.page, device, r.name, source?.id);
-    if (frame) o.reveal(frame, withOptions(o.frames, source));
+    if (!frame) return { error: "The canvas couldn't add that screen." };
+    o.reveal(frame, withOptions(o.frames, source));
+    return {};
   };
 
   useServerEvent('add-screen', (data) => {
     const r = parseScreenRequest(data);
-    if (r) addScreen(r);
+    if (r) answerWith(data, Promise.resolve(addScreen(r)));
+    else answerWith(data, Promise.resolve({ error: 'That is not a page of the app.' }));
   });
 
   useServerEvent('swap-page', (data) => {

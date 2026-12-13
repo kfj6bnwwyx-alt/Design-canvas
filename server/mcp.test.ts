@@ -105,7 +105,7 @@ describe('the canvas MCP server', () => {
       pageExists: async (page) => page === '/orders/',
       addScreen: async (r) => {
         added.push(r.page);
-        return null;
+        return r.page === '/orders/' && added.length > 1 ? { existed: true } : null;
       },
     });
     const [ours, theirs] = InMemoryTransport.createLinkedPair();
@@ -120,8 +120,10 @@ describe('the canvas MCP server', () => {
     await call('add_screen', { page: '/later', allow_missing: true });
     expect(added).toEqual(['/later']);
     const some = await call('add_screens', { pages: [{ page: '/orders/' }, { page: '/nope' }] });
-    const { added: fine, refused } = JSON.parse((some.content as { text: string }[])[0].text);
-    expect(fine).toEqual([{ page: '/orders/', device: 'Laptop' }]);
+    const { added: fine, skipped, refused } = JSON.parse((some.content as { text: string }[])[0].text);
+    // The mock says the board already had /orders/ by now: it is skipped, not reported as added.
+    expect(fine).toEqual([]);
+    expect(skipped).toEqual([{ page: '/orders/', device: 'Laptop', why: expect.stringContaining('already had') }]);
     expect(refused[0]).toMatchObject({ page: '/nope', device: 'Laptop' });
     await client.close();
   });
