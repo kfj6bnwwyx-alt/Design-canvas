@@ -5,22 +5,29 @@ import type { RouteOptions } from '../routes.ts';
 import { api, at, type Handler, onBody, type Route } from './route.ts';
 
 type Body = Record<string, unknown>;
+type Comments = RouteOptions['comments'];
+type Change = (id: string, body: Body) => Promise<Thread | string>;
+type AnchoredChange = (anchor: CommentAnchor, body: Body) => Promise<Thread | string>;
 
 const breakpointIn = (body: Body) => (typeof body.breakpoint === 'string' ? body.breakpoint : undefined);
 
-/**
- * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
- * store's revision, plus the one it touched.
- */
-export function commentRoutes({ comments, person }: RouteOptions): Route[] {
+/** How a comment route answers: with every thread and the store's revision, plus the one it touched, or why not. */
+function commentAnswers(comments: Comments) {
   const answer = (res: http.ServerResponse, extra: object = {}) =>
     json(res, { threads: comments.list(), rev: comments.revision(), ...extra });
 
   const refused = (res: http.ServerResponse, why: string, known: boolean) =>
     json(res, { error: why }, why === comments.trouble() ? 409 : known ? 400 : 404);
 
+  return { answer, refused };
+}
+
+/** The two shapes of change to a thread: by the id in the body, and by an anchor in the body. */
+function commentChanges(comments: Comments) {
+  const { answer, refused } = commentAnswers(comments);
+
   /** A change to one thread, by the id in the body. */
-  const changing = (change: (id: string, body: Body) => Promise<Thread | string>): Handler =>
+  const changing = (change: Change): Handler =>
     onBody(async (body, res) => {
       const id = typeof body.id === 'string' ? body.id : '';
       const result = await change(id, body);
@@ -30,7 +37,7 @@ export function commentRoutes({ comments, person }: RouteOptions): Route[] {
 
   /** The same, for a change that needs an anchor. */
   const withAnchor =
-    (use: (anchor: CommentAnchor, body: Body) => Promise<Thread | string>): Handler =>
+    (use: AnchoredChange): Handler =>
     (req, res) =>
       onBody(async (body) => {
         const anchor = parseAnchor(body.anchor);
@@ -41,6 +48,16 @@ export function commentRoutes({ comments, person }: RouteOptions): Route[] {
         }
         return answer(res, { thread: result });
       })(req, res);
+
+  return { answer, changing, withAnchor };
+}
+
+/**
+ * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
+ * store's revision, plus the one it touched.
+ */
+export function commentRoutes({ comments, person }: RouteOptions): Route[] {
+  const { answer, changing, withAnchor } = commentChanges(comments);
 
   return [
     at(api('comments'), (_req, res) => answer(res), 'GET'),
