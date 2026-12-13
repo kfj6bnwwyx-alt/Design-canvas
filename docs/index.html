@@ -249,7 +249,7 @@
     <tr><td><code>remove_screen</code></td><td>Take a screen off the board. Undo brings it back</td></tr>
     <tr><td><code>arrange_screens</code></td><td>Lay the board out in a grid and fit it in view, optionally with the controls hidden to present</td></tr>
     <tr><td><code>draw_line</code> / <code>remove_line</code></td><td>Join two things on the board with a labelled line, an end on an element when given a selector, and take a line off. Undo reverses either</td></tr>
-    <tr><td><code>add_note</code></td><td>Put a note on the board, beside a screen or in the middle of your view, in free space like a note you add. Returns its id so <code>draw_line</code> can end on it. Undo takes it off</td></tr>
+    <tr><td><code>add_note</code></td><td>Put a note on the board, beside a screen (to its right, or below it with <code>side: "below"</code>), beside another note or a document's card (by the ids <code>get_board_notes</code> gives), or in the middle of your view, in free space like a note you add. Returns its id so <code>draw_line</code> can end on it. Undo takes it off</td></tr>
     <tr><td><code>draft_screen</code></td><td>Draw a screen as a whole HTML page, or (with <code>from_page</code>, <code>selector</code>, <code>element_html</code> and <code>css</code>) as a page the canvas last saw with one element swapped, with no source or app involved</td></tr>
     <tr><td><code>promote_draft</code></td><td>Swap a draft for the real page once it's built</td></tr>
     <tr><td><code>list_docs</code></td><td>List the documents in <code>.canvas/docs/</code> with their slug, title, pages, length and when each changed, without their text. Skips those marked <em>Hide from AI</em></td></tr>

@@ -293,3 +293,69 @@ test('Claude puts a note beside a screen, ends a line on it, and undo takes the 
   await expect(page.locator('.note')).toHaveCount(1);
   await claude.close();
 });
+
+test('Claude puts notes below a screen, beside another note and beside a document, each one undo step', async ({
+  page,
+}) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    // A request the tool's own schema refuses may come back as an error result or as a protocol error.
+    const r = await claude
+      .callTool({ name, arguments: args })
+      .catch((err: Error) => ({ isError: true, content: [{ text: err.message }] }));
+    const said = (r.content as { text: string }[])[0].text;
+    return r.isError ? { error: said } : JSON.parse(said);
+  };
+  const box = async (selector: string, nth: number) => {
+    const b = await page.locator(selector).nth(nth).boundingBox();
+    if (!b) throw new Error(`no ${selector}`);
+    return b;
+  };
+
+  // Below the screen, not beside it.
+  const below = await call('add_note', { text: 'Under the screen', near: { page: '/', side: 'below' } });
+  expect(below.ok).toBe(true);
+  await expect(page.locator('.note')).toHaveCount(1);
+  const screen = await box('.device', 0);
+  const under = await box('.note', 0);
+  expect(under.y).toBeGreaterThanOrEqual(screen.y + screen.height);
+  expect(under.x).toBeLessThan(screen.x + screen.width);
+
+  // Beside that note, by the id get_board_notes gives; a note that isn't there, or a side that isn't one, is refused.
+  const right = await call('add_note', { text: 'Next to it', near: { note: below.id } });
+  expect(right.ok).toBe(true);
+  await expect(page.locator('.note')).toHaveCount(2);
+  const first = await box('.note', 0);
+  const second = await box('.note', 1);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+  expect((await call('add_note', { text: 'x', near: { note: 'n_missing' } })).error).toContain('No note');
+  expect((await call('add_note', { text: 'x', near: { note: below.id, side: 'above' } })).error).toBeTruthy();
+  await expect(page.locator('.note')).toHaveCount(2);
+
+  // Beside a document's card, which has to be on the board.
+  expect((await call('add_note', { text: 'x', near: { doc: 'no-such-doc' } })).error).toContain('no card');
+  const doc = await call('write_doc', { title: 'Flow brief', text: 'What this flow is for.' });
+  await expect(page.locator(`.doc-card[data-doc="${doc.slug}"]`)).toBeVisible();
+  const beside = await call('add_note', { text: 'About the brief', near: { doc: doc.slug } });
+  expect(beside.ok).toBe(true);
+  await expect(page.locator('.note')).toHaveCount(3);
+  const card = await box('.doc-card', 0);
+  const third = await box('.note', 2);
+  expect(third.x).toBeGreaterThanOrEqual(card.x + card.width);
+
+  // The notes are on the board for Claude to read back, and each took one step of undo.
+  // The board reports its notes a moment after they change.
+  await expect
+    .poll(async () => ((await call('get_board_notes', {})).notes as { id: string }[]).map((n) => n.id))
+    .toContain(beside.id);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(2);
+  // The document's card was a step of its own, between the two notes.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.doc-card')).toHaveCount(0);
+  await expect(page.locator('.note')).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await claude.close();
+});

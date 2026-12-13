@@ -1,22 +1,50 @@
 // Claude putting a note on the board over MCP (add_note).
 
+import { isDocSlug } from './docs.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
 
 /** As much as a note Claude makes may say: a sentence or a few lines, not a document (write_doc is for those). */
 export const MAX_NOTE_COMMAND_TEXT = 2000;
 
+/** Which way from the thing a note goes: to its right, or below it. */
+export const NOTE_SIDES = ['right', 'below'] as const;
+export type NoteSide = (typeof NOTE_SIDES)[number];
+
+/**
+ * What a note is put beside: a screen (by its page, as in list_screens), another note (by the id get_board_notes gives)
+ * or a document's card (by its slug). The note lands there, or in the nearest free space to it.
+ */
+export type NoteNear =
+  | { page: string; device?: string; side?: NoteSide }
+  | { note: string; side?: NoteSide }
+  | { doc: string; side?: NoteSide };
+
 export interface AddNoteRequest {
   /** Bold text is marked **like this**, as get_board_notes gives it. */
   text: string;
-  /** A screen the note is about: it goes beside it. */
-  near?: { page: string; device?: string };
+  near?: NoteNear;
 }
 
-function parseNear(v: unknown): AddNoteRequest['near'] | null {
-  if (!isObject(v) || !isPath(v.page)) return null;
-  const device = typeof v.device === 'string' && v.device.length > 0 && v.device.length <= 64 ? v.device : undefined;
-  return { page: v.page, ...(device && { device }) };
+const MAX_ID = 64;
+const MAX_DEVICE = 64;
+
+const sideOf = (v: unknown): { side?: NoteSide } | null => {
+  if (v === undefined) return {};
+  return NOTE_SIDES.includes(v as NoteSide) ? { side: v as NoteSide } : null;
+};
+
+/** What the request is beside, from untrusted JSON, or null when it names nothing the board could have. */
+export function parseNear(v: unknown): NoteNear | null {
+  if (!isObject(v)) return null;
+  const side = sideOf(v.side);
+  if (!side) return null;
+  if (typeof v.note === 'string') return v.note && v.note.length <= MAX_ID ? { note: v.note, ...side } : null;
+  if (v.doc !== undefined) return isDocSlug(v.doc) ? { doc: v.doc, ...side } : null;
+  if (!isPath(v.page)) return null;
+  const device =
+    typeof v.device === 'string' && v.device.length > 0 && v.device.length <= MAX_DEVICE ? v.device : undefined;
+  return { page: v.page, ...(device && { device }), ...side };
 }
 
 export function parseAddNote(data: unknown): AddNoteRequest | null {
