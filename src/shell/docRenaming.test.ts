@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DocInfo } from '../shared/docs.ts';
 import type { Board } from './board.ts';
-import { docRenamer, followRename } from './docRenaming.ts';
+import { docRenamer, followRename, RECREATE_FAILED, RENAME_FAILED } from './docRenaming.ts';
 import type { Snapshot } from './useUndo.ts';
 
 const info = (slug: string) => ({ slug, title: 'Pricing brief', about: [], text: '', updatedAt: '1' }) as DocInfo;
@@ -20,6 +20,7 @@ function setup(answer: DocInfo | null) {
       snapshots[0] = change(snapshots[0]);
     }),
     renameCards: vi.fn(() => calls.push('cards')),
+    failed: vi.fn(),
   };
   return { deps, calls, snapshots, rename: docRenamer(deps) };
 }
@@ -48,6 +49,21 @@ describe('docRenamer', () => {
     const refused = setup(null);
     expect(await refused.rename('untitled', 'X')).toBeNull();
     expect(refused.calls).toEqual([]);
+    expect(same.deps.failed).not.toHaveBeenCalled();
+    expect(refused.deps.failed).toHaveBeenCalledWith(RENAME_FAILED);
+  });
+
+  it('says so when the server cannot be reached, as it does when it refuses', async () => {
+    const { deps, rename } = setup(info('x'));
+    deps.rename.mockRejectedValueOnce(new Error('offline'));
+    expect(await rename('untitled', 'X')).toBeNull();
+    expect(deps.failed).toHaveBeenCalledWith(RENAME_FAILED);
+  });
+
+  it('says what could not be done when typing could not be saved as a new document', async () => {
+    const { deps, rename } = setup(null);
+    expect(await rename('untitled', 'X', 'Kept text')).toBeNull();
+    expect(deps.failed).toHaveBeenCalledWith(RECREATE_FAILED);
   });
 
   it('saves typing whose file went elsewhere as a new document, and the cards follow it', async () => {

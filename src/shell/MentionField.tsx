@@ -67,6 +67,8 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
         // biome-ignore lint/a11y/noAutofocus: dropping a pin starts typing, as in Figma
         autoFocus={autoFocus}
         aria-label={label}
+        // The list is what the textarea controls, so the option it points at is one of its own (the list stays a list).
+        aria-controls={options.length > 0 ? `${prefix}-list` : undefined}
         aria-activedescendant={options.length > 0 ? `${prefix}-${Math.min(pick, options.length - 1)}` : undefined}
         placeholder={placeholder}
         value={value}
@@ -80,7 +82,7 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
         onKeyDown={onKeyDown}
       />
       {options.length > 0 && (
-        <ul className="mention-options" aria-label="Mention">
+        <ul id={`${prefix}-list`} className="mention-options" aria-label="Mention">
           {options.map((name, i) => (
             <li key={name}>
               <button

@@ -26,7 +26,7 @@ export function SelectField({ prop, label, options, el, changed, onChange }: Sel
     <label className={fieldClass(changed, prop, ' labelled')} title={prop}>
       <span>{label}</span>
       <select value={value} onChange={(e) => onChange(prop, e.target.value)}>
-        {!(value in options) && <option value={value}>{value}</option>}
+        {!Object.hasOwn(options, value) && <option value={value}>{value}</option>}
         {Object.entries(options).map(([css, name]) => (
           <option key={css} value={css}>
             {name}

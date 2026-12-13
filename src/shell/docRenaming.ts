@@ -30,7 +30,14 @@ export interface RenameDeps {
   renamed: (from: string, doc: DocInfo) => void;
   rewriteHistory: (change: (s: Snapshot) => Snapshot) => void;
   renameCards: (from: string, to: string) => void;
+  /** The server refused or couldn't be reached: say so to the person. */
+  failed: (message: string) => void;
 }
+
+/** Said when a document's file keeps its old name: the title the person typed is theirs, and is saved with the text. */
+export const RENAME_FAILED = 'Couldn’t rename the document’s file after its new title, so it keeps its old file name.';
+/** Said when typing whose file went elsewhere could not be saved as a new document. */
+export const RECREATE_FAILED = 'Couldn’t save what you typed as a new document.';
 
 /**
  * The file's new name isn't something undo can take back, so every step of the history follows it before the cards
@@ -41,7 +48,10 @@ export const docRenamer =
   async (slug, title, asNew, typing) => {
     const made = asNew === undefined ? d.rename(slug, title, typing) : d.recreate(title, asNew, slug);
     const doc = await made.catch(() => null);
-    if (!doc) return null;
+    if (!doc) {
+      d.failed(asNew === undefined ? RENAME_FAILED : RECREATE_FAILED);
+      return null;
+    }
     if (doc.slug === slug) return slug;
     d.renamed(slug, doc);
     followRename(d, slug, doc.slug);
@@ -81,6 +91,7 @@ export function useDocRenaming(
           renamed: (from, doc) => latest.current.renamed(from, doc),
           rewriteHistory: (change) => latest.current.rewriteHistory(change),
           renameCards: (from, to) => latest.current.renameCards(from, to),
+          failed: (message) => latest.current.failed(message),
         })(slug, title, asNew, typing),
       );
     },

@@ -28,6 +28,7 @@ import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
+import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
 import type { UndoApi } from './useUndo.ts';
 import type { WorkingApi } from './useWorking.ts';
@@ -108,6 +109,8 @@ export interface BoardDomain
   docs: Pick<DocsApi, 'bySlug' | 'loaded' | 'save'>;
   /** Name a document's file after its new title, with its cards and undo following. */
   renameDoc: RenameDoc;
+  /** What an action on the board couldn't do, said over it. */
+  trouble: Trouble;
   /** The target app. */
   target: string | null;
   connected: Record<string, boolean>;
@@ -265,6 +268,7 @@ interface BoardParts
     | 'activity'
     | 'activityFailed'
     | 'renameDoc'
+    | 'trouble'
   > {
   docs: DocsApi;
   boards: BoardApi;

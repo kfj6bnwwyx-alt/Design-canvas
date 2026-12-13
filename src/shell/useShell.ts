@@ -59,6 +59,7 @@ import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
+import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
 
@@ -86,6 +87,7 @@ export function useShell(): ShellView {
   const { tool, setTool, uiHidden, setPanelView } = ui;
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
+  const trouble = useTrouble();
 
   const boards = useBoard(target, config.projectKey);
   const agentStatus = useAgentStatus();
@@ -160,6 +162,7 @@ export function useShell(): ShellView {
     docs,
     pageLeaving: status.pageLeaving,
     onDraftAdded: ui.focusAsk,
+    onFailed: trouble.say,
   });
   const claude = useAskClaude(setPanelView, actions.reloadPage);
   useDraftChanges(actions.reloadPage);
@@ -214,6 +217,7 @@ export function useShell(): ShellView {
     report: claude.report,
   });
   const renameDoc = useDocRenaming({
+    failed: trouble.say,
     moved: docs.moved,
     during: docs.during,
     renamed: docs.renamed,
@@ -371,6 +375,7 @@ export function useShell(): ShellView {
       }),
       board: boardDomain({
         renameDoc,
+        trouble,
         boards,
         actions,
         inspectors,
