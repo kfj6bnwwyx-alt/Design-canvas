@@ -186,17 +186,8 @@ function closeOthers(app: http.Server, draftsServer: http.Server, stopStarted: (
   process.off('exit', stopStarted);
 }
 
-/**
- * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
- * API, events and MCP. The app's (`appPort`) serves the target app through the
- * proxy, plus the inspector script it injects, and nothing else of the canvas:
- * the app's own scripts run on that origin, so they can't read the canvas's
- * window or storage, and the canvas's API refuses their cross-origin requests.
- * The drafts' (`draftPort`) keeps pages Claude wrote away from both.
- */
-export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
-  const events = new EventStream();
-  let shellPort = opts.port;
+/** The target, the project's folder and who is working in it, before anything is started. */
+async function openProject(opts: CanvasOptions, events: EventStream) {
   const safe = safeMode(opts, events);
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const root = await projectRoot(opts.project);
@@ -204,6 +195,13 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
   const config = firstConfig(proxy.target, safe, !!opts.review, person.name, root);
+  return { proxy, root, keepsNothing, person, config };
+}
+type Project = Awaited<ReturnType<typeof openProject>>;
+
+/** Claude on the canvas, its runs, and the stores they work through; a page that connects is told how they stand. */
+async function startClaude(opts: CanvasOptions, project: Project, events: EventStream, shellPort: () => number) {
+  const { proxy, root, config, keepsNothing } = project;
   const claude = new ClaudeOnCanvas(events, undefined, fileQueue(root));
   await claude.docCards.load();
   const token = randomUUID();
@@ -218,19 +216,29 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     noApp: opts.noApp,
     events,
     claude,
-    shellPort: () => shellPort,
+    shellPort,
   });
   const stores = await openStores(root, events, runs);
   config.notice = keepsNothing ? protectedRootNote(root) : stores.savedBoard.notice;
   events.onConnect(() => whatsGoingOn(runs, stores, claude));
-  const context = contextCache(opts.project);
+  return { claude, token, runs, stores };
+}
+
+/** What watches or runs beside the canvas: the drafts' files, and the project's dev server; both go with it. */
+function startWatchers(
+  { proxy, root, config }: Project,
+  runs: ClaudeRuns,
+  events: EventStream,
+  opts: CanvasOptions,
+  shellPort: () => number,
+) {
   const drafts = new DraftFiles(root);
   // A draft's file changed by anything but the canvas (a script, an editor, git) is shown again on its screens.
   const stopDraftWatch = drafts.watch((slugs) => events.send('drafts-changed', { pages: slugs.map(draftPage) }));
   // The project's dev server, if someone asks the canvas to start it.
   // It reaches the app through the proxy's address, so if the script comes up on another port, the proxy follows.
   const devServer = new DevServer(root, proxy.address, !!opts.noApp, {
-    ownPorts: () => [shellPort ?? 0, config.appPort, config.draftPort],
+    ownPorts: () => [shellPort(), config.appPort, config.draftPort],
   });
   // Whatever way the canvas goes, what it started goes with it.
   const stopStarted = () => {
@@ -238,13 +246,39 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     devServer.stop();
   };
   process.once('exit', stopStarted);
-  // Last-seen snapshots of screens, for a board opened with the app down: not of a deployed site, whose logged-in pages
-  // have no business on disk, and only while the app answers.
-  const snapshots = new SnapshotFiles(root, {
+  return { drafts, devServer, stopDraftWatch, stopStarted };
+}
+
+/**
+ * Last-seen snapshots of screens, for a board opened with the app down: not of a deployed site, whose logged-in pages
+ * have no business on disk, and only while the app answers.
+ */
+function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer: DevServer): SnapshotFiles {
+  return new SnapshotFiles(root, {
     on: !proxy.keepsCookies && !opts.noApp,
     appUp: () => devServer.status().then((s) => s.up),
     pageStatus: (page) => proxy.pages.of(page),
   });
+}
+
+/**
+ * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
+ * API, events and MCP. The app's (`appPort`) serves the target app through the
+ * proxy, plus the inspector script it injects, and nothing else of the canvas:
+ * the app's own scripts run on that origin, so they can't read the canvas's
+ * window or storage, and the canvas's API refuses their cross-origin requests.
+ * The drafts' (`draftPort`) keeps pages Claude wrote away from both.
+ */
+export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
+  const events = new EventStream();
+  let shellPort = opts.port;
+  const getShellPort = () => shellPort;
+  const project = await openProject(opts, events);
+  const { proxy, root, config, person, keepsNothing } = project;
+  const { claude, token, runs, stores } = await startClaude(opts, project, events, getShellPort);
+  const context = contextCache(opts.project);
+  const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
+  const snapshots = openSnapshots(opts, project, devServer);
   const pages = pageSuggester({
     project: () => detectProject(opts.project),
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
@@ -278,34 +312,32 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     inspector,
     snapshotInspector: reader,
     appPort,
-    shellPort: () => shellPort,
+    shellPort: getShellPort,
   });
-  const server = shellServer(
-    canvasRoutes({
-      config: () => config,
-      root,
-      events,
-      claude,
-      runs,
-      devServer,
-      savedBoard: stores.savedBoard,
-      trackedEdits: stores.trackedEdits,
-      fits: stores.fits,
-      drafts,
-      snapshots,
-      docs: stores.docs,
-      activity: stores.activity,
-      context,
-      project: () => detectProject(opts.project),
-      pages,
-      mcp,
-      comments: stores.comments,
-      edits: stores.edits,
-      person,
-      shell,
-    }),
-    opts.dev,
-  );
+  const routes = canvasRoutes({
+    config: () => config,
+    root,
+    events,
+    claude,
+    runs,
+    devServer,
+    savedBoard: stores.savedBoard,
+    trackedEdits: stores.trackedEdits,
+    fits: stores.fits,
+    drafts,
+    snapshots,
+    docs: stores.docs,
+    activity: stores.activity,
+    context,
+    project: () => detectProject(opts.project),
+    pages,
+    mcp,
+    comments: stores.comments,
+    edits: stores.edits,
+    person,
+    shell,
+  });
+  const server = shellServer(routes, opts.dev);
 
   const ports = await listenAll(opts, server, app, draftsServer);
   shellPort = ports.shellPort;
