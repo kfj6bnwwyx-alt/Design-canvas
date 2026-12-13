@@ -65,6 +65,30 @@ describe('arrangeScreens', () => {
     expect(arrangeScreens(frames, {}, { by: 'page' })[0]).toMatchObject({ x: 100, y: 200 });
     expect(arrangeScreens([], {}, { by: 'page' })).toEqual([]);
   });
+
+  it('keeps a set of sizes in one row when rows are pages, even where its screens went to other pages', () => {
+    const split = [
+      screen('/a', 'Laptop', { sizeSet: 's2' }),
+      screen('/b', 'Mobile', { sizeSet: 's2' }),
+      screen('/c', 'Laptop'),
+    ];
+    const out = arrangeScreens(split, {}, { by: 'page' });
+    expect(at(out, '/b', 'Mobile')?.y).toBe(at(out, '/a', 'Laptop')?.y);
+    expect(at(out, '/b', 'Mobile')?.x).toBeGreaterThan(at(out, '/a', 'Laptop')?.x ?? 0);
+    expect(at(out, '/c', 'Laptop')?.y).toBeGreaterThan(at(out, '/a', 'Laptop')?.y ?? 0);
+  });
+
+  it('leaves a set split when rows are sizes, which is what that layout asks for', () => {
+    const frames = [screen('/a', 'Laptop', { sizeSet: 's3' }), screen('/a', 'Mobile', { sizeSet: 's3' })];
+    const out = arrangeScreens(frames, {}, { by: 'device' });
+    expect(at(out, '/a', 'Mobile')?.y).toBeGreaterThan(at(out, '/a', 'Laptop')?.y ?? 0);
+  });
+
+  it('puts hash routes in rows of their own', () => {
+    const frames = [screen('/#/orders', 'Laptop'), screen('/#/settings', 'Laptop')];
+    const out = arrangeScreens(frames, {}, { by: 'page' });
+    expect(at(out, '/#/settings', 'Laptop')?.y).toBeGreaterThan(at(out, '/#/orders', 'Laptop')?.y ?? 0);
+  });
 });
 
 describe('newScreens', () => {

@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { isPath, samePage } from './paths.ts';
+import { isHashRoute, isPath, pageKey, samePage } from './paths.ts';
 
 describe('samePage', () => {
   it('ignores the hash but not the query', () => {
     expect(samePage('/orders#top', '/orders')).toBe(true);
     expect(samePage('/orders?page=2', '/orders')).toBe(false);
+  });
+
+  it('tells hash routes apart but not an anchor on the same page', () => {
+    expect(samePage('/#/orders', '/#/settings')).toBe(false);
+    expect(samePage('/#!/orders', '/#!/settings')).toBe(false);
+    expect(samePage('/#/orders', '/#/orders')).toBe(true);
+    expect(samePage('/#/orders', '/')).toBe(false);
+    expect(samePage('/#pricing', '/#faq')).toBe(true);
+    expect(samePage('/#pricing', '/')).toBe(true);
+  });
+
+  it('keeps a route hash in the page key and drops an anchor', () => {
+    expect(pageKey('/a?x=1#/b')).toBe('/a?x=1#/b');
+    expect(pageKey('/a#top')).toBe('/a');
+    expect(isHashRoute('/a#/b')).toBe(true);
+    expect(isHashRoute('/a#b/c')).toBe(false);
   });
 });
 

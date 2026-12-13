@@ -41,6 +41,11 @@ export function markedText(runs: NoteRun[]): string {
   return runs.map((r) => (r.bold ? `**${r.text}**` : r.text)).join('');
 }
 
+/** Runs from text with bold **marked**, as `markedText` writes it. An unclosed mark bolds to the end. */
+export function runsFromMarked(text: string): NoteRun[] {
+  return cleanRuns(text.split('**').map((part, i) => ({ text: part, bold: i % 2 === 1 })));
+}
+
 /** The parts of a DOM node read here, so this stays testable without a browser. */
 export interface NodeLike {
   nodeType: number;

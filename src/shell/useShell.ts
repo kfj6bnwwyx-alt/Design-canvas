@@ -48,6 +48,7 @@ import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
 import { useLeftPages } from './useLeftPages.ts';
 import { useLineCommands } from './useLineCommands.ts';
+import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { usePointing } from './usePointing.ts';
@@ -223,6 +224,11 @@ export function useShell(): ShellView {
     pointing.onDescribed(msg);
     onLineDescribed(msg);
   };
+  useNoteCommands({
+    boards,
+    view: () => ({ center: camera.worldCenter(), view: camera.safeView() }),
+    checkpoint: history.checkpoint,
+  });
   useScreenCommands({
     boards,
     selection,

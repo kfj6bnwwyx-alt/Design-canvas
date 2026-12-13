@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cleanRuns, MAX_NOTE_TEXT, type NodeLike, parseRuns, runsFromDom, toggleBold } from './notes.ts';
+import {
+  cleanRuns,
+  MAX_NOTE_TEXT,
+  markedText,
+  type NodeLike,
+  parseRuns,
+  runsFromDom,
+  runsFromMarked,
+  toggleBold,
+} from './notes.ts';
 
 const text = (value: string): NodeLike => ({ nodeType: 3, nodeName: '#text', nodeValue: value, childNodes: [] });
 const el = (nodeName: string, children: NodeLike[] = [], fontWeight = ''): NodeLike => ({
@@ -22,6 +31,16 @@ describe('cleanRuns', () => {
   it('caps the length across runs', () => {
     const runs = cleanRuns([{ text: 'x'.repeat(MAX_NOTE_TEXT) }, { text: 'more', bold: true }]);
     expect(runs).toEqual([{ text: 'x'.repeat(MAX_NOTE_TEXT) }]);
+  });
+});
+
+describe('runsFromMarked', () => {
+  it('reads **marked** text back into runs, and is what markedText writes', () => {
+    const runs = [{ text: 'Check ' }, { text: 'this', bold: true }, { text: ' first' }];
+    expect(runsFromMarked(markedText(runs))).toEqual(runs);
+    expect(runsFromMarked('plain')).toEqual([{ text: 'plain' }]);
+    expect(runsFromMarked('a **open')).toEqual([{ text: 'a ' }, { text: 'open', bold: true }]);
+    expect(runsFromMarked('')).toEqual([]);
   });
 });
 

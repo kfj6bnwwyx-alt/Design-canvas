@@ -51,6 +51,16 @@ describe('thingFor', () => {
     expect(thingFor(board, { note: 'n_9' })).toHaveProperty('error');
     expect(thingFor(board, { doc: 'other' })).toHaveProperty('error');
   });
+
+  it('treats a note or document kept from Claude as not there', () => {
+    const hidden: Board = {
+      ...board,
+      notes: [{ id: 'n_1', x: 0, y: 0, runs: [], hiddenFromAI: true }],
+      docs: [{ id: 'd_1', slug: 'brief', x: 0, y: 0, width: 400, hiddenFromAI: true }],
+    };
+    expect(thingFor(hidden, { note: 'n_1' })).toHaveProperty('error');
+    expect(thingFor(hidden, { doc: 'brief' })).toHaveProperty('error');
+  });
 });
 
 describe('endOnElement', () => {
