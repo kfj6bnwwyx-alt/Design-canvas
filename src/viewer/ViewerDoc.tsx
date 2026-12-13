@@ -62,6 +62,8 @@ export const ViewerDoc = memo(function ViewerDoc({ card, doc, opens, onOpen, onH
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
+    // With the Comment tool a click is a spot to comment on, and a key has no spot: it does nothing.
+    if (!opens) return;
     onOpen(card);
   };
   return (
