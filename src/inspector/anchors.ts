@@ -2,6 +2,7 @@
 // "Anchors, not ids"): edits, mirrors, replays and verification all point at
 // elements this way, since the page's own element ids last one page load.
 
+import { clip } from '../shared/text.ts';
 import { resolveSelector } from './snapshot.ts';
 
 /** What identifies an element across loads: its selector, plus its text and outerHTML when known. */
@@ -18,7 +19,6 @@ export type Resolved = { el: Element; how: 'exact' | 'moved' } | null;
 
 const TEXT_LIMIT = 120;
 const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** An element's text as anchors record it: whitespace collapsed, clipped. */
 export const textOf = (el: Element) => clip(normalize(el.textContent ?? ''), TEXT_LIMIT);
 export { normalize as normalizeText };

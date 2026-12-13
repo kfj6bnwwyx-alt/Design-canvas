@@ -1,4 +1,5 @@
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { clip } from '../shared/text.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
@@ -63,10 +64,6 @@ function classesOf(el: Element): string {
 
 function normalize(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
-}
-
-function clip(s: string, n: number): string {
-  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
 /**

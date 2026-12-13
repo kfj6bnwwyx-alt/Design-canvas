@@ -5,7 +5,7 @@
 // element ids don't survive a reload; anchors find the elements again.
 
 import { isEdit } from '../shared/editParse.ts';
-import { isObject } from '../shared/guards.ts';
+import { isObject, str } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
 import type { Pair, TrackedEdit } from './edits.ts';
 
@@ -14,8 +14,6 @@ const MAX_SAVED = 2_000_000;
 const MAX_EDITS = 500;
 
 const storageKey = (target: string) => `canvas:edits:${target}`;
-
-const str = (v: unknown, max = 10_000): v is string => typeof v === 'string' && v.length <= max;
 
 /** The values an edit's changes went between, keeping only the well-formed ones. */
 function parsePairs(values: Record<string, unknown>): Record<string, Pair> {

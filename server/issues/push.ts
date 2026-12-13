@@ -3,13 +3,12 @@
 // reply and each close: what was posted is remembered in `.canvas/issues.json`.
 
 import type { Thread } from '../../src/shared/comment.ts';
+import { plural } from '../../src/shared/text.ts';
 import { formatComments } from '../comments/format.ts';
 import { canvasFile, writeOwnFile } from '../ownFile.ts';
 import { ghBin, ghProblem, run } from './gh.ts';
 import { type PulledState, writePulled } from './pulledList.ts';
 import { ghArgsFor, type Post, planPush } from './pushPlan.ts';
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const issueNumber = (url: string) => `#${url.slice(url.lastIndexOf('/') + 1)}`;
 

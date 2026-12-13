@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isObject } from '../../src/shared/guards.ts';
 import { readProjectFile } from '../ownFile.ts';
 
 export async function isFile(file: string): Promise<boolean> {
@@ -23,5 +24,5 @@ export async function readJson(file: string): Promise<Record<string, unknown> | 
 }
 
 export function asRecord(v: unknown): Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  return isObject(v) ? v : {};
 }
