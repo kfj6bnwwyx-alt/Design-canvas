@@ -199,7 +199,8 @@ export async function publish(o: PublishOptions, deps: PublishDeps): Promise<num
     const problem = await prepareOutFolder(o.out, [...files.keys(), NO_JEKYLL]);
     if (problem) throw new Refused(problem);
     await writeOutFolder(o.out, files);
-    deps.say(describeDone({ out: o.out, site: o.site, inspector, notShown: notShown(published) }));
+    const capture = !!(await captureBundle(deps.built));
+    deps.say(describeDone({ out: o.out, site: o.site, inspector, capture, notShown: notShown(published) }));
     return 0;
   } catch (err) {
     if (!(err instanceof Refused)) throw err;

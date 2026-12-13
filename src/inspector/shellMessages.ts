@@ -35,6 +35,12 @@ export interface InspectorParts {
   wheel?: WheelFocus;
 }
 
+/** Answer a request to describe an element: its snapshot, or null when there is none. */
+function answerDescribe({ send, registry, previews }: InspectorParts, requestId: string, el: Element | null): void {
+  const element = el ? snapshot(el, registry.idOf(el), previews.props(el)) : null;
+  send({ type: 'described', requestId, element });
+}
+
 /** What each message from the shell does. A flat list of cases on purpose: one place to read the protocol's other half. */
 export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): void {
   const { send, registry, previews, picker } = parts;
@@ -74,18 +80,12 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       parts.theme.set(msg.theme, msg.value);
       picker.report();
       break;
-    case 'describe': {
-      const el = resolveSelector(msg.selector);
-      const element = el ? snapshot(el, registry.idOf(el), previews.props(el)) : null;
-      send({ type: 'described', requestId: msg.requestId, element });
+    case 'describe':
+      answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));
       break;
-    }
-    case 'describe-at': {
-      const el = picker.pointAt(msg.x, msg.y);
-      const element = el ? snapshot(el, registry.idOf(el), previews.props(el)) : null;
-      send({ type: 'described', requestId: msg.requestId, element });
+    case 'describe-at':
+      answerDescribe(parts, msg.requestId, picker.pointAt(msg.x, msg.y));
       break;
-    }
     case 'point-away':
       picker.clearHover();
       break;

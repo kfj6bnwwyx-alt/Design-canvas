@@ -96,7 +96,7 @@ The pointer on a screen used to keep the inspector's redraw loop going every fra
 | An entrance JS starts late, or an IntersectionObserver reveal | A picture is taken when the page is at rest, which it can be before an entrance that script starts 0.5 s or more after load, or one that waits to scroll into view (an IntersectionObserver reveal), has begun, so the whole page can come out blank, or with that part missing | By design for now |
 | Publishing is slower | Publishing 20 screens took 50 s against 30 s before pictures waited for rest (0.3 s of quiet for each, longer for a page that animates) | By design for now |
 | A published draft borrows from the app only with `--target` | `canvas publish --target` copies the stylesheets, images, icons and fonts a draft links from the app on this machine into `app/` (100 files, 2 MiB each, 20 MiB in all), and what those stylesheets link, one level down. Without `--target`, with the app down or a target elsewhere, nothing is copied and the draft shows unstyled; an `@import` inside a copied stylesheet isn't followed, and an SVG linked from an `<img>` or an icon isn't copied | |
-| Needs the built files | `dist/viewer` has to exist (`npm run build`, which a clone's `npm install` runs). Without `dist/inspector-view.js` nothing on a published board can be inspected, and the output says so. Without `dist/inspector-capture.js` pictures are taken with no list of elements, so they can't be inspected, and the output doesn't say so | |
+| Needs the built files | `dist/viewer` has to exist (`npm run build`, which a clone's `npm install` runs). Without `dist/inspector-view.js` nothing on a published board can be inspected, and the output says so. Without `dist/inspector-capture.js` pictures are taken with no list of elements, so they can't be inspected, and the output says so | |
 | A new issue may not be listed at once | `canvas issues` lists through GitHub's search (`--search`), which can be a few seconds behind. A comment just left may be missing from a pull and arrive in the next | Run it again |
 | A draft with `<plaintext>` | Its markup keeps changing as it's written out, so it can be published as a page saying it couldn't be shown. Seen when markup follows the tag | Leave it out of a draft, or find why the markup changes |
 | Your own page's cookies on the board | A live page of the site owner's, framed on the board's own origin, is framed without access to that origin, so it has no cookies, `localStorage`, `sessionStorage` or IndexedDB inside the board, and touching them throws. A page that doesn't catch that breaks there | Undecided |
@@ -130,7 +130,6 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Comments aren't on a document | A comment can't be attached to a document or its text. With the Comment tool in a published board a click on a card comments on that spot of the board | Anchors inside a document |
 | Nothing to write in a published board | Documents are read-only there. A new document, or a change, needs the canvas and a publish | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
 | Some project images aren't published | A published board carries the project's images its documents show, as bitmaps of at most 2 MB each, 10 MB and 100 in all. An SVG isn't copied (a script in one opened by its own address would run on the board's origin), nor a link or a file past a limit: the document shows its alt text there, and the summary says so | |
-| A file that isn't UTF-8 is guessed at | A file is read as UTF-8, and one with the replacement character whose size doesn't match the text's is taken as another encoding and refused. A file that really holds that character, in a size that happens to match, can't be told from one that doesn't | Detect the encoding properly |
 | Limits | 200,000 characters a document, 200 documents, 2 MB of documents in a published board. A longer or later one is left out, with the reason in the summary | |
 
 ## Claude from the board
@@ -183,8 +182,8 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 
 | Gap | What happens |
 |---|---|
-| Nothing is detected | Framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
-| No project context | Tokens, breakpoints and components stay empty. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
+| Nothing is detected | Unless a stylesheet, a `tailwind.config.*` or the `index.html` shows Tailwind or Bootstrap, framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
+| No project context | Where nothing is detected, tokens, breakpoints and components stay empty. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
 
 Generated output (a build folder or a static mirror) has a related catch: Claude's changes land in the generated files, and the next build overwrites them. The canvas can't tell that a folder is generated.
 
@@ -280,6 +279,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 ## Flaky tests
 
 - The causes of the flaky flows and unit tests found so far are fixed (see the `test:` and `fix:` commits merged with pull request 3). One `e2e/fitLoops.spec.ts` flow other than the feed and list ones failed once in a 15-minute run on a busy machine and was not reproduced: the old code passed 46 of 46 at a load of 6 and 69 of 69 at a load of 12. Flows there that poll for a height and then read the 50 ms record of it (`:432`, `:451`, `:537`) read the record as the fixed ones did and could fail the same way under load; use `waitShown` if one does.
+- `e2e/resting.spec.ts` "an edit to a resting screen is applied once it is live, and verifies" fails about one run in four when repeated on its own (3 of 12, the same before and after rounds 4 to 6): the click made in the snapshot wakes the screen, but the element isn't selected on the live page afterwards, so the panel has no fields. It is the hand-over of the pick (`select-anchored`, `src/inspector/findLater.ts`) racing the page's wake, which a person would see as a click that only woke the screen. Not yet found.
 
 ## Small bugs
 

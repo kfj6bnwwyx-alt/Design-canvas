@@ -94,6 +94,9 @@ it('says how to look at it, and gives the tag for a site', () => {
   expect(text).toContain('X /x: why');
   expect(describeDone({ out: '/b', inspector: true, notShown: [] })).not.toContain('<script');
   expect(describeDone({ out: '/b', inspector: false, notShown: [] })).toContain('isn’t built');
+  expect(describeDone({ out: '/b', inspector: true, capture: false, notShown: [] })).toContain('picture recorder');
+  expect(describeDone({ out: '/b', inspector: true, capture: true, notShown: [] })).not.toContain('picture recorder');
+  expect(describeDone({ out: '/b', inspector: true, notShown: [] })).not.toContain('picture recorder');
 });
 
 it('counts one document as one', () => {

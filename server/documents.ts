@@ -19,18 +19,13 @@ import {
 import { isObject } from '../src/shared/guards.ts';
 import { watchFolder } from './folderWatch.ts';
 import { BadRequest } from './http.ts';
-import { listOwnFolder, readOwnFile, renameOwnFile, writeOwnFile } from './ownFile.ts';
+import { listOwnFolder, readOwnBytes, renameOwnFile, writeOwnFile } from './ownFile.ts';
+import { decodeUtf8 } from './utf8.ts';
 
 const UNTITLED = 'Untitled';
 /** A character of text can take up to four bytes on disk. */
 const MAX_DOC_BYTES = MAX_DOC * 4;
 const SUFFIX = /\.md$/;
-
-/**
- * Whether the text read is the file as it is. Reading as UTF-8 turns bytes that aren't into U+FFFD, which then changes
- * how many bytes the text takes, so a file in another encoding is told apart from one that really has the character.
- */
-const readsAsWritten = (text: string, bytes: number) => !text.includes('�') || Buffer.byteLength(text) === bytes;
 
 /** A title on one line, at most as long as one may be. */
 const cleanTitle = (title: string | undefined) => {
@@ -98,11 +93,11 @@ export class DocFiles {
   private async readNow(slug: string): Promise<DocInfo | null> {
     if (!isDocSlug(slug)) return null;
     const file = this.file(slug);
-    const text = await readOwnFile(this.root, file, MAX_DOC_BYTES);
-    if (text === null) return null;
+    const bytes = await readOwnBytes(this.root, file, MAX_DOC_BYTES);
+    if (bytes === null) return null;
+    const text = decodeUtf8(bytes);
+    if (text === null) throw new BadRequest(`${docFile(slug)} isn't UTF-8 text, so it wasn't read.`, 422);
     const stat = await fs.lstat(file).catch(() => null);
-    if (!readsAsWritten(text, stat?.size ?? Buffer.byteLength(text)))
-      throw new BadRequest(`${docFile(slug)} isn't UTF-8 text, so it wasn't read.`, 422);
     if (text.length > MAX_DOC) throw new BadRequest(`${docFile(slug)} is too large to read.`, 413);
     return docInfo(slug, text, (stat?.mtime ?? new Date()).toISOString());
   }
