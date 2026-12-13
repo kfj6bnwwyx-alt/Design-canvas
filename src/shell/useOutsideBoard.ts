@@ -8,6 +8,7 @@ import { useServerEvent } from './serverEvents.ts';
 /** What `useSavedBoard` keeps track of, which a board changed outside the canvas has to agree with. */
 interface Tracked {
   target: string | null;
+  project: string | null;
   latest: RefObject<Board | null>;
   /** The stamp of the project's board this tab built on. */
   base: MutableRefObject<number | null>;
@@ -37,7 +38,7 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
         const action = outsideAction({ board, savedAt, base: t.base.current, unsaved });
         if (action === 'ask') t.ask();
         if (action !== 'adopt' || !board) return;
-        if (t.target) releaseHeldBoard(t.target);
+        if (t.target) releaseHeldBoard(t.target, t.project);
         t.base.current = savedAt;
         t.savedText.current = boardText(board);
         t.queuedText.current = t.savedText.current;

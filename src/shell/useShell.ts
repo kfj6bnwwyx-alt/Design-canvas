@@ -87,7 +87,7 @@ export function useShell(): ShellView {
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
-  const boards = useBoard(target);
+  const boards = useBoard(target, config.projectKey);
   const agentStatus = useAgentStatus();
   const { board, sizes } = boards;
   const { layers, show, toggle } = useLayers(target);

@@ -170,9 +170,11 @@ test("a browser's old board doesn't replace a newer one in the project", async (
     connectors: [],
     ...extra,
   });
-  const hold = (held: ReturnType<typeof doc>) =>
-    page.evaluate((h) => localStorage.setItem('canvas:board:http://localhost:5174/', JSON.stringify(h)), held);
   await page.goto('/__canvas/');
+  const { project } = (await (await request.get('/__canvas/api/config')).json()) as { project: string };
+  const KEY = `canvas:board:${project}:http://localhost:5174/`;
+  const hold = (held: ReturnType<typeof doc>, key = KEY) =>
+    page.evaluate(([k, h]) => localStorage.setItem(k, JSON.stringify(h)), [key, held] as const);
 
   const { savedAt } = await (await request.post(api, { data: doc('Project', { savedBy: 'p_other' }) })).json();
   // From before boards lived in the project.
@@ -181,16 +183,57 @@ test("a browser's old board doesn't replace a newer one in the project", async (
   await expect(page.locator('.note p')).toHaveText('Project');
 
   // A change built on an earlier save, overtaken by someone else's: the browser's clock doesn't come into it.
-  await hold(doc('Overtaken change', { base: savedAt - 1, by: 'p_gone' }));
+  await hold(doc('Overtaken change', { base: savedAt - 1, by: 'p_gone', project }));
   await page.reload();
   await expect(page.locator('.note p')).toHaveText('Project');
-  expect(await page.evaluate(() => localStorage.getItem('canvas:board:http://localhost:5174/'))).toBeNull();
+  expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBeNull();
 
   // A change built on the project's current board is the newest there is, and gets sent.
-  await hold(doc('Current change', { base: savedAt, by: 'p_gone' }));
+  await hold(doc('Current change', { base: savedAt, by: 'p_gone', project }));
   await page.reload();
   await expect(page.locator('.note p')).toHaveText('Current change');
   await expect.poll(async () => (await (await request.get(api)).json()).notes[0].runs[0].text).toBe('Current change');
+});
+
+test('a board held for another project is never opened here, nor lost to it', async ({ page, request }) => {
+  const api = '/__canvas/api/board/saved';
+  const doc = (text: string, extra: object = {}) => ({
+    version: 2,
+    frames: [{ id: 'f_1', path: '/', device: 'Laptop', x: 0, y: 0 }],
+    notes: [{ id: 'n_1', x: 500, y: 0, runs: [{ text }] }],
+    connectors: [],
+    ...extra,
+  });
+  const ADDRESS = 'http://localhost:5174/';
+  await page.goto('/__canvas/');
+  const { project } = (await (await request.get('/__canvas/api/config')).json()) as {
+    project: string;
+  };
+  const others = `canvas:board:p_another_project:${ADDRESS}`;
+  const own = `canvas:board:${project}:${ADDRESS}`;
+  const legacy = `canvas:board:${ADDRESS}`;
+  const hold = (key: string, held: object) =>
+    page.evaluate(([k, h]) => localStorage.setItem(k, JSON.stringify(h)), [key, held] as const);
+  const held = (key: string) => page.evaluate((k) => localStorage.getItem(k), key);
+
+  // This project has no board yet. Another project's held board, and a copy made since boards lived in the project
+  // that doesn't say whose it is, are both left alone; neither is opened.
+  await hold(others, doc('Another project', { base: null, by: 'p_gone', project: 'p_another_project' }));
+  await hold(legacy, doc('Unknown project', { base: 5, by: 'p_gone' }));
+  await page.reload();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(page.locator('.note')).toHaveCount(0);
+  expect(await held(others)).not.toBeNull();
+  expect(await held(legacy)).not.toBeNull();
+  expect(await (await request.get(api)).json()).toBeNull();
+
+  // This project's own held board is opened, and then belongs to the project's file.
+  await hold(own, doc('This project', { base: null, by: 'p_gone', project }));
+  await page.reload();
+  await expect(page.locator('.note p')).toHaveText('This project');
+  await expect.poll(async () => (await (await request.get(api)).json())?.notes?.length).toBe(1);
+  await expect.poll(() => held(own)).toBeNull();
+  expect(await held(others)).not.toBeNull();
 });
 
 test('opening the canvas alone saves nothing in the project', async ({ page, request }) => {
