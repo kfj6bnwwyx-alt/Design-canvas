@@ -1,9 +1,9 @@
 // What another tab saved, put into every step of this tab's undo history, so taking it doesn't start the history over.
 // Steps keep what this tab did; what the other tab added, took off or changed is where it left it in all of them, so
 // undo and redo never send it away. A thing both tabs changed is as the other tab left it in every step that has it,
-// which makes this tab's undo of its own change to that thing a press that changes nothing.
+// so this tab's own change to that thing is no longer a step: steps the carrying made alike are one.
 
-import type { Board } from './board.ts';
+import type { Board, Connector } from './board.ts';
 import { docsOf } from './boardChanges.ts';
 import type { History } from './history.ts';
 
@@ -44,21 +44,47 @@ interface Deltas {
   connectors: Delta<Board['connectors'][number]>;
 }
 
-/** The board with what changed between two others, taken to it. */
+/** Whether a line's end is on open canvas, or on a thing that's there. */
+const endHolds = (end: Connector['from'], there: Set<string>) => !('item' in end) || there.has(end.item);
+
+/** The board with what changed between two others, taken to it. A line carried to a step keeps both its ends there. */
 function carriedTo(b: Board, d: Deltas): Board {
   const docs = applied(docsOf(b), d.docs);
+  const frames = applied(b.frames, d.frames);
+  const notes = applied(b.notes, d.notes);
+  const there = new Set([...frames, ...notes, ...docs].map((t) => t.id));
   return {
     ...b,
-    frames: applied(b.frames, d.frames),
-    notes: applied(b.notes, d.notes),
-    connectors: applied(b.connectors, d.connectors),
+    frames,
+    notes,
+    // A step from before this tab added a thing doesn't have it, so a line the other tab drew to it has no end there.
+    connectors: applied(b.connectors, d.connectors).filter((c) => endHolds(c.from, there) && endHolds(c.to, there)),
     ...((b.docs || docs.length > 0) && { docs }),
   };
 }
 
+const says = (b: Board) => JSON.stringify(b);
+
+/** Whether two steps are one to a person: the same board, and the very same of everything else a step holds. */
+function alike<S extends { board: Board }>(a: S, b: S): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof S>;
+  for (const key of keys) if (key !== 'board' && a[key] !== b[key]) return false;
+  return says(a.board) === says(b.board);
+}
+
+/** The steps that differ from the one after them (`next` after the last), so no press of undo changes nothing. */
+function distinctBefore<S extends { board: Board }>(steps: S[], next: S): S[] {
+  return steps.filter((s, i) => !alike(s, steps[i + 1] ?? next));
+}
+
+/** The steps that differ from the one before them (`prev` before the first). */
+function distinctAfter<S extends { board: Board }>(steps: S[], prev: S): S[] {
+  return steps.filter((s, i) => !alike(s, steps[i - 1] ?? prev));
+}
+
 /**
- * Undo's history with the change from `before` to `after` made in every step, and `after` as the present board. The
- * present's other parts (edits, drafts) are as they were.
+ * Undo's history with the change from `before` (the board this tab held) to `after` made in every step, and `after` as
+ * the present board. The present's other parts (edits, drafts) are as they were.
  */
 export const withChangeCarried =
   <S extends { board: Board }>(before: Board, after: Board) =>
@@ -70,9 +96,15 @@ export const withChangeCarried =
       connectors: deltaOf(before.connectors, after.connectors),
     };
     const carry = (s: S): S => ({ ...s, board: carriedTo(s.board, d) });
+    const present = { ...h.present, board: after };
+    // A change of this tab's own made a moment ago, saved but not yet a step: the step it was made from is kept, as it
+    // would have been, and what could be redone before it can't be now.
+    const unrecorded = says(h.present.board) !== says(before);
+    const past = unrecorded ? [...h.past, h.present] : h.past;
+    const future = unrecorded ? [] : h.future;
     return {
-      past: h.past.map(carry),
-      present: { ...h.present, board: after },
-      future: h.future.map(carry),
+      past: distinctBefore(past.map(carry), present),
+      present,
+      future: distinctAfter(future.map(carry), present),
     };
   };
