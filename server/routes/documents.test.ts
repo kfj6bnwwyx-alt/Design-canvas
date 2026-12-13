@@ -148,8 +148,9 @@ describe('the document routes', () => {
     expect(saved.docs[0]).toMatchObject({ id: 'h1', hiddenFromAI: true });
     expect(saved).not.toHaveProperty('base');
     expect(saved).not.toHaveProperty('force');
-    // B, stale again, takes the card off: it's put back.
-    const gone = await (await ask('board/saved', 'POST', { ...board(false, false), base: a, force: true })).json();
+    // B's board said what the file says once the hide was kept, so the stamp stayed: B is still on the first save,
+    // and stale again, takes the card off: it's put back.
+    const gone = await (await ask('board/saved', 'POST', { ...board(false, false), base: first, force: true })).json();
     expect(gone.kept.docs).toHaveLength(1);
     saved = await (await ask('board/saved')).json();
     expect(saved.docs[0]).toMatchObject({ id: 'h1', hiddenFromAI: true });

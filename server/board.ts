@@ -1,5 +1,7 @@
 import path from 'node:path';
+import { isObject } from '../src/shared/guards.ts';
 import { lookAtBoardFile, restamped } from './boardOutside.ts';
+import { boardFileText, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
 import { canvasFile, isFileError, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
 
@@ -17,14 +19,17 @@ export class BoardFile {
   private lastText: string | null = null;
   /** Counts each write's start and end, so a look at the file can tell a write came in while it read. */
   private writes = 0;
+  /** What the file will hold once what's queued is written: a save that changes nothing isn't written. */
+  private wantedText: string | null = null;
 
   constructor(private readonly root: string) {}
 
   async load(): Promise<void> {
     try {
       const text = await readOwnFile(this.root, this.file());
-      this.board = text === null ? null : (JSON.parse(text) as unknown);
+      this.board = text === null ? null : await this.stampedOnLoad(text);
       this.lastText = text;
+      this.wantedText = text;
     } catch (err) {
       if (isFileError(err)) throw err;
       this.board = null;
@@ -33,19 +38,31 @@ export class BoardFile {
     }
   }
 
+  /** The board as read, with the stamp it holds in memory: the sidecar's, or a new one if the file isn't as it was left. */
+  private async stampedOnLoad(text: string): Promise<unknown> {
+    const board: unknown = JSON.parse(text);
+    if (!isObject(board)) return board;
+    const note = parseStampNote(await readOwnFile(this.root, this.stampFile()).catch(() => null));
+    return { ...board, savedAt: stampOnLoad(text, board, note, Date.now()) };
+  }
+
   get(): unknown {
     return this.board;
   }
 
   /**
    * Keep `board`, once it's on disk, and return its stamp. The server's clock is the only one that stamps a
-   * board (milliseconds since the epoch, so no time zones), and each stamp is later than the one before.
+   * board (milliseconds since the epoch, so no time zones), and each stamp is later than the one before. A board that
+   * says what the file already says keeps the stamp it has and writes nothing: the stamp is only in memory and the
+   * sidecar, so the shared file changes only when the board does.
    */
   async set(board: object): Promise<number> {
     const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
+    if (typeof previous === 'number' && boardFileText(board) === this.wantedText) return previous;
     const savedAt = Math.max(Date.now(), typeof previous === 'number' ? previous + 1 : 0);
     const stamped = { ...board, savedAt };
     this.board = stamped;
+    this.wantedText = boardFileText(board);
     await this.queue(stamped);
     return savedAt;
   }
@@ -59,6 +76,7 @@ export class BoardFile {
     const next = change(this.board);
     if (next === this.board || !next || typeof next !== 'object') return Promise.resolve();
     this.board = next;
+    this.wantedText = boardFileText(next);
     return this.queue(next);
   }
 
@@ -78,11 +96,13 @@ export class BoardFile {
       if (stopped || writes !== this.writes) return;
       const found = lookAtBoardFile(this.lastText, text);
       if (found.kind === 'gone') this.lastText = null;
-      if (found.kind !== 'changed') return;
+      if (found.kind !== 'changed' || text === null) return;
       const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
       const board = restamped(found.board, previous, Date.now());
       this.lastText = text;
+      this.wantedText = text;
       this.board = board;
+      this.keepStamp(board, text);
       onChanged(board.savedAt as number);
     };
     const stop = watchFolder(
@@ -100,6 +120,7 @@ export class BoardFile {
 
   clear(): Promise<void> {
     this.board = null;
+    this.wantedText = null;
     return this.queue(null);
   }
 
@@ -114,16 +135,34 @@ export class BoardFile {
     this.writes++;
     try {
       if (board) {
-        const text = `${JSON.stringify(board, null, 2)}\n`;
+        const text = boardFileText(board);
         await writeOwnFile(this.root, this.file(), text);
         this.lastText = text;
+        await this.writeStamp(board, text);
       } else {
         await removeOwnFile(this.root, this.file());
+        await removeOwnFile(this.root, this.stampFile());
         this.lastText = null;
       }
     } finally {
       this.writes++;
     }
+  }
+
+  /** Remember the stamp given to this text, for a restart. Never fails a save: without it a restart takes a new stamp. */
+  private async writeStamp(board: object, text: string): Promise<void> {
+    const savedAt = (board as { savedAt?: unknown }).savedAt;
+    if (typeof savedAt !== 'number') return;
+    await writeOwnFile(this.root, this.stampFile(), stampText(savedAt, text)).catch(() => {});
+  }
+
+  /** A board that came from outside has its new stamp kept as a save's would be, after what's queued. */
+  private keepStamp(board: object, text: string): void {
+    this.writing = this.writing.then(() => this.writeStamp(board, text));
+  }
+
+  private stampFile(): string {
+    return canvasFile(this.root, STAMP_FILE);
   }
 
   private file(): string {
