@@ -1,7 +1,7 @@
 // Bringing an outline entry into view. The camera and the boxes are the board's own (`selectionBox`, `fitting`); this
 // only keeps the item clear of the outline panel floating over the board's left edge.
 
-import type { Board } from './board.ts';
+import { type Board, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { itemOf, type OutlineEntry } from './outline.ts';
 import { selectionBox } from './selection.ts';
@@ -21,6 +21,23 @@ export function fitBeside(fitTo: (box: Box) => View | null, box: Box, inset: num
     view = fitTo({ ...box, x: box.x - room, width: box.width + room });
   }
   return view;
+}
+
+/** The boxes of the board's screens, as they sit in the world. */
+export const screenBoxes = (board: Board, sizes: Record<string, Size>): Box[] =>
+  board.frames.map((f) => ({ x: f.x, y: f.y, ...sizeOf(f, sizes) }));
+
+/**
+ * The view panned right just far enough that no screen is partly under the panel, or null when none is: the panel
+ * floats over the board's left edge, and opening it shouldn't leave the first screen half hidden. Only a pan, so
+ * the zoom and height stay as the person left them.
+ */
+export function panClearOfOutline(view: View, screens: Box[], inset: number = OUTLINE_INSET): View | null {
+  const under = screens
+    .map((b) => ({ left: b.x * view.z + view.x, right: (b.x + b.width) * view.z + view.x }))
+    .filter((b) => b.right > 0 && b.left < inset);
+  if (!under.length) return null;
+  return { ...view, x: view.x + inset - Math.min(...under.map((b) => b.left)) };
 }
 
 /** Where to take the camera for an entry, or null when it isn't on the board. */
