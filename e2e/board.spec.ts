@@ -92,7 +92,7 @@ test('names a frame: its name and size sit above it, and Esc goes back', async (
   await expect(label.locator('.device-meta')).toHaveText('1280×800');
 
   // The panel has it too, and it survives a reload.
-  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toHaveValue('Checkout');
+  await expect(page.getByRole('textbox', { name: 'Name of screen' })).toHaveValue('Checkout');
   // Not waiting for the save: a reload straight after a change has to keep it.
   await page.reload();
   await expect(label.locator('.device-name')).toHaveText('Checkout');
@@ -104,7 +104,7 @@ test('names a frame: its name and size sit above it, and Esc goes back', async (
 
   // Clearing it goes back to the device.
   await page.locator('.device-label').click();
-  await page.getByRole('textbox', { name: 'Name of frame' }).fill('');
+  await page.getByRole('textbox', { name: 'Name of screen' }).fill('');
   await expect(label.locator('.device-name')).toHaveText('Laptop');
 });
 

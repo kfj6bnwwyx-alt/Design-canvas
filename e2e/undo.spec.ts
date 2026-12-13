@@ -59,7 +59,7 @@ test('undo while typing in a field stays with the field', async ({ page }) => {
   await page.getByRole('button', { name: 'Add a screen' }).click();
   await expect(page.locator('.device')).toHaveCount(2);
   await page.locator('.device-label').nth(1).click();
-  const name = page.getByRole('textbox', { name: 'Name of frame' });
+  const name = page.getByRole('textbox', { name: 'Name of screen' });
   await name.fill('Checkout');
   await name.press('ControlOrMeta+z');
   await expect(page.locator('.device')).toHaveCount(2);
