@@ -69,13 +69,16 @@ function readHeldBoard(target: string, project: string | null): HeldBoard | null
   return null;
 }
 
-export function holdBoard(target: string, project: string | null, board: Board, base: number | null): void {
+/** Hold a board in browser storage; false when it couldn't be (no project known yet, private mode, storage full). */
+export function holdBoard(target: string, project: string | null, board: Board, base: number | null): boolean {
   const key = storageKey(target, project);
-  if (!key) return;
+  if (!key) return false;
   try {
     localStorage.setItem(key, JSON.stringify({ version: BOARD_VERSION, ...board, base, by: PAGE_ID, project }));
+    return true;
   } catch {
     // private mode or full: only the project's copy remains
+    return false;
   }
 }
 
@@ -185,8 +188,8 @@ async function post(board: Board, base: number | null, keep: boolean): Promise<S
 /**
  * Save to the project: the server's stamp, and what the server kept from the board as one change for the tab to adopt
  * (null when it kept nothing). On failure browser storage holds the board, for the next load to send, and the stamp is
- * null. A save held back by a newer board on disk holds nothing, since the person decides what happens to it: `conflict`
- * is that board's stamp, and `keep` sends this board over it.
+ * null; `held` says whether storage took it. A save held back by a newer board on disk holds nothing, since the person
+ * decides what happens to it: `conflict` is that board's stamp, and `keep` sends this board over it.
  */
 export async function saveBoard(
   target: string,
@@ -194,10 +197,10 @@ export async function saveBoard(
   board: Board,
   base: number | null,
   keep = false,
-): Promise<{ stamp: number | null; fix: BoardFix | null; conflict: number | null }> {
+): Promise<{ stamp: number | null; fix: BoardFix | null; conflict: number | null; held: boolean }> {
   const { stamp, conflict, answer } = await post(board, base, keep);
-  if (stamp === null && conflict === null) holdBoard(target, project, board, base);
+  const held = stamp === null && conflict === null && holdBoard(target, project, board, base);
   const slugs = parseDocSlugs(answer);
   const kept = parseKept(answer);
-  return { stamp, conflict, fix: slugs || kept ? serverFix({ slugs, kept }) : null };
+  return { stamp, conflict, held, fix: slugs || kept ? serverFix({ slugs, kept }) : null };
 }

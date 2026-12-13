@@ -584,6 +584,32 @@ test('a tab that missed another tab’s save asks before it saves over it', asyn
   await expect(notice).toBeHidden();
 });
 
+test('a board that keeps failing to save says so, and says no more once a save lands', async ({ page, request }) => {
+  const api = '/__canvas/api/board/saved';
+  const saved = async () => (await request.get(api)).json();
+  const refuse = (route: { abort: () => Promise<void>; fallback: () => Promise<void> }, method: string) =>
+    method === 'POST' ? route.abort() : route.fallback();
+  await open(page);
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved())?.frames?.length).toBe(2);
+
+  // The server can't be reached for saves: the first failure is retried quietly, and a second says what's going on.
+  await page.route(`**${api}`, (route) => refuse(route, route.request().method()));
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(3);
+  const notice = page.getByRole('status').filter({ hasText: "isn't being saved to the project" });
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await expect(notice).toContainText('kept in this browser');
+  expect((await saved()).frames).toHaveLength(2);
+
+  // Saves get through again (the wait between tries is up to 30 s, so the next change doesn't wait for it): the board
+  // lands in the project, with what the failed saves held, and the notice goes.
+  await page.unroute(`**${api}`);
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved())?.frames?.length).toBe(4);
+  await expect(notice).toBeHidden();
+});
+
 test('a toolbar menu opened with Enter is used with the arrows, and gives the focus back when a row is chosen', async ({
   page,
 }) => {
