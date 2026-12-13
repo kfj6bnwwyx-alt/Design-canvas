@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { type Layers, visibleBoard } from './layers.ts';
+import { startedAt } from './outsideBoard.ts';
 import { pageMoved as pageMovedIn } from './pageMoves.ts';
 import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
@@ -12,7 +13,8 @@ import type { SelectionApi } from './useSelection.ts';
 import { type UndoApi, useUndo } from './useUndo.ts';
 
 interface Options {
-  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> & Partial<Pick<BoardApi, 'serverFixed' | 'placementMoved'>>;
+  boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> &
+    Partial<Pick<BoardApi, 'serverFixed' | 'placementMoved' | 'outsideAdopted'>>;
   edits: Pick<EditsApi, 'edits' | 'restore'>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
@@ -53,6 +55,12 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
   useEffect(() => {
     if (fixed) history.rewrite(fixSnapshot(fixed.fix));
   }, [fixed]);
+  // A board taken from a pull or an edit by hand starts the history over: no step may put the old one back.
+  const adopted = boards.outsideAdopted;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each board taken
+  useEffect(() => {
+    if (adopted) history.reshape(startedAt(adopted.board));
+  }, [adopted]);
   // Screens laid out again for their pages' heights are where they are in every step, not a step of their own.
   const placed = boards.placementMoved;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each time they are moved
