@@ -61,14 +61,23 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
 
 const OK_MISSING = 'Add it anyway, for a page the user wants built: the screen stays empty until it exists.';
 
+/** Whether a page is asked about before it's added: not one the caller wants built, and not a draft. */
+const checked = (page: string, allowMissing = false) => !allowMissing && !draftSlug(page);
+
 /** Adding screens: one, or several pages at several sizes. */
-function registerAddTools(server: McpServer, { addScreen, pageExists, catchAll, setStatus, run }: BoardOptions) {
-  const checked = (page: string, allowMissing = false) => !allowMissing && !draftSlug(page);
+function registerAddTools(server: McpServer, options: BoardOptions) {
+  const { addScreen, pageExists } = options;
   const add = async (r: ScreenRequest, allowMissing = false) => {
     const missing = checked(r.page, allowMissing) ? await whyPageMissing(r.page, pageExists) : null;
     return missing ?? (await addScreen(r));
   };
+  registerAddScreen(server, options, add);
+  registerAddScreens(server, options, add);
+}
 
+type AddChecked = (r: ScreenRequest, allowMissing?: boolean) => ReturnType<BoardOptions['addScreen']>;
+
+function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: BoardOptions, add: AddChecked) {
   server.registerTool(
     'add_screen',
     {
@@ -104,7 +113,9 @@ function registerAddTools(server: McpServer, { addScreen, pageExists, catchAll, 
       });
     },
   );
+}
 
+function registerAddScreens(server: McpServer, { setStatus, run, catchAll }: BoardOptions, add: AddChecked) {
   server.registerTool(
     'add_screens',
     {
