@@ -54,6 +54,7 @@ function start(boardOrigin: string): void {
       picker.draw();
       pins.update();
     },
+    changed: () => pins.pageChanged(),
     busy: () => picker.active || pins.active,
     inUse: () => picker.inUse,
   });
