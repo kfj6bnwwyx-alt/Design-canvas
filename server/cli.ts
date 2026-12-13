@@ -7,6 +7,7 @@ import { startCanvas } from './canvas.ts';
 import { BASE } from './http.ts';
 import { runIssues } from './issues/index.ts';
 import { MCP_PATH } from './mcp.ts';
+import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
 
@@ -26,7 +27,8 @@ const USAGE = `Usage: canvas setup
       --app-port Port the proxied app is served on, a separate origin (default: the canvas's + 1)
       --draft-port Port draft screens are served on, another origin (default: the app's + 1)
       --project  The app's source folder, read to detect its framework and CSS
-                 scale (default: the current folder)
+                 scale (default: the current folder; in a home or root folder
+                 nothing is saved unless you pass it)
       --safe     Safe mode: refuse the app's writes (POST, PUT, PATCH, DELETE and
                  non-HMR websockets) so clicking around can't change your data
       --allow    With --safe, let writes under this path through (repeatable),
@@ -48,7 +50,7 @@ const { values, positionals } = parseArgs({
     port: { type: 'string', short: 'p', default: '4400' },
     'app-port': { type: 'string' },
     'draft-port': { type: 'string' },
-    project: { type: 'string', default: '.' },
+    project: { type: 'string' },
     safe: { type: 'boolean', default: false },
     review: { type: 'boolean', default: false },
     'no-app': { type: 'boolean', default: false },
@@ -111,11 +113,12 @@ function reviewOptions() {
 
 const port = Number(values.port);
 const appPortArg = values['app-port'] === undefined ? undefined : Number(values['app-port']);
-const project = path.resolve(values.project);
+const project = path.resolve(values.project ?? '.');
 let appPort = appPortArg ?? port + 1;
 const draftPortArg = values['draft-port'] === undefined ? undefined : Number(values['draft-port']);
 let draftPort = draftPortArg ?? appPort + 1;
 let tidiedDrafts: string[] = [];
+let keepsNothingIn: string | undefined;
 try {
   const server = await startCanvas({
     target: targetUrl.href,
@@ -124,6 +127,7 @@ try {
     draftPort: draftPortArg,
     dev: values.dev,
     project,
+    projectNamed: values.project !== undefined,
     safe: safeMode ? { allow: values.allow } : undefined,
     noApp,
     review: values.review ? reviewOptions() : undefined,
@@ -136,6 +140,7 @@ try {
   appPort = (server.app.address() as AddressInfo).port;
   draftPort = (server.draftsServer.address() as AddressInfo).port;
   tidiedDrafts = server.tidiedDrafts;
+  keepsNothingIn = server.keepsNothingIn;
 } catch (err) {
   const e = err as NodeJS.ErrnoException & { appPort?: boolean; draftPort?: boolean };
   const inUse = e.appPort
@@ -163,3 +168,4 @@ if (tidiedDrafts.length)
   process.stdout.write(
     `  Set aside ${tidiedDrafts.length} draft${tidiedDrafts.length === 1 ? '' : 's'} unchanged for 14 days and on no screen, in .canvas/drafts/.removed/: ${tidiedDrafts.join(', ')}\n\n`,
   );
+if (keepsNothingIn) process.stdout.write(`  ${protectedRootNote(keepsNothingIn)}\n\n`);
