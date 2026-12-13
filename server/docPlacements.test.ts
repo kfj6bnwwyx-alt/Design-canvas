@@ -74,6 +74,13 @@ describe('the queue kept in the project', () => {
     expect(docsOf((await restarted()).cards)).toEqual([]);
   });
 
+  it('keeps its file out of git', async () => {
+    const first = await restarted();
+    first.cards.place({ slug: 'plan', about: [] });
+    await first.queue.flush();
+    expect(await fs.readFile(path.join(root, '.canvas', '.gitignore'), 'utf8')).toMatch(/^doc-cards\.json$/m);
+  });
+
   it('starts empty when the file is no use', async () => {
     await fs.mkdir(path.dirname(file()), { recursive: true });
     await fs.writeFile(file(), '<<<<<<< HEAD');
