@@ -112,6 +112,32 @@ test('after a real right-click in a page, moving down to Delete and clicking it 
   await expect(page.locator('.device')).toHaveCount(1);
 });
 
+test('a right press during a left drag changes nothing: the drag carries on and ends where it is let go, with no menu', async ({
+  page,
+}) => {
+  await open(page);
+  const grab = () => middle(page, '.device-label');
+  // The same drag with nothing else pressed, for how far 80 px on screen is on the board.
+  const [x0] = await placeOf(page, 0);
+  const from = await grab();
+  await dragTo(page, from, { x: from.x + 80, y: from.y });
+  const [x1] = await placeOf(page, 0);
+  expect(x1).toBeGreaterThan(x0);
+
+  const again = await grab();
+  await page.mouse.move(again.x, again.y);
+  await page.mouse.down();
+  await page.mouse.move(again.x + 40, again.y, { steps: 4 });
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.mouse.move(again.x + 80, again.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  const [x2] = await placeOf(page, 0);
+  expect(x2 - x1).toBeCloseTo(x1 - x0, 0);
+});
+
 test('Show at other sizes adds a set that drags together, Alt drags one alone, and it can be detached', async ({
   page,
 }) => {
