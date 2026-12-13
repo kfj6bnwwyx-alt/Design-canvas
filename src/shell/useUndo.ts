@@ -3,6 +3,7 @@ import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type History, record, rewrite, startHistory, stepBack, stepForward } from './history.ts';
+import { joinWindow } from './joinWindow.ts';
 import { useLatest } from './useLatest.ts';
 
 /** Everything undo can put back. */
@@ -24,6 +25,8 @@ const same = (a: Snapshot, b: Snapshot) =>
 export interface UndoApi {
   /** End the current step: something separate from it is about to change. */
   checkpoint: () => void;
+  /** Like `checkpoint`, for what Claude does: changes it makes within a few seconds of each other are one step. */
+  claudeCheckpoint: () => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -44,6 +47,7 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const joining = useRef(joinWindow());
 
   const show = useCallback((h: History<Snapshot>) => {
     history.current = h;
@@ -52,6 +56,7 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
 
   /** Take in what's changed since the last step, if anything has. */
   const settle = useCallback(() => {
+    joining.current.close();
     clearTimeout(timer.current);
     timer.current = undefined;
     const h = history.current;
@@ -64,10 +69,15 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     if (!history.current) history.current = startHistory(current);
     if (same(history.current.present, current)) return;
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      // A drag can pause without being over: it ends with the pointer's release.
-      if (!dragging.current) settle();
-    }, SETTLE);
+    const settleLater = (after: number) => {
+      timer.current = setTimeout(() => {
+        // Claude's changes stay one step while its window is open; a drag can pause without being over.
+        const wait = joining.current.remaining(Date.now());
+        if (wait > 0) settleLater(wait);
+        else if (!dragging.current) settle();
+      }, after);
+    };
+    settleLater(SETTLE);
     return () => clearTimeout(timer.current);
   }, [current, settle]);
 
@@ -84,10 +94,16 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
         timer.current = setTimeout(settle, SETTLE);
       }
     };
+    // A key is a person's doing too: what Claude did before it is a step of its own, not one with what the key does.
+    const key = () => {
+      if (joining.current.isOpen(Date.now())) settle();
+    };
+    window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
     return () => {
+      window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
@@ -104,8 +120,15 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     restore(next.present, h.present);
   };
 
+  const claudeCheckpoint = () => {
+    const now = Date.now();
+    if (!joining.current.isOpen(now)) settle();
+    joining.current.extend(now);
+  };
+
   return {
     checkpoint: settle,
+    claudeCheckpoint,
     undo: () => go(stepBack),
     redo: () => go(stepForward),
     canUndo: steps.back > 0 || (!!history.current && !!current && !same(history.current.present, current)),

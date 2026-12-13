@@ -92,4 +92,12 @@ describe('Redraw', () => {
     redraw.tick();
     expect(redraw.busy()).toBe(true);
   });
+
+  it('tells the page of a change to the page while it shows something, so what was missing is looked for at once', async () => {
+    const changed = vi.fn();
+    const redraw = new Redraw({ draw: () => false, busy: () => true, changed }, vi.fn());
+    redraw.busy();
+    document.body.append(document.createElement('p'));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  });
 });

@@ -1,10 +1,19 @@
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import type { Align } from './extensions.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, readDoc } from './sourceDoc.ts';
-import { addColumn, alignColumn, canRemoveColumn, columnAlign, removeColumn } from './tableControls.ts';
+import {
+  addColumn,
+  alignColumn,
+  canRemoveColumn,
+  canRemoveRow,
+  columnAlign,
+  removeColumn,
+  removeRow,
+} from './tableControls.ts';
 import { blocksMarkdown } from './toMd.ts';
 
 const schema = editorSchema();
@@ -67,6 +76,35 @@ describe('deleting a column', () => {
     expect(canRemoveColumn(caretIn(one, 'a'))).toBe(false);
     expect(canRemoveColumn(caretIn(TABLE, 'a'))).toBe(true);
     expect(written(run(caretIn(one, 'a'), removeColumn)).md).toBe('| a |\n| --- |\n| c |');
+  });
+});
+
+describe('deleting a row', () => {
+  const THREE = '| a | b |\n| --- | --- |\n| c | d |\n| e | f |\n';
+
+  it('takes out the caret’s body row, written as a valid table', () => {
+    const { md, same } = written(run(caretIn(THREE, 'c'), removeRow));
+    expect(md).toBe('| a | b |\n| --- | --- |\n| e | f |');
+    expect(same).toBe(true);
+  });
+
+  it('keeps the head row and the last body row', () => {
+    expect(canRemoveRow(caretIn(TABLE, 'a'))).toBe(false);
+    expect(canRemoveRow(caretIn(TABLE, 'c'))).toBe(false);
+    expect(canRemoveRow(caretIn(THREE, 'e'))).toBe(true);
+    expect(written(run(caretIn(TABLE, 'c'), removeRow)).md).toBe('| a | b |\n| --- | :-: |\n| c | d |');
+    expect(removeRow(caretIn('Para.\n', 'Para.'))).toBe(false);
+  });
+
+  it('keeps a body row when the selection spans every one of them', () => {
+    const state = caretIn(THREE, 'c');
+    const cells: number[] = [];
+    state.doc.descendants((node, pos) => {
+      if (node.type.name === 'tableCell') cells.push(pos);
+    });
+    const across = state.apply(state.tr.setSelection(CellSelection.create(state.doc, cells[0] ?? 0, cells.at(-1))));
+    expect(canRemoveRow(across)).toBe(false);
+    expect(written(run(across, removeRow)).md).toBe('| a | b |\n| --- | --- |\n| c | d |\n| e | f |');
   });
 });
 

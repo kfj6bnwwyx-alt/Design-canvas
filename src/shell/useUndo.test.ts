@@ -171,3 +171,54 @@ describe('rewrite', () => {
     expect(hook.result.current.canUndo).toBe(false);
   });
 });
+
+describe('useUndo: what Claude does', () => {
+  it('is one step when it comes a moment apart, though the pause between would have ended a step', () => {
+    const h = setup();
+    act(() => h.api().claudeCheckpoint());
+    h.becomes('card');
+    wait(PAUSE + 500);
+    act(() => h.api().claudeCheckpoint());
+    const note = h.becomes('note');
+    wait(PAUSE);
+    h.undo();
+    expect(h.restore).toHaveBeenCalledExactlyOnceWith(h.first, note);
+  });
+
+  it("is a step apart from a person's change before it", () => {
+    const h = setup();
+    const mine = h.becomes('mine');
+    act(() => h.api().claudeCheckpoint());
+    const card = h.becomes('card');
+    wait(PAUSE);
+    h.undo();
+    expect(h.restore).toHaveBeenCalledExactlyOnceWith(mine, card);
+  });
+
+  it("is a step of its own once a person's press has come between", () => {
+    const h = setup();
+    act(() => h.api().claudeCheckpoint());
+    const card = h.becomes('card');
+    pointer('pointerdown');
+    pointer('pointerup');
+    act(() => h.api().claudeCheckpoint());
+    h.becomes('note');
+    wait(PAUSE + 3000);
+    h.undo();
+    expect(h.restore).toHaveBeenCalledOnce();
+    expect(h.restore.mock.calls[0]?.[0]).toBe(card);
+  });
+
+  it("is a step apart from what a person's key does while its window is open", () => {
+    const h = setup();
+    act(() => h.api().claudeCheckpoint());
+    const card = h.becomes('card');
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+    });
+    const mine = h.becomes('deleted');
+    wait(PAUSE);
+    h.undo();
+    expect(h.restore).toHaveBeenCalledExactlyOnceWith(card, mine);
+  });
+});

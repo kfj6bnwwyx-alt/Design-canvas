@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { MAX_SELECTOR } from '../../src/shared/elementRef.ts';
-import { LINE_ARROWS, MAX_LABEL } from '../../src/shared/lineCommands.ts';
+import { LINE_ARROWS, MAX_LABEL, MAX_POINT_OFFSET } from '../../src/shared/lineCommands.ts';
 import { pagePath } from './pagePath.ts';
 import { error, outcomeOf } from './replies.ts';
 import type { McpOptions } from './server.ts';
@@ -11,7 +11,9 @@ type LineOptions = Required<Pick<McpOptions, 'drawLine' | 'removeLine'>>;
 
 const END_HELP =
   'A screen by its page as in list_screens (with device when the page is on the board at several sizes), and ' +
-  'selector for an element in that page; or a note by its id; or a document by its slug. Give one of page, note or doc.';
+  'selector for an element in that page; or a note by its id; or a document by its slug. Give one of page, note, doc or point. ' +
+  'A point is a spot of open canvas for an end with nothing there yet: { page, device?, x, y }, in pixels from the ' +
+  "top left of that screen (negative, or past the screen's size, is outside it).";
 
 const lineEnd = () =>
   z.object({
@@ -20,14 +22,23 @@ const lineEnd = () =>
     selector: z.string().min(1).max(MAX_SELECTOR).optional().describe('A CSS selector for one element of the page.'),
     note: z.string().min(1).max(64).optional(),
     doc: z.string().min(1).max(200).optional(),
+    point: z
+      .object({
+        page: pagePath(),
+        device: z.enum(DEVICE_NAMES).optional(),
+        x: z.number().min(-MAX_POINT_OFFSET).max(MAX_POINT_OFFSET),
+        y: z.number().min(-MAX_POINT_OFFSET).max(MAX_POINT_OFFSET),
+      })
+      .optional(),
   });
 
 type End = z.infer<ReturnType<typeof lineEnd>>;
 
 /** An end as the canvas takes it, or why it isn't one. */
 function endOf(end: End, which: string) {
-  const named = [end.page, end.note, end.doc].filter((v) => v !== undefined).length;
-  if (named !== 1) return { why: `Give ${which} exactly one of page, note or doc.` };
+  const named = [end.page, end.note, end.doc, end.point].filter((v) => v !== undefined).length;
+  if (named !== 1) return { why: `Give ${which} exactly one of page, note, doc or point.` };
+  if (end.point) return { end: { point: end.point } };
   if (end.note) return { end: { note: end.note } };
   if (end.doc) return { end: { doc: end.doc } };
   const { page = '', device, selector } = end;
@@ -57,7 +68,7 @@ export function registerLineTools(server: McpServer, { drawLine, removeLine }: L
     async ({ from, to, label, arrow, dash }) => {
       const a = endOf(from, 'from');
       const b = endOf(to, 'to');
-      if (!a.end || !b.end) return error(a.why ?? b.why ?? 'Each end needs a page, a note or a doc.');
+      if (!a.end || !b.end) return error(a.why ?? b.why ?? 'Each end needs a page, a note, a doc or a point.');
       const result = await drawLine({
         from: a.end,
         to: b.end,

@@ -28,6 +28,8 @@ interface Props {
   warn?: string;
   disabled?: boolean;
   title?: string;
+  /** What a screen reader says for the field, when the label is an abbreviation (`W`) or empty. */
+  name?: string;
   /** A value past this reads as a word (`full` for a corner radius), and typing the word is that value. */
   named?: Named;
 }
@@ -47,6 +49,7 @@ export function NumberField({
   warn,
   disabled,
   title,
+  name,
   named,
 }: Props) {
   const parsed = parseField(value);
@@ -107,6 +110,7 @@ export function NumberField({
       </span>
       <input
         type="text"
+        aria-label={name}
         inputMode="decimal"
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}

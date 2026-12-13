@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, dragTo, middle, open } from './helpers.ts';
 
 clearBoardBeforeEach();
@@ -248,6 +248,12 @@ test('dragging inside a note being written selects the text between', async ({ p
   await expect.poll(() => page.evaluate(() => getSelection()?.toString().length ?? 0)).toBeGreaterThan(8);
 });
 
+/**
+ * What Claude does a moment apart is one step to undo (the flow is in docs.spec.ts); a key of the person's in between
+ * makes what follows a step of its own, which is what these flows undo one at a time.
+ */
+const ownStep = (page: Page) => page.keyboard.press('Shift');
+
 test('Claude puts a note beside a screen, ends a line on it, and undo takes the note off', async ({ page }) => {
   await open(page);
   const claude = await connectClaude();
@@ -271,6 +277,7 @@ test('Claude puts a note beside a screen, ends a line on it, and undo takes the 
   expect(noteBox?.x ?? 0).toBeGreaterThanOrEqual((screenBox?.x ?? 0) + (screenBox?.width ?? 0));
 
   // A second one doesn't land on the first.
+  await ownStep(page);
   await call('add_note', { text: 'Second', near: { page: '/' } });
   await expect(page.locator('.note')).toHaveCount(2);
   const [a, b] = await page.locator('.note').evaluateAll((els) =>
@@ -288,6 +295,7 @@ test('Claude puts a note beside a screen, ends a line on it, and undo takes the 
       return notes.find((n: { id: string }) => n.id === made.id)?.text;
     })
     .toBe('Check **this** first');
+  await ownStep(page);
   expect((await call('draw_line', { from: { note: made.id }, to: { page: '/' } })).ok).toBe(true);
   await expect(page.locator('.connector')).toHaveCount(1);
 
@@ -328,6 +336,7 @@ test('Claude puts notes below a screen, beside another note and beside a documen
   expect(under.x).toBeLessThan(screen.x + screen.width);
 
   // Beside that note, by the id get_board_notes gives; a note that isn't there, or a side that isn't one, is refused.
+  await ownStep(page);
   const right = await call('add_note', { text: 'Next to it', near: { note: below.id } });
   expect(right.ok).toBe(true);
   await expect(page.locator('.note')).toHaveCount(2);
@@ -340,8 +349,10 @@ test('Claude puts notes below a screen, beside another note and beside a documen
 
   // Beside a document's card, which has to be on the board.
   expect((await call('add_note', { text: 'x', near: { doc: 'no-such-doc' } })).error).toContain('no card');
+  await ownStep(page);
   const doc = await call('write_doc', { title: 'Flow brief', text: 'What this flow is for.' });
   await expect(page.locator(`.doc-card[data-doc="${doc.slug}"]`)).toBeVisible();
+  await ownStep(page);
   const beside = await call('add_note', { text: 'About the brief', near: { doc: doc.slug } });
   expect(beside.ok).toBe(true);
   await expect(page.locator('.note')).toHaveCount(3);

@@ -7,7 +7,15 @@ import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useRedu
 import type { Align } from './extensions.ts';
 import { FORMATS, linkAt, setLink } from './formatting.ts';
 import { droppedNotice } from './notices.ts';
-import { addColumn, alignColumn, canRemoveColumn, columnAlign, removeColumn } from './tableControls.ts';
+import {
+  addColumn,
+  alignColumn,
+  canRemoveColumn,
+  canRemoveRow,
+  columnAlign,
+  removeColumn,
+  removeRow,
+} from './tableControls.ts';
 import { rovingToolbar } from './toolbarKeys.ts';
 import { type Unreadable, useRichEditor } from './useRichEditor.ts';
 
@@ -109,6 +117,16 @@ function TableButtons({ editor }: { editor: Editor }) {
         onClick={press(removeColumn)}
       >
         − Col
+      </button>
+      <button
+        type="button"
+        aria-label="Delete row"
+        title="Delete this row (the head row and the last row stay)"
+        disabled={!canRemoveRow(editor.state)}
+        onMouseDown={keep}
+        onClick={press(removeRow)}
+      >
+        − Row
       </button>
       {ALIGNS.map((a) => (
         <button

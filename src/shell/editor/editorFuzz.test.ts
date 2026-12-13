@@ -16,7 +16,7 @@ import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { cleanPastedHtml, markdownSlice } from './paste.ts';
 import { isBlank, meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
-import { addColumn, alignColumn, removeColumn } from './tableControls.ts';
+import { addColumn, alignColumn, removeColumn, removeRow } from './tableControls.ts';
 
 function seeded(seed: number) {
   let s = seed;
@@ -103,6 +103,7 @@ const TABLE_STEPS = [
   addColumn,
   addColumn,
   removeColumn,
+  removeRow,
   alignColumn('left'),
   alignColumn('center'),
   alignColumn('right'),

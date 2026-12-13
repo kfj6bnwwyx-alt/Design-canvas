@@ -4,7 +4,7 @@
 // table is drawn as it will read.
 
 import type { EditorState, Transaction } from '@tiptap/pm/state';
-import { addColumnAfter, deleteColumn, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { addColumnAfter, deleteColumn, deleteRow, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { type Align, alignOf } from './extensions.ts';
 
 type Dispatch = ((tr: Transaction) => void) | undefined;
@@ -19,6 +19,17 @@ export const removeColumn = (state: EditorState, dispatch?: Dispatch): boolean =
 export function canRemoveColumn(state: EditorState): boolean {
   return isInTable(state) && selectedRect(state).map.width > 1;
 }
+
+/** Whether what's selected is body rows of a table that would keep another, so that they can be taken out. */
+export function canRemoveRow(state: EditorState): boolean {
+  if (!isInTable(state)) return false;
+  const { top, bottom, map } = selectedRect(state);
+  return top > 0 && map.height - (bottom - top) >= 2;
+}
+
+/** The body row the caret is in taken out. False where `canRemoveRow` is: the head row and a last body row stay. */
+export const removeRow = (state: EditorState, dispatch?: Dispatch): boolean =>
+  canRemoveRow(state) && deleteRow(state, dispatch);
 
 /** How the caret's column is aligned: its head's cell. Null where it isn't set, and outside a table. */
 export function columnAlign(state: EditorState): Align {

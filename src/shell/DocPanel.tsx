@@ -29,6 +29,7 @@ export function DocPanel({ doc, info, onOpen, onWidth, onDelete }: DocProps) {
         <h3>Card</h3>
         <NumberField
           label="W"
+          name="Card width"
           title="The card’s width on the board"
           value={`${width}px`}
           step={(value, steps) => value + steps}

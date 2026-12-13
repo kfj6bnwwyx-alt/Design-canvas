@@ -70,7 +70,11 @@ export function CommentCard({ thread: t, pin, names, onReply, onResolve, onDelet
           onSubmit={reply}
           onEscape={onClose}
         />
-        {error && <p className="comment-error">{error}</p>}
+        {error && (
+          <p className="comment-error" role="alert">
+            {error}
+          </p>
+        )}
         {confirmDelete ? (
           <div className="comment-actions">
             <span className="hint">Delete for everyone?</span>

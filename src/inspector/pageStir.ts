@@ -35,6 +35,8 @@ export class PageStir {
     private readonly wake: () => void,
     /** Measure now, saying whether anything moved. */
     private readonly check: () => boolean,
+    /** The page itself changed (not the inspector's own elements): what looks for something missing may look again. */
+    private readonly changed: () => void = () => {},
   ) {}
 
   /** Whether the loop should still measure every frame. */
@@ -65,7 +67,9 @@ export class PageStir {
     for (const type of CHANGES) window.addEventListener(type, this.nudge, options);
     for (const type of MOTIONS) window.addEventListener(type, this.poke, options);
     const mutations = new MutationObserver((records) => {
-      if (pageChanged(records)) this.nudge();
+      if (!pageChanged(records)) return;
+      this.changed();
+      this.nudge();
     });
     mutations.observe(document.documentElement, {
       subtree: true,

@@ -1,15 +1,17 @@
 // Escape in a page, in Interact. The board's keys are the page's then, so Esc pressed in a screen clicked into would
 // never reach the board to let go of it. It's told to the board when it's the page's for no purpose of its own: not
-// typed into a field, not with a dialog, modal or popover of the page's open (Esc closes those, and the page may have
+// typed into a field, not with a dialog, modal, menu button left expanded or popover of the page's open (Esc closes those, and the page may have
 // just closed one with it), and not used by the page's handlers (`preventDefault`), checked once they've all had it.
 
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { attempt } from './attempt.ts';
 import { watchOwnFrames } from './ownFrames.ts';
 
-const LAYERS = 'dialog[open], [aria-modal="true"]';
+// A button that says it opened a menu, listbox or the like (`aria-haspopup`, `aria-expanded`) is a layer open too: Esc
+// closes the menu, and by the time the handlers have run it is gone, so it is looked for before them.
+const LAYERS = 'dialog[open], [aria-modal="true"], [aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]';
 
-/** Whether the page has a dialog, a modal or a popover open. */
+/** Whether the page has a dialog, a modal, a menu or a popover open. */
 function layerOpen(doc: Document): boolean {
   if (doc.querySelector(LAYERS)) return true;
   try {

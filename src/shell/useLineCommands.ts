@@ -3,7 +3,7 @@ import type { ShellOutcome } from '../shared/outcome.ts';
 import type { ConnectorEnd } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { canConnect } from './connectors.ts';
-import { endOnElement, type Found, isError, thingFor } from './lineCommands.ts';
+import { endOnElement, type Found, isError, pointFor, thingFor } from './lineCommands.ts';
 import { answerWith } from './proposals.ts';
 import type { BoardApi } from './useBoard.ts';
 import { useClaimedEvent } from './useClaimedEvent.ts';
@@ -26,6 +26,7 @@ export function useLineCommands(options: Options) {
   const endFor = async (end: LineEndRequest): Promise<Found<ConnectorEnd>> => {
     const board = latest.current.boards.board;
     if (!board) return { error: 'The board is not ready yet.' };
+    if ('point' in end) return pointFor(board, end.point);
     const thing = thingFor(board, end);
     if (isError(thing)) return thing;
     if (!thing.frame || !thing.selector) return { item: thing.item };

@@ -63,6 +63,54 @@ describe('PinTracker', () => {
     expect(sent.at(-1)?.t1).toMatchObject({ moved: false });
   });
 
+  it('looks again at once when the page changes, but not more often than a look can afford', () => {
+    const { t, sent } = tracker();
+    document.body.innerHTML = '';
+    t.track([pin]);
+    // Missing for a while: the back-off has grown to 4 s.
+    for (clock = 0; clock <= 4000; clock += 100) t.update();
+    document.body.innerHTML = '<ul><li class="row">Order #12</li></ul>';
+    clock = 3600;
+    t.update();
+    expect(sent.at(-1)?.t1).toBeNull();
+
+    // The page changed: found at the next look, well before the back-off (7.5 s) would have it, but not within
+    // half a second of the last look, at 3.5 s.
+    t.pageChanged();
+    clock = 3900;
+    t.update();
+    expect(sent.at(-1)?.t1).toBeNull();
+    clock = 4000;
+    t.update();
+    expect(sent.at(-1)?.t1).toMatchObject({ moved: false });
+  });
+
+  it('looks no oftener than every half second however often the page changes', () => {
+    const { t } = tracker();
+    document.body.innerHTML = '';
+    const spy = vi.spyOn(document, 'querySelectorAll');
+    t.track([pin]);
+    const before = spy.mock.calls.length;
+    for (clock = 0; clock <= 10_000; clock += 16) {
+      t.pageChanged();
+      t.update();
+    }
+    // 20 looks in ten seconds at most, where the back-off alone gives 6.
+    const looks = spy.mock.calls.length - before;
+    expect(looks).toBeGreaterThan(6 * 1);
+    expect(looks).toBeLessThanOrEqual(20 * 3);
+  });
+
+  it('leaves a found element alone when the page changes', () => {
+    const { t, sent } = tracker();
+    t.track([pin]);
+    const n = sent.length;
+    t.pageChanged();
+    clock = 100;
+    t.update();
+    expect(sent).toHaveLength(n);
+  });
+
   it('reports an empty list once when told to follow nothing', () => {
     const { t, sent } = tracker();
     t.track([pin]);

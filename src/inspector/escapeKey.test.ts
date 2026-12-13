@@ -34,6 +34,16 @@ beforeEach(() => {
 afterEach(() => stop());
 
 describe('Escape in a page', () => {
+  it('is told with a menu button that is closed, or an accordion that is open', async () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button aria-haspopup="menu" aria-expanded="false"></button><button aria-expanded="true"></button><button aria-haspopup="false" aria-expanded="true"></button>',
+    );
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+  });
+
   it('is told to the board in Interact, once the page’s own handlers have had it', async () => {
     press();
     await settled();
@@ -60,7 +70,11 @@ describe('Escape in a page', () => {
     press(document.getElementById('e') as Element);
     await settled();
     expect(escaped()).toBe(0);
-    for (const open of ['<dialog open></dialog>', '<div aria-modal="true"></div>']) {
+    for (const open of [
+      '<dialog open></dialog>',
+      '<div aria-modal="true"></div>',
+      '<button aria-haspopup="menu" aria-expanded="true"></button>',
+    ]) {
       document.body.insertAdjacentHTML('beforeend', open);
       press();
       await settled();

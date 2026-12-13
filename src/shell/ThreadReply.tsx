@@ -35,7 +35,11 @@ export function ThreadReply({ resolved, names, busy, error, onReply }: Props) {
         onSubmit={reply}
         onEscape={(el) => el.blur()}
       />
-      {error && <p className="comment-error">{error}</p>}
+      {error && (
+        <p className="comment-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="comment-actions">
         <button type="submit" className="primary-btn" disabled={!body.trim() || busy}>
           Reply <kbd className="btn-kbd">⌘↵</kbd>
