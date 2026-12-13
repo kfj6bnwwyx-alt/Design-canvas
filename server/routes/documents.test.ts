@@ -56,6 +56,14 @@ describe('the document routes', () => {
     expect((await ask('docs/pricing-brief/rename', 'POST', {})).status).toBe(400);
   });
 
+  it('writes the typing a rename carries, and refuses text that is not text', async () => {
+    await ask('docs', 'POST', {});
+    const bad = await ask('docs/untitled/rename', 'POST', { title: 'Plan', text: 5 });
+    expect(bad.status).toBe(400);
+    const res = await ask('docs/untitled/rename', 'POST', { title: 'Plan', text: '---\ntitle: Plan\n---\n\nHi' });
+    expect(await res.json()).toMatchObject({ slug: 'plan', text: expect.stringContaining('Hi') });
+  });
+
   it('answers 404, 400 and 413 for what it cannot do', async () => {
     expect((await ask('docs/missing')).status).toBe(404);
     expect((await ask('docs/..%2Fboard')).status).toBe(400);

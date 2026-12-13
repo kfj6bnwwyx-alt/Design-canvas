@@ -212,6 +212,7 @@ export function useShell(): ShellView {
   });
   const renameDoc = useDocRenaming({
     moved: docs.moved,
+    during: docs.during,
     renamed: docs.renamed,
     rewriteHistory: history.rewrite,
     renameCards: boards.renameDocCards,

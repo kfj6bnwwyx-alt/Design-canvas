@@ -185,15 +185,19 @@ export class DocFiles {
 
   /**
    * Name a document's file after `title`, the next free `-2`, `-3`… when that's taken by a file or a card, and never
-   * over another file. A name that already fits the title is kept. What the file says doesn't change.
+   * over another file. A name that already fits the title is kept. What the file says doesn't change, unless `text` is
+   * given: the typing the title came with, written first in the same step, so a tab that goes as it renames loses neither.
    */
-  rename(slug: string, title: string): Promise<DocInfo> {
+  rename(slug: string, title: string, text?: string): Promise<DocInfo> {
     const base = docSlug(cleanTitle(title));
     if (!isDocSlug(slug)) return Promise.reject(new BadRequest('That is not the name of a document.'));
     if (!base || !title.trim()) return Promise.reject(new BadRequest('That title has nothing in it to name a file.'));
+    const bad = text === undefined ? null : refusal(slug, text);
+    if (bad) return Promise.reject(bad);
     return this.queue(async () => {
-      const doc = await this.readNow(slug);
-      if (!doc) throw new BadRequest(`There's no document called ${slug}.`, 404);
+      const found = await this.readNow(slug);
+      if (!found) throw new BadRequest(`There's no document called ${slug}.`, 404);
+      const doc = text === undefined || text === found.text ? found : await this.save(slug, text);
       if (slugFitsTitle(slug, title)) return doc;
       const name = await this.freeName(base);
       await this.move(slug, name);

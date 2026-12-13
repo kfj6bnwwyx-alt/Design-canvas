@@ -94,6 +94,23 @@ describe('DocFiles', () => {
     ).toEqual(['pricing-brief', 'pricing-brief-2']);
   });
 
+  it('writes the typing a rename comes with first, in the same step, whether or not the name changes', async () => {
+    const made = await docs.create();
+    const typed = '---\ntitle: Pricing brief\n---\n\nTyped before the title was left';
+    const renamed = await docs.rename(made.slug, 'Pricing brief', typed);
+    expect(renamed).toMatchObject({ slug: 'pricing-brief', text: typed });
+    expect((await docs.read('pricing-brief'))?.text).toBe(typed);
+    expect(await docs.read('untitled')).toBeNull();
+
+    const kept = await docs.rename('pricing-brief', 'Pricing brief', `${typed} and more`);
+    expect(kept).toMatchObject({ slug: 'pricing-brief', text: `${typed} and more` });
+    // A file that isn't there is made by nothing, and typing too large is refused before anything is touched.
+    await expect(docs.rename('gone', 'Plan', 'x')).rejects.toMatchObject({ status: 404 });
+    expect(await docs.read('gone')).toBeNull();
+    await expect(docs.rename('pricing-brief', 'Other', 'x'.repeat(MAX_DOC + 1))).rejects.toMatchObject({ status: 413 });
+    expect((await docs.read('pricing-brief'))?.text).toBe(`${typed} and more`);
+  });
+
   it('leaves a document whose name already fits its title, and refuses one that is not there', async () => {
     await docs.write('plan-2', 'x');
     expect((await docs.rename('plan-2', 'Plan'))?.slug).toBe('plan-2');
