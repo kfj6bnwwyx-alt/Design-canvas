@@ -326,12 +326,12 @@ test('a document the server will not make says so, and puts nothing on the board
   });
   const cards = await page.locator('.doc-card').count();
   await addFromMenu(page, 'Doc');
-  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t make a new document' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't make a new document" })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.doc-card')).toHaveCount(cards);
   // It can be put away, and the next try is the server's to answer again.
   await page.getByRole('alert').getByRole('button', { name: 'Dismiss' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t make a new document' })).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't make a new document" })).toHaveCount(0);
 });
 
 test('a document put in .canvas/docs/ by hand is offered in the outline, and placing it puts its card on the board', async ({

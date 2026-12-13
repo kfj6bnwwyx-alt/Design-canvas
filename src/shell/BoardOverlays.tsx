@@ -115,18 +115,20 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
   return (
     <>
       <AgentStatusLine status={claude.status} />
-      <AppDownNotice target={config.target} />
-      {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
-      {board.saveTrouble && <TroubleNotice text={board.saveTrouble} />}
-      {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
-      {board.trouble.text && !board.openDoc && (
-        <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
-      )}
-      {config.notice && (
-        <div className="app-down" role="status">
-          <span>{config.notice}</span>
-        </div>
-      )}
+      <div className="notice-stack">
+        <AppDownNotice target={config.target} />
+        {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
+        {board.saveTrouble && <TroubleNotice text={board.saveTrouble} />}
+        {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
+        {board.trouble.text && !board.openDoc && (
+          <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
+        )}
+        {config.notice && (
+          <div className="app-down" role="status">
+            <span>{config.notice}</span>
+          </div>
+        )}
+      </div>
       <Pins drawn={ready.board} board={board} comments={comments} showing={view.layers.comments} camera={camera} />
       <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>
