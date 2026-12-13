@@ -7,6 +7,7 @@ import { samePage, withoutHash } from '../src/shared/paths.ts';
 import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
+import type { DocCardQueue } from './docCardQueue.ts';
 import { DocPlacements } from './docPlacements.ts';
 import type { EventStream } from './events.ts';
 import { ShellOutcomes } from './shellOutcomes.ts';
@@ -41,9 +42,10 @@ export class ClaudeOnCanvas {
   constructor(
     private readonly events: EventStream,
     patience?: number,
+    docQueue?: DocCardQueue,
   ) {
     this.outcomes = new ShellOutcomes(patience);
-    this.docCards = new DocPlacements(events);
+    this.docCards = new DocPlacements(events, docQueue);
   }
 
   private get screens() {

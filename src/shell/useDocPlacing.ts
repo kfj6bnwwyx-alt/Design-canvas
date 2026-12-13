@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type DocPlacement, PLACE_DOCS_EVENT, parsePlaceDocs } from '../shared/docPlacement.ts';
 import { type CanvasItem, DOC_WIDTH } from './board.ts';
+import { claimPlacements } from './docClaims.ts';
 import { cardsToPlace } from './docPlacing.ts';
 import type { Layers } from './layers.ts';
 import { fitBeside, OUTLINE_INSET } from './outlineFly.ts';
@@ -29,6 +30,16 @@ interface Options {
   checkpoint: () => void;
 }
 
+/** Cards beside the screens the documents are about, as one step to undo, without touching the selection or view. */
+function placeCards(options: Options, placements: DocPlacement[]): void {
+  const { boards, camera, checkpoint } = options;
+  if (!boards.board || !placements.length) return;
+  const spots = cardsToPlace(boards.board, boards.sizes, placements, camera.worldCenter());
+  if (!spots.length) return;
+  checkpoint();
+  for (const s of spots) boards.addDoc(s.x, s.y, s.slug);
+}
+
 /**
  * Cards for documents that have none. Claude's new documents arrive as `place-docs` events and are placed beside the
  * screens they're about, without touching the person's selection or view; ones that arrive before the board has
@@ -47,13 +58,11 @@ export function useDocPlacing(options: Options): DocPlacingApi {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a request arrives or the board first loads
   useEffect(() => {
-    const { boards, camera, checkpoint } = latest.current;
-    if (!boards.board || !waiting.current.length) return;
-    const spots = cardsToPlace(boards.board, boards.sizes, waiting.current, camera.worldCenter());
+    if (!latest.current.boards.board || !waiting.current.length) return;
+    const asked = waiting.current;
     waiting.current = [];
-    if (!spots.length) return;
-    checkpoint();
-    for (const s of spots) boards.addDoc(s.x, s.y, s.slug);
+    // Claimed first: a tab that lost the claim leaves the card to the one that won it.
+    void claimPlacements(asked).then((mine) => placeCards(latest.current, mine));
   }, [arrived, board !== null]);
 
   const unplaced = useMemo(() => docsWithoutCards(options.docs.bySlug, board), [options.docs.bySlug, board]);

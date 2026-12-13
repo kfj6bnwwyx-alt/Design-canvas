@@ -742,3 +742,26 @@ test('a table gets a column added, one aligned and one deleted from the toolbar,
   await expect(source).toHaveValue(/\| a \| {3}\|\n\| --: \| --- \|\n\| c \| {3}\|/);
   await client.close();
 });
+
+test('a document Claude makes gets one card, with two tabs open', async ({ page, context, request }) => {
+  const saved = async () => (await request.get('/__canvas/api/board/saved')).json();
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+
+  const client = await claude();
+  await client.callTool({ name: 'write_doc', arguments: { title: 'Shared brief', text: 'Two tabs, one card.' } });
+  const cards = async () => (await page.locator('.doc-card').count()) + (await other.locator('.doc-card').count());
+  await expect.poll(cards).toBe(1);
+  await expect.poll(async () => ((await saved())?.docs ?? []).length).toBe(1);
+
+  // Neither tab was left with a card of its own to save over the other's.
+  await expect(page.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toHaveCount(0);
+  await expect(other.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toHaveCount(0);
+  await page.reload();
+  await other.reload();
+  await expect(page.locator('.doc-card[data-doc="shared-brief"]')).toHaveCount(1);
+  await expect(other.locator('.doc-card[data-doc="shared-brief"]')).toHaveCount(1);
+  expect((await saved()).docs).toHaveLength(1);
+  await client.close();
+});

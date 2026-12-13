@@ -177,7 +177,7 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
 }
 
 /** What's in `.canvas/` that's one person's rather than the project's. */
-const LOCAL_FILES = ['claude.json*', 'edits.json', '*.unreadable', '*.damaged', 'snapshots/'];
+const LOCAL_FILES = ['claude.json*', 'edits.json', 'doc-cards.json', '*.unreadable', '*.damaged', 'snapshots/'];
 
 /** The rest of `.canvas/` is shared through git; these aren't. Adds to a `.gitignore` that's already there. */
 export async function keepLocalFilesOutOfGit(root: string): Promise<void> {
