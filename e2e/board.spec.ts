@@ -590,14 +590,8 @@ test('a toolbar menu opened with Enter is used with the arrows, and gives the fo
   await open(page);
   const zoom = page.getByRole('button', { name: /^Zoom, / });
   const menu = page.getByRole('menu', { name: 'Zoom' });
-  const rows = menu.getByRole('menuitem');
-
-  // Opened with the pointer, the menu leaves the focus where it was.
-  await zoom.click();
-  await expect(menu).toBeVisible();
-  await expect(rows.first()).not.toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
+  // A row that can't be chosen now (Zoom to selection, with nothing selected) is passed over.
+  const rows = menu.locator('[role="menuitem"]:not(:disabled)');
 
   // Opened with Enter, its first row has the focus; Down and Up move, End goes to the last, and Up from the first wraps.
   await zoom.focus();
@@ -615,6 +609,13 @@ test('a toolbar menu opened with Enter is used with the arrows, and gives the fo
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
   await expect(zoom).toBeFocused();
+
+  // Opened with the pointer, the menu leaves the focus where it was.
+  await zoom.click();
+  await expect(menu).toBeVisible();
+  await expect(rows.first()).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
 });
 
 test('the tool group is one tab stop: the arrow keys move along it, wrapping, and Enter chooses', async ({ page }) => {
@@ -637,7 +638,7 @@ test('the tool group is one tab stop: the arrow keys move along it, wrapping, an
   await page.keyboard.press('Enter');
   await expect(radio('Hand')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowDown');
-  await expect(radio('Interact')).toBeFocused();
+  await expect(radio('Interact with the page')).toBeFocused();
 
   // Before the first, round to the last; past the last, round to the first.
   await radio('Inspect').focus();
