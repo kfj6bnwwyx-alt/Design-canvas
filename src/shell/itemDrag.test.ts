@@ -55,6 +55,8 @@ describe('sizedOnBoard and sizesWithout', () => {
       a: { width: 1, height: 2 },
     });
     expect(sizesWithout(sizes, [{ item: { kind: 'note', id: 'n' }, x: 0, y: 0 }])).toBe(sizes);
+    // A name every object has is no screen's size.
+    expect(sizesWithout(sizes, [{ item: { kind: 'frame', id: 'toString' }, size: 9 }])).toBe(sizes);
   });
 });
 

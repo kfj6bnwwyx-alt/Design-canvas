@@ -156,7 +156,8 @@ function registerWriteDoc(server: McpServer, o: DocOptions) {
         'Write a document as Markdown in .canvas/docs/<slug>.md. With a title and no slug it is always a new file, ' +
         'named from the title (checkout-brief, then checkout-brief-2 if that is taken): the reply gives the slug. To ' +
         'replace a document, give its slug, and its updatedAt from read_doc as ifUpdatedAt so a version someone ' +
-        'changed since is not lost; a slug with no file makes one. A document this creates gets a card on the open ' +
+        'changed since is not lost; a slug with no file makes one, unless ifUpdatedAt is given (then there is nothing to ' +
+        'replace, and it is refused). A document this creates gets a card on the open ' +
         'board, beside the screens its "about:" names; if no board is open, the reply says so and it gets one when ' +
         'the board is next opened. Replacing one leaves its card as it is. Frontmatter "title:" and "about:" (the ' +
         'pages it describes, comma-separated) are optional. Keep what people wrote unless asked to change it. What a ' +

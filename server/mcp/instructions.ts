@@ -49,8 +49,8 @@ Showing screens: when the user wants pages on the board or wants to present them
    hide_controls: true as well, and tell them ⌘\\ (Ctrl+\\ on Windows and Linux) brings the controls back.
 5. Call screenshot_page if you need to see a page. It shows that page, not the board.
 Pages that need building: build each in source the way the project builds pages (its router and components, from
-canvas://context) first. A single-page app answers every path, so add_screen can't tell it's missing there: check with
-screenshot_page. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
+canvas://context) first. A single-page app answers every path, so add_screen can't tell it's missing there: its reply
+(and promote_draft's) carries a note when the app is like that. Check with screenshot_page. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
 
 Drafts: when the user wants to see an idea before it's built, or there's no page or app to build it in, call
 draft_screen with a whole HTML page instead of changing source. It's a screen on the board at /__canvas-draft/<name>,

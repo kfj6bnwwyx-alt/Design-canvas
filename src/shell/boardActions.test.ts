@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type DocInfo, docInfo } from '../shared/docs.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
-import { type AddingOptions, boardAdding } from './boardAdding.ts';
+import { type AddingOptions, boardAdding, DOC_NOT_MADE } from './boardAdding.ts';
 import { boardClipboard, type Clip } from './boardClipboard.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Duplicate } from './duplicates.ts';
@@ -130,6 +130,7 @@ const adding = (board: Board | null) => {
     setOpenDoc: vi.fn(),
     docs: { create: vi.fn(async () => docInfo('untitled', '', '') as DocInfo | null) },
     onDraftAdded: vi.fn(),
+    onFailed: vi.fn(),
     holdKeys: vi.fn(() => release),
   } satisfies AddingOptions;
   return { ...opts, actions: boardAdding(opts) };
@@ -261,6 +262,22 @@ describe('boardAdding', () => {
     expect(a.boards.addDoc).not.toHaveBeenCalled();
     expect(a.setOpenDoc).not.toHaveBeenCalled();
     expect(a.holdKeys.mock.results[0].value).toHaveBeenCalled();
+    expect(a.onFailed).toHaveBeenCalledWith(DOC_NOT_MADE);
+  });
+
+  it('says so too when the server could not be reached', async () => {
+    const a = adding(boardOf(frame('a')));
+    a.docs.create.mockRejectedValueOnce(new Error('offline'));
+    await a.actions.addDoc();
+    expect(a.boards.addDoc).not.toHaveBeenCalled();
+    expect(a.onFailed).toHaveBeenCalledWith(DOC_NOT_MADE);
+    expect(a.holdKeys.mock.results[0].value).toHaveBeenCalled();
+  });
+
+  it('says nothing when the document was made', async () => {
+    const a = adding(boardOf(frame('a')));
+    await a.actions.addDoc();
+    expect(a.onFailed).not.toHaveBeenCalled();
   });
 
   it('selects a duplicate', () => {

@@ -1,0 +1,24 @@
+import { useCallback, useEffect, useState } from 'react';
+import { NOTICE_MS } from './blocked.ts';
+
+/** Something an action on the board couldn't do, said over the board until it fades or is let go. */
+export interface Trouble {
+  /** What went wrong, or null when nothing is being said. */
+  text: string | null;
+  /** Say it. A newer one replaces the one showing and starts the time again. */
+  say: (text: string) => void;
+  dismiss: () => void;
+}
+
+/** One line over the board for an action that failed with nothing else to show it (a request the server refused). */
+export function useTrouble(): Trouble {
+  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
+  const say = useCallback((text: string) => setSaid((last) => ({ text, n: (last?.n ?? 0) + 1 })), []);
+  const dismiss = useCallback(() => setSaid(null), []);
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [said]);
+  return { text: said?.text ?? null, say, dismiss };
+}

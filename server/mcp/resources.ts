@@ -5,6 +5,10 @@ import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 
+const resource = (uri: string, data: unknown) => ({
+  contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+});
+
 /** The activity log, the project's context, and the context around one edit. */
 export function registerResources(
   server: McpServer,
@@ -13,24 +17,27 @@ export function registerResources(
   activity: ActivityLog | undefined,
   pictures?: Pick<EditPictures, 'get'>,
 ) {
-  const resource = (uri: string, data: unknown) => ({
-    contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
-  });
+  if (activity) registerActivity(server, activity);
+  registerProjectContext(server, context);
+  registerEditContext(server, store, context);
+  if (pictures) registerEditPicture(server, pictures);
+}
 
-  if (activity) {
-    server.registerResource(
-      'activity',
-      'canvas://activity',
-      {
-        title: 'Activity',
-        description:
-          'Recent history, oldest first: who sent, applied, verified, failed or withdrew each edit (with notes), and who commented on, replied to, resolved or deleted each comment thread.',
-        mimeType: 'application/json',
-      },
-      async (uri) => resource(uri.href, activity.recent(100)),
-    );
-  }
+function registerActivity(server: McpServer, activity: ActivityLog) {
+  server.registerResource(
+    'activity',
+    'canvas://activity',
+    {
+      title: 'Activity',
+      description:
+        'Recent history, oldest first: who sent, applied, verified, failed or withdrew each edit (with notes), and who commented on, replied to, resolved or deleted each comment thread.',
+      mimeType: 'application/json',
+    },
+    async (uri) => resource(uri.href, activity.recent(100)),
+  );
+}
 
+function registerProjectContext(server: McpServer, context: () => Promise<ProjectContext>) {
   server.registerResource(
     'project-context',
     'canvas://context',
@@ -42,7 +49,9 @@ export function registerResources(
     },
     async (uri) => resource(uri.href, await context()),
   );
+}
 
+function registerEditContext(server: McpServer, store: EditStore, context: () => Promise<ProjectContext>) {
   server.registerResource(
     'edit-context',
     new ResourceTemplate('canvas://edits/{id}/context', {
@@ -61,24 +70,24 @@ export function registerResources(
       return resource(uri.href, editContext(e, await context()));
     },
   );
+}
 
-  if (pictures) {
-    server.registerResource(
-      'edit-picture',
-      new ResourceTemplate('canvas://edits/{id}/picture', { list: undefined }),
-      {
-        title: 'Edit picture',
-        description:
-          'A picture of the element an edit is about, as the page showed it when the edit was sent, before the change. Only for an edit that lists a `picture`.',
-        mimeType: 'image/png',
-      },
-      async (_uri, { id }) => {
-        const png = pictures.get(String(id));
-        if (!png) throw new Error(`No picture of edit ${id}.`);
-        return { contents: [{ uri: pictureUri(String(id)), mimeType: 'image/png', blob: png.toString('base64') }] };
-      },
-    );
-  }
+function registerEditPicture(server: McpServer, pictures: Pick<EditPictures, 'get'>) {
+  server.registerResource(
+    'edit-picture',
+    new ResourceTemplate('canvas://edits/{id}/picture', { list: undefined }),
+    {
+      title: 'Edit picture',
+      description:
+        'A picture of the element an edit is about, as the page showed it when the edit was sent, before the change. Only for an edit that lists a `picture`.',
+      mimeType: 'image/png',
+    },
+    async (_uri, { id }) => {
+      const png = pictures.get(String(id));
+      if (!png) throw new Error(`No picture of edit ${id}.`);
+      return { contents: [{ uri: pictureUri(String(id)), mimeType: 'image/png', blob: png.toString('base64') }] };
+    },
+  );
 }
 
 /**

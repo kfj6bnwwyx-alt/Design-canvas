@@ -153,6 +153,15 @@ describe('tailwindScale v4', () => {
   });
 });
 
+describe('tailwindScale on classes named like what every object has', () => {
+  const tw = tailwindScale({ version: 4 });
+
+  it('takes `rounded-constructor` and `text-toString` for no radius and no size', () => {
+    expect(tw.current('border-radius', 'rounded-constructor', null)).toBeNull();
+    expect(tw.current('font-size', 'text-toString', null)).toBeNull();
+  });
+});
+
 describe('tailwindScale colours with alpha', () => {
   const v3 = tailwindScale({ version: 3 });
   const v4 = tailwindScale({ version: 4 });

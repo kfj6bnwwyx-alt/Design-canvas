@@ -15,6 +15,9 @@ describe('isColorProp', () => {
     expect(isColorProp('background-color')).toBe(true);
     expect(isColorProp('border-color')).toBe(false);
     expect(isColorProp('')).toBe(false);
+    // Names on every plain object are no property.
+    expect(isColorProp('toString')).toBe(false);
+    expect(isColorProp('constructor')).toBe(false);
   });
 });
 

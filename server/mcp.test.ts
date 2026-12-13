@@ -99,6 +99,26 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('calls a tool read-only only when it changes nothing, not even what the canvas shows', async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
+    expect(readOnly.sort()).toEqual([
+      'get_board_notes',
+      'get_pending_edits',
+      'list_comments',
+      'list_docs',
+      'list_screens',
+      'read_doc',
+      'resolve_name',
+    ]);
+    // These set the status line Claude shows on the canvas.
+    for (const name of ['set_status', 'screenshot_page']) {
+      expect(tools.find((t) => t.name === name)?.annotations).toMatchObject({ readOnlyHint: false });
+    }
+    await client.close();
+  });
+
   it('refuses a page the app does not serve, unless told to wait for it', async () => {
     const added: string[] = [];
     const server = createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
@@ -126,6 +146,48 @@ describe('the canvas MCP server', () => {
     expect(skipped).toEqual([{ page: '/orders/', device: 'Laptop', why: expect.stringContaining('already had') }]);
     expect(refused[0]).toMatchObject({ page: '/nope', device: 'Laptop' });
     await client.close();
+  });
+
+  it('says so when the app answers every path, so a missing page cannot be told', async () => {
+    const swapped: string[] = [];
+    const make = (catchAll: boolean) =>
+      createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
+        catchAll: async () => catchAll,
+        addScreen: async () => null,
+        drafts: {
+          drafts: { read: async () => '<p>x</p>' } as never,
+          snapshots: {} as never,
+          promote: async (slug, page) => {
+            swapped.push(`${slug} ${page}`);
+            return null;
+          },
+        },
+      });
+    const run = async (catchAll: boolean) => {
+      const [ours, theirs] = InMemoryTransport.createLinkedPair();
+      await make(catchAll).connect(ours);
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(theirs);
+      const call = async (name: string, args: Record<string, unknown>) =>
+        JSON.parse(textOf(await client.callTool({ name, arguments: args })));
+      return {
+        one: await call('add_screen', { page: '/orders' }),
+        waiting: await call('add_screen', { page: '/later', allow_missing: true }),
+        many: await call('add_screens', { pages: [{ page: '/a' }, { page: '/b' }] }),
+        promoted: await call('promote_draft', { draft: '/__canvas-draft/x', page: '/x' }),
+      };
+    };
+    const spa = await run(true);
+    expect(spa.one.note).toContain('/orders exists');
+    expect(spa.many.note).toContain('screenshot_page');
+    expect(spa.promoted.note).toContain('/x exists');
+    expect(swapped).toEqual(['x /x']);
+    // A screen asked for as waiting for its page has nothing to check.
+    expect(spa.waiting).not.toHaveProperty('note');
+    const plain = await run(false);
+    expect(plain.one).not.toHaveProperty('note');
+    expect(plain.many).not.toHaveProperty('note');
+    expect(plain.promoted).not.toHaveProperty('note');
   });
 
   it('lists the picture of an edit and serves it as a resource, when there is one', async () => {

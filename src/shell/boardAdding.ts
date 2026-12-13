@@ -21,6 +21,9 @@ import type { SelectionApi } from './useSelection.ts';
 import type { OpenDoc } from './useUiState.ts';
 import { type Box, DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
+/** Said when the server made no file for a new document. */
+export const DOC_NOT_MADE = 'Couldn’t make a new document. The canvas didn’t save one, so nothing was added.';
+
 export interface AddingOptions {
   boards: Pick<
     BoardApi,
@@ -48,6 +51,8 @@ export interface AddingOptions {
   setOpenDoc: (open: OpenDoc | null) => void;
   /** A new draft is on the board: say what it should be. */
   onDraftAdded: () => void;
+  /** Something an add couldn't do, said to the person (`useTrouble`). */
+  onFailed: (message: string) => void;
   /** Keep keys from the board's shortcuts until a field has focus: `holdKeys`, but for tests. */
   holdKeys?: () => () => void;
 }
@@ -202,7 +207,10 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       // Typing a title can start before the server has made the file: until its field has focus, keys aren't shortcuts.
       const release = (opts.holdKeys ?? holdKeys)();
       const info = await opts.docs.create().catch(() => null);
-      if (!info) return release();
+      if (!info) {
+        opts.onFailed(DOC_NOT_MADE);
+        return release();
+      }
       opts.show('docs');
       const c = camera.worldCenter();
       const doc = boards.addDoc(c.x - DOC_WIDTH.default / 2, c.y - DOC_HEIGHT / 2, info.slug);

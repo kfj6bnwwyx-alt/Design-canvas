@@ -65,8 +65,9 @@ export function useInspecting(o: Options) {
   const { elementGone } = state;
   const pickedIn = state.element?.from === 'inspector' ? state.element.screen : null;
   useEffect(() => {
-    for (const screen of Object.keys(pinRects.get())) if (!(screen in bridge.links)) pinRects.set(screen, null);
-    if (pickedIn !== null && !(pickedIn in bridge.links)) elementGone(pickedIn);
+    for (const screen of Object.keys(pinRects.get()))
+      if (!Object.hasOwn(bridge.links, screen)) pinRects.set(screen, null);
+    if (pickedIn !== null && !Object.hasOwn(bridge.links, pickedIn)) elementGone(pickedIn);
   }, [bridge.links, pinRects, pickedIn, elementGone]);
 
   // An element picked in one screen is the only one picked on the board: the screens that had the last let go of it.

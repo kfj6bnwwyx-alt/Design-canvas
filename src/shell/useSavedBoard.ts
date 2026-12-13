@@ -6,6 +6,7 @@ import { holdBoard, openBoard, releaseHeldBoard, saveBoard } from './boardStore.
 import type { Adopted } from './outsideBoard.ts';
 import { useLatest } from './useLatest.ts';
 import { useOutsideBoard } from './useOutsideBoard.ts';
+import { useSaveRetry } from './useSaveRetry.ts';
 
 const SAVE_DELAY = 300;
 
@@ -46,6 +47,7 @@ export function useSavedBoard(
   // The server's stamp on the project's board, which a held change is on top of.
   const base = useRef<number | null>(null);
   const latest = useLatest(board);
+  const { due, failed, landed } = useSaveRetry();
 
   useEffect(() => {
     if (!target) return;
@@ -76,18 +78,21 @@ export function useSavedBoard(
       if (fix) adopt(fix);
       if (conflict !== null) setConflicted(true);
       if (stamp === null) {
-        // Didn't land: the next change tries again, and pagehide holds this one.
+        // Didn't land: pagehide holds this one, and it's sent again after a wait (or sooner, with the next change).
         if (queuedText.current === text) queuedText.current = savedText.current;
+        if (conflict === null) failed();
         return;
       }
+      landed();
       keeping.current = false;
       base.current = stamp;
       savedText.current = text;
       if (latest.current && boardText(latest.current) === text) releaseHeldBoard(to, project);
     },
-    [adopt, latest, project],
+    [adopt, latest, project, failed, landed],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `due` only asks the effect to run again, for a save that failed
   useEffect(() => {
     if (!target || !board || conflicted) return;
     const text = boardText(board);
@@ -98,7 +103,7 @@ export function useSavedBoard(
       sending.current = sending.current.then(() => send(target, board, text));
     }, SAVE_DELAY);
     return () => clearTimeout(t);
-  }, [target, board, send, conflicted]);
+  }, [target, board, send, conflicted, due]);
 
   // On reload or close, browser storage holds a change not sent yet, and the next load sends it:
   // a request might not finish as the page goes, and could lose a race with the reload's own read.

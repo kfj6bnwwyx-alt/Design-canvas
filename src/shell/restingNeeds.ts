@@ -34,8 +34,8 @@ export function needsPageBecause(f: FrameModel, n: Needs): string | null {
   if (draftSlug(f.path)) return 'a draft, which has no snapshot';
   if (compared(f, n.frames)) return 'compared with another version';
   if (n.edits.some((t) => editShows(t, f))) return 'an edit shows on it or is being checked';
-  if (f.id in n.working) return 'Claude is working in it';
-  if (n.layered[f.id]) return 'a dialog is open in it';
+  if (Object.hasOwn(n.working, f.id)) return 'Claude is working in it';
+  if (Object.hasOwn(n.layered, f.id) && n.layered[f.id]) return 'a dialog is open in it';
   if (n.commentOn === f.id) return 'a comment is open on it';
   return null;
 }

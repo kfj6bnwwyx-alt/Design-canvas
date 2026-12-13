@@ -24,6 +24,11 @@ describe('why a screen needs its live page', () => {
     expect(needsPageBecause(f, needs([f]))).toBeNull();
   });
 
+  it('a screen named like something every object has is not one Claude is working in', () => {
+    const f = frame('toString');
+    expect(needsPageBecause(f, needs([f]))).toBeNull();
+  });
+
   it('a draft, which has no snapshot to stand as', () => {
     const f = frame('a', { path: '/__canvas-draft/home' });
     expect(screensNeedingPage(needs([f])).has('a')).toBe(true);

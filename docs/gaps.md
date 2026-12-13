@@ -68,7 +68,7 @@ The pointer on a screen used to keep the inspector's redraw loop going every fra
 
 | Gap | What happens |
 |---|---|
-| Promoting on a single-page app | `promote_draft` checks that the app serves the page, but a dev server that answers every path with the app says yes to any path |
+| Promoting on a single-page app | `promote_draft` checks that the app serves the page, but a dev server that answers every path with the app says yes to any path. The reply then carries a note to check the page with `screenshot_page` (`server/catchAll.ts`), but the draft is still swapped |
 | Deleted screens leave their draft | Removing a draft's screen keeps its file in `.canvas/drafts/`, so a later draft of that name replaces it. As the canvas starts, drafts unchanged for 14 days and on no screen of the saved board, nor reached by navigation from a draft that is (`server/draftLinks.ts`: links, sources, forms, a refresh, a script's `location` or `open(`, any `name.html`), move to `.canvas/drafts/.removed/` (`server/draftTidy.ts`); git sees them as moved. A draft reached only by an address a script builds from parts (`'/' + name`) isn't seen as linked. Drafts named in comments or a set-aside board stay, and nothing moves for a month after a board was set aside or when the board isn't one the shell reads. It goes by the file's age, not when a screen last showed it, so a draft whose screen was removed today can move if its file is old | An option not picked is a deleted screen: its draft follows the same rule.
 | Review verifies against the deployed site | An edit applied in source shows as failed until the change is deployed, since the canvas re-measures the site it's showing |
 | Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
@@ -292,7 +292,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 - A real Devin. It isn't installed on the machine this was written on, so its run has only met `fixtures/fake-devin.mjs`, written from the Agent Client Protocol's schema. How it names canvas tools, and whether it trusts a folder under ACP without asking, are guesses until it does.
 - Claude Code itself connected over MCP, building a screen and posting its status. The tools have been called directly, in tests and scripts, in the same protocol.
-- `add_screen` on a single-page app. Such an app answers every path, so the check for a missing page passes and only `screenshot_page` shows the page isn't there.
+- `add_screen` on a single-page app. Such an app answers every path, so the check for a missing page passes; the reply now says so in a note (found by asking for a path no route uses, `server/catchAll.ts`, unit-tested against stand-in servers), and only `screenshot_page` shows the page isn't there. A real one, such as Vite's, hasn't been asked.
 - A real single-page app with client-side routes. The fixtures are one small React app and two static pages, and what's written here about routes comes from reading the code.
 - Vue, Angular or Bootstrap projects in the browser. Detection has unit tests only.
 - `canvas issues` past 1,000 issues, and `canvas issues --push`, against the real `gh` and a real repository. Both have only met `fixtures/fake-gh.mjs`; whether `gh` takes `updated:<=` inside `--search` isn't confirmed.
