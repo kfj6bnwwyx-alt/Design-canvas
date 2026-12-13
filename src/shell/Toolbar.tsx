@@ -119,14 +119,17 @@ export function Toolbar(props: Props) {
 
 function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
   const items = TOOLS.map((t) => ({ value: t.tool }));
+  // An arrow moves the focus along the group and Enter chooses, as a click does: choosing on the way would show the
+  // comments or the lines for a tool only passed over.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const next = nextRadio(items, tool, e.key);
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const at = TOOLS[radios.indexOf(e.target as HTMLElement)]?.tool ?? tool;
+    const next = nextRadio(items, at, e.key);
     if (!next) return;
     e.preventDefault();
     // The key is the group's: the board has arrows of its own (a nudge, a pan), which this press isn't.
     e.stopPropagation();
-    onTool(next);
-    const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
     radios[TOOLS.findIndex((t) => t.tool === next)]?.focus();
   };
   return (

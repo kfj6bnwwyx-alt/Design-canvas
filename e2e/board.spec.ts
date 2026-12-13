@@ -584,37 +584,69 @@ test('a tab that missed another tab’s save asks before it saves over it', asyn
   await expect(notice).toBeHidden();
 });
 
-test('the tool group is one tab stop, and the arrow keys move to and choose the next tool, wrapping', async ({
+test('a toolbar menu opened with Enter is used with the arrows, and gives the focus back when a row is chosen', async ({
   page,
 }) => {
+  await open(page);
+  const zoom = page.getByRole('button', { name: /^Zoom, / });
+  const menu = page.getByRole('menu', { name: 'Zoom' });
+  const rows = menu.getByRole('menuitem');
+
+  // Opened with the pointer, the menu leaves the focus where it was.
+  await zoom.click();
+  await expect(menu).toBeVisible();
+  await expect(rows.first()).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // Opened with Enter, its first row has the focus; Down and Up move, End goes to the last, and Up from the first wraps.
+  await zoom.focus();
+  await page.keyboard.press('Enter');
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(rows.first()).toBeFocused();
+
+  // Choosing a row closes the menu and puts the focus back on its button, not nowhere.
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(zoom).toBeFocused();
+});
+
+test('the tool group is one tab stop: the arrow keys move along it, wrapping, and Enter chooses', async ({ page }) => {
   await open(page);
   const radio = (name: string) => page.getByRole('radio', { name, exact: true });
   await radio('Inspect').click();
   await expect(radio('Inspect')).toHaveAttribute('tabindex', '0');
   await expect(radio('Hand')).toHaveAttribute('tabindex', '-1');
 
-  // With a screen selected, the arrow is still the group's: it changes the tool and doesn't nudge the screen.
+  // With a screen selected, the arrow is still the group's: it moves along the tools and doesn't nudge the screen.
   await page.locator('.device-name').first().click();
   await expect(page.locator('.device.is-selected')).toHaveCount(1);
   const before = await page.locator('.device').first().boundingBox();
   await radio('Inspect').focus();
   await page.keyboard.press('ArrowRight');
   await expect(radio('Hand')).toBeFocused();
-  await expect(radio('Hand')).toHaveAttribute('aria-checked', 'true');
   expect(await page.locator('.device').first().boundingBox()).toEqual(before);
+  // Moving along chooses nothing: a tool passed over would show its layer. Enter chooses.
+  await expect(radio('Inspect')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Enter');
+  await expect(radio('Hand')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowDown');
   await expect(radio('Interact')).toBeFocused();
-  await expect(radio('Interact')).toHaveAttribute('aria-checked', 'true');
+
   // Before the first, round to the last; past the last, round to the first.
-  await radio('Inspect').click();
   await radio('Inspect').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(radio('Connector')).toBeFocused();
-  await expect(radio('Connector')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowUp');
   await expect(radio('Comment')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(radio('Inspect')).toBeFocused();
-  await expect(radio('Inspect')).toHaveAttribute('aria-checked', 'true');
+  await expect(radio('Hand')).toHaveAttribute('aria-checked', 'true');
 });

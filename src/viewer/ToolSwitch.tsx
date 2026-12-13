@@ -30,6 +30,7 @@ export function ToolSwitch({ tool, commentOff, onTool }: Props) {
   const items = TOOLS.map((t) => ({ value: t.tool, disabled: t.tool === 'comment' && !!commentOff }));
   const stop = tabStop(items, tool);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const next = nextRadio(items, tool, e.key);
     if (!next) return;
     e.preventDefault();
