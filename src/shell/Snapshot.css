@@ -20,21 +20,18 @@
   pointer-events: auto;
 }
 
-/* Stays the same size on screen at any zoom, like the screen's name: scaled back by the zoom from its corner, 8px in
-   (zoomStyle.ts). */
+/* Below the screen, where its page can't be covered: it reads as the name does above, in --muted on the board, and
+   stays the same size on screen at any zoom, scaled back by the zoom from its corner, 6px down (zoomStyle.ts). */
 .device-snapshot-tag {
   position: absolute;
-  top: 0;
+  top: 100%;
   left: 0;
-  max-width: calc(100% - 16px);
+  max-width: 100%;
   overflow: hidden;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: rgba(20, 21, 23, 0.82);
-  color: #f2f2f3;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: var(--small);
   line-height: 1.4;
-  transform: translate(8px, 8px);
+  transform: translateY(6px);
   transform-origin: 0 0;
   text-overflow: ellipsis;
   white-space: nowrap;

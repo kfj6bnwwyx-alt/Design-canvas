@@ -11,9 +11,10 @@ import type { Snapshot } from './useUndo.ts';
 /**
  * Rename a document's file after `title`. Resolves to the name it has now, or null if the server refused. With
  * `asNew`, the file has gone elsewhere (renamed or removed in another tab): a new document is made with that text, and
- * the cards that showed the old name show it instead.
+ * the cards that showed the old name show it instead. With `typing`, the file is written with it as it's renamed, in
+ * one request, so a tab that closes at that moment keeps both.
  */
-export type RenameDoc = (slug: string, title: string, asNew?: string) => Promise<string | null>;
+export type RenameDoc = (slug: string, title: string, asNew?: string, typing?: string) => Promise<string | null>;
 
 /** A rename the `docs` event showed, made somewhere else. A new object each time, so each is followed once. */
 export interface DocMove {
@@ -22,7 +23,7 @@ export interface DocMove {
 }
 
 export interface RenameDeps {
-  rename: (slug: string, title: string) => Promise<DocInfo | null>;
+  rename: (slug: string, title: string, typing?: string) => Promise<DocInfo | null>;
   /** A new document titled `title` holding `text`, taking the cards of `replaces`, whose file is gone. */
   recreate: (title: string, text: string, replaces: string) => Promise<DocInfo | null>;
   /** The documents' list: the old name gone, the new one in. */
@@ -37,8 +38,8 @@ export interface RenameDeps {
  */
 export const docRenamer =
   (d: RenameDeps): RenameDoc =>
-  async (slug, title, asNew) => {
-    const made = asNew === undefined ? d.rename(slug, title) : d.recreate(title, asNew, slug);
+  async (slug, title, asNew, typing) => {
+    const made = asNew === undefined ? d.rename(slug, title, typing) : d.recreate(title, asNew, slug);
     const doc = await made.catch(() => null);
     if (!doc) return null;
     if (doc.slug === slug) return slug;
@@ -56,23 +57,33 @@ export function followRename(d: Pick<RenameDeps, 'rewriteHistory' | 'renameCards
 /**
  * `docRenamer` with the server's routes, stable across renders. With `moved` (`useDocs`), a rename made in another
  * tab or by hand is followed here too, so a card and an open editor go on to the new name rather than saying the file
- * is missing.
+ * is missing. With `during`, the event stream's word on the documents waits for a rename of this tab's own to be
+ * followed (`eventHold.ts`), so a card never looks for the old name after the file has moved.
  */
-export function useDocRenaming(deps: Omit<RenameDeps, 'rename' | 'recreate'> & { moved?: DocMove | null }): RenameDoc {
+export function useDocRenaming(
+  deps: Omit<RenameDeps, 'rename' | 'recreate'> & {
+    moved?: DocMove | null;
+    during?: <T>(work: Promise<T>) => Promise<T>;
+  },
+): RenameDoc {
   const latest = useLatest(deps);
   const { moved } = deps;
   useEffect(() => {
     if (moved) followRename(latest.current, moved.from, moved.to);
   }, [moved, latest]);
   return useCallback(
-    (slug, title, asNew) =>
-      docRenamer({
-        rename: (s, t) => renameDocFile(s, t),
-        recreate: (t, text, replaces) => createDocWith(t, text, replaces),
-        renamed: (from, doc) => latest.current.renamed(from, doc),
-        rewriteHistory: (change) => latest.current.rewriteHistory(change),
-        renameCards: (from, to) => latest.current.renameCards(from, to),
-      })(slug, title, asNew),
+    (slug, title, asNew, typing) => {
+      const hold = latest.current.during ?? ((work) => work);
+      return hold(
+        docRenamer({
+          rename: (s, t, w) => renameDocFile(s, t, w),
+          recreate: (t, text, replaces) => createDocWith(t, text, replaces),
+          renamed: (from, doc) => latest.current.renamed(from, doc),
+          rewriteHistory: (change) => latest.current.rewriteHistory(change),
+          renameCards: (from, to) => latest.current.renameCards(from, to),
+        })(slug, title, asNew, typing),
+      );
+    },
     [latest],
   );
 }

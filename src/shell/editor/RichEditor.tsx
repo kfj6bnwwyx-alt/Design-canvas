@@ -8,6 +8,7 @@ import type { Align } from './extensions.ts';
 import { FORMATS, linkAt, setLink } from './formatting.ts';
 import { droppedNotice } from './notices.ts';
 import { addColumn, alignColumn, canRemoveColumn, columnAlign, removeColumn } from './tableControls.ts';
+import { rovingToolbar } from './toolbarKeys.ts';
 import { type Unreadable, useRichEditor } from './useRichEditor.ts';
 
 export interface RichHandle {
@@ -183,6 +184,7 @@ function DroppedNotice({ marks, onDismiss }: { marks: string[]; onDismiss: () =>
 export default function RichEditor(props: RichEditorProps) {
   const { body, onBody, onBlur, onUnreadable, onStuck, focusAt, handle, children } = props;
   const host = useRef<HTMLDivElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
   const [linking, setLinking] = useState(false);
   const [dropped, setDropped] = useState<string[] | null>(null);
   const editor = useRichEditor(host, {
@@ -210,9 +212,11 @@ export default function RichEditor(props: RichEditorProps) {
   useEffect(() => {
     if (editor && focusAt) editor.commands.focus(focusAt);
   }, [editor]);
+  // One stop for Tab, and the arrow keys along it.
+  useEffect(() => (toolbar.current ? rovingToolbar(toolbar.current) : undefined), []);
   return (
     <div className="doc-editor">
-      <div className="doc-editor-toolbar" role="toolbar" aria-label="Formatting">
+      <div ref={toolbar} className="doc-editor-toolbar" role="toolbar" aria-label="Formatting">
         {editor && <FormatButtons editor={editor} onLink={() => setLinking(true)} />}
         {editor && <TableButtons editor={editor} />}
         <span className="doc-editor-gap" />

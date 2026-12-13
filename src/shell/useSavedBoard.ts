@@ -29,6 +29,7 @@ export interface SaveConflict {
  */
 export function useSavedBoard(
   target: string | null,
+  project: string | null = null,
 ): [Board | null, Dispatch<SetStateAction<Board | null>>, ServerFixed | null, SaveConflict | null, Adopted | null] {
   const [board, setBoard] = useState<Board | null>(null);
   const [fixed, setFixed] = useState<ServerFixed | null>(null);
@@ -49,7 +50,7 @@ export function useSavedBoard(
   useEffect(() => {
     if (!target) return;
     let current = true;
-    openBoard(target).then(({ board: opened, held, base: stamp }) => {
+    openBoard(target, project).then(({ board: opened, held, base: stamp }) => {
       if (!current) return;
       base.current = stamp;
       savedText.current = held ? null : boardText(opened);
@@ -59,7 +60,7 @@ export function useSavedBoard(
     return () => {
       current = false;
     };
-  }, [target]);
+  }, [target, project]);
 
   // A tab that missed a save adopts what the server kept (a document's name, a hide) and saves again; undo's history
   // adopts it too (`fixed`), so no step can send it away.
@@ -71,7 +72,7 @@ export function useSavedBoard(
   /** Send one board, and keep track of what the project now holds. */
   const send = useCallback(
     async (to: string, sent: Board, text: string) => {
-      const { stamp, fix, conflict } = await saveBoard(to, sent, base.current, keeping.current);
+      const { stamp, fix, conflict } = await saveBoard(to, project, sent, base.current, keeping.current);
       if (fix) adopt(fix);
       if (conflict !== null) setConflicted(true);
       if (stamp === null) {
@@ -82,9 +83,9 @@ export function useSavedBoard(
       keeping.current = false;
       base.current = stamp;
       savedText.current = text;
-      if (latest.current && boardText(latest.current) === text) releaseHeldBoard(to);
+      if (latest.current && boardText(latest.current) === text) releaseHeldBoard(to, project);
     },
-    [adopt, latest],
+    [adopt, latest, project],
   );
 
   useEffect(() => {
@@ -105,15 +106,16 @@ export function useSavedBoard(
     if (!target) return;
     const flush = () => {
       if (latest.current && boardText(latest.current) !== savedText.current)
-        holdBoard(target, latest.current, base.current);
+        holdBoard(target, project, latest.current, base.current);
     };
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
-  }, [target, latest]);
+  }, [target, latest, project]);
 
   // A pull or an edit by hand: taken when nothing here is unsaved, else the same choice as a newer save.
   const adopted = useOutsideBoard({
     target,
+    project,
     latest,
     base,
     savedText,
@@ -125,7 +127,7 @@ export function useSavedBoard(
   const conflict = conflicted
     ? {
         reload: () => {
-          if (target) releaseHeldBoard(target);
+          if (target) releaseHeldBoard(target, project);
           window.location.reload();
         },
         keepMine: () => {

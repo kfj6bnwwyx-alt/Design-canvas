@@ -1,9 +1,7 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
-import { isObject } from './guards.ts';
+import { isObject, str } from './guards.ts';
 
 const ID = /^[\w~-]{1,64}$/;
-
-const str = (v: unknown, max = 10_000): v is string => typeof v === 'string' && v.length <= max;
 
 function isChange(c: unknown): c is Change {
   return (

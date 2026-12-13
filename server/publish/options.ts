@@ -15,7 +15,8 @@ browser, with no canvas running. Put the folder on any static host, GitHub Pages
       --project  The project whose .canvas/ board to publish (default: the current folder)
       --site     Where the app is deployed, e.g. https://you.github.io/app: its screens are shown
                  live from there, or as a picture when the site refuses to be framed
-      --target   A dev server running now: its screens are shown as pictures taken from it
+      --target   A dev server running now: its screens are shown as pictures taken from it, and the
+                 files drafts link from the app (stylesheets, images, fonts) are copied from it
       --issues   The GitHub repository comments go to as issues (default: the project's origin
                  remote, when it's on GitHub)
       --title    The board's title (default: the project folder's name)

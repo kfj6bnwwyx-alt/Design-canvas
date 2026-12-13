@@ -9,6 +9,8 @@ import { api, at, type Handler, onBody, type Route } from './route.ts';
 
 /** A whole document as JSON: every quote and line in it can take two bytes. */
 const MAX_DOC_BODY = MAX_DOC * 2 + 1000;
+/** A title's length in a rename, which used to be all the body could hold. */
+const MAX_TITLE_BODY = 2000;
 const DOC_PATH = api('docs/');
 
 const RENAME = '/rename';
@@ -51,14 +53,16 @@ function docRoute(docs: DocFiles): Handler {
   };
 }
 
-/** `POST docs/<slug>/rename` with `{ title }`: the file named after the title, as `DocFiles.rename` does it. */
+/** `POST docs/<slug>/rename` with `{ title, text? }`: the file named after the title, as `DocFiles.rename` does it. */
 function renameRoute(docs: DocFiles): Handler {
   return async (req, res) => {
     try {
       const slug = slugOf(req.url, RENAME);
-      const body = await readJson(req, 4000);
+      const body = await readJson(req, MAX_DOC_BODY);
       if (!isObject(body) || typeof body.title !== 'string') throw new BadRequest('need title');
-      return json(res, await docs.rename(slug, body.title));
+      if (body.title.length > MAX_TITLE_BODY) throw new BadRequest('That title is too long.');
+      if (body.text !== undefined && typeof body.text !== 'string') throw new BadRequest('need text');
+      return json(res, await docs.rename(slug, body.title, body.text));
     } catch (err) {
       if (err instanceof BadRequest) return refuse(res, err);
       return json(res, { error: (err as Error).message }, 500);

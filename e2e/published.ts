@@ -58,13 +58,15 @@ export async function waitForInspector(page: Page, screen: string): Promise<void
 
 /**
  * Runs in every page of the board, framed screens included, before their own scripts: keeps the last mode the board
- * told this page's inspector. Its listener comes before the inspector's, in the same dispatch, so a mode seen here
+ * told this page's inspector, and how many times it was told to let go of the element picked in it. Its listener comes before the inspector's, in the same dispatch, so a mode seen here
  * has been handled by the inspector by the time anything else can run in that page.
  */
 function rememberModes(): void {
   if (window.parent === window) return;
   addEventListener('message', (e) => {
-    if (e.data?.type === 'set-mode') (window as unknown as { lastMode?: string }).lastMode = e.data.mode;
+    const seen = window as unknown as { lastMode?: string; letGoCount?: number };
+    if (e.data?.type === 'set-mode') seen.lastMode = e.data.mode;
+    if (e.data?.type === 'deselect') seen.letGoCount = (seen.letGoCount ?? 0) + 1;
   });
 }
 
@@ -75,6 +77,12 @@ function rememberModes(): void {
 export async function waitForMode(page: Page, screen: string, mode: 'inspect' | 'comment'): Promise<void> {
   const frame = await frameOf(page, screen);
   await expect.poll(() => frame.evaluate(() => (window as unknown as { lastMode?: string }).lastMode)).toBe(mode);
+}
+
+/** How many times the page in a screen has been told to let go of what was picked in it. */
+export async function letGoCount(page: Page, screen: string): Promise<number> {
+  const frame = await frameOf(page, screen);
+  return frame.evaluate(() => (window as unknown as { letGoCount?: number }).letGoCount ?? 0);
 }
 
 /**

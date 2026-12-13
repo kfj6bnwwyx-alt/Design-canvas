@@ -17,7 +17,7 @@ export interface Moving {
 }
 
 /** A screen's height, or a document card's width, as its edge is dragged. */
-export interface Sizing {
+interface Sizing {
   item: { kind: 'frame' | 'doc'; id: string };
   size: number;
 }
@@ -100,7 +100,7 @@ interface Drag {
 
 type Listener = () => void;
 
-export interface ItemDrag {
+interface ItemDrag {
   /** A drag starts: its key, for what it changes and when it ends. `cancel` stops it following the pointer. */
   begin: (cancel: () => void) => number;
   /** The thing this drag holds is now here, or this size, on `board`. */

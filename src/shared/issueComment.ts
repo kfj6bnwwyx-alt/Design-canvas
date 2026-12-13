@@ -5,6 +5,7 @@
 import { type CommentAnchor, describeAnchor, parseAnchor } from './comment.ts';
 import { isObject } from './guards.ts';
 import { isRepository } from './published.ts';
+import { clip } from './text.ts';
 
 /** What the viewer knows about where the comment was left. */
 export interface IssueComment {
@@ -20,7 +21,7 @@ export interface IssueComment {
 }
 
 /** What `readIssueComment` finds in an issue's body. */
-export interface ReadComment {
+interface ReadComment {
   anchor: CommentAnchor;
   breakpoint?: string;
   /** What the person wrote, trimmed; empty when they left the invitation as it was. */
@@ -42,7 +43,7 @@ const FOOTER = /(^|\n)---\n(?:(?:Screen|Page|Element|Board): [^\n]*(?:\n|$))+/;
 
 const oneLine = (v: string, max: number) => {
   const s = v.replace(/\s+/g, ' ').trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+  return clip(s, max);
 };
 
 /** The start of a string, never cutting a character in two. */

@@ -1,6 +1,7 @@
-import { parseAddNote } from '../shared/noteCommands.ts';
+import { type AddNoteRequest, parseAddNote } from '../shared/noteCommands.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { MAX_NOTES } from './boardParse.ts';
+import { cardHeights } from './cardHeights.ts';
 import { FULL_NOTES } from './duplicates.ts';
 import { isError } from './lineCommands.ts';
 import { wantedSpot } from './noteCommands.ts';
@@ -23,13 +24,13 @@ interface Options {
 export function useNoteCommands(options: Options): void {
   const latest = useLatest(options);
 
-  const add = async (request: { text: string; near?: { page: string; device?: string } }): Promise<ShellOutcome> => {
+  const add = async (request: AddNoteRequest): Promise<ShellOutcome> => {
     const { boards, view, checkpoint } = latest.current;
     const { board } = boards;
     if (!board) return { error: 'The board is not ready yet.' };
     if (board.notes.length >= MAX_NOTES) return { error: `${FULL_NOTES}; remove some first.` };
     const { center, view: sight } = view();
-    const spot = wantedSpot(board, boards.sizes, request.near, center);
+    const spot = wantedSpot(board, boards.sizes, request.near, center, cardHeights.all());
     if (isError(spot)) return spot;
     checkpoint();
     const note = boards.addNoteNear(spot.x, spot.y, request.near ? undefined : (sight ?? undefined));

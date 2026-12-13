@@ -4,7 +4,7 @@ import type { RunEvent } from '../types.ts';
 type Json = Record<string, unknown>;
 
 /** A tool call as the panel knows them, whatever Devin calls it. */
-export interface DevinTool {
+interface DevinTool {
   name: string;
   input: Json;
 }

@@ -21,4 +21,12 @@ describe('FitsFile', () => {
     await expect(fs.stat(path.join(root, '.canvas', 'fits.json'))).rejects.toThrow();
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
+
+  it('keeps itself out of git, like every file in .canvas/ that is one machine’s', async () => {
+    const root = await tempDir();
+    const file = new FitsFile(root);
+    await file.set(saved);
+    expect(await fs.readFile(path.join(root, '.canvas', '.gitignore'), 'utf8')).toMatch(/^fits\.json$/m);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
 });

@@ -7,7 +7,7 @@ import type { Size } from './camera.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
 /** How wide a row of tidied screens may get before the next screen starts a new one. */
-export const TIDY_ROW_WIDTH = 6000;
+const TIDY_ROW_WIDTH = 6000;
 
 type Unit = FrameModel[];
 type Sizes = Record<string, Size>;

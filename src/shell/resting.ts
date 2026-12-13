@@ -4,13 +4,13 @@
 // reason to is unclear.
 
 /** How many of the most recently used screens always stay live, so a small board never changes how it behaves. */
-export const KEEP_LIVE = 6;
+const KEEP_LIVE = 6;
 /** How long a screen out of view must have gone unused before it rests, in ms. */
 export const REST_AFTER = 30_000;
 /** The same for one in view: it rests later, since its snapshot is looked at. */
 export const REST_AFTER_IN_VIEW = 90_000;
 /** The oldest a snapshot may be and still stand for its page, in ms. */
-export const SNAPSHOT_MAX_AGE = 24 * 60 * 60 * 1000;
+const SNAPSHOT_MAX_AGE = 24 * 60 * 60 * 1000;
 
 /** What the board knows about one screen when it decides. */
 export interface Candidate {
@@ -33,7 +33,7 @@ export interface Candidate {
   inView: boolean;
 }
 
-export interface RestingOptions {
+interface RestingOptions {
   keepLive?: number;
   restAfter?: number;
   restAfterInView?: number;
@@ -65,7 +65,7 @@ function recent(cands: Candidate[], keepLive: number): Set<string> {
   return new Set(ranked.slice(0, keepLive).map(({ c }) => c.id));
 }
 
-export interface RestingPlan {
+interface RestingPlan {
   /** Screens to put to rest. */
   rest: string[];
   /** Screens resting that must come back. */

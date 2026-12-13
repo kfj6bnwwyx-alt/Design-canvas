@@ -2,7 +2,7 @@
 // `data-md-id`, not as the page's own `id`, so two documents open at once on the board can each have an `intro`.
 
 /** The element in `root` that has this id, if there is one. */
-export function targetOf(root: Element, id: string): HTMLElement | null {
+function targetOf(root: Element, id: string): HTMLElement | null {
   for (const el of root.querySelectorAll<HTMLElement>('[data-md-id]')) if (el.dataset.mdId === id) return el;
   return null;
 }

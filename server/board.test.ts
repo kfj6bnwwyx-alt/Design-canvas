@@ -44,6 +44,62 @@ describe('BoardFile', () => {
     await cleanUp(root);
   });
 
+  it('keeps the stamp out of the file, and writes nothing for a save that changes nothing', async () => {
+    const root = await tempDir();
+    const saved = path.join(root, '.canvas', 'board.json');
+    const file = new BoardFile(root);
+    await file.load();
+    const first = await file.set(board);
+    const text = await fs.readFile(saved, 'utf8');
+    expect(text).not.toContain('savedAt');
+    const before = (await fs.stat(saved)).mtimeMs;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await file.set({ ...board })).toBe(first);
+    expect((await fs.stat(saved)).mtimeMs).toBe(before);
+    const second = await file.set({ ...board, notes: [{ id: 'n' }] });
+    expect(second).toBeGreaterThan(first);
+    expect(await fs.readFile(saved, 'utf8')).not.toBe(text);
+    await cleanUp(root);
+  });
+
+  it('keeps the file of its stamp out of git from the first save', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const ignored = await fs.readFile(path.join(root, '.canvas', '.gitignore'), 'utf8');
+    expect(ignored.split('\n')).toContain('board-stamp.json');
+    await cleanUp(root);
+  });
+
+  it('keeps its stamp over a restart when the file is as it was left, and takes a new one when it is not', async () => {
+    const root = await tempDir();
+    const saved = path.join(root, '.canvas', 'board.json');
+    const file = new BoardFile(root);
+    await file.load();
+    const first = await file.set(board);
+    const same = new BoardFile(root);
+    await same.load();
+    expect(same.get()).toEqual({ ...board, savedAt: first });
+
+    await fs.writeFile(saved, `${JSON.stringify({ ...board, notes: [{ id: 'n' }] })}\n`);
+    const changed = new BoardFile(root);
+    await changed.load();
+    expect((changed.get() as { savedAt: number }).savedAt).toBeGreaterThan(first);
+    await cleanUp(root);
+  });
+
+  it('reads a file from before stamps left it, and a sidecar that is damaged', async () => {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.writeFile(path.join(root, '.canvas', 'board.json'), JSON.stringify({ ...board, savedAt: 42 }));
+    await fs.writeFile(path.join(root, '.canvas', 'board-stamp.json'), '{ nope');
+    const file = new BoardFile(root);
+    await file.load();
+    expect((file.get() as { savedAt: number }).savedAt).toBe(42);
+    await cleanUp(root);
+  });
+
   it('applies writes in order, so the last one wins', async () => {
     const root = await tempDir();
     const file = new BoardFile(root);
@@ -60,7 +116,8 @@ describe('BoardFile', () => {
     const before = Date.now();
     const first = await file.set({ savedAt: 1 });
     expect(first).toBeGreaterThanOrEqual(before);
-    const stamps = [first, await file.set({}), await file.set({}), await file.set({})];
+    // A save that changes nothing keeps the stamp, so each of these says something new.
+    const stamps = [first, await file.set({ n: 1 }), await file.set({ n: 2 }), await file.set({ n: 3 })];
     for (let i = 1; i < stamps.length; i++) expect(stamps[i]).toBeGreaterThan(stamps[i - 1]);
 
     // A clock set far ahead when the file was written doesn't send stamps backward.
@@ -68,7 +125,7 @@ describe('BoardFile', () => {
     await fs.writeFile(path.join(root, '.canvas', 'board.json'), JSON.stringify({ savedAt: ahead }));
     const again = new BoardFile(root);
     await again.load();
-    expect(await again.set({})).toBe(ahead + 1);
+    expect(await again.set({})).toBeGreaterThan(ahead);
     await cleanUp(root);
   });
 

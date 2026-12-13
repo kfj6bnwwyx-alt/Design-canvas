@@ -82,6 +82,12 @@ select {
   color: inherit;
 }
 
+/* A prompt in an empty field reads on the field's ground (4.5:1): the browser's own grey is 3:1 there. */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
 code,
 kbd {
   font-family: var(--mono);

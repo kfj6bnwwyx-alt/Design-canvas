@@ -4,7 +4,7 @@ import type { View } from './viewport.ts';
 /** World px between dots. */
 export const GRID = 24;
 
-export interface GridPlacement {
+interface GridPlacement {
   /** The tile on screen, in px. */
   tile: number;
   /** Where the layer sits, in px: within one tile left of and above the board's corner. */

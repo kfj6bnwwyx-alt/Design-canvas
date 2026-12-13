@@ -51,7 +51,9 @@ export type MenuEntry =
       run: () => void;
     }
   | { kind: 'submenu'; label: string; disabled?: boolean; hint?: string; entries: MenuEntry[] }
-  | { kind: 'separator' };
+  | { kind: 'separator' }
+  /** What the menu is for: a quiet first row that can't be chosen. */
+  | { kind: 'heading'; label: string };
 
 const SEPARATOR: MenuEntry = { kind: 'separator' };
 
@@ -249,7 +251,11 @@ export const boardEntries = (
   ] satisfies MenuEntry[];
 
 /** Whether an entry can be moved onto and chosen. */
-const isChoosable = (e: MenuEntry): boolean => e.kind !== 'separator' && !e.disabled;
+const isChoosable = (e: MenuEntry): boolean => e.kind !== 'separator' && e.kind !== 'heading' && !e.disabled;
+
+/** A menu with its title as the first row, and a rule under it. */
+export const titled = (title: string | null, entries: MenuEntry[]): MenuEntry[] =>
+  title ? [{ kind: 'heading', label: title }, SEPARATOR, ...entries] : entries;
 
 /** The next choosable entry from `from` in `dir`, wrapping round; -1 when there's none. */
 export function stepTo(entries: MenuEntry[], from: number, dir: 1 | -1): number {

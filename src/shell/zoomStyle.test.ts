@@ -66,9 +66,9 @@ describe('boardRules', () => {
     expect(rule(boardRules(0.5), '.doc-card-width')).toBe('transform: scaleX(2) translateX(50%);');
   });
 
-  it("gives a snapshot's tag its inset on screen, and the width left of the screen", () => {
+  it("puts a snapshot's tag a step below the screen, no wider on screen than it", () => {
     expect(rule(boardRules(0.5), '.device-snapshot-tag')).toBe(
-      'transform: scale(2) translate(8px, 8px); max-width: calc(50% - 16px);',
+      'transform: scale(2) translateY(6px); max-width: calc(50%);',
     );
   });
 

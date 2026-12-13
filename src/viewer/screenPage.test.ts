@@ -24,6 +24,13 @@ describe('canvasPage', () => {
     expect(canvasPage(frame, live, '/shop/orders?tab=open#list')).toBe('/orders?tab=open');
   });
 
+  it('names a live screen moved to another #/route by where it is now', () => {
+    const app = { path: '/#/orders' };
+    const hashed: ScreenSource = { kind: 'live', url: 'https://example.com/shop/#/orders' };
+    expect(canvasPage(app, hashed, '/shop/#/orders')).toBe('/#/orders');
+    expect(canvasPage(app, hashed, '/shop/#/settings')).toBe('/shop/#/settings');
+  });
+
   it('names a live screen followed elsewhere by where it is now', () => {
     expect(canvasPage(frame, live, '/shop/orders/42')).toBe('/shop/orders/42');
   });

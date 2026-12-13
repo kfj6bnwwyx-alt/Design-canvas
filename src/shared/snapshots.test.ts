@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SNAPSHOT, parseSnapshotUpload, snapshotId } from './snapshots.ts';
+import { MAX_SNAPSHOT, parseSnapshotUpload, snapshotId, snapshotMatch } from './snapshots.ts';
 
 it('takes a snapshot only as the shell would send it', () => {
   const ok = { page: '/shop?x=1#y', width: 390, html: '<p>hi</p>', scrollY: 12.4 };
@@ -39,4 +39,10 @@ describe('the size cap', () => {
     expect(parseSnapshotUpload({ page: '/a', width: 1280, html: wide, scrollY: 0 })).toBeNull();
     expect(parseSnapshotUpload({ page: '/a', width: 1280, html: 'é'.repeat(1000), scrollY: 0 })).not.toBeNull();
   });
+});
+
+it('matches a screen to its snapshot by its page, keeping a hash route and dropping an anchor', () => {
+  expect(snapshotMatch('/shop#reviews', 390)).toBe(snapshotMatch('/shop', 390));
+  expect(snapshotMatch('/#/orders', 390)).not.toBe(snapshotMatch('/#/settings', 390));
+  expect(parseSnapshotUpload({ page: '/#/orders', width: 390, html: '<p>x</p>', scrollY: 0 })?.page).toBe('/#/orders');
 });

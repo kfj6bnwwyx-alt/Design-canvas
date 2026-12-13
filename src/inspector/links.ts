@@ -5,7 +5,7 @@ const MAX_LINKS = 100;
 const LATE = 1500;
 
 /** The paths this page links to on its own site. */
-export function pageLinks(doc: Document, origin: string): string[] {
+function pageLinks(doc: Document, origin: string): string[] {
   const links = new Set<string>();
   for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (a.origin === origin) links.add(a.pathname + a.search);

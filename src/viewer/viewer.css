@@ -19,7 +19,7 @@
     --line: #d6d9de;
     --text: #1b1d21;
     --muted: #565b64;
-    --faint: #80858e;
+    --faint: #61666f;
     --accent: #2563d9;
     --accent-soft: rgba(37, 99, 217, 0.12);
     --warn: #b4512d;
@@ -32,6 +32,17 @@
     --line-ink: #5d626b;
     --label-ink: #1b1d21;
     --label-halo: #e9ebef;
+  }
+
+  /* The canvas's amber and green tags are made for a dark ground: on this one they fall to 1.8:1 and 2.3:1. */
+  .viewer .device-draft {
+    background: color-mix(in srgb, #7a5000 16%, transparent);
+    color: #7a5000;
+  }
+
+  .viewer .device-ready {
+    background: color-mix(in srgb, #176b2c 14%, transparent);
+    color: #176b2c;
   }
 }
 
@@ -608,7 +619,7 @@ body {
   position: absolute;
   padding: 0 6px;
   border-radius: 3px;
-  background: #4f8cff;
+  background: var(--accent-fill);
   color: #fff;
   font:
     11px / 1.6 ui-monospace,
@@ -781,7 +792,7 @@ body {
 
 .viewer-copy-hint {
   flex: none;
-  color: var(--accent);
+  color: var(--muted);
   font-size: 11px;
 }
 

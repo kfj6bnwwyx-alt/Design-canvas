@@ -86,6 +86,8 @@ export interface AssembleInput {
   docs?: Map<string, string>;
   /** The project's images those documents show, as `readDocImages` read them. */
   images?: DocImages;
+  /** The app's files the drafts link, copied beside the board (`copyAppForDrafts`), by path in the folder. */
+  appFiles?: Map<string, Uint8Array>;
   issues?: string;
 }
 
@@ -142,6 +144,7 @@ export function assemble(input: AssembleInput): Published {
   };
   const files = boardFiles(input, sources);
   for (const [rel, bytes] of input.images?.files ?? []) files.set(rel, bytes);
+  for (const [rel, bytes] of input.appFiles ?? []) files.set(rel, bytes);
   files.set(PUBLISHED_FILE, publishedText(published));
   return { board: published, files };
 }

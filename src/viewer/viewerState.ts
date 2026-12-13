@@ -23,6 +23,8 @@ export interface ViewerState {
   element: SelectedElement | null;
   /** A comment started with the Comment tool, waiting to be taken to GitHub. */
   draft: CommentDraft | null;
+  /** Screens whose pages still hold an element picked in them that is no longer the one picked: to be told to let go. */
+  release: string[];
 }
 
 export type ViewerAction =
@@ -33,9 +35,13 @@ export type ViewerAction =
   | { type: 'element-gone'; screen: string }
   /** The element picked in a screen's page, measured again. */
   | { type: 'element-measured'; screen: string; element: ElementSnapshot }
+  /** An element picked in a screen's page, which is now the only one picked: the screen that had the last lets go. */
+  | { type: 'picked'; screen: string; element: ElementSnapshot }
+  /** These screens were told to let go. */
+  | { type: 'released'; screens: string[] }
   | { type: 'draft'; draft: CommentDraft | null };
 
-export const initialViewerState: ViewerState = { tool: 'look', thread: null, element: null, draft: null };
+export const initialViewerState: ViewerState = { tool: 'look', thread: null, element: null, draft: null, release: [] };
 
 export function viewerReducer(state: ViewerState, action: ViewerAction): ViewerState {
   switch (action.type) {
@@ -53,9 +59,27 @@ export function viewerReducer(state: ViewerState, action: ViewerAction): ViewerS
       return pickedIn(state, action.screen)
         ? { ...state, element: { screen: action.screen, element: action.element, from: 'inspector' } }
         : state;
+    case 'picked':
+      return picked(state, action.screen, action.element);
+    case 'released':
+      return state.release.some((s) => action.screens.includes(s))
+        ? { ...state, release: state.release.filter((s) => !action.screens.includes(s)) }
+        : state;
     case 'draft':
       return state.draft === action.draft ? state : { ...state, draft: action.draft };
   }
+}
+
+/**
+ * A pick in a screen, decided on the state as it is now. Picks in two screens can arrive before the board has drawn
+ * the first, so which screen had the last pick is never read from what was drawn: it's what this state held.
+ */
+function picked(state: ViewerState, screen: string, element: ElementSnapshot): ViewerState {
+  const had = state.element;
+  const letGo = had?.from === 'inspector' && had.screen !== screen ? had.screen : null;
+  const waiting = state.release.filter((s) => s !== screen);
+  const release = letGo && !waiting.includes(letGo) ? [...waiting, letGo] : waiting;
+  return { ...state, element: { screen, element, from: 'inspector' }, release };
 }
 
 const pickedIn = (state: ViewerState, screen: string) =>

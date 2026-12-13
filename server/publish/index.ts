@@ -5,9 +5,11 @@ import type { Thread } from '../../src/shared/comment.ts';
 import { PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
 import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/shell/board.ts';
 import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
+import type { AppFetch } from './appFetch.ts';
 import { assemble, type Published } from './assemble.ts';
 import { type Built, builtFiles, filesIn } from './built.ts';
 import { type CaptureJob, type CaptureResult, captureAll } from './capture.ts';
+import { copyAppForDrafts } from './draftApps.ts';
 import { checkOutFolder, NO_JEKYLL, prepareOutFolder, writeOutFolder } from './folder.ts';
 import { checkAll } from './framing.ts';
 import { withoutHidden } from './hidden.ts';
@@ -29,6 +31,8 @@ export interface PublishDeps {
   confirm: (yes: boolean) => Promise<boolean>;
   say: (text: string) => void;
   now: () => Date;
+  /** How files of the app are asked for, for the drafts: by default over HTTP, from `--target`. */
+  fetchApp?: AppFetch;
 }
 
 async function askToPublish(yes: boolean): Promise<boolean> {
@@ -155,19 +159,32 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
     const { board, threads, docs } = project;
     const planned = new Map(board.frames.map((f) => [f.id, planScreen(f, facts)]));
     const images = await readDocImages(o.project, docs);
-    const { plans, unsent, notices } = await dressedWithUnsent(o, board, planned, [
+    const apps = await copyAppForDrafts(planned, o.target, deps.fetchApp);
+    const { plans, unsent, notices } = await dressedWithUnsent(o, board, apps.plans, [
       ...project.notices,
       ...images.notices,
+      ...(apps.copy?.notices ?? []),
     ]);
     const summary = { out: o.out, title: o.title, board, plans, threads: threads.length, docs: docs.size, issues };
-    deps.say(describePublish({ ...summary, images: images.files.size, notices, left, unsent }));
+    const appFiles = apps.copy?.files ?? new Map<string, Uint8Array>();
+    deps.say(
+      describePublish({
+        ...summary,
+        images: images.files.size,
+        appFiles: appFiles.size,
+        appPaths: apps.copy?.paths,
+        notices,
+        left,
+        unsent,
+      }),
+    );
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
     const jobs = captureJobs(board, plans, threads);
     const shots = browser
       ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
       : new Map<string, CaptureResult>();
     const publishedAt = deps.now().toISOString();
-    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, images, issues });
+    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, images, appFiles, issues });
   } finally {
     await browser?.close();
   }

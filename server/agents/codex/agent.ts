@@ -71,20 +71,29 @@ function driveTurn(setup: RunSetup, hears: RunHears, turnOver: Promise<void>) {
   };
 }
 
+/** Text of two messages would run together with nothing between them: a break goes in ahead of the second one's text. */
+function messageBreaks(onEvent: RunHears['onEvent']) {
+  let afterMessage = false;
+  return (method: string, params: Json) => {
+    if (method === 'item/agentMessage/delta') {
+      if (afterMessage) onEvent({ type: 'text', text: '\n\n' });
+      afterMessage = false;
+    }
+    if (method === 'item/completed' && isObject(params.item) && params.item.type === 'agentMessage')
+      afterMessage = true;
+  };
+}
+
 function start(bin: string, setup: RunSetup, hears: RunHears) {
   const items = new Map<string, Json>();
-  // Text of two messages would run together with nothing between them.
-  let afterMessage = false;
+  const separate = messageBreaks((event) => hears.onEvent(event));
   let finishTurn: (failure: string | null) => void = () => {};
   const turnOver = new Promise<void>((resolve, reject) => {
     finishTurn = (failure) => (failure ? reject(new Error(failure)) : resolve());
   });
   const onNotification = (method: string, params: Json) => {
     if (method === 'item/started' && isObject(params.item)) items.set(String(params.item.id), params.item);
-    if (method === 'item/agentMessage/delta' && afterMessage) hears.onEvent({ type: 'text', text: '\n\n' });
-    if (method === 'item/agentMessage/delta') afterMessage = false;
-    if (method === 'item/completed' && isObject(params.item) && params.item.type === 'agentMessage')
-      afterMessage = true;
+    separate(method, params);
     for (const event of readCodexNotification(method, params)) hears.onEvent(event);
     if (method === 'turn/completed') finishTurn(turnFailure(params));
   };

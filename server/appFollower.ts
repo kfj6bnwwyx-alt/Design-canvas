@@ -10,7 +10,7 @@ export interface Probes {
   servesPage(url: URL, timeout?: number): Promise<boolean>;
 }
 
-export interface FollowerOptions {
+interface FollowerOptions {
   /** How long the target's port may stay empty after the script first says where it is, or after going back to it. */
   grace: number;
   /** The canvas's own ports, which the app is never followed to. */

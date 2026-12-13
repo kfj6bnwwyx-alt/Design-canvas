@@ -2,7 +2,7 @@
 // hears nothing, so this is where it went in; and when the board moves under a still pointer (a pan, a zoom), the
 // browser may not say the pointer is now over another screen, but this is still where the pointer is.
 
-export interface PointerSpot {
+interface PointerSpot {
   /** Whether the last spot is inside this element's box as it is now, with nothing else on top of it there. */
   over: (el: Element | null | undefined) => boolean;
   /** A trusted event with a pointer position. */

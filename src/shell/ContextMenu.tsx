@@ -374,6 +374,13 @@ function useRefusal() {
 
 function MenuRow({ entry, open, refused, ref, onPoint, onPress }: RowProps) {
   if (entry.kind === 'separator') return <hr className="menu-separator" />;
+  // The menu's own name says it to assistive technology; this shows what the rows below act on.
+  if (entry.kind === 'heading')
+    return (
+      <div className="menu-heading" aria-hidden="true" title={entry.label}>
+        {entry.label}
+      </div>
+    );
   const common = {
     ref,
     type: 'button' as const,

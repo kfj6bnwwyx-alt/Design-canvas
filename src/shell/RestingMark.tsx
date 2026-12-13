@@ -3,7 +3,7 @@ import { restingScreens } from './restingScreens.ts';
 import './HeldMark.css';
 
 /** What the mark is called, for someone who can't see its picture. */
-export const RESTING_NAME = 'Resting';
+const RESTING_NAME = 'Resting';
 
 const RESTING_TITLE =
   'This screen is showing its last-seen snapshot instead of a live page, to save your computer’s work, because you haven’t used it for a while. Point at it or select it and the live page comes back. Turn on Keep every screen live in the eye menu to stop this.';

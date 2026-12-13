@@ -65,7 +65,7 @@ import { useWorking } from './useWorking.ts';
 const NO_FRAMES: FrameModel[] = [];
 
 /** What App draws from: each area takes the domains it needs. */
-export interface ShellView {
+interface ShellView {
   /** Null until there's a board to draw. */
   ready: Ready | null;
   uiHidden: boolean;
@@ -87,7 +87,7 @@ export function useShell(): ShellView {
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
 
-  const boards = useBoard(target);
+  const boards = useBoard(target, config.projectKey);
   const agentStatus = useAgentStatus();
   const { board, sizes } = boards;
   const { layers, show, toggle } = useLayers(target);
@@ -212,6 +212,7 @@ export function useShell(): ShellView {
   });
   const renameDoc = useDocRenaming({
     moved: docs.moved,
+    during: docs.during,
     renamed: docs.renamed,
     rewriteHistory: history.rewrite,
     renameCards: boards.renameDocCards,

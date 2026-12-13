@@ -3,7 +3,6 @@ import {
   docFile,
   docInfo,
   docSlug,
-  docStamp,
   docStampsChanged,
   docText,
   docTitle,
@@ -149,11 +148,6 @@ describe('names made from titles', () => {
 });
 
 describe('the docs event', () => {
-  it('says which documents there are and when each changed, not what they say', () => {
-    const doc = docInfo('brief', FILE, '2026-12-01T12:00:00Z');
-    expect(docStamp(doc)).toEqual({ slug: 'brief', updatedAt: '2026-12-01T12:00:00Z' });
-  });
-
   it('reads the stamps from untrusted JSON, each slug once', () => {
     const data = {
       docs: [{ slug: 'a', updatedAt: '1' }, { slug: 'a', updatedAt: '2' }, { slug: '../x', updatedAt: '3' }, 4],

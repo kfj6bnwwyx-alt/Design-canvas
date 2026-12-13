@@ -34,6 +34,18 @@ describe('SnapshotFiles', () => {
     expect(await fs.readFile(path.join(root, '.canvas/.gitignore'), 'utf8')).toMatch(/^snapshots\/$/m);
   });
 
+  it('keeps a hash route apart from the page it is on, but not an anchor', async () => {
+    const orders = await files.write(upload('<p>orders</p>', '/#/orders'));
+    const settings = await files.write(upload('<p>settings</p>', '/#/settings'));
+    expect(settings.id).not.toBe(orders.id);
+    expect(settings.page).toBe('/#/settings');
+    expect(await files.read(orders.id)).toBe('<p>orders</p>');
+    expect((await files.lastSeen('/#/orders', 1280))?.html).toBe('<p>orders</p>');
+    expect(await files.lastSeen('/', 1280)).toBeNull();
+    const again = await files.write(upload('<p>orders 2</p>', '/#/orders'));
+    expect(again.id).toBe(orders.id);
+  });
+
   it('gives what a page last showed, at its width or else at the newest one', async () => {
     await files.write(upload('<p>wide</p>', '/shop', 1280));
     await files.write(upload('<p>small</p>', '/shop', 390));

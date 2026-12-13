@@ -28,11 +28,17 @@ describe('docRenamer', () => {
   it('renames the file, then the history, then the cards, so the change is no step of its own to undo', async () => {
     const { deps, calls, snapshots, rename } = setup(info('pricing-brief'));
     expect(await rename('untitled', 'Pricing brief')).toBe('pricing-brief');
-    expect(deps.rename).toHaveBeenCalledWith('untitled', 'Pricing brief');
+    expect(deps.rename).toHaveBeenCalledWith('untitled', 'Pricing brief', undefined);
     expect(deps.renamed).toHaveBeenCalledWith('untitled', info('pricing-brief'));
     expect(calls).toEqual(['renamed', 'history', 'cards']);
     expect(snapshots[0].board.docs?.[0].slug).toBe('pricing-brief');
     expect(deps.renameCards).toHaveBeenCalledWith('untitled', 'pricing-brief');
+  });
+
+  it('sends the typing along with the rename, for the server to write first', async () => {
+    const { deps, rename } = setup(info('pricing-brief'));
+    await rename('untitled', 'Pricing brief', undefined, 'Typed');
+    expect(deps.rename).toHaveBeenCalledWith('untitled', 'Pricing brief', 'Typed');
   });
 
   it('changes nothing when the name stays, or the server refuses', async () => {

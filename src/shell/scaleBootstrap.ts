@@ -1,8 +1,10 @@
 import type { StyleProp } from '../shared/protocol.ts';
 import {
+  type ColorProp,
   isColorProp,
   RADIUS_STEPS,
   setsColor,
+  setsOpacity,
   setsRadius,
   themeColorClass,
   themeRadiusClass,
@@ -47,9 +49,17 @@ function currentClass(prop: StyleProp, classes: string): string | null {
 
 /** The class that sets a colour or a corner radius from the theme: null when none, undefined for any other property. */
 function themedClass(prop: StyleProp, list: string[]): string | null | undefined {
-  if (isColorProp(prop)) return list.find((c) => setsColor(prop, c)) ?? null;
+  if (isColorProp(prop)) return colorClasses(prop, list);
   if (prop === 'border-radius') return list.find(setsRadius) ?? null;
   return undefined;
+}
+
+/** The class that sets a colour, with the opacity class beside it when it has one: they swap together. */
+function colorClasses(prop: ColorProp, list: string[]): string | null {
+  const color = list.find((c) => setsColor(prop, c));
+  if (!color) return null;
+  const opacity = list.find((c) => setsOpacity(prop, c));
+  return opacity ? `${color} ${opacity}` : color;
 }
 
 function bsClass(prop: StyleProp, value: string): string | null {
@@ -75,7 +85,8 @@ function bsClass(prop: StyleProp, value: string): string | null {
  * Bootstrap's utilities only go up from a breakpoint (`pt-md-4`), so a change
  * limited to one device's range can't be a class: those stay raw CSS. Colours
  * and radii are classes when they're the default theme's and raw CSS when not,
- * with no warning either way. Line
+ * with no warning either way; a colour's alpha is `bg-opacity-*` or `text-opacity-*`
+ * beside the colour's class when it's one of Bootstrap's steps, and raw CSS when not. Line
  * height (`lh-*`) is relative to the font size, so it stays raw too, as do
  * sizes: `w-50` is a utility, but no scale runs through px.
  */

@@ -12,6 +12,7 @@ import {
   writeDoc,
 } from './docFiles.ts';
 import type { DocMove } from './docRenaming.ts';
+import { eventHold } from './eventHold.ts';
 import { restoreHeldDocs, setHeldDocsProject } from './heldDocs.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
@@ -34,6 +35,8 @@ export interface DocsApi {
   renamed: (from: string, doc: DocInfo) => void;
   /** The last rename the event stream showed that this tab didn't make: the cards follow it (`useDocRenaming`). */
   moved: DocMove | null;
+  /** Hold the event stream's word on the documents until `work`, a rename of this tab's own, has been followed. */
+  during: <T>(work: Promise<T>) => Promise<T>;
 }
 
 /**
@@ -75,14 +78,17 @@ export function useDocs(projectKey: string | null = null): DocsApi {
     restoreHeldDocs(current.current, (slug, text) => writeDoc(slug, text).then(take)).catch(() => {});
   }, [projectKey, loaded]);
 
-  const renamed = useCallback((from: string, doc: DocInfo) => {
-    setList((now) =>
-      withDocInfo(
-        now.filter((d) => d.slug !== from),
+  const renamed = useCallback(
+    (from: string, doc: DocInfo) => {
+      // The list too, now: what the stream says next is read against it before the next render.
+      current.current = withDocInfo(
+        current.current.filter((d) => d.slug !== from),
         doc,
-      ),
-    );
-  }, []);
+      );
+      setList(current.current);
+    },
+    [current],
+  );
 
   /** A rename made elsewhere, if the event shows one cleanly and the new file says what the old one did. */
   const followMove = useCallback(
@@ -99,7 +105,7 @@ export function useDocs(projectKey: string | null = null): DocsApi {
     [renamed, take],
   );
 
-  useServerEvent('docs', (data) => {
+  const applyDocs = (data: unknown) => {
     const stamps = parseDocStamps(data);
     setOmitted(parseOmitted(data));
     listed.current = new Set(stamps.map((s) => s.slug));
@@ -112,7 +118,11 @@ export function useDocs(projectKey: string | null = null): DocsApi {
         .then((doc) => doc && listed.current?.has(doc.slug) && take(doc))
         .catch(() => {});
     }
-  });
+  };
+  // A rename of this tab's own holds the stream's word until the cards have followed it (`eventHold.ts`).
+  const hold = useRef(eventHold<unknown>(() => {}));
+  hold.current.use(applyDocs);
+  useServerEvent('docs', (data) => hold.current.event(data));
 
   const create = useCallback((title?: string) => createDoc(title).then(take), [take]);
   const save = useCallback(
@@ -121,5 +131,5 @@ export function useDocs(projectKey: string | null = null): DocsApi {
   );
 
   const bySlug = useMemo(() => Object.fromEntries(list.map((d) => [d.slug, d])), [list]);
-  return { bySlug, loaded, omitted, create, save, renamed, moved };
+  return { bySlug, loaded, omitted, create, save, renamed, moved, during: hold.current.during };
 }

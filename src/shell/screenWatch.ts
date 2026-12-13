@@ -70,7 +70,7 @@ const RESTRUCTURED = 300;
 // How often a screen that is being used is looked at for being let go, in ms.
 const IN_USE_POLL = 500;
 
-export type Verdict = 'tied' | 'untied' | 'unknown';
+type Verdict = 'tied' | 'untied' | 'unknown';
 
 /** What to do about a screen. */
 export type Action =

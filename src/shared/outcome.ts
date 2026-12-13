@@ -8,6 +8,8 @@ export interface ShellOutcome {
   skipped?: string[];
   /** What was made, when the tool has one thing to name: a line's id. */
   id?: string;
+  /** A screen was asked for that the board already had: it was reloaded and renamed, not added. */
+  existed?: boolean;
 }
 
 export interface OutcomeReport extends ShellOutcome {
@@ -17,11 +19,12 @@ export interface OutcomeReport extends ShellOutcome {
 /** A report from untrusted JSON (the shell's POST body), or null. */
 export function parseOutcomeReport(data: unknown): OutcomeReport | null {
   if (typeof data !== 'object' || data === null) return null;
-  const { requestId, error, skipped, id } = data as Record<string, unknown>;
+  const { requestId, error, skipped, id, existed } = data as Record<string, unknown>;
   if (typeof requestId !== 'string') return null;
   return {
     requestId,
     ...(typeof error === 'string' && { error }),
+    ...(existed === true && { existed }),
     ...(typeof id === 'string' && id.length <= 64 && { id }),
     ...(Array.isArray(skipped) && { skipped: skipped.filter((s): s is string => typeof s === 'string') }),
   };

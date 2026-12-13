@@ -6,7 +6,7 @@ import type { InspectMode } from '../shared/protocol.ts';
 import { screenPointer } from './framePointer.ts';
 import { iframeOfScreen } from './screenFocus.ts';
 
-export interface ScreenUse {
+interface ScreenUse {
   /** The screen focused, and whether the board is in Interact mode, as the board tells it. */
   set: (focused: string | null, mode: InspectMode) => void;
   /** Whether someone is working in this screen. */

@@ -1,7 +1,16 @@
 import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
-import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Note } from './board.ts';
+import {
+  type Board,
+  type CanvasItem,
+  type Connector,
+  type ConnectorEnd,
+  DOC_WIDTH,
+  type Doc,
+  type FrameModel,
+  type Note,
+} from './board.ts';
 import { arrangeScreens, cornerOf, newScreensAt } from './boardArrange.ts';
 import {
   copyOfFrame,
@@ -27,6 +36,7 @@ import { type Clip, pasteOf } from './boardClipboard.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import { obstaclesFor } from './freeSpace.ts';
+import { freeDocAt, freeNoteAt } from './newCardSpot.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import type { Adopted } from './outsideBoard.ts';
 import { type SizeRow, sizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
@@ -92,8 +102,8 @@ export interface BoardApi extends FrameSizesApi {
 }
 
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
-export function useBoard(target: string | null): BoardApi {
-  const [board, setBoard, serverFixed, saveConflict, outsideAdopted] = useSavedBoard(target);
+export function useBoard(target: string | null, project: string | null = null): BoardApi {
+  const [board, setBoard, serverFixed, saveConflict, outsideAdopted] = useSavedBoard(target, project);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -183,10 +193,16 @@ export function useBoard(target: string | null): BoardApi {
     addNote: (x, y) => added(() => newNote(x, y), withNote),
     addNoteNear: (x, y, view) =>
       added((b) => {
-        const at = freeNoteSpot(b, cardHeights.all(), x, y, view);
+        const heights = cardHeights.all();
+        const wanted = freeNoteSpot(b, heights, x, y, view);
+        const at = freeNoteAt(b, sizes, heights, wanted.x, wanted.y);
         return newNote(at.x, at.y);
       }, withNote),
-    addDoc: (x, y, slug) => added(() => newDoc(x, y, slug), withDoc),
+    addDoc: (x, y, slug) =>
+      added((b) => {
+        const at = freeDocAt(b, sizes, cardHeights.all(), x, y, DOC_WIDTH.default);
+        return newDoc(at.x, at.y, slug);
+      }, withDoc),
     addConnector: (from, to) => added(() => newConnector(from, to), withConnector),
     removeItem: (item) => {
       const base = latest.current;

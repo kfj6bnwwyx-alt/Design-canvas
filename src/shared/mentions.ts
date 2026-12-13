@@ -7,7 +7,7 @@ import type { Thread } from './comment.ts';
 export const CLAUDE_NAME = 'Claude';
 
 /** A run of a message: plain text, or a mention of one of the known names. */
-export interface Segment {
+interface Segment {
   text: string;
   mention?: string;
 }

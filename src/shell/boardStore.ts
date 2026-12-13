@@ -5,7 +5,13 @@ import { type Board, defaultBoard, newId } from './board.ts';
 import { type BoardFix, type KeptHidden, serverFix } from './boardChanges.ts';
 import { BOARD_VERSION, MAX_SAVED, parseBoard } from './boardParse.ts';
 
-const storageKey = (target: string) => `canvas:board:${target}`;
+/**
+ * Where a held board is kept: by project as well as address, since every project's canvas runs on the same port by
+ * default and so shares this storage (`projectKey` in server/canvas.ts). Null until the project is known: then nothing is held.
+ */
+const storageKey = (target: string, project: string | null) => (project ? `canvas:board:${project}:${target}` : null);
+/** Where a board was held before projects were told apart: by address alone, so whose it was can't be read from it. */
+const legacyKey = (target: string) => `canvas:board:${target}`;
 
 /** This page load, so a later load can tell the project's last save was its own. */
 const PAGE_ID = newId('p');
@@ -31,38 +37,53 @@ export interface HeldBoard {
   board: Board;
   base: number | null;
   by: string | null;
+  /** Held under the address alone, before projects were told apart: it can't say which project it came from. */
+  legacy: boolean;
 }
 
-function readHeldBoard(target: string): HeldBoard | null {
+/** One stored copy, read as untrusted; `project` is the one it must name, or null for a copy that names none. */
+function parseHeld(raw: string | null, project: string | null): HeldBoard | null {
+  if (!raw || raw.length > MAX_SAVED) return null;
+  const data = JSON.parse(raw) as { base?: unknown; by?: unknown; project?: unknown } | null;
+  if ((data?.project ?? null) !== project) return null;
+  const board = parseBoard(data);
+  if (!board) return null;
+  return {
+    board,
+    base: typeof data?.base === 'number' ? data.base : null,
+    by: typeof data?.by === 'string' ? data.by : null,
+    legacy: project === null,
+  };
+}
+
+/** What's held for this project, or else a copy from before projects were told apart. */
+function readHeldBoard(target: string, project: string | null): HeldBoard | null {
+  const key = storageKey(target, project);
+  if (!key) return null;
   try {
-    const raw = localStorage.getItem(storageKey(target));
-    if (raw && raw.length <= MAX_SAVED) {
-      const data = JSON.parse(raw) as { base?: unknown; by?: unknown } | null;
-      const board = parseBoard(data);
-      if (!board) return null;
-      return {
-        board,
-        base: typeof data?.base === 'number' ? data.base : null,
-        by: typeof data?.by === 'string' ? data.by : null,
-      };
-    }
+    return parseHeld(localStorage.getItem(key), project) ?? parseHeld(localStorage.getItem(legacyKey(target)), null);
   } catch {
     // unavailable or corrupt storage: nothing held
   }
   return null;
 }
 
-export function holdBoard(target: string, board: Board, base: number | null): void {
+export function holdBoard(target: string, project: string | null, board: Board, base: number | null): void {
+  const key = storageKey(target, project);
+  if (!key) return;
   try {
-    localStorage.setItem(storageKey(target), JSON.stringify({ version: BOARD_VERSION, ...board, base, by: PAGE_ID }));
+    localStorage.setItem(key, JSON.stringify({ version: BOARD_VERSION, ...board, base, by: PAGE_ID, project }));
   } catch {
     // private mode or full: only the project's copy remains
   }
 }
 
-export function releaseHeldBoard(target: string): void {
+/** Drop what's held for this project. A copy under the address alone is left unless `legacy`: it may be another project's. */
+export function releaseHeldBoard(target: string, project: string | null, legacy = false): void {
+  const key = storageKey(target, project);
   try {
-    localStorage.removeItem(storageKey(target));
+    if (key) localStorage.removeItem(key);
+    if (legacy) localStorage.removeItem(legacyKey(target));
   } catch {
     // unavailable storage held nothing
   }
@@ -76,7 +97,9 @@ export function heldBoardWins(
   held: HeldBoard,
   saved: { board: Board | null; savedAt: number | null; savedBy: string | null },
 ): boolean {
-  if (!saved.board) return true;
+  // A copy from before projects were told apart is handed to a project with no board only if it's from before boards
+  // lived in `.canvas/` at all; one made since could be another project's, and is left where it is.
+  if (!saved.board) return !held.legacy || !held.by;
   if (!held.by) return false;
   return held.base === saved.savedAt || held.by === saved.savedBy;
 }
@@ -90,12 +113,20 @@ export async function fetchSaved(): Promise<{ board: Board | null; savedAt: numb
 }
 
 /** The board to open: a held change if it's still current, else the project's, else a fresh one. */
-export async function openBoard(target: string): Promise<{ board: Board; held: boolean; base: number | null }> {
+export async function openBoard(
+  target: string,
+  project: string | null,
+): Promise<{ board: Board; held: boolean; base: number | null }> {
   const { board, savedAt, savedBy } = await fetchSaved();
-  const held = readHeldBoard(target);
-  if (held && heldBoardWins(held, { board, savedAt, savedBy })) return { board: held.board, held: true, base: savedAt };
-  // A change someone else's save overtook is dropped; a board from before `.canvas/` is kept until the next save.
-  if (held?.by) releaseHeldBoard(target);
+  const held = readHeldBoard(target, project);
+  if (held && heldBoardWins(held, { board, savedAt, savedBy })) {
+    // It's this project's now: the next save or the page's end holds it under the project's own key.
+    if (held.legacy) releaseHeldBoard(target, project, true);
+    return { board: held.board, held: true, base: savedAt };
+  }
+  // A change someone else's save overtook is dropped; a board from before `.canvas/` is kept until the next save,
+  // and a copy under the address alone stays, since it may be another project's.
+  if (held?.by && !held.legacy) releaseHeldBoard(target, project);
   return { board: board ?? defaultBoard(target), held: false, base: savedAt };
 }
 
@@ -158,12 +189,13 @@ async function post(board: Board, base: number | null, keep: boolean): Promise<S
  */
 export async function saveBoard(
   target: string,
+  project: string | null,
   board: Board,
   base: number | null,
   keep = false,
 ): Promise<{ stamp: number | null; fix: BoardFix | null; conflict: number | null }> {
   const { stamp, conflict, answer } = await post(board, base, keep);
-  if (stamp === null && conflict === null) holdBoard(target, board, base);
+  if (stamp === null && conflict === null) holdBoard(target, project, board, base);
   const slugs = parseDocSlugs(answer);
   const kept = parseKept(answer);
   return { stamp, conflict, fix: slugs || kept ? serverFix({ slugs, kept }) : null };

@@ -5,6 +5,7 @@
 
 import { isObject } from './guards.ts';
 import { type ElementSnapshot, type Rect, STYLE_PROPS } from './protocol.ts';
+import { clip } from './text.ts';
 
 export const ELEMENT_MAP_VERSION = 1;
 
@@ -33,7 +34,6 @@ const MAX_LABEL = 500;
 const MAX_SIDE = 100_000;
 const MAX_SIMILAR = 1_000_000;
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const round = (n: number) => Math.round(n * 100) / 100;
 
 /** An element as the map keeps it: its naming text cut short and its box to a hundredth of a px. */

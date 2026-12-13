@@ -43,6 +43,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5176 --port 4411 --app-port 4421 --draft-port 4431 --project fixtures/tailwind-html',
       url: 'http://localhost:4411/__canvas/',
     },
+    // A project detection reads as Bootstrap 5, for class swaps (e2e/bootstrap.spec.ts).
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5180 fixtures/bootstrap-html',
+      url: 'http://localhost:5180',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5180 --port 4418 --app-port 4428 --draft-port 4438 --project fixtures/bootstrap-html',
+      url: 'http://localhost:4418/__canvas/',
+    },
     // Nothing running yet: the flow in e2e/devserver.spec.ts starts this fixture's dev script from the canvas.
     {
       command:

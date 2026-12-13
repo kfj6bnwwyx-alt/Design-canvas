@@ -148,13 +148,13 @@ function LinePanel({
 }: {
   connector: Connector;
   items: Board;
-  board: Pick<BoardDomain, 'sizes' | 'lineRects' | 'labelFocus' | 'updateConnector' | 'deleteSelected'>;
+  board: Pick<BoardDomain, 'sizes' | 'lineRects' | 'labelFocus' | 'updateConnector' | 'deleteSelected' | 'docs'>;
 }) {
   const boxes = useEndBoxes(items, connector, board.sizes, board.lineRects);
   return (
     <ConnectorPanel
       connector={connector}
-      ends={endsInfo(items, connector, boxes)}
+      ends={endsInfo(items, connector, boxes, board.docs.bySlug)}
       labelFocus={board.labelFocus}
       onChange={(patch) => board.updateConnector(connector.id, patch)}
       onWholeScreen={(which) => board.updateConnector(connector.id, { [which]: onWholeScreen(connector[which]) })}

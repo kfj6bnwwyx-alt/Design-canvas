@@ -208,6 +208,8 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       const doc = boards.addDoc(c.x - DOC_WIDTH.default / 2, c.y - DOC_HEIGHT / 2, info.slug);
       if (!doc) return release();
       selectItem({ kind: 'doc', id: doc.id });
+      // It may have been moved off the middle to clear what's there.
+      bringIntoView({ x: doc.x, y: doc.y, width: doc.width, height: DOC_HEIGHT });
       opts.setOpenDoc({ id: doc.id, edit: true, fresh: true });
     },
     addConnector: (from, to) => {

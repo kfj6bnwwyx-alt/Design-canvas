@@ -106,6 +106,47 @@ test('writes a document from the toolbar, shows it on its card, keeps it, moves 
   await expect(card.locator('.md h1')).toHaveText('Goals');
 });
 
+test('naming a document sends the title and the typing in one request, and its card never says missing', async ({
+  page,
+}) => {
+  await open(page);
+  const renames: string[] = [];
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/api\/docs\/[^/]+\/rename$/.test(r.url())) renames.push(r.postData() ?? '');
+    if (r.method() === 'PUT' && /\/api\/docs\//.test(r.url())) writes.push(r.url());
+  });
+  // Any moment a card or the reader says its file is missing, as the file moves.
+  await page.evaluate(() => {
+    const seen = window as unknown as { __missing: boolean };
+    seen.__missing = false;
+    new MutationObserver(() => {
+      if (document.querySelector('.doc-card-missing, .doc-card.is-missing, .doc-reader [role="alert"]')) {
+        seen.__missing = true;
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+
+  await addFromMenu(page, 'Doc');
+  const reader = page.getByRole('dialog');
+  await expect(reader.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await page.keyboard.type('Pricing brief');
+  await page.keyboard.press('Enter');
+  await expect(reader.locator('.doc-reader-file')).toHaveText('.canvas/docs/pricing-brief.md');
+
+  // One request carried the title and the typing: no write came first to be waited for.
+  expect(renames).toHaveLength(1);
+  expect(JSON.parse(renames[0])).toMatchObject({
+    title: 'Pricing brief',
+    text: expect.stringContaining('title: Pricing brief'),
+  });
+  expect(writes).toEqual([]);
+  expect(await fs.readFile(`${DOCS}/pricing-brief.md`, 'utf8')).toContain('title: Pricing brief');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await expect(fs.access(`${DOCS}/untitled.md`)).rejects.toThrow();
+  expect(await page.evaluate(() => (window as unknown as { __missing: boolean }).__missing)).toBe(false);
+});
+
 test('a card follows its document when Claude writes it, without a reload', async ({ page }) => {
   await open(page);
   const slug = await writeDoc(page, 'Checkout', 'First draft');
@@ -164,6 +205,26 @@ test('keeps typing when the file changes underneath, and offers the new version'
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
   await client.close();
+});
+
+test('the formatting toolbar is one Tab stop, and the arrow keys move along it', async ({ page }) => {
+  await open(page);
+  await addFromMenu(page, 'Doc');
+  const reader = page.getByRole('dialog');
+  const toolbar = reader.getByRole('toolbar', { name: 'Formatting' });
+  // The toolbar is one Tab stop, then the text: Shift+Tab from the text goes straight back to it.
+  await richText(page).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(toolbar.getByRole('button', { name: 'Bold' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(toolbar.getByRole('button', { name: 'Source' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(richText(page)).toBeFocused();
+  // Back into it, it stops where it was left.
+  await page.keyboard.press('Shift+Tab');
+  await expect(toolbar.getByRole('button', { name: 'Source' })).toBeFocused();
 });
 
 test('a document renamed in another tab: the card and the open editor follow it, typing and all', async ({ page }) => {

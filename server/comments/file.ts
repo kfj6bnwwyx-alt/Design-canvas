@@ -8,7 +8,7 @@ import { formatComments, parseComments, storedThreads } from './format.ts';
 const WATCH_INTERVAL = 1000;
 
 /** What a look at the file found: nothing new, text that can't be read, or its threads. */
-export type FileChange = 'unchanged' | 'unreadable' | Thread[];
+type FileChange = 'unchanged' | 'unreadable' | Thread[];
 
 /** `.canvas/comments.json`. With no project folder there's no file: it's always empty and writes go nowhere. */
 export class CommentsFile {

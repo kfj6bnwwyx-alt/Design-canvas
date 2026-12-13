@@ -26,7 +26,7 @@ export function pictureClip(rect: FoundRect | null): FoundRect | null {
 }
 
 /** A picture of the element at `selector` on `page`, or null when it can't be had (no browser, not on the page). */
-export type TakePicture = (page: string, selector: string) => Promise<Buffer | null>;
+type TakePicture = (page: string, selector: string) => Promise<Buffer | null>;
 
 /**
  * Pictures of the elements edits are about, taken after the send and kept in memory by edit id: what the page shows

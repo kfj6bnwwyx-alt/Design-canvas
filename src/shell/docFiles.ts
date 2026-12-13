@@ -25,20 +25,23 @@ export async function listedDocs(get: Fetch = fetch): Promise<{ docs: DocInfo[];
   return data && Array.isArray(data.docs) ? { docs: parseDocList(data.docs), omitted: parseOmitted(data) } : null;
 }
 
-/** Every document in the project, or null when the server couldn't say. */
-export async function listDocs(get: Fetch = fetch): Promise<DocInfo[] | null> {
-  return (await listedDocs(get))?.docs ?? null;
-}
-
 /** One document as the server has it now, or null when it's gone or the server couldn't say. */
 export async function readDoc(slug: string, get: Fetch = fetch): Promise<DocInfo | null> {
   return infoFrom(await get(`${API}/${slug}`));
 }
 
-/** Name a document's file after its title (`DocFiles.rename`). Resolves to it under its new name, or null if refused. */
-export async function renameDocFile(slug: string, title: string, get: Fetch = fetch): Promise<DocInfo | null> {
-  const init = json({ title });
-  // Sent with `keepalive` so a page that's going away still finishes it, as a write does (`writeDoc`); a title is small.
+/**
+ * Name a document's file after its title (`DocFiles.rename`). Resolves to it under its new name, or null if refused.
+ * With `typing`, the server writes it first, in the same step: one request holds the title and what came with it.
+ */
+export async function renameDocFile(
+  slug: string,
+  title: string,
+  typing?: string,
+  get: Fetch = fetch,
+): Promise<DocInfo | null> {
+  const init = json(typing === undefined ? { title } : { title, text: typing });
+  // Sent with `keepalive` so a page that's going away still finishes it, as a write does (`writeDoc`), if it fits.
   const keepalive = new TextEncoder().encode(init.body as string).length < KEEPALIVE_BODY;
   return infoFrom(await get(`${API}/${slug}/rename`, { method: 'POST', keepalive, ...init }));
 }

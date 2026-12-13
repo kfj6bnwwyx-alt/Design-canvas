@@ -7,7 +7,7 @@ import type { BoardApi } from './useBoard.ts';
 import type { EditSendingApi } from './useEditSending.ts';
 import type { SelectionApi } from './useSelection.ts';
 
-export interface DeleteParts {
+interface DeleteParts {
   boards: { board: Board | null } & Pick<BoardApi, 'removeItem'>;
   selection: Pick<SelectionApi, 'activeId' | 'canvasSel' | 'selection' | 'setActiveId' | 'setSelection'>;
   sending: Pick<EditSendingApi, 'discardVariant'>;

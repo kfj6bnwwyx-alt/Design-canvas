@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-bootstrap",
+  "private": true,
+  "description": "Looks like a Bootstrap 5 project to detection. Bootstrap isn't installed: style.css hand-writes the few utilities the page uses.",
+  "dependencies": {
+    "bootstrap": "^5.3.0"
+  }
+}

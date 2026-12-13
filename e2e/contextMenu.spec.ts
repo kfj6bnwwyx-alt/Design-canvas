@@ -19,6 +19,9 @@ test("right-clicking a screen's name opens its menu, and Duplicate copies it bes
   await open(page);
   await page.locator('.device-label').first().click({ button: 'right' });
   await expect(menu(page, 'Screen')).toBeVisible();
+  // Its first row says what the rows below act on, and is no row to choose.
+  await expect(menu(page, 'Screen').locator('.menu-heading')).toHaveText('Screen · Laptop /');
+  await expect(menu(page, 'Screen').getByRole('menuitem').first()).toHaveText(/Duplicate/);
   // Right-clicking selected it, as the panel shows.
   await expect(page.locator('.device').first()).toHaveClass(/is-selected/);
   await item(page, 'Duplicate').click();
@@ -200,6 +203,7 @@ test("the empty board's menu adds things, and a note's menu acts on the note", a
   await page.keyboard.press('Escape');
 
   await page.locator('.note').click({ button: 'right' });
+  await expect(menu(page, 'Note').locator('.menu-heading')).toHaveText('Note');
   await page.getByRole('menuitemcheckbox', { name: 'Hide from AI' }).click();
   await expect(page.locator('.note-hide input')).toBeChecked();
   await page.locator('.note').click({ button: 'right' });

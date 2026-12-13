@@ -19,7 +19,7 @@ test('Claude puts several pages on the board, clears up and lays them out to pre
     return JSON.parse((r.content as { text: string }[])[0].text);
   };
 
-  const { added, refused } = await call('add_screens', {
+  const { added, skipped, refused } = await call('add_screens', {
     pages: [
       { page: '/a', name: 'A' },
       { page: '/b', name: 'B' },
@@ -27,7 +27,16 @@ test('Claude puts several pages on the board, clears up and lays them out to pre
     devices: ['Laptop', 'Mobile'],
   });
   expect(added).toHaveLength(4);
+  expect(skipped).toEqual([]);
   expect(refused).toEqual([]);
+  await expect(page.locator('.device')).toHaveCount(5);
+
+  // Asking again for a page that is there says it was skipped, and adds only the size that is new.
+  const again = await call('add_screens', { pages: [{ page: '/a' }], devices: ['Laptop', 'Tablet'] });
+  expect(again.added).toEqual([{ page: '/a', device: 'Tablet' }]);
+  expect(again.skipped).toMatchObject([{ page: '/a', device: 'Laptop' }]);
+  await expect(page.locator('.device')).toHaveCount(6);
+  expect(await call('remove_screen', { page: '/a', device: 'Tablet' })).toEqual({ ok: true });
   await expect(page.locator('.device')).toHaveCount(5);
   // It's there as soon as the call comes back, for whoever asks next.
   expect(await call('list_screens', {})).toHaveLength(5);
@@ -111,6 +120,33 @@ test('adds several linked pages at several sizes in one go, leaving the board wh
   }).toPass({ timeout: 5000 });
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.locator('.device')).toHaveCount(1);
+});
+
+test('list_screens gives each screen the height it has on the board, and follows it as it changes', async ({
+  page,
+}) => {
+  await open(page);
+  const claude = await connectClaude();
+  const screens = async (): Promise<{ page: string; device: string; height?: number }[]> => {
+    const r = await claude.callTool({ name: 'list_screens', arguments: {} });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  const agree = async () =>
+    JSON.stringify((await screens()).map((s) => s.height)) === JSON.stringify(await boardHeights());
+  const boardHeights = () =>
+    page
+      .locator('.device')
+      .evaluateAll((els) => els.map((el) => Math.round(Number.parseFloat((el as HTMLElement).style.height))));
+
+  await expect.poll(agree).toBe(true);
+  // A screen at another size has that size's height, which the page isn't fitted to yet or has been.
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/a', device: 'Mobile' } });
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(agree).toBe(true);
+  const [laptop, mobile] = await screens();
+  expect(laptop.height).toBeGreaterThan(0);
+  expect(mobile.height).toBeGreaterThan(0);
+  await claude.close();
 });
 
 test("adds a screen's page at its other sizes, then has none left to add", async ({ page }) => {

@@ -34,6 +34,17 @@ describe('endInfo', () => {
     expect(long).toBe(`“${'a'.repeat(27)}…” on /cards`);
   });
 
+  it('names a note by what it says, a document by its title', () => {
+    const more: Board = {
+      ...board,
+      frames: [...board.frames, { id: 'h', path: '/cards', device: 'Mobile', x: 0, y: 0 }],
+      notes: [{ id: 'n', x: 0, y: 0, runs: [{ text: 'Check the\ntotal' }] }],
+    };
+    expect(endInfo(more, { item: 'n' }, false).name).toBe('Note “Check the”');
+    expect(endInfo(more, { item: 'd' }, false, { brief: { title: ' The brief ' } }).name).toBe('Document “The brief”');
+    expect(endInfo(more, { item: 'g' }, false).name).toBe('Start /home');
+  });
+
   it('says when its element is not in view', () => {
     expect(endInfo(board, { item: 'f', element }, false).lost).toBe(true);
   });
@@ -42,7 +53,7 @@ describe('endInfo', () => {
     expect(endInfo(board, { item: 'f', side: 'top' }, false).name).toBe('Screen /cards');
     expect(endInfo(board, { item: 'g' }, false).name).toBe('Start /home');
     expect(endInfo(board, { item: 'n' }, false).name).toBe('A note');
-    expect(endInfo(board, { item: 'd' }, false).name).toBe('A document');
+    expect(endInfo(board, { item: 'd' }, false).name).toBe('Document “brief”');
     expect(endInfo(board, { x: 1, y: 2 }, false)).toEqual({
       name: 'A point on the board',
       onElement: false,

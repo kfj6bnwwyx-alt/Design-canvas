@@ -1,7 +1,7 @@
 // An element as it's remembered across page loads: what a comment's pin and a line's end on an element both record
 // (docs/plan-comments.md "Anchors, not ids").
 
-import { isObject } from './guards.ts';
+import { isObject, str } from './guards.ts';
 import { isPath } from './paths.ts';
 
 export interface ElementRef {
@@ -16,8 +16,6 @@ export interface ElementRef {
 
 export const MAX_SELECTOR = 2000;
 const MAX_ELEMENT_TEXT = 10_000;
-
-const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
 /** An element from untrusted JSON, with only its known fields; null when it isn't one. */
 export function parseElementRef(v: unknown): ElementRef | null {
