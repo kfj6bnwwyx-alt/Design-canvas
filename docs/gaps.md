@@ -130,7 +130,6 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Comments aren't on a document | A comment can't be attached to a document or its text. With the Comment tool in a published board a click on a card comments on that spot of the board | Anchors inside a document |
 | Nothing to write in a published board | Documents are read-only there. A new document, or a change, needs the canvas and a publish | Needs a server, so hosting ([plan-hosting.md](plan-hosting.md)) |
 | Some project images aren't published | A published board carries the project's images its documents show, as bitmaps of at most 2 MB each, 10 MB and 100 in all. An SVG isn't copied (a script in one opened by its own address would run on the board's origin), nor a link or a file past a limit: the document shows its alt text there, and the summary says so | |
-| A file that isn't UTF-8 is guessed at | A file is read as UTF-8, and one with the replacement character whose size doesn't match the text's is taken as another encoding and refused. A file that really holds that character, in a size that happens to match, can't be told from one that doesn't | Detect the encoding properly |
 | Limits | 200,000 characters a document, 200 documents, 2 MB of documents in a published board. A longer or later one is left out, with the reason in the summary | |
 
 ## Claude from the board
