@@ -86,7 +86,8 @@
   --line: #d8dade;
   --text: #141517;
   --muted: #565a62;
-  --faint: #7d818a;
+  /* 5.4:1 on the card's white, 4.9:1 on its fields. */
+  --faint: #666a72;
   --warn: #b4512d;
   display: flex;
   flex-direction: column;
@@ -243,7 +244,7 @@
 }
 
 .avatar.is-claude {
-  background: #d97757;
+  background: var(--agent);
 }
 
 .thread-author {
@@ -332,6 +333,7 @@
 }
 
 .link-btn.inline {
+  min-height: 0;
   display: inline;
   color: var(--accent);
 }

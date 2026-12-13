@@ -88,7 +88,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
           // biome-ignore lint/a11y/noAutofocus: double-clicking a name starts typing in it
           autoFocus
           aria-label="Screen name"
-          placeholder="Name of frame"
+          placeholder="Name of screen"
           spellCheck={false}
           maxLength={MAX_FRAME_NAME}
           value={frame.variant?.name ?? frame.name ?? ''}

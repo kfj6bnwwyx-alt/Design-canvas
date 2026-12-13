@@ -49,7 +49,7 @@ function SelectionHead({ el, canReset, onSelectParent, onReset }: HeadProps) {
         {el.tag}
         {firstClass && <span>.{firstClass}</span>}
       </code>
-      <span className="dims">
+      <span className="dims" title="The whole box, padding and border included">
         {Math.round(el.rect.width)}×{Math.round(el.rect.height)}
       </span>
       <button
@@ -101,7 +101,7 @@ function ScopeSwitch({ scoped, device, onChange }: ScopeProps) {
         aria-checked={scoped}
         className={scoped ? 'on' : ''}
         onClick={() => onChange(true)}
-        title="Only while the frame is in this device's width range"
+        title="Only while the screen is in this device's width range"
       >
         {device} only
       </button>

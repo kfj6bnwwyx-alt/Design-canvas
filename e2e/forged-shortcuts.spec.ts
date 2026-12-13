@@ -69,13 +69,13 @@ test('a forged delete leaves the selected screen on the board', async ({ page })
   await expect(page.locator('.device')).toHaveCount(2);
   await expect.poll(() => savedFrames(page)).toBe(2);
   await page.locator('.device-label').first().click();
-  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name of screen' })).toBeVisible();
 
   await sendAndSettle(page, send, ['delete']);
   await page.waitForTimeout(500);
 
   await expect(page.locator('.device')).toHaveCount(2);
-  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name of screen' })).toBeVisible();
   expect(await savedFrames(page)).toBe(2);
 });
 
@@ -90,7 +90,7 @@ test("a click on the board doesn't let a page's waiting delete through", async (
 
   // The page sends one the moment the click has selected the screen, while the click counts as someone being there.
   await page.locator('.device-label').first().click();
-  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name of screen' })).toBeVisible();
   const before = await view(page);
   await send([shortcut('delete'), pan]);
   await expect.poll(() => view(page)).not.toBe(before);
@@ -121,7 +121,7 @@ test('a forged menu key, right-click or duplicate opens nothing and copies nothi
   await open(page);
   const send = await trigger(page);
   await page.locator('.device-label').first().click();
-  await expect(page.getByRole('textbox', { name: 'Name of frame' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name of screen' })).toBeVisible();
 
   const before = await view(page);
   await page.waitForTimeout(QUIET);
@@ -183,7 +183,7 @@ test.describe('a key really pressed with focus in the screen still works', () =>
     await page.getByRole('button', { name: 'Add a screen' }).click();
     await expect(page.locator('.device')).toHaveCount(2);
     await page.locator('.device-label').first().click();
-    await expect(page.getByRole('textbox', { name: 'Name of frame' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Name of screen' })).toBeVisible();
     await focusInScreen(page);
 
     await page.waitForTimeout(QUIET);

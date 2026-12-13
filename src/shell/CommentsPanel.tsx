@@ -36,7 +36,7 @@ export function CommentsPanel(props: Props) {
       <ShowScope show={show} onShow={setShow} />
       <label className="comments-filter">
         <input type="checkbox" checked={onlyPage} onChange={(e) => setOnlyPage(e.target.checked)} />
-        Only {page}
+        Only this page ({page})
       </label>
       {shown.length ? (
         <ThreadLists shown={shown} {...props} />

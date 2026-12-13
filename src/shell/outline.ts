@@ -99,7 +99,26 @@ export function outlineOf(board: Board, docs: OutlineDocs = {}): OutlineEntry[] 
     }
     rows[rows.length - 1].push(p);
   }
-  return rows.flatMap((row) => row.sort((a, b) => a.x - b.x || a.order - b.order).map((p) => p.entry));
+  return numberTwins(rows.flatMap((row) => row.sort((a, b) => a.x - b.x || a.order - b.order).map((p) => p.entry)));
+}
+
+const isScreen = (e: OutlineEntry): boolean => e.kind === 'screen' || e.kind === 'draft';
+const twinKey = (e: OutlineEntry): string => `${e.kind}\n${e.label}\n${e.detail ?? ''}`;
+
+/**
+ * Screens that read exactly alike, like a copy of one, can't be told apart in a list: from the second on, each gets its
+ * place among its twins in the reading order, "Laptop (2)".
+ */
+export function numberTwins(entries: OutlineEntry[]): OutlineEntry[] {
+  const total = new Map<string, number>();
+  for (const e of entries) if (isScreen(e)) total.set(twinKey(e), (total.get(twinKey(e)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return entries.map((e) => {
+    if (!isScreen(e) || (total.get(twinKey(e)) ?? 0) < 2) return e;
+    const nth = (seen.get(twinKey(e)) ?? 0) + 1;
+    seen.set(twinKey(e), nth);
+    return nth === 1 ? e : { ...e, label: `${e.label} (${nth})` };
+  });
 }
 
 /** The entries whose label or detail has the query in it, ignoring case and the space around it. */

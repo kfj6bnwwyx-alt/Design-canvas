@@ -172,9 +172,18 @@
   white-space: nowrap;
 }
 
-.menu-check {
-  font-size: 10px;
-  color: var(--faint);
+/* A checked or off mark: --small like any text, --muted so it reads on the menu's ground. */
+.menu-check,
+.menu-state {
+  font-size: var(--small);
+  color: var(--muted);
+}
+
+.menu button:hover:not(:disabled) .menu-state,
+.context-menu .menu button:focus .menu-check,
+.context-menu .menu button[aria-expanded="true"] .menu-check,
+.context-menu .menu button:hover:not(:disabled) .menu-check {
+  color: #fff;
 }
 
 .menu-more {
@@ -199,6 +208,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
   padding: 0;
   border: 0;
   background: none;
@@ -244,7 +254,8 @@
 .field-label {
   flex: none;
   padding: 0 2px 0 6px;
-  color: var(--faint);
+  /* --faint falls to 3.98:1 on the field's lighter ground. */
+  color: var(--muted);
   font-size: var(--small);
   cursor: ew-resize;
   user-select: none;

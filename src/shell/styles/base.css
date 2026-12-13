@@ -16,6 +16,8 @@
   --accent: #4f8cff;
   /* The accent as a ground under white text: 4.7:1, where --accent itself gives white only 3.2:1. */
   --accent-fill: #2f6fe0;
+  /* Claude's mark, as a ground under white text: 4.9:1 (the brighter #d97757 gives white only 3.1:1). */
+  --agent: #b4552f;
   --accent-soft: rgba(79, 140, 255, 0.14);
   --changed: #f2c14e;
   /* Guardrail warnings (a value off the CSS framework's scale): warns, never blocks. */
