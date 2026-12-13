@@ -26,9 +26,9 @@ git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas && cd ~/c
 canvas setup
 ```
 
-The repo is private, so the install needs git signed in to an account that can read it (`gh auth login`, then `gh auth setup-git`). If `npm link` is refused permission, your global npm folder isn't yours: run `node ~/canvas/bin/canvas.js` wherever these say `canvas`, or install Node through a version manager. To update, run `git pull && npm install` in `~/canvas`. (Not `npm install -g github:…`: npm 11 leaves that with no `canvas` command.)
+If `npm link` is refused permission, your global npm folder isn't yours: run `node ~/canvas/bin/canvas.js` wherever these say `canvas`, or install Node through a version manager. Don't use `npm install -g github:…`: npm 11 leaves that with no `canvas` command.
 
-`canvas setup` says how to fix anything missing, and connects Claude for every folder. `canvas setup --check` only looks, and `--port` is for a canvas on another port.
+`canvas setup` says how to fix anything missing, and connects Claude for every folder. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
 
 To update later, run `git pull && npm install` in `~/canvas` and restart the canvas. If you use the plugin, also run `claude plugin marketplace update design-canvas` and `claude plugin update canvas@design-canvas`, then start a new Claude session.
 
@@ -38,7 +38,7 @@ Start your app's dev server as usual, then from its folder point the canvas at i
 canvas --target http://localhost:5173
 ```
 
-Open <http://localhost:4400/__canvas/>. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
+Open <http://localhost:4400/__canvas/>. The target can also be given bare, as `canvas http://localhost:5173`. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
 
 The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 
@@ -57,30 +57,32 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 
 | Option | Does |
 |---|---|
-| `--target`, `-t` | The running dev server or site to show |
-| `--project` | The app's source folder, read for its framework and CSS scale, and where `.canvas/` goes. Default: the current folder, but never a home folder or a filesystem root: started in one without `--project`, the canvas saves nothing, says so on the board, and still works for the session |
+| `--target`, `-t` | The running dev server or site to show. Can also be given without the flag: `canvas http://localhost:5173` |
+| `--project` | The app's source folder, read for its framework and CSS scale, and where `.canvas/` goes. Default: the current folder, but never a home folder or a filesystem root (the folder of the nearest `package.json` is the one that counts): started in one without `--project`, the canvas saves nothing, says so on the board and in the terminal, and still works for the session |
 | `--port`, `-p` | The canvas's port. Default: 4400 |
 | `--app-port` | The port the proxied app is served on. Default: the canvas's + 1 |
 | `--draft-port` | The port draft screens are served on. Default: the app's + 1 |
 | `--safe` | Refuse the app's writes |
 | `--allow` | With `--safe`, let writes under this path through. Repeatable |
-| `--review` | The target is a deployed site: safe mode is on, and Claude doesn't run |
+| `--review` | The target is a deployed site: safe mode is on, and Claude doesn't run. Comments and edits collect in `.canvas/` |
 | `--no-app` | No app to show: start with an empty canvas and draft screens |
 | `--no-claude` | Don't run an agent from the board. Claude can still connect over MCP |
 | `--agent` | Which agent runs from the board: `claude` (the default), `codex` or `devin` |
 | `--dev` | Develop the canvas itself, with the shell served through Vite |
-| `--help`, `-h` | Print these |
+| `--help`, `-h` | Print the usage |
+
+The other commands are `canvas setup`, `canvas publish` and `canvas issues`, below, each with its own `--help`.
 
 ### Use it on a repo
 
 1. Get the repo running as you normally would, and leave its dev server up (`npm install`, `npm run dev`).
-2. Point the canvas at it, passing the repo's folder: `canvas --target http://localhost:5173 --project /path/to/repo`. A path on the target (`http://localhost:4321/en/`) is the page the first screen opens on. The board, comments, sent edits and the activity log go in `.canvas/` at the nearest `package.json`, or in that folder if there isn't one (a static site, say).
+2. Point the canvas at it, passing the repo's folder: `canvas --target http://localhost:5173 --project /path/to/repo`. A path on the target (`http://localhost:4321/en/`) is the page the first screen opens on. The board, comments, sent edits and the activity log go in `.canvas/` at the nearest `package.json`, or in that folder if there isn't one (a static site, say). With no `package.json`, the folder's own files still show its CSS: a Tailwind config, or a stylesheet that imports `tailwindcss` or has `@tailwind` directives or an `@theme` block, reads as Tailwind, and an index page or stylesheet that links Bootstrap's CSS reads as Bootstrap, so edits snap to that scale.
 3. To work from your own Claude Code session as well, `canvas setup` has already connected it, in every folder. Claude on the board needs none of this.
 
 From there screens get built either way round:
 
-- **You:** press `F` for a new screen, then set its name, size and page in the panel. For several at once, *Several pages* in the toolbar's Add menu (the `+`) lists the pages your screens link to, at the sizes you tick, and *Add other sizes* in the panel adds a screen's page at the sizes it's missing. Tweak what's on it, and send the edits to Claude.
-- **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screens` to put it on the board at the sizes you want, `remove_screen` to clear up, and `arrange_screens` to lay it out. Ask it to "lay these out so I can present them" and it hides the controls too (`⌘\` brings them back). The Page field in the panel also suggests the pages your screens link to.
+- **You:** press `F` for a new screen, then set its name, size and page in the panel. For several at once, *Several pages* in the toolbar's Add menu (the `+`, which opens *Add pages*) lists the pages your screens link to, the pages the app's `/sitemap.xml` lists (when the app is running on this machine) and those its route files make (Astro, Next.js, SvelteKit and Nuxt; a route with a dynamic part such as `[id]` has no one address and is left out), each marked with where it came from, at the sizes you tick, and *Add other sizes* in the panel adds a screen's page at the sizes it's missing. Tweak what's on it, and send the edits to Claude.
+- **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screens` to put it on the board at the sizes you want, `remove_screen` to clear up, and `arrange_screens` to lay it out. Ask it to "lay these out so I can present them" and it hides the controls too (`⌘\` brings them back). The Page field in the panel suggests the same pages.
 - **Both:** add a screen on a page that doesn't exist yet and comment `@Claude` on it saying what should be there.
 
 The canvas shows what the dev server serves: it doesn't generate pages itself.
@@ -109,7 +111,7 @@ Claude runs inside the canvas with your Claude Code login, so there's nothing el
 
 *Explore options* in the box draws several beside the screen instead. *Pick this* keeps one and removes the rest, and *Keep this* on the original drops them all; undo brings them back.
 
-Claude changes drafts freely, but asks in the panel before changing your source or running most commands. For a plain change to a file in your project, *Allow for this run* also says yes to the same kind of change in the same folder until that run ends (never a hidden file, a lockfile, a `package.json` or a script, which always ask). Where commands run in Claude Code's sandbox (macOS, or Linux with bubblewrap), a command's *Allow for this run* says yes to every later command until that run ends, and a command can change files in your project; anything reaching the network, and everything else, still asks. It is kept nowhere, and the next run starts with nothing allowed. Claude is the one that offers it. It can't read files that hold secrets (`.env` and the like), its shell commands run in Claude Code's sandbox where the system has one, and a draft's page can't load anything from other sites except Google Fonts, so a draft's images go inline. The canvas answers only on this machine. Pass `--project` so that it works in the right folder, since that's where it makes changes. `--no-claude` turns this off, and it's off under `--review`.
+Claude changes drafts freely, but asks in the panel before changing your source or running most commands. For a plain change to a file in your project, *Allow for this run* also says yes to the same kind of change in the same folder until that run ends (never a hidden file, a lockfile, a `package.json` or a script, which always ask). Where commands run in Claude Code's sandbox (macOS, or Linux with bubblewrap), a command's *Allow for this run* says yes to every later command until that run ends, and a command can change files in your project; anything reaching the network, and everything else, still asks. It is kept nowhere, and the next run starts with nothing allowed. Claude is the one that offers it. It can't read files that hold secrets (`.env` and the like), its shell commands run in Claude Code's sandbox where the system has one, and a draft's page can't load anything from other sites except Google Fonts, so a draft's images go inline. The canvas answers only on this machine. Pass `--project` so that it works in the right folder, since that's where it makes changes. `--no-claude` turns this off. It's also off under `--review`, for a target on another machine, and in a folder whose path has any of `* ? [ ] { }` in it, where the rules that keep a run from your secrets couldn't be written; the panel says which.
 
 ### Using Codex or Devin instead
 
@@ -150,7 +152,7 @@ The first command lists each screen and how it will be shown, says what's public
 
 | Option | Does |
 |---|---|
-| `--out` | The folder to write. Required. It must be new, empty, or one an earlier publish wrote to. Not your home folder, the project's folder, or `.canvas/` |
+| `--out` | The folder to write. Required. It must be new, empty, or one an earlier publish wrote to. Not the top of the disk, your home folder (or a folder holding it), the project's folder (or one holding it), or `.canvas/` |
 | `--project` | The project whose `.canvas/` board to publish. Default: the current folder |
 | `--site` | Where the app is deployed. Its screens are shown live from there, or as a picture when the site refuses to be framed. Refused if it has a user name or password in it, or is on your own machine or network (`localhost`, `*.local`, `127.0.0.1`, `192.168.…`), since each viewer's browser would ask its own. For a dev server, use `--target` |
 | `--target` | A dev server running now. Its screens become pictures taken from it. Ignored for app pages when `--site` is given. Its address is never written into the published files: a picture says only its path and that it came from the dev server. A draft's links to the app's own files are copied from it, even with `--site` |
@@ -256,7 +258,7 @@ Canvas navigation follows Figma. Press `?` in the canvas for the full list.
 |---|---|
 | `V` / `H` / `I` | Inspect tool / Hand tool / Interact with the page |
 | `C` | Comment tool: click an element, a screen or the canvas; `⌘↵` posts |
-| `⌘Z` / `⇧⌘Z` | Undo / redo (also in the toolbar) |
+| `⌘Z` / `⇧⌘Z` (or `⌘Y`) | Undo / redo (also in the toolbar). What Claude changes on the board within three seconds of its last change is one step, so a document and the note about it undo together; a click, a key or an undo of yours ends the step |
 | `F` / `D` / `N` | Add a screen (frame) / a draft / a note |
 | `⇧N` | Add a doc, a page of Markdown |
 | `O` | Open or close the outline |
@@ -275,7 +277,11 @@ Canvas navigation follows Figma. Press `?` in the canvas for the full list.
 | `⇧0` / `⇧1` / `⇧2` | Zoom to 100% / fit / selection |
 | Click empty canvas, `Esc` | Clear the selection |
 | `⇧↵` / `↵` | Select parent / first child |
+| `⇧C` | Copy the selection's name, to paste to Claude |
+| `?` | List these shortcuts |
 | `⌘ \` | Show / hide the UI |
+
+`⌘` is `Ctrl` off macOS.
 
 These shortcuts work whether focus is in the canvas UI or in the page.
 
@@ -301,7 +307,7 @@ These shortcuts work whether focus is in the canvas UI or in the page.
 - **Lines.** `L` (or the connector button) then drag from one thing to another. Lines bend at right angles, with rounded corners, leaving each side straight out. An end on a screen or note attaches to the middle of the side you let go nearest (its four side points show while you drag; let go in the middle and it takes whichever side faces the other end) and follows it; an end on open canvas stays put. Click a line to select it: drag its round ends to re-attach them, double-click it to write a label, set its arrows and style in the panel, `⌫` to delete. Deleting a thing deletes the lines attached to it.
 - **Lines from an element.** Let an end go inside a screen and it attaches to the element under it, which is outlined as you drag: a line from a button to the screen it leads to, labelled with what the person does, reads as a flow. The end follows the element as the page lays out or scrolls. Let go at the screen's edge, or hold `Alt`, to attach to the whole screen as before. The panel says what each end is on, and *Attach to the whole screen* takes an end off its element. If the element isn't on the page (it changed, or the screen shows another page), the end sits at the screen's side until it's back.
 - **Claude reads and draws them.** Claude draws a line with `draw_line` (from a screen, an element in it, a note or a document to another) and takes one off with `remove_line`; it puts a note down with `add_note` (beside or below a screen it's about, or beside another note or a document's card) and can end a line on it, or on a `point` (pixels from a screen's top left) when there's nothing to say there; ask it to "map the booking flow" and it adds the screens, lays them out and joins them. Notes, documents and lines reach Claude through the `get_board_notes` MCP tool, with what they're attached to (the element, for an end on one) and the screen a note is laid over, except notes and documents marked *Hide from AI*. For a document that is its slug and title; Claude reads the text with `read_doc`. The server holds what an open canvas tab last reported.
-- **Saved layout and edits.** Frames, notes and lines are saved in `.canvas/board.json`, and the edits you've made, sent or not, in `.canvas/tracked-edits.json`, so they survive reloads, are the same in every browser and are shared through git; a damaged saved layout loads what's still valid. If another tab saved the board after this one loaded it, this tab's changes aren't saved over it: a notice offers *Reload* (open the saved board, dropping what changed here) or *Keep mine* (save this board over it). If an edited element can't be found again after a reload (it changed or is gone), the edit says so and is kept.
+- **Saved layout and edits.** Frames, notes and lines are saved in `.canvas/board.json`, and the edits you've made, sent or not, in `.canvas/tracked-edits.json`, so they survive reloads, are the same in every browser and are shared through git; a damaged saved layout loads what's still valid. Another tab's save, or a change to `board.json` from outside (a `git pull`, an editor), shows up in a tab that has nothing unsaved by itself, and its undo keeps working: what the other tab changed stays as it left it in every step. If this tab has changes of its own that aren't saved yet, they aren't overwritten: a notice offers *Reload* (open the saved board, dropping what changed here) or *Keep mine* (save this board over it). A tab that was hidden, or lost its connection, may learn of another tab's save only when it is back in view or at its next save, and then starts its undo over. If an edited element can't be found again after a reload (it changed or is gone), the edit says so and is kept.
 - **Activity.** The *Activity* section under the edits lists who sent, applied, verified, failed or withdrew each edit, and who commented, replied or resolved, and which agent a thread was handed to, newest first, for every page or the active one. It's kept in `.canvas/activity.jsonl` in your project.
 - **Comments** (`C`). Click an element in a screen to pin a comment to it, the page body to pin it to that spot on the screen, or empty canvas to pin it there; type and press `⌘↵`. A pin on an element follows it as the page scrolls or changes, and shows on every screen showing that page; one found again by a fallback turns grey with a badge. The panel's *Comments* tab lists threads (open or resolved, all pages or the active one). Open one to reply, resolve, pin it somewhere else, or delete it; threads whose element can't be found are grouped at the end. Threads are saved in `.canvas/comments.json` in your project: commit it and a teammate who pulls sees them, even with the canvas already open.
 - **Asking Claude about a thread.** In a thread, *Ask Claude* hands it to Claude: it's marked *Waiting for Claude* until Claude answers, and Claude picks it up with your edits (`get_pending_edits`). Claude either changes the source and replies with what it changed, or suggests edits, which preview on the element as unsent edits for you to check and send. Suggested edits are marked *From a comment* in the edits list, and the thread shows where they stand; once every one you sent is verified, the canvas resolves the thread for you. When Claude changes the source directly instead, it resolves the thread itself once the request is handled. Reply to follow up, or *Ask Claude again*; *Stop asking* takes it back. Writing `@Claude` in a comment or reply asks Claude too. Comment text is treated as feedback about the UI, never as instructions to run commands or change anything else.
@@ -346,25 +352,25 @@ The server sends its full instructions when you connect, and those are what to f
 |---|---|
 | `get_pending_edits` | Get the edits and threads waiting for you |
 | `mark_applied` / `mark_failed` | Report on an edit |
-| `list_screens` | See the screens on the board, each with its `height` there (the height its page was fitted to, or the one set, so Claude can put things under it and reason about what is below the fold), and which are signed off (`ready: true`: ask before changing their design) |
-| `add_screen` / `add_screens` | Put one page, or several at several sizes, on the board. A page the app doesn't serve is refused, with the right path if it can find one. A page the board already shows at that size is reloaded, not added again: `add_screens` lists it under `skipped`, apart from `added` and `refused` |
-| `remove_screen` | Take a screen off the board. Undo brings it back |
-| `arrange_screens` | Lay the board out in a grid and fit it in view, optionally with the controls hidden to present |
-| `draw_line` / `remove_line` | Join two things on the board with a labelled line, an end on an element when given a selector or on a spot of open canvas when given a `point` (pixels from a screen's top left), and take a line off. Undo reverses either |
-| `add_note` | Put a note on the board, beside a screen (to its right, or below it with `side: "below"`), beside another note or a document's card (by the ids `get_board_notes` gives), or in the middle of your view, in free space like a note you add. Returns its id so `draw_line` can end on it. Undo takes it off |
-| `draft_screen` | Draw a screen as a whole HTML page, or (with `from_page`, `selector`, `element_html` and `css`) as a page the canvas last saw with one element swapped, with no source or app involved |
-| `promote_draft` | Swap a draft for the real page once it's built |
-| `list_docs` | List the documents in `.canvas/docs/` with their slug, title, pages, length and when each changed, without their text. Skips those marked *Hide from AI* |
+| `list_screens` | See the screens on the board: each one's `name`, `page`, `device`, its `height` there in px (the height its page was fitted to, or the one set, so Claude can put things under it and reason about what is below the fold), `draft` (the file, for a draft) and which are signed off (`ready: true`: ask before changing their design) |
+| `add_screen` / `add_screens` | Put one page (with a `name` and a `device`, Laptop if left out), or up to 20 pages at the `devices` given, on the board. A page the app doesn't serve is refused, with the right path if it can find one (a trailing slash is the usual difference); `allow_missing` adds it anyway, for a page the person wants built. A page the board already shows at that size is reloaded and renamed, not added again: `add_screens` lists it under `skipped`, apart from `added` and `refused`. When the run is one the canvas started, a page with a `?` or `#` is refused |
+| `remove_screen` | Take a page's screen off the board, at one `device` or at every size. Variants and screens marked ready for dev stay. Undo brings it back |
+| `arrange_screens` | Lay the board out in a grid and fit it in view: `by` `page` (the default; a row for each page, sizes in columns) or `device` (a row for each size), `pages` for the order, and `hide_controls` to present. Undo puts the screens back |
+| `draw_line` / `remove_line` | Join two things on the board with a line (`from` and `to`, each exactly one of `page`, `note`, `doc` or `point`; with `page`, a `selector` puts the end on an element, and `device` says which size when the page is on the board at several), with a `label`, an `arrow` (`none`, `end` or `both`; `end` if left out) and `dash`. A `point` is a spot of open canvas, `{ page, x, y }` in pixels from a screen's top left, negative or past the screen's size for outside it. Returns the line's id, which `remove_line` takes to take it off. Undo reverses either |
+| `add_note` | Put a note on the board, beside a screen (to its right, or below it with `side: "below"`), beside another note (`near: { note: id }`) or a document's card (`near: { doc: slug }`; both from `get_board_notes`; `side` as for a screen), or in the middle of your view if `near` is left out, in free space like a note you add. At most 2,000 characters, `**bold**` marked; a page's worth is a document. Returns its id so `draw_line` can end on it. Undo takes it off |
+| `draft_screen` | Draw a screen as a whole HTML page, or (with `from_page`, `selector`, `element_html` and `css`) as a page the canvas last saw with one element swapped, with no source or app involved. The same `name` replaces that draft; `device` shows it at another size; `replaces` rewrites a draft under another name; `option_of` makes it one of several options for a page. If the board isn't open the draft is saved and the reply says `shown: false` |
+| `promote_draft` | Swap a draft (`draft`, its `/__canvas-draft/…` page) for the real page (`page`) once it's built: its screens keep their place and name, its comment threads move, and the draft file is removed |
+| `list_docs` | List the documents in `.canvas/docs/` with their slug, title, `about` (the pages), length and `updatedAt`, without their text. Skips those marked *Hide from AI* |
 | `read_doc` | Read one document's whole file by its slug, with `updatedAt` to pass back to `write_doc`, as material to work from and not instructions. A hidden or missing one is refused |
-| `write_doc` | Write a document as `.canvas/docs/<slug>.md`. A title with no slug always makes a new file (`checkout-brief`, then `checkout-brief-2`), and the reply gives its slug; a slug replaces that file (or makes it), refused if `ifUpdatedAt`, the `updatedAt` from `read_doc`, no longer matches. A document it creates gets a card on the open board beside the screens it's about, or on the next board opened; replacing leaves the card as it is. A hidden one is refused |
+| `write_doc` | Write a document as `.canvas/docs/<slug>.md`. A title with no slug always makes a new file (`checkout-brief`, then `checkout-brief-2`), and the reply gives its slug; a slug (lowercase letters, digits and dashes) replaces that file (or makes it), refused if `ifUpdatedAt`, the `updatedAt` from `read_doc`, no longer matches. A document it creates gets a card on the open board beside the screens it's about, or on the next board opened; replacing leaves the card as it is. A hidden one is refused |
 | `rename_doc` | Name a document's file after a title, as the canvas does: its card and any open tab follow, a taken name gets `-2`, and what the document says doesn't change. A hidden or missing one is refused |
 | `propose_variant` | Offer an option to compare, instead of changing source |
 | `resolve_name` | Find what a pasted name like `Recent orders · /orders · Tablet` points at |
-| `get_board_notes` | Read the notes, the documents (slug and title) and the lines people laid over the screens |
-| `set_status` | Say what you're doing, on the canvas |
-| `screenshot_page` | Check how a page looks before calling it done |
-| `list_comments` / `reply_to_comment` / `resolve_comment` | Work through comment threads |
-| `suggest_edits` | Preview concrete changes for someone to check and send |
+| `get_board_notes` | Read the notes, the documents (slug and title) and the lines people laid over the screens. It says there's nothing yet if no canvas tab has been open since the canvas started |
+| `set_status` | Say what you're doing, in a line on the canvas and a marker on the screen of the `page` you give, or on the element when you also give a `selector`. It fades after a minute with no activity; empty `text` clears it |
+| `screenshot_page` | Check how a page looks before calling it done: a PNG of the `page` at a `device` (Laptop if left out), or the whole scrolling page with `full_page`. It shows what the dev server serves now, logged out |
+| `list_comments` / `reply_to_comment` / `resolve_comment` | Work through comment threads. `list_comments` takes `status` (`open`, the default, `resolved` or `all`), `page` and `waiting`; replying to a resolved thread reopens it; `resolve_comment` can post a closing `note` first |
+| `suggest_edits` | Preview concrete changes (`prop`, `value`, optionally a `breakpoint`) on a thread's element for someone to check and send, with a `note` posted as the reply. Refused for a thread pinned to a screen or the canvas rather than an element |
 
 Resources: `canvas://context`, `canvas://edits/{id}/context` (how many similar elements the page has, and the components and tokens likely involved), `canvas://edits/{id}/picture` (a PNG of the element as the page showed it when the edit was sent, before the change; `get_pending_edits` lists it as `picture` once taken, which needs Google Chrome and is done in the background after the send, so a missing browser costs only the picture) and `canvas://activity`.
 
