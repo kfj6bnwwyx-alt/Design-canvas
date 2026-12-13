@@ -1,6 +1,6 @@
 // What Claude's draw_line asks for, found on the board: the thing each end is on, or why there's none.
 
-import type { LineEndRequest } from '../shared/lineCommands.ts';
+import type { LineEndRequest, PointRequest } from '../shared/lineCommands.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { type AttachedEnd, type Board, deviceOf, type FrameModel } from './board.ts';
@@ -19,7 +19,7 @@ export function screenFor(board: Board, page: string, device: string | undefined
 /** The thing an end is on, and the screen and selector to look in when it's an element. */
 export function thingFor(
   board: Board,
-  end: LineEndRequest,
+  end: Exclude<LineEndRequest, { point: PointRequest }>,
 ): Found<{ item: string; frame?: FrameModel; selector?: string }> {
   if ('note' in end) {
     // A note kept from Claude is as good as not there, as it is for get_board_notes.
@@ -36,6 +36,12 @@ export function thingFor(
   const frame = screenFor(board, end.page, end.device);
   if (isError(frame)) return frame;
   return { item: frame.id, ...(end.selector && { frame, selector: end.selector }) };
+}
+
+/** A spot of open canvas an end asks for: the screen's corner plus the offset, in board units. */
+export function pointFor(board: Board, { page, device, x, y }: PointRequest): Found<{ x: number; y: number }> {
+  const frame = screenFor(board, page, device);
+  return isError(frame) ? frame : { x: frame.x + x, y: frame.y + y };
 }
 
 /** An end on the element a screen found for a selector: recorded as the screen describes it, to be found again. */
