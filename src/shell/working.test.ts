@@ -27,6 +27,13 @@ describe('workingOn', () => {
     expect(workingOn([], status)).toEqual([{ page: '/b' }]);
   });
 
+  it('takes the element the status names, and the run page without one gains it', () => {
+    const status = { text: 'Looking', page: '/b', selector: '.y' };
+    expect(workingOn([], status)).toEqual([{ page: '/b', selector: '.y' }]);
+    expect(workingOn([turn({ page: '/b' })], status)).toEqual([{ page: '/b', selector: '.y' }]);
+    expect(workingOn([turn({ page: '/b', selector: '.x' })], status)).toEqual([{ page: '/b', selector: '.x' }]);
+  });
+
   it('is nothing with no page to show it on', () => {
     expect(workingOn([turn({})], { text: 'Thinking' })).toEqual([]);
   });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { MAX_STATUS } from '../../src/shared/agentStatus.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftFile, draftSlug } from '../../src/shared/drafts.ts';
+import { MAX_SELECTOR } from '../../src/shared/elementRef.ts';
 import { resolveName } from '../../src/shared/names.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
@@ -180,17 +181,24 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
     {
       title: 'Say what you are doing',
       description:
-        'Show the user what you are working on, in a line on the canvas and a marker on the screen showing the page. ' +
+        'Show the user what you are working on, in a line on the canvas and a marker on the screen showing the page, ' +
+        'or on the element when you name one. ' +
         'Call it when you start each piece of work, before the slow part. It fades after a minute with no activity; ' +
         'empty text clears it.',
       inputSchema: {
         text: z.string().max(MAX_STATUS).describe('A few words, e.g. "Building the checkout page". Empty clears it.'),
         page: pagePath().optional().describe('The page you are working on: "/checkout".'),
+        selector: z
+          .string()
+          .min(1)
+          .max(MAX_SELECTOR)
+          .optional()
+          .describe('With page: the one element of it you are working on, so the marker sits there.'),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ text: status, page }) => {
-      setStatus(status.trim() ? { text: status, ...(page && { page }) } : null);
+    async ({ text: status, page, selector }) => {
+      setStatus(status.trim() ? { text: status, ...(page && { page, ...(selector && { selector }) }) } : null);
       return text({ ok: true });
     },
   );

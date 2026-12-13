@@ -16,8 +16,12 @@ export interface Working {
 export function workingOn(turns: Turn[], status: AgentStatus | null): Working[] {
   const running = turns.find((t) => t.status === 'running');
   const asked = running?.page ? [{ page: running.page, ...(running.selector && { selector: running.selector }) }] : [];
-  const said = status?.page && !asked.some((w) => samePage(w.page, status.page as string));
-  return said ? [...asked, { page: status.page as string }] : asked;
+  if (!status?.page) return asked;
+  const said: Working = { page: status.page, ...(status.selector && { selector: status.selector }) };
+  const at = asked.findIndex((w) => samePage(w.page, said.page));
+  if (at < 0) return [...asked, said];
+  // The run's own element wins; one only the status names is the more exact of two for the same page.
+  return said.selector && !asked[at].selector ? asked.map((w, i) => (i === at ? said : w)) : asked;
 }
 
 /** Each screen showing that work, by id: the element to mark in it, or null for the whole screen. */

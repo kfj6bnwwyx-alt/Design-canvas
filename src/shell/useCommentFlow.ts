@@ -28,6 +28,8 @@ interface Options {
   comments: Pick<CommentsApi, 'create' | 'move' | 'threads'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'getView'>;
   inspectors: Inspectors;
+  /** The element Claude is working on in each screen, followed with the pins. */
+  agentMarks?: Record<string, string | null>;
   tool: Tool;
   setTool: (tool: Tool) => void;
   setPanelView: (view: PanelView) => void;
@@ -79,6 +81,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
     connectors: opts.connectors ?? NO_LINES,
     openId,
     inspectors,
+    agentMarks: opts.agentMarks,
   });
   const placed = () => placePins(comments.threads, frames, sizes, connected, pinRects.get());
 

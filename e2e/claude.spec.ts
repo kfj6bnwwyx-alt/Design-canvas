@@ -106,6 +106,43 @@ test("shows what Claude is doing, on the canvas and on the screen it's working o
   await claude.close();
 });
 
+test("Claude's marker sits on the element it names, and the screen is worked on as a whole when it's gone", async ({
+  page,
+}) => {
+  await open(page);
+  const claude = await connectClaude();
+  const avatar = page.locator('.agent-marker .agent-avatar');
+  const centre = async () => {
+    const box = await avatar.boundingBox();
+    return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const status = (args: Record<string, unknown>) => claude.callTool({ name: 'set_status', arguments: args });
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+
+  // With only a page it sits on the screen's top-right corner, and the whole screen is marked as worked on.
+  await status({ text: 'Fixing the header', page: '/' });
+  await expect(page.locator('.device-working')).toHaveCount(1);
+  const device = await page.locator('.device').first().boundingBox();
+  if (!device) throw new Error('no screen');
+  await expect.poll(centre).toEqual({ x: expect.closeTo(device.x + device.width, 0), y: expect.closeTo(device.y, 0) });
+
+  // Naming an element puts it on that element's corner, and the screen around it stays clear.
+  await status({ text: 'Fixing the header', page: '/', selector: '.card-header' });
+  const header = await screen(page, 0).locator('.card-header').boundingBox();
+  if (!header) throw new Error('no header');
+  await expect.poll(centre).toEqual({ x: expect.closeTo(header.x + header.width, 0), y: expect.closeTo(header.y, 0) });
+  await expect(page.locator('.device-working')).toHaveCount(0);
+
+  // An element that isn't in the page: back to the screen, marked as a whole.
+  await status({ text: 'Fixing the header', page: '/', selector: '.no-such-element' });
+  await expect(page.locator('.device-working')).toHaveCount(1);
+  await expect.poll(centre).toEqual({ x: expect.closeTo(device.x + device.width, 0), y: expect.closeTo(device.y, 0) });
+
+  await status({ text: '' });
+  await expect(page.locator('.device-working')).toHaveCount(0);
+  await claude.close();
+});
+
 test('Claude takes a screenshot of a page at a device size', async () => {
   const claude = await connectClaude();
   const png = async (args: Record<string, unknown>) => {
