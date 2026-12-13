@@ -5,9 +5,12 @@ import { draftSlug } from '../../src/shared/drafts.ts';
 import { MAX_PUBLISHED_DOCS_TEXT } from '../../src/shared/published.ts';
 import type { Board } from '../../src/shell/board.ts';
 import { parseBoard } from '../../src/shell/boardParse.ts';
+import type { Fits } from '../../src/shell/fit.ts';
+import { MAX_FITS_BYTES, parseSavedFits } from '../../src/shell/fitsParse.ts';
 import { parseComments } from '../comments/format.ts';
 import { DraftFiles } from '../drafts.ts';
 import { canvasFile, isFileError, OwnFileTooLarge, readOwnFile } from '../ownFile.ts';
+import { withFittedHeights } from './fitted.ts';
 import type { DraftRead } from './sources.ts';
 
 /** What a project has to publish. */
@@ -91,6 +94,17 @@ async function readDocs(root: string, board: Board, notices: string[]): Promise<
   return docs;
 }
 
+/** What the screens' pages measured, from `.canvas/fits.json`; none when it's missing, too large or unreadable. */
+async function readFits(root: string): Promise<Fits> {
+  try {
+    const text = await readOwnFile(root, canvasFile(root, 'fits.json'), MAX_FITS_BYTES);
+    return text === null ? {} : parseSavedFits(parseJson(text));
+  } catch (err) {
+    if (err instanceof OwnFileTooLarge || isFileError(err)) return {};
+    throw err;
+  }
+}
+
 /** The project's saved board, its comments, its screens' drafts and its cards' documents; a string saying why when there's no board. */
 export async function readProject(root: string): Promise<ProjectBoard | string> {
   const text = await readOwnFile(root, canvasFile(root, 'board.json'));
@@ -100,5 +114,11 @@ export async function readProject(root: string): Promise<ProjectBoard | string> 
   const notices: string[] = [];
   const threads = await readThreads(root, notices);
   const docs = await readDocs(root, board, notices);
-  return { board, threads, drafts: await readDrafts(root, board), docs, notices };
+  return {
+    board: withFittedHeights(board, await readFits(root)),
+    threads,
+    drafts: await readDrafts(root, board),
+    docs,
+    notices,
+  };
 }

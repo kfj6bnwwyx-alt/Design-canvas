@@ -3,11 +3,13 @@ import type { Actor } from '../../src/shared/activity.ts';
 import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
+import { MAX_FITS_BYTES } from '../../src/shell/fitsParse.ts';
 import type { ActivityLog } from '../activity.ts';
 import type { BoardFile } from '../board.ts';
 import { boardConflict } from '../boardConflict.ts';
 import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
+import type { FitsFile } from '../fitsFile.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import { readyChanges } from '../readyChanges.ts';
 import type { RouteOptions } from '../routes.ts';
@@ -49,12 +51,17 @@ function saveSent(body: unknown, savedBoard: BoardFile, signedBy: SignedBy, res:
 }
 
 /** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. Deleting it takes the edits made on it too. */
-function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile, signedBy: SignedBy): Handler {
+function savedBoardRoute(
+  savedBoard: BoardFile,
+  trackedEdits: TrackedEditsFile,
+  fits: FitsFile,
+  signedBy: SignedBy,
+): Handler {
   return (req, res) => {
     if (req.method === 'GET') return json(res, savedBoard.get());
     if (req.method === 'DELETE') {
-      // The edits made on a board's screens go with it: they name screens that are no more.
-      return Promise.all([savedBoard.clear(), trackedEdits.clear()]).then(
+      // The edits made on a board's screens, and what their pages measured, go with it: they name screens that are no more.
+      return Promise.all([savedBoard.clear(), trackedEdits.clear(), fits.clear()]).then(
         () => json(res, { ok: true }),
         (err: Error) => json(res, { error: err.message }, 500),
       );
@@ -62,6 +69,26 @@ function savedBoardRoute(savedBoard: BoardFile, trackedEdits: TrackedEditsFile, 
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
     return readJson(req)
       .then((body) => saveSent(body, savedBoard, signedBy, res))
+      .catch((err: Error) => refuse(res, err));
+  };
+}
+
+/** What the screens' pages measured: `GET`, `PUT` and `DELETE` of `.canvas/fits.json`, stored as sent. */
+function fitsRoute(fits: FitsFile): Handler {
+  const done = (res: ServerResponse, work: Promise<void>) =>
+    work.then(
+      () => json(res, { ok: true }),
+      (err: Error) => json(res, { error: err.message }, 500),
+    );
+  return (req, res) => {
+    if (req.method === 'GET') return json(res, fits.get());
+    if (req.method === 'DELETE') return done(res, fits.clear());
+    if (req.method !== 'PUT') return json(res, { error: 'method not allowed' }, 405);
+    return readJson(req, MAX_FITS_BYTES)
+      .then((body) => {
+        if (!isObject(body) || !isObject(body.fits)) return json(res, { error: 'expected fits' }, 400);
+        return done(res, fits.set(body));
+      })
       .catch((err: Error) => refuse(res, err));
   };
 }
@@ -116,7 +143,11 @@ export function boardRoutes(o: RouteOptions): Route[] {
       'POST',
     ),
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
-    at(api('board/saved'), savedBoardRoute(o.savedBoard, o.trackedEdits, { activity: o.activity, person: o.person })),
+    at(
+      api('board/saved'),
+      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }),
+    ),
+    at(api('fits'), fitsRoute(o.fits)),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
     { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },
   ];

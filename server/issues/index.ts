@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { MAX_MESSAGES, type Thread } from '../../src/shared/comment.ts';
 import { formatComments, parseComments, storedThreads } from '../comments/format.ts';
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
+import { forgetAddresses, forgetPulled } from './forget.ts';
 import { ghBin, ISSUE_LIMIT, run } from './gh.ts';
 import { type Listed, listIssues, MAX_WINDOWS } from './listAll.ts';
 import { type Merged, mergeThreads } from './merge.ts';
@@ -11,7 +12,7 @@ import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
 import { type GhIssue, issueToThread } from './toThreads.ts';
 
-const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--push] [--check]
+const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--forget <issue>]... [--push] [--check]
 
 Pulls the comments left on a published board, which arrive as GitHub issues, into this project's
 comment threads, pinned where they were left. It reads the repository's most recently updated
@@ -20,6 +21,8 @@ token: install it from https://cli.github.com and run \`gh auth login\`.
 
       --project  The project folder. Default: the current folder
       --repo     The repository, owner/name. Default: this project's github.com "origin"
+      --forget   Take an issue off the list of those pulled (an issue number, or its address; give it again
+                 for more), so this pull brings its thread back if you deleted it here. Nothing is deleted
       --push     After pulling, post what you wrote on the canvas under a pulled thread to its issue as a
                  comment, and close the issue of a thread marked complete. Each is posted once. Replies
                  from Claude or the canvas are never posted
@@ -29,6 +32,10 @@ token: install it from https://cli.github.com and run \`gh auth login\`.
 /** What a pull found, to print. */
 type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'notAgain' | 'leftOut'> & {
   read: number;
+  /** Issues taken off the list of those pulled by `--forget`. */
+  forgot: string[];
+  /** Issues `--forget` named that weren't on it. */
+  notListed: string[];
   /** Issues whose body had no comment of ours to read. */
   skipped: number;
   /** Why older issues weren't read, when they weren't. */
@@ -74,8 +81,18 @@ function caveats(o: Outcome, check: boolean): string[] {
   return lines;
 }
 
+/** What `--forget` did: the issues taken off the list, and those it named that weren't on it. */
+function forgotLines(o: Outcome, check: boolean): string[] {
+  const lines: string[] = [];
+  if (o.forgot.length) lines.push(`${check ? 'Would forget' : 'Forgot'} ${o.forgot.join(', ')}.`);
+  if (o.notListed.length)
+    lines.push(`Not on the list of pulled issues, so nothing to forget: ${o.notListed.join(', ')}.`);
+  return lines;
+}
+
 function summary(o: Outcome, check: boolean): string {
   const lines = [
+    ...forgotLines(o, check),
     `${check ? 'Would read' : 'Read'} ${plural(o.read, 'issue')}.`,
     `Threads ${check ? 'to add' : 'added'}: ${o.threadsAdded}. Messages ${check ? 'to add' : 'added'}: ${o.messagesAdded}.`,
   ];
@@ -132,18 +149,28 @@ async function save(project: string, before: PulledState, merged: Merged): Promi
   if (pulledChanged(before.pulled, merged.pulled)) await writePulled(project, merged.pulled, before.pushed);
 }
 
-async function pull(project: string, repo: string, check: boolean): Promise<number> {
+async function pull(project: string, repo: string, check: boolean, forget: string[] = []): Promise<number> {
   const listed = await listIssues(repo, (args) => run(ghBin(), args));
   if ('problem' in listed) return fail(listed.problem);
   const { issues, stoppedBecause } = listed;
   const state = await readState(project);
   if ('problem' in state) return fail(state.problem);
   const { threads, skipped, leftOut } = threadsFrom(issues);
-  const merged = mergeThreads(state.have, threads, state.before.pulled);
+  // An issue forgotten is merged as one never pulled: its thread comes back if the issue is still there.
+  const forgetting = forgetPulled(state.before.pulled, forget);
+  const merged = mergeThreads(state.have, threads, forgetting.pulled);
   if (!check) await save(project, state.before, merged);
   process.stdout.write(
     summary(
-      { ...merged, read: issues.length, skipped, leftOut: leftOut + merged.leftOut, stopped: stoppedBecause },
+      {
+        ...merged,
+        read: issues.length,
+        skipped,
+        leftOut: leftOut + merged.leftOut,
+        stopped: stoppedBecause,
+        forgot: forgetting.forgot,
+        notListed: forget.filter((u) => !forgetting.forgot.includes(u)),
+      },
       check,
     ),
   );
@@ -164,6 +191,7 @@ export async function runIssues(argv: string[]): Promise<number> {
     options: {
       project: { type: 'string' },
       repo: { type: 'string' },
+      forget: { type: 'string', multiple: true },
       push: { type: 'boolean', default: false },
       check: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
@@ -176,8 +204,10 @@ export async function runIssues(argv: string[]): Promise<number> {
   const project = path.resolve(values.project ?? process.cwd());
   const found = await findRepo(project, values.repo);
   if ('problem' in found) return fail(found.problem);
+  const forget = forgetAddresses(values.forget ?? [], found.repo);
+  if ('problem' in forget) return fail(forget.problem);
   try {
-    const pulled = await pull(project, found.repo, values.check);
+    const pulled = await pull(project, found.repo, values.check, forget.urls);
     return pulled === 0 && values.push ? await push(project, found.repo, values.check) : pulled;
   } catch (err) {
     return fail(`Couldn't update the comments: ${err instanceof Error ? err.message : String(err)}`);

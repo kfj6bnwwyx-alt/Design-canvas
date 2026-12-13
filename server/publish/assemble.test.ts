@@ -252,4 +252,24 @@ describe('documents', () => {
   it('gives a board with no documents none', () => {
     expect(assemble(input).board.docs).toEqual({});
   });
+
+  it('writes the images its documents show beside the board, named in its data, which reads back the same', () => {
+    const png = new Uint8Array([1, 2, 3]);
+    const images = {
+      files: new Map([['images/0123456789abcdef.png', png]]),
+      map: { 'docs/a.png': 'images/0123456789abcdef.png' },
+      notices: [],
+    };
+    const { board: published, files } = assemble({
+      ...input,
+      board: withCards,
+      plans: new Map([['f_live', { kind: 'live', url: 'https://example.com/' }]]),
+      shots: new Map(),
+      docs: texts,
+      images,
+    });
+    expect(files.get('images/0123456789abcdef.png')).toBe(png);
+    expect(published.images).toEqual({ 'docs/a.png': 'images/0123456789abcdef.png' });
+    expect(parsePublished(JSON.parse(files.get(PUBLISHED_FILE) as string))?.images).toEqual(published.images);
+  });
 });

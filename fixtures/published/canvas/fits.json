@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "fits": {
+    "f_tagged": { "path": "/tagged.html", "height": 1000 },
+    "f_untagged": { "path": "/elsewhere.html", "height": 1500 }
+  }
+}
