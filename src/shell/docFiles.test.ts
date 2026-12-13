@@ -94,14 +94,18 @@ describe('one document', () => {
 
   it('renames one after its title, giving it under its new name', async () => {
     const get = answer(doc('pricing-brief', '---\ntitle: Pricing brief\n---\n'));
-    expect((await renameDocFile('untitled', 'Pricing brief', get))?.slug).toBe('pricing-brief');
+    expect((await renameDocFile('untitled', 'Pricing brief', undefined, get))?.slug).toBe('pricing-brief');
     expect(get.mock.calls[0][0]).toBe('/__canvas/api/docs/untitled/rename');
     expect(get.mock.calls[0][1]).toMatchObject({
       method: 'POST',
       keepalive: true,
       body: '{"title":"Pricing brief"}',
     });
-    expect(await renameDocFile('untitled', 'X', answer({ error: 'taken' }, 409))).toBeNull();
+    // The typing goes in the same request, written first by the server.
+    const withTyping = answer(doc('pricing-brief', 'Typed'));
+    await renameDocFile('untitled', 'Pricing brief', 'Typed', withTyping);
+    expect(withTyping.mock.calls[0][1]).toMatchObject({ body: '{"title":"Pricing brief","text":"Typed"}' });
+    expect(await renameDocFile('untitled', 'X', undefined, answer({ error: 'taken' }, 409))).toBeNull();
   });
 });
 

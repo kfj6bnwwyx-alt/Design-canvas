@@ -40,7 +40,7 @@ export interface DocEditorApi {
   setStuck: (stuck: boolean) => void;
   /** Write what's typed now, not after the pause. */
   flush: () => void;
-  /** Write what's typed, then name the file after the title if its name was made from the last one. */
+  /** Name the file after the title if its name was made from the last one, writing what's typed in the same step. */
   nameFile: () => void;
   loadTheirs: () => void;
   keepMine: () => void;
@@ -64,8 +64,6 @@ interface FileName {
   from: string;
   /** A rename under way: writes wait for it, so none lands under the old name after the file has moved. */
   renaming: Promise<void> | null;
-  /** Writes sent and not answered: a rename waits for them, so none lands after it and makes the old file again. */
-  writing: Set<Promise<unknown>>;
   /** The server said there's no file of this name: nothing more is written to it. */
   gone: boolean;
 }
@@ -104,7 +102,6 @@ export function useDocEditor(
     slug,
     from: draft?.title ?? '',
     renaming: null,
-    writing: new Set(),
     gone: false,
   });
   const update = useCallback((next: (d: DocDraft) => DocDraft) => {
@@ -129,7 +126,7 @@ export function useDocEditor(
 
   const send = useCallback(
     (leaving: boolean) => {
-      const { renaming, writing } = file.current;
+      const { renaming } = file.current;
       if (renaming) {
         renaming.then(() => send(leaving));
         return;
@@ -142,32 +139,44 @@ export function useDocEditor(
       const keepalive = leaving && fitsKeepalive(text);
       if (leaving && !keepalive) holdDoc(name, { text, base: d.base });
       update((x) => markSent(x, text));
-      const done = save(name, text, keepalive)
+      save(name, text, keepalive)
         .catch(() => null)
         .then((stored) => {
-          writing.delete(done);
+          // No file of that name because this editor has just renamed it (or is renaming it, with this typing or
+          // newer): the file isn't gone, and what's typed is written again under the new name if it needs to be.
+          if (stored === 'gone' && (file.current.renaming || file.current.slug !== name))
+            return update((x) => unsent(x, text));
           heard(name, text, stored);
         });
-      writing.add(done);
     },
     [save, update, heard],
   );
 
   const nameFile = useCallback(() => {
-    send(false);
     const at = file.current;
-    const title = latest.current?.title.trim() ?? '';
-    if (!rename || at.renaming || at.gone || !shouldRenameDoc(at.slug, at.from, title)) return;
-    at.renaming = Promise.all(at.writing)
-      .then(() => rename(at.slug, title))
+    const d = latest.current;
+    const title = d?.title.trim() ?? '';
+    if (!rename || !d || at.renaming || at.gone || !shouldRenameDoc(at.slug, at.from, title)) return send(false);
+    // What's typed goes with the rename, in one request the server does in one step: a tab closed at this moment
+    // keeps both, and nothing waits for an earlier write to be answered first (one that lands after the file has
+    // moved is told so, and ignored above).
+    const text = shouldSave(d) ? draftText(d) : undefined;
+    const failed = () => {
+      if (text !== undefined) update((x) => unsent(x, text));
+    };
+    if (text !== undefined) update((x) => markSent(x, text));
+    at.renaming = rename(at.slug, title, undefined, text)
       .then((name) => {
-        if (name) Object.assign(at, { slug: name, from: title });
+        if (!name) return failed();
+        releaseDoc(at.slug);
+        Object.assign(at, { slug: name, from: title });
+        if (text !== undefined) update((x) => saved(x, text));
       })
-      .catch(() => {})
+      .catch(failed)
       .finally(() => {
         at.renaming = null;
       });
-  }, [rename, send]);
+  }, [rename, send, update]);
 
   const saveAsNew = useCallback(() => {
     const at = file.current;

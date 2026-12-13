@@ -1,4 +1,4 @@
-import { isTransparent, sameColor } from './colors.ts';
+import { isTransparent, parseColor, sameColor, withAlpha } from './colors.ts';
 import { near, px } from './scaleCore.ts';
 
 // Bootstrap 5.3's default theme: the colours `text-*` and `bg-*` set and the
@@ -35,11 +35,36 @@ export type ColorProp = keyof typeof COLOR_PREFIX;
 
 export const isColorProp = (prop: string): prop is ColorProp => prop in COLOR_PREFIX;
 
-/** The class that gives a colour, when it's one of the theme's. */
+/** The steps of `bg-opacity-*` and `text-opacity-*`, in percent: 100 is no class at all. */
+const OPACITY_STEPS: Record<ColorProp, number[]> = {
+  'background-color': [10, 25, 50, 75],
+  color: [25, 50, 75],
+};
+
+const opacityClass = (prop: ColorProp, percent: number) => `${COLOR_PREFIX[prop]}-opacity-${percent}`;
+
+/** Whether a class is one of the opacity steps that go with this colour property. */
+export const setsOpacity = (prop: ColorProp, cls: string): boolean =>
+  OPACITY_STEPS[prop].some((n) => cls === opacityClass(prop, n));
+
+/** The step a colour's alpha is, when Bootstrap has a class for it. */
+const alphaStep = (prop: ColorProp, alpha: number): number | undefined =>
+  OPACITY_STEPS[prop].find((n) => Math.abs(alpha * 100 - n) < 0.5);
+
+/**
+ * The class that gives a colour, when it's one of the theme's. With alpha it's the theme colour and the opacity class
+ * (`bg-primary bg-opacity-50`), when the alpha is one of Bootstrap's steps; any other alpha is raw CSS.
+ */
 export function themeColorClass(prop: ColorProp, value: string): string | null {
   if (prop === 'background-color' && isTransparent(value)) return 'bg-transparent';
-  const name = Object.keys(THEME_COLORS).find((k) => sameColor(THEME_COLORS[k], value) === true);
-  return name ? `${COLOR_PREFIX[prop]}-${name}` : null;
+  const alpha = parseColor(value)?.a ?? 1;
+  const step = alpha < 1 ? alphaStep(prop, alpha) : undefined;
+  if (alpha < 1 && step === undefined) return null;
+  const opaque = step === undefined ? value : withAlpha(value, 1);
+  const name = opaque ? Object.keys(THEME_COLORS).find((k) => sameColor(THEME_COLORS[k], opaque) === true) : undefined;
+  if (!name) return null;
+  const color = `${COLOR_PREFIX[prop]}-${name}`;
+  return step === undefined ? color : `${color} ${opacityClass(prop, step)}`;
 }
 
 /** Whether a class sets this colour property: `text-primary` does, `text-center` doesn't. */

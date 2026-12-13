@@ -84,3 +84,22 @@ test('a tab with changes of its own asks before a changed board replaces them: R
   const saved = (await (await page.request.get(API)).json()) as { frames: { id: string }[] };
   expect(saved.frames.map((f) => f.id)).toContain('pulled-screen');
 });
+
+test('the stamp stays out of the shared file, and a save that changes nothing leaves the file alone', async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await savedScreens(page, 2);
+  const text = await fs.readFile(FILE, 'utf8');
+  expect(text).not.toContain('savedAt');
+  const { mtimeMs } = await fs.stat(FILE);
+
+  // The same board again, as a script would send it: the same stamp comes back and the file isn't written.
+  const board = (await (await page.request.get(API)).json()) as { savedAt: number };
+  const answer = await page.request.post(API, { data: board });
+  expect(((await answer.json()) as { savedAt: number }).savedAt).toBe(board.savedAt);
+  expect(await fs.readFile(FILE, 'utf8')).toBe(text);
+  expect((await fs.stat(FILE)).mtimeMs).toBe(mtimeMs);
+});

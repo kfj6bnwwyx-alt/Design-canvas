@@ -256,6 +256,29 @@ describe('bootstrapScale', () => {
     expect(bootstrapScale.current('color', 'text-center', null)).toBeNull();
     expect(bootstrapScale.current('color', 'text-body-secondary', null)).toBe('text-body-secondary');
     expect(bootstrapScale.current('background-color', 'card bg-light', null)).toBe('bg-light');
+    // A theme colour with alpha: the colour's class and an opacity class, where Bootstrap has the step.
+    expect(bootstrapScale.describe('color', 'rgba(13, 110, 253, 0.5)', null)).toBe('text-primary text-opacity-50');
+    expect(bootstrapScale.describe('color', 'rgba(13, 110, 253, 0.25)', null)).toBe('text-primary text-opacity-25');
+    expect(bootstrapScale.describe('background-color', 'rgba(25, 135, 84, 0.1)', null)).toBe(
+      'bg-success bg-opacity-10',
+    );
+    expect(bootstrapScale.describe('background-color', 'rgba(25, 135, 84, 0.75)', null)).toBe(
+      'bg-success bg-opacity-75',
+    );
+    // Not one of its steps (text has no 10), or not a theme colour: raw CSS.
+    expect(bootstrapScale.describe('color', 'rgba(13, 110, 253, 0.1)', null)).toBe('rgba(13, 110, 253, 0.1)');
+    expect(bootstrapScale.describe('color', 'rgba(13, 110, 253, 0.37)', null)).toBe('rgba(13, 110, 253, 0.37)');
+    expect(bootstrapScale.describe('color', 'rgba(1, 2, 3, 0.5)', null)).toBe('rgba(1, 2, 3, 0.5)');
+    // The opacity class comes off with the colour's.
+    expect(bootstrapScale.current('color', 'lead text-primary text-opacity-50', null)).toBe(
+      'text-primary text-opacity-50',
+    );
+    expect(bootstrapScale.current('background-color', 'card bg-light bg-opacity-25', null)).toBe(
+      'bg-light bg-opacity-25',
+    );
+    expect(bootstrapScale.current('color', 'text-opacity-50', null)).toBeNull();
+    // Text has no `bg-opacity` step, nor a background a `text-opacity` one.
+    expect(bootstrapScale.current('color', 'text-primary bg-opacity-50', null)).toBe('text-primary');
     expect(bootstrapScale.describe('border-radius', '8px', null)).toBe('rounded-3');
     expect(bootstrapScale.describe('border-radius', '6px', null)).toBe('rounded');
     expect(bootstrapScale.describe('border-radius', '3.35544e+07px', null)).toBe('rounded-pill');

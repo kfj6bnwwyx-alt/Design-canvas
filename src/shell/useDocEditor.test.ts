@@ -184,7 +184,10 @@ describe('naming the file after the title', () => {
 
   function renaming(start: string) {
     let finish: (name: string | null) => void = () => {};
-    const rename = vi.fn((_slug: string, _title: string) => new Promise<string | null>((r) => (finish = r)));
+    const rename = vi.fn(
+      (_slug: string, _title: string, _asNew?: string, _typing?: string) =>
+        new Promise<string | null>((r) => (finish = r)),
+    );
     const save = vi.fn(async (slug: string, text: string, _keepalive?: boolean) => ({ ...info(text), slug }));
     let slug = 'untitled';
     const view = renderHook(() => useDocEditor(slug, { ...info(start), slug }, save, rename));
@@ -195,13 +198,19 @@ describe('naming the file after the title', () => {
     return { ...view, save, rename, finish: (name: string | null) => finish(name), cardFollows };
   }
 
-  it('writes the title first, renames after, and writes later typing under the new name', async () => {
+  it('renames with the typing in one request, and writes later typing under the new name', async () => {
     const { result, save, rename, finish, cardFollows } = renaming('---\ntitle: Untitled\n---\n\n');
     act(() => result.current.setTitle('Pricing brief'));
     act(() => result.current.nameFile());
-    expect(save).toHaveBeenCalledWith('untitled', expect.stringContaining('title: Pricing brief'), false);
-    await settle();
-    expect(rename).toHaveBeenCalledWith('untitled', 'Pricing brief');
+    // Nothing waits for a write to be answered first: the rename is on its way at once, with the typing in it.
+    expect(save).not.toHaveBeenCalled();
+    expect(rename).toHaveBeenCalledWith(
+      'untitled',
+      'Pricing brief',
+      undefined,
+      expect.stringContaining('title: Pricing brief'),
+    );
+    expect(result.current.state).toBe('saving');
 
     // Typing while the rename is under way waits for it.
     act(() => result.current.setBody('Goals'));
@@ -209,13 +218,33 @@ describe('naming the file after the title', () => {
       vi.advanceTimersByTime(700);
     });
     await settle();
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
 
     finish('pricing-brief');
     cardFollows('pricing-brief');
     await settle();
+    expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenLastCalledWith('pricing-brief', expect.stringContaining('Goals'), false);
     expect(result.current.draft?.body).toBe('Goals');
+  });
+
+  it('takes an earlier write that lands after the rename for superseded, not for a file gone', async () => {
+    let answerWrite: (r: 'gone') => void = () => {};
+    const save = vi.fn(() => new Promise<'gone'>((r) => (answerWrite = r)));
+    let finish: (name: string | null) => void = () => {};
+    const rename = vi.fn(() => new Promise<string | null>((r) => (finish = r)));
+    const { result } = renderHook(() =>
+      useDocEditor('untitled', { ...info('---\ntitle: Untitled\n---\n\n'), slug: 'untitled' }, save, rename),
+    );
+    act(() => result.current.setBody('One'));
+    act(() => result.current.flush());
+    act(() => result.current.setTitle('Pricing brief'));
+    act(() => result.current.nameFile());
+    // The earlier write finds the file moved: that isn't the file gone.
+    await act(async () => answerWrite('gone'));
+    expect(result.current.state).not.toBe('gone');
+    await act(async () => finish('pricing-brief'));
+    expect(result.current.state).not.toBe('gone');
   });
 
   it('leaves the file alone while its title is the one it was named from', async () => {

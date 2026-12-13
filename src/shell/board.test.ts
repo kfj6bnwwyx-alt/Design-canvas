@@ -407,16 +407,27 @@ describe('defaultBoard', () => {
 
 describe('heldBoardWins', () => {
   const board = defaultBoard('http://localhost:5173/');
-  const held = { board, base: 1000, by: 'p_me' };
+  const held = { board, base: 1000, by: 'p_me', legacy: false };
 
   it('fills in when the project has no board', () => {
-    expect(heldBoardWins({ board, base: null, by: null }, { board: null, savedAt: null, savedBy: null })).toBe(true);
+    expect(
+      heldBoardWins({ board, base: null, by: null, legacy: true }, { board: null, savedAt: null, savedBy: null }),
+    ).toBe(true);
   });
 
   it('never replaces a project board with one from before boards were saved there', () => {
-    const old = { board, base: null, by: null };
+    const old = { board, base: null, by: null, legacy: true };
     expect(heldBoardWins(old, { board, savedAt: null, savedBy: null })).toBe(false);
     expect(heldBoardWins(old, { board, savedAt: 1000, savedBy: 'p_you' })).toBe(false);
+  });
+
+  it('leaves a copy held under the address alone, since it may be another projects', () => {
+    const none = { board: null, savedAt: null, savedBy: null };
+    expect(heldBoardWins({ ...held, legacy: true }, none)).toBe(false);
+    // Its own evidence still counts when the project has a board.
+    expect(heldBoardWins({ ...held, legacy: true }, { board, savedAt: 1000, savedBy: 'p_you' })).toBe(true);
+    // A copy held for this project fills in an empty one.
+    expect(heldBoardWins(held, none)).toBe(true);
   });
 
   it('wins while nobody else has saved since', () => {
