@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isTokenEdit } from '../shared/edit.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { toPayload } from './editSending.ts';
 import { changeKey, findEdit, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
@@ -171,6 +172,21 @@ describe('an edit that has been verified', () => {
     expect(edits[0].edit.id).toBe('e_tst0_01');
     expect(edits[0].edit.changes).toEqual([{ prop: 'font-size', from: 'text-base', to: 'text-lg' }]);
     expect(edits[0].values[changeKey('font-size', null)]).toEqual({ from: '16px', to: '18px' });
+  });
+
+  it('tells its element as the selection has it now, since what it was found by is what the edit changed', () => {
+    const now = { ...el('a'), classes: 'title text-base', html: '<h1 class="title text-base">' };
+    const [edit] = recordChange(
+      first(),
+      now,
+      'font-size',
+      same('16px', '18px'),
+      { from: 'text-base', to: 'text-lg' },
+      ctx(verified),
+    );
+    expect(isTokenEdit(edit.edit) ? null : edit.edit.element).toMatchObject({ classes: now.classes, html: now.html });
+    const [kept] = recordChange(first(), now, 'font-size', same('16px', '18px'), same('16px', '18px'), ctx());
+    expect(isTokenEdit(kept.edit) ? null : kept.edit.element.classes).not.toEqual(now.classes);
   });
 
   it('is a real edit when the value goes back to the one before it', () => {

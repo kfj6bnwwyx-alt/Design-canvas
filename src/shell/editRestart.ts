@@ -3,7 +3,7 @@
 // makes (`restart` in tokenEdits.ts), told by the edit's own state (`isVerified` in editSending.ts) instead of a flag.
 // Plain functions; `recordChange` and `originalValue` in edits.ts use them.
 
-import type { Change } from '../shared/edit.ts';
+import type { Change, ElementEdit } from '../shared/edit.ts';
 import type { Pair, TrackedEdit } from './edits.ts';
 
 /** What a verified edit left in the source for one change: the CSS value and the payload's own words for it. */
@@ -12,8 +12,15 @@ export interface Left {
   payload: string;
 }
 
-/** The edit as the source now has it: nothing left to change, and no value to go back to but the page's own. */
-export const startedOver = (t: TrackedEdit): TrackedEdit => ({ ...t, edit: { ...t.edit, changes: [] }, values: {} });
+/**
+ * The edit as the source now has it: nothing left to change, no value to go back to but the page's own, and its element
+ * told as the selection has it now, since the classes and markup it was found by are what the edit changed.
+ */
+export const startedOver = (t: TrackedEdit, element: Partial<ElementEdit['element']>): TrackedEdit => ({
+  ...t,
+  edit: { ...t.edit, element: { ...(t.edit as ElementEdit).element, ...element }, changes: [] } as TrackedEdit['edit'],
+  values: {},
+});
 
 /** What the verified edit's change at `key` (`had` in the payload) left in the source, when it had one. */
 export function leftBy(t: TrackedEdit, key: string, had: Change | undefined): Left | undefined {

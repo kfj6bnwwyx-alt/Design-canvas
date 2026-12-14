@@ -137,7 +137,7 @@ export function recordChange(
 ): TrackedEdit[] {
   const key = changeKey(prop, scope?.media);
   const existing = findEdit(edits, el, group);
-  const { base, left } = baseFor(existing, ctx, key, findChange(existing?.edit.changes ?? [], prop, scope));
+  const { base, left } = baseFor(existing, el, ctx, key, findChange(existing?.edit.changes ?? [], prop, scope));
   const { css, payload } = startedAt(start, firstPayload, left);
   const prior = base?.edit.changes ?? [];
   const values = { ...base?.values };
@@ -156,7 +156,7 @@ export function recordChange(
   return edits.map((t) => {
     if (t !== existing) return t;
     const { notChosen: _, ...rest } = t;
-    return { ...rest, edit: { ...t.edit, changes, ...(thread && { thread }) }, values };
+    return { ...rest, edit: { ...(base ?? t).edit, changes, ...(thread && { thread }) }, values };
   });
 }
 
@@ -164,9 +164,15 @@ export function recordChange(
  * What a change builds on: the edit as it is, or, once it has verified, as the source now has it (this change goes from
  * what it left there, and what else it changed is in the source too).
  */
-function baseFor(existing: TrackedEdit | undefined, ctx: EditContext, key: string, had: Change | undefined) {
+function baseFor(
+  existing: TrackedEdit | undefined,
+  el: ElementSnapshot,
+  ctx: EditContext,
+  key: string,
+  had: Change | undefined,
+) {
   if (!existing || !ctx.verified?.(existing)) return { base: existing, left: undefined };
-  return { base: startedOver(existing), left: leftBy(existing, key, had) };
+  return { base: startedOver(existing, described(el)), left: leftBy(existing, key, had) };
 }
 
 const findChange = (changes: Change[], prop: string, scope: Scope | null) =>
@@ -195,20 +201,22 @@ function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, threa
     id: ctx.idFor(el.id),
     framework: ctx.framework,
     css: ctx.css,
-    element: {
-      source: null,
-      page: el.page,
-      selector: el.selector,
-      classes: el.classes,
-      text: el.text,
-      html: el.html,
-      similar: el.similar,
-    },
+    element: { source: null, ...described(el) },
     changes,
     status: 'pending',
     ...(thread && { thread }),
   };
 }
+
+/** How the payload tells Claude which element it is, from the selection as it is now. */
+const described = (el: ElementSnapshot) => ({
+  page: el.page,
+  selector: el.selector,
+  classes: el.classes,
+  text: el.text,
+  html: el.html,
+  similar: el.similar,
+});
 
 /** The change with `offScale` set or cleared; the payload only carries the flag when it's true. */
 function withFlag(c: Change, offScale: boolean | undefined): Change {
