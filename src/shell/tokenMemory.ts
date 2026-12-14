@@ -8,14 +8,20 @@ import { pageKey } from '../shared/paths.ts';
 export class TokenMemory {
   private readonly seen = new Map<string, Set<string>>();
 
-  /** Remember what a page reported. Whether any of it was new. */
+  /** Remember what a page reported. Whether any of it was new, a page's first report included, even an empty one. */
   note(path: string, names: readonly string[]): boolean {
     const key = pageKey(path);
+    const first = !this.seen.has(key);
     const known = this.seen.get(key) ?? new Set<string>();
     const before = known.size;
     for (const name of names) known.add(name);
     this.seen.set(key, known);
-    return known.size > before;
+    return first || known.size > before;
+  }
+
+  /** Whether the page has reported its tokens at all, so that a token missing from it is known to be missing. */
+  knows(path: string): boolean {
+    return this.seen.has(pageKey(path));
   }
 
   /** Whether the page has been seen to declare the token. */

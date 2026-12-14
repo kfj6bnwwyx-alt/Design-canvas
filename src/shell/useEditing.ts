@@ -110,7 +110,7 @@ export function useEditing({
   const scopeDevice = scopeFrame ? deviceOf(scopeFrame) : null;
   const scope: Scope | null = scoped && scopeDevice ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
   const uncheckable = (t: TrackedEdit) =>
-    noScreenCanCheck(t, sendState(t, sentEdits.sent[t.edit.id]), frames, status.connected, reads.has);
+    noScreenCanCheck(t, sendState(t, sentEdits.sent[t.edit.id]), frames, status.connected, reads.has, reads.reported);
   return {
     scale,
     sentEdits,

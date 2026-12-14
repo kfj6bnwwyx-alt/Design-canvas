@@ -101,6 +101,22 @@ describe('noScreenCanCheck', () => {
     expect(noScreenCanCheck(token, 'applied', frames, { a: true, draft: true }, only('a'))).toBe(false);
   });
 
+  it('does not hold while a connected screen’s page has yet to report its tokens', () => {
+    const connected = { a: true, draft: true };
+    expect(noScreenCanCheck(token, 'applied', frames, connected, () => false, only('draft'))).toBe(false);
+    expect(
+      noScreenCanCheck(
+        token,
+        'applied',
+        frames,
+        connected,
+        () => false,
+        () => true,
+      ),
+    ).toBe(true);
+    expect(noScreenCanCheck(token, 'applied', frames, { draft: true }, () => false, only('draft'))).toBe(true);
+  });
+
   it('asks the screens about this edit’s token', () => {
     const asked: string[] = [];
     noScreenCanCheck(token, 'applied', frames, { a: true }, (_f, name) => !!asked.push(name));

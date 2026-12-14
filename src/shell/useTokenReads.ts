@@ -19,6 +19,8 @@ export interface TokenReadsApi {
   answered: (msg: TokensRead) => void;
   /** Whether this screen's page has been seen to declare the token. */
   has: (frame: FrameModel, name: string) => boolean;
+  /** Whether this screen's page has reported its tokens at all. */
+  reported: (frame: FrameModel) => boolean;
   /** Changes whenever a page is seen to declare something it hadn't been, so what waited on it looks again. */
   learned: number;
 }
@@ -43,5 +45,11 @@ export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): Tok
       setLearned((n) => n + 1);
     return answer.tokens;
   };
-  return { read, answered: requests.answered, has: (f, name) => memory.current.has(f.path, name), learned };
+  return {
+    read,
+    answered: requests.answered,
+    has: (f, name) => memory.current.has(f.path, name),
+    reported: (f) => memory.current.knows(f.path),
+    learned,
+  };
 }
