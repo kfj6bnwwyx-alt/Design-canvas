@@ -3,10 +3,9 @@ import type { PublishedBoard } from '../shared/published.ts';
 import { OutlinePanel } from '../shell/OutlinePanel.tsx';
 import { focusOutlineToggle } from '../shell/outlineKeys.ts';
 import { useCamera, useView } from '../shell/useCamera.ts';
-import { CommentsList } from './CommentsList.tsx';
 import { DocReader } from './DocReader.tsx';
-import { ElementPanel } from './ElementPanel.tsx';
 import { panelFor, pictureNote } from './elementPanel.ts';
+import { viewerKeyActions } from './keyActions.ts';
 import type { ViewerKey } from './keys.ts';
 import { noticeText } from './noticeText.ts';
 import { numberThreads } from './pinSpots.ts';
@@ -28,6 +27,7 @@ import { useViewerOutline } from './useViewerOutline.ts';
 import { useViewerState } from './useViewerState.ts';
 import { useViewerZoom } from './useViewerZoom.ts';
 import { ViewerPopover } from './ViewerPopover.tsx';
+import { ViewerSide } from './ViewerSide.tsx';
 import { ViewerStage } from './ViewerStage.tsx';
 import { chosenScreen } from './viewerFocus.ts';
 import { escapeStep, type ViewerTool } from './viewerState.ts';
@@ -104,19 +104,14 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     else if (step === 'screen') setOpenScreen(null);
     else if (step === 'thread') state.selectThread(null);
   };
-  const keyActions: Record<ViewerKey, () => void> = {
-    'zoom-in': () => zoom('zoom-in'),
-    'zoom-out': () => zoom('zoom-out'),
-    'zoom-100': () => zoom('zoom-100'),
-    'zoom-fit': fitAll,
+  const keyActions = viewerKeyActions({
+    zoom,
+    fitAll,
     leave,
-    look: () => chooseTool('look'),
-    inspect: () => chooseTool('inspect'),
-    comment: () => chooseTool('comment'),
-    'select-parent': () => walk('select-parent'),
-    'select-child': () => walk('select-child'),
-    'copy-name': () => state.element && setCopySignal((n) => n + 1),
-  };
+    chooseTool,
+    walk,
+    copyName: () => state.element && setCopySignal((n) => n + 1),
+  });
   // While a document is open its dialog has the keys: the board's would zoom or change the tool behind it.
   runKey.current = (key) => {
     if (!docs.openDoc) keyActions[key]();
@@ -221,29 +216,20 @@ export function Viewer({ published }: { published: PublishedBoard }) {
         {docs.openDoc && published.docs[docs.openDoc.slug] && (
           <DocReader slug={docs.openDoc.slug} doc={published.docs[docs.openDoc.slug]} onClose={docs.close} />
         )}
-        {(panel || commentsOpen) && (
-          <aside className="viewer-side">
-            {panel && (
-              <ElementPanel
-                panel={panel}
-                saved={saved}
-                copySignal={copySignal}
-                onParent={() => walk('select-parent')}
-                onChild={() => walk('select-child')}
-                onClose={clearElement}
-              />
-            )}
-            {commentsOpen && (
-              <CommentsList
-                threads={ordered}
-                numbers={numbers}
-                placed={placed}
-                selectedId={state.thread}
-                onSelect={state.selectThread}
-              />
-            )}
-          </aside>
-        )}
+        <ViewerSide
+          panel={panel}
+          saved={saved}
+          copySignal={copySignal}
+          onParent={() => walk('select-parent')}
+          onChild={() => walk('select-child')}
+          onClearElement={clearElement}
+          commentsOpen={commentsOpen}
+          threads={ordered}
+          numbers={numbers}
+          placed={placed}
+          selectedThread={state.thread}
+          onSelectThread={state.selectThread}
+        />
       </div>
     </div>
   );

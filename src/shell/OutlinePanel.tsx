@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CloseIcon, DocIcon, DraftIcon, FrameIcon, NoteIcon } from './icons.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
-import { clampedTo, focusAfterPlacing, isTypedCharacter, movedBy } from './outlineKeys.ts';
+import { clampedTo, focusAfterPlacing, isTypedCharacter, outlineKeyStep } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
 import { filterUnplaced, omittedNotice, type UnplacedDoc } from './unplacedDocs.ts';
 import './Outline.css';
@@ -28,6 +28,43 @@ interface Props {
 }
 
 const nameOf = (e: OutlineEntry) => [KIND_NAMES[e.kind], e.label, e.detail].filter(Boolean).join(', ');
+
+/** One row of the list: the listbox has the focus and the keys, so a row only answers a click. */
+function OutlineRow({
+  entry: e,
+  id,
+  selected,
+  cursor,
+  onPick,
+}: {
+  entry: OutlineEntry;
+  id: string;
+  selected: boolean;
+  cursor: boolean;
+  onPick: () => void;
+}) {
+  const Icon = ICONS[e.kind];
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are handled on the listbox, which has the focus
+    // biome-ignore lint/a11y/useFocusableInteractive: an option isn't focused; the listbox points at it with aria-activedescendant
+    <div
+      id={id}
+      role="option"
+      aria-selected={selected}
+      aria-label={nameOf(e)}
+      className={`outline-row is-${e.kind}${cursor ? ' is-cursor' : ''}`}
+      onClick={onPick}
+    >
+      <span className="outline-icon">
+        <Icon />
+      </span>
+      <span className="outline-text">
+        <span className="outline-label">{e.label}</span>
+        {e.detail && <span className="outline-detail">{e.detail}</span>}
+      </span>
+    </div>
+  );
+}
 
 /**
  * What's on the board, in the order it sits, with a filter. It floats over the board's left edge so the board is
@@ -62,30 +99,25 @@ export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, o
     if (entry) onPick(entry);
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    const step = outlineKeyStep(e.key, {
+      typed: isTypedCharacter(e),
+      inField: e.target === field.current,
+      onRow: e.target !== e.currentTarget && !(e.target as HTMLElement).closest('button'),
+      cursor,
+      count: shown.length,
+    });
+    if (step.kind === 'none') return;
     // Nothing here is for the board's own shortcuts: Escape must not also clear its selection.
-    const handled = () => {
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    if (e.key === 'Escape') {
-      handled();
-      return onClose();
-    }
-    const inField = e.target === field.current;
-    // Typing from the list goes to the filter, not to the board's shortcuts.
-    if (!inField && isTypedCharacter(e)) {
+    if (step.kind === 'to-filter') {
       e.stopPropagation();
       return field.current?.focus();
     }
-    if (e.key === 'Enter' && e.target !== e.currentTarget && !(e.target as HTMLElement).closest('button')) {
-      handled();
-      return pickAt(cursor);
-    }
-    const to = movedBy(e.key, cursor, shown.length);
-    if (to === null || (inField && e.key !== 'ArrowDown')) return;
-    handled();
-    setAt(to);
-    if (inField) list.current?.focus();
+    e.preventDefault();
+    e.stopPropagation();
+    if (step.kind === 'close') return onClose();
+    if (step.kind === 'pick') return pickAt(cursor);
+    setAt(step.to);
+    if (step.intoList) list.current?.focus();
   };
 
   return (
@@ -128,33 +160,19 @@ export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, o
           tabIndex={0}
           aria-activedescendant={rowId(cursor)}
         >
-          {shown.map((e, i) => {
-            const Icon = ICONS[e.kind];
-            return (
-              // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are handled on the listbox, which has the focus
-              // biome-ignore lint/a11y/useFocusableInteractive: an option isn't focused; the listbox points at it with aria-activedescendant
-              <div
-                key={`${e.kind}:${e.id}`}
-                id={rowId(i)}
-                role="option"
-                aria-selected={e.id === selectedId}
-                aria-label={nameOf(e)}
-                className={`outline-row is-${e.kind}${i === cursor ? ' is-cursor' : ''}`}
-                onClick={() => {
-                  setAt(i);
-                  pickAt(i);
-                }}
-              >
-                <span className="outline-icon">
-                  <Icon />
-                </span>
-                <span className="outline-text">
-                  <span className="outline-label">{e.label}</span>
-                  {e.detail && <span className="outline-detail">{e.detail}</span>}
-                </span>
-              </div>
-            );
-          })}
+          {shown.map((e, i) => (
+            <OutlineRow
+              key={`${e.kind}:${e.id}`}
+              entry={e}
+              id={rowId(i)}
+              selected={e.id === selectedId}
+              cursor={i === cursor}
+              onPick={() => {
+                setAt(i);
+                pickAt(i);
+              }}
+            />
+          ))}
         </div>
       ) : (
         <p className="outline-empty">{entries.length ? 'Nothing matches' : 'Nothing on the board yet'}</p>

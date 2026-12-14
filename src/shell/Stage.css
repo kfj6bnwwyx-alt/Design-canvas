@@ -588,6 +588,11 @@
   cursor: ns-resize;
 }
 
+.device-edge.is-inert .device-height {
+  cursor: inherit;
+  pointer-events: none;
+}
+
 .device-height:hover::after {
   position: absolute;
   top: 50%;

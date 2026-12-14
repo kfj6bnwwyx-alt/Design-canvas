@@ -3,9 +3,10 @@ import { type Board, type Connector, type ConnectorEnd, sizeOf } from './board.t
 import type { Size } from './camera.ts';
 import { canConnect, isAttached } from './connectors.ts';
 import type { EndBoxes, EndName } from './lineEnds.ts';
+import { endAtPoint, spotAtPoint, worldPointOf } from './linkPoints.ts';
 import { trackPointer } from './pointerDrag.ts';
-import { atEdge, ElementPointer, elementEndOn, type Pointing, type Spot } from './pointing.ts';
-import { type Heights, itemAt, type Point, shapeOf, sideAt } from './shapes.ts';
+import { ElementPointer, elementEndOn, type Pointing, type Spot } from './pointing.ts';
+import type { Heights, Point } from './shapes.ts';
 import type { View } from './viewport.ts';
 
 /** A line following the pointer: being drawn, or (with an id) having an end re-attached. */
@@ -34,9 +35,6 @@ interface Options {
   onReconnect: (id: string, patch: Partial<Connector>) => void;
 }
 
-/** How near a screen's edge (screen px) an end is let go to attach to the screen by that side, not to an element. */
-const EDGE_REACH = 14;
-
 type Press = { clientX: number; clientY: number; altKey: boolean };
 
 /** Drawing a line with the Connector tool, and dragging a selected line's ends. */
@@ -44,34 +42,13 @@ export function useLinkDrag({ viewport, board, sizes, heights, view, connecting,
   const [link, setLink] = useState<LinkDrag | null>(null);
 
   /** A screen position on the board, in world px. */
-  const worldAt = (e: Press): Point => {
-    const r = viewport.current?.getBoundingClientRect();
-    return {
-      x: Math.round((e.clientX - (r?.left ?? 0) - view.x) / view.z),
-      y: Math.round((e.clientY - (r?.top ?? 0) - view.y) / view.z),
-    };
-  };
+  const worldAt = (e: Press): Point => worldPointOf(e, viewport.current?.getBoundingClientRect(), view);
 
   /** The end of a line at a point, as things on the board go: attached to what's there, or free. */
-  const endAt = (p: Point): ConnectorEnd => {
-    const item = itemAt(board, p, sizes, heights);
-    const shape = item && shapeOf(board, item, sizes, heights);
-    if (!item || !shape) return p;
-    const side = sideAt(shape, p);
-    return side ? { item, side } : { item };
-  };
+  const endAt = (p: Point): ConnectorEnd => endAtPoint(board, p, sizes, heights);
 
-  /**
-   * Where in a screen's page an end points, when that's worth asking about: on a screen (not a note or card over it),
-   * in from its edges, and without Alt, which keeps an end on the whole screen.
-   */
-  const spotAt = (p: Point, e: Press): Spot | null => {
-    const item = itemAt(board, p, sizes, heights);
-    const frame = board.frames.find((f) => f.id === item);
-    const shape = frame && shapeOf(board, frame.id, sizes, heights);
-    if (e.altKey || !frame || !shape || atEdge(shape, p, EDGE_REACH / view.z)) return null;
-    return { frameId: frame.id, x: p.x - frame.x, y: p.y - frame.y };
-  };
+  /** Where in a screen's page an end points, when that's worth asking about (linkPoints.ts). */
+  const spotAt = (p: Point, e: Press): Spot | null => spotAtPoint(board, p, e.altKey, view.z, sizes, heights);
 
   /** Follow the pointer with one end of a line; `done` gets the line where it was let go. */
   const track = (e: PointerEvent<Element>, start: LinkDrag, done: (line: LinkDrag) => void) => {

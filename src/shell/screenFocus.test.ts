@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   chosenByClick,
+  commentChoice,
   focusedScreen,
   iframeOfScreen,
   letGoOnEscape,
@@ -22,6 +23,16 @@ describe('focusedScreen', () => {
     expect(focusedScreen('f1', 'interact', 'f2')).toBe('f2');
     expect(focusedScreen('f1', 'interact', null)).toBe('f1');
     expect(focusedScreen(null, 'interact', null)).toBeNull();
+  });
+});
+
+describe('focusedScreen in Comment mode', () => {
+  it('is the screen a comment was dropped in, else the selection’s, and only in Comment mode', () => {
+    expect(focusedScreen(null, 'comment', null, 'f3')).toBe('f3');
+    expect(focusedScreen('f1', 'comment', null, 'f3')).toBe('f3');
+    expect(focusedScreen('f1', 'comment', null, null)).toBe('f1');
+    expect(focusedScreen('f1', 'inspect', null, 'f3')).toBe('f1');
+    expect(focusedScreen(null, 'interact', null, 'f3')).toBeNull();
   });
 });
 
@@ -77,6 +88,38 @@ describe('ScreenPresses', () => {
     presses.pressed('f1', Object.assign(document.createElement('div'), { id: 'on' }), 20);
     expect(presses.last).toEqual({ frameId: 'f1', at: 20 });
     expect(heard).toEqual(['f1']);
+  });
+});
+
+describe('ScreenPresses.chose', () => {
+  it('takes a press the board saw itself, with no pointer to check', () => {
+    const presses = new ScreenPresses(() => false);
+    const heard = vi.fn();
+    presses.subscribe(heard);
+    presses.chose('f1', 5);
+    expect(presses.last).toEqual({ frameId: 'f1', at: 5 });
+    expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ScreenPresses.forget', () => {
+  it('lets go of the last press and says so once', () => {
+    const presses = new ScreenPresses(() => false);
+    presses.chose('f1', 5);
+    const heard = vi.fn();
+    presses.subscribe(heard);
+    presses.forget();
+    presses.forget();
+    expect(presses.last).toBeNull();
+    expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('commentChoice', () => {
+  it('chooses the screen only while Comment is the tool', () => {
+    expect(commentChoice({ frameId: 'f1', at: 1 }, 'comment')).toBe('f1');
+    expect(commentChoice({ frameId: 'f1', at: 1 }, 'inspect')).toBeNull();
+    expect(commentChoice(null, 'comment')).toBeNull();
   });
 });
 

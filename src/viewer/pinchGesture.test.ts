@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_ZOOM } from '../shell/viewport.ts';
-import { firstTwo, pinchView } from './pinchGesture.ts';
+import { firstTwo, pairInViewport, pinchView } from './pinchGesture.ts';
 
 const v = { x: 10, y: 20, z: 1 };
 
@@ -97,5 +97,30 @@ describe('firstTwo', () => {
       { x: 0, y: 0 },
       { x: 1, y: 1 },
     ]);
+  });
+});
+
+describe('pairInViewport', () => {
+  it('counts from the viewport corner', () => {
+    expect(
+      pairInViewport(
+        [
+          { x: 110, y: 70 },
+          { x: 130, y: 90 },
+        ],
+        { left: 100, top: 50 },
+      ),
+    ).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+    ]);
+  });
+
+  it('leaves the points as they are with no viewport', () => {
+    const pair = [
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+    ] as const;
+    expect(pairInViewport(pair, undefined)).toEqual(pair);
   });
 });

@@ -2,7 +2,7 @@ import { type PointerEvent, type RefObject, useEffect, useRef, useState } from '
 import { normalizeWheel } from '../shared/input.ts';
 import { applyWheel, type View } from '../shell/viewport.ts';
 import { isDrag } from './panGesture.ts';
-import { firstTwo, type Pair, type Point, pinchView } from './pinchGesture.ts';
+import { firstTwo, type Pair, type Point, pairInViewport, pinchView } from './pinchGesture.ts';
 import { viewerWheel } from './viewerWheel.ts';
 
 interface Press {
@@ -12,20 +12,8 @@ interface Press {
   dragging: boolean;
 }
 
-/**
- * Moving around a board that can't be edited: scroll pans (Shift: sideways), pinch or ⌘/Ctrl + scroll zooms at the
- * cursor, and dragging anything pans. The pointer is taken only once a press has moved, so a press that doesn't move
- * is still a click on whatever it was on (a pin, or a screen to open). On a touch screen one finger pans the same way,
- * and two pinch: zoom about their midpoint, which moves with them.
- */
-export function useViewerPan(viewport: RefObject<HTMLElement | null>, setView: (update: (v: View) => View) => void) {
-  const press = useRef<Press | null>(null);
-  const [panning, setPanning] = useState(false);
-  // A drag ends in a click on wherever it let go: that click isn't one.
-  const dragged = useRef(false);
-  // The fingers down, in client px.
-  const touches = useRef(new Map<number, Point>());
-
+/** The wheel pans and zooms the board, through a native listener on the viewport. */
+function useWheelPan(viewport: RefObject<HTMLElement | null>, setView: (update: (v: View) => View) => void) {
   // Native listener: React's onWheel is passive and can't stop the browser zooming the page.
   useEffect(() => {
     const el = viewport.current;
@@ -43,12 +31,25 @@ export function useViewerPan(viewport: RefObject<HTMLElement | null>, setView: (
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, [viewport, setView]);
+}
 
-  const inViewport = (pair: Pair): Pair => {
-    const r = viewport.current?.getBoundingClientRect();
-    const at = (p: Point) => ({ x: p.x - (r?.left ?? 0), y: p.y - (r?.top ?? 0) });
-    return [at(pair[0]), at(pair[1])];
-  };
+/**
+ * Moving around a board that can't be edited: scroll pans (Shift: sideways), pinch or ⌘/Ctrl + scroll zooms at the
+ * cursor, and dragging anything pans. The pointer is taken only once a press has moved, so a press that doesn't move
+ * is still a click on whatever it was on (a pin, or a screen to open). On a touch screen one finger pans the same way,
+ * and two pinch: zoom about their midpoint, which moves with them.
+ */
+export function useViewerPan(viewport: RefObject<HTMLElement | null>, setView: (update: (v: View) => View) => void) {
+  const press = useRef<Press | null>(null);
+  const [panning, setPanning] = useState(false);
+  // A drag ends in a click on wherever it let go: that click isn't one.
+  const dragged = useRef(false);
+  // The fingers down, in client px.
+  const touches = useRef(new Map<number, Point>());
+
+  useWheelPan(viewport, setView);
+
+  const inViewport = (pair: Pair): Pair => pairInViewport(pair, viewport.current?.getBoundingClientRect());
   /** A finger moved: with a second one down it's a pinch, which ends any drag the first had begun. */
   const pinchMoved = (e: PointerEvent<HTMLElement>) => {
     const before = firstTwo(touches.current);
