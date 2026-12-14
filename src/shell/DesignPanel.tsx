@@ -32,32 +32,49 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
 /** The panel's Design view: what's selected, the edits waiting, and what's happened. */
 export function DesignPanel({ ready, view, board, selection, edits, comments, working }: DesignPanelProps) {
   const { selected } = selection;
+  const item = <SelectedItem ready={ready} view={view} board={board} selection={selection} edits={edits} />;
+  const list = (
+    <EditsList
+      edits={edits.list}
+      selectedId={selected?.kind === 'element' ? selected.el.id : null}
+      sink={clipboardSink}
+      scaleName={SCALE_NAMES[edits.scale.css]}
+      onSelect={(t) => selection.selectInPage(t.frameId, t.elementId)}
+      onRemove={(t) => edits.resetElement(t.elementId)}
+      onResetAll={edits.resetAll}
+      sent={edits.sent}
+      onSend={edits.send}
+      onWithdraw={(id) => edits.withdraw([id])}
+      onResend={edits.resend}
+      working={working}
+      unreachable={edits.unreachable}
+      held={edits.held}
+      variantName={edits.variantName}
+      isDetached={edits.isDetached}
+      onOpenThread={(id) => {
+        view.setPanelView('comments');
+        comments.openFromList(id);
+      }}
+    />
+  );
+  const activity = <ActivityList events={board.activity} failed={board.activityFailed} page={ready.active.path} />;
+  // With nothing chosen the tips, the tokens and the edits are one body that scrolls; the Send button and Activity stay at the foot.
+  if (!selected) {
+    return (
+      <>
+        <div className="panel-body">
+          {item}
+          {list}
+        </div>
+        {activity}
+      </>
+    );
+  }
   return (
     <>
-      <SelectedItem ready={ready} view={view} board={board} selection={selection} edits={edits} />
-      <EditsList
-        edits={edits.list}
-        selectedId={selected?.kind === 'element' ? selected.el.id : null}
-        sink={clipboardSink}
-        scaleName={SCALE_NAMES[edits.scale.css]}
-        onSelect={(t) => selection.selectInPage(t.frameId, t.elementId)}
-        onRemove={(t) => edits.resetElement(t.elementId)}
-        onResetAll={edits.resetAll}
-        sent={edits.sent}
-        onSend={edits.send}
-        onWithdraw={(id) => edits.withdraw([id])}
-        onResend={edits.resend}
-        working={working}
-        unreachable={edits.unreachable}
-        held={edits.held}
-        variantName={edits.variantName}
-        isDetached={edits.isDetached}
-        onOpenThread={(id) => {
-          view.setPanelView('comments');
-          comments.openFromList(id);
-        }}
-      />
-      <ActivityList events={board.activity} failed={board.activityFailed} page={ready.active.path} />
+      {item}
+      {list}
+      {activity}
     </>
   );
 }

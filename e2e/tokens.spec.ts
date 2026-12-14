@@ -291,3 +291,37 @@ test('with the panel short, the tokens scroll and Send never sits over Activity'
   const [a, b] = await Promise.all([send.boundingBox(), page.locator('.activity-head').boundingBox()]);
   expect(a && b && a.y + a.height <= b.y).toBe(true);
 });
+
+test('with no edits the whole token list shows at 900px, with no room taken by an empty Edits block', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openTwoSizes(page);
+  await expect(row(page, '--card-shadow')).toBeInViewport({ ratio: 1 });
+  const [last, edits] = await Promise.all([
+    row(page, '--card-shadow').boundingBox(),
+    page.locator('.edits-head').boundingBox(),
+  ]);
+  // The edits heading follows the list closely: nothing blank between them.
+  expect(last && edits && edits.y - (last.y + last.height) < 60).toBe(true);
+});
+
+test('at 520px the panel body is one scroll area that reaches the last token, and Send stays clear of Activity', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await openTwoSizes(page);
+  const body = page.locator('.panel-body');
+  await expect(page.locator('.tokens-head h3')).toBeVisible();
+  // No scroll area inside the body: the tokens don't scroll on their own.
+  expect(await page.locator('.tokens').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await row(page, '--card-shadow').scrollIntoViewIfNeeded();
+  await expect(row(page, '--card-shadow')).toBeInViewport({ ratio: 1 });
+  await setBrand(page, '#ff0000');
+  const [send, activity] = await Promise.all([
+    page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).boundingBox(),
+    page.locator('.activity-head').boundingBox(),
+  ]);
+  expect(send && activity && send.y + send.height <= activity.y).toBe(true);
+});

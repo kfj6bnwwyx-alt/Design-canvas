@@ -259,8 +259,7 @@
   display: flex;
   flex: 1 1 120px;
   flex-direction: column;
-  /* Room for its head, one edit and the Send button, so a tall panel above it scrolls instead of pushing the foot over the Activity row. */
-  min-height: 150px;
+  min-height: 80px;
 }
 
 .edits-head {
@@ -842,10 +841,6 @@
 /* The design tokens of the page, while nothing is chosen (TokensPanel.tsx). Scrolls on its own, so a long list never
    pushes the edits out of the panel. */
 .tokens {
-  /* The list gives way first when the panel is short: it scrolls, so the edits below it and Activity keep their rows. */
-  flex: 1 1 auto;
-  min-height: 110px;
-  overflow-y: auto;
   border-bottom: 1px solid var(--line);
 }
 
@@ -969,4 +964,34 @@
   font-size: var(--small);
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+/* The Design panel with nothing chosen: the tips, the tokens and the edits scroll as one, and the Send button stays at its foot
+   (the Activity row is below the body). Elsewhere each part keeps the scrolling it had. */
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The edits section dissolves into the body, so its foot sticks to the body's bottom, not to the section's. */
+.panel-body .edits {
+  display: contents;
+}
+
+.panel-body .edit-list {
+  overflow: visible;
+}
+
+.panel-body .edits-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+}
+
+.panel-body .tokens-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
 }
