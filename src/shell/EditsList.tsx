@@ -35,6 +35,8 @@ interface Props {
   variantName: (group: string) => string | undefined;
   /** Its element can't be found on the screens that show it (changed beyond recognition, or gone). */
   isDetached: (t: TrackedEdit) => boolean;
+  /** A token edit waiting to be checked where no screen can. */
+  uncheckable: (t: TrackedEdit) => boolean;
   /** Open the comment thread an edit came from (one Claude suggested there). */
   onOpenThread: (id: string) => void;
 }
@@ -52,6 +54,7 @@ export function EditsList(props: Props) {
     held,
     variantName,
     isDetached,
+    uncheckable,
     onOpenThread,
   } = props;
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
@@ -76,6 +79,7 @@ export function EditsList(props: Props) {
               held={held.has(t.edit.id)}
               variant={t.group ? variantName(t.group) : undefined}
               detached={isDetached(t)}
+              uncheckable={uncheckable(t)}
               scaleName={scaleName}
               onSelect={onSelect}
               onRemove={onRemove}

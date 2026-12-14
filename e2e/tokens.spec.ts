@@ -250,6 +250,31 @@ test('a screen whose page does not declare the token is not asked, so it never f
   await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
 });
 
+test('an applied token edit with no screen that declares the token says why it is not being checked', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/bare.html' }] } });
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('p')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await setBrand(page, '#ff0000');
+  const edit = await sendOne(page);
+  // The only screen of the page that declares it goes: what is left, /bare.html, never reported the token.
+  await client.callTool({ name: 'remove_screen', arguments: { page: '/' } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-unchecked')).toContainText('No open screen shows a page that declares this token');
+  await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+});
+
 test('a size keeps its unit, a reference says what it follows, and a text value starts at the left', async ({
   page,
 }) => {

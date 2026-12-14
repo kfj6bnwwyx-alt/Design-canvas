@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { ctx } from './editFixtures.ts';
+import { ctx, el, same } from './editFixtures.ts';
+import { recordChange } from './edits.ts';
 import { recordToken } from './tokenEdits.ts';
-import { sameTokenValue, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
+import { noScreenCanCheck, sameTokenValue, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 
 describe('sameTokenValue', () => {
   it('takes the same text, whatever the case and spacing', () => {
@@ -80,5 +81,35 @@ describe('tokenWant', () => {
     const [t] = recordToken([], { name: '--brand', from: 'red', to: 'blue' }, ctx());
     expect(tokenWant(t)).toEqual({ name: '--brand', want: 'blue' });
     expect(tokenWant({ ...t, edit: { ...t.edit, token: undefined } } as never)).toBeNull();
+  });
+});
+
+describe('noScreenCanCheck', () => {
+  const [token] = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000' }, ctx());
+  const [element] = recordChange([], el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), ctx());
+  const frame = (id: string) => ({ id, path: '/', device: 'Laptop', x: 0, y: 0 }) as FrameModel;
+  const frames = [frame('a'), frame('draft')];
+  const only = (id: string) => (f: FrameModel) => f.id === id;
+
+  it('holds for an applied token edit when no connected screen declares the token', () => {
+    expect(noScreenCanCheck(token, 'applied', frames, { a: true, draft: true }, () => false)).toBe(true);
+    expect(noScreenCanCheck(token, 'applied', frames, {}, () => true)).toBe(true);
+    expect(noScreenCanCheck(token, 'applied', frames, { draft: true }, only('a'))).toBe(true);
+  });
+
+  it('does not hold while one connected screen declares it', () => {
+    expect(noScreenCanCheck(token, 'applied', frames, { a: true, draft: true }, only('a'))).toBe(false);
+  });
+
+  it('asks the screens about this edit’s token', () => {
+    const asked: string[] = [];
+    noScreenCanCheck(token, 'applied', frames, { a: true }, (_f, name) => !!asked.push(name));
+    expect(asked).toEqual(['--brand']);
+  });
+
+  it('does not hold for an edit that is not applied, or is not a token’s', () => {
+    for (const state of ['unsent', 'changed', 'pending', 'verified', 'failed'] as const)
+      expect(noScreenCanCheck(token, state, frames, {}, () => false)).toBe(false);
+    expect(noScreenCanCheck(element, 'applied', frames, {}, () => false)).toBe(false);
   });
 });

@@ -69,3 +69,61 @@ describe('useTokens.set', () => {
     expect(change).not.toHaveBeenCalled();
   });
 });
+
+describe('useTokens.set right after an edit verified', () => {
+  /** The panel's reads: the first answers at once, later ones wait for `release`. */
+  function lagging() {
+    const edits = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000' }, ctx());
+    let release: (tokens: LiveToken[]) => void = () => {};
+    let reads = 0;
+    const read = vi.fn(async (): Promise<LiveToken[] | null> => {
+      reads += 1;
+      if (reads === 1) return [{ name: '--brand', value: '#111111', declared: '#111111' }];
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    });
+    const change = vi.fn<(c: TokenChange) => void>();
+    const state = { verified: new Set<string>(), stateKey: 'applied' };
+    const hook = renderHook(() =>
+      useTokens({
+        frames: [frame],
+        connected: { f1: true },
+        edits,
+        declaredIn: {},
+        read,
+        change,
+        discard: vi.fn(),
+        verified: state.verified,
+        stateKey: state.stateKey,
+      }),
+    );
+    return { hook, state, change, release: (t: LiveToken[]) => release(t) };
+  }
+
+  it('starts from what the verified edit made the page declare, not from the read taken before it', async () => {
+    const { hook, state, change } = lagging();
+    await act(async () => {});
+    // The edit is verified: the page declares #ff0000 now, but the panel's new read has not come back.
+    state.verified = new Set(['--brand']);
+    state.stateKey = 'verified';
+    hook.rerender();
+    await act(async () => {});
+    hook.result.current.set('--brand', '#0000ff');
+    expect(change).toHaveBeenCalledWith(
+      expect.objectContaining({ from: '#ff0000', computed: '#ff0000', restart: true }),
+    );
+  });
+
+  it('starts from the new read once it has come back', async () => {
+    const { hook, state, change, release } = lagging();
+    await act(async () => {});
+    state.verified = new Set(['--brand']);
+    state.stateKey = 'verified';
+    hook.rerender();
+    await act(async () => {});
+    await act(async () => release([{ name: '--brand', value: '#ff0000', declared: 'red' }]));
+    hook.result.current.set('--brand', '#0000ff');
+    expect(change).toHaveBeenCalledWith(expect.objectContaining({ from: 'red', computed: '#ff0000', restart: true }));
+  });
+});
