@@ -58,22 +58,15 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
     />
   );
   const activity = <ActivityList events={board.activity} failed={board.activityFailed} page={ready.active.path} />;
-  // With nothing chosen the tips, the tokens and the edits are one body that scrolls; the Send button and Activity stay at the foot.
-  if (!selected) {
-    return (
-      <>
-        <div className="panel-body">
-          {item}
-          {list}
-        </div>
-        {activity}
-      </>
-    );
-  }
+  // With nothing chosen the tips, the tokens and the edits are one body that scrolls; the Send button and Activity stay
+  // at the foot. The wrapper is always there, so choosing something remounts nothing: with something chosen it lays
+  // nothing out itself (`panel-flow`).
   return (
     <>
-      {item}
-      {list}
+      <div className={selected ? 'panel-flow' : 'panel-body'}>
+        {item}
+        {list}
+      </div>
       {activity}
     </>
   );

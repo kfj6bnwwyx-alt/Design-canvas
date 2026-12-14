@@ -11,7 +11,7 @@ export const MAX_TOKENS = 500;
 export const MAX_DECLARED_IN = 10;
 
 /** What a value may not hold: what ends the declaration, opens a rule or a comment, marks it important or fetches. */
-const UNSAFE_VALUE = /[{};<>\\]|\/\*|!|url\s*\(|image-set|expression/i;
+const UNSAFE_VALUE = /[{};<>\\]|\/\*|!|\b(?:url|src|image|image-set|cross-fade|element|paint)\s*\(|expression/i;
 
 const CLOSER: Record<string, string> = { '(': ')', '[': ']' };
 

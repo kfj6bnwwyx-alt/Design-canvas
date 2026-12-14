@@ -27,6 +27,16 @@ describe('tokenValueProblem', () => {
   it('is what isTokenValue goes by', () => {
     expect(isTokenValue('calc(1px')).toBe(false);
     expect(isTokenValue('url(x)')).toBe(false);
+    for (const fetching of [
+      'src("x")',
+      'image("x")',
+      '-webkit-image-set("x" 1x)',
+      'cross-fade(a, b)',
+      'element(#a)',
+      'URL (x)',
+    ])
+      expect(isTokenValue(fetching)).toBe(false);
+    expect(isTokenValue('linear-gradient(red, blue)')).toBe(true);
     expect(isTokenValue('var(--a, 1px)')).toBe(true);
     expect(isTokenValue(3)).toBe(false);
   });

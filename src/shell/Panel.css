@@ -974,6 +974,11 @@
   overflow-y: auto;
 }
 
+/* With something chosen the wrapper lays nothing out: its parts are the panel's own, as before. */
+.panel-flow {
+  display: contents;
+}
+
 /* The edits section dissolves into the body, so its foot sticks to the body's bottom, not to the section's. */
 .panel-body .edits {
   display: contents;
