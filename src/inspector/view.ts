@@ -11,6 +11,7 @@ import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForWelcome } from './handshake.ts';
 import { Overlay } from './overlay.ts';
+import { ownScript } from './ownScript.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { ElementRegistry } from './registry.ts';
@@ -26,7 +27,7 @@ import {
 } from './wiring.ts';
 
 // Read while this script runs: later there's no telling which tag it came from.
-const tag = document.currentScript as HTMLScriptElement | null;
+const tag = ownScript();
 const boards = boardOrigins(tag?.getAttribute(BOARD_ATTRIBUTE), location.href);
 // The server marks the tag of a last-seen snapshot's page; a published draft or a person's site has no such mark.
 const snapshotPage = !!tag?.hasAttribute(SNAPSHOT_ATTRIBUTE);

@@ -10,6 +10,7 @@ import { listenToShell, waitForShell } from './handshake.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
+import { ownScript } from './ownScript.ts';
 import { PageSnapshots } from './pageSnapshots.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
@@ -37,7 +38,7 @@ declare global {
 }
 
 // The canvas's port, from the tag the proxy injected (read while this script runs).
-const shellPort = (document.currentScript as HTMLScriptElement | null)?.dataset.shellPort;
+const shellPort = ownScript()?.dataset.shellPort;
 
 if (window.parent !== window && shellPort && !window.__canvasInspector) {
   waitForShell(shellPort, (shellOrigin) => {
