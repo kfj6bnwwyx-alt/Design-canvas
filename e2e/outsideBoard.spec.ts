@@ -103,3 +103,25 @@ test('the stamp stays out of the shared file, and a save that changes nothing le
   expect(await fs.readFile(FILE, 'utf8')).toBe(text);
   expect((await fs.stat(FILE)).mtimeMs).toBe(mtimeMs);
 });
+
+test('a file left with merge markers is kept aside before the next save replaces it', async ({ page }) => {
+  const kept = `${FILE}.unreadable`;
+  try {
+    await open(page);
+    await page.keyboard.press('f');
+    await expect(page.locator('.device')).toHaveCount(2);
+    await savedScreens(page, 2);
+
+    // A pull that stopped half way: the tab isn't told, and keeps its board.
+    const marked = '<<<<<<< HEAD\n{"version":2}\n=======\n{"version":2,"frames":[]}\n>>>>>>> theirs\n';
+    await fs.writeFile(FILE, marked);
+    await page.keyboard.press('f');
+    await expect(page.locator('.device')).toHaveCount(3);
+    await savedScreens(page, 3);
+
+    expect(await fs.readFile(kept, 'utf8')).toBe(marked);
+    expect(JSON.parse(await fs.readFile(FILE, 'utf8')).frames).toHaveLength(3);
+  } finally {
+    await fs.rm(kept, { force: true });
+  }
+});

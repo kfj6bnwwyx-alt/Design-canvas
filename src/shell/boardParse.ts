@@ -31,6 +31,10 @@ export const BOARD_VERSION = 2;
 /** Older boards still read: version 1 and the unversioned shape had sticky notes, now read as notes. */
 const OLD_VERSIONS: unknown[] = [undefined, 1];
 
+/** Whether a saved board says a version this canvas reads: a newer canvas's file doesn't, and isn't ours to replace. */
+export const isReadableVersion = (version: unknown): boolean =>
+  version === BOARD_VERSION || OLD_VERSIONS.includes(version);
+
 // Limits on anything read back from storage (or, later, a synced board).
 export const MAX_SAVED = 1_000_000;
 /** How far from the origin anything on a saved board can be: what's further is dropped as it's read. */
@@ -161,7 +165,7 @@ function readUpTo<T>(items: unknown[], max: number, read: (item: unknown) => T |
  */
 export function parseBoard(data: unknown): Board | null {
   if (!isObject(data)) return null;
-  if (data.version !== BOARD_VERSION && !OLD_VERSIONS.includes(data.version)) return null;
+  if (!isReadableVersion(data.version)) return null;
   const ids = uniqueIds();
   const frames = withoutLoneSets(readUpTo(listOf(data.frames), MAX_SCREENS, (f) => parseFrame(f, ids)));
   if (!frames.length) return null;

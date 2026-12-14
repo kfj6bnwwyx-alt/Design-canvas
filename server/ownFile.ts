@@ -184,14 +184,38 @@ export async function removeOwnFile(root: string, file: string): Promise<void> {
   if (await isRealFolder(root, path.dirname(file)).catch(() => false)) await fs.rm(file, { force: true });
 }
 
+/** The name a file set aside gets: `board.json.unreadable`, then `board.json.2.unreadable`, `board.json.3.unreadable`... */
+const keptName = (file: string, n: number): string => (n === 1 ? `${file}.unreadable` : `${file}.${n}.unreadable`);
+
+/** The text of a kept copy, or null when there's none or it can't be read: a copy that can't be compared is never replaced. */
+const keptText = (root: string, kept: string): Promise<string | null> => readOwnFile(root, kept).catch(() => '\0');
+
 /**
  * Move a file that can't be read out of the way, keeping what it held: the next save would replace it otherwise, and a
- * merge conflict is often all that's wrong with it. Returns its new name, relative to the project.
+ * merge conflict is often all that's wrong with it. A copy kept before is never replaced by one that says something
+ * else: this one takes the next free name. The same text again is already kept. Returns the kept name, relative to the
+ * project.
  */
 export async function setAsideOwnFile(root: string, file: string): Promise<string> {
-  const kept = `${file}.unreadable`;
-  await fs.rename(file, kept);
-  return path.relative(root, kept);
+  const text = await readOwnFile(root, file).catch(() => null);
+  for (let n = 1; ; n++) {
+    const kept = keptName(file, n);
+    const there = await keptText(root, kept);
+    if (there === null) {
+      // The name is free (a hard link fails rather than replace, so a copy made in the meantime isn't either).
+      const taken = await renameOwnFile(root, file, kept).then(
+        () => false,
+        (err: NodeJS.ErrnoException) => {
+          if (err.code === 'EEXIST') return true;
+          throw err;
+        },
+      );
+      if (!taken) return path.relative(root, kept);
+    } else if (text !== null && there === text) {
+      await removeOwnFile(root, file);
+      return path.relative(root, kept);
+    }
+  }
 }
 
 /**
