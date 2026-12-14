@@ -40,4 +40,13 @@ describe('AlphaInput stepping before the panel has read the change back', () => 
     press(input, 'ArrowDown');
     expect(onChange.mock.calls.map((c) => c[0])).toEqual([51, 79]);
   });
+
+  it('steps from the prop when it has come back to what it was, as after an undo', () => {
+    const { input, onChange, again } = field(50);
+    press(input, 'ArrowUp');
+    again(51);
+    again(50);
+    press(input, 'ArrowUp');
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([51, 51]);
+  });
 });

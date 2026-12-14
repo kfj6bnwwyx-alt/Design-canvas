@@ -21,9 +21,9 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
     setDraft(null);
   }
 
-  const sent = useSentValue<number>();
+  const sent = useSentValue(percent);
   const send = (next: number) => {
-    sent.remember(next, percent);
+    sent.remember(next);
     onChange(next);
   };
 
@@ -39,7 +39,7 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
     if (e.key === 'Escape') return setDraft(null);
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
-    const from = sent.start(percent, () => percent);
+    const from = sent.start(() => percent);
     send(stepAlpha(from, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
   };
 

@@ -68,11 +68,11 @@ export function NumberField({
     setDraftFor(value);
     setDraft(null);
   }
-  const sent = useSentValue<string>();
-  const start = () => sent.start(value, () => stepStartNamed(value, fallback, named));
+  const sent = useSentValue(value);
+  const start = () => sent.start(() => stepStartNamed(value, fallback, named));
 
   const send = (css: string, n: number) => {
-    sent.remember(n, value);
+    sent.remember(n);
     onChange(css);
   };
   const stepTo = (n: number) => send(`${n}${unit}`, n);
