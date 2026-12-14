@@ -319,6 +319,9 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 
 - A tab hidden or with a dropped connection that learns of another tab's save only when it's back in view, or at its next save through the conflict notice, can't tell whose save it is, so it starts its undo history over; a save announced to a tab that's looking is put into every step (`src/shell/carriedChange.ts`). A thing both tabs changed is as the other tab left it in every step, so this tab's own change to it is no longer a step to undo; and undoing this tab's adding of a thing takes with it a line the other tab drew to that thing.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. That a real release past the window's edge still lands the move (the pointer is captured, and the browser then says `lostpointercapture`, which ends the drag and commits) is pinned by `src/shell/useItemDrag.test.ts`, with `pointercancel` and a press lost before the click slop; the browser flow still drags up.
+- A save can fail once when `board.json` can't be read and is removed by something else in the instant it is being kept (`keepIfUnreadable` in `server/board.ts`); the next save goes through.
+- Undo back past a verified edit that was changed again and sent puts the first edit back in the list as *changed*, not *verified*, so the next change to it merges with its first `from` while source holds the second value. Undo never takes back what was sent.
+- An element edit started over from a verified one compares CSS values as text, so going back to what source holds in another notation (`16px` for a verified `1rem`) is recorded as an edit that changes nothing; tokens compare by value (`sameTokenValueExactly`).
 
 ## Not tried yet
 
@@ -336,6 +339,6 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| An end's element is found by its selector | A line's end follows the element its selector, text and markup find, as a comment's pin does. If the page changes so they find nothing, or the screen shows another page, the end sits at the screen's side and the panel says so; it isn't moved to a likely match | Offer the nearest match, as edits do | Small |
+| An end's element is found by its selector | A line's end follows the element its selector, text and markup find, as a comment's pin does. If the page changes so they find nothing, or the screen shows another page, the end sits at the screen's side and the panel says so; it isn't moved to a likely match. An element that only moved is followed already (`resolveAnchor` in `src/inspector/anchors.ts`: the same structure without classes, then the same tag and classes, when exactly one fits); when that finds none or several, there is no candidate to offer, for a line's end, a comment's pin or an edit alike | A ranking of candidates with a threshold, shared by all three: a design decision, not a small fix | |
 | No element in a frame or a closed shadow root | The Connector tool picks what the Comment tool can: nothing inside a frame within the page or a closed shadow root, where the end goes to the whole screen | By design | |
 | A published picture places an end once | In a picture the end is where the element was when the picture was taken, cut to the picture: one below the fold of a screen with no height of its own sits at the screen's side | Leave it | |
