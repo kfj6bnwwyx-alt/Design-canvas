@@ -4,10 +4,11 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { sendState } from './editSending.ts';
-import type { Scope } from './edits.ts';
+import type { Scope, TrackedEdit } from './edits.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { tokenEdits, tokenNameOf } from './tokenEdits.ts';
+import { noScreenCanCheck } from './tokenVerify.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
@@ -44,6 +45,8 @@ export interface EditingApi {
   tokens: TokensApi;
   /** Hand on a screen's reply to a read of its tokens. */
   onTokensRead: TokenReadsApi['answered'];
+  /** A token edit that was applied and waits to be checked, with no screen that could check it. */
+  uncheckable: (t: TrackedEdit) => boolean;
   /** What edits are limited to, when they are. */
   scope: Scope | null;
   scopeDevice: Device | null;
@@ -106,5 +109,18 @@ export function useEditing({
   const scopeFrame = selection.selFrame ?? selection.active;
   const scopeDevice = scopeFrame ? deviceOf(scopeFrame) : null;
   const scope: Scope | null = scoped && scopeDevice ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
-  return { scale, sentEdits, edits, sending, onMeasured, tokens, onTokensRead: reads.answered, scope, scopeDevice };
+  const uncheckable = (t: TrackedEdit) =>
+    noScreenCanCheck(t, sendState(t, sentEdits.sent[t.edit.id]), frames, status.connected, reads.has, reads.reported);
+  return {
+    scale,
+    sentEdits,
+    edits,
+    sending,
+    onMeasured,
+    tokens,
+    onTokensRead: reads.answered,
+    uncheckable,
+    scope,
+    scopeDevice,
+  };
 }

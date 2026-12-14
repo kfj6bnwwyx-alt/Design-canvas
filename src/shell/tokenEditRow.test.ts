@@ -12,7 +12,7 @@ const [tracked] = recordToken(
   ctx(),
 );
 
-function row() {
+function row(uncheckable = false) {
   const on = { onSelect: vi.fn(), onRemove: vi.fn(), onOpenThread: vi.fn(), onResend: vi.fn(), onWithdraw: vi.fn() };
   const view = render(
     createElement(
@@ -27,6 +27,7 @@ function row() {
         held: false,
         variant: undefined,
         detached: false,
+        uncheckable,
         scaleName: 'Tailwind',
         ...on,
       }),
@@ -49,5 +50,10 @@ describe('the edits list for a token edit', () => {
     expect(target.title).toBe('Declared in tokens.css');
     target.click();
     expect(on.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('says why it waits only when told no screen can check it', () => {
+    expect(row().host.querySelector('.edit-unchecked')).toBeNull();
+    expect(row(true).host.querySelector('.edit-unchecked')?.textContent).toMatch(/can’t be checked/);
   });
 });

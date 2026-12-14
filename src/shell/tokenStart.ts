@@ -1,0 +1,30 @@
+// Where a token edit starts from: what the page declares the token as, and what it computes to, at the moment of the
+// change (SPEC.md, "Tokens"). Plain function; useTokens.ts holds the state it reads.
+
+import type { LiveToken } from '../shared/tokens.ts';
+
+export interface TokenStart {
+  from: string;
+  computed: string;
+}
+
+interface Facts {
+  /** What the panel last read of the token from a screen, if it listed it. */
+  seen: LiveToken | undefined;
+  /** What the token's row has as the page's own value, when the page didn't list it. */
+  original: string;
+  /** The value of the token's edit that was verified, when the last one was: the page declares that now. */
+  verifiedTo: string | undefined;
+  /** The panel's read was taken after the edit's state last changed, so it shows the page as it is now. */
+  fresh: boolean;
+}
+
+/**
+ * The declaration and computed value a change starts from. Read from the page, except right after an edit verified and
+ * before the panel has read the page again: that read was taken with the old declaration, so the verified edit's own
+ * value stands for what the page declares now.
+ */
+export function tokenStart({ seen, original, verifiedTo, fresh }: Facts): TokenStart {
+  if (verifiedTo !== undefined && !fresh) return { from: verifiedTo, computed: verifiedTo };
+  return { from: seen ? (seen.declared ?? seen.value) : original, computed: seen?.value ?? original };
+}

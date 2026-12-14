@@ -5,6 +5,7 @@ import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { TokenChange } from './tokenEdits.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
+import { tokenStart } from './tokenStart.ts';
 
 interface Options {
   frames: FrameModel[];
@@ -54,6 +55,8 @@ export function useTokens({
 }: Options): TokensApi {
   const [live, setLive] = useState<LiveToken[] | null>(null);
   const [again, setAgain] = useState(0);
+  // The state the screens were read in: a read older than the edits' last change shows the page as it was.
+  const [readAt, setReadAt] = useState<string | null>(null);
   const ids = screensToRead(frames, connected).join(',');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `read` reads what it needs through the bridge
@@ -63,7 +66,9 @@ export function useTokens({
     Promise.all(ids.split(',').map(read)).then((reports) => {
       if (!current) return;
       const answered = reports.filter((r): r is LiveToken[] => r !== null);
-      if (answered.length) setLive(mergeLive(answered));
+      if (!answered.length) return;
+      setLive(mergeLive(answered));
+      setReadAt(stateKey);
     });
     return () => {
       current = false;
@@ -81,15 +86,13 @@ export function useTokens({
       if (!row || tokenValueProblem(value)) return;
       const seen = live?.find((t) => t.name === name);
       // Told what the declaration says where the page could say, and what it computed to as well.
-      const from = seen ? (seen.declared ?? seen.value) : row.original;
-      change({
-        name,
-        from,
-        computed: seen?.value ?? row.original,
-        to: value,
-        declaredIn: declaredIn[name],
-        restart: verified.has(name),
+      const { from, computed } = tokenStart({
+        seen,
+        original: row.original,
+        verifiedTo: verified.has(name) && row.edited ? row.value : undefined,
+        fresh: readAt === stateKey,
       });
+      change({ name, from, computed, to: value, declaredIn: declaredIn[name], restart: verified.has(name) });
     },
     reset: (name) => discard(tokenElementId(name)),
   };

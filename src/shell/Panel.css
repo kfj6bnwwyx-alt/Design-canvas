@@ -596,6 +596,13 @@
   font-size: var(--small);
 }
 
+/* A token edit that was applied and has no screen to be checked in says why it waits: a sentence, so --prose; --muted, as an edit's ground may be tinted. */
+.edit-unchecked {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--prose);
+}
+
 /* On the selected edit's tinted ground --faint falls under 4.5:1 (3.9), so its links read in --muted. */
 .edit-list .is-selected .link-btn {
   color: var(--muted);

@@ -18,6 +18,14 @@ describe('TokenMemory', () => {
     expect(m.note('/', [])).toBe(false);
   });
 
+  it('knows a page once it has reported, with tokens or none, and takes its first report as news', () => {
+    const m = new TokenMemory();
+    expect(m.knows('/bare')).toBe(false);
+    expect(m.note('/bare', [])).toBe(true);
+    expect(m.knows('/bare')).toBe(true);
+    expect(m.note('/bare', [])).toBe(false);
+  });
+
   it('takes a plain #anchor for the same page and a #/route for its own', () => {
     const m = new TokenMemory();
     m.note('/page#top', ['--a']);
