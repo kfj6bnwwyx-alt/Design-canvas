@@ -137,6 +137,56 @@ describe('Escape in a page', () => {
     expect(escaped()).toBe(0);
   });
 
+  it('is not when a dialog, a modal or a menu showing is in an open shadow root, nested ones too', async () => {
+    const component = (html: string, into: ParentNode = document.body): ShadowRoot => {
+      const host = document.createElement('div');
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = html;
+      into.append(host);
+      return root;
+    };
+    const menu = '<button aria-haspopup="menu" aria-expanded="true" aria-controls="menu"></button><ul id="menu"></ul>';
+    const cases: Array<[string, () => unknown]> = [
+      ['dialog', () => component('<dialog open></dialog>')],
+      ['modal', () => component('<div aria-modal="true"></div>')],
+      ['menu', () => component(menu)],
+      ['nested dialog', () => component('<dialog open></dialog>', component('<p></p>'))],
+      ['nested menu', () => component(menu, component('<p></p>'))],
+    ];
+    for (const [name, make] of cases) {
+      document.body.innerHTML = '<main id="m"></main>';
+      make();
+      press();
+      await settled();
+      expect(escaped(), name).toBe(0);
+    }
+  });
+
+  it('is told with a menu button left expanded in a shadow root after its menu closed', async () => {
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML =
+      '<button aria-haspopup="menu" aria-expanded="true" aria-controls="menu"></button><ul id="menu" hidden></ul>';
+    document.body.append(host);
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+  });
+
+  it('finds a menu in the document for a button in a shadow root', async () => {
+    const button = '<button aria-haspopup="menu" aria-expanded="true" aria-controls="menu"></button>';
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML = button;
+    document.body.append(host);
+    document.body.insertAdjacentHTML('beforeend', '<ul id="menu"></ul>');
+    press();
+    await settled();
+    expect(escaped()).toBe(0);
+    document.getElementById('menu')?.setAttribute('hidden', '');
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+  });
+
   it('is not when the page closed its dialog with it', async () => {
     document.body.insertAdjacentHTML('beforeend', '<dialog id="d" open></dialog>');
     window.addEventListener('keydown', () => document.getElementById('d')?.removeAttribute('open'), { once: true });
