@@ -134,6 +134,14 @@ export class Picker {
   private listen(): void {
     // Before the blocker below, which stops the event going any further.
     if (this.reportMenu) window.addEventListener('contextmenu', (e) => this.menuAt(e), true);
+    // A press the page really got, noted before the blocker below stops it: a replay (`pressAt`) of it would be a second act.
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.trusted(e)) this.heardAt = performance.now();
+      },
+      true,
+    );
     // Not the inspector's to handle: the page's own events, or someone's in Interact or in the text being edited.
     const passes = (e: Event) => !this.trusted(e) || this.mode() === 'interact' || this.leaveAlone(e);
     // Capture phase on window, so the app's handlers never see clicks meant for selection.
@@ -149,14 +157,6 @@ export class Picker {
         if (passes(e)) return;
         block(e);
         this.clickOn(this.pick(e), (e as MouseEvent).clientX, (e as MouseEvent).clientY);
-      },
-      true,
-    );
-    // A press the page really got: a replayed one (`pressAt`) would be a second act for it.
-    window.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (this.trusted(e)) this.heardAt = performance.now();
       },
       true,
     );
@@ -205,6 +205,9 @@ export class Picker {
   pressAt(x: number, y: number): void {
     if (!validPoint(x, y, window.innerWidth, window.innerHeight)) return;
     if (this.mode() === 'interact' || performance.now() - this.heardAt < HEARD_WINDOW) return;
+    // What a heard press says, in its order: the pointer is on the page, a press chose the screen, then the click.
+    this.reportPointer(true, false);
+    this.send({ type: 'pressed' });
     this.clickOn(this.pickAt(x, y), x, y);
   }
 

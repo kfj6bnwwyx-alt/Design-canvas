@@ -33,6 +33,8 @@ export interface InspectorParts {
   snapshots?: Pick<PageSnapshots, 'start' | 'stop'>;
   /** Whether a plain wheel scrolls in this screen or pans the board (wheel.ts). */
   wheel?: WheelFocus;
+  /** Whether a press the board says the page never heard is done here: a last-seen snapshot's inspector only. */
+  replayPresses?: boolean;
 }
 
 /** Answer a request to describe an element: its snapshot, or null when there is none. */
@@ -84,7 +86,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));
       break;
     case 'press-at':
-      picker.pressAt(msg.x, msg.y);
+      if (parts.replayPresses) picker.pressAt(msg.x, msg.y);
       break;
     case 'describe-at':
       answerDescribe(parts, msg.requestId, picker.pointAt(msg.x, msg.y));

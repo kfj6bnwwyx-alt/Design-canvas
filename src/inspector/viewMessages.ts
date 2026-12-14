@@ -18,9 +18,12 @@ const READING: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type']>
   'board-wheel',
   // Only says whether the board chose the screen, so a plain wheel scrolls in it rather than panning.
   'set-focus',
-  // Only does what a click in the current tool does, at a point it checks: a press the page never heard.
-  'press-at',
 ]);
 
-/** Whether a message from a published board is one the inspector that only reads acts on. */
-export const isReadingMessage = (msg: ShellMessage): boolean => READING.has(msg.type);
+/**
+ * Whether a message from a board is one the inspector that only reads acts on. `press-at` is a last-seen snapshot's
+ * alone (`snapshotPage`: the server marked this page's tag): it picks at a point with nobody pointing, which a
+ * published draft or a person's site must not let a board do (`describe-at` is left out for the same reason).
+ */
+export const isReadingMessage = (msg: ShellMessage, snapshotPage = false): boolean =>
+  READING.has(msg.type) || (snapshotPage && msg.type === 'press-at');

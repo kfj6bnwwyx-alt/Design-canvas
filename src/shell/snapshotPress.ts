@@ -8,6 +8,9 @@
 /** A point on the board's page, or in the snapshot's. */
 export type Point = { x: number; y: number };
 
+/** Where a pointer went down, and which pointer it was. */
+export type Down = Point & { pointerId: number };
+
 /** Where a frame stands on the board: its box as drawn, which the zoom scales. */
 export type Box = { left: number; top: number; width: number; height: number };
 
@@ -31,13 +34,22 @@ export function isPlainClick(down: Point, up: Point, slop = SLOP): boolean {
 }
 
 /** What the board saw of a press on the frame. */
-export type Press = { down: Point; up: Point; button: number; takesPointer: boolean };
+export type Press = {
+  down: Down;
+  up: Down;
+  button: number;
+  /** Whether Ctrl was held: on a Mac that makes the press a right-click, which is the page's context menu, no click. */
+  ctrlKey: boolean;
+  takesPointer: boolean;
+};
 
 /**
- * Whether a press is one to replay: the primary button, a click, and on a frame that was meant to take the pointer (not
- * one the board holds it from, as in Interact): a press that came to the board there is one the page didn't get.
+ * Whether a press is one to replay: the primary button of one pointer, a click, on a frame that was meant to take the
+ * pointer (not one the board holds it from, as in Interact): a press that came to the board there is one the page didn't
+ * get. Shift, Alt and Meta are the press's own: the inspector's click does the same whatever is held, so the replay does,
+ * but Ctrl isn't a click.
  */
 export function shouldReplay(press: Press): boolean {
-  const { down, up, button, takesPointer } = press;
-  return button === 0 && takesPointer && isPlainClick(down, up);
+  const { down, up, button, ctrlKey, takesPointer } = press;
+  return button === 0 && !ctrlKey && takesPointer && down.pointerId === up.pointerId && isPlainClick(down, up);
 }

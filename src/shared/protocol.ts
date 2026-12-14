@@ -247,9 +247,9 @@ export type ShellMessage =
    * What's at this point of the page (client px), for the end of a line dragged over the screen: outlined as the
    * pointer's hover would be, and answered with `described`; null for the page itself.
    */
+  | { type: 'describe-at'; requestId: string; x: number; y: number }
   /** A press the board saw land on a snapshot's frame and the page never heard: done there as the click it was. */
   | { type: 'press-at'; x: number; y: number }
-  | { type: 'describe-at'; requestId: string; x: number; y: number }
   /** The board has stopped pointing at the page: the outline `describe-at` left goes. */
   | { type: 'point-away' }
   /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */

@@ -37,7 +37,13 @@ describe('isPlainClick', () => {
 });
 
 describe('shouldReplay', () => {
-  const press = { down: { x: 1, y: 1 }, up: { x: 1, y: 1 }, button: 0, takesPointer: true };
+  const press = {
+    down: { x: 1, y: 1, pointerId: 1 },
+    up: { x: 1, y: 1, pointerId: 1 },
+    button: 0,
+    ctrlKey: false,
+    takesPointer: true,
+  };
 
   it('replays a primary click on a frame that takes the pointer', () => {
     expect(shouldReplay(press)).toBe(true);
@@ -45,7 +51,15 @@ describe('shouldReplay', () => {
 
   it('leaves a right press, a drag and a frame the board holds the pointer from', () => {
     expect(shouldReplay({ ...press, button: 2 })).toBe(false);
-    expect(shouldReplay({ ...press, up: { x: 40, y: 1 } })).toBe(false);
+    expect(shouldReplay({ ...press, up: { x: 40, y: 1, pointerId: 1 } })).toBe(false);
     expect(shouldReplay({ ...press, takesPointer: false })).toBe(false);
+  });
+
+  it('leaves a Ctrl press, which a Mac takes for a right-click', () => {
+    expect(shouldReplay({ ...press, ctrlKey: true })).toBe(false);
+  });
+
+  it("leaves an up that is not its down's pointer", () => {
+    expect(shouldReplay({ ...press, up: { x: 1, y: 1, pointerId: 2 } })).toBe(false);
   });
 });

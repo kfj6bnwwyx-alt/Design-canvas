@@ -335,7 +335,7 @@ describe('serveSnapshot', () => {
       expect(res.headers.get('content-security-policy')).toBe(snapshotCsp('http://localhost:4401', inspector.script));
       const body = await res.text();
       expect(body.match(/<script[^>]*>/g)).toEqual([
-        `<script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="">`,
+        `<script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="" data-canvas-snapshot="">`,
       ]);
       expect(body).not.toContain('onclick');
     } finally {

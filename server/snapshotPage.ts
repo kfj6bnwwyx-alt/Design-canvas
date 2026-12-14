@@ -4,7 +4,7 @@
 // one script tag made here, by its whole address.
 
 import { type DefaultTreeAdapterMap, html as html5, parse, serialize, defaultTreeAdapter as tree } from 'parse5';
-import { BOARD_ATTRIBUTE } from '../src/shared/published.ts';
+import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../src/shared/published.ts';
 import { disarmedDraft } from './draftHtml.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -27,6 +27,7 @@ const tagAttrs = ({ script, board }: SnapshotInspector): Attr[] => [
   { name: 'src', value: script },
   { name: BOARD_ATTRIBUTE, value: board },
   { name: 'defer', value: '' },
+  { name: SNAPSHOT_ATTRIBUTE, value: '' },
 ];
 
 const makeTag = (inspector: SnapshotInspector) =>

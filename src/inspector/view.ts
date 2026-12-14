@@ -5,7 +5,7 @@
 
 import { BOARD_ONLY_ACTIONS } from '../shared/input.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
-import { BOARD_ATTRIBUTE } from '../shared/published.ts';
+import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../shared/published.ts';
 import { boardOrigins, isBoardOrigin } from './boardOrigin.ts';
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
@@ -26,10 +26,10 @@ import {
 } from './wiring.ts';
 
 // Read while this script runs: later there's no telling which tag it came from.
-const boards = boardOrigins(
-  (document.currentScript as HTMLScriptElement | null)?.getAttribute(BOARD_ATTRIBUTE),
-  location.href,
-);
+const tag = document.currentScript as HTMLScriptElement | null;
+const boards = boardOrigins(tag?.getAttribute(BOARD_ATTRIBUTE), location.href);
+// The server marks the tag of a last-seen snapshot's page; a published draft or a person's site has no such mark.
+const snapshotPage = !!tag?.hasAttribute(SNAPSHOT_ATTRIBUTE);
 
 if (window.parent !== window && boards && !window.__canvasInspector) {
   waitForWelcome(
@@ -59,7 +59,7 @@ function start(boardOrigin: string): void {
     inUse: () => picker.inUse,
   });
   listenToShell(boardOrigin, (msg) => {
-    if (!isReadingMessage(msg)) return;
+    if (!isReadingMessage(msg, snapshotPage)) return;
     handleShellMessage(msg, parts);
     loop.wake();
   });
@@ -111,6 +111,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       send({ type: 'page-height', height, viewport, layer, rendered }),
     ),
     wheel,
+    replayPresses: snapshotPage,
   };
   return { parts, overlay, picker, pins };
 }

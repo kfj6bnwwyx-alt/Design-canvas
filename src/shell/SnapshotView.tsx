@@ -4,7 +4,7 @@ import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 import { restingScreens } from './restingScreens.ts';
 import { boardClock } from './slowClock.ts';
-import { type Point, pagePoint, shouldReplay } from './snapshotPress.ts';
+import { type Down, pagePoint, shouldReplay } from './snapshotPress.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { lastSeenLabel, showsSnapshot } from './snapshots.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
@@ -64,14 +64,9 @@ interface SnapshotFrameProps {
 function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
   const readable = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
   const register = useCallback((el: HTMLIFrameElement | null) => snapshotWindows.register(id, el), [id]);
-  const { onPointerDown, onPointerUp } = useReplayedPress(id);
+  const press = useReplayedPress(id);
   return (
-    <div
-      className={`device-snapshot${readable ? ' is-reading' : ''}`}
-      data-snapshot={id}
-      onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-    >
+    <div className={`device-snapshot${readable ? ' is-reading' : ''}`} data-snapshot={id} {...press}>
       <iframe
         // Another page is another frame: its inspector has to say hello again, and `ref` starts it over.
         key={src}
@@ -93,32 +88,29 @@ function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
  * hears stays in the frame, so none comes here twice.
  */
 function useReplayedPress(id: string) {
-  const down = useRef<Point | null>(null);
+  const down = useRef<Down | null>(null);
+  const forget = useCallback(() => {
+    down.current = null;
+  }, []);
   const onPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    down.current = { x: e.clientX, y: e.clientY };
+    down.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
   }, []);
   const onPointerUp = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
       const start = down.current;
+      // Used or not, this press is over: a later up never pairs with it.
       down.current = null;
       const frame = snapshotWindows.iframe(id);
-      console.log(
-        (e.target as Element).tagName,
-        e.button,
-        JSON.stringify(start),
-        e.clientX,
-        e.clientY,
-        performance.now(),
-      );
-      const up = { x: e.clientX, y: e.clientY };
-      const takesPointer = !!frame && getComputedStyle(frame).pointerEvents !== 'none';
-      if (!start || !frame || !shouldReplay({ down: start, up, button: e.button, takesPointer })) return;
+      if (!start || !frame) return;
+      const up = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      const takesPointer = getComputedStyle(frame).pointerEvents !== 'none';
+      if (!shouldReplay({ down: start, up, button: e.button, ctrlKey: e.ctrlKey, takesPointer })) return;
       const at = pagePoint(up, frame.getBoundingClientRect(), { width: frame.clientWidth, height: frame.clientHeight });
       if (at) snapshotWindows.press(id, at.x, at.y);
     },
     [id],
   );
-  return { onPointerDown, onPointerUp };
+  return { onPointerDown, onPointerUp, onPointerCancel: forget, onPointerLeave: forget };
 }
 
 /** How long ago the snapshot was taken, moving on by itself with the board's slow clock. */
