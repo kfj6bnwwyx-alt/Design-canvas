@@ -1,6 +1,7 @@
 import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { leftBy, startedAt, startedOver } from './editRestart.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
 export interface TrackedEdit {
@@ -48,6 +49,11 @@ export interface EditContext {
    * element: React may run state updaters twice.
    */
   idFor: (elementId: string) => string;
+  /**
+   * Whether an edit has been verified: it is in the source, so the next change to it starts from what it left
+   * (editRestart.ts). Absent: none is.
+   */
+  verified?: (t: TrackedEdit) => boolean;
 }
 
 /** A breakpoint a change is limited to; null means all widths. */
@@ -88,23 +94,32 @@ export function findEdit(edits: TrackedEdit[], el: ElementRef, group = ''): Trac
   );
 }
 
-/** The CSS value a prop had (in this scope) before any change in this session, if it has been changed. */
+/**
+ * The CSS value a prop had (in this scope) before any change in this session, if it has been changed: the value the
+ * source holds if the edit has been `verified` (it is what a change goes back to now).
+ */
 export function originalValue(
   edits: TrackedEdit[],
   el: ElementRef,
   prop: string,
   scope: Scope | null,
   group = '',
+  verified?: EditContext['verified'],
 ): string | undefined {
-  return findEdit(edits, el, group)?.values[changeKey(prop, scope?.media)]?.from;
+  const t = findEdit(edits, el, group);
+  const value = t?.values[changeKey(prop, scope?.media)];
+  return t && verified?.(t) ? value?.to : value?.from;
 }
 
 /**
  * Record `prop` going from `css.from` to `css.to` on `el`, for all widths or
  * one breakpoint; `payload` is how the change reads in the payload (the same
  * CSS values, or framework classes). One edit per element; a prop changed
- * twice in the same scope keeps its first `from`. A change back to the
- * original CSS value drops it, and an edit with no changes left is dropped.
+ * twice in the same scope keeps its first `from`, unless the edit has been
+ * verified (`ctx.verified`): then the source holds it, so the change starts
+ * over from what the edit left and the rest of its changes are let go
+ * (editRestart.ts). A change back to the original CSS value drops it, and an
+ * edit with no changes left is dropped.
  * `thread` links the edit to the comment thread it answers (suggest_edits); a
  * later change without one keeps the link.
  */
@@ -112,8 +127,8 @@ export function recordChange(
   edits: TrackedEdit[],
   el: ElementSnapshot,
   prop: string,
-  css: Pair,
-  payload: PayloadPair,
+  start: Pair,
+  firstPayload: PayloadPair,
   ctx: EditContext,
   scope: Scope | null = null,
   frameId = '',
@@ -122,8 +137,10 @@ export function recordChange(
 ): TrackedEdit[] {
   const key = changeKey(prop, scope?.media);
   const existing = findEdit(edits, el, group);
-  const prior = existing?.edit.changes ?? [];
-  const values = { ...existing?.values };
+  const { base, left } = baseFor(existing, el, ctx, key, findChange(existing?.edit.changes ?? [], prop, scope));
+  const { css, payload } = startedAt(start, firstPayload, left);
+  const prior = base?.edit.changes ?? [];
+  const values = { ...base?.values };
   const original = values[key]?.from ?? css.from;
   const backToOriginal = original === css.to;
   const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
@@ -139,18 +156,36 @@ export function recordChange(
   return edits.map((t) => {
     if (t !== existing) return t;
     const { notChosen: _, ...rest } = t;
-    return { ...rest, edit: { ...t.edit, changes, ...(thread && { thread }) }, values };
+    return { ...rest, edit: { ...(base ?? t).edit, changes, ...(thread && { thread }) }, values };
   });
 }
 
+/**
+ * What a change builds on: the edit as it is, or, once it has verified, as the source now has it (this change goes from
+ * what it left there, and what else it changed is in the source too).
+ */
+function baseFor(
+  existing: TrackedEdit | undefined,
+  el: ElementSnapshot,
+  ctx: EditContext,
+  key: string,
+  had: Change | undefined,
+) {
+  if (!existing || !ctx.verified?.(existing)) return { base: existing, left: undefined };
+  return { base: startedOver(existing, described(el)), left: leftBy(existing, key, had) };
+}
+
+const findChange = (changes: Change[], prop: string, scope: Scope | null) =>
+  changes.find((c) => sameChange(c, prop, scope));
+
 function dropChange(prior: Change[], prop: string, scope: Scope | null): Change[] {
-  const had = prior.find((c) => sameChange(c, prop, scope));
+  const had = findChange(prior, prop, scope);
   return prior.filter((c) => c !== had);
 }
 
 /** The changes with this one added, or moved on from where it was: only its `to` changes. */
 function putChange(prior: Change[], prop: string, payload: PayloadPair, scope: Scope | null): Change[] {
-  const had = prior.find((c) => sameChange(c, prop, scope));
+  const had = findChange(prior, prop, scope);
   if (had) return prior.map((c) => (c === had ? withFlag({ ...c, to: payload.to }, payload.offScale) : c));
   const change: Change = {
     prop,
@@ -166,20 +201,22 @@ function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, threa
     id: ctx.idFor(el.id),
     framework: ctx.framework,
     css: ctx.css,
-    element: {
-      source: null,
-      page: el.page,
-      selector: el.selector,
-      classes: el.classes,
-      text: el.text,
-      html: el.html,
-      similar: el.similar,
-    },
+    element: { source: null, ...described(el) },
     changes,
     status: 'pending',
     ...(thread && { thread }),
   };
 }
+
+/** How the payload tells Claude which element it is, from the selection as it is now. */
+const described = (el: ElementSnapshot) => ({
+  page: el.page,
+  selector: el.selector,
+  classes: el.classes,
+  text: el.text,
+  html: el.html,
+  similar: el.similar,
+});
 
 /** The change with `offScale` set or cleared; the payload only carries the flag when it's true. */
 function withFlag(c: Change, offScale: boolean | undefined): Change {

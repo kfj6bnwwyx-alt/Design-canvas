@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { isTokenEdit } from '../shared/edit.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { toPayload } from './editSending.ts';
-import { findEdit, originalValue, recordChange, type TrackedEdit } from './edits.ts';
+import { changeKey, findEdit, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
 
 describe('recordChange', () => {
   it('creates one edit per element in the SPEC payload shape', () => {
@@ -139,5 +140,160 @@ describe('findEdit', () => {
       c,
     );
     expect(findEdit(edits, { id: 'other', selector: el('a').selector, page: '/docs' })).toBe(edits[0]);
+  });
+});
+
+describe('an edit that has been verified', () => {
+  const verified = () => true;
+  /** An edit of `a`'s font size, 14px to 16px (`text-sm` to `text-base`), as it was before it verified. */
+  const first = (scope: Scope | null = null, id = 'a', group = '') =>
+    recordChange(
+      [],
+      { ...el('a'), id },
+      'font-size',
+      same('14px', '16px'),
+      { from: 'text-sm', to: scope ? 'md:text-base' : 'text-base' },
+      ctx(),
+      scope,
+      'f',
+      group,
+    );
+
+  it('starts over from what it left in the source when the same property changes again', () => {
+    const edits = recordChange(
+      first(),
+      el('a'),
+      'font-size',
+      same('14px', '18px'), // the selection's snapshot is stale: it still shows the page as it was
+      { from: 'text-sm', to: 'text-lg' },
+      ctx(verified),
+    );
+    expect(edits).toHaveLength(1);
+    expect(edits[0].edit.id).toBe('e_tst0_01');
+    expect(edits[0].edit.changes).toEqual([{ prop: 'font-size', from: 'text-base', to: 'text-lg' }]);
+    expect(edits[0].values[changeKey('font-size', null)]).toEqual({ from: '16px', to: '18px' });
+  });
+
+  it('tells its element as the selection has it now, since what it was found by is what the edit changed', () => {
+    const now = { ...el('a'), classes: 'title text-base', html: '<h1 class="title text-base">' };
+    const [edit] = recordChange(
+      first(),
+      now,
+      'font-size',
+      same('16px', '18px'),
+      { from: 'text-base', to: 'text-lg' },
+      ctx(verified),
+    );
+    expect(isTokenEdit(edit.edit) ? null : edit.edit.element).toMatchObject({ classes: now.classes, html: now.html });
+    const [kept] = recordChange(first(), now, 'font-size', same('16px', '18px'), same('16px', '18px'), ctx());
+    expect(isTokenEdit(kept.edit) ? null : kept.edit.element.classes).not.toEqual(now.classes);
+  });
+
+  it('is a real edit when the value goes back to the one before it', () => {
+    const edits = recordChange(
+      first(),
+      el('a'),
+      'font-size',
+      same('16px', '14px'),
+      { from: 'text-base', to: 'text-sm' },
+      ctx(verified),
+    );
+    expect(edits[0].edit.changes).toEqual([{ prop: 'font-size', from: 'text-base', to: 'text-sm' }]);
+    expect(edits[0].values[changeKey('font-size', null)]).toEqual({ from: '16px', to: '14px' });
+  });
+
+  it('is dropped when the value stays what the source has', () => {
+    const edits = recordChange(
+      first(),
+      el('a'),
+      'font-size',
+      same('16px', '16px'),
+      same('16px', '16px'),
+      ctx(verified),
+    );
+    expect(edits).toEqual([]);
+  });
+
+  it('gives the value the source holds as the original of a property, not the first one', () => {
+    expect(originalValue(first(), el('a'), 'font-size', null)).toBe('14px');
+    expect(originalValue(first(), el('a'), 'font-size', null, '', verified)).toBe('16px');
+  });
+
+  it('keeps merging into the first from when it is not verified: unsent, pending, applied or failed', () => {
+    const notYet = () => false;
+    const edits = recordChange(
+      first(),
+      el('a'),
+      'font-size',
+      same('16px', '18px'),
+      { from: 'text-base', to: 'text-lg' },
+      ctx(notYet),
+    );
+    expect(edits[0].edit.changes).toEqual([{ prop: 'font-size', from: 'text-sm', to: 'text-lg' }]);
+    expect(edits[0].values[changeKey('font-size', null)]).toEqual({ from: '14px', to: '18px' });
+    expect(originalValue(edits, el('a'), 'font-size', null, '', notYet)).toBe('14px');
+  });
+
+  it('leaves out what else it changed, which the source holds too, and starts the next change of that from the source', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), c);
+    edits = recordChange(edits, el('a'), 'margin-top', same('0px', '4px'), same('0px', '4px'), c);
+    edits = recordChange(edits, el('a'), 'font-size', same('16px', '18px'), same('16px', '18px'), ctx(verified));
+    expect(edits[0].edit.changes).toEqual([{ prop: 'font-size', from: '16px', to: '18px' }]);
+    expect(edits[0].values[changeKey('margin-top', null)]).toBeUndefined();
+    // It isn't verified now, and margin-top was never restated: back to 0px is a change from the 4px in source.
+    edits = recordChange(
+      edits,
+      el('a'),
+      'margin-top',
+      same('4px', '0px'),
+      same('4px', '0px'),
+      ctx(() => false),
+    );
+    expect(edits[0].edit.changes).toEqual([
+      { prop: 'font-size', from: '16px', to: '18px' },
+      { prop: 'margin-top', from: '4px', to: '0px' },
+    ]);
+  });
+
+  it('starts over only the breakpoint it was changed at, and takes the class it left there as the from', () => {
+    const tablet = { breakpoint: 'Tablet', media: '(min-width: 768px)' };
+    const edits = recordChange(
+      first(tablet),
+      el('a'),
+      'font-size',
+      same('14px', '20px'),
+      { from: 'text-sm', to: 'md:text-xl' },
+      ctx(verified),
+      tablet,
+      'f',
+    );
+    expect(edits[0].edit.changes).toEqual([{ prop: 'font-size', from: 'md:text-base', to: 'md:text-xl', ...tablet }]);
+    expect(edits[0].values[changeKey('font-size', tablet.media)]).toEqual({ from: '16px', to: '20px' });
+  });
+
+  it("restarts the edit of the version it is in, and leaves another version's edit alone", () => {
+    const both = [...first(null, 'a', ''), ...first(null, 'a~v1', 'v1')].map((t, i) => ({
+      ...t,
+      edit: { ...t.edit, id: `e_tst0_0${i + 1}` },
+    }));
+    const inVariant = (t: TrackedEdit) => t.group === 'v1';
+    const change = (id: string, group: string, edits: TrackedEdit[]) =>
+      recordChange(
+        edits,
+        { ...el('a'), id },
+        'font-size',
+        same('16px', '18px'),
+        { from: 'text-base', to: 'text-lg' },
+        ctx(inVariant),
+        null,
+        'f',
+        group,
+      );
+    const next = change('a', '', both);
+    expect(next[0].edit.changes[0]).toMatchObject({ from: 'text-sm', to: 'text-lg' });
+    const later = change('a~v1', 'v1', next);
+    expect(later[1].edit.changes[0]).toMatchObject({ from: 'text-base', to: 'text-lg' });
+    expect(later[0]).toBe(next[0]);
   });
 });

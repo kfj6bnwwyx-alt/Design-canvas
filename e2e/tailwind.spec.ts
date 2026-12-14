@@ -107,6 +107,56 @@ test('verifies an applied edit by measuring the page, even after its classes cha
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
 
+/** The padding step sent, applied and verified: the source now has `pt-3.5 pb-3`, as HMR would deliver it. */
+async function verifiedPaddingStep(page: Page) {
+  await sendPaddingStep(page);
+  await screen(page)
+    .locator('.card-header')
+    .evaluate((el) => {
+      el.classList.replace('py-3', 'pt-3.5');
+      el.classList.add('pb-3');
+    });
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+}
+
+test('changing a verified edit again starts from what the source holds, and goes out as the same edit', async ({
+  page,
+}) => {
+  await verifiedPaddingStep(page);
+  const [first] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.click();
+  await top.press('ArrowUp');
+  // From the class the source has now (`pt-3.5`), not the first one (`py-3`).
+  await expect(change(page, 'padding-top')).toHaveText(/pt-3\.5\s*pt-4/);
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '16px');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  const [second] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(second.id).toBe(first.id);
+  expect(second.changes).toEqual([expect.objectContaining({ prop: 'padding-top', from: 'pt-3.5', to: 'pt-4' })]);
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('going back to the value from before a verified edit is a real edit, while the source holds the new one', async ({
+  page,
+}) => {
+  await verifiedPaddingStep(page);
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.fill('12');
+  await top.press('Enter');
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '12px');
+  await expect(change(page, 'padding-top')).toHaveText(/pt-3\.5\s*pt-3$/);
+  // Stepping back up to what the source holds drops it, and the page shows that again.
+  await top.press('ArrowUp');
+  await expect(page.locator('.changes li')).toHaveCount(0);
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '14px');
+  // Claude still holds the verified edit it was sent: take it back, as the next test starts clean.
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  await page.request.post('/__canvas/api/edits/withdraw', { data: { ids: [held.id] } });
+});
+
 test('fails an applied edit that did not land, with the difference, and shows the preview again', async ({ page }) => {
   test.setTimeout(40_000);
   await sendPaddingStep(page);

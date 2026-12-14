@@ -76,14 +76,17 @@ export function useEdits(
   framework: EditContext['framework'],
   /** The target app: edits are saved per target and come back after a reload. */
   target: string | null = null,
+  /** Whether an edit has been verified: a change to it then starts from what the source holds. */
+  verified?: EditContext['verified'],
 ): EditsApi {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const { latest, change: changeEdits } = useChanges(edits, setEdits);
   useSavedEdits(target, edits, setEdits);
-  const context = useEditContext(framework, scale.css);
+  const ids = useEditContext(framework, scale.css);
 
   const frames = board?.frames ?? [];
   const previews = editPreviews(frames, inspectors);
+  const context: EditContext = { ...ids, ...(verified && { verified }) };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
 
   return {
