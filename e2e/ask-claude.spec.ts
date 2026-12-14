@@ -303,6 +303,10 @@ test('options show no Pick this while they are being drawn, and do once the run 
   await expect(labelOf(page, 'Roomy').locator('.device-pick')).toHaveText('Pick this');
   await labelOf(page, 'Roomy').getByRole('button', { name: 'Pick this' }).click();
   await expect(page.locator('.device')).toHaveCount(2);
+  // The screens come off the board at once, but the winning page is written into the draft's file after that
+  // (useOptions.ts: replaceDraft, which writes through a temporary file in the drafts folder and renames it). The
+  // clean-up removes that folder, so the flow ends when the screen shows the page read back from the finished write.
+  await expect(screen(page, 1).locator('.made')).toHaveText('Roomy');
 });
 
 test('saying no is passed on, and a run can be stopped', async ({ page }) => {

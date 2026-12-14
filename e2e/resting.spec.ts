@@ -280,3 +280,67 @@ test('Keep every screen live brings them all back and stops screens resting', as
   await page.mouse.move(5, 450);
   await expect(resting(page)).toHaveCount(SCREENS - LIVE_LIMIT, { timeout: 40_000 });
 });
+
+/**
+ * The centres of the comment pins that belong to screen `i`: pins are drawn over the board, not inside the screen, and a
+ * pin hangs above the point it marks, so a pin belongs to the screen its bottom edge is over.
+ */
+const pinsOn = (p: Page, i: number) =>
+  p.locator('.comment-pin[data-thread]').evaluateAll((pins, frame) => {
+    const box = document.querySelector(`[data-canvas-item="frame:${frame}"]`)?.getBoundingClientRect();
+    if (!box) return [];
+    return pins
+      .map((pin) => pin.getBoundingClientRect())
+      .filter(
+        (r) =>
+          r.x + r.width / 2 >= box.x && r.x + r.width / 2 <= box.right && r.bottom >= box.y && r.bottom <= box.bottom,
+      )
+      .map((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+  }, id(i));
+
+const headingThread = {
+  anchor: {
+    kind: 'element',
+    page: '/',
+    selector: 'h1.title',
+    text: 'Resting fixture',
+    html: '<h1 class="title">',
+    offset: { x: 0.5, y: 0.5 },
+  },
+  breakpoint: 'Mobile',
+  body: 'Heading is too small',
+};
+
+test('a comment pinned on a resting screen keeps its pin, and its thread stays open, as the screen wakes', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // A thread on the page's heading, which every screen showing "/" has: each of them draws a pin for it.
+  expect((await page.request.post('/__canvas/api/comments', { data: headingThread })).ok()).toBe(true);
+  try {
+    await openBoard(page);
+    const target = device(page, 6);
+    await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+    await expect(live(page, 6)).toHaveCount(0);
+    // Resting, its pin is placed on it from its snapshot, whose inspector finds the element.
+    await expect.poll(() => pinsOn(page, 6), { timeout: 20_000 }).toHaveLength(1);
+
+    // Open from that pin. A comment open on a screen keeps it live (restingNeeds.ts), so the screen wakes.
+    const [spot] = await pinsOn(page, 6);
+    await page.mouse.click(spot.x, spot.y);
+    const card = page.getByRole('region', { name: 'Comment', exact: true });
+    await expect(card).toContainText('Heading is too small');
+    await expect(target).not.toHaveClass(/is-resting/);
+    await expect(snapshot(page, 6)).toHaveCount(0, { timeout: 20_000 });
+    await expect(live(page, 6).contentFrame().locator('h1')).toHaveText('Resting fixture');
+
+    // Awake: the thread is still open and unresolved, and its pin is on the same screen, found in the live page now.
+    await expect(card).toContainText('Heading is too small');
+    await expect.poll(() => pinsOn(page, 6)).toHaveLength(1);
+    const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+    expect(threads).toMatchObject([{ resolved: false }]);
+  } finally {
+    const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+    for (const t of threads) await page.request.post('/__canvas/api/comments/delete', { data: { id: t.id } });
+  }
+});
