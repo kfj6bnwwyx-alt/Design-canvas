@@ -10,7 +10,15 @@ const parts = () => {
     setMode: vi.fn(),
     registry: { own: vi.fn(), idOf: vi.fn(() => 'e1') },
     previews: { set: vi.fn(), reset: vi.fn(), props: vi.fn(() => []) },
-    picker: { clearHover: vi.fn(), report: vi.fn(), select: vi.fn(), selectParent: vi.fn(), selectChild: vi.fn() },
+    picker: {
+      clearHover: vi.fn(),
+      pointAt: vi.fn(),
+      pressAt: vi.fn(),
+      report: vi.fn(),
+      select: vi.fn(),
+      selectParent: vi.fn(),
+      selectChild: vi.fn(),
+    },
     theme: { set: vi.fn() },
     pins: { track: vi.fn() },
     working: { set: vi.fn() },
@@ -81,5 +89,15 @@ describe('handleShellMessage', () => {
     expect(fakes.pins.track).toHaveBeenCalledWith([]);
     handleShellMessage({ type: 'deselect' }, all);
     expect(fakes.picker.select).toHaveBeenCalledWith(null);
+  });
+
+  it("does a press-at only where the inspector is a last-seen snapshot's", () => {
+    const { fakes, all } = parts();
+    handleShellMessage({ type: 'press-at', x: 4, y: 5 }, all);
+    expect(fakes.picker.pressAt).not.toHaveBeenCalled();
+    handleShellMessage({ type: 'press-at', x: 4, y: 5 }, { ...all, replayPresses: false });
+    expect(fakes.picker.pressAt).not.toHaveBeenCalled();
+    handleShellMessage({ type: 'press-at', x: 4, y: 5 }, { ...all, replayPresses: true });
+    expect(fakes.picker.pressAt).toHaveBeenCalledWith(4, 5);
   });
 });

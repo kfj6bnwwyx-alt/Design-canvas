@@ -4,6 +4,8 @@
 // holds can be. A frame goes through three steps: shown, its inspector said hello and was answered, and its page
 // loaded and said `ready`, when it can be inspected. One for the page, like `snapshotStore`.
 
+import { CHANNEL } from '../shared/protocol.ts';
+
 type Listener = () => void;
 
 /** Where a snapshot's inspector is in starting, per screen. */
@@ -73,6 +75,15 @@ export class SnapshotWindows {
   /** Whether the screen's snapshot can be inspected now. */
   isReading(frameId: string): boolean {
     return this.steps.get(frameId) === 'reading';
+  }
+
+  /**
+   * Tells a snapshot's inspector of a press at a point of its page that it never heard (`snapshotPress.ts`). Only to the
+   * window this registry holds for the screen, and only once it can be inspected: a snapshot's page has no origin to name.
+   */
+  press(frameId: string, x: number, y: number): void {
+    if (this.steps.get(frameId) !== 'reading') return;
+    this.frames.get(frameId)?.contentWindow?.postMessage({ type: 'press-at', x, y, channel: CHANNEL }, '*');
   }
 
   /** The screens that can be inspected. The same object until that changes. */

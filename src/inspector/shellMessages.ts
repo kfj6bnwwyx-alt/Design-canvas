@@ -21,7 +21,7 @@ export interface InspectorParts {
   setMode: (mode: InspectMode) => void;
   registry: Pick<ElementRegistry, 'own' | 'idOf'>;
   previews: Pick<Previews, 'set' | 'reset' | 'props'>;
-  picker: Pick<Picker, 'clearHover' | 'pointAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
+  picker: Pick<Picker, 'clearHover' | 'pointAt' | 'pressAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
   theme: Pick<ThemeOverride, 'set'>;
   /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
   tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokens };
@@ -36,6 +36,8 @@ export interface InspectorParts {
   snapshots?: Pick<PageSnapshots, 'start' | 'stop'>;
   /** Whether a plain wheel scrolls in this screen or pans the board (wheel.ts). */
   wheel?: WheelFocus;
+  /** Whether a press the board says the page never heard is done here: a last-seen snapshot's inspector only. */
+  replayPresses?: boolean;
 }
 
 /** Answer a request to describe an element: its snapshot, or null when there is none. */
@@ -93,6 +95,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'describe':
       answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));
+      break;
+    case 'press-at':
+      if (parts.replayPresses) picker.pressAt(msg.x, msg.y);
       break;
     case 'describe-at':
       answerDescribe(parts, msg.requestId, picker.pointAt(msg.x, msg.y));
