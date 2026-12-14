@@ -46,3 +46,15 @@ describe('parseNames', () => {
     expect(parseNames({ names: [{ ...thing('E'), height: 500 }] })).toEqual([thing('E')]);
   });
 });
+
+describe('parseNames set', () => {
+  const screen = (set: unknown) => ({ name: 'S', kind: 'screen', page: '/', device: 'Laptop', set });
+  it('keeps a whole set number from 1 up to the bound, for a screen only', () => {
+    expect(parseNames({ names: [screen(2)] })[0].set).toBe(2);
+    for (const bad of [0, -1, 1.5, 1001, '1', null, Number.NaN, {}]) {
+      expect('set' in parseNames({ names: [screen(bad)] })[0]).toBe(false);
+    }
+    const element = { name: 'E', kind: 'element', page: '/', device: 'Laptop', set: 1 };
+    expect('set' in parseNames({ names: [element] })[0]).toBe(false);
+  });
+});
