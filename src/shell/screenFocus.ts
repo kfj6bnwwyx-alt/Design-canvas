@@ -9,9 +9,19 @@ import type { InspectMode } from '../shared/protocol.ts';
 import { pointerOnScreen } from './boardWheel.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
 
-/** The focused screen: in Interact mode the one last clicked into, else the selection's. */
-export function focusedScreen(selected: string | null, mode: InspectMode, clickedInto: string | null): string | null {
-  return mode === 'interact' && clickedInto ? clickedInto : selected;
+/**
+ * The focused screen: in Interact mode the one last clicked into, in Comment mode the one a comment was last dropped
+ * or pinned in (`commentedIn`, which picks nothing there), else the selection's.
+ */
+export function focusedScreen(
+  selected: string | null,
+  mode: InspectMode,
+  clickedInto: string | null,
+  commentedIn: string | null = null,
+): string | null {
+  if (mode === 'interact' && clickedInto) return clickedInto;
+  if (mode === 'comment' && commentedIn) return commentedIn;
+  return selected;
 }
 
 /**
@@ -63,8 +73,19 @@ export class ScreenPresses {
   constructor(private readonly pointerOn: (iframe: Element | undefined) => boolean) {}
 
   pressed(frameId: string, iframe: Element | undefined, now: number): void {
-    if (!this.pointerOn(iframe)) return;
+    if (this.pointerOn(iframe)) this.chose(frameId, now);
+  }
+
+  /** A press the board saw itself, as on a comment's pin over the screen: no page said it, so nothing to believe. */
+  chose(frameId: string, now: number): void {
     this.last = { frameId, at: now };
+    for (const l of this.listeners) l();
+  }
+
+  /** Nothing is chosen by a press any more, as after Esc in a page. */
+  forget(): void {
+    if (!this.last) return;
+    this.last = null;
     for (const l of this.listeners) l();
   }
 
@@ -73,6 +94,10 @@ export class ScreenPresses {
     return () => this.listeners.delete(listener);
   }
 }
+
+/** The screen a comment's click chooses: only while Comment is the tool, so a pin opened under another chooses none. */
+export const commentChoice = (press: Press | null, mode: InspectMode): string | null =>
+  mode === 'comment' ? (press?.frameId ?? null) : null;
 
 /**
  * The screen to put focus into after a believed press (`press`), when focus didn't follow it: a page that prevents
@@ -138,3 +163,6 @@ export const screenKeys = new ScreenKeys();
 
 /** The one the shell keeps. */
 export const screenPresses = new ScreenPresses(pointerOnScreen);
+
+/** The last click in a screen that asked for a comment, kept the same way: believed only with the pointer on it. */
+export const screenComments = new ScreenPresses(pointerOnScreen);

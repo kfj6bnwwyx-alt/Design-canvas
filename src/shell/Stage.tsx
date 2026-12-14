@@ -140,10 +140,16 @@ function StageFrames({
           />
         );
       })}
-      {resizable &&
-        board.frames.map((f) => (
-          <FrameEdge key={f.id} frame={f} {...sizeOf(f, sizes)} layered={!!props.layered[f.id]} events={events} />
-        ))}
+      {board.frames.map((f) => (
+        <FrameEdge
+          key={f.id}
+          frame={f}
+          {...sizeOf(f, sizes)}
+          layered={!!props.layered[f.id]}
+          resizable={resizable}
+          events={events}
+        />
+      ))}
     </>
   );
 }
