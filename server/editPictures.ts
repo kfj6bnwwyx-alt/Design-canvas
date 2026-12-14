@@ -56,7 +56,8 @@ export class EditPictures {
   request(edit: Edit): void {
     this.pictures.delete(edit.id);
     const take = this.taker;
-    if (!take) return;
+    // A token has no element to show.
+    if (!take || !edit.element) return;
     const { page, selector } = edit.element;
     this.queue = this.queue.then(() => this.fetch(take, edit.id, page, selector));
   }

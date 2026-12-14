@@ -96,7 +96,7 @@ function registerEditPicture(server: McpServer, pictures: Pick<EditPictures, 'ge
  */
 export function editContext(e: Edit, ctx: ProjectContext) {
   const words = new Set(
-    e.element.classes
+    (e.element?.classes ?? '')
       .split(/\s+/)
       .map((c) => c.replace(/[^a-z0-9]/gi, '').toLowerCase())
       .filter((c) => c.length > 2),
@@ -116,8 +116,8 @@ export function editContext(e: Edit, ctx: ProjectContext) {
   const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
   return {
     edit: e,
-    similarElements: e.element.similar ?? 1,
-    sharedComponentLikely: (e.element.similar ?? 1) > 1,
+    similarElements: e.element?.similar ?? 1,
+    sharedComponentLikely: (e.element?.similar ?? 1) > 1,
     components,
     tokens,
     breakpoints: ctx.breakpoints,

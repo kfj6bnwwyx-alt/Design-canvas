@@ -29,16 +29,28 @@ export const safeSelector = (selector: string): boolean =>
 export const safeValue = (value: string): boolean =>
   value.length > 0 && value.length <= 500 && !UNSAFE_VALUE.test(value);
 
-/** Edits that show on this screen: the ordinary ones for its page. A variant keeps its edits to itself, so shows none. */
+/**
+ * Edits that show on this screen: the ordinary ones for its page. A variant keeps its edits to itself, so shows none.
+ * A token's edit shows on none: a published board carries element edits only (SPEC.md, "Tokens").
+ */
 export function editsFor(edits: TrackedEdit[], frame: FrameModel): TrackedEdit[] {
   if (frame.variant) return [];
-  return edits.filter((t) => t.group === '' && !t.notChosen && samePage(t.edit.element.page, frame.path));
+  return edits.filter(
+    (t) => t.group === '' && !t.notChosen && t.edit.element !== undefined && samePage(t.edit.element.page, frame.path),
+  );
 }
 
 function ruleFor(edit: TrackedEdit, change: TrackedEdit['edit']['changes'][number]): string | null {
   const value = edit.values[changeKey(change.prop, change.media)]?.to;
-  const selector = edit.edit.element.selector;
-  if (value === undefined || !safeValue(value) || !safeProperty(change.prop) || !safeSelector(selector)) return null;
+  const selector = edit.edit.element?.selector;
+  if (
+    selector === undefined ||
+    value === undefined ||
+    !safeValue(value) ||
+    !safeProperty(change.prop) ||
+    !safeSelector(selector)
+  )
+    return null;
   if (change.media !== undefined && !safeMedia(change.media)) return null;
   const rule = `${selector} { ${change.prop}: ${value} !important; }`;
   return change.media === undefined ? rule : `@media ${change.media} { ${rule} }`;

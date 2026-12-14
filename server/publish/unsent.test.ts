@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ElementEdit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import type { Board } from '../../src/shell/board.ts';
 import { formatEditId, recordChange } from '../../src/shell/edits.ts';
@@ -76,7 +77,10 @@ describe('withUnsentEdits', () => {
   it('puts a draft’s edits in its page', () => {
     const edit = {
       ...unsent,
-      edit: { ...unsent.edit, element: { ...unsent.edit.element, page: '/__canvas-draft/p' } },
+      edit: {
+        ...unsent.edit,
+        element: { ...(unsent.edit as ElementEdit).element, page: '/__canvas-draft/p' },
+      } as ElementEdit,
     };
     const plans = new Map<string, Plan>([
       ['f_draft', { kind: 'draft', slug: 'p', html: '<html><head></head></html>' }],

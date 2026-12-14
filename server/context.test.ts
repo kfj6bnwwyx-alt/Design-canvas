@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../src/shared/project.ts';
-import { buildContext, readTokens, themeSwitch } from './context.ts';
+import { buildContext, readTokens, themeSwitch, tokenFiles } from './context.ts';
 import { detectProject } from './detect.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
@@ -57,6 +57,31 @@ describe('readTokens', () => {
         @theme { --text-hero: 4rem; }
         html { --gutter: 16px; }`),
     ).toEqual({ '--brand': '#0a66c2', '--radius': '8px', '--text-hero': '4rem', '--gutter': '16px' });
+  });
+});
+
+describe('tokenFiles', () => {
+  it('names each file that declares a token, in order, and no file for a class’s own property', () => {
+    expect(
+      tokenFiles([
+        { file: 'src/base.css', css: ':root { --brand: red; --gap: 4px }' },
+        { file: 'src/theme.css', css: '@theme { --brand: blue } .card { --local: 1px }' },
+        { file: 'src/none.css', css: '.a { color: red }' },
+      ]),
+    ).toEqual({ '--brand': ['src/base.css', 'src/theme.css'], '--gap': ['src/base.css'] });
+  });
+
+  it('keeps ten files at most for one token', () => {
+    const files = Array.from({ length: 12 }, (_, i) => ({ file: `f${i}.css`, css: ':root { --x: 1 }' }));
+    expect(tokenFiles(files)['--x']).toHaveLength(10);
+  });
+});
+
+describe('buildContext tokens', () => {
+  it('says where each token is declared, relative to the project', async () => {
+    const dir = await project({ 'package.json': '{}', 'src/style.css': ':root { --brand: #0a66c2 }' });
+    const ctx = await buildContext(await detectProject(dir));
+    expect(ctx.tokenFiles).toEqual({ '--brand': ['src/style.css'] });
   });
 });
 
