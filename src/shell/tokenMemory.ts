@@ -7,6 +7,7 @@ import { pageKey } from '../shared/paths.ts';
 /** The names each page has reported, kept for as long as the board is open: a token Claude then renames is still known to have been there. */
 export class TokenMemory {
   private readonly seen = new Map<string, Set<string>>();
+  private readonly mute = new Set<string>();
 
   /** Remember what a page reported. Whether any of it was new, a page's first report included, even an empty one. */
   note(path: string, names: readonly string[]): boolean {
@@ -22,6 +23,22 @@ export class TokenMemory {
   /** Whether the page has reported its tokens at all, so that a token missing from it is known to be missing. */
   knows(path: string): boolean {
     return this.seen.has(pageKey(path));
+  }
+
+  /**
+   * Remember that a page was asked for its tokens and never answered (it was reloading, or its inspector is gone). It
+   * names no token and is not taken for a page that declares none: only that it has had its say. Whether it was new.
+   */
+  silent(path: string): boolean {
+    const key = pageKey(path);
+    if (this.mute.has(key)) return false;
+    this.mute.add(key);
+    return true;
+  }
+
+  /** Whether the page has answered a read or been asked and not answered, so that waiting on it any longer would be waiting for nothing. */
+  heard(path: string): boolean {
+    return this.knows(path) || this.mute.has(pageKey(path));
   }
 
   /** Whether the page has been seen to declare the token. */

@@ -19,7 +19,7 @@ export interface TokenReadsApi {
   answered: (msg: TokensRead) => void;
   /** Whether this screen's page has been seen to declare the token. */
   has: (frame: FrameModel, name: string) => boolean;
-  /** Whether this screen's page has reported its tokens at all. */
+  /** Whether this screen's page has reported its tokens, or been asked and not answered: either way nothing more is to be waited for. */
   reported: (frame: FrameModel) => boolean;
   /** Changes whenever a page is seen to declare something it hadn't been, so what waited on it looks again. */
   learned: number;
@@ -33,8 +33,11 @@ export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): Tok
   const latest = useLatest(frames);
   const read = async (frameId: string) => {
     const answer = await requests.ask((requestId) => inspectors.send(frameId, { type: 'read-tokens', requestId }));
-    if (!answer) return null;
     const frame = latest.current.find((f) => f.id === frameId);
+    if (!answer) {
+      if (frame && memory.current.silent(frame.path)) setLearned((n) => n + 1);
+      return null;
+    }
     if (
       frame &&
       memory.current.note(
@@ -49,7 +52,7 @@ export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): Tok
     read,
     answered: requests.answered,
     has: (f, name) => memory.current.has(f.path, name),
-    reported: (f) => memory.current.knows(f.path),
+    reported: (f) => memory.current.heard(f.path),
     learned,
   };
 }

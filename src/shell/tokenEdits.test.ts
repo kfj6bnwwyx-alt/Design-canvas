@@ -75,6 +75,14 @@ describe('recordToken with a declaration the page could read', () => {
     expect(recordToken(first, declared('var(--blue-500)'), ctx())).toEqual([]);
   });
 
+  it('takes the same value in another notation as no change, against what was declared or computed', () => {
+    expect(recordToken([], change('rgb(255, 0, 0)', { from: '#ff0000', computed: '#ff0000' }), ctx())).toEqual([]);
+    expect(recordToken([], change('#FF0000', { from: 'rgb(255 0 0)' }), ctx())).toEqual([]);
+    expect(recordToken([], declared('#3b82f6', { computed: 'rgb(59, 130, 246)' }), ctx())).toEqual([]);
+    expect(recordToken([], change('16px', { from: '1rem' }), ctx())).toEqual([]);
+    expect(recordToken([], change('#fe0000', { from: '#ff0000', computed: '#ff0000' }), ctx())).toHaveLength(1);
+  });
+
   it('keeps the first declared text and computed value as the value moves on', () => {
     const first = recordToken([], declared('#ff0000'), ctx());
     const next = recordToken(first, declared('#00ff00', { from: '#ff0000', computed: '#ff0000' }), ctx());

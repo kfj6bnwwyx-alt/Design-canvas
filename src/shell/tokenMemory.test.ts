@@ -33,6 +33,18 @@ describe('TokenMemory', () => {
     expect(m.has('/#/x', '--a')).toBe(false);
   });
 
+  it('counts a page that was asked and never answered as having had its say, without knowing it or any token', () => {
+    const m = new TokenMemory();
+    expect(m.heard('/mute')).toBe(false);
+    expect(m.silent('/mute')).toBe(true);
+    expect(m.silent('/mute')).toBe(false);
+    expect(m.heard('/mute')).toBe(true);
+    expect(m.knows('/mute')).toBe(false);
+    expect(m.has('/mute', '--brand')).toBe(false);
+    expect(m.note('/mute', ['--brand'])).toBe(true);
+    expect(m.knows('/mute')).toBe(true);
+  });
+
   it('keeps a token a page once had, which Claude may since have renamed', () => {
     const m = new TokenMemory();
     m.note('/', ['--old']);
