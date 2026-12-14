@@ -3,7 +3,7 @@ import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { sendState } from './editSending.ts';
+import { isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
@@ -67,7 +67,7 @@ export function useEditing({
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
   const sentEdits = useSentEdits();
-  const edits = useEdits(board, inspectors, scale, project.framework, target);
+  const edits = useEdits(board, inspectors, scale, project.framework, target, (t) => isVerified(t, sentEdits.sent));
   const sending = useEditSending({
     frames,
     edits,
@@ -99,7 +99,7 @@ export function useEditing({
     discard: sending.resetElement,
     verified: new Set(
       tokenEdits(edits.edits)
-        .filter((t) => sendState(t, sentEdits.sent[t.edit.id]) === 'verified')
+        .filter((t) => isVerified(t, sentEdits.sent))
         .map((t) => tokenNameOf(t) ?? ''),
     ),
     stateKey: tokenEdits(edits.edits)

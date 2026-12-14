@@ -22,6 +22,13 @@ export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
   return sent.status;
 }
 
+/**
+ * Whether the edit is in the source and checked: Claude applied exactly what is on the board and the canvas measured it.
+ * A change made since, or a send that is still waiting, makes it `changed` or `pending`, so not this.
+ */
+export const isVerified = (t: TrackedEdit, sent: Record<string, Edit>): boolean =>
+  sendState(t, sent[t.edit.id]) === 'verified';
+
 /** Edits that need (re)sending: never sent, changed since, or failed; never a version not chosen or not yet picked. */
 export function needsSending(
   edits: TrackedEdit[],

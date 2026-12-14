@@ -101,6 +101,39 @@ describe('applyChange', () => {
     expect(latest.current[0].group).toBe('v');
   });
 
+  describe('once the edit has verified', () => {
+    // The source holds 20px now (the page shows it with no preview), and the selection's snapshot shows it too.
+    const inSource = { ...el('a'), styles: { 'font-size': '20px' } } as unknown as ElementSnapshot;
+    const verifiedSetup = () => {
+      const s = setup([frame('f1'), frame('f2')], [editOf('a')]);
+      s.work.context = ctx(() => true);
+      return s;
+    };
+    const again = { kind: 'element', frameId: 'f1', el: inSource } as never;
+
+    it('previews going back to the value from before it as a real change, and records it from the source', () => {
+      const { work, send, latest } = verifiedSetup();
+      applyChange(work, again, FONT, '16px', null);
+      for (const id of ['f1', 'f2']) expect(sentTo(send, id)[0]).toMatchObject({ type: 'set-style', value: '16px' });
+      expect(latest.current[0].values[changeKey(FONT, null)]).toEqual({ from: '20px', to: '16px' });
+    });
+
+    it('takes the preview off when the value goes back to what the source has, and drops the edit', () => {
+      const { work, send, latest } = verifiedSetup();
+      applyChange(work, again, FONT, '20px', null);
+      expect(sentTo(send, 'f1')[0]).toMatchObject({ type: 'set-style', value: null });
+      expect(latest.current).toEqual([]);
+    });
+
+    it('keeps the first original while the edit is not verified', () => {
+      const { work, send, latest } = setup([frame('f1'), frame('f2')], [editOf('a')]);
+      work.context = ctx(() => false);
+      applyChange(work, again, FONT, '16px', null);
+      expect(sentTo(send, 'f1')[0]).toMatchObject({ type: 'set-style', value: null });
+      expect(latest.current).toEqual([]);
+    });
+  });
+
   it('links the edit to the thread it answers', () => {
     applyChange(two.work, sel, FONT, '20px', null, 't1');
     expect(two.latest.current[0].edit.thread).toBe('t1');

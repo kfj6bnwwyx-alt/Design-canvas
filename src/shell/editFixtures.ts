@@ -16,11 +16,12 @@ export const el = (id: string) =>
 /** A change whose payload reads the same as its CSS (plain CSS, no framework classes). */
 export const same = (from: string, to: string) => ({ from, to });
 
-export const ctx = (): EditContext => {
+export const ctx = (verified?: EditContext['verified']): EditContext => {
   const ids = new Map<string, string>();
   return {
     framework: 'unknown',
     css: 'none',
+    ...(verified && { verified }),
     idFor: (id) => {
       if (!ids.has(id)) ids.set(id, formatEditId(ids.size + 1, 'tst0'));
       return ids.get(id) ?? '';

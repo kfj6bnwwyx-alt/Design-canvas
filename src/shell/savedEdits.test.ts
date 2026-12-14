@@ -47,6 +47,22 @@ describe('parseSavedEdits', () => {
     expect(parseSavedEdits({ version: EDITS_VERSION, edits: [bad] })).toEqual([]);
   });
 
+  it('reads back an edit that started over from a verified one, from and values as they were', () => {
+    const again = recordChange(
+      tracked,
+      el,
+      'gap',
+      { from: '0px', to: '8px' },
+      { from: 'gap-0', to: 'gap-2' },
+      { ...ctx, verified: () => true },
+      null,
+      'f1',
+    );
+    expect(again[0].edit.changes).toEqual([{ prop: 'gap', from: '4px', to: 'gap-2' }]);
+    const saved = JSON.parse(JSON.stringify({ version: EDITS_VERSION, edits: again }));
+    expect(parseSavedEdits(saved)).toEqual(again);
+  });
+
   it('never trusts a saved status: the server holds statuses', () => {
     const t = { ...tracked[0], edit: { ...tracked[0].edit, status: 'verified' } };
     expect(parseSavedEdits({ version: EDITS_VERSION, edits: [t] })[0].edit.status).toBe('pending');
