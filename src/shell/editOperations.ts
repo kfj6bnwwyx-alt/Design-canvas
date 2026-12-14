@@ -44,7 +44,7 @@ function previewChange(
   const { latest, inspectors, previews } = work;
   const group = previews.groupOf(frameId);
   const existing = findEdit(latest.current, el, group);
-  const original = originalValue(latest.current, el, prop, scope, group) ?? el.styles[prop];
+  const original = originalValue(latest.current, el, prop, scope, group, work.context.verified) ?? el.styles[prop];
   // Going back to the original value removes the override instead of pinning it.
   // One id per edit everywhere, so resets reach every screen's copy.
   const msg = setStyleMessage(el, existing?.elementId ?? el.id, prop, value === original ? null : value, scope);
@@ -117,7 +117,7 @@ export function proposeChange(
   const el = { ...snap, id: `${snap.id}~${variant.id}` };
   changeEdits((list) => {
     // The source may show a preview: its edit knows the value the page really had.
-    const real = originalValue(list, snap, prop, scope, sourceGroup) ?? snap.styles[prop];
+    const real = originalValue(list, snap, prop, scope, sourceGroup, context.verified) ?? snap.styles[prop];
     const { css, payload } = valuesFor(scale, snap, prop, real, value, scope);
     return recordChange(list, el, prop, css, payload, context, scope, variant.id, variant.id);
   });

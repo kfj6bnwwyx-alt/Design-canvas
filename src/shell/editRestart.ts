@@ -1,0 +1,31 @@
+// An element edit that has been verified is in the source: what it asked for is now what the page has, so the next change
+// to it starts from there and not from what it first found (SPEC.md, "Verification"). The same restart a token's edit
+// makes (`restart` in tokenEdits.ts), told by the edit's own state (`isVerified` in editSending.ts) instead of a flag.
+// Plain functions; `recordChange` and `originalValue` in edits.ts use them.
+
+import type { Change } from '../shared/edit.ts';
+import type { Pair, TrackedEdit } from './edits.ts';
+
+/** What a verified edit left in the source for one change: the CSS value and the payload's own words for it. */
+export interface Left {
+  css: string;
+  payload: string;
+}
+
+/** The edit as the source now has it: nothing left to change, and no value to go back to but the page's own. */
+export const startedOver = (t: TrackedEdit): TrackedEdit => ({ ...t, edit: { ...t.edit, changes: [] }, values: {} });
+
+/** What the verified edit's change at `key` (`had` in the payload) left in the source, when it had one. */
+export function leftBy(t: TrackedEdit, key: string, had: Change | undefined): Left | undefined {
+  const css = t.values[key]?.to;
+  return css !== undefined && had ? { css, payload: had.to } : undefined;
+}
+
+/**
+ * A change's two ends with the start taken from what a verified edit left, if it left something for this change: the
+ * selection's snapshot may still show the page as it was before the edit, and the class it replaced is gone.
+ */
+export function startedAt<P extends Pair>(css: Pair, payload: P, left: Left | undefined): { css: Pair; payload: P } {
+  if (!left) return { css, payload };
+  return { css: { from: left.css, to: css.to }, payload: { ...payload, from: left.payload } };
+}
