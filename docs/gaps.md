@@ -287,8 +287,7 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 | Tokens with `url()`, `;` or an unclosed bracket | A token whose computed value couldn't be written back as one declaration isn't listed, and a typed value like that is refused in the field with the reason | Edit source |
 | Element edits after a verified one | A verified element edit keeps its first `from`, so editing the same property again goes from the old class, and going back to the old value drops itself while source holds the new one. Tokens start over from what the page declares; elements don't yet | Send, then discard the verified edit before editing again |
 | Only live screens | A resting screen is woken to be read; a snapshot has no tokens | None |
-| A screen that never answers | The reason a token edit can't be checked is held back while a connected screen's page hasn't reported its tokens, so one that never answers a read keeps the edit waiting with no reason | Close that screen |
-| The same colour typed another way just after a check | Until the panel has read the page again, a change starts from the verified edit's own text, so `rgb(255, 0, 0)` typed over a verified `#ff0000` is recorded as an edit that changes nothing | Discard it |
+| A real Tailwind 4 `@theme` isn't in a browser flow | A browser never sees `@theme`: Tailwind compiles it to a `@layer theme { :root, :host { … } }` rule, and compiling one needs Tailwind, which `fixtures/tailwind-html` doesn't install (its `package.json` only makes detection read Tailwind 4). `e2e/tokens.spec.ts` edits a token from a hand-written rule of that compiled shape (`--card-pad`); reading `@theme` source for the project's scale is unit-tested (`server/detect/themeCss.ts`) | Check a real Tailwind 4 project by hand |
 
 ## Other agents
 
