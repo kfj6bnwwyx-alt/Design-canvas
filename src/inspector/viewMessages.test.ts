@@ -43,4 +43,14 @@ describe('isReadingMessage', () => {
     expect(isReadingMessage(msg('set-text'))).toBe(false);
     expect(isReadingMessage(msg('__proto__'))).toBe(false);
   });
+
+  it("takes press-at from a last-seen snapshot's inspector only, never a published draft's or a site's", () => {
+    expect(isReadingMessage(msg('press-at'), true)).toBe(true);
+    expect(isReadingMessage(msg('press-at'), false)).toBe(false);
+    expect(isReadingMessage(msg('press-at'))).toBe(false);
+  });
+
+  it('never takes describe-at, whatever the page', () => {
+    expect(isReadingMessage(msg('describe-at'), true)).toBe(false);
+  });
 });

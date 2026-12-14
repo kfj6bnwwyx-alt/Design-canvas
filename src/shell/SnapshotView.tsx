@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { type PointerEvent, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 import { restingScreens } from './restingScreens.ts';
 import { boardClock } from './slowClock.ts';
-import { takePointerWhenSettled } from './snapshotPointer.ts';
+import { type Down, pagePoint, shouldReplay } from './snapshotPress.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { lastSeenLabel, showsSnapshot } from './snapshots.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
@@ -63,12 +63,10 @@ interface SnapshotFrameProps {
 /** The frame itself, there while the screen shows its snapshot: held by `snapshotWindows`, so the board can tell which window a message came from. */
 function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
   const readable = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
-  // Takes the pointer a moment after it can be read: a frame only just drawn isn't hit yet (snapshotPointer.ts).
-  const [reading, setReading] = useState(false);
-  useEffect(() => takePointerWhenSettled(readable, setReading), [readable]);
   const register = useCallback((el: HTMLIFrameElement | null) => snapshotWindows.register(id, el), [id]);
+  const press = useReplayedPress(id);
   return (
-    <div className={`device-snapshot${reading ? ' is-reading' : ''}`} data-snapshot={id}>
+    <div className={`device-snapshot${readable ? ' is-reading' : ''}`} data-snapshot={id} {...press}>
       <iframe
         // Another page is another frame: its inspector has to say hello again, and `ref` starts it over.
         key={src}
@@ -82,6 +80,37 @@ function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
       />
     </div>
   );
+}
+
+/**
+ * A press Chrome drops on a frame only just drawn reaches the board with the frame's element as its target and the
+ * snapshot's page never hears it: it is told to the inspector as the click it was (`snapshotPress.ts`). A press the page
+ * hears stays in the frame, so none comes here twice.
+ */
+function useReplayedPress(id: string) {
+  const down = useRef<Down | null>(null);
+  const forget = useCallback(() => {
+    down.current = null;
+  }, []);
+  const onPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    down.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+  }, []);
+  const onPointerUp = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      const start = down.current;
+      // Used or not, this press is over: a later up never pairs with it.
+      down.current = null;
+      const frame = snapshotWindows.iframe(id);
+      if (!start || !frame) return;
+      const up = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      const takesPointer = getComputedStyle(frame).pointerEvents !== 'none';
+      if (!shouldReplay({ down: start, up, button: e.button, ctrlKey: e.ctrlKey, takesPointer })) return;
+      const at = pagePoint(up, frame.getBoundingClientRect(), { width: frame.clientWidth, height: frame.clientHeight });
+      if (at) snapshotWindows.press(id, at.x, at.y);
+    },
+    [id],
+  );
+  return { onPointerDown, onPointerUp, onPointerCancel: forget, onPointerLeave: forget };
 }
 
 /** How long ago the snapshot was taken, moving on by itself with the board's slow clock. */

@@ -18,6 +18,11 @@ export const PUBLISHED_FILE = 'board.json';
 export const PUBLISHED_INSPECTOR = 'inspector.js';
 /** The attribute on the inspector's tag naming the boards that may switch it on: origins, space-separated, or `self`. */
 export const BOARD_ATTRIBUTE = 'data-canvas-board';
+/**
+ * The attribute the canvas's server puts on the inspector's tag in a last-seen snapshot's page, and nowhere else: only a
+ * snapshot's inspector acts on `press-at` (`viewMessages.ts`). A board can't set it: it is read from the page's own tag.
+ */
+export const SNAPSHOT_ATTRIBUTE = 'data-canvas-snapshot';
 /** In `BOARD_ATTRIBUTE`: the board is served from the same place as this page, as a published draft's is. */
 export const SAME_SITE = 'self';
 

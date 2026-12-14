@@ -16,7 +16,7 @@ describe('inspectableSnapshot', () => {
     );
     expect(out).not.toBeNull();
     expect(scripts(out ?? '')).toEqual([
-      `<script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="">`,
+      `<script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="" data-canvas-snapshot="">`,
     ]);
     expect(out).toMatch(/<head><script [^>]*><\/script><title>T<\/title>/);
     expect(out).toContain('<p>hi</p>');
@@ -55,7 +55,7 @@ describe('inspectableSnapshot', () => {
 });
 
 describe('asChecked', () => {
-  const good = `<html><head><script src="${inspector.script}" data-canvas-board="${inspector.board}" defer=""></script></head><body></body></html>`;
+  const good = `<html><head><script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="" data-canvas-snapshot=""></script></head><body></body></html>`;
 
   it('accepts the page as made', () => {
     expect(asChecked(good, inspector)).toBe(true);
