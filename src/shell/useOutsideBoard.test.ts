@@ -100,6 +100,31 @@ describe('useOutsideBoard', () => {
     hook.unmount();
   });
 
+  it('is not asked over its own save that landed while its look was out', async () => {
+    const mine = defaultBoard('http://localhost:3000');
+    const asked = vi.fn();
+    const taken: Board[] = [];
+    const tracked = {
+      target: 'x',
+      project: null,
+      latest: { current: mine },
+      base: { current: 1 },
+      savedText: { current: 'before' as string | null },
+      queuedText: { current: 'before' as string | null },
+      setBoard: (b: Board) => taken.push(b),
+      ask: asked,
+    };
+    const hook = renderHook(() => useOutsideBoard(tracked));
+    document.dispatchEvent(new Event('visibilitychange'));
+    // The save goes out after the look did, so what is queued now differs from what is saved.
+    tracked.queuedText.current = 'on its way';
+    answers.pending[0]?.({ board: boardOf('mine'), savedAt: 2, savedBy: 'p_me' });
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
+    expect(taken).toHaveLength(0);
+    hook.unmount();
+  });
+
   it("says which board another tab's save replaced, and nothing for a change from outside", async () => {
     const mine = defaultBoard('http://localhost:3000');
     const tracked = {
