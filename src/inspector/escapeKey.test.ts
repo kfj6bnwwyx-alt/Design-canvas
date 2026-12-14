@@ -83,6 +83,60 @@ describe('Escape in a page', () => {
     }
   });
 
+  it('is told with a menu button left expanded after its menu closed, not while the menu shows', async () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button aria-haspopup="menu" aria-expanded="true" aria-controls="menu"></button><ul id="menu" hidden></ul>',
+    );
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+    document.getElementById('menu')?.removeAttribute('hidden');
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+  });
+
+  it('counts an expanded button whose popup is gone or hidden by style or by an ancestor as no layer', async () => {
+    const button = '<button aria-haspopup="menu" aria-expanded="true" aria-controls="menu"></button>';
+    const cases = [
+      button,
+      `${button}<ul id="menu" style="display:none"></ul>`,
+      `${button}<div style="display:none"><ul id="menu"></ul></div>`,
+      `${button}<ul id="menu" style="visibility:hidden"></ul>`,
+    ];
+    let told = 0;
+    for (const html of cases) {
+      document.body.innerHTML = `<main id="m"></main>${html}`;
+      press();
+      await settled();
+      told += 1;
+      expect(escaped(), html).toBe(told);
+    }
+  });
+
+  it('keeps a menu that is showing in a shadow root, or one of several, and a button with no aria-controls', async () => {
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML = '<ul id="menu"></ul>';
+    document.body.append(host);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button aria-haspopup="menu" aria-expanded="true" aria-controls="menu"></button>',
+    );
+    press();
+    await settled();
+    expect(escaped()).toBe(0);
+    document.body.innerHTML =
+      '<button aria-haspopup="menu" aria-expanded="true" aria-controls="gone menu2"></button><ul id="menu2"></ul>';
+    press();
+    await settled();
+    expect(escaped()).toBe(0);
+    document.body.innerHTML = '<button aria-haspopup="menu" aria-expanded="true"></button>';
+    press();
+    await settled();
+    expect(escaped()).toBe(0);
+  });
+
   it('is not when the page closed its dialog with it', async () => {
     document.body.insertAdjacentHTML('beforeend', '<dialog id="d" open></dialog>');
     window.addEventListener('keydown', () => document.getElementById('d')?.removeAttribute('open'), { once: true });

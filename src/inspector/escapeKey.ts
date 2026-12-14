@@ -5,15 +5,22 @@
 
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { attempt } from './attempt.ts';
+import { popupOpen } from './expandedPopup.ts';
 import { watchOwnFrames } from './ownFrames.ts';
 
 // A button that says it opened a menu, listbox or the like (`aria-haspopup`, `aria-expanded`) is a layer open too: Esc
 // closes the menu, and by the time the handlers have run it is gone, so it is looked for before them.
-const LAYERS = 'dialog[open], [aria-modal="true"], [aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]';
+const LAYERS = 'dialog[open], [aria-modal="true"]';
+const MENU_BUTTONS = '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]';
+
+/** Whether a button says it has its menu open and the menu is, as far as can be told, showing (`expandedPopup.ts`). */
+function menuOpen(doc: Document): boolean {
+  return Array.from(doc.querySelectorAll(MENU_BUTTONS)).some(popupOpen);
+}
 
 /** Whether the page has a dialog, a modal, a menu or a popover open. */
 function layerOpen(doc: Document): boolean {
-  if (doc.querySelector(LAYERS)) return true;
+  if (doc.querySelector(LAYERS) || menuOpen(doc)) return true;
   try {
     return !!doc.querySelector(':popover-open');
   } catch {
