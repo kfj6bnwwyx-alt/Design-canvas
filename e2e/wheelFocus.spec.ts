@@ -647,6 +647,15 @@ test.describe('a page with a frame of its own', () => {
     await quiet(page);
     await wheelScrollsFeed(page);
   });
+
+  test('in Interact Esc is the page’s while a dialog is open in a component’s shadow root', async ({ page }) => {
+    await openNested(page, '?dialog');
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelScrollsFeed(page);
+  });
 });
 
 test.describe('a document card', () => {

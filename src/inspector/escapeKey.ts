@@ -6,6 +6,7 @@
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { attempt } from './attempt.ts';
 import { popupOpen } from './expandedPopup.ts';
+import { openRootsIn } from './openRoots.ts';
 import { watchOwnFrames } from './ownFrames.ts';
 
 // A button that says it opened a menu, listbox or the like (`aria-haspopup`, `aria-expanded`) is a layer open too: Esc
@@ -14,19 +15,26 @@ const LAYERS = 'dialog[open], [aria-modal="true"]';
 const MENU_BUTTONS = '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]';
 
 /** Whether a button says it has its menu open and the menu is, as far as can be told, showing (`expandedPopup.ts`). */
-function menuOpen(doc: Document): boolean {
-  return Array.from(doc.querySelectorAll(MENU_BUTTONS)).some(popupOpen);
+function menuOpen(root: ParentNode): boolean {
+  return Array.from(root.querySelectorAll(MENU_BUTTONS)).some(popupOpen);
 }
 
-/** Whether the page has a dialog, a modal, a menu or a popover open. */
-function layerOpen(doc: Document): boolean {
-  if (doc.querySelector(LAYERS) || menuOpen(doc)) return true;
+/** Whether a popover is open in `root`; a browser without popovers has none. */
+function popoverOpen(root: ParentNode): boolean {
   try {
-    return !!doc.querySelector(':popover-open');
+    return !!root.querySelector(':popover-open');
   } catch {
-    // A browser without popovers has none open.
     return false;
   }
+}
+
+function layerIn(root: ParentNode): boolean {
+  return !!root.querySelector(LAYERS) || menuOpen(root) || popoverOpen(root);
+}
+
+/** Whether the page has a dialog, a modal, a menu or a popover open, in the document or an open shadow root. */
+function layerOpen(doc: Document): boolean {
+  return layerIn(doc) || openRootsIn(doc).some(layerIn);
 }
 
 /** Whether `target` takes typing. It's checked against its own window's classes: a frame's elements are not ours. */

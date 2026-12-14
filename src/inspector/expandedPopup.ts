@@ -2,24 +2,16 @@
 // through `aria-controls` and counted only when it is really showing; where that can't be told, the button counts, as
 // it always did, so Esc stays the page's.
 
-type Root = Document | ShadowRoot;
+import { openRootsIn } from './openRoots.ts';
 
-/** The root and the open shadow roots under it. */
-function rootsFrom(root: Root): Root[] {
-  const roots: Root[] = [root];
-  for (const el of Array.from(root.querySelectorAll('*'))) {
-    if (el.shadowRoot) roots.push(...rootsFrom(el.shadowRoot));
-  }
-  return roots;
-}
-
-/** The element with this id: in the button's own root first, then in the open shadow roots under it. */
+/** The element with this id anywhere in the button's page: its document first, then the open shadow roots in it. */
 function findById(button: Element, id: string): Element | null {
-  const root = button.getRootNode() as Root;
-  if (typeof root.getElementById !== 'function') return null;
-  for (const r of rootsFrom(root)) {
-    const found = r.getElementById(id);
-    if (found) return found;
+  const doc = button.ownerDocument;
+  const found = doc.getElementById(id);
+  if (found) return found;
+  for (const root of openRootsIn(doc)) {
+    const inRoot = root.getElementById(id);
+    if (inRoot) return inRoot;
   }
   return null;
 }
