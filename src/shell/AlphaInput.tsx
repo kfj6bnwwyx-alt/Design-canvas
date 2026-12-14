@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useState } from 'react';
 import { stepAlpha, typedAlpha } from './alpha.ts';
+import { useSentValue } from './useSentValue.ts';
 
 interface Props {
   /** What it's the alpha of, for the screen reader and the tooltip. */
@@ -20,11 +21,17 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
     setDraft(null);
   }
 
+  const sent = useSentValue<number>();
+  const send = (next: number) => {
+    sent.remember(next, percent);
+    onChange(next);
+  };
+
   const commit = () => {
     if (draft === null) return;
     const typed = typedAlpha(draft);
     setDraft(null);
-    if (typed !== null && typed !== percent) onChange(typed);
+    if (typed !== null && typed !== percent) send(typed);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -32,7 +39,8 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
     if (e.key === 'Escape') return setDraft(null);
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
-    onChange(stepAlpha(percent, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
+    const from = sent.start(percent, () => percent);
+    send(stepAlpha(from, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
   };
 
   return (

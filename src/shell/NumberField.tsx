@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import {
   type Named,
   parseField,
@@ -10,6 +10,7 @@ import {
   wordFor,
 } from './fieldValue.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
+import { useSentValue } from './useSentValue.ts';
 
 interface Props {
   label: string;
@@ -67,13 +68,11 @@ export function NumberField({
     setDraftFor(value);
     setDraft(null);
   }
-  // The last number sent and the prop it was based on: until the inspector
-  // echoes it back, fast repeated steps build on it instead of the stale prop.
-  const sent = useRef<{ n: number; base: string } | null>(null);
-  const start = () => (sent.current?.base === value ? sent.current.n : stepStartNamed(value, fallback, named));
+  const sent = useSentValue<string>();
+  const start = () => sent.start(value, () => stepStartNamed(value, fallback, named));
 
   const send = (css: string, n: number) => {
-    sent.current = { n, base: value };
+    sent.remember(n, value);
     onChange(css);
   };
   const stepTo = (n: number) => send(`${n}${unit}`, n);
