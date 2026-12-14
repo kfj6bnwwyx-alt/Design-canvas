@@ -1,12 +1,13 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
+import { MAX_DECLARED_IN, TOKEN_NAME } from './tokens.ts';
 
 const ID = /^[\w~-]{1,64}$/;
 
 function isChange(c: unknown): c is Change {
   return (
     isObject(c) &&
-    str(c.prop, 64) &&
+    str(c.prop, 128) &&
     str(c.from, 500) &&
     str(c.to, 500) &&
     (c.breakpoint === undefined || str(c.breakpoint, 64)) &&
@@ -15,24 +16,37 @@ function isChange(c: unknown): c is Change {
   );
 }
 
+function isElementEdit(e: Record<string, unknown>): boolean {
+  if (!isObject(e.element) || e.token !== undefined) return false;
+  const el = e.element;
+  return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
+}
+
+/** A token edit: one change, from the token's value to another, whatever its scope. */
+function isTokenShape(e: Record<string, unknown>): boolean {
+  if (!isObject(e.token) || e.element !== undefined) return false;
+  const { name, declaredIn } = e.token;
+  if (typeof name !== 'string' || !TOKEN_NAME.test(name)) return false;
+  const files = declaredIn === undefined || (Array.isArray(declaredIn) && declaredIn.length <= MAX_DECLARED_IN);
+  if (!files || (Array.isArray(declaredIn) && !declaredIn.every((f) => str(f, 300)))) return false;
+  const [only] = e.changes as Change[];
+  return (e.changes as unknown[]).length === 1 && only.prop === name && only.media === undefined;
+}
+
 /**
  * Whether this is a whole edit, from the shell, a file or a browser's storage. The server and the shell both go by this,
- * so what one takes the other can use. Whether its `thread` is one is for each to decide.
+ * so what one takes the other can use. Whether its `thread` is one is for each to decide. An edit is about an element
+ * or about a token, never both.
  */
 export function isEdit(e: unknown): e is Edit {
-  if (!isObject(e) || !isObject(e.element) || !Array.isArray(e.changes)) return false;
-  const el = e.element;
+  if (!isObject(e) || !Array.isArray(e.changes)) return false;
   return (
     typeof e.id === 'string' &&
     ID.test(e.id) &&
-    str(el.page, 2048) &&
-    str(el.selector, 2000) &&
-    str(el.classes) &&
-    str(el.text) &&
-    str(el.html) &&
     e.changes.length > 0 &&
     e.changes.length <= 50 &&
-    e.changes.every(isChange)
+    e.changes.every(isChange) &&
+    (isElementEdit(e) || isTokenShape(e))
   );
 }
 

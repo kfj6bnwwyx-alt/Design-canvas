@@ -1,0 +1,121 @@
+// The tokens the panel lists: what the page declares, with the board's edits laid over, sorted into colours, sizes and
+// the rest by what their value is, and narrowed by a search. Plain functions; the hook that holds them is useTokens.ts.
+
+import { samePage } from '../shared/paths.ts';
+import type { LiveToken } from '../shared/tokens.ts';
+import type { FrameModel } from './board.ts';
+import { parseColor } from './colors.ts';
+import type { TrackedEdit } from './edits.ts';
+import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+
+export type TokenGroup = 'colors' | 'sizes' | 'other';
+
+/** The groups in the order the panel shows them, with what each is called. */
+export const TOKEN_GROUPS: readonly { group: TokenGroup; label: string }[] = [
+  { group: 'colors', label: 'Colours' },
+  { group: 'sizes', label: 'Sizes' },
+  { group: 'other', label: 'Other' },
+];
+
+/** One length or number: `16px`, `1.5rem`, `50%`, `-2`, `0`. */
+const LENGTH =
+  /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:px|rem|em|%|vw|vh|vmin|vmax|ch|ex|pt|pc|cm|mm|in|svh|dvh|lvh|ms|s|deg)?$/i;
+
+/** Sizes are lengths or plain numbers, alone or several in a row (`4px 8px`); a keyword, a function or a font stack is something else. */
+export function isSize(value: string): boolean {
+  const parts = value.trim().split(/\s+/);
+  return parts.length <= 4 && parts.every((p) => LENGTH.test(p));
+}
+
+/** Where a token goes in the panel: a colour the colour well can show, a size the stepper can, or other. */
+export function groupOf(value: string): TokenGroup {
+  if (parseColor(value)) return 'colors';
+  return isSize(value) ? 'sizes' : 'other';
+}
+
+/** A token as the panel shows it. */
+export interface TokenRow {
+  name: string;
+  /** What the screens show: the edit's value when the token has one, else the page's. */
+  value: string;
+  /** What the page itself has. */
+  original: string;
+  group: TokenGroup;
+  edited: boolean;
+}
+
+/**
+ * The page's tokens with the board's edits laid over, in the order the page declares them. A token that is edited but
+ * the page no longer reports (its screens are away, or Claude has changed the source and renamed it) is still listed,
+ * from its edit, so it can be reset.
+ */
+export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdit[]): TokenRow[] {
+  const changed = new Map<string, { from: string; to: string }>();
+  for (const t of edits) {
+    const name = tokenNameOf(t);
+    const to = tokenValueOf(t);
+    if (name !== null && to !== undefined) changed.set(name, { from: t.edit.changes[0]?.from ?? to, to });
+  }
+  const rows = live.map(({ name, value }): TokenRow => {
+    const edit = changed.get(name);
+    const shown = edit?.to ?? value;
+    return { name, value: shown, original: edit?.from ?? value, group: groupOf(shown), edited: !!edit };
+  });
+  const listed = new Set(live.map((t) => t.name));
+  for (const [name, { from, to }] of changed) {
+    if (!listed.has(name)) rows.push({ name, value: to, original: from, group: groupOf(to), edited: true });
+  }
+  return rows;
+}
+
+/** The rows whose name or value has every word of the query in it, ignoring case and the dashes a name starts with. */
+export function searchRows(rows: readonly TokenRow[], query: string): TokenRow[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [...rows];
+  return rows.filter((r) => {
+    const text = `${r.name.replace(/^--/, '')} ${r.value}`.toLowerCase();
+    return words.every((w) => text.includes(w.replace(/^--/, '')));
+  });
+}
+
+/** Rows sorted into the groups that have any, in the panel's order. */
+export function groupRows(rows: readonly TokenRow[]): { group: TokenGroup; label: string; rows: TokenRow[] }[] {
+  return TOKEN_GROUPS.map(({ group, label }) => ({ group, label, rows: rows.filter((r) => r.group === group) })).filter(
+    (g) => g.rows.length > 0,
+  );
+}
+
+/** The union of what several screens report, the first screen's value standing for a token they all have. */
+export function mergeLive(reports: readonly (readonly LiveToken[])[]): LiveToken[] {
+  const seen = new Map<string, LiveToken>();
+  for (const report of reports) for (const t of report) if (!seen.has(t.name)) seen.set(t.name, t);
+  return [...seen.values()];
+}
+
+/** The most screens asked at once for their tokens. */
+const MAX_READS = 6;
+
+/**
+ * Which screens to ask for tokens: the connected ones, one for each page (screens of a page at other sizes declare the
+ * same), the ordinary screens before variants, which only repeat them.
+ */
+export function screensToRead(frames: readonly FrameModel[], connected: Record<string, boolean>): string[] {
+  const live = frames.filter((f) => connected[f.id]);
+  const ordered = [...live.filter((f) => !f.variant), ...live.filter((f) => f.variant)];
+  const pages: FrameModel[] = [];
+  for (const f of ordered) if (!pages.some((p) => samePage(p.path, f.path))) pages.push(f);
+  return pages.slice(0, MAX_READS).map((f) => f.id);
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * How far an arrow key moves a size token: a quarter of a `rem` or `em`, a tenth of a small bare number (a line height),
+ * else one. Shift's ten times is the field's own.
+ */
+export function tokenStep(value: string): (n: number, steps: number) => number {
+  const m = /^-?[\d.]+([a-z%]*)$/i.exec(value.trim());
+  const unit = m?.[1].toLowerCase() ?? '';
+  const by = unit === 'rem' || unit === 'em' ? 0.25 : unit === '' && Math.abs(Number.parseFloat(value)) < 10 ? 0.1 : 1;
+  return (n, steps) => round3(n + steps * by);
+}

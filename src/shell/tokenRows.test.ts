@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import type { FrameModel } from './board.ts';
+import { ctx } from './editFixtures.ts';
+import { recordToken } from './tokenEdits.ts';
+import { groupOf, groupRows, isSize, mergeLive, screensToRead, searchRows, tokenRows } from './tokenRows.ts';
+
+describe('groupOf', () => {
+  it('puts what a colour well can show among the colours, in any notation it reads', () => {
+    for (const v of ['#0a66c2', '#fff', 'rgb(1, 2, 3)', 'rgba(0,0,0,.5)', 'oklch(0.6 0.15 250)', 'transparent'])
+      expect(groupOf(v), v).toBe('colors');
+  });
+
+  it('puts lengths and numbers among the sizes', () => {
+    for (const v of ['16px', '1.5rem', '50%', '0', '700', '-2px', '4px 8px', '.5em', '200ms'])
+      expect(groupOf(v), v).toBe('sizes');
+  });
+
+  it('puts the rest among the others: stacks, shadows, keywords, calculations', () => {
+    for (const v of ['"Inter", sans-serif', '0 1px 2px rgba(0,0,0,.2)', 'none', 'calc(1rem + 2px)', 'ease-in', 'red'])
+      expect(groupOf(v), v).toBe('other');
+  });
+});
+
+describe('isSize', () => {
+  it('takes up to four lengths in a row and no more', () => {
+    expect(isSize('1px 2px 3px 4px')).toBe(true);
+    expect(isSize('1px 2px 3px 4px 5px')).toBe(false);
+    expect(isSize('1px solid')).toBe(false);
+  });
+});
+
+describe('tokenRows', () => {
+  const live = [
+    { name: '--brand', value: '#111111' },
+    { name: '--gap', value: '4px' },
+  ];
+  const edits = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000' }, ctx());
+
+  it('lists the page’s tokens in its order, with an edited one showing the edit’s value and what the page has', () => {
+    expect(tokenRows(live, edits)).toEqual([
+      { name: '--brand', value: '#ff0000', original: '#111111', group: 'colors', edited: true },
+      { name: '--gap', value: '4px', original: '4px', group: 'sizes', edited: false },
+    ]);
+  });
+
+  it('still lists an edited token the page no longer reports, so it can be reset', () => {
+    const rows = tokenRows([{ name: '--gap', value: '4px' }], edits);
+    expect(rows.map((r) => r.name)).toEqual(['--gap', '--brand']);
+    expect(rows[1].edited).toBe(true);
+  });
+
+  it('is empty for a page with none', () => {
+    expect(tokenRows([], [])).toEqual([]);
+  });
+});
+
+describe('searchRows', () => {
+  const rows = tokenRows(
+    [
+      { name: '--color-brand', value: '#0a66c2' },
+      { name: '--radius-lg', value: '12px' },
+      { name: '--font-body', value: '"Inter", sans-serif' },
+    ],
+    [],
+  );
+
+  it('keeps the rows with every word in the name or the value, whatever the case or the leading dashes', () => {
+    expect(searchRows(rows, 'BRAND').map((r) => r.name)).toEqual(['--color-brand']);
+    expect(searchRows(rows, '--radius').map((r) => r.name)).toEqual(['--radius-lg']);
+    expect(searchRows(rows, 'inter sans').map((r) => r.name)).toEqual(['--font-body']);
+    expect(searchRows(rows, '12px').map((r) => r.name)).toEqual(['--radius-lg']);
+  });
+
+  it('is all of them for no words, and none for words that are nowhere', () => {
+    expect(searchRows(rows, '  ')).toHaveLength(3);
+    expect(searchRows(rows, 'nothing')).toEqual([]);
+  });
+});
+
+describe('groupRows', () => {
+  it('gives the groups that have rows, in the panel’s order', () => {
+    const rows = tokenRows(
+      [
+        { name: '--a', value: 'none' },
+        { name: '--b', value: '#fff' },
+      ],
+      [],
+    );
+    expect(groupRows(rows).map((g) => [g.label, g.rows.length])).toEqual([
+      ['Colours', 1],
+      ['Other', 1],
+    ]);
+  });
+});
+
+describe('mergeLive', () => {
+  it('is the union of what screens report, the first screen’s value standing for a token they share', () => {
+    expect(
+      mergeLive([
+        [{ name: '--a', value: '1px' }],
+        [
+          { name: '--a', value: '2px' },
+          { name: '--b', value: '3px' },
+        ],
+      ]),
+    ).toEqual([
+      { name: '--a', value: '1px' },
+      { name: '--b', value: '3px' },
+    ]);
+  });
+});
+
+describe('screensToRead', () => {
+  const frame = (id: string, path: string, variantOf?: string): FrameModel =>
+    ({
+      id,
+      path,
+      device: 'Laptop',
+      x: 0,
+      y: 0,
+      ...(variantOf && { variant: { name: 'V', of: variantOf } }),
+    }) as FrameModel;
+
+  it('asks one connected screen for each page, the ordinary ones before variants, and no screen that is not connected', () => {
+    const frames = [frame('v', '/', 'a'), frame('a', '/'), frame('b', '/'), frame('c', '/x'), frame('d', '/y')];
+    expect(screensToRead(frames, { v: true, a: true, b: true, c: true })).toEqual(['a', 'c']);
+  });
+
+  it('asks nobody when no screen is connected', () => {
+    expect(screensToRead([frame('a', '/')], {})).toEqual([]);
+  });
+});
