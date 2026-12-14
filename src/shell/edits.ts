@@ -22,6 +22,13 @@ export interface TrackedEdit {
   values: Record<string, Pair>;
 }
 
+/** Whether this edit is about a design token's own value, board-wide, rather than an element (tokenEdits.ts). */
+export const isTokenTracked = (t: TrackedEdit): boolean => t.edit.token !== undefined;
+
+/** Whether this is an element edit on `page`. A token's edit is on no page: it is about a declaration. */
+export const onPage = (t: TrackedEdit, page: string): boolean =>
+  t.edit.element !== undefined && samePage(t.edit.element.page, page);
+
 /** A change's two ends: payload values (classes or CSS) or raw CSS values. */
 export interface Pair {
   from: string;
@@ -77,9 +84,7 @@ export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'>;
 export function findEdit(edits: TrackedEdit[], el: ElementRef, group = ''): TrackedEdit | undefined {
   return (
     edits.find((t) => t.elementId === el.id) ??
-    edits.find(
-      (t) => t.group === group && t.edit.element.selector === el.selector && samePage(t.edit.element.page, el.page),
-    )
+    edits.find((t) => t.group === group && t.edit.element?.selector === el.selector && onPage(t, el.page))
   );
 }
 

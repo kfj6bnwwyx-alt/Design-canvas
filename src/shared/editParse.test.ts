@@ -29,3 +29,54 @@ describe('isEdit', () => {
     expect(isEdit(bad)).toBe(false);
   });
 });
+
+describe('isEdit for a token', () => {
+  const token = {
+    id: 'e_tok',
+    framework: 'html',
+    css: 'none',
+    status: 'pending',
+    token: { name: '--brand', declaredIn: ['style.css'] },
+    changes: [{ prop: '--brand', from: '#111111', to: '#ff0000' }],
+  };
+
+  it('takes one change of the token’s own value, with or without the files that declare it', () => {
+    expect(isEdit(token)).toBe(true);
+    expect(isEdit({ ...token, token: { name: '--brand' } })).toBe(true);
+  });
+
+  it('takes the declared text as its from, and the computed value beside it', () => {
+    const declared = {
+      ...token,
+      token: { name: '--brand', computed: '#3b82f6' },
+      changes: [{ prop: '--brand', from: 'var(--blue-500)', to: '#ff0000' }],
+    };
+    expect(isEdit(declared)).toBe(true);
+  });
+
+  it.each([
+    ['a name that is no custom property', { ...token, token: { name: 'brand' } }],
+    ['a name with characters that end a rule', { ...token, token: { name: '--a;b' } }],
+    ['a name over a hundred characters', { ...token, token: { name: `--${'a'.repeat(101)}` } }],
+    ['a change of another property', { ...token, changes: [{ prop: '--other', from: 'a', to: 'b' }] }],
+    ['two changes', { ...token, changes: [token.changes[0], token.changes[0]] }],
+    ['a breakpoint on it', { ...token, changes: [{ ...token.changes[0], media: '(min-width: 1px)' }] }],
+    ['a value over 500 characters', { ...token, changes: [{ ...token.changes[0], to: 'x'.repeat(501) }] }],
+    ['an element as well', { ...token, element: edit.element }],
+    ['files that are not text', { ...token, token: { name: '--brand', declaredIn: [1] } }],
+    ['a value with a bracket left open', { ...token, changes: [{ ...token.changes[0], to: 'calc(1px' }] }],
+    ['a from that holds a fetch', { ...token, changes: [{ ...token.changes[0], from: 'url(x)' }] }],
+    ['a from with a declaration break', { ...token, changes: [{ ...token.changes[0], from: 'red; color: blue' }] }],
+    ['a computed value that is not one', { ...token, token: { name: '--brand', computed: 'a;b' } }],
+    ['an absolute file', { ...token, token: { name: '--brand', declaredIn: ['/etc/passwd'] } }],
+    ['a file that leaves the project', { ...token, token: { name: '--brand', declaredIn: ['../x.css'] } }],
+    ['a file with a backslash', { ...token, token: { name: '--brand', declaredIn: ['a\\b.css'] } }],
+    ['more than ten files', { ...token, token: { name: '--brand', declaredIn: Array(11).fill('a.css') } }],
+  ])('refuses %s', (_, bad) => {
+    expect(isEdit(bad)).toBe(false);
+  });
+
+  it('refuses an element edit that also names a token', () => {
+    expect(isEdit({ ...edit, token: { name: '--brand' } })).toBe(false);
+  });
+});

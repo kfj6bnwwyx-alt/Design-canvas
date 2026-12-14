@@ -1,11 +1,10 @@
 // Checking that an applied edit really landed (SPEC.md section 6): which
 // screens can show it, and whether the measured styles match.
 
-import { samePage } from '../shared/paths.ts';
 import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { sameColor } from './colors.ts';
-import { changeKey, type TrackedEdit } from './edits.ts';
+import { changeKey, onPage, type TrackedEdit } from './edits.ts';
 import { px } from './scaleCore.ts';
 import { type Compare, normalValue, PROPS } from './styleProps.ts';
 import { deviceByName } from './viewport.ts';
@@ -26,12 +25,12 @@ export interface Check {
 export function plan(t: TrackedEdit, frames: FrameModel[], connected: Record<string, boolean>): Check[] | null {
   // Only the screens that show this edit: its variant, or the ordinary screens for a shared edit.
   const inGroup = (f: FrameModel) => (t.group ? f.id === t.group : !f.variant);
-  const onPage = frames.filter((f) => connected[f.id] && inGroup(f) && samePage(f.path, t.edit.element.page));
+  const showing = frames.filter((f) => connected[f.id] && inGroup(f) && onPage(t, f.path));
   const checks = new Map<string, Check>();
   for (const c of t.edit.changes) {
     const value = t.values[changeKey(c.prop, c.media)]?.to;
     if (value === undefined) continue;
-    const where = onPage.filter((f) => !c.media || deviceByName(f.device).media === c.media);
+    const where = showing.filter((f) => !c.media || deviceByName(f.device).media === c.media);
     if (!where.length) return null;
     for (const f of where) {
       const check = checks.get(f.id) ?? { frameId: f.id, expected: {} };

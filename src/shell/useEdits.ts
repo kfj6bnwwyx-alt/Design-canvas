@@ -5,6 +5,7 @@ import type { Inspectors } from './bridge.ts';
 import { changedIn, offScaleIn } from './editMessages.ts';
 import {
   applyChange,
+  applyToken,
   changesInScope,
   choosePage,
   type EditWork,
@@ -21,6 +22,7 @@ import { editPreviews } from './editPreviews.ts';
 import type { EditContext, Scope, TrackedEdit } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
+import type { TokenChange } from './tokenEdits.ts';
 import { useChanges } from './useChanges.ts';
 import { useEditContext } from './useEditContext.ts';
 import { useSavedEdits } from './useSavedEdits.ts';
@@ -29,6 +31,8 @@ export interface EditsApi {
   edits: TrackedEdit[];
   /** `thread`: the comment thread the change answers, for one Claude suggested there. */
   change: (sel: ElementSelection, prop: StyleProp, value: string, scope: Scope | null, thread?: string) => void;
+  /** A design token's value changed: previewed in every screen, and recorded as the token's own edit. */
+  setToken: (change: TokenChange) => void;
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
   resetElement: (elementId: string) => void;
   resetAll: () => void;
@@ -85,6 +89,7 @@ export function useEdits(
   return {
     edits,
     change: (...args) => applyChange(work, ...args),
+    setToken: (change) => applyToken(work, change),
     resetElement: (elementId) => resetElement(work, elementId),
     resetAll: () => resetEverything(work),
     restore: (to) => restoreList(work, to),

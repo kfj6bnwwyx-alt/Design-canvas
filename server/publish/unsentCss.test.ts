@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ElementEdit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
 import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
@@ -31,7 +32,10 @@ describe('unsentStyle', () => {
 
   it('is the edits of this screen’s page only, and none for a variant, a version not chosen or another group', () => {
     const other = { ...edit('.h', 'gap', '8px') };
-    other.edit = { ...other.edit, element: { ...other.edit.element, page: '/pricing' } };
+    other.edit = {
+      ...other.edit,
+      element: { ...(other.edit as ElementEdit).element, page: '/pricing' },
+    } as ElementEdit;
     const variantOnly: TrackedEdit = { ...edit('.v', 'gap', '8px'), group: 'v1' };
     const notChosen: TrackedEdit = { ...edit('.n', 'gap', '8px'), notChosen: true };
     const mine = edit('.h', 'gap', '4px');

@@ -1,14 +1,23 @@
 // What the edits list can do, each step in order: tell the screens what to preview or drop, and change the list.
-import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { setStyleMessage, valuesFor } from './editMessages.ts';
 import type { editPreviews } from './editPreviews.ts';
-import { type EditContext, findEdit, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
+import {
+  type EditContext,
+  findEdit,
+  isTokenTracked,
+  onPage,
+  originalValue,
+  recordChange,
+  type Scope,
+  type TrackedEdit,
+} from './edits.ts';
 import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
+import { recordToken, type TokenChange, tokenEdit } from './tokenEdits.ts';
 
 export type IsInSource = (t: TrackedEdit) => boolean;
 
@@ -58,6 +67,16 @@ export function applyChange(
   const { css, payload } = valuesFor(work.scale, el, prop, el.styles[prop], value, scope);
   const group = work.previews.groupOf(frameId);
   work.changeEdits((list) => recordChange(list, el, prop, css, payload, work.context, scope, frameId, group, thread));
+}
+
+/**
+ * A token's value changed: previewed in every screen of the board, variants too, and recorded as the token's own edit.
+ * `value` back at what the page has drops the edit and the preview.
+ */
+export function applyToken({ latest, frames, inspectors, changeEdits, context }: EditWork, change: TokenChange) {
+  changeEdits((list) => recordToken(list, change, context));
+  const shown = tokenEdit(latest.current, change.name) ? change.to : null;
+  for (const f of frames) inspectors.send(f.id, { type: 'set-token', name: change.name, value: shown });
 }
 
 /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
@@ -118,7 +137,7 @@ export function forkInto(
 
 /** The chosen version of a page went away: the others come back, with their previews. */
 export function reopenPage({ latest, previews, changeEdits }: EditWork, page: string) {
-  const back = latest.current.filter((t) => t.notChosen && samePage(t.edit.element.page, page));
+  const back = latest.current.filter((t) => t.notChosen && onPage(t, page));
   changeEdits((list) => unchoose(list, page));
   for (const t of back) previews.restorePreview(t);
 }
@@ -134,8 +153,10 @@ export function restoreList({ latest, previews, changeEdits }: EditWork, to: Tra
   for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen) previews.restorePreview(t);
 }
 
-export function resetEverything({ frames, inspectors, changeEdits }: EditWork) {
+export function resetEverything({ frames, inspectors, latest, previews, changeEdits }: EditWork) {
   for (const f of frames) inspectors.send(f.id, { type: 'reset' });
+  // A reset of every element's previews doesn't reach a token's sheet.
+  for (const t of latest.current) if (isTokenTracked(t)) previews.resetIn(t);
   changeEdits(() => []);
 }
 
@@ -151,7 +172,9 @@ export function replayIn(
 ) {
   const group = previews.groupOf(frameId);
   for (const t of latest.current) {
-    if (t.group === group && samePage(t.edit.element.page, page) && !skip(t)) previews.previewIn(frameId, t);
+    // A token's edit shows in every screen, whatever its page or version.
+    const shows = isTokenTracked(t) || (t.group === group && onPage(t, page));
+    if (shows && !skip(t)) previews.previewIn(frameId, t);
   }
 }
 

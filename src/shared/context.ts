@@ -18,6 +18,8 @@ export interface ProjectContext {
   breakpoints: Record<string, number>;
   /** Design tokens: CSS custom properties from `:root` and `@theme` blocks (`--color-brand: #0a66c2`). */
   tokens: Record<string, string>;
+  /** Where each token is declared: the project files (relative paths) whose `:root`, `html` or `@theme` rules name it. */
+  tokenFiles: Record<string, string[]>;
   /** Components by name with the file each lives in (from the file tree; `file:line` comes with source plugins). */
   components: { name: string; file: string }[];
   /** The project's own convention docs, relative to its root (`CLAUDE.md`, `DESIGN.md`, …). */

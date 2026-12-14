@@ -2,7 +2,8 @@ import { samePage } from '../shared/paths.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { changeKey, type TrackedEdit } from './edits.ts';
+import { changeKey, isTokenTracked, type TrackedEdit } from './edits.ts';
+import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
 
 /** Which screens show which edits, and telling those screens to preview or drop them. */
 export function editPreviews(frames: FrameModel[], inspectors: Inspectors) {
@@ -15,14 +16,25 @@ export function editPreviews(frames: FrameModel[], inspectors: Inspectors) {
 
   // Only the edit's own group: another group's screens may preview the same element (same selector) themselves.
   const resetIn = (t: TrackedEdit) => {
+    const name = tokenNameOf(t);
+    // A token is the same in every screen, variants too.
+    if (name !== null) for (const f of frames) inspectors.send(f.id, { type: 'set-token', name, value: null });
+    if (!t.edit.element) return;
+    const { selector, text, html } = t.edit.element;
     for (const f of frames) {
       if (groupOf(f.id) !== t.group) continue;
-      const { selector, text, html } = t.edit.element;
       inspectors.send(f.id, { type: 'reset', id: t.elementId, selector, text, html });
     }
   };
 
+  const previewToken = (frameId: string, t: TrackedEdit) => {
+    const name = tokenNameOf(t);
+    const value = tokenValueOf(t);
+    if (name !== null && value !== undefined) inspectors.send(frameId, { type: 'set-token', name, value });
+  };
+
   const previewIn = (frameId: string, t: TrackedEdit) => {
+    if (!t.edit.element) return previewToken(frameId, t);
     for (const c of t.edit.changes) {
       const value = t.values[changeKey(c.prop, c.media)]?.to;
       if (value === undefined) continue;
@@ -41,7 +53,8 @@ export function editPreviews(frames: FrameModel[], inspectors: Inspectors) {
 
   /** Put an edit's previews back in the screens that show it. */
   const restorePreview = (t: TrackedEdit) => {
-    for (const f of showing(t.group, t.edit.element.page)) previewIn(f.id, t);
+    if (isTokenTracked(t)) for (const f of frames) previewIn(f.id, t);
+    else if (t.edit.element) for (const f of showing(t.group, t.edit.element.page)) previewIn(f.id, t);
   };
 
   return { groupOf, showing, resetIn, previewIn, restorePreview };

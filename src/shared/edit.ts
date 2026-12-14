@@ -9,7 +9,7 @@ export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
  */
 export type EditStatus = 'pending' | 'applied' | 'verified' | 'failed';
 
-interface EditElement {
+export interface EditElement {
   /** `file:line` once source-mapping plugins exist (phase 4); null until then. */
   source: string | null;
   /** The app page (route) the element was on, e.g. `/settings`. */
@@ -51,11 +51,31 @@ export interface RejectedVersion {
   changes: Change[];
 }
 
-export interface Edit {
+/** What a token edit is about: a CSS custom property's own value, not an element. */
+export interface TokenTarget {
+  /** The custom property, e.g. `--brand`. */
+  name: string;
+  /** The project files whose rules declare it (relative paths), when the canvas could tell: where to change it. */
+  declaredIn?: string[];
+  /**
+   * What the page computed the token to when the edit began, where the change's `from` is the declaration's own text
+   * (`var(--blue-500)`): the value that was on screen, for telling the two apart.
+   */
+  computed?: string;
+}
+
+/**
+ * What every edit has. An edit is about one element (`ElementEdit`) or about one design token (`TokenEdit`): the two
+ * never share a field, so a consumer that wants an element has to ask which it has.
+ */
+interface EditBase {
   id: string;
   framework: Framework;
   css: CssFramework;
-  element: EditElement;
+  /**
+   * An element edit's changes, one per property and scope. A token edit has exactly one, whose `prop` is the token's
+   * name and whose `from` and `to` are its values (the same CSS text, never classes).
+   */
   changes: Change[];
   status: EditStatus;
   /** Why it failed: from `mark_failed(id, reason)`, or the measured difference after verification. */
@@ -77,6 +97,21 @@ export interface Edit {
   /** When the server took it as sent (ms since the epoch), set by the server: how long `pending` has lasted. */
   sentAt?: number;
 }
+
+export interface ElementEdit extends EditBase {
+  element: EditElement;
+  token?: undefined;
+}
+
+/** A change to a design token's declaration, board-wide: for Claude to change where it is declared, never an element. */
+export interface TokenEdit extends EditBase {
+  token: TokenTarget;
+  element?: undefined;
+}
+
+export type Edit = ElementEdit | TokenEdit;
+
+export const isTokenEdit = (e: Edit): e is TokenEdit => e.token !== undefined;
 
 /** Every status, for checking input from the shell or Claude. */
 export const EDIT_STATUSES: readonly EditStatus[] = ['pending', 'applied', 'verified', 'failed'];

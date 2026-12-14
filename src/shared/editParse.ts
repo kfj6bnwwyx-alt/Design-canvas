@@ -1,12 +1,13 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
+import { isProjectPath, isTokenValue, MAX_DECLARED_IN, TOKEN_NAME } from './tokens.ts';
 
 const ID = /^[\w~-]{1,64}$/;
 
 function isChange(c: unknown): c is Change {
   return (
     isObject(c) &&
-    str(c.prop, 64) &&
+    str(c.prop, 128) &&
     str(c.from, 500) &&
     str(c.to, 500) &&
     (c.breakpoint === undefined || str(c.breakpoint, 64)) &&
@@ -15,24 +16,42 @@ function isChange(c: unknown): c is Change {
   );
 }
 
+function isElementEdit(e: Record<string, unknown>): boolean {
+  if (!isObject(e.element) || e.token !== undefined) return false;
+  const el = e.element;
+  return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
+}
+
+/** The project files a token edit names: a few relative paths, never one that leaves the project. */
+const isDeclaredIn = (v: unknown): boolean =>
+  v === undefined || (Array.isArray(v) && v.length <= MAX_DECLARED_IN && v.every(isProjectPath));
+
+/** A token edit: one change, from what the declaration holds to a value, whatever its scope; both read as one value. */
+function isTokenShape(e: Record<string, unknown>): boolean {
+  if (!isObject(e.token) || e.element !== undefined) return false;
+  const { name, declaredIn, computed } = e.token;
+  if (typeof name !== 'string' || !TOKEN_NAME.test(name) || !isDeclaredIn(declaredIn)) return false;
+  if (computed !== undefined && !isTokenValue(computed)) return false;
+  const changes = e.changes as Change[];
+  if (changes.length !== 1) return false;
+  const [only] = changes;
+  return only.prop === name && only.media === undefined && isTokenValue(only.from) && isTokenValue(only.to);
+}
+
 /**
  * Whether this is a whole edit, from the shell, a file or a browser's storage. The server and the shell both go by this,
- * so what one takes the other can use. Whether its `thread` is one is for each to decide.
+ * so what one takes the other can use. Whether its `thread` is one is for each to decide. An edit is about an element
+ * or about a token, never both.
  */
 export function isEdit(e: unknown): e is Edit {
-  if (!isObject(e) || !isObject(e.element) || !Array.isArray(e.changes)) return false;
-  const el = e.element;
+  if (!isObject(e) || !Array.isArray(e.changes)) return false;
   return (
     typeof e.id === 'string' &&
     ID.test(e.id) &&
-    str(el.page, 2048) &&
-    str(el.selector, 2000) &&
-    str(el.classes) &&
-    str(el.text) &&
-    str(el.html) &&
     e.changes.length > 0 &&
     e.changes.length <= 50 &&
-    e.changes.every(isChange)
+    e.changes.every(isChange) &&
+    (isElementEdit(e) || isTokenShape(e))
   );
 }
 

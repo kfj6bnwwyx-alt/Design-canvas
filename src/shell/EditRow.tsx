@@ -15,14 +15,25 @@ const STATE_LABEL: Record<SendState, string> = {
   failed: 'Failed',
 };
 
-function ChangeRow({ change: c, scaleName }: { change: Change; scaleName: string }) {
+function ChangeRow({
+  change: c,
+  scaleName,
+  ofToken,
+}: {
+  change: Change;
+  scaleName: string;
+  /** The edit is a token's: its row names the token already, so the change says only what it went from and to. */
+  ofToken?: boolean;
+}) {
   return (
     <li className={c.offScale ? 'is-off-scale' : undefined}>
-      <span className="prop" title={c.media}>
-        {c.prop}
-        {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
-      </span>
-      <span className="vals">
+      {!ofToken && (
+        <span className="prop" title={c.media}>
+          {c.prop}
+          {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
+        </span>
+      )}
+      <span className={ofToken ? 'vals is-token' : 'vals'}>
         <span className="from">{c.from}</span> <span className="to">{c.to}</span>
       </span>
       {c.offScale && (
@@ -53,8 +64,17 @@ interface EditRowProps {
   onWithdraw: (id: string) => void;
 }
 
-/** An edit's element by name: its text, else its tag and first class (names.ts, as the Design header gives it). */
-export const editName = (el: Edit['element']): string => elementLabel(el.text, tagOf(el.html), el.classes);
+/** An edit by name: a token's own, else its element's text, else its tag and first class (names.ts, as the Design header gives it). */
+export const editName = (e: Edit): string =>
+  e.token ? e.token.name : elementLabel(e.element.text, tagOf(e.element.html), e.element.classes);
+
+/** What the name's tooltip says: where to find the element in the source, or where the token is declared. */
+const editWhere = (e: Edit): string =>
+  e.token
+    ? e.token.declaredIn?.length
+      ? `Declared in ${e.token.declaredIn.join(', ')}`
+      : 'A design token'
+    : e.element.selector;
 
 function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, agent: string): string {
   if (t.notChosen) return 'Not chosen';
@@ -88,12 +108,13 @@ export function EditRow({
         <button
           type="button"
           className="edit-target"
-          onClick={() => on.onSelect(t)}
+          // A token isn't anywhere on a screen to go to.
+          onClick={t.edit.token ? undefined : () => on.onSelect(t)}
           // The path is for finding it in the source; the name is what tells one edit from the next.
-          title={t.edit.element.selector}
+          title={editWhere(t.edit)}
         >
           {variant && <span className="edit-variant">{variant}</span>}
-          <span className="edit-name">{editName(t.edit.element)}</span>
+          <span className="edit-name">{editName(t.edit)}</span>
         </button>
         <button
           type="button"
@@ -107,7 +128,7 @@ export function EditRow({
       </div>
       <ul className="changes">
         {t.edit.changes.map((c) => (
-          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} />
+          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} ofToken={!!t.edit.token} />
         ))}
       </ul>
       {t.edit.thread && (
@@ -120,7 +141,7 @@ export function EditRow({
           From a comment
         </button>
       )}
-      {detached && (
+      {detached && t.edit.element && (
         <p className="edit-detached">
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>

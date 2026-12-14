@@ -265,8 +265,28 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read, nor is a `theme.spacing` that replaces the defaults told from one that extends them.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4), and no direct class swaps without the LLM (phase 5).
-- Design tokens are planned, not built (phase 6).
+- Choosing a token for an element's value is planned, not built (phase 6). Editing a token's own value is built (phase 6b, below).
 - The hard cases in SPEC.md still stand: `text-*` line heights, runtime classes, one component in many places, and Shadow DOM.
+
+## Design tokens
+
+Editing a token's own value (phase 6b). Detected tokens are CSS custom properties on `:root`, `html` or Tailwind 4 `@theme`, read from the live page.
+
+| Gap | What happens | Way out |
+|---|---|---|
+| One value per token | The preview is `!important`, so it wins over a theme's own override (`.dark { --brand: … }`) and the token shows one value in every screen and theme | Edit the theme's value in source, or a per-theme edit |
+| A literal is written over `var()` | A token declared as `var(--blue-500)` is sent with that text as `from` and the computed value in `token.computed`, but the value typed is a literal, so Claude replaces the reference | Edit the token it points at, or type `var(--other)` as the value |
+| The declaration's text is the last on the root | `from` is read from the last `:root` or `html` rule that sets the token, outside any theme's own selector. A token declared in several files, or set again by a later rule on purpose, is told as that last one | Claude finds the others from `declaredIn` |
+| The Theme menu | A forced theme changes what the page computes, not the rules read: the panel lists and previews the tokens as the page is now, and the edit's `from` is the base declaration, never the theme's | Leave the theme on its default to edit the base |
+| Tailwind 3 and Sass | A Tailwind 3 config's values and Sass variables aren't custom properties on the page, so they aren't listed | Use custom properties, or edit source |
+| Not on a published board | A token edit isn't in published pictures or drafts, and the viewer lists no tokens | Apply the edit, then publish |
+| `@theme inline` | Utilities that Tailwind 4 resolves at build time from an inline theme aren't changed by a preview of the variable | Edit source and reload |
+| Named colours and bare triplets | `rebeccapurple` and an `hsl` triplet used as `hsl(var(--x))` group as *Other*, shown as text | Type the value |
+| Declared in a media query | A token set inside `@media` or a nested rule isn't read, and a project file's declaration counts for `declaredIn` by the same rule (a selector list such as `:root, :host` counts), so panel and files agree | Edit source |
+| A token can't be checked where no screen declares it | A screen whose page was never seen to declare the token (a draft with its own CSS, another origin's page, a sheet it can't read) isn't asked. When no screen can check, the edit stays *Applied* and is not marked verified or failed, as an element edit does when no screen shows its page | Open a screen of a page that declares it |
+| Tokens with `url()`, `;` or an unclosed bracket | A token whose computed value couldn't be written back as one declaration isn't listed, and a typed value like that is refused in the field with the reason | Edit source |
+| Element edits after a verified one | A verified element edit keeps its first `from`, so editing the same property again goes from the old class, and going back to the old value drops itself while source holds the new one. Tokens start over from what the page declares; elements don't yet | Send, then discard the verified edit before editing again |
+| Only live screens | A resting screen is woken to be read; a snapshot has no tokens | None |
 
 ## Other agents
 
@@ -288,6 +308,12 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
   - Measured with the wait gone: `e2e/snapshots.spec.ts` "a press the instant a snapshot can be read still picks" 15 of 15 at one worker, and 15 of 15 failed with the replay switched off (a build with `press` returning early), so the flow exercises the loss. The resting flow above 12 of 12 at six workers and 15 of 15 at one, as with the guess, and `e2e/resting.spec.ts` and `e2e/snapshots.spec.ts` as a whole.
   - What is left. A snapshot's frame is replaced when a newer snapshot of its page arrives (its `src` changes with `takenAt`), and in the first seconds after a board of nine screens opens that happens every 100 to 700 ms. A flow that presses then, on a resting screen, fails about one run in ten (4 of 40 at six workers, before it was moved out): in the runs looked at the pick was lost in the moments round a replacement, including a press the page did hear whose `selected` the board never received (not explained), and one where the press landed after the frame was replaced and before the new one could be read. The press-at flow therefore lives in `snapshots.spec.ts`, with one screen and no such churn. A board that is idle after opening doesn't see it; a person pressing in those first seconds could.
   - `e2e/resting.spec.ts` now gives each Playwright worker its own canvas and site ports (`TEST_PARALLEL_INDEX`), so `--repeat-each 12 --workers 6` is a real load test rather than six workers sharing one canvas.
+
+- Three flows each failed once in a full run and passed when repeated; none has an established cause.
+  - `e2e/tailwind.spec.ts` "sets and keeps a colour's alpha": Shift+ArrowUp from 51% gave 60%, so the field had gone back to 50 before the step. 10 of 10 alone, 15 of 15 under load. Suspected, not shown: the alpha field steps from a value the panel hasn't read again yet, which `NumberField` guards against (`sent`) and `AlphaInput` doesn't.
+  - `e2e/forged-shortcuts.spec.ts` "a forged add-draft writes no file and adds no screen": `new-draft.html` was in the fixture's drafts folder. 9 of 9 alone, 12 of 12 under load, and no other flow writes that file, which leaves the forged request having been let through: the check for a person's recent press may count the flow's own earlier press when the run is slow. Not observed; worth settling, since it is a check that guards a write.
+  - `e2e/variants.spec.ts` "picking a variant sends its edits and removes the other variants": a preview not shown when asserted. 30 of 30 when repeated.
+  - `e2e/ask-claude.spec.ts` "options show no Pick this while they are being drawn" once failed in its clean-up, removing the fixture's drafts folder while it wasn't empty.
 
 ## Small bugs
 

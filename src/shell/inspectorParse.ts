@@ -5,6 +5,7 @@ import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { isTokenName, isTokenValue, MAX_TOKENS } from '../shared/tokens.ts';
 
 type Check = (v: unknown) => boolean;
 
@@ -57,6 +58,12 @@ const snapshot = shape({
   ancestors: listOf(str),
   overridden: listOf(styleProp),
   similar: num,
+});
+const liveToken = shape({
+  name: isTokenName,
+  // What the shell makes an edit of, so it is held to what an edit may carry.
+  value: isTokenValue,
+  declared: optional(isTokenValue),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 
@@ -121,6 +128,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   attached: { id: str },
   described: { requestId: str, element: nullOr(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
+  'tokens-read': { requestId: str, tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken) },
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },

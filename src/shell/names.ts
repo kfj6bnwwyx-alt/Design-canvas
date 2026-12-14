@@ -75,6 +75,8 @@ export function nameIndex(
     return f ? deviceOf(f).name : 'Any';
   };
   for (const t of edits) {
+    // A token's edit is about no element, so there is nothing on a page for resolve_name to point at.
+    if (!t.edit.element) continue;
     const { text, selector, page, classes } = t.edit.element;
     const tag = tagOf(t.edit.element.html);
     things.push({

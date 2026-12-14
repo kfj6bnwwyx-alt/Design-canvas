@@ -3,14 +3,18 @@ import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { sendState } from './editSending.ts';
 import type { Scope } from './edits.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
+import { tokenEdits, tokenNameOf } from './tokenEdits.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
+import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
+import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
 import type { Device } from './viewport.ts';
 
@@ -26,6 +30,8 @@ interface Options {
   selection: Pick<SelectionApi, 'active' | 'selFrame'>;
   /** Edits are limited to the device of the screen being edited. */
   scoped: boolean;
+  /** Where each design token is declared in the project, for the edit that changes it. */
+  tokenFiles: Record<string, string[]>;
 }
 
 export interface EditingApi {
@@ -34,6 +40,10 @@ export interface EditingApi {
   edits: EditsApi;
   sending: EditSendingApi;
   onMeasured: (msg: Measured) => void;
+  /** The design tokens of the page, and changing them. */
+  tokens: TokensApi;
+  /** Hand on a screen's reply to a read of its tokens. */
+  onTokensRead: TokenReadsApi['answered'];
   /** What edits are limited to, when they are. */
   scope: Scope | null;
   scopeDevice: Device | null;
@@ -49,6 +59,7 @@ export function useEditing({
   status,
   selection,
   scoped,
+  tokenFiles,
 }: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
   const scale = useMemo(() => scaleFor(project), [project]);
@@ -61,6 +72,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
   });
+  const reads = useTokenReads(inspectors, frames);
   const onMeasured = useVerification({
     edits: edits.edits,
     sent: sentEdits.sent,
@@ -70,9 +82,29 @@ export function useEditing({
     setStatus: sentEdits.setStatus,
     clearPreview: edits.clearPreview,
     restorePreview: edits.restorePreview,
+    readTokens: reads.read,
+    declares: reads.has,
+    learned: reads.learned,
+  });
+  const tokens = useTokens({
+    frames,
+    connected: status.connected,
+    edits: edits.edits,
+    declaredIn: tokenFiles,
+    read: reads.read,
+    change: edits.setToken,
+    discard: sending.resetElement,
+    verified: new Set(
+      tokenEdits(edits.edits)
+        .filter((t) => sendState(t, sentEdits.sent[t.edit.id]) === 'verified')
+        .map((t) => tokenNameOf(t) ?? ''),
+    ),
+    stateKey: tokenEdits(edits.edits)
+      .map((t) => `${t.edit.id}:${sendState(t, sentEdits.sent[t.edit.id])}`)
+      .join(','),
   });
   const scopeFrame = selection.selFrame ?? selection.active;
   const scopeDevice = scopeFrame ? deviceOf(scopeFrame) : null;
   const scope: Scope | null = scoped && scopeDevice ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
-  return { scale, sentEdits, edits, sending, onMeasured, scope, scopeDevice };
+  return { scale, sentEdits, edits, sending, onMeasured, tokens, onTokensRead: reads.answered, scope, scopeDevice };
 }

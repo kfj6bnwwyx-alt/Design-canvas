@@ -7,6 +7,7 @@ import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
 import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
+import { rootDeclarations } from './rootDeclarations.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -37,13 +38,15 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
       project,
       breakpoints: {},
       tokens: {},
+      tokenFiles: {},
       components: [],
       docs: [],
       theme: null,
       gaps: [...gaps, 'No project folder found.'],
     };
   }
-  const css = await Promise.all((await projectCss(root)).map((f) => readProjectFile(f).catch(() => '')));
+  const cssFiles = await projectCss(root);
+  const css = await Promise.all(cssFiles.map((f) => readProjectFile(f).catch(() => '')));
   const text = stripComments(css.join('\n'));
   const pkg = await readProjectFile(path.join(root, 'package.json')).catch(() => '');
   const config = await firstText(root, [
@@ -69,6 +72,7 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
     project,
     breakpoints,
     tokens: readTokens(text),
+    tokenFiles: tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) }))),
     components: await componentIndex(root),
     docs: await findDocs(root),
     theme: themeSwitch(text, pkg, config, project),
@@ -76,17 +80,29 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
   };
 }
 
-/** CSS custom properties declared in `:root`, `html` and `@theme` blocks. */
+/** CSS custom properties declared on the root (`:root`, `html`, `@theme`), each with its last declared text; see `rootDeclarations`. */
 export function readTokens(css: string): Record<string, string> {
   const tokens: Record<string, string> = {};
-  // No pattern overlaps another before the brace, so a long run without `{` can't backtrack.
-  for (const block of css.matchAll(/(?:(?::root|\bhtml)\s*|@theme\b[^{]*)\{([^{}]*)\}/g)) {
-    for (const [, name, value] of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);?/g)) {
-      if (Object.keys(tokens).length >= MAX_TOKENS) return tokens;
-      tokens[name] = value.trim().slice(0, 200);
-    }
+  for (const [name, value] of rootDeclarations(css)) {
+    if (Object.keys(tokens).length >= MAX_TOKENS) break;
+    tokens[name] = value.slice(0, 200);
   }
   return tokens;
+}
+
+/** Most files one token is said to be declared in. */
+const MAX_DECLARING_FILES = 10;
+
+/** For each token, the files whose `:root`, `html` or `@theme` rules declare it, in the order given. */
+export function tokenFiles(files: { file: string; css: string }[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const { file, css } of files) {
+    for (const name of Object.keys(readTokens(css))) {
+      const where = out[name] ?? [];
+      if (where.length < MAX_DECLARING_FILES) out[name] = [...where, file];
+    }
+  }
+  return out;
 }
 
 /**

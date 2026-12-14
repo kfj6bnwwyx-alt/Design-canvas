@@ -1,0 +1,327 @@
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+
+// The canvas in front of fixtures/tailwind-html, whose pages declare design tokens in tokens.css.
+test.use({ baseURL: 'http://localhost:4411' });
+
+const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
+
+async function clearEdits(request: APIRequestContext) {
+  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
+  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+}
+
+test.beforeEach(async ({ request }) => {
+  await request.delete('/__canvas/api/board/saved');
+  await clearEdits(request);
+});
+
+// A token edit sent and verified stays on the server, and the other specs on this project count the edits they see.
+test.afterEach(async ({ request }) => {
+  await clearEdits(request);
+});
+
+/** What a screen computes for a custom property on its root. */
+const tokenIn = (page: Page, i: number, name: string) =>
+  screen(page, i)
+    .locator('html')
+    .evaluate((el, n) => getComputedStyle(el).getPropertyValue(n).trim(), name);
+
+const row = (page: Page, name: string) =>
+  page.locator('.token-list li').filter({ has: page.locator('.token-name', { hasText: new RegExp(`^${name}$`) }) });
+
+/** The board with the page at two sizes, so screens of different devices, and the tokens listed. */
+async function openTwoSizes(page: Page) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Add other sizes' }).click();
+  await expect(page.locator('.device')).toHaveCount(4);
+  await expect(screen(page, 1).locator('.card-header')).toBeVisible();
+  // Nothing chosen: the Design panel lists the tokens.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tokens')).toBeVisible();
+}
+
+const setBrand = (page: Page, hex: string) => row(page, '--brand').locator('input[type="color"]').fill(hex);
+
+test('lists the page’s tokens in groups, leaving out a component’s own', async ({ page }) => {
+  await openTwoSizes(page);
+  await expect(page.locator('.tokens-group')).toHaveText(['Colours', 'Sizes', 'Other']);
+  for (const name of ['--brand', '--card-radius', '--card-pad', '--font-display', '--card-shadow']) {
+    await expect(row(page, name)).toBeVisible();
+  }
+  await expect(row(page, '--local')).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Search tokens' }).fill('radius');
+  await expect(page.locator('.token-list li')).toHaveCount(1);
+});
+
+test('a colour token changes in screens of different devices, survives a reload, and discarding it takes it back', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await expect(page.locator('.edit-target .edit-name')).toHaveText('--brand');
+
+  // The edit is kept in the project, so a reload shows it again, in the panel and in the screens.
+  await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
+  await page.reload();
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+
+  // Undo after a reload is not promised (the history starts over, and an edit already loaded is where it starts), so discard it.
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#1f6feb');
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});
+
+test('undo takes a token change back in every screen', async ({ page }) => {
+  await openTwoSizes(page);
+  await page.getByRole('heading', { name: /^Tokens/ }).click();
+  await setBrand(page, '#ff0000');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#1f6feb');
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});
+
+/** Change the `:root` rule of tokens.css in the page, as the source change would once the page picks it up. */
+function declareBrand(_html: HTMLElement, value: string) {
+  const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/tokens.css'));
+  const rules = Array.from(sheet?.cssRules ?? []).filter((r): r is CSSStyleRule => r instanceof CSSStyleRule);
+  rules.find((r) => r.selectorText === ':root')?.style.setProperty('--brand', value);
+}
+
+async function pendingFromClaude() {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  const reply = await client.callTool({ name: 'get_pending_edits', arguments: {} });
+  await client.close();
+  return JSON.parse((reply.content as { text: string }[])[0].text);
+}
+
+test('sending gives Claude the token’s name, values and file, then verifies once the source has the value', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+
+  const { edits } = await pendingFromClaude();
+  expect(edits).toEqual([
+    expect.objectContaining({
+      token: { name: '--brand', declaredIn: ['tokens.css'] },
+      changes: [{ prop: '--brand', from: '#1f6feb', to: '#ff0000' }],
+    }),
+  ]);
+  expect(edits[0].element).toBeUndefined();
+
+  // The source change, as HMR would deliver it: the declaration itself now holds the value.
+  for (const i of [0, 1, 2, 3]) await screen(page, i).locator('html').evaluate(declareBrand, '#ff0000');
+  await page.request.post('/__canvas/api/edits/status', { data: { id: edits[0].id, status: 'applied' } });
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+  for (const i of [0, 1]) expect(await tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+const sendOne = async (page: Page) => {
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  return (await pendingFromClaude()).edits[0];
+};
+
+const applied = (page: Page, id: string) =>
+  page.request.post('/__canvas/api/edits/status', { data: { id, status: 'applied' } });
+
+test('a value with a bracket left open is refused with its reason and never shown, tracked or sent', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  const stack = page.getByRole('textbox', { name: '--font-display' });
+  await stack.fill('calc(1px');
+  await stack.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveText('A bracket or quote isn’t closed.');
+  // Only the colour edit is there, and it is still showing: a later token is never swallowed by a broken one.
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await expect.poll(() => tokenIn(page, 0, '--font-display')).toBe('Georgia, serif');
+  await stack.fill('Verdana, sans-serif');
+  await stack.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveCount(0);
+  await expect.poll(() => tokenIn(page, 1, '--font-display')).toBe('Verdana, sans-serif');
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+});
+
+test('a page that replaces its adopted stylesheets does not lose the preview', async ({ page }) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+  await screen(page, 0)
+    .locator('html')
+    .evaluate(() => {
+      document.adoptedStyleSheets = [];
+    });
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#1f6feb');
+  // As the pointer comes over the page, the canvas puts its sheet back.
+  await screen(page, 0).locator('.card-header').hover();
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+});
+
+test('a token declared as a reference is sent as the declaration says, with what it showed beside it', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await row(page, '--link').locator('input[type="color"]').fill('#00ff00');
+  const edit = await sendOne(page);
+  expect(edit.token).toEqual({ name: '--link', declaredIn: ['tokens.css'], computed: '#1f6feb' });
+  expect(edit.changes).toEqual([{ prop: '--link', from: 'var(--brand)', to: '#00ff00' }]);
+});
+
+test('redo puts a token back after undo', async ({ page }) => {
+  await openTwoSizes(page);
+  // A press ends the step the board was in, as a person's click on the panel would, so the token is a step of its own.
+  await page.getByRole('heading', { name: /^Tokens/ }).click();
+  await setBrand(page, '#ff0000');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(() => tokenIn(page, 1, '--brand')).toBe('#1f6feb');
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+});
+
+test('an apply that left the source unchanged fails with the difference and shows the preview again', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  const edit = await sendOne(page);
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Failed: --brand: wanted #ff0000, got #1f6feb', {
+    timeout: 25_000,
+  });
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
+});
+
+test('a change after a verified one starts from what the page now declares, and a change back is not dropped', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  const first = await sendOne(page);
+  for (const i of [0, 1, 2, 3]) await screen(page, i).locator('html').evaluate(declareBrand, '#ff0000');
+  await applied(page, first.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+
+  // Source holds #ff0000 now. Back to the original is a change, not nothing.
+  await setBrand(page, '#1f6feb');
+  await expect(page.locator('.edit-state')).toHaveText('Changed since sent');
+  const next = await sendOne(page);
+  expect(next.id).toBe(first.id);
+  expect(next.changes).toEqual([{ prop: '--brand', from: '#ff0000', to: '#1f6feb' }]);
+});
+
+test('a screen whose page does not declare the token is not asked, so it never fails the edit', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/bare.html' }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('p')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await setBrand(page, '#ff0000');
+  const edit = await sendOne(page);
+  await screen(page, 0).locator('html').evaluate(declareBrand, '#ff0000');
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+});
+
+test('a size keeps its unit, a reference says what it follows, and a text value starts at the left', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  const radius = row(page, '--card-radius').locator('input[type="text"]');
+  await expect(radius).toHaveValue(/(px|rem|em|%)$/);
+  // Stepping keeps the unit the token was declared in.
+  const unit = ((await radius.inputValue()).match(/[a-z%]+$/) ?? [''])[0];
+  await radius.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(radius).toHaveValue(new RegExp(`${unit}$`));
+
+  // `--link: var(--brand)` says it follows, and says what typing there does.
+  await expect(row(page, '--link').locator('.token-follows')).toHaveText('var(--brand)');
+  await expect(row(page, '--link').locator('.token-follows')).toHaveAttribute('title', /literal/);
+
+  // Text starts at the left and is whole in the field's title.
+  const font = row(page, '--font-display').locator('input[type="text"]');
+  expect(await font.evaluate((el) => getComputedStyle(el).textAlign)).toBe('left');
+  expect(await font.locator('xpath=ancestor::label').getAttribute('title')).toContain(
+    (await font.inputValue()).slice(0, 8),
+  );
+});
+
+test('the edits list names a token once', async ({ page }) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  const text = await page.locator('.edit-list > li').textContent();
+  expect(((text ?? '').match(/--brand/g) ?? []).length).toBe(1);
+});
+
+test('with the panel short, the tokens scroll and Send never sits over Activity', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  const send = page.getByRole('button', { name: /^Send 1 edit to Claude$/ });
+  await expect(send).toBeVisible();
+  const [a, b] = await Promise.all([send.boundingBox(), page.locator('.activity-head').boundingBox()]);
+  expect(a && b && a.y + a.height <= b.y).toBe(true);
+});
+
+test('with no edits the whole token list shows at 900px, with no room taken by an empty Edits block', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openTwoSizes(page);
+  await expect(row(page, '--card-shadow')).toBeInViewport({ ratio: 1 });
+  const [last, edits] = await Promise.all([
+    row(page, '--card-shadow').boundingBox(),
+    page.locator('.edits-head').boundingBox(),
+  ]);
+  // The edits heading follows the list closely: nothing blank between them.
+  expect(last && edits && edits.y - (last.y + last.height) < 60).toBe(true);
+});
+
+test('at 520px the panel body is one scroll area that reaches the last token, and Send stays clear of Activity', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await openTwoSizes(page);
+  const body = page.locator('.panel-body');
+  await expect(page.locator('.tokens-head h3')).toBeVisible();
+  // No scroll area inside the body: the tokens don't scroll on their own.
+  expect(await page.locator('.tokens').evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible');
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await row(page, '--card-shadow').scrollIntoViewIfNeeded();
+  await expect(row(page, '--card-shadow')).toBeInViewport({ ratio: 1 });
+  await setBrand(page, '#ff0000');
+  const [send, activity] = await Promise.all([
+    page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).boundingBox(),
+    page.locator('.activity-head').boundingBox(),
+  ]);
+  expect(send && activity && send.y + send.height <= activity.y).toBe(true);
+});

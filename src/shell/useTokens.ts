@@ -1,0 +1,96 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { LiveToken } from '../shared/tokens.ts';
+import { tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
+import type { FrameModel } from './board.ts';
+import type { TrackedEdit } from './edits.ts';
+import type { TokenChange } from './tokenEdits.ts';
+import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
+
+interface Options {
+  frames: FrameModel[];
+  connected: Record<string, boolean>;
+  edits: TrackedEdit[];
+  /** Where each token is declared in the project (the context layer's `tokenFiles`). */
+  declaredIn: Record<string, string[]>;
+  /** What a screen reports its tokens as; null when it doesn't answer. */
+  read: (frameId: string) => Promise<LiveToken[] | null>;
+  /** Change a token's value: previewed everywhere and recorded as its edit. */
+  change: (change: TokenChange) => void;
+  /** Discard a token's edit (and take it back from Claude if it was sent). */
+  discard: (elementId: string) => void;
+  /** The tokens whose edit has been verified: the page declares what it asked for, so the next change starts from the page. */
+  verified: ReadonlySet<string>;
+  /** Changes whenever a token edit's state changes (its status, being in the source), so the page is read again. */
+  stateKey: string;
+}
+
+export interface TokensApi {
+  /** Every token the page declares, with the board's edits laid over. */
+  rows: TokenRow[];
+  /** The page has been read at least once. */
+  loaded: boolean;
+  /** Read the page's tokens again. */
+  refresh: () => void;
+  /** Set a token's value. */
+  set: (name: string, value: string) => void;
+  /** Take a token back to what the page has. */
+  reset: (name: string) => void;
+}
+
+/**
+ * The tokens of the page on the board: read from the live screens when one connects and when a token edit's state
+ * changes (Claude applied it, it was discarded), and on `refresh`, then shown with the board's edits laid over.
+ */
+export function useTokens({
+  frames,
+  connected,
+  edits,
+  declaredIn,
+  read,
+  change,
+  discard,
+  verified,
+  stateKey,
+}: Options): TokensApi {
+  const [live, setLive] = useState<LiveToken[] | null>(null);
+  const [again, setAgain] = useState(0);
+  const ids = screensToRead(frames, connected).join(',');
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `read` reads what it needs through the bridge
+  useEffect(() => {
+    if (!ids) return;
+    let current = true;
+    Promise.all(ids.split(',').map(read)).then((reports) => {
+      if (!current) return;
+      const answered = reports.filter((r): r is LiveToken[] => r !== null);
+      if (answered.length) setLive(mergeLive(answered));
+    });
+    return () => {
+      current = false;
+    };
+  }, [ids, stateKey, again]);
+
+  const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
+  return {
+    rows,
+    loaded: live !== null,
+    refresh: () => setAgain((n) => n + 1),
+    set: (name, value) => {
+      const row = rows.find((r) => r.name === name);
+      // A value that couldn't stay one declaration is never recorded, whatever field it came from.
+      if (!row || tokenValueProblem(value)) return;
+      const seen = live?.find((t) => t.name === name);
+      // Told what the declaration says where the page could say, and what it computed to as well.
+      const from = seen ? (seen.declared ?? seen.value) : row.original;
+      change({
+        name,
+        from,
+        computed: seen?.value ?? row.original,
+        to: value,
+        declaredIn: declaredIn[name],
+        restart: verified.has(name),
+      });
+    },
+    reset: (name) => discard(tokenElementId(name)),
+  };
+}

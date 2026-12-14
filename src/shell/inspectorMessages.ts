@@ -55,6 +55,7 @@ export interface MessageContext {
   setSpaceHeld: (down: boolean) => void;
   run: (action: Action) => void;
   onMeasured: (msg: Message<'measured'>) => void;
+  onTokensRead: (msg: Message<'tokens-read'>) => void;
   onDescribed: (msg: Message<'described'>) => void;
   openMenu: (at: MenuAt) => void;
   /** The mode the board is in, which decides what a click a screen made as the mode changed meant. Absent in tests. */
@@ -300,6 +301,9 @@ export function handleInspectorMessage(
       break;
     case 'measured':
       ctx.onMeasured(msg);
+      break;
+    case 'tokens-read':
+      ctx.onTokensRead(msg);
       break;
     case 'described':
       ctx.onDescribed(msg);

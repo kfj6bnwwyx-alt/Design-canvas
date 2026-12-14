@@ -44,7 +44,8 @@ function registerGetPendingEdits(
       title: 'Get pending canvas edits',
       description:
         'The visual edits the user sent from the canvas that are waiting to be applied to source, with the element ' +
-        'each one targets and its changes (from → to), plus the comment threads the user asked you about that ' +
+        'each one targets and its changes (from → to), or, for an edit with a token instead of an element, the design ' +
+        'token whose declaration is to change and the files that declare it, plus the comment threads the user asked you about that ' +
         'are waiting for an answer. Empty when nothing is waiting.',
       annotations: { readOnlyHint: true },
     },
@@ -95,7 +96,7 @@ function registerMarkApplied(
         return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
       const result = store.setStatus(id, 'applied', note, who());
       if (typeof result === 'string') return error(result);
-      setStatus({ text: 'Applied an edit', page: e.element.page });
+      setStatus({ text: 'Applied an edit', ...(e.element && { page: e.element.page }) });
       return text({ id, status: result.status });
     },
   );

@@ -31,6 +31,11 @@ const ours = new WeakSet<CSSStyleSheet>();
 /** Whether a sheet is this one, so a snapshot of the page leaves it out (pageSheets.ts). */
 export const isOwnSheet = (sheet: CSSStyleSheet): boolean => ours.has(sheet);
 
+/** Registers a sheet as the canvas's own, so a snapshot of the page leaves it out and a read of its rules skips it. */
+export const markOwnSheet = (sheet: CSSStyleSheet): void => {
+  ours.add(sheet);
+};
+
 type Frame = (fn: FrameRequestCallback) => void;
 
 /** Where a sheet can be adopted: the page, and each open shadow root in it (a component's own tree). */
@@ -170,7 +175,11 @@ export function embedUnder(el: Element, x: number, y: number): Element {
 const REFRESH_MS = 250;
 
 /** Puts the shield back where the page dropped it as the pointer comes over the page, before it can be used. */
-export function refreshOnPointer(shield: EmbedShield, win: Window = window, now = () => performance.now()): () => void {
+export function refreshOnPointer(
+  shield: { refresh(): void },
+  win: Window = window,
+  now = () => performance.now(),
+): () => void {
   let last = Number.NEGATIVE_INFINITY;
   const over = () => {
     if (now() - last < REFRESH_MS) return;
