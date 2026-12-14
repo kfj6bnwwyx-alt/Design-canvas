@@ -194,3 +194,25 @@ test('hash routes are separate pages for Claude, and a plain anchor is the same 
   expect(left.map((s: { page: string }) => s.page).sort()).toEqual(['/', '/#/settings']);
   await claude.close();
 });
+
+test('list_screens numbers a set of sizes, and arranging by size says it split the set', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    return JSON.parse((r.content as { text: string }[])[0].text);
+  };
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Add other sizes' }).click();
+  await expect(page.locator('.device')).toHaveCount(4);
+  await expect
+    .poll(async () => (await call('list_screens', {})).map((s: { set?: number }) => s.set))
+    .toEqual([1, 1, 1, 1]);
+
+  const by = await call('arrange_screens', { by: 'device' });
+  expect(by.ok).toBe(true);
+  expect(by.note).toMatch(/^1 set of sizes was split across rows/);
+  // By page keeps the set together and has nothing to say.
+  expect(await call('arrange_screens', {})).toEqual({ ok: true });
+  await claude.close();
+});

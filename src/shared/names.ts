@@ -15,9 +15,18 @@ export interface NamedThing {
   ready?: boolean;
   /** A screen's height on the board now, in px: the one its page was fitted to, else the one set, else its device's. */
   height?: number;
+  /** A screen shown with others at other sizes: its set's number (from 1), the same for every screen of the set. */
+  set?: number;
   /** The edit on this element, if there is one. */
   editId?: string;
 }
+
+/** The most sets of sizes a report numbers: one to a screen at most. */
+export const MAX_SIZE_SETS = 1000;
+
+/** The set number a report says, if it is one. */
+const setOf = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_SIZE_SETS ? v : undefined;
 
 /** The tallest a screen's height is read as: past it, none is kept. */
 export const MAX_NAMED_HEIGHT = 100_000;
@@ -32,9 +41,10 @@ function parseNamed(n: unknown): NamedThing | null {
   const t = n as NamedThing;
   const ok = typeof t.name === 'string' && (t.kind === 'screen' || t.kind === 'element');
   if (!ok || typeof t.page !== 'string' || typeof t.device !== 'string') return null;
-  const { height: reported, ...rest } = t;
+  const { height: reported, set: reportedSet, ...rest } = t;
   const height = t.kind === 'screen' ? heightOf(reported) : undefined;
-  return { ...rest, ...(height !== undefined && { height }) };
+  const set = t.kind === 'screen' ? setOf(reportedSet) : undefined;
+  return { ...rest, ...(height !== undefined && { height }), ...(set !== undefined && { set }) };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();

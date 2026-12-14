@@ -17,6 +17,7 @@ import { catchAllNote, whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
+import { splitSetsNote } from './splitSets.ts';
 
 /** At one go: more would be a board nobody can read. */
 const MAX_AT_ONCE = 20;
@@ -33,7 +34,9 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
         'device. height is how tall the screen is on the board now, in px: the height its page was fitted to (the whole ' +
         'page, so what is below the first screenful is in it) or the one set, so you can put things under it (add_note ' +
         'with side "below") and reason about what is below the fold. ready: true means someone marked the screen ready ' +
-        "for dev: its design is signed off. draft is the file of a screen that isn't in the app yet.",
+        'for dev: its design is signed off. set, when a screen has one, is a number shared by the screens that are one ' +
+        'page shown at several sizes together (a set of sizes: they move as one on the board). draft is the file of a ' +
+        "screen that isn't in the app yet.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -41,7 +44,7 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
       text(
         names()
           .filter((n) => n.kind === 'screen')
-          .map(({ name, page, device, height, ready }) => {
+          .map(({ name, page, device, height, ready, set }) => {
             const slug = draftSlug(page);
             return {
               name,
@@ -49,6 +52,7 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
               device,
               ...(height !== undefined && { height }),
               ...(ready && { ready }),
+              ...(set !== undefined && { set }),
               ...(slug && { draft: draftFile(slug) }),
             };
           }),
@@ -156,7 +160,7 @@ function registerAddScreens(server: McpServer, { setStatus, run, catchAll }: Boa
 const doneOrWhy = (why: string | null) => (why ? error(why) : text({ ok: true }));
 
 /** Tidying the board: taking screens off it and laying them out. */
-function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens }: BoardOptions) {
+function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens, names }: BoardOptions) {
   server.registerTool(
     'remove_screen',
     {
@@ -181,7 +185,9 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
       description:
         'Lay out every screen in a grid and fit the board in view, so that people can read it. Call it after adding ' +
         'several, or when asked to present. By page gives each page a row with its sizes lined up in columns; by device ' +
-        'gives each size a row. It moves only screens on the board, and undo in the canvas puts them back.',
+        'gives each size a row, which splits a set of sizes (see set in list_screens) across rows: the reply then says ' +
+        'how many were split, and by page keeps each set together. It moves only screens on the board, and undo in ' +
+        'the canvas puts them back.',
       inputSchema: {
         by: z.enum(ARRANGE_BY).optional().describe('What each row is. Page if left out.'),
         pages: z.array(pagePath()).optional().describe('The pages in the order to show them. The rest follow.'),
@@ -191,8 +197,12 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
           .describe("Hide the canvas's toolbar and panel, to show the board to people. Only if they want to present."),
       },
     },
-    async ({ by = 'page', pages, hide_controls }) =>
-      doneOrWhy(arrangeScreens({ by, ...(pages && { pages }), ...(hide_controls && { hideControls: true }) })),
+    async ({ by = 'page', pages, hide_controls }) => {
+      const why = arrangeScreens({ by, ...(pages && { pages }), ...(hide_controls && { hideControls: true }) });
+      if (why) return error(why);
+      const note = splitSetsNote(names(), by);
+      return text({ ok: true, ...(note && { note }) });
+    },
   );
 }
 
