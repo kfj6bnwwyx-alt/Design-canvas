@@ -19,8 +19,10 @@ export const TIDY_AFTER = 14 * 24 * 60 * 60 * 1000;
 const REMOVED = '.removed';
 /** How long after a saved board was set aside as unreadable nothing moves: it may yet be mended and put back. */
 const AFTER_LOST_BOARD = 30 * 24 * 60 * 60 * 1000;
-/** Where a board that couldn't be read is kept (`BoardFile.load`, `setAsideOwnFile`). */
-const SET_ASIDE_BOARD = 'board.json.unreadable';
+/** A board that couldn't be read, as kept (`BoardFile`, `setAsideOwnFile`): the first, and the numbered ones after it. */
+const SET_ASIDE_BOARD = /^board\.json(\.\d+)?\.unreadable$/;
+/** The most kept boards looked at. */
+const MOST_SET_ASIDE = 50;
 /** How far links are followed: drafts read, and the most of one that's read. */
 const MOST_FOLLOWED = 500;
 const MOST_READ = 4 * 1024 * 1024;
@@ -49,10 +51,17 @@ async function reachable(
 const readCanvasFile = (root: string, name: string) =>
   readOwnFile(root, canvasFile(root, name), MOST_READ).catch(() => null);
 
-/** When a board that couldn't be read was set aside (its change time: a rename keeps the modified one), or null. */
-async function boardSetAsideAt(root: string): Promise<number | null> {
-  const stat = await fs.lstat(canvasFile(root, SET_ASIDE_BOARD)).catch(() => null);
-  return stat ? stat.ctimeMs : null;
+/** The boards set aside, by name. */
+async function boardsSetAside(root: string): Promise<string[]> {
+  const names = await listOwnFolder(root, path.dirname(canvasFile(root, 'board.json'))).catch(() => []);
+  return names.filter((name) => SET_ASIDE_BOARD.test(name)).slice(0, MOST_SET_ASIDE);
+}
+
+/** When the last of them was set aside (its change time: a rename keeps the modified one), or null with none. */
+async function lastSetAsideAt(root: string, names: string[]): Promise<number | null> {
+  const stats = await Promise.all(names.map((name) => fs.lstat(canvasFile(root, name)).catch(() => null)));
+  const times = stats.flatMap((stat) => (stat ? [stat.ctimeMs] : []));
+  return times.length ? Math.max(...times) : null;
 }
 
 /**
@@ -62,11 +71,12 @@ async function boardSetAsideAt(root: string): Promise<number | null> {
 async function keptDrafts(root: string, board: unknown, now: number): Promise<Set<string> | null> {
   const parsed = parseBoard(board);
   if (!parsed) return null;
-  const setAsideAt = await boardSetAsideAt(root);
+  const setAside = await boardsSetAside(root);
+  const setAsideAt = await lastSetAsideAt(root, setAside);
   if (setAsideAt !== null && now - setAsideAt < AFTER_LOST_BOARD) return null;
   const kept = new Set(parsed.frames.map((f) => draftSlug(f.path)).filter((s) => s !== null));
   const texts = [JSON.stringify(board), await readCanvasFile(root, 'comments.json')];
-  if (setAsideAt !== null) texts.push(await readCanvasFile(root, SET_ASIDE_BOARD));
+  for (const name of setAside) texts.push(await readCanvasFile(root, name));
   for (const text of texts) for (const slug of mentionedDrafts(text ?? '')) kept.add(slug);
   return kept;
 }

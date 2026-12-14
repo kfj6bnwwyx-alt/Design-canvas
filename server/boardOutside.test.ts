@@ -26,6 +26,11 @@ describe('lookAtBoardFile', () => {
     expect(lookAtBoardFile('{"a":1}', '[1]')).toEqual({ kind: 'unreadable' });
     expect(lookAtBoardFile('{"a":1}', '3')).toEqual({ kind: 'unreadable' });
   });
+
+  it('leaves a board from a newer canvas alone, as one it cannot read', () => {
+    expect(lookAtBoardFile('{"a":1}', '{"version":99}')).toEqual({ kind: 'unreadable' });
+    expect(lookAtBoardFile('{"a":1}', '{"version":2,"a":2}')).toHaveProperty('kind', 'changed');
+  });
 });
 
 describe('restamped', () => {

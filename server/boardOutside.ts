@@ -3,6 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { isObject } from '../src/shared/guards.ts';
+import { isReadableVersion } from '../src/shell/boardParse.ts';
 import { withoutStamp } from './boardStamp.ts';
 
 /** What a look at `board.json` found. */
@@ -11,10 +12,23 @@ export type OutsideLook =
   | { kind: 'same' }
   /** The file went away. Not news: the canvas keeps its board and writes it again at the next save. */
   | { kind: 'gone' }
-  /** There's text that isn't a board (half a merge, an editor mid-save): left alone until it reads as one. */
+  /** There's text this canvas can't read as a board (half a merge, an editor mid-save, a newer canvas's): left alone until it reads as one, and kept before a save replaces it. */
   | { kind: 'unreadable' }
   /** Someone else wrote this board. */
   | { kind: 'changed'; board: Record<string, unknown> };
+
+/** Whether a parsed file is a board this canvas can read: an object, of a version it knows. */
+export const isReadableBoard = (board: unknown): board is Record<string, unknown> =>
+  isObject(board) && isReadableVersion(board.version);
+
+/** Whether the text of a board file is one this canvas can read. Anything else is kept before it is replaced. */
+export function canReadBoardText(text: string): boolean {
+  try {
+    return isReadableBoard(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
 
 /** Whether two texts say the same board: formatting and the order of keys aren't what a board says. */
 function sameBoard(lastText: string | null, board: Record<string, unknown>): boolean {
@@ -32,7 +46,7 @@ export function lookAtBoardFile(lastText: string | null, text: string | null): O
   if (text === null) return { kind: 'gone' };
   try {
     const board: unknown = JSON.parse(text);
-    if (!isObject(board)) return { kind: 'unreadable' };
+    if (!isReadableBoard(board)) return { kind: 'unreadable' };
     return sameBoard(lastText, board) ? { kind: 'same' } : { kind: 'changed', board };
   } catch {
     return { kind: 'unreadable' };

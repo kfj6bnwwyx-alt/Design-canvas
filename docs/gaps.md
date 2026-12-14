@@ -192,9 +192,9 @@ Generated output (a build folder or a static mirror) has a related catch: Claude
 | Gap | What happens |
 |---|---|
 | Two tabs | A save from a tab that missed another's is held back with a notice (*Reload* or *Keep mine*), but there's no merge: *Keep mine* overwrites the other tab's changes whole |
-| A pull that leaves the file unreadable | A `board.json` changed on disk is followed, and a tab with changes of its own asks *Reload* or *Keep mine*. One left with merge markers isn't followed: the tab keeps its board, and its next save replaces the file |
+| A pull that leaves the file unreadable | A `board.json` changed on disk is followed, and a tab with changes of its own asks *Reload* or *Keep mine*. One left with merge markers isn't followed: the tab keeps its board, and its next save writes the board over it after keeping the marked file as `board.json.unreadable` (`board.json.2.unreadable` if that name holds something else). The person isn't told while the canvas is running, so the kept copy is found only by looking in `.canvas/` |
 | Two canvases on one project | They share `board.json`, so each can overwrite the other |
-| Newer files | A board from a newer canvas that this one can't read opens as the default, and the next change overwrites the file. One that isn't JSON at all is kept as `board.json.unreadable` |
+| Newer files | A board from a newer canvas, or JSON that isn't a board, is set aside as `board.json.unreadable` at start with a notice, and the canvas opens the default board. Nothing is migrated: the newer file is only kept, and has to be put back by hand |
 | A held board from before boards were kept per project | A copy the browser held under the app's address alone, with no board in the project yet, is no longer opened, since it can't be told which project it came from |
 | Merge conflicts | `board.json` is plain JSON with no merge help when shared through git |
 | Older boards | One saved in a browser moves over only if that browser opens the canvas while the project has no board. Otherwise the project's wins, and the old one is dropped at that browser's next save |
