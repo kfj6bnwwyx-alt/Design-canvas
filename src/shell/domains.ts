@@ -156,7 +156,7 @@ export interface EditsDomain
       | 'sendVersion'
     >,
     Pick<Sent, 'sent' | 'unreachable' | 'withdraw'>,
-    Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice'>,
+    Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice' | 'uncheckable'>,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
   /** The design tokens of the page: listed, changed, reset. */
@@ -357,6 +357,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     unreachable: sentEdits.unreachable,
     withdraw: sentEdits.withdraw,
     scale: editing.scale,
+    uncheckable: editing.uncheckable,
     scope: editing.scope,
     scopeDevice: editing.scopeDevice,
     setScoped: ui.setScoped,

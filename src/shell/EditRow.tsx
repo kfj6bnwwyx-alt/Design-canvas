@@ -5,6 +5,7 @@ import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
+import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
   unsent: 'Not sent',
@@ -56,6 +57,8 @@ interface EditRowProps {
   held: boolean;
   variant: string | undefined;
   detached: boolean;
+  /** A token edit that waits to be checked and no screen can check it. */
+  uncheckable: boolean;
   scaleName: string;
   onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
@@ -93,6 +96,7 @@ export function EditRow({
   held,
   variant,
   detached,
+  uncheckable,
   scaleName,
   ...on
 }: EditRowProps) {
@@ -146,6 +150,7 @@ export function EditRow({
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>
       )}
+      {uncheckable && <p className="edit-unchecked">{NO_SCREEN_TO_CHECK}</p>}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
         {label}
