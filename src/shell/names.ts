@@ -52,6 +52,18 @@ export function withHeights(names: NamedThing[], frames: FrameModel[], sizes: Re
   });
 }
 
+/** Each set of sizes as a number from 1, in the order the sets first appear on the board; a set of one is no set. */
+export function setNumbers(frames: FrameModel[]): Map<string, number> {
+  const members = new Map<string, number>();
+  for (const f of frames) if (f.sizeSet) members.set(f.sizeSet, (members.get(f.sizeSet) ?? 0) + 1);
+  const numbers = new Map<string, number>();
+  for (const f of frames) {
+    const shared = f.sizeSet !== undefined && (members.get(f.sizeSet) ?? 0) > 1;
+    if (f.sizeSet && shared && !numbers.has(f.sizeSet)) numbers.set(f.sizeSet, numbers.size + 1);
+  }
+  return numbers;
+}
+
 /**
  * Every name worth resolving: the screens, the selected element and each
  * edited element. Repeated names get ` (2)`, ` (3)` so each points at one thing.
@@ -62,6 +74,7 @@ export function nameIndex(
   selected: ElementSelection | null,
   edits: TrackedEdit[],
 ): NamedThing[] {
+  const sets = setNumbers(frames);
   const things: NamedThing[] = frames.map((f) => ({
     name: screenName(f, titles[f.id]),
     kind: 'screen',
@@ -69,6 +82,7 @@ export function nameIndex(
     device: deviceOf(f).name,
     frameId: f.id,
     ...(f.ready && { ready: true }),
+    ...(f.sizeSet && sets.has(f.sizeSet) && { set: sets.get(f.sizeSet) }),
   }));
   const deviceIn = (frameId: string) => {
     const f = frames.find((x) => x.id === frameId);

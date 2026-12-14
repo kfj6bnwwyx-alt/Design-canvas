@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { formatEditId, recordChange } from './edits.ts';
-import { elementLabel, elementName, nameIndex, screenName, tagOf, withHeights } from './names.ts';
+import { elementLabel, elementName, nameIndex, screenName, setNumbers, tagOf, withHeights } from './names.ts';
 
 const frame = (id: string, path: string, device: string): FrameModel => ({ id, path, device, x: 0, y: 0 });
 const el = (id: string, text: string) =>
@@ -80,5 +80,32 @@ describe('withHeights', () => {
   it('leaves what is not a screen as it was', () => {
     const element = { name: 'E', kind: 'element' as const, page: '/', device: 'Laptop', frameId: 'a' };
     expect(withHeights([element], frames, {})).toEqual([element]);
+  });
+});
+
+describe('set numbers', () => {
+  const inSet = (id: string, device: string, sizeSet?: string): FrameModel => ({
+    ...frame(id, '/a', device),
+    ...(sizeSet && { sizeSet }),
+  });
+  const frames = [
+    inSet('a', 'Laptop', 'x'),
+    inSet('b', 'Laptop'),
+    inSet('c', 'Tablet', 'y'),
+    inSet('d', 'Mobile', 'x'),
+    inSet('e', 'Mobile', 'y'),
+    inSet('f', 'Mobile', 'lone'),
+  ];
+
+  it('numbers sets from 1 in board order, none for a screen alone or a set of one', () => {
+    expect([...setNumbers(frames)]).toEqual([
+      ['x', 1],
+      ['y', 2],
+    ]);
+    expect(nameIndex(frames, {}, null, []).map((n) => n.set)).toEqual([1, undefined, 2, 1, 2, undefined]);
+  });
+
+  it('never gives out the internal id', () => {
+    expect(JSON.stringify(nameIndex(frames, {}, null, []))).not.toContain('"sizeSet"');
   });
 });

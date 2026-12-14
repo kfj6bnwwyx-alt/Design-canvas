@@ -62,6 +62,8 @@ Showing screens: when the user wants pages on the board or wants to present them
 4. Call arrange_screens to finish, every time you've added several. Without it they trail off in one long row. It
    gives each page a row, lines the sizes up in columns and fits the board in view. To present to people, pass
    hide_controls: true as well, and tell them ⌘\\ (Ctrl+\\ on Windows and Linux) brings the controls back.
+   Screens with the same set in list_screens are one page shown at several sizes together; arrange by page keeps
+   a set in one row, while by device splits it across rows and the reply says how many it split.
 5. Call screenshot_page if you need to see a page. It shows that page, not the board.
 Pages that need building: build each in source the way the project builds pages (its router and components, from
 canvas://context) first. A single-page app answers every path, so add_screen can't tell it's missing there: its reply
