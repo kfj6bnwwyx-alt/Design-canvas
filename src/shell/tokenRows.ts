@@ -38,11 +38,21 @@ export interface TokenRow {
   name: string;
   /** What the screens show: the edit's value when the token has one, else the page's. */
   value: string;
-  /** What the page itself has. */
+  /** What the page itself has, as it computes it. */
   original: string;
   group: TokenGroup;
   edited: boolean;
+  /** What the page declares it as, when that refers to something else (`var(--brand)`): the value is that one's, not its own. */
+  follows?: string;
 }
+
+/** The text of a declaration that follows another property, or nothing for a literal. */
+export const followed = (declared: string | undefined): string | undefined =>
+  declared && /\bvar\(/.test(declared) ? declared : undefined;
+
+/** How the field says that typing a value writes a literal over a reference. */
+export const followsNote = (follows: string): string =>
+  `Declared as ${follows}. A value typed here is written as a literal in its place.`;
 
 /**
  * The page's tokens with the board's edits laid over, in the order the page declares them. A token that is edited but
@@ -54,12 +64,22 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
   for (const t of edits) {
     const name = tokenNameOf(t);
     const to = tokenValueOf(t);
-    if (name !== null && to !== undefined) changed.set(name, { from: t.edit.changes[0]?.from ?? to, to });
+    // What the page had on screen, which is not `from` when `from` is the declaration's own text.
+    const from = t.edit.token?.computed ?? t.edit.changes[0]?.from ?? to;
+    if (name !== null && to !== undefined && from !== undefined) changed.set(name, { from, to });
   }
-  const rows = live.map(({ name, value }): TokenRow => {
+  const rows = live.map(({ name, value, declared }): TokenRow => {
     const edit = changed.get(name);
     const shown = edit?.to ?? value;
-    return { name, value: shown, original: edit?.from ?? value, group: groupOf(shown), edited: !!edit };
+    const follows = followed(declared);
+    return {
+      name,
+      value: shown,
+      original: edit?.from ?? value,
+      group: groupOf(shown),
+      edited: !!edit,
+      ...(follows && { follows }),
+    };
   });
   const listed = new Set(live.map((t) => t.name));
   for (const [name, { from, to }] of changed) {

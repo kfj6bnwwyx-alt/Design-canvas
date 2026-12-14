@@ -32,6 +32,8 @@ interface Props {
   name?: string;
   /** A value past this reads as a word (`full` for a corner radius), and typing the word is that value. */
   named?: Named;
+  /** Show the unit always, even the field's own, and step by `step` in any unit: for a value that keeps the unit it was written in. */
+  withUnit?: boolean;
 }
 
 /**
@@ -51,12 +53,13 @@ export function NumberField({
   title,
   name,
   named,
+  withUnit,
 }: Props) {
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
-  const stepBy = unit === fieldUnit ? step : stepPlain;
+  const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
   const word = parsed && wordFor(parsed, fieldUnit, named);
-  const shown = word || (parsed ? showField(parsed, fieldUnit) : '');
+  const shown = word || (parsed ? (withUnit ? `${parsed.n}${parsed.unit}` : showField(parsed, fieldUnit)) : '');
   const [draft, setDraft] = useState<string | null>(null);
   // A typed draft is dropped when the value changes underneath it.
   const [draftFor, setDraftFor] = useState(value);

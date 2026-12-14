@@ -275,12 +275,17 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 | Gap | What happens | Way out |
 |---|---|---|
 | One value per token | The preview is `!important`, so it wins over a theme's own override (`.dark { --brand: … }`) and the token shows one value in every screen and theme | Edit the theme's value in source, or a per-theme edit |
-| A literal is written over `var()` | A token declared as `var(--other)` is read as its computed value, and the edit is the computed text, so Claude replaces the reference | Edit the token it points at |
+| A literal is written over `var()` | A token declared as `var(--blue-500)` is sent with that text as `from` and the computed value in `token.computed`, but the value typed is a literal, so Claude replaces the reference | Edit the token it points at, or type `var(--other)` as the value |
+| The declaration's text is the last on the root | `from` is read from the last `:root` or `html` rule that sets the token, outside any theme's own selector. A token declared in several files, or set again by a later rule on purpose, is told as that last one | Claude finds the others from `declaredIn` |
+| The Theme menu | A forced theme changes what the page computes, not the rules read: the panel lists and previews the tokens as the page is now, and the edit's `from` is the base declaration, never the theme's | Leave the theme on its default to edit the base |
 | Tailwind 3 and Sass | A Tailwind 3 config's values and Sass variables aren't custom properties on the page, so they aren't listed | Use custom properties, or edit source |
 | Not on a published board | A token edit isn't in published pictures or drafts, and the viewer lists no tokens | Apply the edit, then publish |
 | `@theme inline` | Utilities that Tailwind 4 resolves at build time from an inline theme aren't changed by a preview of the variable | Edit source and reload |
 | Named colours and bare triplets | `rebeccapurple` and an `hsl` triplet used as `hsl(var(--x))` group as *Other*, shown as text | Type the value |
-| Declared in a media query | A token set inside `@media` or a nested rule isn't read, so its value is the one the page computes, and only the root declaration is named | Edit source |
+| Declared in a media query | A token set inside `@media` or a nested rule isn't read, and a project file's declaration counts for `declaredIn` by the same rule (a selector list such as `:root, :host` counts), so panel and files agree | Edit source |
+| A token can't be checked where no screen declares it | A screen whose page was never seen to declare the token (a draft with its own CSS, another origin's page, a sheet it can't read) isn't asked. When no screen can check, the edit stays *Applied* and is not marked verified or failed, as an element edit does when no screen shows its page | Open a screen of a page that declares it |
+| Tokens with `url()`, `;` or an unclosed bracket | A token whose computed value couldn't be written back as one declaration isn't listed, and a typed value like that is refused in the field with the reason | Edit source |
+| Element edits after a verified one | A verified element edit keeps its first `from`, so editing the same property again goes from the old class, and going back to the old value drops itself while source holds the new one. Tokens start over from what the page declares; elements don't yet | Send, then discard the verified edit before editing again |
 | Only live screens | A resting screen is woken to be read; a snapshot has no tokens | None |
 
 ## Other agents

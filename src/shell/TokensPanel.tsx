@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
 import { TokenValue } from './TokenFields.tsx';
-import { groupRows, searchRows } from './tokenRows.ts';
+import { followsNote, groupRows, searchRows } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
 type Props = Pick<TokensApi, 'rows' | 'loaded' | 'refresh' | 'set' | 'reset'>;
@@ -65,6 +65,11 @@ export function TokensPanel({ rows, loaded, refresh, set, reset }: Props) {
                 >
                   <ResetIcon />
                 </button>
+                {row.follows && !row.edited && (
+                  <span className="token-follows" title={followsNote(row.follows)}>
+                    {row.follows}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -259,7 +259,8 @@
   display: flex;
   flex: 1 1 120px;
   flex-direction: column;
-  min-height: 80px;
+  /* Room for its head, one edit and the Send button, so a tall panel above it scrolls instead of pushing the foot over the Activity row. */
+  min-height: 150px;
 }
 
 .edits-head {
@@ -352,6 +353,13 @@
 .changes .vals {
   margin-left: auto;
   white-space: nowrap;
+}
+
+/* A token's change has no property to its left: its name is the row's, so the values start where the name does. */
+.changes .vals.is-token {
+  margin-left: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* --faint is under 4.5:1 on a selected edit's tint, so the edit's own text is --muted. */
@@ -834,9 +842,9 @@
 /* The design tokens of the page, while nothing is chosen (TokensPanel.tsx). Scrolls on its own, so a long list never
    pushes the edits out of the panel. */
 .tokens {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 60%;
+  /* The list gives way first when the panel is short: it scrolls, so the edits below it and Activity keep their rows. */
+  flex: 1 1 auto;
+  min-height: 110px;
   overflow-y: auto;
   border-bottom: 1px solid var(--line);
 }
@@ -902,13 +910,15 @@
 
 .token-list > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 24px;
+  grid-template-columns: minmax(0, 1fr) 24px;
   align-items: center;
-  gap: 6px;
-  min-height: 26px;
+  gap: 1px 6px;
+  padding: 3px 0;
 }
 
+/* The name has the whole row to itself, since the panel is narrow and a custom property's name is long. */
 .token-name {
+  grid-column: 1 / -1;
   overflow: hidden;
   color: var(--muted);
   font-family: var(--mono);
@@ -917,10 +927,46 @@
   white-space: nowrap;
 }
 
+.token-follows {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-follows::before {
+  content: "→ ";
+}
+
 .token-list > li.is-edited .token-name {
   color: var(--text);
 }
 
 .token-list .field.color {
   padding-left: 6px;
+}
+
+/* A typed value a token can't hold: the field is outlined and the reason is under it, in --small and not --faint. */
+.token-text {
+  min-width: 0;
+}
+
+.token-text .field input {
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.token-text .field.is-invalid {
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
+.token-problem {
+  margin: 2px 0 4px;
+  color: var(--warn);
+  font-size: var(--small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }

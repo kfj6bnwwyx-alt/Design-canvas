@@ -5,6 +5,8 @@
   --card-radius: 8px;
   --font-display: Georgia, serif;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  /* Declared as a reference, so its declared text and its computed value differ. */
+  --link: var(--brand);
 }
 @layer theme {
   :root {

@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
 import { ctx } from './editFixtures.ts';
 import { recordToken } from './tokenEdits.ts';
-import { groupOf, groupRows, isSize, mergeLive, screensToRead, searchRows, tokenRows } from './tokenRows.ts';
+import {
+  followed,
+  followsNote,
+  groupOf,
+  groupRows,
+  isSize,
+  mergeLive,
+  screensToRead,
+  searchRows,
+  tokenRows,
+} from './tokenRows.ts';
 
 describe('groupOf', () => {
   it('puts what a colour well can show among the colours, in any notation it reads', () => {
@@ -18,6 +28,35 @@ describe('groupOf', () => {
   it('puts the rest among the others: stacks, shadows, keywords, calculations', () => {
     for (const v of ['"Inter", sans-serif', '0 1px 2px rgba(0,0,0,.2)', 'none', 'calc(1rem + 2px)', 'ease-in', 'red'])
       expect(groupOf(v), v).toBe('other');
+  });
+});
+
+describe('tokenRows with a declaration the page could read', () => {
+  it('shows the computed value, as the page has it, and keeps it as the original of an edited token', () => {
+    const edits = recordToken(
+      [],
+      { name: '--brand', from: 'var(--blue-500)', computed: '#3b82f6', to: '#ff0000' },
+      ctx(),
+    );
+    const [row] = tokenRows([{ name: '--brand', value: '#3b82f6', declared: 'var(--blue-500)' }], edits);
+    expect(row).toMatchObject({ value: '#ff0000', original: '#3b82f6', edited: true });
+  });
+});
+
+describe('a token that follows another', () => {
+  it('says what it follows, and only for a declaration that refers to another property', () => {
+    expect(followed('var(--brand)')).toBe('var(--brand)');
+    expect(followed('calc(var(--gap) * 2)')).toBe('calc(var(--gap) * 2)');
+    expect(followed('#ff0000')).toBeUndefined();
+    expect(followed(undefined)).toBeUndefined();
+  });
+
+  it('carries it on the row, and says typing writes a literal', () => {
+    const [row] = tokenRows([{ name: '--link', value: '#ff0000', declared: 'var(--brand)' }], []);
+    expect(row?.follows).toBe('var(--brand)');
+    expect(followsNote('var(--brand)')).toContain('literal');
+    const [plain] = tokenRows([{ name: '--x', value: '#fff', declared: '#fff' }], []);
+    expect(plain && 'follows' in plain).toBe(false);
   });
 });
 

@@ -15,14 +15,25 @@ const STATE_LABEL: Record<SendState, string> = {
   failed: 'Failed',
 };
 
-function ChangeRow({ change: c, scaleName }: { change: Change; scaleName: string }) {
+function ChangeRow({
+  change: c,
+  scaleName,
+  ofToken,
+}: {
+  change: Change;
+  scaleName: string;
+  /** The edit is a token's: its row names the token already, so the change says only what it went from and to. */
+  ofToken?: boolean;
+}) {
   return (
     <li className={c.offScale ? 'is-off-scale' : undefined}>
-      <span className="prop" title={c.media}>
-        {c.prop}
-        {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
-      </span>
-      <span className="vals">
+      {!ofToken && (
+        <span className="prop" title={c.media}>
+          {c.prop}
+          {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
+        </span>
+      )}
+      <span className={ofToken ? 'vals is-token' : 'vals'}>
         <span className="from">{c.from}</span> <span className="to">{c.to}</span>
       </span>
       {c.offScale && (
@@ -117,7 +128,7 @@ export function EditRow({
       </div>
       <ul className="changes">
         {t.edit.changes.map((c) => (
-          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} />
+          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} ofToken={!!t.edit.token} />
         ))}
       </ul>
       {t.edit.thread && (

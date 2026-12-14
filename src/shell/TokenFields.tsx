@@ -1,15 +1,19 @@
 import { useState } from 'react';
-import { isTokenValue } from '../shared/tokens.ts';
+import { tokenValueProblem } from '../shared/tokens.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellHex, withAlpha } from './colors.ts';
 import { parseField } from './fieldValue.ts';
 import { NumberField } from './NumberField.tsx';
-import { type TokenRow, tokenStep } from './tokenRows.ts';
+import { followsNote, type TokenRow, tokenStep } from './tokenRows.ts';
 
 interface FieldProps {
   row: TokenRow;
   onChange: (value: string) => void;
 }
+
+/** A field's tooltip: the whole value, which a narrow field may cut off, and that typing over a reference writes a literal. */
+const titleOf = (row: TokenRow): string =>
+  [`${row.name}: ${row.value}`, row.follows && !row.edited ? followsNote(row.follows) : ''].filter(Boolean).join('\n');
 
 /** A colour as a token writes it: `#rrggbb`, or `rgba()` when it isn't opaque; what can't be written compactly stays as it is. */
 const written = (css: string | null, fallback: string): string => (css && (compactRgb(css) ?? css)) || fallback;
@@ -17,9 +21,10 @@ const written = (css: string | null, fallback: string): string => (css && (compa
 /** A colour token: the well, the value beside it, and its alpha, written back in the notation a stylesheet would hold. */
 export function TokenColor({ row, onChange }: FieldProps) {
   const { value, name } = row;
+  const note = titleOf(row);
   const shown = isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
   return (
-    <label className={`field color${row.edited ? ' is-changed' : ''}`} title={`${name}: ${value}`}>
+    <label className={`field color${row.edited ? ' is-changed' : ''}`} title={note}>
       <input
         type="color"
         aria-label={name}
@@ -46,45 +51,71 @@ export function TokenNumber({ row, onChange }: FieldProps) {
       name={row.name}
       value={row.value}
       unit={unit}
+      withUnit
       step={tokenStep(row.value)}
       changed={row.edited}
-      title={`${row.name}: ${row.value}`}
+      title={titleOf(row)}
       onChange={onChange}
     />
   );
 }
 
-/** Any other value as text: type and press Enter or leave the field. Something that couldn't stay one declaration is ignored. */
+/**
+ * Any other value as text: type and press Enter or leave the field. A value that couldn't be a token's stays in the
+ * field with the reason under it and is never recorded.
+ */
 export function TokenText({ row, onChange }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   // A typed draft is dropped when the value changes underneath it.
   const [draftFor, setDraftFor] = useState(row.value);
   if (draftFor !== row.value) {
     setDraftFor(row.value);
     setDraft(null);
+    setProblem(null);
   }
+  const drop = () => {
+    setDraft(null);
+    setProblem(null);
+  };
   const commit = () => {
     if (draft === null) return;
     const next = draft.trim();
-    setDraft(null);
-    if (next !== row.value && isTokenValue(next)) onChange(next);
+    if (next === row.value) return drop();
+    const why = tokenValueProblem(next);
+    if (why) return setProblem(why);
+    drop();
+    onChange(next);
   };
+  const reason = `${row.name}-problem`;
   return (
-    <label className={`field${row.edited ? ' is-changed' : ''}`} title={`${row.name}: ${row.value}`}>
-      <input
-        type="text"
-        aria-label={row.name}
-        data-canvas-undo={draft === null ? 'true' : undefined}
-        spellCheck={false}
-        value={draft ?? row.value}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setDraft(null);
-        }}
-      />
-    </label>
+    <div className="token-text">
+      <label className={`field${row.edited ? ' is-changed' : ''}${problem ? ' is-invalid' : ''}`} title={titleOf(row)}>
+        <input
+          type="text"
+          aria-label={row.name}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? reason : undefined}
+          data-canvas-undo={draft === null ? 'true' : undefined}
+          spellCheck={false}
+          value={draft ?? row.value}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setProblem(null);
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+            if (e.key === 'Escape') drop();
+          }}
+        />
+      </label>
+      {problem && (
+        <p className="token-problem" id={reason} role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }
 

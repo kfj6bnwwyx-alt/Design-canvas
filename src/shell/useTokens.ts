@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveToken } from '../shared/tokens.ts';
-import { tokenElementId } from '../shared/tokens.ts';
+import { tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
+import type { TokenChange } from './tokenEdits.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
 
 interface Options {
@@ -14,9 +15,11 @@ interface Options {
   /** What a screen reports its tokens as; null when it doesn't answer. */
   read: (frameId: string) => Promise<LiveToken[] | null>;
   /** Change a token's value: previewed everywhere and recorded as its edit. */
-  change: (change: { name: string; from: string; to: string; declaredIn?: string[] }) => void;
+  change: (change: TokenChange) => void;
   /** Discard a token's edit (and take it back from Claude if it was sent). */
   discard: (elementId: string) => void;
+  /** The tokens whose edit has been verified: the page declares what it asked for, so the next change starts from the page. */
+  verified: ReadonlySet<string>;
   /** Changes whenever a token edit's state changes (its status, being in the source), so the page is read again. */
   stateKey: string;
 }
@@ -46,6 +49,7 @@ export function useTokens({
   read,
   change,
   discard,
+  verified,
   stateKey,
 }: Options): TokensApi {
   const [live, setLive] = useState<LiveToken[] | null>(null);
@@ -73,7 +77,19 @@ export function useTokens({
     refresh: () => setAgain((n) => n + 1),
     set: (name, value) => {
       const row = rows.find((r) => r.name === name);
-      if (row) change({ name, from: row.original, to: value, declaredIn: declaredIn[name] });
+      // A value that couldn't stay one declaration is never recorded, whatever field it came from.
+      if (!row || tokenValueProblem(value)) return;
+      const seen = live?.find((t) => t.name === name);
+      // Told what the declaration says where the page could say, and what it computed to as well.
+      const from = seen ? (seen.declared ?? seen.value) : row.original;
+      change({
+        name,
+        from,
+        computed: seen?.value ?? row.original,
+        to: value,
+        declaredIn: declaredIn[name],
+        restart: verified.has(name),
+      });
     },
     reset: (name) => discard(tokenElementId(name)),
   };
