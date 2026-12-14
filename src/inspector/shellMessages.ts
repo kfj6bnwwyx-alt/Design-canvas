@@ -20,7 +20,7 @@ export interface InspectorParts {
   setMode: (mode: InspectMode) => void;
   registry: Pick<ElementRegistry, 'own' | 'idOf'>;
   previews: Pick<Previews, 'set' | 'reset' | 'props'>;
-  picker: Pick<Picker, 'clearHover' | 'pointAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
+  picker: Pick<Picker, 'clearHover' | 'pointAt' | 'pressAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
   theme: Pick<ThemeOverride, 'set'>;
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
@@ -82,6 +82,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'describe':
       answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));
+      break;
+    case 'press-at':
+      picker.pressAt(msg.x, msg.y);
       break;
     case 'describe-at':
       answerDescribe(parts, msg.requestId, picker.pointAt(msg.x, msg.y));

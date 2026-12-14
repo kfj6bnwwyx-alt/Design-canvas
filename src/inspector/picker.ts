@@ -3,6 +3,7 @@ import { elementAt } from './elementAt.ts';
 import { embedUnder } from './embedShield.ts';
 import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
+import { HEARD_WINDOW, validPoint } from './pressPoint.ts';
 import type { ElementRegistry } from './registry.ts';
 import { parentOf, snapshot } from './snapshot.ts';
 
@@ -29,6 +30,8 @@ export class Picker {
   hovered: Element | null = null;
   selected: Element | null = null;
   private pointer = { page: false, selection: false };
+  /** When a real press last reached the page. */
+  private heardAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly send: (msg: InspectorMessage) => void,
@@ -100,10 +103,15 @@ export class Picker {
    * Null for the page itself, which is the whole screen to whoever asks.
    */
   pointAt(x: number, y: number): Element | null {
-    const el = this.pickable(elementAt(x, y));
-    const found = el && embedUnder(el, x, y);
+    const found = this.pickAt(x, y);
     this.hovered = found === document.body ? null : found;
     return this.hovered;
+  }
+
+  /** What a press at a point of the page would pick. */
+  private pickAt(x: number, y: number): Element | null {
+    const el = this.pickable(elementAt(x, y));
+    return el && embedUnder(el, x, y);
   }
 
   /** Whether someone is using this screen: something in it is selected, or the pointer is over it. */
@@ -140,9 +148,15 @@ export class Picker {
       (e) => {
         if (passes(e)) return;
         block(e);
-        const el = this.pick(e);
-        if (this.mode() === 'comment') this.commentAt(e as MouseEvent, el);
-        else if (el) this.select(el, this.mode(), { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
+        this.clickOn(this.pick(e), (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      },
+      true,
+    );
+    // A press the page really got: a replayed one (`pressAt`) would be a second act for it.
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.trusted(e)) this.heardAt = performance.now();
       },
       true,
     );
@@ -171,10 +185,27 @@ export class Picker {
   }
 
   /** A comment pin dropped on `el`, or on the page itself when that's the body. */
-  private commentAt(e: MouseEvent, el: Element | null): void {
+  private commentAt(x: number, y: number, el: Element | null): void {
     const onPage = !el || el === document.body;
     const element = onPage ? null : snapshot(el, this.registry.idOf(el), this.previewedProps(el));
-    this.send({ type: 'comment-at', x: e.clientX, y: e.clientY, element });
+    this.send({ type: 'comment-at', x, y, element });
+  }
+
+  /** What a click on `el` at a point does in the current tool: a pin in Comment, a pick otherwise. */
+  private clickOn(el: Element | null, x: number, y: number): void {
+    if (this.mode() === 'comment') this.commentAt(x, y, el);
+    else if (el) this.select(el, this.mode(), { x, y });
+  }
+
+  /**
+   * A press the board saw land on this frame and this page never heard (Chrome drops one on a frame only just drawn),
+   * done as the click it was. Only what a click does in the current tool, never in Interact, and not for a press
+   * the page did hear: a point outside the page, or one heard a moment ago, is nothing.
+   */
+  pressAt(x: number, y: number): void {
+    if (!validPoint(x, y, window.innerWidth, window.innerHeight)) return;
+    if (this.mode() === 'interact' || performance.now() - this.heardAt < HEARD_WINDOW) return;
+    this.clickOn(this.pickAt(x, y), x, y);
   }
 
   /** The deepest element under the pointer, piercing open shadow roots, or a frame of the page's there. */

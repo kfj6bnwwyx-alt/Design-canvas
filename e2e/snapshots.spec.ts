@@ -242,6 +242,50 @@ test('with the app down, an element on a snapshot is selected and read, commente
   await request.post('/__canvas/api/comments/delete', { data: { id: threads[0].id } });
 });
 
+test('a press the instant a snapshot can be read still picks, as Chrome drops one on a frame only just drawn', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  await expect.poll(async () => (await listed(request)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  // Where the heading is on the board: the snapshot takes the same place once the board is open again.
+  const heading = await live.locator('h1').boundingBox();
+  if (!heading) throw new Error('the heading is not on screen');
+
+  await stopSite();
+  await page.reload();
+  // Armed before the snapshot can be read, so the press is the first thing that happens once it can: its page was drawn
+  // a few ms ago, which is when Chrome loses a press (SPEC.md, "Last-seen snapshots"). The board tells the page.
+  const readable = page
+    .locator('.device-snapshot')
+    .first()
+    .evaluate(
+      (el) =>
+        new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            if (!el.classList.contains('is-reading')) return;
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(el, { attributes: true, attributeFilter: ['class'] });
+          if (el.classList.contains('is-reading')) resolve();
+        }),
+      undefined,
+      { timeout: 20_000 },
+    );
+  await readable;
+  await page.mouse.click(heading.x + heading.width / 2, heading.y + heading.height / 2);
+  await expect(page.locator('.sel-name')).toContainText('h1');
+  await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
+
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 20_000 });
+});
+
 test('a page left open while the app was down keeps being kept once the app is back, without reloading', async ({
   page,
   request,
