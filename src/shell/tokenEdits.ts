@@ -9,11 +9,18 @@ import { changeKey, type EditContext, isTokenTracked, type TrackedEdit } from '.
 /** A token going from the value the page has to another. */
 export interface TokenChange {
   name: string;
-  /** What the page computes it to now, before any edit of ours. */
+  /** What Claude is told it was: the declaration's own text where the page could say (`var(--blue-500)`), else the computed value. */
   from: string;
+  /** What the page computed it to when the edit began, when that is not `from`: the value that was on screen. */
+  computed?: string;
   to: string;
   /** The project files that declare it, when known: where Claude changes it. */
   declaredIn?: string[];
+  /**
+   * Start from `from` even if the token has an edit: the page now declares what the last edit asked for (it was
+   * verified), so that edit's `from` is no longer what is in source.
+   */
+  restart?: boolean;
 }
 
 /** Values compared as text with the spacing made even: `#fff` typed with a trailing space is the same value. */
@@ -37,18 +44,28 @@ export function tokenValueOf(t: TrackedEdit): string | undefined {
 /** Every token edit on the board, in the order they were made. */
 export const tokenEdits = (edits: readonly TrackedEdit[]): TrackedEdit[] => edits.filter(isTokenTracked);
 
+/** What an edit's change started from: the token's declared text, and what it computed to. */
+function startOf(existing: TrackedEdit | undefined, change: TokenChange): { from: string; computed?: string } {
+  if (existing && !change.restart) {
+    return { from: existing.edit.changes[0]?.from ?? change.from, computed: existing.edit.token?.computed };
+  }
+  return { from: change.from, computed: change.computed };
+}
+
 /**
  * The list with this token's edit made, moved on or dropped. The first `from` is kept however often the value changes,
- * so what the page had stays what Claude is told it was; a change back to it drops the edit. A name that isn't a token
- * changes nothing.
+ * so what the page had stays what Claude is told it was (unless `restart`: the page has taken the last edit since); a
+ * change back to it, as declared or as computed, drops the edit. A name that isn't a token changes nothing.
  */
 export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: EditContext): TrackedEdit[] {
   const { name, to, declaredIn } = change;
   if (!isTokenName(name)) return edits;
   const elementId = tokenElementId(name);
   const existing = tokenEdit(edits, name);
-  const from = existing?.edit.changes[0]?.from ?? change.from;
-  if (sameText(from, to)) return edits.filter((t) => t !== existing);
+  const { from, computed } = startOf(existing, change);
+  if (sameText(from, to) || (computed !== undefined && sameText(computed, to))) {
+    return edits.filter((t) => t !== existing);
+  }
   const files = declaredIn ?? existing?.edit.token?.declaredIn;
   const next: TrackedEdit = {
     frameId: '',
@@ -58,7 +75,11 @@ export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: Edit
       id: existing?.edit.id ?? ctx.idFor(elementId),
       framework: ctx.framework,
       css: ctx.css,
-      token: { name, ...(files?.length ? { declaredIn: files } : {}) },
+      token: {
+        name,
+        ...(files?.length ? { declaredIn: files } : {}),
+        ...(computed !== undefined && !sameText(computed, from) ? { computed } : {}),
+      },
       changes: [{ prop: name, from, to }],
       status: 'pending',
     },

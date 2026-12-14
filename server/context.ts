@@ -7,6 +7,7 @@ import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
 import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
+import { rootDeclarations } from './rootDeclarations.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -79,15 +80,12 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
   };
 }
 
-/** CSS custom properties declared in `:root`, `html` and `@theme` blocks. */
+/** CSS custom properties declared on the root (`:root`, `html`, `@theme`), each with its last declared text; see `rootDeclarations`. */
 export function readTokens(css: string): Record<string, string> {
   const tokens: Record<string, string> = {};
-  // No pattern overlaps another before the brace, so a long run without `{` can't backtrack.
-  for (const block of css.matchAll(/(?:(?::root|\bhtml)\s*|@theme\b[^{]*)\{([^{}]*)\}/g)) {
-    for (const [, name, value] of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);?/g)) {
-      if (Object.keys(tokens).length >= MAX_TOKENS) return tokens;
-      tokens[name] = value.trim().slice(0, 200);
-    }
+  for (const [name, value] of rootDeclarations(css)) {
+    if (Object.keys(tokens).length >= MAX_TOKENS) break;
+    tokens[name] = value.slice(0, 200);
   }
   return tokens;
 }

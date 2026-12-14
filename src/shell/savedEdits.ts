@@ -4,10 +4,12 @@
 // the server (`.canvas/edits.json`); here is the canvas's side: the changes, raw CSS values, group and choice. Page
 // element ids don't survive a reload; anchors find the elements again.
 
+import type { Edit } from '../shared/edit.ts';
 import { isEdit } from '../shared/editParse.ts';
 import { isObject, str } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
-import type { Pair, TrackedEdit } from './edits.ts';
+import { tokenElementId } from '../shared/tokens.ts';
+import { changeKey, type Pair, type TrackedEdit } from './edits.ts';
 
 export const EDITS_VERSION = 1;
 const MAX_SAVED = 2_000_000;
@@ -24,17 +26,43 @@ function parsePairs(values: Record<string, unknown>): Record<string, Pair> {
   return pairs;
 }
 
+/**
+ * Whether a saved token edit hangs together: it belongs to no screen or group, is listed under its own token's id, and
+ * holds the one pair of values its change goes between. What was edited by hand to disagree is dropped.
+ */
+function tokenAgrees(
+  t: { frameId: string; elementId: string; group: string },
+  edit: Edit,
+  values: Record<string, Pair>,
+) {
+  const name = edit.token?.name;
+  const change = edit.changes[0];
+  // An element's edit never sits under a token's id, where a token's edit would be looked for.
+  if (name === undefined) return !t.elementId.startsWith(tokenElementId(''));
+  const pair = values[changeKey(name, null)];
+  return (
+    t.frameId === '' &&
+    t.group === '' &&
+    t.elementId === tokenElementId(name) &&
+    Object.keys(values).length === 1 &&
+    pair?.from === change.from &&
+    pair.to === change.to
+  );
+}
+
 function parseSaved(t: unknown): TrackedEdit | null {
   if (!isObject(t) || !str(t.frameId, 64) || !str(t.elementId, 200) || !str(t.group, 64)) return null;
   if (!isEdit(t.edit) || !isObject(t.values)) return null;
   if (t.edit.thread !== undefined && !isId(t.edit.thread)) return null;
+  const values = parsePairs(t.values);
+  if (!tokenAgrees({ frameId: t.frameId, elementId: t.elementId, group: t.group }, t.edit, values)) return null;
   return {
     frameId: t.frameId,
     elementId: t.elementId,
     group: t.group,
     ...(t.notChosen === true && { notChosen: true as const }),
     edit: { ...t.edit, status: 'pending' },
-    values: parsePairs(t.values),
+    values,
   };
 }
 

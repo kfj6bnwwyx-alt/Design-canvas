@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { TokenMemory } from './tokenMemory.ts';
+
+describe('TokenMemory', () => {
+  it('knows a token a page reported, by page, so another page, never read, does not', () => {
+    const m = new TokenMemory();
+    m.note('/', ['--brand']);
+    expect(m.has('/', '--brand')).toBe(true);
+    expect(m.has('/other', '--brand')).toBe(false);
+    expect(m.has('/', '--gap')).toBe(false);
+  });
+
+  it('says whether a report told it something new', () => {
+    const m = new TokenMemory();
+    expect(m.note('/', ['--a'])).toBe(true);
+    expect(m.note('/', ['--a'])).toBe(false);
+    expect(m.note('/', ['--a', '--b'])).toBe(true);
+    expect(m.note('/', [])).toBe(false);
+  });
+
+  it('takes a plain #anchor for the same page and a #/route for its own', () => {
+    const m = new TokenMemory();
+    m.note('/page#top', ['--a']);
+    expect(m.has('/page', '--a')).toBe(true);
+    expect(m.has('/#/x', '--a')).toBe(false);
+  });
+
+  it('keeps a token a page once had, which Claude may since have renamed', () => {
+    const m = new TokenMemory();
+    m.note('/', ['--old']);
+    m.note('/', ['--new']);
+    expect(m.has('/', '--old')).toBe(true);
+  });
+});

@@ -49,6 +49,8 @@ function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: 
       frames: FRAMES,
       connected: CONNECTED,
       inspectors,
+      declares: () => true,
+      learned: 0,
       setStatus,
       clearPreview,
       restorePreview,

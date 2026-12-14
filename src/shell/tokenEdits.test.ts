@@ -54,6 +54,58 @@ describe('recordToken', () => {
   });
 });
 
+describe('recordToken with a declaration the page could read', () => {
+  const declared = (to: string, over = {}) => change(to, { from: 'var(--blue-500)', computed: '#3b82f6', ...over });
+
+  it('tells Claude the declared text as `from`, and the computed value beside it', () => {
+    const [t] = recordToken([], declared('#ff0000'), ctx());
+    expect(t.edit.changes).toEqual([{ prop: '--brand', from: 'var(--blue-500)', to: '#ff0000' }]);
+    expect(t.edit.token).toEqual({ name: '--brand', computed: '#3b82f6' });
+    expect(t.values[changeKey('--brand', null)]).toEqual({ from: 'var(--blue-500)', to: '#ff0000' });
+  });
+
+  it('carries no computed value when it is the declared text', () => {
+    const [t] = recordToken([], change('#ff0000', { computed: '#111111' }), ctx());
+    expect(t.edit.token).toEqual({ name: '--brand' });
+  });
+
+  it('drops the edit when the value goes back to what was on screen, or to what was declared', () => {
+    const first = recordToken([], declared('#ff0000'), ctx());
+    expect(recordToken(first, declared('#3b82f6'), ctx())).toEqual([]);
+    expect(recordToken(first, declared('var(--blue-500)'), ctx())).toEqual([]);
+  });
+
+  it('keeps the first declared text and computed value as the value moves on', () => {
+    const first = recordToken([], declared('#ff0000'), ctx());
+    const next = recordToken(first, declared('#00ff00', { from: '#ff0000', computed: '#ff0000' }), ctx());
+    expect(next[0].edit.changes[0].from).toBe('var(--blue-500)');
+    expect(next[0].edit.token?.computed).toBe('#3b82f6');
+  });
+});
+
+describe('recordToken after the edit was verified', () => {
+  it('starts from what the page declares now, not from what it declared before the last edit', () => {
+    const first = recordToken([], change('#ff0000'), ctx());
+    // Source holds #ff0000 now. A new edit goes from there, under the same id so the list shows one edit.
+    const next = recordToken(first, change('#0000ff', { from: '#ff0000', restart: true }), ctx());
+    expect(next).toHaveLength(1);
+    expect(next[0].edit.id).toBe(first[0].edit.id);
+    expect(next[0].edit.changes).toEqual([{ prop: '--brand', from: '#ff0000', to: '#0000ff' }]);
+  });
+
+  it('keeps an edit that goes back to the first value, since source holds the second', () => {
+    const first = recordToken([], change('#ff0000'), ctx());
+    const back = recordToken(first, change('#111111', { from: '#ff0000', restart: true }), ctx());
+    expect(back).toHaveLength(1);
+    expect(back[0].edit.changes[0]).toEqual({ prop: '--brand', from: '#ff0000', to: '#111111' });
+  });
+
+  it('drops the edit when the value goes back to what the page declares now', () => {
+    const first = recordToken([], change('#ff0000'), ctx());
+    expect(recordToken(first, change('#ff0000', { from: '#ff0000', restart: true }), ctx())).toEqual([]);
+  });
+});
+
 describe('sameText', () => {
   it('ignores the spacing around and inside a value', () => {
     expect(sameText(' 4px  8px', '4px 8px ')).toBe(true);

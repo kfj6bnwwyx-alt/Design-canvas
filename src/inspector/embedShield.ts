@@ -175,7 +175,11 @@ export function embedUnder(el: Element, x: number, y: number): Element {
 const REFRESH_MS = 250;
 
 /** Puts the shield back where the page dropped it as the pointer comes over the page, before it can be used. */
-export function refreshOnPointer(shield: EmbedShield, win: Window = window, now = () => performance.now()): () => void {
+export function refreshOnPointer(
+  shield: { refresh(): void },
+  win: Window = window,
+  now = () => performance.now(),
+): () => void {
   let last = Number.NEGATIVE_INFINITY;
   const over = () => {
     if (now() - last < REFRESH_MS) return;

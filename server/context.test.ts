@@ -60,6 +60,45 @@ describe('readTokens', () => {
   });
 });
 
+describe('readTokens by the inspector’s rule', () => {
+  it('takes a selector list that names the root', () => {
+    expect(
+      Object.keys(
+        readTokens(
+          ':root, [data-theme=light] { --a: 1 } :root, :host { --b: 2 } html, body { --c: 3 } body { --d: 4 }',
+        ),
+      ),
+    ).toEqual(['--a', '--b', '--c']);
+  });
+
+  it('leaves out a theme’s own rule, a nested rule, and anything inside a media query', () => {
+    expect(
+      readTokens(
+        '.dark { --a: 1 } :root.dark { --b: 2 } [data-theme=dark] { --c: 3 } :root { --d: 4; .x { --e: 5 } } @media (min-width: 1px) { :root { --f: 6 } }',
+      ),
+    ).toEqual({ '--d': '4' });
+  });
+
+  it('looks inside a layer, @supports and a container query, as Tailwind 4 writes its theme', () => {
+    expect(
+      readTokens(
+        '@layer theme { :root, :host { --x: 1 } } @supports (a: b) { html { --y: 2 } } @theme inline { --z: 3 }',
+      ),
+    ).toEqual({ '--x': '1', '--y': '2', '--z': '3' });
+  });
+
+  it('keeps the last text a token is declared with, as the inspector does', () => {
+    expect(readTokens(':root { --a: red } html { --a: var(--blue) } .dark { --a: black }')).toEqual({
+      '--a': 'var(--blue)',
+    });
+  });
+
+  it('is not slowed down by a statement before a rule or a huge run of nothing', () => {
+    expect(readTokens('@import "x.css"; @layer a, b; :root { --a: 1 }')).toEqual({ '--a': '1' });
+    expect(Object.keys(readTokens(`${'a{}'.repeat(30000)}:root { --a: 1 }`))).toEqual([]);
+  });
+});
+
 describe('tokenFiles', () => {
   it('names each file that declares a token, in order, and no file for a class’s own property', () => {
     expect(
@@ -69,6 +108,15 @@ describe('tokenFiles', () => {
         { file: 'src/none.css', css: '.a { color: red }' },
       ]),
     ).toEqual({ '--brand': ['src/base.css', 'src/theme.css'], '--gap': ['src/base.css'] });
+  });
+
+  it('names a file for a token declared only in a selector list, and none for one only inside a media query', () => {
+    expect(
+      tokenFiles([
+        { file: 'a.css', css: ':root, [data-theme=light] { --brand: red }' },
+        { file: 'b.css', css: '@media (min-width: 1px) { :root { --wide: 1px } }' },
+      ]),
+    ).toEqual({ '--brand': ['a.css'] });
   });
 
   it('keeps ten files at most for one token', () => {

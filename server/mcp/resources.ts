@@ -91,6 +91,20 @@ function registerEditPicture(server: McpServer, pictures: Pick<EditPictures, 'ge
 }
 
 /**
+ * Where a token edit's token is declared, for the one who changes it: the files (the edit's own, else the project's),
+ * the text the project's CSS declares it with now, and what the page computed it to. The edit's `from` is the page's
+ * declared text when it could say; this is the project's.
+ */
+function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
+  return {
+    name: token.name,
+    declaredIn: token.declaredIn ?? ctx.tokenFiles[token.name] ?? [],
+    declaredAs: ctx.tokens[token.name] ?? null,
+    computed: token.computed ?? null,
+  };
+}
+
+/**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
  */
@@ -113,9 +127,11 @@ export function editContext(e: Edit, ctx: ProjectContext) {
         return /^(p|m|gap)[trblxyse]?-[\d.]+$/.test(cls) ? ['--spacing'] : [];
       }),
   );
+  if (e.token) wanted.add(e.token.name);
   const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
   return {
     edit: e,
+    ...(e.token && { token: tokenContext(e.token, ctx) }),
     similarElements: e.element?.similar ?? 1,
     sharedComponentLikely: (e.element?.similar ?? 1) > 1,
     components,

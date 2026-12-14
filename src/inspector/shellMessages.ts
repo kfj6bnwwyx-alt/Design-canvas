@@ -24,7 +24,7 @@ export interface InspectorParts {
   picker: Pick<Picker, 'clearHover' | 'pointAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
   theme: Pick<ThemeOverride, 'set'>;
   /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
-  tokens?: { preview: Pick<TokenPreview, 'set'>; read: typeof readTokens };
+  tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokens };
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Whether the board is using this screen itself. */
@@ -88,6 +88,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       picker.report();
       break;
     case 'read-tokens':
+      parts.tokens?.preview.refresh();
       if (parts.tokens) send({ type: 'tokens-read', requestId: msg.requestId, tokens: parts.tokens.read() });
       break;
     case 'describe':

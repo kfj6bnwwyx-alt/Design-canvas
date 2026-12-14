@@ -1,6 +1,6 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
-import { MAX_DECLARED_IN, TOKEN_NAME } from './tokens.ts';
+import { isProjectPath, isTokenValue, MAX_DECLARED_IN, TOKEN_NAME } from './tokens.ts';
 
 const ID = /^[\w~-]{1,64}$/;
 
@@ -22,15 +22,20 @@ function isElementEdit(e: Record<string, unknown>): boolean {
   return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
 }
 
-/** A token edit: one change, from the token's value to another, whatever its scope. */
+/** The project files a token edit names: a few relative paths, never one that leaves the project. */
+const isDeclaredIn = (v: unknown): boolean =>
+  v === undefined || (Array.isArray(v) && v.length <= MAX_DECLARED_IN && v.every(isProjectPath));
+
+/** A token edit: one change, from what the declaration holds to a value, whatever its scope; both read as one value. */
 function isTokenShape(e: Record<string, unknown>): boolean {
   if (!isObject(e.token) || e.element !== undefined) return false;
-  const { name, declaredIn } = e.token;
-  if (typeof name !== 'string' || !TOKEN_NAME.test(name)) return false;
-  const files = declaredIn === undefined || (Array.isArray(declaredIn) && declaredIn.length <= MAX_DECLARED_IN);
-  if (!files || (Array.isArray(declaredIn) && !declaredIn.every((f) => str(f, 300)))) return false;
-  const [only] = e.changes as Change[];
-  return (e.changes as unknown[]).length === 1 && only.prop === name && only.media === undefined;
+  const { name, declaredIn, computed } = e.token;
+  if (typeof name !== 'string' || !TOKEN_NAME.test(name) || !isDeclaredIn(declaredIn)) return false;
+  if (computed !== undefined && !isTokenValue(computed)) return false;
+  const changes = e.changes as Change[];
+  if (changes.length !== 1) return false;
+  const [only] = changes;
+  return only.prop === name && only.media === undefined && isTokenValue(only.from) && isTokenValue(only.to);
 }
 
 /**

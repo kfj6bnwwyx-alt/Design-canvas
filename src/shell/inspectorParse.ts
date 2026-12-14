@@ -5,7 +5,7 @@ import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
-import { isTokenName, MAX_TOKEN_VALUE, MAX_TOKENS } from '../shared/tokens.ts';
+import { isTokenName, isTokenValue, MAX_TOKENS } from '../shared/tokens.ts';
 
 type Check = (v: unknown) => boolean;
 
@@ -61,7 +61,9 @@ const snapshot = shape({
 });
 const liveToken = shape({
   name: isTokenName,
-  value: (v) => typeof v === 'string' && v.length <= MAX_TOKEN_VALUE,
+  // What the shell makes an edit of, so it is held to what an edit may carry.
+  value: isTokenValue,
+  declared: optional(isTokenValue),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 

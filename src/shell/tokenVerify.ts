@@ -58,9 +58,18 @@ export function tokenDifferences(name: string, want: string, got: readonly LiveT
   return sameTokenValue(want, seen.value) ? [] : [`${name}: wanted ${want}, got ${seen.value}`];
 }
 
-/** The screens that read a token edit back: every connected one, variants too, since a token is the same everywhere. */
-export function tokenPlan(frames: readonly FrameModel[], connected: Record<string, boolean>): string[] | null {
-  const ids = frames.filter((f) => connected[f.id]).map((f) => f.id);
+/**
+ * The screens that read a token edit back: the connected ones whose page has been seen to declare the token, variants
+ * too. A screen that never reported it (a draft with its own CSS, a page on another origin, a sheet it can't read) has
+ * nothing to compare and is left out. Null while there is none, so the edit waits, as an element edit does when no
+ * screen shows its page.
+ */
+export function tokenPlan(
+  frames: readonly FrameModel[],
+  connected: Record<string, boolean>,
+  declares: (frame: FrameModel) => boolean,
+): string[] | null {
+  const ids = frames.filter((f) => connected[f.id] && declares(f)).map((f) => f.id);
   return ids.length ? ids : null;
 }
 

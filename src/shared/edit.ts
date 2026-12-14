@@ -57,6 +57,11 @@ export interface TokenTarget {
   name: string;
   /** The project files whose rules declare it (relative paths), when the canvas could tell: where to change it. */
   declaredIn?: string[];
+  /**
+   * What the page computed the token to when the edit began, where the change's `from` is the declaration's own text
+   * (`var(--blue-500)`): the value that was on screen, for telling the two apart.
+   */
+  computed?: string;
 }
 
 /**

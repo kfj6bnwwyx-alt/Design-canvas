@@ -45,6 +45,15 @@ describe('isEdit for a token', () => {
     expect(isEdit({ ...token, token: { name: '--brand' } })).toBe(true);
   });
 
+  it('takes the declared text as its from, and the computed value beside it', () => {
+    const declared = {
+      ...token,
+      token: { name: '--brand', computed: '#3b82f6' },
+      changes: [{ prop: '--brand', from: 'var(--blue-500)', to: '#ff0000' }],
+    };
+    expect(isEdit(declared)).toBe(true);
+  });
+
   it.each([
     ['a name that is no custom property', { ...token, token: { name: 'brand' } }],
     ['a name with characters that end a rule', { ...token, token: { name: '--a;b' } }],
@@ -55,6 +64,13 @@ describe('isEdit for a token', () => {
     ['a value over 500 characters', { ...token, changes: [{ ...token.changes[0], to: 'x'.repeat(501) }] }],
     ['an element as well', { ...token, element: edit.element }],
     ['files that are not text', { ...token, token: { name: '--brand', declaredIn: [1] } }],
+    ['a value with a bracket left open', { ...token, changes: [{ ...token.changes[0], to: 'calc(1px' }] }],
+    ['a from that holds a fetch', { ...token, changes: [{ ...token.changes[0], from: 'url(x)' }] }],
+    ['a from with a declaration break', { ...token, changes: [{ ...token.changes[0], from: 'red; color: blue' }] }],
+    ['a computed value that is not one', { ...token, token: { name: '--brand', computed: 'a;b' } }],
+    ['an absolute file', { ...token, token: { name: '--brand', declaredIn: ['/etc/passwd'] } }],
+    ['a file that leaves the project', { ...token, token: { name: '--brand', declaredIn: ['../x.css'] } }],
+    ['a file with a backslash', { ...token, token: { name: '--brand', declaredIn: ['a\\b.css'] } }],
     ['more than ten files', { ...token, token: { name: '--brand', declaredIn: Array(11).fill('a.css') } }],
   ])('refuses %s', (_, bad) => {
     expect(isEdit(bad)).toBe(false);

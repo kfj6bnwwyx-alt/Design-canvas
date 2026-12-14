@@ -58,12 +58,20 @@ describe('tokenPlan', () => {
       ...(variantOf && { variant: { name: 'V', of: variantOf } }),
     }) as FrameModel;
 
-  it('is every connected screen, variants included, since a token is the same everywhere', () => {
-    expect(tokenPlan([frame('a'), frame('v', 'a'), frame('c')], { a: true, v: true })).toEqual(['a', 'v']);
+  const all = () => true;
+
+  it('is every connected screen that declares it, variants included, since a token is the same everywhere', () => {
+    expect(tokenPlan([frame('a'), frame('v', 'a'), frame('c')], { a: true, v: true }, all)).toEqual(['a', 'v']);
   });
 
-  it('waits (null) while no screen is connected', () => {
-    expect(tokenPlan([frame('a')], {})).toBeNull();
+  it('leaves out a connected screen whose page was never seen to declare the token', () => {
+    const own = (f: FrameModel) => f.id !== 'draft';
+    expect(tokenPlan([frame('a'), frame('draft')], { a: true, draft: true }, own)).toEqual(['a']);
+  });
+
+  it('waits (null) while no screen is connected, or none that declares it can be checked', () => {
+    expect(tokenPlan([frame('a')], {}, all)).toBeNull();
+    expect(tokenPlan([frame('a')], { a: true }, () => false)).toBeNull();
   });
 });
 

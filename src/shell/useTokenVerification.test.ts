@@ -8,7 +8,7 @@ import type { Inspectors } from './bridge.ts';
 import { ctx } from './editFixtures.ts';
 import { renderHook } from './testRender.ts';
 import { recordToken } from './tokenEdits.ts';
-import { useVerification } from './useVerification.ts';
+import { sharedReads, useVerification } from './useVerification.ts';
 
 const frame = (id: string, variantOf?: string): FrameModel =>
   ({
@@ -24,7 +24,11 @@ const [token] = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000
 const applied: Record<string, Edit> = { [token.edit.id]: { ...token.edit, status: 'applied' } };
 
 /** What each screen says it computes: `shows` per screen id, null for a screen that doesn't answer. */
-function setup(shows: Record<string, string | null>, frames = [frame('f1'), frame('v', 'f1')]) {
+function setup(
+  shows: Record<string, string | null>,
+  frames = [frame('f1'), frame('v', 'f1')],
+  declares: (f: FrameModel) => boolean = () => true,
+) {
   const setStatus = vi.fn(async () => {});
   const clearPreview = vi.fn();
   const restorePreview = vi.fn();
@@ -32,7 +36,8 @@ function setup(shows: Record<string, string | null>, frames = [frame('f1'), fram
   const readTokens = vi.fn(async (frameId: string): Promise<LiveToken[] | null> => {
     asked.push(frameId);
     const value = shows[frameId];
-    return value === null || value === undefined ? null : [{ name: '--brand', value }];
+    if (value === null || value === undefined) return null;
+    return value === '' ? [] : [{ name: '--brand', value }];
   });
   renderHook(() =>
     useVerification({
@@ -45,9 +50,11 @@ function setup(shows: Record<string, string | null>, frames = [frame('f1'), fram
       clearPreview,
       restorePreview,
       readTokens,
+      declares,
+      learned: 0,
     }),
   );
-  return { setStatus, clearPreview, restorePreview, asked };
+  return { setStatus, clearPreview, restorePreview, asked, readTokens };
 }
 
 const run = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -57,6 +64,55 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('verifying a token edit where a screen never had the token', () => {
+  it('checks only the screens whose page was seen to declare it, so a draft with its own CSS is not failed', async () => {
+    const draft = frame('draft');
+    const h = setup({ f1: '#ff0000', draft: null }, [frame('f1'), draft], (f) => f.id !== 'draft');
+    await run();
+    expect(h.asked).toEqual(['f1']);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(token.edit.id, 'verified', undefined);
+  });
+
+  it('waits, neither failing nor verifying, while no screen that declares it can be checked', async () => {
+    const h = setup({ f1: '#ff0000' }, [frame('f1')], () => false);
+    await run(12_000);
+    expect(h.asked).toEqual([]);
+    expect(h.clearPreview).not.toHaveBeenCalled();
+    expect(h.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('still fails a screen that did declare it and no longer does', async () => {
+    const h = setup({ f1: '' }, [frame('f1')]);
+    await run(11_000);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(token.edit.id, 'failed', '--brand: not declared on the page');
+  });
+});
+
+describe('sharedReads', () => {
+  it('reads a screen once for every edit asking inside a round, and again after the round or a forget', async () => {
+    const calls: string[] = [];
+    let clock = 0;
+    const reads = sharedReads(
+      async (id) => {
+        calls.push(id);
+        return [];
+      },
+      () => clock,
+    );
+    await Promise.all([reads.read('a'), reads.read('a'), reads.read('b')]);
+    expect(calls).toEqual(['a', 'b']);
+    clock = 100;
+    await reads.read('a');
+    expect(calls).toEqual(['a', 'b']);
+    reads.forget();
+    await reads.read('a');
+    expect(calls).toEqual(['a', 'b', 'a']);
+    clock = 1000;
+    await reads.read('a');
+    expect(calls).toEqual(['a', 'b', 'a', 'a']);
+  });
 });
 
 describe('verifying a token edit', () => {

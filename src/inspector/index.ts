@@ -5,6 +5,7 @@
 import { DRAFT_BASE } from '../shared/drafts.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
 import { watchContentHeight } from './contentHeight.ts';
+import { refreshOnPointer } from './embedShield.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
@@ -118,6 +119,9 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const pins = new PinTracker(send);
   const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
   const use = new BoardUse();
+  // A page that sets its own adoptedStyleSheets drops the preview; it is put back as the pointer comes over, as the shield is.
+  const tokenPreview = new TokenPreview();
+  refreshOnPointer(tokenPreview);
   const parts: InspectorParts = {
     send,
     setMode: (next) => {
@@ -127,7 +131,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     previews,
     picker,
     theme: new ThemeOverride(),
-    tokens: { preview: new TokenPreview(), read: readTokens },
+    tokens: { preview: tokenPreview, read: readTokens },
     pins,
     working,
     use,

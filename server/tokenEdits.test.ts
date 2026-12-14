@@ -62,9 +62,33 @@ describe('a token edit and the pictures of elements', () => {
 });
 
 describe('a token edit and what an element’s context says', () => {
+  const project = {
+    components: [{ name: 'Card', file: 'Card.tsx' }],
+    tokens: { '--color-brand': '#1f6feb', '--other': '1px' },
+    tokenFiles: { '--color-brand': ['src/theme.css'] },
+    breakpoints: {},
+    docs: [],
+  };
+
   it('has no classes to match components by, and no similar elements', () => {
-    const ctx = { components: [{ name: 'Card', file: 'Card.tsx' }], tokens: {}, breakpoints: {}, docs: [] };
-    expect(editContext(token, ctx as never)).toMatchObject({ components: [], similarElements: 1 });
+    expect(editContext(token, project as never)).toMatchObject({ components: [], similarElements: 1 });
+  });
+
+  it('gives the token, where it is declared, how, and what the page computed it to', () => {
+    const withComputed = { ...token, token: { ...token.token, computed: '#1f6feb' } } as Edit;
+    const out = editContext(withComputed, project as never);
+    expect(out.token).toEqual({
+      name: '--color-brand',
+      declaredIn: ['src/app.css'],
+      declaredAs: '#1f6feb',
+      computed: '#1f6feb',
+    });
+    expect(out.tokens).toEqual({ '--color-brand': '#1f6feb' });
+  });
+
+  it('falls back on the project’s files when the edit lists none', () => {
+    const bare = { ...token, token: { name: '--color-brand' } } as Edit;
+    expect(editContext(bare, project as never).token).toMatchObject({ declaredIn: ['src/theme.css'], computed: null });
   });
 });
 

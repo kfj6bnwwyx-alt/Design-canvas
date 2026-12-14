@@ -74,3 +74,25 @@ describe('parseInspectorMessage', () => {
     expect(parse(msg)).toBeNull();
   });
 });
+
+describe('tokens-read', () => {
+  const read = (tokens: unknown) => parse({ type: 'tokens-read', requestId: 't1', tokens });
+
+  it('takes tokens with a value and, where the page could read it, the declaration’s text', () => {
+    const tokens = [
+      { name: '--a', value: '#3b82f6', declared: 'var(--blue)' },
+      { name: '--b', value: '4px' },
+    ];
+    expect(read(tokens)).toEqual({ type: 'tokens-read', requestId: 't1', tokens });
+  });
+
+  it.each([
+    ['a name that is no custom property', [{ name: 'a', value: '1' }]],
+    ['a value an edit could not carry', [{ name: '--a', value: 'url(x)' }]],
+    ['a value with a bracket left open', [{ name: '--a', value: 'calc(1px' }]],
+    ['a declared text an edit could not carry', [{ name: '--a', value: '1', declared: 'red; x: y' }]],
+    ['too many', Array.from({ length: 501 }, (_, i) => ({ name: `--t${i}`, value: '1' }))],
+  ])('drops %s', (_why, tokens) => {
+    expect(read(tokens)).toBeNull();
+  });
+});

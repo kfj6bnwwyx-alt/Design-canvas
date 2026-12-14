@@ -20,7 +20,7 @@ const FILE_NOTE =
   '(with a CSS framework these are classes: "from" is the class that sets the property today, "to" the class to use), ' +
   'then report back through the canvas MCP tools mark_applied / mark_failed. An edit with a "token" instead of an "element" ' +
   "changes a design token's declaration (the @theme block in Tailwind 4, else the :root rule, in token.declaredIn when listed): " +
-  'change that declaration from "from" to "to", keeping its notation, and touch no element. An edit\'s "rejected" lists versions the user turned down: context only, never to be applied. ' +
+  'change that declaration from "from" (the declaration’s own text, or its computed value; token.computed is what the page showed) to "to", keeping its notation, and touch no element. An edit\'s "rejected" lists versions the user turned down: context only, never to be applied. ' +
   'This file is rewritten by the canvas.';
 
 /**

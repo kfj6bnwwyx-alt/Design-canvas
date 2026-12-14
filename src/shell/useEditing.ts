@@ -7,7 +7,7 @@ import { sendState } from './editSending.ts';
 import type { Scope } from './edits.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
-import { tokenEdits } from './tokenEdits.ts';
+import { tokenEdits, tokenNameOf } from './tokenEdits.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
@@ -72,7 +72,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
   });
-  const reads = useTokenReads(inspectors);
+  const reads = useTokenReads(inspectors, frames);
   const onMeasured = useVerification({
     edits: edits.edits,
     sent: sentEdits.sent,
@@ -83,6 +83,8 @@ export function useEditing({
     clearPreview: edits.clearPreview,
     restorePreview: edits.restorePreview,
     readTokens: reads.read,
+    declares: reads.has,
+    learned: reads.learned,
   });
   const tokens = useTokens({
     frames,
@@ -92,6 +94,11 @@ export function useEditing({
     read: reads.read,
     change: edits.setToken,
     discard: sending.resetElement,
+    verified: new Set(
+      tokenEdits(edits.edits)
+        .filter((t) => sendState(t, sentEdits.sent[t.edit.id]) === 'verified')
+        .map((t) => tokenNameOf(t) ?? ''),
+    ),
     stateKey: tokenEdits(edits.edits)
       .map((t) => `${t.edit.id}:${sendState(t, sentEdits.sent[t.edit.id])}`)
       .join(','),

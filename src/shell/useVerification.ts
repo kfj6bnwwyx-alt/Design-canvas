@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken } from '../shared/tokens.ts';
@@ -6,6 +6,7 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
+import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
@@ -32,6 +33,10 @@ interface Options {
   restorePreview: (t: TrackedEdit) => void;
   /** What a screen reports its tokens as now; null when it doesn't answer. */
   readTokens: (frameId: string) => Promise<LiveToken[] | null>;
+  /** Whether this screen's page has been seen to declare the token: only those are checked. */
+  declares: (frame: FrameModel, name: string) => boolean;
+  /** Changes when a page is seen to declare something new, so an edit waiting for a screen looks again. */
+  learned: number;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
@@ -90,8 +95,34 @@ async function problemsOnceSettled(
 }
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
-function tokenChecks({ frames, connected }: Pick<Options, 'frames' | 'connected'>): Check[] | null {
-  return tokenPlan(frames, connected)?.map((frameId) => ({ frameId, expected: {} })) ?? null;
+function tokenChecks(t: TrackedEdit, { frames, connected, declares }: Options): Check[] | null {
+  const name = tokenNameOf(t);
+  if (name === null) return null;
+  return tokenPlan(frames, connected, (f) => declares(f, name))?.map((frameId) => ({ frameId, expected: {} })) ?? null;
+}
+
+/** How long one read of a screen's tokens may stand in for another's: a round of checks, not the next one. */
+const ROUND = 250;
+
+interface SharedReads {
+  read: Options['readTokens'];
+  /** Drop what was read: a preview has just been taken off, so an earlier read still shows it. */
+  forget: () => void;
+}
+
+/** A screen's tokens are read once for every token edit that wants them in a round, not once for each. */
+export function sharedReads(readTokens: Options['readTokens'], now = () => Date.now()): SharedReads {
+  const taken = new Map<string, { at: number; read: Promise<LiveToken[] | null> }>();
+  return {
+    forget: () => taken.clear(),
+    read: (frameId) => {
+      const was = taken.get(frameId);
+      if (was && now() - was.at < ROUND) return was.read;
+      const read = readTokens(frameId);
+      taken.set(frameId, { at: now(), read });
+      return read;
+    },
+  };
 }
 
 /**
@@ -105,6 +136,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   const latest = useLatest(opts);
   const running = useRef(new Set<string>());
   const requests = useRequests<Measured>('m', MEASURE_TIMEOUT);
+  const [reads] = useState(() => sharedReads((frameId) => latest.current.readTokens(frameId)));
 
   const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
     if (!t.edit.element) return Promise.resolve(null);
@@ -116,8 +148,9 @@ export function useVerification(opts: Options): (msg: Measured) => void {
 
   const verify = async (t: TrackedEdit, checks: Check[]) => {
     latest.current.clearPreview(t);
+    reads.forget();
     const probe: Probe = isTokenTracked(t)
-      ? (edit, found) => tokenProblemsNow(edit, found, latest.current.readTokens)
+      ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
       : (edit, found) => problemsNow(edit, found, measure);
     const problems = await problemsOnceSettled(t, checks, probe, latest);
     if (!problems) return;
@@ -133,14 +166,14 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       const id = t.edit.id;
       // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
       if (sendState(t, opts.sent[id]) !== 'applied' || running.current.has(id)) continue;
-      const checks = isTokenTracked(t) ? tokenChecks(opts) : plan(t, opts.frames, opts.connected);
+      const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected);
       if (!checks) continue;
       running.current.add(id);
       verify(t, checks)
         .catch((err: Error) => console.warn(`canvas: couldn't check edit ${id}: ${err.message}`))
         .finally(() => running.current.delete(id));
     }
-  }, [opts.edits, opts.sent, opts.frames, opts.connected]);
+  }, [opts.edits, opts.sent, opts.frames, opts.connected, opts.learned]);
 
   return requests.answered;
 }
