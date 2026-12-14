@@ -627,6 +627,26 @@ test.describe('a page with a frame of its own', () => {
     await quiet(page);
     await wheelPans(page);
   });
+
+  test('in Interact Esc lets go past a menu button left expanded after its menu closed, not while the menu shows', async ({
+    page,
+  }) => {
+    await openNested(page, '?stale');
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await wheelScrollsFeed(page);
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelPans(page);
+
+    // The same button with its menu showing: Esc is the menu's.
+    await openNested(page, '?open');
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('.feed li').nth(2).click();
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelScrollsFeed(page);
+  });
 });
 
 test.describe('a document card', () => {
