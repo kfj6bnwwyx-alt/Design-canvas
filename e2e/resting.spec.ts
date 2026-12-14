@@ -10,8 +10,10 @@ import { expect, type Page, test } from '@playwright/test';
 // site this file serves, with a board of nine screens written into its .canvas/ before it starts. The page opens with
 // `?rest-after=2000`, which shortens how long an unused screen waits (restTimes in src/shell/restingFacts.ts).
 
-const SITE = 5272;
-const CANVAS = 4572;
+// One canvas and site per worker, so `--workers 6 --repeat-each 12` loads the machine instead of sharing one canvas.
+const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+const SITE = 5272 + W;
+const CANVAS = 4572 + 4 * W;
 const SCREENS = 9;
 const LIVE_LIMIT = 6;
 const REST_AFTER = 2000;
