@@ -5,6 +5,7 @@
 
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
+import type { LiveToken } from './tokens.ts';
 
 export const CHANNEL = 'canvas';
 
@@ -152,6 +153,8 @@ export type InspectorMessage =
       styles: Partial<Record<StyleProp, string>>;
       wanted: Partial<Record<StyleProp, ResolvedValue>>;
     }
+  /** The answer to `read-tokens`: every token the page declares on its root, with what the page computes it to. */
+  | { type: 'tokens-read'; requestId: string; tokens: LiveToken[] }
   /**
    * A click in Comment mode, at page client `x`/`y`: on `element`, or on the
    * page itself (null: the body, or nothing in particular).
@@ -283,7 +286,14 @@ export type ShellMessage =
    * Show the page in one of the app's own themes by setting its class or
    * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.
    */
-  | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null };
+  | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null }
+  /**
+   * Show a design token (a custom property on the page's root) with another value, through a stylesheet the canvas owns
+   * in the page; `value: null` takes it away. Throwaway, like previews, and the same in every screen (SPEC.md "Tokens").
+   */
+  | { type: 'set-token'; name: string; value: string | null }
+  /** Read the tokens the page declares on its root, answered with `tokens-read`. */
+  | { type: 'read-tokens'; requestId: string };
 
 type Envelope<M> = M & { channel: typeof CHANNEL };
 

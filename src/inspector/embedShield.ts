@@ -31,6 +31,11 @@ const ours = new WeakSet<CSSStyleSheet>();
 /** Whether a sheet is this one, so a snapshot of the page leaves it out (pageSheets.ts). */
 export const isOwnSheet = (sheet: CSSStyleSheet): boolean => ours.has(sheet);
 
+/** Registers a sheet as the canvas's own, so a snapshot of the page leaves it out and a read of its rules skips it. */
+export const markOwnSheet = (sheet: CSSStyleSheet): void => {
+  ours.add(sheet);
+};
+
 type Frame = (fn: FrameRequestCallback) => void;
 
 /** Where a sheet can be adopted: the page, and each open shadow root in it (a component's own tree). */

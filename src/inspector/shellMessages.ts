@@ -10,6 +10,7 @@ import type { Previews } from './previews.ts';
 import type { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { ThemeOverride } from './theme.ts';
+import type { readTokens, TokenPreview } from './tokens.ts';
 import type { WheelFocus } from './wheel.ts';
 import type { WindowUnits } from './windowUnits.ts';
 import type { WorkingMark } from './working.ts';
@@ -22,6 +23,8 @@ export interface InspectorParts {
   previews: Pick<Previews, 'set' | 'reset' | 'props'>;
   picker: Pick<Picker, 'clearHover' | 'pointAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
   theme: Pick<ThemeOverride, 'set'>;
+  /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
+  tokens?: { preview: Pick<TokenPreview, 'set'>; read: typeof readTokens };
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Whether the board is using this screen itself. */
@@ -79,6 +82,13 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
     case 'set-theme':
       parts.theme.set(msg.theme, msg.value);
       picker.report();
+      break;
+    case 'set-token':
+      parts.tokens?.preview.set(msg.name, msg.value);
+      picker.report();
+      break;
+    case 'read-tokens':
+      if (parts.tokens) send({ type: 'tokens-read', requestId: msg.requestId, tokens: parts.tokens.read() });
       break;
     case 'describe':
       answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));
