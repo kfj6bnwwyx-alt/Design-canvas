@@ -6,12 +6,13 @@ import { isStale, resendPayload, STALE_AFTER, staleIds, waitedFor } from './stal
 
 const NOW = 10_000_000;
 const tracked = () => recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), ctx(), null, 'v1', 'v1');
-const edit = (over: Partial<Edit> = {}): Edit => ({
-  ...tracked()[0].edit,
-  status: 'pending',
-  sentAt: NOW - STALE_AFTER,
-  ...over,
-});
+const edit = (over: Partial<Edit> = {}): Edit =>
+  ({
+    ...tracked()[0].edit,
+    status: 'pending',
+    sentAt: NOW - STALE_AFTER,
+    ...over,
+  }) as Edit;
 
 describe('isStale', () => {
   it('flags a pending edit that has waited the whole time', () => {

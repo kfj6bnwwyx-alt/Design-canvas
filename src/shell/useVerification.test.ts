@@ -52,6 +52,7 @@ function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: 
       setStatus,
       clearPreview,
       restorePreview,
+      readTokens: async () => null,
     }),
   );
   return {

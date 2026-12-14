@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { sendState } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
+import { isTokenTracked, type TrackedEdit } from './edits.ts';
+import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
 import { type Check, differences, plan } from './verify.ts';
@@ -28,16 +30,35 @@ interface Options {
   clearPreview: (t: TrackedEdit) => void;
   /** Put an element's previews back (verification failed: show what was asked for again). */
   restorePreview: (t: TrackedEdit) => void;
+  /** What a screen reports its tokens as now; null when it doesn't answer. */
+  readTokens: (frameId: string) => Promise<LiveToken[] | null>;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
+
+/** What's wrong in the screens right now: how a kind of edit is read back from them. */
+type Probe = (t: TrackedEdit, checks: Check[]) => Promise<string[]>;
+
+/** A token edit's screens each say what they compute the token to, and are compared with what was asked for. */
+async function tokenProblemsNow(t: TrackedEdit, checks: Check[], readTokens: Options['readTokens']): Promise<string[]> {
+  const asked = tokenWant(t);
+  if (!asked) return [];
+  const problems: string[] = [];
+  for (const { frameId } of checks) {
+    const read = await readTokens(frameId);
+    problems.push(
+      ...(read ? tokenDifferences(asked.name, asked.want, read) : [`${asked.name}: a screen didn't answer`]),
+    );
+  }
+  return problems;
+}
 
 /** What's wrong in the screens right now, measured one after the other. */
 async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): Promise<string[]> {
   const problems: string[] = [];
   for (const check of checks) {
     const m = await measure(check.frameId, t, check.expected);
-    if (!m?.found) problems.push(`element not found on ${t.edit.element.page}`);
+    if (!m?.found) problems.push(`element not found on ${t.edit.element?.page}`);
     else problems.push(...differences(check.expected, m.styles, m.wanted));
   }
   return problems;
@@ -50,13 +71,13 @@ async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): P
 async function problemsOnceSettled(
   t: TrackedEdit,
   checks: Check[],
-  measure: Measure,
+  probe: Probe,
   latest: { current: Options },
 ): Promise<string[] | null> {
   const id = t.edit.id;
   const until = Date.now() + VERIFY_FOR;
   for (;;) {
-    const problems = await problemsNow(t, checks, measure);
+    const problems = await probe(t, checks);
     const now = latest.current.edits.find((e) => e.edit.id === id);
     if (!now || sendState(now, latest.current.sent[id]) !== 'applied') {
       // Checking took its preview away, and it's still an edit that isn't in the source.
@@ -66,6 +87,11 @@ async function problemsOnceSettled(
     if (!problems.length || Date.now() > until) return problems;
     await new Promise((r) => setTimeout(r, RETRY_EVERY));
   }
+}
+
+/** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
+function tokenChecks({ frames, connected }: Pick<Options, 'frames' | 'connected'>): Check[] | null {
+  return tokenPlan(frames, connected)?.map((frameId) => ({ frameId, expected: {} })) ?? null;
 }
 
 /**
@@ -81,6 +107,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   const requests = useRequests<Measured>('m', MEASURE_TIMEOUT);
 
   const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
+    if (!t.edit.element) return Promise.resolve(null);
     const { selector, text, html } = t.edit.element;
     return requests.ask((requestId) =>
       latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, want }),
@@ -89,7 +116,10 @@ export function useVerification(opts: Options): (msg: Measured) => void {
 
   const verify = async (t: TrackedEdit, checks: Check[]) => {
     latest.current.clearPreview(t);
-    const problems = await problemsOnceSettled(t, checks, measure, latest);
+    const probe: Probe = isTokenTracked(t)
+      ? (edit, found) => tokenProblemsNow(edit, found, latest.current.readTokens)
+      : (edit, found) => problemsNow(edit, found, measure);
+    const problems = await problemsOnceSettled(t, checks, probe, latest);
     if (!problems) return;
     const unique = [...new Set(problems)];
     if (unique.length) latest.current.restorePreview(t);
@@ -103,7 +133,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       const id = t.edit.id;
       // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
       if (sendState(t, opts.sent[id]) !== 'applied' || running.current.has(id)) continue;
-      const checks = plan(t, opts.frames, opts.connected);
+      const checks = isTokenTracked(t) ? tokenChecks(opts) : plan(t, opts.frames, opts.connected);
       if (!checks) continue;
       running.current.add(id);
       verify(t, checks)
