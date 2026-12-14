@@ -169,6 +169,24 @@ describe('tidyDrafts', () => {
     expect(await tidyDrafts(root, board(), Date.now() + 31 * 24 * 60 * 60 * 1000)).toEqual([]);
   });
 
+  it('goes by the newest of several boards set aside, and keeps what any of them mentions', async () => {
+    await draft('old', 30);
+    await draft('lost', 30);
+    const first = path.join(root, '.canvas/board.json.unreadable');
+    await fs.writeFile(first, '{"frames": [ broken');
+    const later = Date.now() + 40 * 24 * 60 * 60 * 1000;
+    expect(await tidyDrafts(root, board(), later)).toEqual(['lost', 'old']);
+    await fs.mkdir(path.join(root, '.canvas/drafts'), { recursive: true });
+    await draft('old', 30);
+    await draft('lost', 30);
+    await fs.writeFile(
+      path.join(root, '.canvas/board.json.2.unreadable'),
+      '{"frames": [{"path": "/__canvas-draft/lost"',
+    );
+    expect(await tidyDrafts(root, board(), Date.now() + 1000)).toEqual([]);
+    expect(await tidyDrafts(root, board(), later)).toEqual(['old']);
+  });
+
   it('does nothing with no drafts folder', async () => {
     expect(await tidyDrafts(root, board(), NOW)).toEqual([]);
   });
