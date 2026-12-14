@@ -18,6 +18,15 @@ describe('outsideAction', () => {
   });
 });
 
+describe("outsideAction on this tab's own save", () => {
+  it('leaves a board this tab saved alone, though its answer has not arrived to move the base', () => {
+    const facts = { board, savedAt: 2, base: 1, unsaved: true };
+    expect(outsideAction({ ...facts, savedBy: 'p_me', me: 'p_me' })).toBe('ignore');
+    expect(outsideAction({ ...facts, savedBy: 'p_other', me: 'p_me' })).toBe('ask');
+    expect(outsideAction({ ...facts, savedBy: null, me: 'p_me' })).toBe('ask');
+  });
+});
+
 describe('changedStamp', () => {
   it('reads a stamp from an event', () => {
     expect(changedStamp({ savedAt: 5 })).toBe(5);

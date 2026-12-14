@@ -124,6 +124,46 @@ test('a tab with changes of its own is asked, not overwritten, by the other tab 
   await expect(other.locator('.device')).toHaveCount(2);
 });
 
+test('a tab coming back into view is not asked over its own save that lands while it looks', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('.device')).toHaveCount(1);
+  let releaseLook = () => {};
+  let releaseSave = () => {};
+  const looking = new Promise<void>((resolve) => {
+    releaseLook = resolve;
+  });
+  const answering = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  let asked = false;
+  // The look at the saved board is held until the save has landed; the save's own answer is held until after that.
+  await page.route(`**${API}`, async (route) => {
+    if (route.request().method() === 'POST') {
+      const response = await route.fetch();
+      await answering;
+      return route.fulfill({ response });
+    }
+    if (asked) return route.continue();
+    asked = true;
+    await looking;
+    return route.continue();
+  });
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  // Back in view with the change not yet sent (it waits out a short delay): nothing is queued, so the tab looks.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => (await saved(page))?.frames?.length).toBe(2);
+  // The look answers with the tab's own save, which its answer has not reached yet.
+  const looked = page.waitForResponse((r) => r.url().endsWith(API) && r.request().method() === 'GET');
+  releaseLook();
+  await looked;
+  releaseSave();
+  // A tab asked about a change that was its own would stop saving until the person chose: this one saves on.
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved(page))?.frames?.length).toBe(3);
+  await expect(page.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toBeHidden();
+});
+
 test('a run of Claude commands lands in one tab, so a line can end on the note just made', async ({
   page,
   context,

@@ -33,12 +33,12 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
   const [begin] = useState(latestOnly);
   const take = (byTab: boolean) => {
     const latest = begin();
-    fetchSaved().then(({ board, savedAt }) => {
+    fetchSaved().then(({ board, savedAt, savedBy }) => {
       if (!latest()) return;
       const mine = t.latest.current;
       const unsaved =
         !!mine && (boardText(mine) !== t.savedText.current || t.queuedText.current !== t.savedText.current);
-      const action = outsideAction({ board, savedAt, base: t.base.current, unsaved });
+      const action = outsideAction({ board, savedAt, base: t.base.current, unsaved, savedBy, me: PAGE_ID });
       if (action === 'ask') t.ask();
       if (action !== 'adopt' || !board) return;
       if (t.target) releaseHeldBoard(t.target, t.project);

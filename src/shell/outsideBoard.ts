@@ -14,11 +14,16 @@ interface Facts {
   base: number | null;
   /** This tab has changes the project's board doesn't hold yet (waiting to be sent, or on their way). */
   unsaved: boolean;
+  /** Who saved the board the server holds (null for a change from outside), and this tab: its own save is no one else's. */
+  savedBy?: string | null;
+  me?: string;
 }
 
 /** A change this tab already knows, or a board it can't read, is left alone; one over unsaved changes is asked about. */
-export function outsideAction({ board, savedAt, base, unsaved }: Facts): OutsideAction {
+export function outsideAction({ board, savedAt, base, unsaved, savedBy, me }: Facts): OutsideAction {
   if (!board || savedAt === null || savedAt === base) return 'ignore';
+  // A save of this tab's own that landed before its answer moved the base, as the look came back.
+  if (me !== undefined && savedBy === me) return 'ignore';
   return unsaved ? 'ask' : 'adopt';
 }
 
