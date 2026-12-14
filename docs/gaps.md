@@ -265,8 +265,23 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read, nor is a `theme.spacing` that replaces the defaults told from one that extends them.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4), and no direct class swaps without the LLM (phase 5).
-- Design tokens are planned, not built (phase 6).
+- Choosing a token for an element's value is planned, not built (phase 6). Editing a token's own value is built (phase 6b, below).
 - The hard cases in SPEC.md still stand: `text-*` line heights, runtime classes, one component in many places, and Shadow DOM.
+
+## Design tokens
+
+Editing a token's own value (phase 6b). Detected tokens are CSS custom properties on `:root`, `html` or Tailwind 4 `@theme`, read from the live page.
+
+| Gap | What happens | Way out |
+|---|---|---|
+| One value per token | The preview is `!important`, so it wins over a theme's own override (`.dark { --brand: … }`) and the token shows one value in every screen and theme | Edit the theme's value in source, or a per-theme edit |
+| A literal is written over `var()` | A token declared as `var(--other)` is read as its computed value, and the edit is the computed text, so Claude replaces the reference | Edit the token it points at |
+| Tailwind 3 and Sass | A Tailwind 3 config's values and Sass variables aren't custom properties on the page, so they aren't listed | Use custom properties, or edit source |
+| Not on a published board | A token edit isn't in published pictures or drafts, and the viewer lists no tokens | Apply the edit, then publish |
+| `@theme inline` | Utilities that Tailwind 4 resolves at build time from an inline theme aren't changed by a preview of the variable | Edit source and reload |
+| Named colours and bare triplets | `rebeccapurple` and an `hsl` triplet used as `hsl(var(--x))` group as *Other*, shown as text | Type the value |
+| Declared in a media query | A token set inside `@media` or a nested rule isn't read, so its value is the one the page computes, and only the root declaration is named | Edit source |
+| Only live screens | A resting screen is woken to be read; a snapshot has no tokens | None |
 
 ## Other agents
 
