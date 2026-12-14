@@ -311,7 +311,6 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 
 - Three flows each failed once in a full run and passed when repeated; none has an established cause.
   - `e2e/tailwind.spec.ts` "sets and keeps a colour's alpha": Shift+ArrowUp from 51% gave 60%, so the field had gone back to 50 before the step. 10 of 10 alone, 15 of 15 under load. Suspected, not shown: the alpha field steps from a value the panel hasn't read again yet, which `NumberField` guards against (`sent`) and `AlphaInput` doesn't.
-  - `e2e/forged-shortcuts.spec.ts` "a forged add-draft writes no file and adds no screen": `new-draft.html` was in the fixture's drafts folder. 9 of 9 alone, 12 of 12 under load, and no other flow writes that file, which leaves the forged request having been let through: the check for a person's recent press may count the flow's own earlier press when the run is slow. Not observed; worth settling, since it is a check that guards a write.
   - `e2e/variants.spec.ts` "picking a variant sends its edits and removes the other variants": a preview not shown when asserted. 30 of 30 when repeated.
   - `e2e/ask-claude.spec.ts` "options show no Pick this while they are being drawn" once failed in its clean-up, removing the fixture's drafts folder while it wasn't empty.
 
