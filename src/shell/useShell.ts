@@ -64,6 +64,7 @@ import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
+const NO_TOKEN_FILES: Record<string, string[]> = {};
 
 /** What App draws from: each area takes the domains it needs. */
 interface ShellView {
@@ -118,6 +119,7 @@ export function useShell(): ShellView {
     status,
     selection,
     scoped: ui.scoped,
+    tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
   });
   const { edits, sending } = editing;
   useShortcuts((action) => events.current?.run(action), ui.setSpaceHeld);
@@ -314,6 +316,7 @@ export function useShell(): ShellView {
       working,
       setSpaceHeld: ui.setSpaceHeld,
       onMeasured: editing.onMeasured,
+      onTokensRead: editing.onTokensRead,
       onDescribed,
       openMenu: menu.openMenu,
       mode,

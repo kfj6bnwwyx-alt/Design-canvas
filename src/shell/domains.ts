@@ -28,6 +28,7 @@ import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
+import type { TokensApi } from './useTokens.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
 import type { UndoApi } from './useUndo.ts';
@@ -158,6 +159,8 @@ export interface EditsDomain
     Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice'>,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
+  /** The design tokens of the page: listed, changed, reset. */
+  tokens: TokensApi;
 }
 
 /** The threads, and what's going on with them on the board. */
@@ -337,6 +340,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
   const { edits, sending, sentEdits } = editing;
   return {
     list: edits.edits,
+    tokens: editing.tokens,
     changedProps: edits.changedProps,
     offScaleProps: edits.offScaleProps,
     change: edits.change,

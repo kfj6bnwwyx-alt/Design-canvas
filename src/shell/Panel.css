@@ -830,3 +830,97 @@
 .field.toggle span {
   color: var(--text);
 }
+
+/* The design tokens of the page, while nothing is chosen (TokensPanel.tsx). Scrolls on its own, so a long list never
+   pushes the edits out of the panel. */
+.tokens {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 60%;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.tokens-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 6px 2px 12px;
+}
+
+.tokens-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tokens-search {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  height: 24px;
+  margin: 2px 12px 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+}
+
+.tokens-search:hover {
+  border-color: var(--line);
+}
+
+.tokens-note,
+.tokens-empty {
+  margin: 0;
+  padding: 6px 12px 0;
+  color: var(--muted);
+  font-size: var(--prose);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.tokens-empty {
+  padding-bottom: 10px;
+}
+
+.tokens-group {
+  margin: 8px 0 2px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 600;
+}
+
+.token-list {
+  margin: 0;
+  padding: 0 6px 4px 12px;
+  list-style: none;
+}
+
+.token-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 24px;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.token-name {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-list > li.is-edited .token-name {
+  color: var(--text);
+}
+
+.token-list .field.color {
+  padding-left: 6px;
+}

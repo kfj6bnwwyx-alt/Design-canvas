@@ -1,6 +1,5 @@
 // Several versions of a page, one per variant: starting one, and choosing between them.
-import { samePage } from '../shared/paths.ts';
-import type { TrackedEdit } from './edits.ts';
+import { onPage, type TrackedEdit } from './edits.ts';
 
 /**
  * Copies of the edits `source` shows (its group, on its page) for a new
@@ -18,7 +17,7 @@ export function forkEdits(
 ): TrackedEdit[] {
   // Only what the source previews: not edits already in the source (the variant's page shows those anyway).
   return edits
-    .filter((t) => t.group === sourceGroup && samePage(t.edit.element.page, page) && !t.notChosen && !inSource(t))
+    .filter((t) => t.group === sourceGroup && onPage(t, page) && !t.notChosen && !inSource(t))
     .map((t) => {
       const elementId = `${t.elementId}~${variantId}`;
       const { notChosen: _, ...rest } = t;
@@ -29,7 +28,7 @@ export function forkEdits(
 /** Bring a page's versions back into play (the chosen variant was discarded). */
 export function unchoose(edits: TrackedEdit[], page: string): TrackedEdit[] {
   return edits.map((t) => {
-    if (!t.notChosen || !samePage(t.edit.element.page, page)) return t;
+    if (!t.notChosen || !onPage(t, page)) return t;
     const { notChosen: _, ...rest } = t;
     return rest;
   });
@@ -42,11 +41,12 @@ export function unchoose(edits: TrackedEdit[], page: string): TrackedEdit[] {
  */
 export function undecided(edits: TrackedEdit[], inSource: (t: TrackedEdit) => boolean = () => false): Set<string> {
   // In play: neither set aside as not chosen nor already in the source.
-  const live = edits.filter((t) => !t.notChosen && !inSource(t));
+  // A token's edit is on no page, and is no version of anything.
+  const live = edits.filter((t) => !t.notChosen && !inSource(t) && t.edit.element);
   const out = new Set<string>();
   for (const t of live) {
-    const page = t.edit.element.page;
-    const groups = new Set(live.filter((e) => samePage(e.edit.element.page, page)).map((e) => e.group));
+    const page = t.edit.element?.page ?? '';
+    const groups = new Set(live.filter((e) => onPage(e, page)).map((e) => e.group));
     if (groups.size > 1) out.add(t.edit.id);
   }
   return out;
@@ -61,7 +61,7 @@ export function chooseVersion(
 ): TrackedEdit[] {
   return edits.map((t) => {
     // Edits already in the source aren't a version to choose between.
-    if (!samePage(t.edit.element.page, page) || inSource(t)) return t;
+    if (!onPage(t, page) || inSource(t)) return t;
     const { notChosen: _, ...rest } = t;
     return t.group === group ? rest : { ...rest, notChosen: true };
   });

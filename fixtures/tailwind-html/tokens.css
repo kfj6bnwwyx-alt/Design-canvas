@@ -1,0 +1,26 @@
+/* Design tokens, for e2e/tokens.spec.ts (index.html links it). A colour, a length, a font stack and a shadow on the root, one inside a layer as
+   Tailwind 4 writes its theme, and a dark theme that sets the colour again (the canvas shows one value for a token). */
+:root {
+  --brand: #1f6feb;
+  --card-radius: 8px;
+  --font-display: Georgia, serif;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+@layer theme {
+  :root {
+    --card-pad: 16px;
+  }
+}
+.dark {
+  --brand: #58a6ff;
+}
+/* A custom property a component declares for itself is no token of the page. */
+.token-card {
+  --local: 1px;
+  padding: var(--card-pad);
+  border-radius: var(--card-radius);
+  background: var(--brand);
+  box-shadow: var(--card-shadow);
+  color: #fff;
+  font-family: var(--font-display);
+}

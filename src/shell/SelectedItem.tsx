@@ -14,6 +14,7 @@ import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
+import { TokensPanel } from './TokensPanel.tsx';
 import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
 
@@ -181,7 +182,7 @@ export interface SelectedItemProps {
       | 'setOpenDoc'
     >;
   selection: ElementProps['selection'] & Pick<SelectionDomain, 'selected'>;
-  edits: ElementProps['edits'] & ScreenProps['edits'];
+  edits: ElementProps['edits'] & ScreenProps['edits'] & Pick<EditsDomain, 'tokens'>;
 }
 
 /** Whatever's selected, with its controls. */
@@ -245,6 +246,7 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
         </button>
       </p>
       {connected && <FirstMoves />}
+      {connected && <TokensPanel {...edits.tokens} />}
     </>
   );
 }

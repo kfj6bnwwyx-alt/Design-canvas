@@ -18,8 +18,13 @@ export interface Needs {
   commentOn: string | null;
 }
 
-/** Whether an edit's changes show on this screen: its variant, or the ordinary screens for a shared edit. */
+/**
+ * Whether an edit's changes show on this screen: its variant, or the ordinary screens for a shared edit. A token's edit
+ * shows on every screen, and a snapshot is taken without it.
+ */
 function editShows(t: Pick<TrackedEdit, 'group' | 'edit'>, f: FrameModel): boolean {
+  if (t.edit.token) return true;
+  if (!t.edit.element) return false;
   const inGroup = t.group ? f.id === t.group : !f.variant;
   return inGroup && samePage(f.path, t.edit.element.page);
 }
