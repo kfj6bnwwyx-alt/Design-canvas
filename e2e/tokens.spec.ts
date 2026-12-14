@@ -299,6 +299,21 @@ test('a size keeps its unit, a reference says what it follows, and a text value 
   );
 });
 
+test('a token declared as Tailwind 4 compiles its theme (`@layer theme`, `:root, :host`) is read, changed in every screen and sent with its file', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  const pad = row(page, '--card-pad').locator('input[type="text"]');
+  await expect(pad).toHaveValue('16px');
+  await pad.fill('24px');
+  await pad.press('Enter');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--card-pad')).toBe('24px');
+  await expect(page.locator('.edit-target .edit-name')).toHaveText('--card-pad');
+  const sent = await sendOne(page);
+  expect(sent.changes).toEqual([{ prop: '--card-pad', from: '16px', to: '24px' }]);
+  expect(sent.token.declaredIn).toContain('tokens.css');
+});
+
 test('the edits list names a token once', async ({ page }) => {
   await openTwoSizes(page);
   await setBrand(page, '#ff0000');

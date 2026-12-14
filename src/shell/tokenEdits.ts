@@ -5,6 +5,7 @@
 
 import { isTokenName, tokenElementId } from '../shared/tokens.ts';
 import { changeKey, type EditContext, isTokenTracked, type TrackedEdit } from './edits.ts';
+import { sameTokenValueExactly } from './tokenValues.ts';
 
 /** A token going from the value the page has to another. */
 export interface TokenChange {
@@ -55,7 +56,8 @@ function startOf(existing: TrackedEdit | undefined, change: TokenChange): { from
 /**
  * The list with this token's edit made, moved on or dropped. The first `from` is kept however often the value changes,
  * so what the page had stays what Claude is told it was (unless `restart`: the page has taken the last edit since); a
- * change back to it, as declared or as computed, drops the edit. A name that isn't a token changes nothing.
+ * change back to it, as declared or as computed, in the same notation or another (`rgb(255, 0, 0)` for `#ff0000`),
+ * drops the edit. A name that isn't a token changes nothing.
  */
 export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: EditContext): TrackedEdit[] {
   const { name, to, declaredIn } = change;
@@ -63,7 +65,7 @@ export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: Edit
   const elementId = tokenElementId(name);
   const existing = tokenEdit(edits, name);
   const { from, computed } = startOf(existing, change);
-  if (sameText(from, to) || (computed !== undefined && sameText(computed, to))) {
+  if (sameTokenValueExactly(from, to) || (computed !== undefined && sameTokenValueExactly(computed, to))) {
     return edits.filter((t) => t !== existing);
   }
   const files = declaredIn ?? existing?.edit.token?.declaredIn;

@@ -8,8 +8,11 @@
   /* Declared as a reference, so its declared text and its computed value differ. */
   --link: var(--brand);
 }
+/* The block below has the shape Tailwind 4 compiles an `@theme` block to: a rule for `:root, :host` in `@layer theme`. A real `@theme`
+   is never seen by a browser, and compiling one needs Tailwind, which this fixture does not install (see docs/gaps.md). */
 @layer theme {
-  :root {
+  :root,
+  :host {
     --card-pad: 16px;
   }
 }

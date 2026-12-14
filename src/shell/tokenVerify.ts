@@ -3,54 +3,10 @@
 
 import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
-import { sameColor } from './colors.ts';
 import type { SendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
-
-/** Half a pixel either way, and `rem` and `em` at the browser's usual 16 px: fractional layout and notation, not a real difference. */
-const PX_SLACK = 0.5;
-const REM_PX = 16;
-const NUMBER_SLACK = 0.005;
-
-interface Quantity {
-  n: number;
-  unit: string;
-}
-
-function quantity(part: string): Quantity | null {
-  const m = /^(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(part);
-  return m ? { n: Number(m[1]), unit: m[2].toLowerCase() } : null;
-}
-
-const inPx = ({ n, unit }: Quantity): number | null =>
-  unit === 'px' || (unit === '' && n === 0) ? n : unit === 'rem' || unit === 'em' ? n * REM_PX : null;
-
-function samePart(a: string, b: string): boolean {
-  if (a === b) return true;
-  const x = quantity(a);
-  const y = quantity(b);
-  if (!x || !y) return false;
-  if (x.unit === y.unit) return Math.abs(x.n - y.n) <= (x.unit === '' ? NUMBER_SLACK : 0.001);
-  const [px, py] = [inPx(x), inPx(y)];
-  return px !== null && py !== null && Math.abs(px - py) <= PX_SLACK;
-}
-
-const words = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
-
-/**
- * Whether two values of a token are the same to the eye: identical text, the same colour in another notation
- * (`#f00` and `rgb(255, 0, 0)`), or the same length or number in another notation (`1rem`, `16px`, `1.0`), each part of
- * a list of them on its own.
- */
-export function sameTokenValue(want: string, got: string): boolean {
-  const a = words(want);
-  const b = words(got);
-  if (a === b || sameColor(a, b) === true) return true;
-  const left = a.split(' ');
-  const right = b.split(' ');
-  return left.length === right.length && left.every((part, i) => samePart(part, right[i]));
-}
+import { sameTokenValue } from './tokenValues.ts';
 
 /** What is wrong with one screen's report of a token: nothing (an empty list), or one sentence. */
 export function tokenDifferences(name: string, want: string, got: readonly LiveToken[]): string[] {

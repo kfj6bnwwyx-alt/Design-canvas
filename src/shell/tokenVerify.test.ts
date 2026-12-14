@@ -3,34 +3,7 @@ import type { FrameModel } from './board.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange } from './edits.ts';
 import { recordToken } from './tokenEdits.ts';
-import { noScreenCanCheck, sameTokenValue, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
-
-describe('sameTokenValue', () => {
-  it('takes the same text, whatever the case and spacing', () => {
-    expect(sameTokenValue('4px  8px', '4px 8px')).toBe(true);
-    expect(sameTokenValue('Sans-Serif', 'sans-serif')).toBe(true);
-  });
-
-  it('takes a colour in another notation', () => {
-    expect(sameTokenValue('#ff0000', 'rgb(255, 0, 0)')).toBe(true);
-    expect(sameTokenValue('#f00', 'rgb(255 0 0)')).toBe(true);
-    expect(sameTokenValue('#ff0000', '#00ff00')).toBe(false);
-  });
-
-  it('takes a length in another notation: rem against px, a number against its decimal', () => {
-    expect(sameTokenValue('1rem', '16px')).toBe(true);
-    expect(sameTokenValue('1.5', '1.50')).toBe(true);
-    expect(sameTokenValue('0', '0px')).toBe(true);
-    expect(sameTokenValue('1rem', '18px')).toBe(false);
-    expect(sameTokenValue('50%', '50%')).toBe(true);
-    expect(sameTokenValue('50%', '5rem')).toBe(false);
-  });
-
-  it('takes each part of a list on its own', () => {
-    expect(sameTokenValue('0.5rem 16px', '8px 1rem')).toBe(true);
-    expect(sameTokenValue('1rem 2px', '16px')).toBe(false);
-  });
-});
+import { noScreenCanCheck, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 
 describe('tokenDifferences', () => {
   const read = [{ name: '--brand', value: 'rgb(255, 0, 0)' }];
