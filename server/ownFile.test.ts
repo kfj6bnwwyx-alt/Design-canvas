@@ -102,6 +102,19 @@ describe('setting aside and keeping out of git', () => {
     expect(await readOwnFile(root, inCanvas('board.json.unreadable'))).toBe('<<<<<<< HEAD');
   });
 
+  it('never replaces a kept copy that says something else, and does not keep the same text twice', async () => {
+    await writeOwnFile(root, inCanvas('board.json'), 'one');
+    await setAsideOwnFile(root, inCanvas('board.json'));
+    await writeOwnFile(root, inCanvas('board.json'), 'two');
+    expect(await setAsideOwnFile(root, inCanvas('board.json'))).toBe('.canvas/board.json.2.unreadable');
+    await writeOwnFile(root, inCanvas('board.json'), 'two');
+    expect(await setAsideOwnFile(root, inCanvas('board.json'))).toBe('.canvas/board.json.2.unreadable');
+    expect(await readOwnFile(root, inCanvas('board.json'))).toBeNull();
+    expect(await readOwnFile(root, inCanvas('board.json.unreadable'))).toBe('one');
+    expect(await readOwnFile(root, inCanvas('board.json.2.unreadable'))).toBe('two');
+    expect(await readOwnFile(root, inCanvas('board.json.3.unreadable'))).toBeNull();
+  });
+
   it("adds to a .gitignore that's there, and only what's missing", async () => {
     await writeOwnFile(root, inCanvas('.gitignore'), 'mine.txt\nedits.json');
     await keepLocalFilesOutOfGit(root);

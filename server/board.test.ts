@@ -180,6 +180,107 @@ describe('BoardFile', () => {
     await cleanUp(root);
   });
 
+  describe('a file it could not read is kept before anything replaces it', () => {
+    const kept = (root: string, name = 'board.json.unreadable') => path.join(root, '.canvas', name);
+    const saved = (root: string) => path.join(root, '.canvas', 'board.json');
+    const withFile = async (text: string) => {
+      const root = await tempDir();
+      await fs.mkdir(path.join(root, '.canvas'));
+      await fs.writeFile(saved(root), text);
+      return root;
+    };
+
+    it('sets aside a board from a newer canvas at start, and says so', async () => {
+      const newer = JSON.stringify({ version: 99, frames: [{ id: 'f' }] });
+      const root = await withFile(newer);
+      const file = new BoardFile(root);
+      await file.load();
+      expect(file.get()).toBeNull();
+      expect(file.notice).toContain('board.json.unreadable');
+      expect(await fs.readFile(kept(root), 'utf8')).toBe(newer);
+      await cleanUp(root);
+    });
+
+    it('sets aside JSON that is not a board object at start', async () => {
+      const root = await withFile('[1, 2]');
+      const file = new BoardFile(root);
+      await file.load();
+      expect(file.get()).toBeNull();
+      expect(await fs.readFile(kept(root), 'utf8')).toBe('[1, 2]');
+      await cleanUp(root);
+    });
+
+    it('leaves the boards of this version and of older ones in place', async () => {
+      for (const version of [undefined, 1, 2]) {
+        const root = await withFile(JSON.stringify({ version, frames: [] }));
+        const file = new BoardFile(root);
+        await file.load();
+        expect(file.get()).toMatchObject({ frames: [] });
+        expect(file.notice).toBeNull();
+        await cleanUp(root);
+      }
+    });
+
+    it('keeps a file left with merge markers while running, which the next save would replace', async () => {
+      const root = await tempDir();
+      const file = new BoardFile(root);
+      await file.load();
+      await file.set({ n: 1 });
+      const marked = '<<<<<<< HEAD\n{"n":2}\n=======\n{"n":3}\n>>>>>>> branch\n';
+      await fs.writeFile(saved(root), marked);
+      await file.set({ n: 4 });
+      expect(await fs.readFile(kept(root), 'utf8')).toBe(marked);
+      expect(JSON.parse(await fs.readFile(saved(root), 'utf8'))).toEqual({ n: 4 });
+      await cleanUp(root);
+    });
+
+    it('keeps a newer board written while running, for a save and for a clear', async () => {
+      const root = await tempDir();
+      const file = new BoardFile(root);
+      await file.load();
+      await file.set({ n: 1 });
+      const newer = JSON.stringify({ version: 99 });
+      await fs.writeFile(saved(root), newer);
+      await file.set({ n: 2 });
+      expect(await fs.readFile(kept(root), 'utf8')).toBe(newer);
+      await fs.writeFile(saved(root), '{ half');
+      await file.clear();
+      expect(await fs.readFile(kept(root, 'board.json.2.unreadable'), 'utf8')).toBe('{ half');
+      await cleanUp(root);
+    });
+
+    it('keeps nothing when the file is its own or a board someone else wrote', async () => {
+      const root = await tempDir();
+      const file = new BoardFile(root);
+      await file.load();
+      await file.set({ n: 1 });
+      await file.set({ n: 2 });
+      await fs.writeFile(saved(root), JSON.stringify({ n: 3 }));
+      await file.set({ n: 4 });
+      expect(await fs.readdir(path.join(root, '.canvas'))).not.toContain('board.json.unreadable');
+      await cleanUp(root);
+    });
+
+    it('never replaces an earlier kept copy with a different one', async () => {
+      const root = await withFile('first {');
+      await fs.writeFile(kept(root), 'older kept');
+      const file = new BoardFile(root);
+      await file.load();
+      expect(await fs.readFile(kept(root), 'utf8')).toBe('older kept');
+      expect(await fs.readFile(kept(root, 'board.json.2.unreadable'), 'utf8')).toBe('first {');
+      await cleanUp(root);
+    });
+
+    it('keeps the copies out of git like the other local files', async () => {
+      const root = await withFile('{ no');
+      const file = new BoardFile(root);
+      await file.load();
+      await file.set({ n: 1 });
+      expect(await fs.readFile(path.join(root, '.canvas', '.gitignore'), 'utf8')).toContain('*.unreadable');
+      await cleanUp(root);
+    });
+  });
+
   describe('watch', () => {
     const settle = () => new Promise((r) => setTimeout(r, 400));
     const HEARD = { timeout: 10_000 };

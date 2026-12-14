@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isObject } from '../src/shared/guards.ts';
-import { lookAtBoardFile, restamped } from './boardOutside.ts';
+import { canReadBoardText, lookAtBoardFile, restamped } from './boardOutside.ts';
 import { boardFileText, boardSays, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
 import {
@@ -12,6 +12,12 @@ import {
   setAsideOwnFile,
   writeOwnFile,
 } from './ownFile.ts';
+
+/** Raised at load for a file that parses but isn't a board this canvas reads (a newer version, a wrong shape). */
+class UnreadableBoard extends Error {}
+
+/** Stands for a file too large to read, which is kept like any other it can't read. */
+const UNREADABLE_TEXT = '\0';
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -35,15 +41,37 @@ export class BoardFile {
   async load(): Promise<void> {
     try {
       const text = await readOwnFile(this.root, this.file());
+      if (text !== null && !canReadBoardText(text)) throw new UnreadableBoard();
       this.board = text === null ? null : await this.stampedOnLoad(text);
       this.lastText = text;
       this.wanted = saysOf(this.board);
     } catch (err) {
       if (isFileError(err)) throw err;
       this.board = null;
-      const kept = await setAsideOwnFile(this.root, this.file());
+      const kept = await this.keepUnreadable();
       this.notice = `The saved board couldn't be read, so this is a new one. The old file is ${kept}.`;
     }
+  }
+
+  /** Move the file out of the way, keeping what it holds (a newer canvas's board, a merge in progress), and keep it out of git. */
+  private async keepUnreadable(): Promise<string> {
+    const kept = await setAsideOwnFile(this.root, this.file());
+    await keepLocalFilesOutOfGit(this.root).catch(() => {});
+    return kept;
+  }
+
+  /**
+   * Before the file is replaced or removed: if it holds text this canvas can't read as a board that it didn't write
+   * (merge markers left by a pull, half a file, a newer canvas's board), keep it first. What it wrote or read itself, and
+   * a board someone else wrote that it can read, are not kept: the next save replaces those by design.
+   */
+  private async keepIfUnreadable(): Promise<void> {
+    const text = await readOwnFile(this.root, this.file()).catch((err: unknown) => {
+      if (isFileError(err)) throw err;
+      return UNREADABLE_TEXT;
+    });
+    if (text === null || text === this.lastText || canReadBoardText(text)) return;
+    await this.keepUnreadable();
   }
 
   /** The board as read, with the stamp it holds in memory: the sidecar's, or a new one if the file isn't as it was left. */
@@ -152,6 +180,7 @@ export class BoardFile {
   private async write(board: object | null): Promise<void> {
     this.writes++;
     try {
+      await this.keepIfUnreadable();
       if (board) {
         const text = boardFileText(board);
         await writeOwnFile(this.root, this.file(), text);
