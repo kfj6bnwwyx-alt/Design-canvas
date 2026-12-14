@@ -41,6 +41,15 @@
         document.getElementById('menu-button').hidden = false;
         document.getElementById('menu').hidden = !location.search.includes('open');
       }
+      // With ?dialog a dialog is open inside the component's shadow root.
+      if (location.search.includes('dialog')) {
+        const root = document.getElementById('component').shadowRoot;
+        const dialog = document.createElement('dialog');
+        dialog.setAttribute('open', '');
+        dialog.style.cssText = 'position:fixed;inset:auto 0 0 auto;margin:0';
+        dialog.textContent = 'Hello';
+        root.append(dialog);
+      }
       if (location.search.includes('pd')) document.addEventListener('mousedown', (e) => e.preventDefault());
     </script>
   </body>
