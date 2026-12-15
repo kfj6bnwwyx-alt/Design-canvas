@@ -167,6 +167,34 @@ test('going back to the value from before a verified edit is a real edit, while 
   await page.request.post('/__canvas/api/edits/withdraw', { data: { ids: [held.id] } });
 });
 
+test('undo past a verified edit that was changed again and sent starts from what the source holds', async ({
+  page,
+}) => {
+  await verifiedPaddingStep(page);
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.click();
+  await top.press('ArrowUp');
+  await expect(change(page, 'padding-top')).toHaveText(/pt-3\.5\s*pt-4/);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  // The source now holds the second value, 16px (the fixture's stylesheet has `p-4` for it, as Claude mapped `pt-4`).
+  await screen(page)
+    .locator('.card-header')
+    .evaluate((el) => el.classList.replace('pt-3.5', 'p-4'));
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // Undo puts the first edit back, as a change from what the source holds (pt-4), not from where it began (py-3).
+  await expect(change(page, 'padding-top')).toHaveText(/pt-4\s*pt-3\.5$/);
+  await expect(page.locator('.edit-state')).toHaveText('Changed since sent');
+  // The next change builds on that: one step up from pt-3.5 goes back to what the source holds, which is no change.
+  await top.click();
+  await top.press('ArrowUp');
+  await expect(page.locator('.changes li')).toHaveCount(0);
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  await page.request.post('/__canvas/api/edits/withdraw', { data: { ids: [held.id] } });
+});
+
 test('fails an applied edit that did not land, with the difference, and shows the preview again', async ({ page }) => {
   test.setTimeout(40_000);
   await sendPaddingStep(page);
