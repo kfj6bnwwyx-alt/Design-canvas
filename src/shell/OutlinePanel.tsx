@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Grabber } from './Grabber.tsx';
 import { CloseIcon, DocIcon, DraftIcon, FrameIcon, NoteIcon } from './icons.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, outlineKeyStep } from './outlineKeys.ts';
@@ -25,6 +26,8 @@ interface Props {
   onPlace?: (slug: string) => void;
   /** How many documents the project holds that the canvas doesn't list: the outline says so. */
   omittedDocs?: number;
+  /** The canvas's outline can be dragged wider; the published viewer's keeps its size. */
+  resizable?: boolean;
 }
 
 const nameOf = (e: OutlineEntry) => [KIND_NAMES[e.kind], e.label, e.detail].filter(Boolean).join(', ');
@@ -70,7 +73,16 @@ function OutlineRow({
  * What's on the board, in the order it sits, with a filter. It floats over the board's left edge so the board is
  * neither moved nor resized. The list is one tab stop: the arrows move through it, Enter picks, and Escape closes.
  */
-export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, onPlace, omittedDocs = 0 }: Props) {
+export function OutlinePanel({
+  entries,
+  selectedId,
+  onPick,
+  onClose,
+  unplaced,
+  onPlace,
+  omittedDocs = 0,
+  resizable,
+}: Props) {
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const field = useRef<HTMLInputElement>(null);
@@ -122,6 +134,7 @@ export function OutlinePanel({ entries, selectedId, onPick, onClose, unplaced, o
 
   return (
     <section className="outline" id="outline" aria-label="Outline" onKeyDown={onKeyDown}>
+      {resizable && <Grabber kind="outline" label="Resize the outline" />}
       <header className="outline-head">
         <h2>Outline</h2>
         <span className="outline-count" aria-hidden="true">

@@ -5,6 +5,7 @@ import { CommentsPanel } from './CommentsPanel.tsx';
 import { DesignPanel } from './DesignPanel.tsx';
 import type { ClaudeDomain, CommentsDomain, EditsDomain, ShellDomains, ViewDomain } from './domains.ts';
 import { sendState } from './editSending.ts';
+import { Grabber } from './Grabber.tsx';
 import type { Ready } from './ready.ts';
 import './Panel.css';
 
@@ -94,6 +95,7 @@ export function Panel({ ready, view, board, selection, edits, comments, claude }
   const openCount = comments.threads.filter((t) => !t.resolved).length;
   return (
     <aside className="panel">
+      <Grabber kind="panel" label="Resize the panel" />
       <Tabs view={view} openCount={openCount} waiting={claude.runs.approvals.length} />
       {view.panelView === 'claude' ? (
         <ClaudePanel {...claudeProps(claude)} />

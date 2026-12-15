@@ -1,0 +1,114 @@
+/* The handle on a panel's inner edge (Grabber.tsx). A hairline with a short grip at its middle, quiet until the
+   pointer is over it or it is held. The hit area reaches a little past the edge so it's easy to find. */
+.grabber {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+}
+
+.grabber::before,
+.grabber::after {
+  position: absolute;
+  content: "";
+  transition: background-color 120ms ease;
+}
+
+/* The hairline. */
+.grabber::before {
+  background: transparent;
+}
+
+/* The grip. */
+.grabber::after {
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.grabber:hover::before,
+.grabber.is-dragging::before,
+.grabber:focus-visible::before {
+  background: var(--accent);
+}
+
+.grabber:hover::after,
+.grabber.is-dragging::after {
+  background: var(--accent);
+}
+
+.grabber.is-panel,
+.grabber.is-outline {
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+}
+
+.grabber.is-panel {
+  left: -4px;
+}
+
+.grabber.is-outline {
+  top: 10px;
+  bottom: 10px;
+  right: -4px;
+}
+
+.grabber.is-panel::before,
+.grabber.is-outline::before {
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+}
+
+.grabber.is-panel:hover::before,
+.grabber.is-panel.is-dragging::before,
+.grabber.is-outline:hover::before,
+.grabber.is-outline.is-dragging::before {
+  left: 3px;
+  width: 3px;
+}
+
+.grabber.is-panel::after,
+.grabber.is-outline::after {
+  top: calc(50% - 14px);
+  left: 3px;
+  width: 3px;
+  height: 28px;
+}
+
+.grabber.is-activity {
+  top: -4px;
+  right: 0;
+  left: 0;
+  height: 9px;
+  cursor: row-resize;
+}
+
+.grabber.is-activity::before {
+  top: 4px;
+  right: 0;
+  left: 0;
+  height: 1px;
+}
+
+.grabber.is-activity:hover::before,
+.grabber.is-activity.is-dragging::before {
+  top: 3px;
+  height: 3px;
+}
+
+.grabber.is-activity::after {
+  top: 3px;
+  left: calc(50% - 14px);
+  width: 28px;
+  height: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grabber::before,
+  .grabber::after {
+    transition: none;
+  }
+}

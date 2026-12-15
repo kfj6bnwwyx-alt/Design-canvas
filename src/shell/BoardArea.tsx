@@ -58,6 +58,7 @@ export function BoardArea({ ready, config, view, board, selection, outline, comm
           unplaced={outline.unplaced}
           onPlace={outline.place}
           omittedDocs={outline.omitted}
+          resizable
         />
       )}
       <BoardMenu ready={ready} view={view} board={board} selection={selection} claude={claude} />
