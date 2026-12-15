@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseCommand } from '../cliArgs.ts';
 import { isPrivateHost, withoutCredentials } from './addresses.ts';
 import { outFolderProblem } from './folder.ts';
 import { issuesFromFlag } from './remote.ts';
@@ -115,9 +115,8 @@ function fromValues(values: Values): Parsed {
 
 /** `canvas publish`'s arguments, checked. */
 export function parsePublishArgs(argv: string[]): Parsed {
-  let values: Values;
-  try {
-    ({ values } = parseArgs({
+  const parsed = parseCommand(
+    {
       args: argv,
       options: {
         out: { type: 'string' },
@@ -131,9 +130,9 @@ export function parsePublishArgs(argv: string[]): Parsed {
         yes: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },
-    }));
-  } catch (err) {
-    return { error: (err as Error).message };
-  }
-  return values.help ? { help: true } : fromValues(values);
+    },
+    '',
+  );
+  if ('problem' in parsed) return { error: parsed.problem };
+  return parsed.values.help ? { help: true } : fromValues(parsed.values);
 }

@@ -18,6 +18,31 @@ describe('ghProblem', () => {
     );
   });
 
+  // The wording of each is what gh 2.105 printed for a real repository, a refused token, no network, and issues turned off.
+  it('says so for a refused token, no network, issues turned off, a rate limit and a command that ran too long', () => {
+    expect(ghProblem(fail('HTTP 401: Bad credentials (https://api.github.com/graphql)'), 'a/b')).toMatch(
+      /gh auth login/,
+    );
+    // With --search, a refused token comes from the search API, worded differently from the GraphQL one.
+    expect(
+      ghProblem(
+        fail('non-200 OK status code: 401 Unauthorized body: "{ \\"message\\": \\"Bad credentials\\" }"'),
+        'a/b',
+      ),
+    ).toMatch(/gh auth login/);
+    expect(ghProblem(fail('error connecting to api.github.com\ncheck your internet connection'), 'a/b')).toMatch(
+      /reach GitHub.*internet connection/,
+    );
+    expect(ghProblem(fail("the 'a/b' repository has disabled issues"), 'a/b')).toMatch(
+      /a\/b has issues turned off, so there are no comments to pull/,
+    );
+    expect(ghProblem(fail('GraphQL: API rate limit already exceeded for user ID 1.'), 'a/b')).toMatch(
+      /rate limit.*Wait a few minutes/,
+    );
+    expect(ghProblem(fail('HTTP 403: You have exceeded a secondary rate limit.'), 'a/b')).toMatch(/rate limit/);
+    expect(ghProblem({ code: null, signal: 'SIGTERM', stdout: '', stderr: '' }, 'a/b')).toMatch(/took too long/);
+  });
+
   it('passes on the first line of anything else', () => {
     expect(ghProblem(fail('\nboom\nmore'), 'a/b')).toBe('gh failed: boom');
     expect(ghProblem(fail(''), 'a/b')).toBe('gh failed.');

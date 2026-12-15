@@ -55,6 +55,27 @@ describe('runIssues', () => {
     expect(stranger).toMatchObject({ id: 'gh-14', issue: { number: 14 } });
   });
 
+  it('says when an issue came with as many comments as gh gives, since later ones may be missing', async () => {
+    const block = `<!-- canvas-comment ${JSON.stringify({ v: 1, anchor: { kind: 'canvas', x: 1, y: 2 } })} -->`;
+    const long = {
+      number: 5,
+      title: 'Comment',
+      body: `Words.\n\n---\n${block}\n`,
+      author: { login: 'ana' },
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:00:00Z',
+      state: 'OPEN',
+      url: 'https://github.com/acme/site/issues/5',
+      comments: Array.from({ length: 100 }, (_, i) => ({ id: `IC_${i}`, author: { login: 'ben' }, body: `r${i}` })),
+    };
+    process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'long.json');
+    fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify([long]));
+    expect(await run('--check')).toBe(0);
+    expect(out).toContain(
+      '1 issue came with 100 comments, the most gh gives for one, so its later comments may not have been read.',
+    );
+  });
+
   it('asks gh for every issue of the repository, most recently updated first, filtered by no label', async () => {
     process.env.CANVAS_FAKE_GH_LOG = path.join(dir, 'log');
     await run();
@@ -106,6 +127,9 @@ describe('runIssues', () => {
     expect(out).toContain('Would read 2300 issues.');
     expect(out).toContain('Threads to add: 23.');
     expect(out).not.toMatch(/weren't read/);
+    // A long read says it is going on, on stderr so the summary stays what a script reads.
+    expect(err).toContain('Read 1000 issues so far; reading older ones…');
+    expect(out).not.toContain('so far');
   });
 
   const issuesFile = () => path.join(dir, '.canvas', 'issues.json');

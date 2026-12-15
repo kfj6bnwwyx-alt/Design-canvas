@@ -324,6 +324,8 @@ describe('publish', () => {
     await fs.rm(path.join(project, '.canvas/board.json'));
     expect(await publish(options(), deps())).toBe(1);
     expect(stderr).toHaveBeenCalledWith(expect.stringContaining('no saved board'));
+    // An unchanged board is never saved, so being told to open the canvas isn't enough: it says what to change.
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('move a screen, or add one'));
     await expect(fs.stat(out)).rejects.toThrow();
     stderr.mockRestore();
   });
