@@ -9,7 +9,7 @@ import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
 import type { EditStore } from '../edits.ts';
-import { type AddReport, addVerdict, record } from './addVerdict.ts';
+import { type AddReport, addedScreen, addVerdict, record } from './addVerdict.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
 import { registerNoteTools } from './noteTools.ts';
@@ -97,7 +97,9 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: Boar
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
         'comes into view instead of being added twice. A page the app answers with an error is refused. An app that ' +
         "answers every path (a single-page app) can't be asked whether a page exists: the reply then carries a note " +
-        'saying to check with screenshot_page. For several, use add_screens, then arrange_screens.',
+        'saying to check with screenshot_page. If the page sends the screen to another address (a redirect), the reply ' +
+        'says where it ended (endedAt) and which other screens already show that address (alsoShownBy). ' +
+        'For several, use add_screens, then arrange_screens.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
@@ -109,16 +111,21 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: Boar
       const verdict = addVerdict(await add(r, allow_missing));
       if (verdict.kind === 'refused') return error(verdict.why);
       const existed = verdict.kind === 'skipped';
+      const moved = verdict.kind === 'added' ? verdict.movedTo : undefined;
       setStatus({
         text: `${existed ? `Showed ${r.name ?? r.page} on the board` : `Added ${r.name ?? r.page} to the board`}`,
         page: r.page,
       });
-      const note = checked(r.page, allow_missing) && (await catchAll()) && catchAllNote(`${r.page} exists`);
+      const catchNote = checked(r.page, allow_missing) && (await catchAll()) && catchAllNote(`${r.page} exists`);
+      const { endedAt, alsoShownBy, note: movedNote } = addedScreen(r.page, r.device ?? 'Laptop', moved);
+      const note = [movedNote, catchNote].filter(Boolean).join(' ');
       return text({
         ok: true,
         page: r.page,
         device: r.device ?? 'Laptop',
         ...(existed && { existed: true }),
+        ...(endedAt && { endedAt }),
+        ...(alsoShownBy && { alsoShownBy }),
         ...(note && { note }),
       });
     },
@@ -133,7 +140,9 @@ function registerAddScreens(server: McpServer, { setStatus, run, catchAll }: Boa
       description:
         'Show several pages at once, each at each of the sizes given. Like add_screen for each. It says which it ' +
         'added, which it skipped because the board already had them (those were reloaded, and renamed if you gave ' +
-        "a name) and which it couldn't add and why. Finish with arrange_screens.",
+        "a name) and which it couldn't add and why. An added screen whose page sent it to another address (a " +
+        'redirect) says where it ended (endedAt) and which screens already show that address (alsoShownBy). ' +
+        'Finish with arrange_screens.',
       inputSchema: {
         pages: z
           .array(

@@ -1,14 +1,16 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { asRecord, readJson } from './files.ts';
+import { hasRouter, routerPagePaths } from './routerPages.ts';
+import { walk } from './walkFiles.ts';
 
 // The pages a project's route files make, for the frameworks whose routes are files (SPEC.md "Adding pages"). Only
 // the folders' and files' names are read, never a file's contents and never run: a static route is a path made of its
-// names, and anything with a dynamic part (`[id]`) has no one address, so it's left out.
+// names, and anything with a dynamic part (`[id]`) has no one address, so it's left out. Where the routes are written
+// in code instead (React Router, Vue Router), `routerPages.ts` reads them as text.
 
 export type RouteKind = 'astro' | 'next-app' | 'next-pages' | 'sveltekit' | 'nuxt';
 
-const LIMITS = { depth: 8, entries: 3000, routes: 300 };
+const LIMITS = { entries: 3000, routes: 300 };
 
 interface Layout {
   /** Folders under the project, in the order they're looked for. */
@@ -28,8 +30,14 @@ const pageFile = (pattern: RegExp) => (name: string) => (pattern.test(name) ? ''
 
 const LAYOUTS: Record<RouteKind, Layout> = {
   astro: { dirs: ['src/pages'], file: named(/\.(astro|md|mdx|html)$/) },
-  'next-pages': { dirs: ['pages', 'src/pages'], file: named(/\.(tsx|jsx|ts|js|mdx)$/) },
-  'next-app': { dirs: ['app', 'src/app'], file: pageFile(/^page\.(tsx|jsx|ts|js|mdx)$/) },
+  'next-pages': {
+    dirs: ['pages', 'src/pages'],
+    file: named(/\.(tsx|jsx|ts|js|mdx)$/),
+  },
+  'next-app': {
+    dirs: ['app', 'src/app'],
+    file: pageFile(/^page\.(tsx|jsx|ts|js|mdx)$/),
+  },
   sveltekit: { dirs: ['src/routes'], file: pageFile(/^\+page\.svelte$/) },
   nuxt: { dirs: ['pages', 'app/pages'], file: named(/\.vue$/) },
 };
@@ -60,21 +68,6 @@ export function routeOf(kind: RouteKind, parts: string[]): string | null {
   return `/${segments.join('/')}`;
 }
 
-/** Every file under `dir` as its folders then its name, bounded in depth and number; no link is followed. */
-async function walk(dir: string, budget: { left: number }, trail: string[] = []): Promise<string[][]> {
-  if (trail.length >= LIMITS.depth || budget.left <= 0) return [];
-  const entries = await fs.readdir(path.join(dir, ...trail), { withFileTypes: true }).catch(() => []);
-  const found: string[][] = [];
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (budget.left-- <= 0) break;
-    if (entry.isFile()) found.push([...trail, entry.name]);
-    else if (entry.isDirectory() && entry.name !== 'node_modules') {
-      found.push(...(await walk(dir, budget, [...trail, entry.name])));
-    }
-  }
-  return found;
-}
-
 /** The route kinds a package's dependencies name. */
 export function kindsOf(has: (name: string) => boolean): RouteKind[] {
   const kinds: RouteKind[] = [];
@@ -85,10 +78,13 @@ export function kindsOf(has: (name: string) => boolean): RouteKind[] {
   return kinds;
 }
 
-/** The static pages the project's route files make, sorted; none when its framework's routes aren't files. */
+/** The static pages the project's route files make and its client-side router names in code, sorted. */
 export async function routeFilePaths(root: string): Promise<string[]> {
   const pkg = await readJson(path.join(root, 'package.json'));
-  const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
+  const deps = {
+    ...asRecord(pkg?.dependencies),
+    ...asRecord(pkg?.devDependencies),
+  };
   const budget = { left: LIMITS.entries };
   const routes = new Set<string>();
   for (const kind of kindsOf((name) => name in deps)) {
@@ -99,5 +95,6 @@ export async function routeFilePaths(root: string): Promise<string[]> {
       }
     }
   }
+  if (hasRouter((name) => name in deps)) for (const page of await routerPagePaths(root)) routes.add(page);
   return [...routes].sort().slice(0, LIMITS.routes);
 }

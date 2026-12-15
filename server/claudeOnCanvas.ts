@@ -107,9 +107,10 @@ export class ClaudeOnCanvas {
     // The canvas says whether it added the screen or already had it.
     const said = await this.ask('add-screen', r);
     if (said?.error) return said.error;
-    // So that a list_screens straight after has it.
+    // So that a list_screens straight after has it, where its page sent it if it moved.
     const device = r.device ?? 'Laptop';
-    await this.until(() => this.screens.some((n) => samePage(n.page, r.page) && n.device === device));
+    const shown = said?.movedTo?.page ?? r.page;
+    await this.until(() => this.screens.some((n) => samePage(n.page, shown) && n.device === device));
     return said;
   };
 

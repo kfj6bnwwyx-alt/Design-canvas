@@ -26,6 +26,17 @@ describe('parseOutcomeReport', () => {
     expect(parseOutcomeReport({ requestId: 'r1', id: 'x'.repeat(64) })?.id).toHaveLength(64);
   });
 
+  it('keeps where an added screen ended up, as a path on the app and names, and nothing else of it', () => {
+    const moved = { page: '/orders', sharedWith: ['Laptop', 3, 'x'.repeat(101)] };
+    expect(parseOutcomeReport({ requestId: 'r1', movedTo: moved })?.movedTo).toEqual({
+      page: '/orders',
+      sharedWith: ['Laptop'],
+    });
+    for (const bad of [{ page: '//elsewhere.test/x', sharedWith: [] }, { page: '/a' }, 'x', null]) {
+      expect(parseOutcomeReport({ requestId: 'r1', movedTo: bad })).toEqual({ requestId: 'r1' });
+    }
+  });
+
   it('is nothing without a request id, or from something that is not an object', () => {
     expect(parseOutcomeReport({ error: 'x' })).toBeNull();
     expect(parseOutcomeReport({ requestId: 7 })).toBeNull();

@@ -82,4 +82,54 @@ describe('routeFilePaths', () => {
     await fs.symlink(path.join(dir, 'elsewhere'), path.join(dir, 'src/pages/out'));
     expect(await routeFilePaths(dir)).toEqual(['/a']);
   });
+
+  const makeWith = async (pkg: object, files: Record<string, string>) => {
+    await make(pkg, []);
+    for (const [f, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, f)), { recursive: true });
+      await fs.writeFile(path.join(dir, f), text);
+    }
+  };
+  const router = { dependencies: { 'react-router-dom': '*' } };
+
+  it("reads a client-side router's static routes from source, as text", async () => {
+    await makeWith(router, {
+      'src/main.tsx':
+        'const r = createBrowserRouter([{ path: "/", children: [{ index: true }, { path: "orders" }, { path: "orders/:id" }] }]);',
+      'src/routes.test.tsx': 'createBrowserRouter([{ path: "/only-in-a-test" }])',
+      'node_modules/x/index.js': 'createBrowserRouter([{ path: "/dependency" }])',
+      'other/main.tsx': 'createBrowserRouter([{ path: "/outside-source-folders" }])',
+    });
+    expect(await routeFilePaths(dir)).toEqual(['/', '/orders']);
+  });
+
+  it("offers a hash router's routes as hash pages", async () => {
+    await makeWith(router, {
+      'src/App.tsx': 'createHashRouter([{ path: "/" }, { path: "/orders" }])',
+    });
+    expect(await routeFilePaths(dir)).toEqual(['/#/orders']);
+  });
+
+  it('offers nothing it would have to guess at: a base path, or both kinds of router', async () => {
+    await makeWith(router, {
+      'src/a.tsx': 'createBrowserRouter([{ path: "/a" }], { basename: "/app" })',
+    });
+    expect(await routeFilePaths(dir)).toEqual([]);
+    await fs.rm(dir, { recursive: true, force: true });
+    await makeWith(router, {
+      'src/a.tsx': 'createBrowserRouter([{ path: "/a" }])',
+      'src/b.tsx': 'createHashRouter([{ path: "/b" }])',
+    });
+    expect(await routeFilePaths(dir)).toEqual([]);
+  });
+
+  it('reads no source for a project without a router library, or a file that is too big', async () => {
+    await makeWith({ dependencies: { react: '*' } }, { 'src/a.tsx': 'createBrowserRouter([{ path: "/a" }])' });
+    expect(await routeFilePaths(dir)).toEqual([]);
+    await fs.rm(dir, { recursive: true, force: true });
+    await makeWith(router, {
+      'src/big.tsx': `createBrowserRouter([{ path: "/a" }]);${' '.repeat(300_000)}`,
+    });
+    expect(await routeFilePaths(dir)).toEqual([]);
+  });
 });
