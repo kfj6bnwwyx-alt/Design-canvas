@@ -8,7 +8,8 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
-  width: 252px;
+  width: var(--outline-w, 252px);
+  max-width: calc(100% - 24px);
   max-height: min(520px, calc(100% - var(--outline-top, 44px) - var(--outline-bottom, 72px)));
   border: 1px solid var(--line);
   border-radius: 10px;

@@ -104,7 +104,7 @@ kbd {
 
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--panel);
+  grid-template-columns: minmax(0, 1fr) min(var(--panel), 50vw);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }

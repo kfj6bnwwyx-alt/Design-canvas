@@ -15,6 +15,7 @@ import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
+import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
@@ -124,6 +125,8 @@ export interface BoardDomain
   working: WorkingApi['marks'];
   names: NamedThing[];
   activity: ActivityEvent[];
+  /** Whether Activity is open, what is new in it and what was cleared from view. */
+  activityView: ActivityViewApi;
   /** The log's earlier events couldn't be loaded. */
   activityFailed: boolean;
 }
@@ -271,6 +274,7 @@ interface BoardParts
     | 'working'
     | 'names'
     | 'activity'
+    | 'activityView'
     | 'activityFailed'
     | 'renameDoc'
     | 'trouble'

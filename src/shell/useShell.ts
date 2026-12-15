@@ -26,6 +26,7 @@ import { mergePages } from './seenPages.ts';
 import { stillDrawn } from './selection.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
+import { useActivityView } from './useActivityView.ts';
 import { useAskClaude } from './useAskClaude.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
@@ -102,6 +103,7 @@ export function useShell(): ShellView {
   const events = useRef<ShellEvents | null>(null);
   const inspectors = useInspectors(origins, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
   const { events: activity, failed: activityFailed } = useActivity();
+  const activityView = useActivityView(config.projectKey, activity);
   const comments = useComments();
   const docs = useDocs(config.projectKey);
   const status = useFrameStatus();
@@ -402,6 +404,7 @@ export function useShell(): ShellView {
         working: working.marks,
         names,
         activity,
+        activityView,
         activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors),

@@ -8,7 +8,7 @@ const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } a
 
 interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   view: SelectedItemProps['view'] & Pick<ViewDomain, 'setPanelView'>;
-  board: SelectedItemProps['board'] & Pick<BoardDomain, 'activity' | 'activityFailed'>;
+  board: SelectedItemProps['board'] & Pick<BoardDomain, 'activityView' | 'activityFailed'>;
   selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage'>;
   edits: SelectedItemProps['edits'] &
     Pick<
@@ -59,7 +59,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       }}
     />
   );
-  const activity = <ActivityList events={board.activity} failed={board.activityFailed} page={ready.active.path} />;
+  const activity = <ActivityList view={board.activityView} failed={board.activityFailed} page={ready.active.path} />;
   // With nothing chosen the tips, the tokens and the edits are one body that scrolls; the Send button and Activity stay
   // at the foot. The wrapper is always there, so choosing something remounts nothing: with something chosen it lays
   // nothing out itself (`panel-flow`).

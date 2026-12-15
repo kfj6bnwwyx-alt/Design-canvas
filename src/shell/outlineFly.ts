@@ -10,6 +10,16 @@ import type { Box, View } from './viewport.ts';
 /** How much of the board's left the panel covers, in px: its width and the gap on either side. */
 export const OUTLINE_INSET = 276;
 
+/** The gap either side of the panel, which `OUTLINE_INSET` counts beyond its 252px. */
+const OUTLINE_GAP = 24;
+
+/** `OUTLINE_INSET` for the width the panel has been dragged to (`--outline-w`, set on the root by its grabber). */
+export function outlineInset(): number {
+  if (typeof document === 'undefined') return OUTLINE_INSET;
+  const set = Number.parseFloat(document.documentElement.style.getPropertyValue('--outline-w'));
+  return Number.isFinite(set) ? set + OUTLINE_GAP : OUTLINE_INSET;
+}
+
 /**
  * The view that fits `box` in what the panel leaves. Fitting widens the box towards the left by the panel's width in
  * world px, which depends on the zoom it lands on, so it's refined a few times until the two agree.
@@ -32,7 +42,7 @@ export const screenBoxes = (board: Board, sizes: Record<string, Size>): Box[] =>
  * floats over the board's left edge, and opening it shouldn't leave the first screen half hidden. Only a pan, so
  * the zoom and height stay as the person left them.
  */
-export function panClearOfOutline(view: View, screens: Box[], inset: number = OUTLINE_INSET): View | null {
+export function panClearOfOutline(view: View, screens: Box[], inset: number = outlineInset()): View | null {
   const under = screens
     .map((b) => ({ left: b.x * view.z + view.x, right: (b.x + b.width) * view.z + view.x }))
     .filter((b) => b.right > 0 && b.left < inset);
@@ -48,5 +58,5 @@ export function viewForEntry(
   fitTo: (box: Box) => View | null,
 ): View | null {
   const box = selectionBox(itemOf(entry), board, sizes);
-  return box && fitBeside(fitTo, box, OUTLINE_INSET);
+  return box && fitBeside(fitTo, box, outlineInset());
 }
