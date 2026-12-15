@@ -19,6 +19,14 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    (bg-[#1f6feb], text-[#000000]/50) and is never marked offScale. If the project has that same colour under a
    name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier (bg-primary/50);
    otherwise keep the arbitrary value, alpha included. Don't swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
+   A change may carry "token" and "fromToken", both design tokens (CSS custom properties such as --surface). "token"
+   is the token the user chose for the property: write that token to source, never the value it comes to now. "to"
+   already says how (var(--surface) with no framework, bg-surface or bg-(--surface) with Tailwind), and a token is
+   never offScale. "fromToken" is the token the property's value came from before the change, as the page's own CSS
+   used it (background: var(--surface)); it tells you which declaration you are looking at when "from" is only the
+   value it came to. canvas://edits/{id}/context lists where each token is declared. A change with "fromToken" and no
+   "token" replaces a token with a plain value: the canvas warned the user, and they sent it anyway, so apply it, and
+   say in the note that the token was replaced.
 4. If the element is rendered from a shared component, change the component unless that would clearly affect
    other places the user didn't mean to change; say which you chose in the note.
 5. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason) if you couldn't.

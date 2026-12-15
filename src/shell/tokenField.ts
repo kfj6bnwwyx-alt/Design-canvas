@@ -9,6 +9,15 @@ export function typedChoice(draft: string, names: readonly string[]): string | n
   return name !== null && names.includes(name) ? name : null;
 }
 
+/**
+ * What a typed entry says of tokens: nothing (`undefined`) when it is no token's name, so it is read as a value;
+ * `null` when it names a token the page doesn't have; else the token's name.
+ */
+export function tokenEntry(draft: string, names: readonly string[]): string | null | undefined {
+  if (typedToken(draft) === null) return undefined;
+  return typedChoice(draft, names);
+}
+
 /** How a field says where its value comes from. */
 export const fromToken = (name: string): string => `from ${name}`;
 

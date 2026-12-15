@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markOwnSheet } from './embedShield.ts';
-import { clearUsedTokenCache, type Env, MAX_RULES, usedTokens } from './usedTokens.ts';
+import { clearUsedTokenCache, type Env, KEEP_MS, MAX_RULES, usedTokens } from './usedTokens.ts';
 
 function page(css: string, body = ''): void {
   const style = document.createElement('style');
@@ -97,6 +97,17 @@ describe('usedTokens, from a page’s rules', () => {
     expect(used(el())).toEqual({ 'background-color': '--b' });
   });
 
+  it('takes an inline !important token (a preview) without asking the page, and asks for one that isn’t', () => {
+    page('.card { color: red }', '<div class="card"></div>');
+    const holds = vi.fn(() => false);
+    el().setAttribute('style', 'color: var(--chosen) !important');
+    expect(used(el(), { holds })).toEqual({ color: '--chosen' });
+    expect(holds).not.toHaveBeenCalled();
+    el().setAttribute('style', 'color: var(--chosen)');
+    expect(used(el(), { holds })).toEqual({});
+    expect(holds).toHaveBeenCalled();
+  });
+
   it('passes over a sheet it cannot read, and the canvas’s own sheets', () => {
     page('.card { color: var(--a) }', '<div class="card"></div>');
     const own = new CSSStyleSheet();
@@ -152,6 +163,21 @@ describe('usedTokens, bounded and kept', () => {
       expect(matched.mock.calls.length).toBeGreaterThan(first);
     } finally {
       matched.mockRestore();
+    }
+  });
+
+  it('walks again after a moment, so a rule changed in place is seen', () => {
+    page('.card { color: var(--a) }', '<div class="card"></div>');
+    expect(used(el())).toEqual({ color: '--a' });
+    const rule = (document.styleSheets[0] as CSSStyleSheet).cssRules[0] as CSSStyleRule;
+    rule.style.setProperty('color', 'var(--b)');
+    expect(used(el())).toEqual({ color: '--a' });
+    const now = performance.now();
+    vi.spyOn(performance, 'now').mockReturnValue(now + KEEP_MS + 1);
+    try {
+      expect(used(el())).toEqual({ color: '--b' });
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromToken, replacesLabel, replacesToken, tokenTitle, typedChoice } from './tokenField.ts';
+import { fromToken, replacesLabel, replacesToken, tokenEntry, tokenTitle, typedChoice } from './tokenField.ts';
 
 describe('typedChoice', () => {
   const names = ['--card-pad', '--gap'];
@@ -20,6 +20,20 @@ describe('typedChoice', () => {
   it('is nothing for a var() with a fallback or a calc()', () => {
     expect(typedChoice('var(--gap, 4px)', names)).toBeNull();
     expect(typedChoice('calc(var(--gap) * 2)', names)).toBeNull();
+  });
+});
+
+describe('tokenEntry', () => {
+  const names = ['--gap'];
+
+  it('is the token’s name for one of the page’s, null for one that is not, and nothing for a value', () => {
+    expect(tokenEntry('--gap', names)).toBe('--gap');
+    expect(tokenEntry('var(--gap)', names)).toBe('--gap');
+    expect(tokenEntry('--nope', names)).toBeNull();
+    expect(tokenEntry('var(--nope)', names)).toBeNull();
+    expect(tokenEntry('16', names)).toBeUndefined();
+    expect(tokenEntry('1.5rem', names)).toBeUndefined();
+    expect(tokenEntry('', names)).toBeUndefined();
   });
 });
 

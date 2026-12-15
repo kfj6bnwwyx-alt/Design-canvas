@@ -34,6 +34,8 @@ interface Candidate {
   prop: StyleProp;
   name: string;
   value: string;
+  /** Written inline with `!important`, as a preview is: nothing outranks it, and no animation can move what it holds. */
+  sure?: boolean;
 }
 
 /** The declarations in a block whose whole value is one token, for each prop they can set. */
@@ -88,7 +90,11 @@ function stamp(el: Element): string {
   ].join('\n');
 }
 
+/** How long a walk is kept: a rule changed in place (no new sheet, no rule added) is seen once it has passed. */
+export const KEEP_MS = 1000;
+
 interface Remembered {
+  at: number;
   stamp: string;
   maxRules: number;
   candidates: Candidate[];
@@ -108,10 +114,11 @@ export function clearUsedTokenCache(): void {
  */
 function candidatesFor(el: Element, maxRules: number): Candidate[] {
   const now = stamp(el);
+  const at = performance.now();
   const known = remembered.get(el);
-  if (known && known.stamp === now && known.maxRules === maxRules) return known.candidates;
+  if (known && known.stamp === now && known.maxRules === maxRules && at - known.at < KEEP_MS) return known.candidates;
   const candidates = ruleCandidates(el, maxRules);
-  remembered.set(el, { stamp: now, maxRules, candidates });
+  remembered.set(el, { at, stamp: now, maxRules, candidates });
   return candidates;
 }
 
@@ -123,7 +130,8 @@ function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
     const value = style.getPropertyValue(source);
     if (!value) continue;
     const use = tokenUse(value, true);
-    return use ? { prop, name: use.name, value: use.value } : 'plain';
+    if (!use) return 'plain';
+    return { prop, name: use.name, value: use.value, sure: style.getPropertyPriority(source) === 'important' };
   }
   return null;
 }
@@ -132,8 +140,10 @@ function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
 function confirmed(el: Element, prop: StyleProp, from: Candidate[], env: Env): string | undefined {
   const tries = from.filter((c) => c.prop === prop).slice(-MAX_TRIES);
   for (let i = tries.length - 1; i >= 0; i--) {
-    const { name, value } = tries[i];
-    if (env.defined(el, name) && env.holds(el, prop, value)) return name;
+    const { name, value, sure } = tries[i];
+    // The probe can't tell anything about an `!important` declaration (it holds against any value tried), and
+    // doesn't need to: an inline one is the value the prop has.
+    if (env.defined(el, name) && (sure || env.holds(el, prop, value))) return name;
   }
   return undefined;
 }

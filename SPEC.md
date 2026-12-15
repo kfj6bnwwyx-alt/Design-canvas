@@ -89,7 +89,7 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 - **Tailwind:** v4 themes are read from CSS `@theme` blocks (`--spacing`, `--text-*`, `--breakpoint-*`, `--radius-*`, `--color-*` names; plain px/rem only). v3 reads `theme` and `theme.extend` in `tailwind.config.*` as text, never running it (`server/detect/tailwindConfig.ts`): spacing, font sizes, radii, screens and colour names written as literals; anything computed is skipped, and the tooltip says so. Arrows and scrubbing step through the spacing keys (v4: multiples of `--spacing`), named text sizes, `leading-*`, named radii and opacity by fives; changes are class swaps. Width and height carry on past the spacing keys in widening steps (`w-320` is a real class in v4; v3 has none past `w-96`, so an arbitrary value up there isn't off any scale), and past the end of those by the last step, so a real size never gets stuck. A field stepped from `auto` starts at the element's rendered size.
 - **Bootstrap:** spacing `0–5`, `gap-0…5`, `fs-1…6`, `fw-*` and `opacity-*` utilities, stepping through the default spacers and quarters. Line height (`lh-*` is relative), colours, radii and px sizes stay raw CSS and step by 1, with no warning, since Bootstrap has no utilities at that precision; `w-50` and friends are still named for the percentages they cover.
 - **None / plain CSS:** raw values, recorded as a CSS property change. Arrows move 1px, or 5% for opacity.
-- **Guardrails:** an edit whose new value is off the scale (an arbitrary Tailwind value like `pt-[13.5px]`, a Bootstrap value with no utility) is flagged on its field, in the pending-edits list ("Off the Tailwind scale") and in the payload (`"offScale": true`). A flag warns; it never blocks, and stepping with the arrows snaps back onto the scale. Colours are never flagged: the canvas can't see the palette, so it can't call one off it. A picked colour goes as an arbitrary value (`bg-[#1f6feb]`, alpha kept: `text-[rgba(0,0,0,0.5)]`), and Claude uses the palette's name if the project has that same colour. Not yet: flagging an edit that overrides a design token, which needs the token data from the context layer (section 7).
+- **Guardrails:** an edit whose new value is off the scale (an arbitrary Tailwind value like `pt-[13.5px]`, a Bootstrap value with no utility) is flagged on its field, in the pending-edits list ("Off the Tailwind scale") and in the payload (`"offScale": true`). A flag warns; it never blocks, and stepping with the arrows snaps back onto the scale. Colours are never flagged: the canvas can't see the palette, so it can't call one off it. A picked colour goes as an arbitrary value (`bg-[#1f6feb]`, alpha kept: `text-[rgba(0,0,0,0.5)]`), and Claude uses the palette's name if the project has that same colour. An edit that replaces a design token with a plain value is flagged the same way ("Replaces the token --surface"), from the token the page's own CSS used (`fromToken`, see "Tokens on an element" under phase 6).
 - **Fields** keep a value's unit: `border-radius: 50%` shows and steps as `50%`, and a typed unit is kept (`1.5rem`). Width and height are disabled, with the reason in the tooltip, on an inline box, where they do nothing.
 
 ### 4. Source mapping (optional, improves accuracy)
@@ -113,7 +113,8 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
   "changes": [
     { "prop": "padding-top", "from": "p-3",     "to": "pt-4" },
     { "prop": "font-size",   "from": "text-sm", "to": "text-base" },
-    { "prop": "gap",         "from": "12px",    "to": "gap-[13.5px]", "offScale": true }
+    { "prop": "gap",         "from": "12px",    "to": "gap-[13.5px]", "offScale": true },
+    { "prop": "background-color", "from": "rgb(254, 255, 238)", "to": "bg-(--card)", "token": "--card", "fromToken": "--surface" }
   ],
   "status": "pending"
 }
@@ -226,7 +227,9 @@ Two follow-on plans:
 
 Order: 1 → 2 → 3 → 3b → comments A–C → 4 → 5, with 6 once a design system is ready to connect and 7 after it or alongside, since a contract names tokens. Phase 8 needed none of the others and came before any hosting, since it needs no server. Phase 9 needs none of them either, and comes before 7, whose contracts are documents of a kind. Phase 10 follows 9, which its skills write into. Phase 4 can move earlier if the context layer needs exact `file:line` sooner.
 
-### Phase 6: design tokens (planned)
+### Phase 6: design tokens (first slice done: tokens on an element)
+
+Built: *Tokens on an element*, below. Planned: the rest of this list (adapters, a mapping, stepping through tokens).
 
 Padding, and later gap, font size and radius, can use a connected design system's tokens, with custom values still allowed. The panel and payload stay independent of any one system.
 
@@ -236,6 +239,17 @@ Padding, and later gap, font size and radius, can use a connected design system'
 - **Preview:** applies the token's real `var()`, so it stays correct across themes and breakpoints.
 - **Payload:** a change records the token as well as its value, e.g. `"to": "var(--space-4)", "token": "space-4"`, so Claude writes the token to source.
 - **Hard cases:** tokens with the same value can't be told apart from the page, so check the class or source, otherwise suggest one and let the user switch. Where a system only allows values through props (`<Box p="md">`), Claude translates the edit using the project's conventions.
+
+### Tokens on an element (done)
+
+The first slice of phase 6, from the live page alone (no adapters, no mapping file, any CSS framework or none).
+
+- **Which token:** the inspector says which custom property each value of the selected element comes from (`ElementSnapshot.tokens`, `src/inspector/usedTokens.ts`, `matchingStyles.ts`, `tokenSources.ts`). A declaration is a candidate only when its whole value is one `var(--name)` or `var(--name, fallback)`; the sources are the inline style and the style rules of readable stylesheets (document, adopted, the element's open shadow root) whose selector the element matches, following `@layer`, and `@supports`, `@container` and `@media` only while they match. The prop's own declaration and its shorthands are looked at (`STYLE_PROPS`). A candidate counts only once confirmed: `var(--name)` tried on the prop through the probe (`valueHolds` in `probe.ts`) must compute to the value the element has, and the last confirmed one wins, inline first. The walk is bounded by a rule budget and a per-element cache.
+- **Panel:** a colour field shows the token's name as its value, with both in the tooltip (`background-color: #feffee, from --surface`); a number field takes a quiet `has-token` mark and `from --card-pad` in its tooltip and accessible description. A colour field has a button opening a menu of the page's colour tokens (`TokenMenu.tsx`), and a number field takes `--name` or `var(--name)` typed and committed with Enter, with the page's size tokens as suggestions (`tokenField.ts`). Both come from the tokens the panel already reads (`useTokens`); none on the page means no button. A name that isn't a token of the page is ignored.
+- **Payload:** a change may carry `token`, the token chosen, and `fromToken`, the token the value came from before; both validated against `TOKEN_NAME` (`editParse.ts`) and kept through saved edits, variants and rejected versions. `to` says how to write it: `var(--name)` with no framework; with Tailwind 4 the class the theme gives (`--color-brand` is `bg-brand`, likewise radius and text size, `scaleTailwindTokens.ts`), else the arbitrary form (`bg-(--name)`); Bootstrap keeps `describe`'s class and adds `token`. A token is never `offScale`. Claude is told to write the token, not its value (`server/mcp/instructions.ts`), and `canvas://edits/{id}/context` lists where each token is declared (`changeTokens`).
+- **Guardrail:** a change with `fromToken` and no `token` replaces a token with a plain value: it warns on its field and in the edits list ("Replaces the token --surface"), never blocks.
+- **Verify:** the edit's value is `var(--x)`, which the page computes, so it verifies against source that uses the token as it does against any value; after a verified edit the next change starts from the token the source now has.
+- **Limits:** see [docs/gaps.md](docs/gaps.md).
 
 ### Tokens (done): editing a token's own value
 

@@ -1,5 +1,4 @@
 import { type KeyboardEvent, useId, useState } from 'react';
-import { typedToken } from '../shared/tokens.ts';
 import {
   type Named,
   parseField,
@@ -10,7 +9,7 @@ import {
   typedWord,
   wordFor,
 } from './fieldValue.ts';
-import { fromToken, typedChoice } from './tokenField.ts';
+import { fromToken, tokenEntry } from './tokenField.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
 
@@ -41,6 +40,24 @@ interface Props {
   token?: string;
   /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
   choices?: readonly string[];
+}
+
+/** The field's classes: what has changed, a warning on it, being off, and a token its value comes from. */
+const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean; token?: string }): string =>
+  ['field', f.changed && 'is-changed', f.warn && 'is-off-scale', f.disabled && 'is-disabled', f.token && 'has-token']
+    .filter(Boolean)
+    .join(' ');
+
+/** The page's tokens a field takes, as suggestions for typing one. */
+function Suggestions({ id, names }: { id: string; names: readonly string[] }) {
+  if (!names.length) return null;
+  return (
+    <datalist id={id}>
+      {names.map((n) => (
+        <option key={n} value={n} />
+      ))}
+    </datalist>
+  );
 }
 
 /**
@@ -94,11 +111,11 @@ export function NumberField({
 
   const commit = () => {
     if (draft === null) return;
-    const chosen = typedChoice(draft, choices);
-    if (chosen !== null || typedToken(draft) !== null) {
+    const entry = tokenEntry(draft, choices);
+    if (entry !== undefined) {
       // A token of the page is the value; any other name is no more than an entry the field can't read.
       setDraft(null);
-      if (chosen !== null && chosen !== token) onChange(`var(${chosen})`);
+      if (entry !== null && entry !== token) onChange(`var(${entry})`);
       return;
     }
     const atWord = typedWord(draft, named);
@@ -120,7 +137,7 @@ export function NumberField({
 
   return (
     <label
-      className={`field${changed ? ' is-changed' : ''}${warn ? ' is-off-scale' : ''}${disabled ? ' is-disabled' : ''}${token ? ' has-token' : ''}`}
+      className={fieldClasses({ changed, warn, disabled, token })}
       title={[title, token && fromToken(token), warn].filter(Boolean).join('\n')}
     >
       <span className="field-label" {...scrubbing}>
@@ -140,13 +157,7 @@ export function NumberField({
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
-      {choices.length > 0 && (
-        <datalist id={listId}>
-          {choices.map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-      )}
+      <Suggestions id={listId} names={choices} />
     </label>
   );
 }

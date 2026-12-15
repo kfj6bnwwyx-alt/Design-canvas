@@ -1,0 +1,200 @@
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+
+// The canvas in front of fixtures/tailwind-html: fields.html has a card whose fill, padding and corners are each one
+// var() of a token that tokens.css declares, in a layer.
+test.use({ baseURL: 'http://localhost:4411' });
+
+async function clearEdits(request: APIRequestContext) {
+  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
+  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+}
+
+test.beforeEach(async ({ request }) => {
+  await request.delete('/__canvas/api/board/saved');
+  await clearEdits(request);
+});
+
+test.afterEach(async ({ request }) => {
+  await request.delete('/__canvas/api/board/saved');
+  await clearEdits(request);
+});
+
+/** The board with fields.html as its second screen, and its card selected. */
+async function selectCard(page: Page) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/fields.html' }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('.token-card')).toBeVisible();
+  await inspectorStarted(page, 1);
+  await screenSettled(page, 1);
+  await screen(page, 1).locator('.token-card').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.token-card');
+}
+
+const card = (page: Page) => screen(page, 1).locator('.token-card');
+const fill = (page: Page) => page.locator('label.color').filter({ hasText: 'Fill' });
+const textColour = (page: Page) => page.locator('label.color').filter({ hasText: 'Text' });
+const field = (page: Page, name: string) => page.locator(`input[aria-label="${name}"]`);
+const fieldBox = (page: Page, name: string) => page.locator('label.field').filter({ has: field(page, name) });
+const menuRow = (page: Page, token: string) =>
+  page
+    .locator('.token-list [role="menuitemradio"]')
+    .filter({ has: page.locator('.token-name', { hasText: new RegExp(`^${token}$`) }) });
+
+async function pickToken(page: Page, label: string, token: string) {
+  await page.getByRole('button', { name: `${label} token` }).click();
+  await menuRow(page, token).click();
+}
+
+async function pendingFromClaude() {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  const reply = await client.callTool({ name: 'get_pending_edits', arguments: {} });
+  await client.close();
+  return JSON.parse((reply.content as { text: string }[])[0].text);
+}
+
+const sendOne = async (page: Page) => {
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  return (await pendingFromClaude()).edits[0];
+};
+
+test('an element’s fields name the token each value comes from', async ({ page }) => {
+  await selectCard(page);
+  // The fill is `background: var(--brand)`, in a layer: its name is shown, and both it and the colour are in the tooltip.
+  await expect(fill(page).locator('.color-value')).toHaveText('--brand');
+  await expect(fill(page)).toHaveAttribute('title', 'background-color: rgb(31, 111, 235), from --brand');
+  // A value that is no token's reads as before.
+  await expect(textColour(page).locator('.color-value')).not.toHaveText(/^--/);
+  await expect(textColour(page)).not.toHaveClass(/has-token/);
+
+  // `padding: var(--card-pad)` and `border-radius: var(--card-radius)` mark each of their fields, with the token in the tooltip.
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    await expect(fieldBox(page, `Padding ${side}`)).toHaveClass(/has-token/);
+    await expect(fieldBox(page, `Padding ${side}`)).toHaveAttribute('title', /from --card-pad$/);
+  }
+  await expect(field(page, 'Padding top')).toHaveAttribute('aria-description', 'from --card-pad');
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /from --card-radius$/);
+  await expect(fieldBox(page, 'Margin top')).not.toHaveClass(/has-token/);
+});
+
+test('a colour token is chosen from a menu, shown on the page, and sent by name with the one it replaced', async ({
+  page,
+}) => {
+  await selectCard(page);
+  await page.getByRole('button', { name: 'Fill token' }).click();
+  await expect(page.locator('.token-list .token-name')).toHaveText(['--brand', '--danger', '--link']);
+  await expect(menuRow(page, '--brand')).toHaveAttribute('aria-checked', 'true');
+  await menuRow(page, '--danger').click();
+
+  await expect(card(page)).toHaveCSS('background-color', 'rgb(209, 47, 47)');
+  await expect(fill(page).locator('.color-value')).toHaveText('--danger');
+  await expect(page.locator('.field.is-off-scale')).toHaveCount(0);
+
+  const edit = await sendOne(page);
+  expect(edit.css).toBe('tailwind');
+  expect(edit.changes).toEqual([
+    {
+      prop: 'background-color',
+      from: 'rgb(31, 111, 235)',
+      to: 'bg-(--danger)',
+      token: '--danger',
+      fromToken: '--brand',
+    },
+  ]);
+  expect(edit.changes[0].offScale).toBeUndefined();
+});
+
+test('an edit to a token verifies once the source has the card use it', async ({ page }) => {
+  test.setTimeout(60_000);
+  await selectCard(page);
+  await pickToken(page, 'Fill', '--danger');
+  const edit = await sendOne(page);
+
+  // The source change, as HMR would deliver it: the component's rule now says `background: var(--danger)`.
+  await screen(page, 1)
+    .locator('html')
+    .evaluate(() => {
+      const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/tokens.css'));
+      const layer = Array.from(sheet?.cssRules ?? []).find(
+        (r) => r.constructor.name === 'CSSLayerBlockRule' && (r as unknown as { name: string }).name === 'components',
+      );
+      const rule = Array.from((layer as CSSGroupingRule).cssRules).find(
+        (r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText === '.token-card',
+      );
+      rule?.style.setProperty('background', 'var(--danger)');
+    });
+  await page.request.post('/__canvas/api/edits/status', { data: { id: edit.id, status: 'applied' } });
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+  // Picked again, the card is read as the source has it, and the field names the token itself.
+  await page.keyboard.press('Escape');
+  await card(page).click();
+  await expect(fill(page).locator('.color-value')).toHaveText('--danger');
+});
+
+test('a plain value over a token warns that it replaces it, in the field and in the edits list', async ({ page }) => {
+  await selectCard(page);
+  const top = field(page, 'Padding top');
+  await top.fill('20');
+  await top.press('Enter');
+  await expect(card(page)).toHaveCSS('padding-top', '20px');
+  await expect(fieldBox(page, 'Padding top')).toHaveClass(/is-off-scale/);
+  await expect(fieldBox(page, 'Padding top')).toHaveAttribute('title', /Replaces the token --card-pad/);
+  await expect(page.locator('.changes .off-scale')).toHaveText('Replaces the token --card-pad');
+  // A warning, never a block: it still goes.
+  const edit = await sendOne(page);
+  expect(edit.changes[0]).toMatchObject({ prop: 'padding-top', fromToken: '--card-pad' });
+  expect(edit.changes[0].token).toBeUndefined();
+
+  await fill(page).locator('input[type="color"]').fill('#00ff00');
+  await expect(fill(page)).toHaveClass(/is-off-scale/);
+  await expect(fill(page)).toHaveAttribute('title', /Replaces the token --brand/);
+  // Choosing a token for it takes the warning away.
+  await pickToken(page, 'Fill', '--danger');
+  await expect(fill(page)).not.toHaveClass(/is-off-scale/);
+});
+
+test('typing a token’s name into a number field sets it, and a name the page does not have is ignored', async ({
+  page,
+}) => {
+  await selectCard(page);
+  const offered = await page
+    .locator('datalist option')
+    .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  expect(offered).toEqual(expect.arrayContaining(['--card-pad', '--card-radius']));
+  expect(offered).not.toContain('--brand');
+  const radius = field(page, 'Border radius');
+  await radius.fill('--nope');
+  await radius.press('Enter');
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  await expect(card(page)).toHaveCSS('border-top-left-radius', '8px');
+
+  await radius.fill('--card-pad');
+  await radius.press('Enter');
+  await expect(card(page)).toHaveCSS('border-top-left-radius', '16px');
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /from --card-pad$/);
+
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    { prop: 'border-radius', from: '8px', to: 'rounded-(--card-pad)', token: '--card-pad', fromToken: '--card-radius' },
+  ]);
+});
+
+test('undo takes a chosen token back, and the field names the token the page had', async ({ page }) => {
+  await selectCard(page);
+  await pickToken(page, 'Fill', '--danger');
+  await expect(card(page)).toHaveCSS('background-color', 'rgb(209, 47, 47)');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(card(page)).toHaveCSS('background-color', 'rgb(31, 111, 235)');
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+});

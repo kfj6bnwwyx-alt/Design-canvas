@@ -92,6 +92,45 @@ describe('a token edit and what an element’s context says', () => {
   });
 });
 
+describe('an element edit that names tokens, and what its context says', () => {
+  const project = {
+    components: [],
+    tokens: { '--surface': '#feffee', '--card': '#ffffff', '--unrelated': '1px' },
+    tokenFiles: { '--surface': ['src/theme.css'], '--card': ['src/theme.css', 'src/dark.css'] },
+    breakpoints: {},
+    docs: [],
+  };
+  const edit: Edit = {
+    id: 'e_el',
+    framework: 'html',
+    css: 'none',
+    element: {
+      source: null,
+      page: '/',
+      selector: '.card',
+      classes: 'card',
+      text: 'Hi',
+      html: '<div class="card">Hi</div>',
+    },
+    changes: [
+      { prop: 'background-color', from: '#feffee', to: 'var(--card)', token: '--card', fromToken: '--surface' },
+      { prop: 'padding-top', from: '8px', to: '4px' },
+    ],
+    status: 'pending',
+  };
+
+  it('gives the tokens it uses and replaces, with where each is declared', () => {
+    const out = editContext(edit, project as never);
+    expect(out.tokens).toEqual({ '--surface': '#feffee', '--card': '#ffffff' });
+    expect(out.changeTokens).toEqual({ '--surface': ['src/theme.css'], '--card': ['src/theme.css', 'src/dark.css'] });
+  });
+
+  it('has none for an edit that names no token', () => {
+    const plain = { ...edit, changes: [edit.changes[1]] } as Edit;
+    expect(editContext(plain, project as never).changeTokens).toEqual({});
+  });
+});
+
 describe('a token edit on a published board', () => {
   it('shows on no screen, since only element edits are published', () => {
     const tracked = {
