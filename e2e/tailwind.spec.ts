@@ -161,9 +161,12 @@ test('fails an applied edit that did not land, with the difference, and shows th
   test.setTimeout(40_000);
   await sendPaddingStep(page);
   await claudeApplies(page);
-  await expect(page.locator('.edit-state')).toHaveText('Failed: padding-top: wanted 14px, got 12px', {
-    timeout: 20_000,
-  });
+  await expect(page.locator('.edit-state')).toHaveText(
+    'Failed: padding-top: wanted 14px, got 12px (the page was reloaded after the apply and still shows this)',
+    {
+      timeout: 20_000,
+    },
+  );
   await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '14px');
   await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
   await page.getByRole('button', { name: 'Discard edit' }).click();

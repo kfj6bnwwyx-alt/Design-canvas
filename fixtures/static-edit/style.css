@@ -1,0 +1,23 @@
+/* For e2e/staticReload.spec.ts: served by a static file server with no live reload, so an edit Claude applies to this
+   file shows only once the page is loaded again. The spec rewrites the file and puts it back. */
+:root {
+  --brand: #1f6feb;
+}
+body {
+  margin: 0;
+  font:
+    14px system-ui,
+    sans-serif;
+}
+.card {
+  margin: 24px;
+}
+.card-header {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.body {
+  margin: 0;
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { type FrameOrigins, isFrameOrigin } from './frameOrigins.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
+import { pageLoads } from './pageLoads.ts';
 import { needsLivePage, type RestingScreens, restingScreens } from './restingScreens.ts';
 import { SNAPSHOT_FROM, sentToSnapshot, takenFromLive, takenFromSnapshot } from './snapshotMessages.ts';
 import { type SnapshotWindows, snapshotWindows } from './snapshotWindows.ts';
@@ -127,6 +128,7 @@ export function useInspectors(
     (id: string, msg: InspectorMessage, origin: string) => {
       if (msg.type === 'hello') {
         sentAway.current.delete(id);
+        pageLoads.note(id);
         shown.current.set(id, origin);
         send(id, { type: 'welcome' });
       } else if (
