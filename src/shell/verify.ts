@@ -106,3 +106,12 @@ export function differences(
     return same ? [] : [difference(prop, want, value, resolved)];
   });
 }
+
+/**
+ * Why an element wasn't found, said so that a person can act on it. The page may well have been reloaded to show the
+ * change (HMR does it for a file that isn't only components), which puts back a state nothing in its address holds: a
+ * dialog or menu opened by a click is closed, and its elements are gone, though the change is in the source.
+ */
+export const notFoundOn = (page: string | undefined): string =>
+  `element not found on ${page} (if it sits in a dialog or menu opened by a click, the page lost that when it ` +
+  'reloaded: open it again and resend)';

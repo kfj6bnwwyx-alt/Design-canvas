@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a hash-routed app (what createHashRouter makes), two routes of different heights</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>body{font-family:system-ui;margin:0}nav{display:flex;gap:12px;padding:12px;background:#eef}main{padding:12px}.route-title{font-size:24px;margin:0}</style>
+  </head>
+  <body>
+    <!-- Routes by the hash, as a hash router does: a link's href is only `#/orders`, a change of route is a `hashchange`
+         in the same document, and nothing loads, so no page says hello. #/ is short, #/orders is tall
+         (e2e/hashRoutes.spec.ts). -->
+    <nav><a id="to-home" href="#/">Home</a><a id="to-orders" href="#/orders">Orders</a></nav>
+    <main id="view"></main>
+    <script>
+      const views = {
+        '#/orders': '<h1 class="route-title">Orders</h1><div style="height: 700px">a long list</div>',
+      };
+      const route = () => {
+        document.getElementById('view').innerHTML =
+          views[location.hash] ?? '<h1 class="route-title">Home</h1><div style="height: 120px">short</div>';
+      };
+      addEventListener('hashchange', route);
+      window.loadedAt = performance.now();
+      route();
+    </script>
+  </body>
+</html>

@@ -75,6 +75,14 @@ describe('handleShellMessage', () => {
     expect(sent[0]).toEqual({ type: 'measured', requestId: 'm', found: false, styles: {}, wanted: {} });
   });
 
+  it('reloads the page when asked, for an address a browser told to go there would not load', () => {
+    const { all } = parts();
+    const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
+    handleShellMessage({ type: 'reload' }, all);
+    expect(reload).toHaveBeenCalledOnce();
+    reload.mockRestore();
+  });
+
   it('hands the rest to the part they are for', () => {
     const { fakes, all } = parts();
     handleShellMessage({ type: 'pin-window', height: 800 }, all);

@@ -111,6 +111,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
     case 'fit-height':
       parts.measureHeight();
       break;
+    case 'reload':
+      location.reload();
+      break;
     case 'track-pins':
       parts.pins.track(msg.pins);
       break;

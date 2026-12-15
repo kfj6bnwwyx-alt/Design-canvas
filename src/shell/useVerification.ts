@@ -10,7 +10,7 @@ import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
-import { type Check, differences, plan } from './verify.ts';
+import { type Check, differences, notFoundOn, plan } from './verify.ts';
 
 /** How long to keep re-measuring while the app reloads (HMR, or a full reload). */
 const VERIFY_FOR = 10_000;
@@ -63,7 +63,7 @@ async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): P
   const problems: string[] = [];
   for (const check of checks) {
     const m = await measure(check.frameId, t, check.expected);
-    if (!m?.found) problems.push(`element not found on ${t.edit.element?.page}`);
+    if (!m?.found) problems.push(notFoundOn(t.edit.element?.page));
     else problems.push(...differences(check.expected, m.styles, m.wanted));
   }
   return problems;

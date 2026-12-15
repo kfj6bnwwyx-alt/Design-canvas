@@ -256,6 +256,8 @@ export function handleInspectorMessage(
       if (!path) break;
       pageAddress(frameId, frame?.path, path, ctx);
       status.setTitle(frameId, msg.title);
+      // A page that says where it is is there, whatever load its iframe fired for it (a change of hash fires one).
+      frameHearing.alive(frameId);
       break;
     }
     case 'selected':

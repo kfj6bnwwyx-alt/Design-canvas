@@ -139,7 +139,11 @@ describe('useVerification', () => {
     const early = h.asked.length;
     await run(11_000);
     expect(h.asked.length).toBeGreaterThan(early);
-    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'failed', 'element not found on /');
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      'failed',
+      expect.stringMatching(/^element not found on \/ \(.*dialog or menu.*resend\)$/),
+    );
     expect(h.restorePreview).toHaveBeenCalledOnce();
   });
 
