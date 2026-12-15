@@ -29,7 +29,8 @@ describe('cpuTime', () => {
     await worker.terminate();
     expect(Atomics.load(flag, 0)).toBe(1);
     expect(ms).toBeLessThan(150);
-  });
+    // The worker's 300 ms of CPU takes as long on the clock as the machine lets it have; the wait above gives up at 30 s.
+  }, 40_000);
 
   it('leaves out time spent waiting, as on a machine busy with other work', () => {
     // Another process works for half a second while this one waits for it.
