@@ -199,6 +199,31 @@ test('verifies a value the page has to work out, typed in rem', async ({ page })
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
 
+test('typing 16px over a verified 1rem is no change: the page works the rem out', async ({ page }) => {
+  await selectHeader(page);
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.fill('1rem');
+  await top.press('Enter');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await screen(page)
+    .locator('.card-header')
+    .evaluate((el) => el.classList.replace('py-3', 'p-4'));
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await top.fill('20');
+  await top.press('Enter');
+  await expect(change(page, 'padding-top')).toHaveText(/pt-\[1rem\]\s*pt-5/);
+  await expect(page.locator('.edit-state')).toHaveText('Changed since sent');
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '20px');
+  await top.fill('16');
+  await top.press('Enter');
+  // The source holds 1rem, which is 16px here: nothing is changed.
+  await expect(page.locator('.changes li')).toHaveCount(0);
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  await page.request.post('/__canvas/api/edits/withdraw', { data: { ids: [held.id] } });
+});
+
 test('verifies a picked colour Claude mapped to a palette class, which computes to oklch()', async ({ page }) => {
   await selectHeader(page);
   await page.locator('.field[title^="color"] input[type="color"]').fill('#fb2c36');
