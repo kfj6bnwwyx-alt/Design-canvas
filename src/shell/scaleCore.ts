@@ -20,6 +20,11 @@ export interface CssScale {
   current(prop: StyleProp, classes: string, scope: Scope | null): string | null;
   /** Whether `value` is on the framework's scale; false flags an edit for the guardrails. */
   onScale(prop: StyleProp, value: string): boolean;
+  /**
+   * The theme variable the class `describe` gives is, when the framework's own names are variables (Tailwind 4's
+   * `text-xl` is `--text-xl`): a swap from one theme class to another is a token for a token, not a plain value.
+   */
+  themeToken?(prop: StyleProp, value: string): string | undefined;
   /** The next value when stepping `value` by `steps` (negative = down): px, or percent for opacity. */
   step(prop: StyleProp, value: number, steps: number): number;
 }

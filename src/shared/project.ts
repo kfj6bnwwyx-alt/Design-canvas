@@ -38,7 +38,14 @@ export interface TailwindTheme {
   paletteRead?: boolean;
   /** Breakpoints by name (`md` = 768) from v3 `screens` or v4 `--breakpoint-*`, merged over the defaults. */
   breakpoints?: Record<string, number>;
+  /**
+   * v3 tables the config sets in `theme` itself, written out in full, rather than in `theme.extend`: Tailwind's own
+   * entries for them are gone, so only the ones listed exist. Absent: the tables extend the defaults.
+   */
+  replaces?: ReplacedTable[];
 }
+
+export type ReplacedTable = 'spacing' | 'text' | 'radius' | 'breakpoints' | 'colors';
 
 export const UNKNOWN_PROJECT: ProjectInfo = { root: null, framework: 'unknown', css: 'none', notes: [] };
 

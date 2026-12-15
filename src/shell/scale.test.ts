@@ -115,6 +115,22 @@ describe('tailwindScale v4', () => {
     expect(tw.describe('border-radius', '10px', null)).toBe('rounded-[10px]');
   });
 
+  // A Tailwind 4 `text-xl` is `font-size: var(--text-xl)`: a step along the theme swaps one theme variable for another.
+  it('names the theme variable a named size or radius is, and no other class', () => {
+    expect(tw.themeToken?.('font-size', '20px')).toBe('--text-xl');
+    expect(tw.themeToken?.('border-radius', '8px')).toBe('--radius-lg');
+    expect(tw.themeToken?.('font-size', '15px')).toBeUndefined();
+    expect(tw.themeToken?.('border-radius', '7px')).toBeUndefined();
+    // `rounded-none` and `rounded-full` aren't variables, spacing is one `--spacing` for every step.
+    expect(tw.themeToken?.('border-radius', '0px')).toBeUndefined();
+    expect(tw.themeToken?.('border-radius', '9999px')).toBeUndefined();
+    expect(tw.themeToken?.('padding-top', '16px')).toBeUndefined();
+    const custom = tailwindScale({ version: 4, text: { hero: 64 }, radius: { card: 10 } });
+    expect(custom.themeToken?.('font-size', '64px')).toBe('--text-hero');
+    expect(custom.themeToken?.('border-radius', '10px')).toBe('--radius-card');
+    expect(tailwindScale({ version: 3 }).themeToken?.('font-size', '20px')).toBeUndefined();
+  });
+
   it('prefixes breakpoint-scoped changes with the device range', () => {
     expect(tw.describe('padding-top', '16px', scope('Mobile'))).toBe('max-md:pt-4');
     expect(tw.describe('padding-top', '16px', scope('Tablet'))).toBe('md:max-xl:pt-4');
@@ -272,6 +288,67 @@ describe('tailwindScale v3 with its own spacing keys', () => {
     expect(custom.step('padding-top', 20, -1)).toBe(14);
     expect(custom.step('padding-top', 30, 1)).toBe(32);
     expect(custom.step('width', 64, 1)).toBe(72);
+  });
+});
+
+// The shapes a real Tailwind 3.4.19 build gave for a config with `theme.borderRadius` set outside `extend`: its own
+// `rounded-xl`, `-2xl` and `-3xl` are not classes there, and `rounded-md` isn't either.
+describe('tailwindScale v3 with tables the config replaces', () => {
+  const radius = { none: 0, sm: 3, '': 6, lg: 10, full: 9999, pill: 20 };
+  const own = tailwindScale({ version: 3, radius, replaces: ['radius'] });
+
+  it('names only the radii the config has', () => {
+    expect(own.describe('border-radius', '10px', null)).toBe('rounded-lg');
+    expect(own.describe('border-radius', '6px', null)).toBe('rounded');
+    expect(own.describe('border-radius', '12px', null)).toBe('rounded-[12px]');
+    expect(own.describe('border-radius', '24px', null)).toBe('rounded-[24px]');
+    expect(own.onScale('border-radius', '12px')).toBe(false);
+    expect(own.onScale('border-radius', '20px')).toBe(true);
+  });
+
+  it('steps through those radii, and past the biggest to `full` when the config has it', () => {
+    expect(own.step('border-radius', 10, 1)).toBe(20);
+    expect(own.step('border-radius', 20, 1)).toBe(9999);
+    expect(own.step('border-radius', 20, -1)).toBe(10);
+    expect(own.describe('border-radius', '9999px', null)).toBe('rounded-full');
+  });
+
+  it('has no `rounded-full` when the config left it out', () => {
+    const noFull = tailwindScale({ version: 3, radius: { none: 0, lg: 10 }, replaces: ['radius'] });
+    expect(noFull.describe('border-radius', '9999px', null)).toBe('rounded-[9999px]');
+    expect(noFull.step('border-radius', 10, 1)).toBe(10);
+  });
+
+  it('still has Tailwind’s radii when the config only extends them', () => {
+    const extended = tailwindScale({ version: 3, radius: { pill: 20 } });
+    expect(extended.describe('border-radius', '12px', null)).toBe('rounded-xl');
+  });
+
+  it('names only the font sizes, breakpoints and spacing keys the config has', () => {
+    const sizes = tailwindScale({ version: 3, text: { sm: 13, display: 48 }, replaces: ['text'] });
+    expect(sizes.describe('font-size', '16px', null)).toBe('text-[16px]');
+    expect(sizes.describe('font-size', '48px', null)).toBe('text-display');
+    expect(sizes.step('font-size', 13, 1)).toBe(48);
+
+    const screens = tailwindScale({ version: 3, breakpoints: { tablet: 640 }, replaces: ['breakpoints'] });
+    expect(screens.describe('padding-top', '16px', scope('Tablet'))).toBe('min-[768px]:max-[1280px]:pt-4');
+
+    const spacing = tailwindScale({ version: 3, spacingKeys: { '4': 16, '8': 32 }, replaces: ['spacing'] });
+    expect(spacing.describe('padding-top', '16px', null)).toBe('pt-4');
+    expect(spacing.describe('padding-top', '12px', null)).toBe('pt-[12px]');
+    expect(spacing.describe('padding-top', '1px', null)).toBe('pt-[1px]');
+    expect(spacing.onScale('padding-top', '12px')).toBe(false);
+    expect(spacing.step('padding-top', 16, 1)).toBe(32);
+  });
+
+  it('takes only the config’s colours for colours, not Tailwind’s own, when the palette is whole', () => {
+    const colors = tailwindScale({ version: 3, colors: ['ink'], paletteRead: true, replaces: ['colors'] });
+    expect(colors.current('background-color', 'p-2 bg-ink', null)).toBe('bg-ink');
+    expect(colors.current('background-color', 'p-2 bg-red-500', null)).toBeNull();
+    expect(colors.current('background-color', 'p-2 bg-white', null)).toBeNull();
+    expect(colors.describe('background-color', 'transparent', null)).toBe('bg-[transparent]');
+    const kept = tailwindScale({ version: 3, colors: ['ink', 'transparent'], paletteRead: true, replaces: ['colors'] });
+    expect(kept.describe('background-color', 'rgba(0, 0, 0, 0)', null)).toBe('bg-transparent');
   });
 });
 
