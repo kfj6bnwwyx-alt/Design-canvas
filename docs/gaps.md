@@ -183,7 +183,7 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Gap | What happens |
 |---|---|
 | Nothing is detected | Unless a stylesheet, a `tailwind.config.*` or the `index.html` shows Tailwind or Bootstrap, framework is `unknown` and CSS is `none`, so edits are plain CSS values with no scale snapping |
-| No project context | Where nothing is detected, tokens, breakpoints and components stay empty. Claude's context says "No project folder found", though the board, comments and edits are saved in that folder |
+| Thin project context | Claude's context says there is a project folder, that no `package.json` was found and where the canvas keeps its files (nothing, for a home or root folder started with no `--project`). Tokens come from the folder's own stylesheets (`:root`, `html`, `@theme`) and breakpoints from the `@media` widths they use (a dozen at most, named by width), both read as text. Nothing says which widths are the design's own, and components are only the file-name index |
 
 Generated output (a build folder or a static mirror) has a related catch: Claude's changes land in the generated files, and the next build overwrites them. The canvas can't tell that a folder is generated.
 

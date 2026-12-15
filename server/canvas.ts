@@ -339,7 +339,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const project = await openProject(opts, events);
   const { proxy, root, config, person, keepsNothing } = project;
   const { claude, token, runs, stores } = await startClaude(opts, project, events, getShellPort);
-  const context = contextCache(opts.project);
+  const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
   const pages = pageSuggester({

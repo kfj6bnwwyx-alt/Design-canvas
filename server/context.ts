@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ProjectContext, ThemeSwitch } from '../src/shared/context.ts';
+import type { ProjectContext, ProjectFolder, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import { isFile } from './detect/files.ts';
 import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
@@ -25,26 +25,72 @@ const DOC_NAMES = [
 const COMPONENT_DIRS = ['src', 'app', 'components', 'lib', 'pages', 'ui'];
 const COMPONENT_FILE = /^(.+?)(\.component)?\.(tsx|jsx|vue|svelte|astro|ts)$/;
 
+const CANVAS_FILES = '.canvas/';
+const MAX_MEDIA_WIDTHS = 12;
+
+/** Min and max widths (px, em and rem at 16px) named in the CSS's `@media` queries, each once, smallest first, a dozen at most. */
+export function mediaWidths(css: string): number[] {
+  const widths = new Set<number>();
+  for (const [, query] of css.matchAll(/@media\b([^{;]*)/g)) {
+    for (const [, n, unit] of query.matchAll(/\bwidth\s*(?::|[<>]=?)\s*(\d*\.?\d+)(px|em|rem)\b/g)) {
+      widths.add(Math.round(Number(n) * (unit === 'px' ? 1 : 16)));
+    }
+  }
+  return [...widths].sort((a, b) => a - b).slice(0, MAX_MEDIA_WIDTHS);
+}
+
+/** Breakpoints of a project with no CSS framework: the widths its own media queries use, named by their width. */
+function ownBreakpoints(css: string): Record<string, number> {
+  return Object.fromEntries(mediaWidths(css).map((w) => [`${w}px`, w]));
+}
+
+/** What to say about the folder itself, in words that are true of it and never name a path. */
+function folderGaps(project: ProjectInfo, folder: ProjectFolder, hasPackage: boolean): string[] {
+  const out: string[] = [];
+  if (!folder.canvasFiles) {
+    out.push(
+      'Nothing is saved: the project folder is a home or root folder, so the canvas keeps no .canvas/ there. The board works for this session.',
+    );
+  }
+  if (!hasPackage) {
+    out.push(
+      project.css === 'none'
+        ? 'No package.json was found in the project folder or above it, and no Tailwind or Bootstrap in its files, so no framework was detected and edits are plain CSS values with no scale snapping. Tokens are the custom properties on :root in its stylesheets and breakpoints are the @media widths they use, both read as text.'
+        : "No package.json was found in the project folder or above it; the CSS framework was read from the folder's own files.",
+    );
+  }
+  return out;
+}
+
 /**
  * Gather the project context (SPEC.md section 7) from files, as text: tokens
  * and theme switching from the project's CSS, a component index from the file
- * tree, and pointers to its convention docs. Never runs project code.
+ * tree, and pointers to its convention docs. Never runs project code, and
+ * never says an absolute path: `folder` is the project folder the canvas was
+ * given (the detected root, or the folder itself when nothing was detected),
+ * `saved` whether the canvas keeps its own files there.
  */
-export async function buildContext(project: ProjectInfo): Promise<ProjectContext> {
-  const root = project.root;
+export async function buildContext(
+  project: ProjectInfo,
+  folder: string | null = project.root,
+  saved = true,
+): Promise<ProjectContext> {
   const gaps = ['Screenshots of edited elements are not captured yet.'];
-  if (!root) {
+  const detected = project.root !== null;
+  if (!folder) {
     return {
-      project,
+      project: { ...project, root: null },
+      folder: { detected: false, canvasFiles: null },
       breakpoints: {},
       tokens: {},
       tokenFiles: {},
       components: [],
       docs: [],
       theme: null,
-      gaps: [...gaps, 'No project folder found.'],
+      gaps: [...gaps, 'No project folder was given.'],
     };
   }
+  const root = folder;
   const cssFiles = await projectCss(root);
   const css = await Promise.all(cssFiles.map((f) => readProjectFile(f).catch(() => '')));
   const text = stripComments(css.join('\n'));
@@ -61,15 +107,18 @@ export async function buildContext(project: ProjectInfo): Promise<ProjectContext
       ? { ...TAILWIND_BREAKPOINTS, ...project.tailwind?.breakpoints }
       : project.css === 'bootstrap'
         ? BOOTSTRAP_BREAKPOINTS
-        : {};
+        : ownBreakpoints(text);
   if (project.css === 'tailwind' && project.tailwind?.version === 3) {
     gaps.push(
       "Tailwind 3 config values written out in the file are read (spacing, font sizes, radii, screens, colour names); anything computed isn't, and the defaults stand in for it.",
     );
   }
+  const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
+  gaps.push(...folderGaps(project, where, pkg !== ''));
 
   return {
-    project,
+    project: { ...project, root: detected ? '.' : null },
+    folder: where,
     breakpoints,
     tokens: readTokens(text),
     tokenFiles: tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) }))),
@@ -188,11 +237,11 @@ async function firstText(root: string, names: string[]): Promise<string> {
 const CONTEXT_TTL = 5000;
 
 /** The project context, rebuilt at most every few seconds, since it reads the project's CSS and file tree. */
-export function contextCache(project: string): () => Promise<ProjectContext> {
+export function contextCache(project: string, saved = true): () => Promise<ProjectContext> {
   let cached: { at: number; value: Promise<ProjectContext> } | null = null;
   return () => {
     if (cached && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
-    const value = detectProject(project).then(buildContext);
+    const value = detectProject(project).then((info) => buildContext(info, info.root ?? path.resolve(project), saved));
     cached = { at: Date.now(), value };
     value.catch(() => (cached = null));
     return value;

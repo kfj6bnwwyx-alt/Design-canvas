@@ -141,7 +141,8 @@ What Claude needs to apply an edit the way the project would, gathered in one pl
 - **Project context** (`server/context.ts`), read from files on request (cached for a few seconds), served at `/__canvas/api/context` and to Claude over MCP:
   - framework and CSS framework (section 3);
   - the scale and design tokens: Tailwind theme, CSS custom properties, Bootstrap variables;
-  - breakpoints;
+  - breakpoints (a project with no CSS framework gets the widths its own `@media` queries use, named like `768px`);
+  - the project folder, said without a path (`folder`: whether anything was detected, and that the canvas keeps its files in `.canvas/` or nothing); a folder with no `package.json` is still a project folder, and what it holds is read as text (`mediaWidths` in `server/context.ts`), while `gaps` says what wasn't detected;
   - a component index: component name → file, from the source plugins (section 4) where present, otherwise from the file tree;
   - pointers to the project's own convention docs (`CLAUDE.md`, `AGENTS.md`, `DESIGN.md`, a style guide) if they exist.
 - **Edit context,** attached to each edit when it's sent:
