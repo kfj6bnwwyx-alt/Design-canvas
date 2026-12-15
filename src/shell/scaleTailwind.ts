@@ -16,6 +16,7 @@ import {
 } from './scaleCore.ts';
 import { escapedName, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
+import { isDefaultColor, KEYWORD_COLORS } from './tailwindColors.ts';
 
 /** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
 function tokens(classes: string): { variant: string; base: string }[] {
@@ -92,6 +93,8 @@ interface Tailwind {
   keys: Record<string, number>;
   /** Names in the project's palette, from its theme. */
   colors: Set<string>;
+  /** The palette is every colour the project adds: a name in neither it nor Tailwind's own is no colour. */
+  paletteRead: boolean;
 }
 
 const themed = (theme: TailwindTheme): Tailwind => ({
@@ -102,6 +105,7 @@ const themed = (theme: TailwindTheme): Tailwind => ({
   radii: { ...(theme.version === 4 ? RADII_V4 : RADII_V3), ...theme.radius },
   keys: theme.version === 4 ? {} : { ...theme.spacingKeys },
   colors: new Set(theme.colors),
+  paletteRead: theme.paletteRead === true,
 });
 
 /** A value as a class, and whether that's on the scale rather than an arbitrary value. */
@@ -234,14 +238,15 @@ function variantFor(tw: Tailwind, scope: Scope | null): string {
 /** What Tailwind reads as a length, not a colour, inside `text-[…]`. */
 const ARBITRARY_LENGTH = /^\[(length:|(clamp|calc|min|max)\(|[\d.]+(px|rem|em|%|vw|vh|ch)\])/;
 const ARBITRARY_COLOR = /^\[(#|color:|--|(rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|var)\(|[a-z]+\])/;
-const BUILT_IN_COLORS = new Set(['black', 'white', 'transparent', 'current', 'inherit']);
 /** A theme colour's name: `red-500`, or one the project added, like `brand-50` or `muted-foreground`. */
 const COLOR_NAME = /^[a-z]+(-[a-z0-9]+)*$/;
 /**
  * Tailwind's own `bg-*` and `text-*` families that aren't colours. A name in the
- * project's palette is a colour whatever it's called; any other name's shape
- * can't rule these out, since the palette is only what the theme wrote out and
- * doesn't have Tailwind's own colours, so they're checked by exclusion.
+ * project's palette is a colour whatever it's called. For any other name, when
+ * the palette is known to be whole (`paletteRead`), it's a colour only if it's
+ * one of Tailwind's own (`tailwindColors.ts`); when it isn't known (a plugin,
+ * a spread, a theme the canvas couldn't find), the name's shape can't rule
+ * these out, so they're checked by exclusion and anything else is a colour.
  */
 const OTHER_UTILITIES = new Set(
   'auto balance blend bottom center clip conic contain cover ellipsis end fixed gradient justify left linear local no none nowrap opacity origin position pretty radial repeat right scroll shadow size start top wrap'.split(
@@ -250,12 +255,13 @@ const OTHER_UTILITIES = new Set(
 );
 
 /** Whether what follows `bg-` or `text-` is a colour. */
-function isColor({ colors, sizes }: Tailwind, v: string): boolean {
+function isColor({ colors, sizes, v4, paletteRead }: Tailwind, v: string): boolean {
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
   const name = v.split('/')[0];
-  if (BUILT_IN_COLORS.has(name) || colors.has(name)) return true;
+  if (KEYWORD_COLORS.has(name) || colors.has(name)) return true;
+  if (paletteRead) return isDefaultColor(name, v4);
   if (Object.hasOwn(sizes, name)) return false;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
 }

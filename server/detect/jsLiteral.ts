@@ -8,6 +8,15 @@ export const SKIPPED = Symbol('skipped');
 
 export type Lit = string | number | Lit[] | { [key: string]: Lit } | typeof SKIPPED;
 
+/**
+ * Objects and arrays read only in part: a spread, a computed key, a cut at the
+ * size limit or text that ended inside them. Held apart so a table of names can
+ * tell it has every name from one that may have more.
+ */
+const partial = new WeakSet<object>();
+export const isPartial = (value: Lit | undefined): boolean =>
+  typeof value === 'object' && value !== null && partial.has(value);
+
 const MAX_DEPTH = 12;
 const MAX_ENTRIES = 5000;
 
@@ -143,14 +152,14 @@ class Reader {
     for (;;) {
       this.skipSpace();
       const c = this.src[this.at];
-      if (c === undefined) return out;
+      if (c === undefined) return this.cut(out);
       if (c === ']') {
         this.at++;
         return out;
       }
       const before = this.at;
       if (c === ',') this.at++;
-      else if (++this.entries > MAX_ENTRIES) return out;
+      else if (++this.entries > MAX_ENTRIES) return this.cut(out);
       else out.push(this.value(depth + 1));
       if (this.at === before) this.at++;
     }
@@ -162,17 +171,23 @@ class Reader {
     for (;;) {
       this.skipSpace();
       const c = this.src[this.at];
-      if (c === undefined) return out;
+      if (c === undefined) return this.cut(out);
       if (c === '}') {
         this.at++;
         return out;
       }
       const before = this.at;
       if (c === ',') this.at++;
-      else if (++this.entries > MAX_ENTRIES) return out;
+      else if (++this.entries > MAX_ENTRIES) return this.cut(out);
       else this.member(out, depth);
       if (this.at === before) this.at++;
     }
+  }
+
+  /** A table that stops short of what the text holds. */
+  private cut<T extends object>(out: T): T {
+    partial.add(out);
+    return out;
   }
 
   /** `key: value`, a shorthand, a method, a spread or a computed key. */
@@ -181,6 +196,7 @@ class Reader {
     this.skipSpace();
     if (key === null) {
       this.skipExpression();
+      this.cut(out);
       return;
     }
     if (this.src[this.at] === ':') {

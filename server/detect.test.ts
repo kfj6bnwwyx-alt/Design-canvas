@@ -99,6 +99,7 @@ describe('detectProject', () => {
       radius: { card: 12 },
       colors: ['brand'],
       breakpoints: { md: 800 },
+      paletteRead: true,
     });
     expect(info.notes.join(' ')).toContain('src/index.css');
   });
@@ -114,7 +115,7 @@ describe('detectProject', () => {
   it('treats a tailwind.config with no package as Tailwind 3, and says when it has nothing written out to read', async () => {
     const dir = await project({ 'package.json': {}, 'tailwind.config.js': 'module.exports = {}' });
     const info = await detectProject(dir);
-    expect(info.tailwind).toEqual({ version: 3 });
+    expect(info.tailwind).toEqual({ version: 3, paletteRead: true });
     expect(info.notes.join(' ')).toMatch(/no values written out in tailwind\.config\.js/);
   });
 
@@ -125,7 +126,7 @@ describe('detectProject', () => {
         module.exports = { theme: { extend: { borderRadius: { card: '12px' }, colors: { primary: '#123456' } } } }`,
     });
     const info = await detectProject(dir);
-    expect(info.tailwind).toEqual({ version: 3, radius: { card: 12 }, colors: ['primary'] });
+    expect(info.tailwind).toEqual({ version: 3, radius: { card: 12 }, colors: ['primary'], paletteRead: true });
     expect(info.notes.join(' ')).toMatch(/theme from tailwind\.config\.js/);
   });
 

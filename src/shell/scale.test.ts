@@ -214,6 +214,44 @@ describe('tailwindScale with the project palette', () => {
   });
 });
 
+describe('tailwindScale with a palette read in whole', () => {
+  const whole = tailwindScale({ version: 4, colors: ['primary', 'brand-500'], paletteRead: true });
+  const v3 = tailwindScale({ version: 3, colors: ['primary'], paletteRead: true });
+  const unread = tailwindScale({ version: 4, colors: ['primary'] });
+
+  it('does not take a plugin or theme utility for a colour', () => {
+    // `bg-noise` came back as the colour class, so `from` was the utility and an edit would replace it.
+    expect(whole.current('background-color', 'bg-noise', null)).toBeNull();
+    expect(whole.current('background-color', 'bg-noise bg-white', null)).toBe('bg-white');
+    expect(whole.current('background-color', 'bg-hero-pattern p-2', null)).toBeNull();
+    expect(whole.current('color', 'text-shadow-sm text-sm', null)).toBeNull();
+    expect(whole.current('background-color', 'bg-red', null)).toBeNull();
+    expect(v3.current('background-color', 'bg-noise', null)).toBeNull();
+  });
+
+  it("still takes the palette, Tailwind's own colours and every arbitrary form", () => {
+    expect(whole.current('background-color', 'bg-primary', null)).toBe('bg-primary');
+    expect(whole.current('background-color', 'bg-brand-500/50', null)).toBe('bg-brand-500/50');
+    expect(whole.current('background-color', 'bg-red-500/50', null)).toBe('bg-red-500/50');
+    expect(whole.current('background-color', 'bg-slate-950', null)).toBe('bg-slate-950');
+    expect(whole.current('background-color', 'bg-mauve-100', null)).toBe('bg-mauve-100');
+    expect(v3.current('background-color', 'bg-mauve-100', null)).toBeNull();
+    for (const cls of ['bg-black', 'bg-white', 'bg-transparent', 'bg-current', 'bg-inherit']) {
+      expect(whole.current('background-color', cls, null), cls).toBe(cls);
+    }
+    for (const cls of ['bg-[#fff]', 'bg-(--x)', 'bg-[var(--x)]', 'bg-[color:var(--x)]', 'bg-[rgb(1_2_3)]/50']) {
+      expect(whole.current('background-color', cls, null), cls).toBe(cls);
+    }
+    expect(whole.current('color', 'text-red-500 text-lg', null)).toBe('text-red-500');
+  });
+
+  it("keeps today's reading when the palette was not read in whole", () => {
+    expect(unread.current('background-color', 'bg-noise', null)).toBe('bg-noise');
+    expect(unread.current('background-color', 'bg-daisy', null)).toBe('bg-daisy');
+    expect(unread.current('background-color', 'bg-gradient-to-r bg-cover', null)).toBeNull();
+  });
+});
+
 describe('tailwindScale v3 with its own spacing keys', () => {
   const custom = tailwindScale({ version: 3, spacingKeys: { '18': 72, '4': 20, gutter: 30 }, text: { hero: 64 } });
   it('names a project key, and gives up a default key the project changed', () => {

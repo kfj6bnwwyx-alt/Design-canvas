@@ -1,5 +1,5 @@
 import type { TailwindTheme } from '../../src/shared/project.ts';
-import { exportedObjectAt, type Lit, readLiteralAt, SKIPPED } from './jsLiteral.ts';
+import { exportedObjectAt, isPartial, type Lit, readLiteralAt, SKIPPED } from './jsLiteral.ts';
 import { toPx } from './themeCss.ts';
 
 type Obj = { [key: string]: Lit };
@@ -12,6 +12,7 @@ const MAX_COLORS = 2000;
 const MAX_COLOR_DEPTH = 4;
 
 const isObject = (v: Lit | undefined): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isEmptyList = (v: Lit | undefined) => v === undefined || (Array.isArray(v) && v.length === 0 && !isPartial(v));
 
 /** Tailwind's `DEFAULT` key is the bare name: `rounded`, `bg-brand`. */
 const nameOf = (key: string) => (key === 'DEFAULT' ? '' : key);
@@ -49,6 +50,36 @@ function colorNames(table: Lit | undefined, prefix = '', depth = 0): string[] {
   return out;
 }
 
+/** A colour table with every name in it written out: no spread, call or name made up at run time, nothing cut off. */
+function isWritten(table: Lit | undefined, depth = 0): boolean {
+  if (table === undefined) return true;
+  if (!isObject(table) || isPartial(table) || depth > MAX_COLOR_DEPTH) return false;
+  return Object.values(table).every((v) => (typeof v === 'object' ? isWritten(v, depth + 1) : v !== SKIPPED));
+}
+
+/** Utilities that take a colour by name from a table of their own, which `colors` alone doesn't give. */
+const hasOwnColorTable = (table: Obj) =>
+  Object.keys(table).some((k) => k.endsWith('Color') || k === 'fill' || k === 'stroke');
+
+/** A table of the theme that may be written whole: an object with nothing unread, or absent. */
+const isPlainTable = (v: Lit | undefined): v is Obj | undefined => v === undefined || (isObject(v) && !isPartial(v));
+
+/**
+ * Whether `bg-*` and `text-*` colour names are all in `colors` (and Tailwind's
+ * own): the config is an object with no spread, `plugins` and `presets` hold
+ * nothing that could add a colour, and the palette is plain names written out. A
+ * plugin's colours, a spread (`...colors`), a call (`withOpacity()`) or a table
+ * of its own for one property (`backgroundColor`) leave it unknown.
+ */
+function isPaletteWhole(root: Lit): boolean {
+  if (!isObject(root) || isPartial(root) || !isEmptyList(root.plugins) || !isEmptyList(root.presets)) return false;
+  const { theme } = root;
+  if (!isPlainTable(theme)) return false;
+  const extend = theme?.extend;
+  if (!isPlainTable(extend)) return false;
+  return [theme, extend].every((t) => !t || (!hasOwnColorTable(t) && isWritten(t.colors)));
+}
+
 /** What `theme` and `theme.extend` give for one key, the extension laid over the base. */
 function both(theme: Obj, key: string): Lit[] {
   const extend = isObject(theme.extend) ? theme.extend[key] : undefined;
@@ -71,6 +102,7 @@ export function parseTailwindConfig(source: string): Theme {
   const root = at === null ? SKIPPED : readLiteralAt(source, at);
   const theme = isObject(root) && isObject(root.theme) ? root.theme : null;
   const out: Theme = {};
+  if (isPaletteWhole(root)) out.paletteRead = true;
   if (!theme) return out;
   for (const [field, key] of SECTIONS) {
     const section = merged(theme, key);
