@@ -1,3 +1,4 @@
+import type { BootstrapRadii } from '../shared/project.ts';
 import { isTransparent, parseColor, sameColor, withAlpha } from './colors.ts';
 import { near, px } from './scaleCore.ts';
 
@@ -72,33 +73,49 @@ export function themeColorClass(
 }
 
 /** Whether a class sets this colour property: `text-primary` does, `text-center` doesn't. */
-export function setsColor(prop: ColorProp, cls: string): boolean {
+export function setsColor(prop: ColorProp, cls: string, colors: Record<string, string> = THEME_COLORS): boolean {
   const prefix = COLOR_PREFIX[prop];
   if (!cls.startsWith(`${prefix}-`)) return false;
-  return cls.slice(prefix.length + 1) in THEME_COLORS || OTHER_COLOR_CLASSES[prop].test(cls);
+  return Object.hasOwn(colors, cls.slice(prefix.length + 1)) || OTHER_COLOR_CLASSES[prop].test(cls);
 }
 
-/** `rounded-0…5`, in px (rem at 16px): `rounded` is the same corner as `rounded-2`. */
-const RADII: [string, number][] = [
-  ['rounded-0', 0],
-  ['rounded-1', 4],
-  ['rounded', 6],
-  ['rounded-3', 8],
-  ['rounded-4', 16],
-  ['rounded-5', 32],
-];
-/** `rounded-pill` is 50rem, bigger than any box, so anything this big is it. */
-const PILL = 800;
+/** Bootstrap's own corners in px (rem at 16px): `rounded` is the same corner as `rounded-2`. */
+const DEFAULT_RADII = { sm: 4, base: 6, lg: 8, xl: 16, xxl: 32, pill: 800 };
 
-export const RADIUS_STEPS = [...RADII.map(([, n]) => n), PILL];
+/** The corners the classes set: each class with its px, and where "bigger than any box" starts, which is `rounded-pill`. */
+export interface RadiusTable {
+  classes: [string, number][];
+  pill: number;
+  /** Every corner in order, the pill last, for stepping. */
+  steps: number[];
+}
+
+/** The corners of a project: what its Sass set, else Bootstrap's. */
+export function radiusTable(radii: BootstrapRadii = {}): RadiusTable {
+  const r = { ...DEFAULT_RADII, ...radii };
+  const classes: [string, number][] = [
+    ['rounded-0', 0],
+    ['rounded-1', r.sm],
+    ['rounded', r.base],
+    ['rounded-3', r.lg],
+    ['rounded-4', r.xl],
+    ['rounded-5', r.xxl],
+  ];
+  const steps = [...new Set([...classes.map(([, n]) => n), r.pill])].sort((a, b) => a - b);
+  return { classes, pill: r.pill, steps };
+}
+
+const DEFAULT_TABLE = radiusTable();
+
+export const RADIUS_STEPS = DEFAULT_TABLE.steps;
 
 /** The class for a corner radius, when Bootstrap has one. */
-export function themeRadiusClass(value: string): string | null {
+export function themeRadiusClass(value: string, table: RadiusTable = DEFAULT_TABLE): string | null {
   if (value.trim() === '50%') return 'rounded-circle';
   const n = px(value);
   if (n === null) return null;
-  if (n >= PILL) return 'rounded-pill';
-  return RADII.find(([, r]) => near(r, n))?.[0] ?? null;
+  if (n >= table.pill) return 'rounded-pill';
+  return table.classes.find(([, r]) => near(r, n))?.[0] ?? null;
 }
 
 /** Whether a class sets all four corners (`rounded-top` sets two, so it doesn't). */

@@ -1,0 +1,10 @@
+// What a project sets before it imports Bootstrap. Detection reads it as text; nothing here is compiled.
+$border-radius-lg: 0.75rem;
+$theme-colors: map-merge(
+  $theme-colors,
+  (
+    "brand": #7b2cbf,
+  )
+);
+
+@import "bootstrap/scss/bootstrap";

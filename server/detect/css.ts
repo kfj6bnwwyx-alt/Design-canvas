@@ -28,8 +28,7 @@ function bootstrapNote(from: string, set: string[], unread: string[]): string {
 /** Bootstrap's finding: what the project's own Sass changes is used, and what it sets but can't be read is said. */
 async function bootstrapFinding(root: string, from: string): Promise<CssFinding> {
   const sass = await Promise.all((await projectCss(root, SASS_FILE)).map((f) => readProjectFile(f).catch(() => '')));
-  const { theme, unread } = readBootstrapTheme(sass.join('\n'));
-  const set = [...(theme.spacers ? ['$spacer'] : []), ...Object.keys(theme.colors ?? {}).map((c) => `$${c}`)];
+  const { theme, set, unread } = readBootstrapTheme(sass.join('\n'));
   return {
     css: 'bootstrap',
     ...(Object.keys(theme).length > 0 && { bootstrap: theme }),

@@ -192,11 +192,11 @@ describe('detectProject', () => {
   it('says which Sass settings it could not read, and keeps the default scale for them', async () => {
     const dir = await project({
       'package.json': { dependencies: { bootstrap: '^5.3.0' } },
-      'src/theme.scss': '$spacer: $base * 2;\n$spacers: (0: 0);',
+      'src/theme.scss': '$spacer: $base * 2;\n$h1-font-size: calc(2rem + 1vw);',
     });
     const info = await detectProject(dir);
     expect(info.bootstrap).toBeUndefined();
-    expect(info.notes.join(' ')).toMatch(/can't read \$spacer, \$spacers.*default/);
+    expect(info.notes.join(' ')).toMatch(/can't read \$spacer, \$h1-font-size.*default/);
   });
 
   it('keeps the default scale, and says so, for a Bootstrap project that sets nothing', async () => {
