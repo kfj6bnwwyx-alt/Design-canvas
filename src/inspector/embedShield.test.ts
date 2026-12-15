@@ -324,19 +324,82 @@ describe('a root out of the page while the shield is full', () => {
   });
 });
 
-describe('shieldUntilChosen, with the pointer over the page', () => {
-  it('puts the shield back, at most every so often', () => {
-    document.adoptedStyleSheets = [];
-    let refreshed = 0;
-    const shield = new EmbedShield(document, now);
-    shield.refresh = () => {
-      refreshed++;
-    };
-    const stop = refreshOnPointer(shield, window, () => 1000);
-    window.dispatchEvent(new PointerEvent('pointerover'));
-    window.dispatchEvent(new PointerEvent('pointerover'));
-    expect(refreshed).toBe(1);
+describe('refreshOnPointer', () => {
+  let refreshed = 0;
+  let clock = 1000;
+  let stop: () => void;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    refreshed = 0;
+    clock = 1000;
+    stop = refreshOnPointer(
+      {
+        refresh: () => {
+          refreshed++;
+        },
+      },
+      window,
+      () => clock,
+    );
+  });
+  afterEach(() => {
     stop();
+    vi.useRealTimers();
+  });
+  const over = () => window.dispatchEvent(new PointerEvent('pointerover'));
+  const move = () => window.dispatchEvent(new PointerEvent('pointermove'));
+  const pass = (ms: number) => {
+    clock += ms;
+    vi.advanceTimersByTime(ms);
+  };
+
+  it('puts the shield back as the pointer comes over, at most every so often', () => {
+    over();
+    over();
+    expect(refreshed).toBe(1);
+  });
+
+  it('puts it back on a move, for a pointer that rests in one element and sends no over', () => {
+    move();
+    expect(refreshed).toBe(1);
+  });
+
+  it('acts once the window has passed on what it held back, once however many came', () => {
+    over();
+    pass(100);
+    over();
+    move();
+    move();
+    expect(refreshed).toBe(1);
+    pass(149);
+    expect(refreshed).toBe(1);
+    pass(1);
+    expect(refreshed).toBe(2);
+    pass(1000);
+    expect(refreshed).toBe(2);
+  });
+
+  it('starts the window again from the held-back refresh', () => {
+    over();
+    pass(100);
+    over();
+    pass(150);
+    expect(refreshed).toBe(2);
+    move();
+    expect(refreshed).toBe(2);
+    pass(250);
+    expect(refreshed).toBe(3);
+  });
+
+  it('does nothing after it is stopped, with a refresh waiting or not', () => {
+    over();
+    pass(100);
+    move();
+    stop();
+    pass(500);
+    move();
+    over();
+    expect(refreshed).toBe(1);
   });
 });
 

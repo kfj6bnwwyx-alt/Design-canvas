@@ -171,23 +171,42 @@ export function embedUnder(el: Element, x: number, y: number): Element {
   return el;
 }
 
-/** How often, at most, the pointer coming over the page puts the shield back. */
+/** How often, at most, the pointer on the page puts the shield back. */
 const REFRESH_MS = 250;
 
-/** Puts the shield back where the page dropped it as the pointer comes over the page, before it can be used. */
+/**
+ * Puts the shield back where the page dropped it, as the pointer comes over the page or moves on it, before it can be
+ * used. A pointer resting in one element sends no `pointerover` when the page changes under it, and one that came over
+ * just before the page dropped the shield would be held back by the throttle: so moves count too, and an event the
+ * throttle held back is acted on once its window has passed. Most events cost a time check; a window sets one timer.
+ */
 export function refreshOnPointer(
   shield: { refresh(): void },
   win: Window = window,
   now = () => performance.now(),
 ): () => void {
   let last = Number.NEGATIVE_INFINITY;
-  const over = () => {
-    if (now() - last < REFRESH_MS) return;
+  let later: ReturnType<typeof setTimeout> | null = null;
+  const refresh = () => {
+    later = null;
     last = now();
     shield.refresh();
   };
-  win.addEventListener('pointerover', over, { capture: true, passive: true });
-  return () => win.removeEventListener('pointerover', over, { capture: true });
+  const on = () => {
+    if (later !== null) return;
+    const wait = REFRESH_MS - (now() - last);
+    if (wait <= 0) refresh();
+    else later = setTimeout(refresh, wait);
+  };
+  const options = { capture: true, passive: true } as const;
+  win.addEventListener('pointerover', on, options);
+  win.addEventListener('pointermove', on, options);
+  return () => {
+    win.removeEventListener('pointerover', on, { capture: true });
+    win.removeEventListener('pointermove', on, { capture: true });
+    if (later !== null) clearTimeout(later);
+    later = null;
+  };
 }
 
 /** The board's choice of this screen, passed on to `wheel`, with the frames shielded while it isn't chosen. */
