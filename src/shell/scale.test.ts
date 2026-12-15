@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { Scope } from './edits.ts';
 import { scaleFor } from './scale.ts';
-import { bootstrapScale } from './scaleBootstrap.ts';
+import { bootstrapScale, bootstrapScaleFor } from './scaleBootstrap.ts';
 import { px, rawCss, stepOnLadder, stepOnScale } from './scaleCore.ts';
 import { tailwindScale } from './scaleTailwind.ts';
 import { DEVICES } from './viewport.ts';
@@ -66,6 +66,43 @@ describe('scaleFor', () => {
     expect(scaleFor(UNKNOWN_PROJECT)).toBe(rawCss);
     expect(scaleFor({ ...UNKNOWN_PROJECT, css: 'bootstrap' })).toBe(bootstrapScale);
     expect(scaleFor({ ...UNKNOWN_PROJECT, css: 'tailwind', tailwind: { version: 4 } }).css).toBe('tailwind');
+  });
+
+  it('gives a Bootstrap project the spacers and colours its Sass set', () => {
+    const themed = scaleFor({ ...UNKNOWN_PROJECT, css: 'bootstrap', bootstrap: { spacers: [0, 5, 10, 20, 30, 60] } });
+    expect(themed).not.toBe(bootstrapScale);
+    expect(themed.describe('padding-top', '30px', null)).toBe('pt-4');
+  });
+});
+
+describe('bootstrapScaleFor', () => {
+  // `$spacer: 1.25rem; $primary: #7b2cbf`: pt-4 is 30px, and #0d6efd is no longer the primary colour.
+  const themed = bootstrapScaleFor({ spacers: [0, 5, 10, 20, 30, 60], colors: { primary: '#7b2cbf' } });
+
+  it('names a spacing by the project’s spacers, not Bootstrap’s', () => {
+    expect(themed.describe('padding-top', '30px', null)).toBe('pt-4');
+    expect(themed.describe('margin-left', '5px', null)).toBe('ms-1');
+    expect(themed.describe('padding-top', '24px', null)).toBe('24px');
+    expect(themed.onScale('padding-top', '24px')).toBe(false);
+    expect(themed.onScale('padding-top', '30px')).toBe(true);
+  });
+
+  it('steps along the project’s spacers', () => {
+    expect(themed.step('padding-top', 30, 1)).toBe(60);
+    expect(themed.step('padding-top', 30, -1)).toBe(20);
+    expect(themed.step('gap', 20, 1)).toBe(30);
+  });
+
+  it('names a colour by the project’s theme colours, and the rest at Bootstrap’s defaults', () => {
+    expect(themed.describe('color', 'rgb(123, 44, 191)', null)).toBe('text-primary');
+    expect(themed.describe('background-color', 'rgba(123, 44, 191, 0.5)', null)).toBe('bg-primary bg-opacity-50');
+    expect(themed.describe('color', 'rgb(13, 110, 253)', null)).toBe('rgb(13, 110, 253)');
+    expect(themed.describe('color', 'rgb(25, 135, 84)', null)).toBe('text-success');
+  });
+
+  it('is Bootstrap’s own scale with no theme', () => {
+    expect(bootstrapScaleFor().describe('padding-top', '24px', null)).toBe('pt-4');
+    expect(bootstrapScaleFor({}).describe('color', 'rgb(13, 110, 253)', null)).toBe('text-primary');
   });
 });
 
