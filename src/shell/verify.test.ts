@@ -153,3 +153,35 @@ describe('differences', () => {
     ).toEqual(["line-height: wanted 1.5, got 24px. Can't tell what 1.5 comes to here: nope"]);
   });
 });
+
+describe('an edit whose value is a token', () => {
+  const wanted = { 'background-color': { computed: 'rgb(255, 254, 238)' } };
+
+  it('verifies when the page, now using the token, shows what the token comes to', () => {
+    expect(
+      differences({ 'background-color': 'var(--card)' }, { 'background-color': 'rgb(255, 254, 238)' }, wanted),
+    ).toEqual([]);
+    expect(
+      differences(
+        { 'padding-top': 'var(--pad)' },
+        { 'padding-top': '16.2px' },
+        { 'padding-top': { computed: '16px' } },
+      ),
+    ).toEqual([]);
+  });
+
+  it('fails, saying so, when the source ends up with another colour', () => {
+    expect(differences({ 'background-color': 'var(--card)' }, { 'background-color': 'rgb(0, 0, 0)' }, wanted)).toEqual([
+      'background-color: wanted var(--card) (rgb(255, 254, 238) here), got rgb(0, 0, 0)',
+    ]);
+  });
+
+  it('fails when the page cannot say what the token comes to and shows something else', () => {
+    const [reason] = differences(
+      { gap: 'var(--g)' },
+      { gap: '4px' },
+      { gap: { unresolved: 'an !important rule holds this property' } },
+    );
+    expect(reason).toMatch(/gap: wanted var\(--g\), got 4px/);
+  });
+});

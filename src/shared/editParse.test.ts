@@ -30,6 +30,34 @@ describe('isEdit', () => {
   });
 });
 
+describe('isEdit for a change that names tokens', () => {
+  const change = {
+    prop: 'background-color',
+    from: '#feffee',
+    to: 'var(--card)',
+    token: '--card',
+    fromToken: '--surface',
+  };
+
+  it('takes the token a change uses and the one its value came from', () => {
+    expect(isEdit({ ...edit, changes: [change] })).toBe(true);
+    expect(isEdit({ ...edit, changes: [{ ...change, token: undefined }] })).toBe(true);
+    expect(isEdit({ ...edit, changes: [{ ...change, fromToken: undefined }] })).toBe(true);
+  });
+
+  it.each([
+    ['a token that is no custom property', { ...change, token: 'card' }],
+    ['a token with characters that end a rule', { ...change, token: '--a;b' }],
+    ['a token that is not text', { ...change, token: 4 }],
+    ['a token its value does not use', { ...change, to: 'red' }],
+    ['a token that is another’s in its value', { ...change, to: 'var(--other)' }],
+    ['a from-token that is no custom property', { ...change, fromToken: 'var(--surface)' }],
+    ['a from-token over a hundred characters', { ...change, fromToken: `--${'a'.repeat(101)}` }],
+  ])('refuses %s', (_, bad) => {
+    expect(isEdit({ ...edit, changes: [bad] })).toBe(false);
+  });
+});
+
 describe('isEdit for a token', () => {
   const token = {
     id: 'e_tok',

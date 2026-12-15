@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useId, useState } from 'react';
 import {
   type Named,
   parseField,
@@ -9,6 +9,7 @@ import {
   typedWord,
   wordFor,
 } from './fieldValue.ts';
+import { fromToken, tokenEntry } from './tokenField.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
 
@@ -35,6 +36,32 @@ interface Props {
   named?: Named;
   /** Show the unit always, even the field's own, and step by `step` in any unit: for a value that keeps the unit it was written in. */
   withUnit?: boolean;
+  /** The token the value comes from: the field is marked, and says so in its tooltip and to a screen reader. */
+  token?: string;
+  /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
+  choices?: readonly string[];
+}
+
+/** The field's classes: what has changed, a warning on it, being off, and a token its value comes from. */
+const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean; token?: string }): string =>
+  ['field', f.changed && 'is-changed', f.warn && 'is-off-scale', f.disabled && 'is-disabled', f.token && 'has-token']
+    .filter(Boolean)
+    .join(' ');
+
+/** Whether what is being typed could be a token's name: only then is the field given its suggestions. */
+const suggesting = (draft: string | null, names: readonly string[]) =>
+  names.length > 0 && draft !== null && draft.trimStart().startsWith('-');
+
+/** The page's tokens a field takes, as suggestions for typing one. */
+function Suggestions({ id, names }: { id: string; names: readonly string[] }) {
+  if (!names.length) return null;
+  return (
+    <datalist id={id}>
+      {names.map((n) => (
+        <option key={n} value={n} />
+      ))}
+    </datalist>
+  );
 }
 
 /**
@@ -55,7 +82,10 @@ export function NumberField({
   name,
   named,
   withUnit,
+  token,
+  choices = [],
 }: Props) {
+  const listId = useId();
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
   const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
@@ -85,6 +115,13 @@ export function NumberField({
 
   const commit = () => {
     if (draft === null) return;
+    const entry = tokenEntry(draft, choices);
+    if (entry !== undefined) {
+      // A token of the page is the value; any other name is no more than an entry the field can't read.
+      setDraft(null);
+      if (entry !== null && entry !== token) onChange(`var(${entry})`);
+      return;
+    }
     const atWord = typedWord(draft, named);
     const css = atWord === null ? typedValue(draft, unit) : `${atWord}${unit}`;
     setDraft(null);
@@ -104,8 +141,8 @@ export function NumberField({
 
   return (
     <label
-      className={`field${changed ? ' is-changed' : ''}${warn ? ' is-off-scale' : ''}${disabled ? ' is-disabled' : ''}`}
-      title={[title, warn].filter(Boolean).join('\n')}
+      className={fieldClasses({ changed, warn, disabled, token })}
+      title={[title, token && fromToken(token), warn].filter(Boolean).join('\n')}
     >
       <span className="field-label" {...scrubbing}>
         {label}
@@ -113,6 +150,9 @@ export function NumberField({
       <input
         type="text"
         aria-label={name}
+        aria-description={token && fromToken(token)}
+        // Suggested only while a token's name is being typed: a field at rest is a plain text box, with no arrow over its value.
+        list={suggesting(draft, choices) ? listId : undefined}
         inputMode="decimal"
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
@@ -122,6 +162,7 @@ export function NumberField({
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
+      <Suggestions id={listId} names={choices} />
     </label>
   );
 }

@@ -58,6 +58,7 @@ const snapshot = shape({
   ancestors: listOf(str),
   overridden: listOf(styleProp),
   similar: num,
+  tokens: optional(someProps(isTokenName)),
 });
 const liveToken = shape({
   name: isTokenName,

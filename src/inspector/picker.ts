@@ -60,7 +60,7 @@ export class Picker {
   private sendSelected(again: boolean, under?: InspectMode, at?: ClickAt): void {
     const el = this.selected;
     if (!el) return;
-    const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el));
+    const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el), true);
     this.send(
       again
         ? { type: 'selected', element, again }

@@ -810,6 +810,87 @@
   white-space: nowrap;
 }
 
+/* A value that comes from a token: the number keeps its place, quietly marked; a colour shows the token's name. */
+.field.has-token input {
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 3px;
+}
+
+.field.color.has-token .color-value {
+  font-family: var(--mono);
+  font-size: var(--small);
+}
+
+/* The button beside a colour that lists the page's colour tokens, and its list. */
+/* The value is the button: a token's name needs the width an icon beside it would take. */
+.token-menu {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.token-pick {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.token-pick:hover,
+.token-pick[aria-expanded="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Placed against the window by TokenMenu (menuSpot.ts): the panel scrolls, and would clip a list hung under the button. */
+.token-choices {
+  position: fixed;
+  top: auto;
+  right: auto;
+  width: 180px;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.token-choices button {
+  gap: 8px;
+}
+
+.token-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.token-name {
+  flex: 1;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: var(--small);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-tick {
+  flex: none;
+  width: 10px;
+  color: var(--muted);
+}
+
+.token-choices button:hover:not(:disabled) .token-tick {
+  color: #fff;
+}
+
 .field.color .color-alpha {
   flex: none;
   width: 40px;

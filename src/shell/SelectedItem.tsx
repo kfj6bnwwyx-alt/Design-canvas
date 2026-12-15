@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { otherSizes } from './addPages.ts';
@@ -15,6 +16,7 @@ import type { Ready } from './ready.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
 import { TokensPanel } from './TokensPanel.tsx';
+import { choicesOf } from './tokenRows.ts';
 import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
 
@@ -22,7 +24,16 @@ interface ElementProps {
   selection: Pick<SelectionDomain, 'elementSel' | 'copySignal'>;
   edits: Pick<
     EditsDomain,
-    'scale' | 'scope' | 'scopeDevice' | 'setScoped' | 'changedProps' | 'offScaleProps' | 'change' | 'resetElement'
+    | 'scale'
+    | 'scope'
+    | 'scopeDevice'
+    | 'setScoped'
+    | 'changedProps'
+    | 'offScaleProps'
+    | 'replacedProps'
+    | 'change'
+    | 'resetElement'
+    | 'tokens'
   >;
   run: ViewDomain['run'];
   name: string;
@@ -31,6 +42,7 @@ interface ElementProps {
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
   const { scope } = edits;
+  const choices = useMemo(() => choicesOf(edits.tokens.rows), [edits.tokens.rows]);
   if (!elementSel) return null;
   return (
     <SelectionPanel
@@ -40,6 +52,8 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       scale={edits.scale}
       changed={edits.changedProps(elementSel, scope)}
       offScale={edits.offScaleProps(elementSel, scope)}
+      replaced={edits.replacedProps(elementSel, scope)}
+      tokens={choices}
       scope={scope}
       device={edits.scopeDevice?.name ?? ''}
       onScopeChange={edits.setScoped}

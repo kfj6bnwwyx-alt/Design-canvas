@@ -1,14 +1,20 @@
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { usedTokens } from './usedTokens.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
 
-export function snapshot(el: Element, id: string, overridden: StyleProp[]): ElementSnapshot {
+/**
+ * `tokens: true` names the token each value comes from, which costs a walk of the page's rules and probes: only the
+ * selection's snapshot, which the panel shows, asks. A describe, a pin or a picture's map of every element doesn't.
+ */
+export function snapshot(el: Element, id: string, overridden: StyleProp[], tokens = false): ElementSnapshot {
   const cs = getComputedStyle(el);
   const styles = {} as Record<StyleProp, string>;
   for (const prop of STYLE_PROPS) styles[prop] = prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
   const r = el.getBoundingClientRect();
+  const used = tokens ? usedTokens(el) : {};
   return {
     id,
     tag: el.tagName.toLowerCase(),
@@ -23,6 +29,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[]): Elem
     ancestors: ancestorsOf(el).map(label).reverse(),
     overridden,
     similar: similarCount(el),
+    ...(Object.keys(used).length > 0 && { tokens: used }),
   };
 }
 

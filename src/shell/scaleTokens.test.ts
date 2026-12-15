@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { bootstrapScale } from './scaleBootstrap.ts';
+import { rawCss } from './scaleCore.ts';
+import { tailwindScale } from './scaleTailwind.ts';
+
+const scope = { breakpoint: 'Tablet', media: '(min-width: 768px) and (max-width: 1279.98px)' };
+
+describe('a token in each framework', () => {
+  it('stays var() with no framework, and is never off its scale', () => {
+    expect(rawCss.describe('background-color', 'var(--card)', null)).toBe('var(--card)');
+    expect(rawCss.onScale('padding-top', 'var(--pad)')).toBe(true);
+  });
+
+  it('is Bootstrap’s raw value, since no utility is the page’s token', () => {
+    expect(bootstrapScale.describe('padding-top', 'var(--pad)', null)).toBe('var(--pad)');
+    expect(bootstrapScale.describe('background-color', 'var(--card)', null)).toBe('var(--card)');
+  });
+});
+
+describe('a token in Tailwind 4', () => {
+  const tw = tailwindScale({
+    version: 4,
+    colors: ['brand', 'red-500'],
+    radius: { lg: 8 },
+  });
+
+  it('is the class the theme names it by when the scale knows the token', () => {
+    expect(tw.describe('background-color', 'var(--color-brand)', null)).toBe('bg-brand');
+    expect(tw.describe('color', 'var(--color-brand)', null)).toBe('text-brand');
+    expect(tw.describe('border-radius', 'var(--radius-lg)', null)).toBe('rounded-lg');
+    expect(tw.describe('font-size', 'var(--text-sm)', null)).toBe('text-sm');
+  });
+
+  it('is the shorthand for a variable otherwise, with the type hint where a prefix has two uses', () => {
+    expect(tw.describe('background-color', 'var(--surface)', null)).toBe('bg-(--surface)');
+    expect(tw.describe('color', 'var(--ink)', null)).toBe('text-(--ink)');
+    expect(tw.describe('font-size', 'var(--size)', null)).toBe('text-(length:--size)');
+    expect(tw.describe('padding-top', 'var(--card-pad)', null)).toBe('pt-(--card-pad)');
+    expect(tw.describe('margin-left', 'var(--m)', null)).toBe('ml-(--m)');
+    expect(tw.describe('gap', 'var(--g)', null)).toBe('gap-(--g)');
+    expect(tw.describe('border-radius', 'var(--r)', null)).toBe('rounded-(--r)');
+    expect(tw.describe('width', 'var(--w)', null)).toBe('w-(--w)');
+    expect(tw.describe('opacity', 'var(--o)', null)).toBe('opacity-(--o)');
+  });
+
+  it('escapes an underscore in a token’s name, which an arbitrary value would read as a space', () => {
+    expect(tw.describe('padding-top', 'var(--my_token)', null)).toBe('pt-(--my\\_token)');
+    expect(tw.describe('display', 'var(--my_token)', null)).toBe('[display:var(--my\\_token)]');
+  });
+
+  it('keeps a breakpoint’s variant in front, and calls none of it off the scale', () => {
+    expect(tw.describe('padding-top', 'var(--card-pad)', scope)).toBe('md:max-xl:pt-(--card-pad)');
+    expect(tw.onScale('padding-top', 'var(--card-pad)')).toBe(true);
+    expect(tw.onScale('background-color', 'var(--surface)')).toBe(true);
+  });
+
+  it('writes a property with no utility as an arbitrary property', () => {
+    expect(tw.describe('display', 'var(--d)', null)).toBe('[display:var(--d)]');
+  });
+});
+
+describe('a token in Tailwind 3', () => {
+  const tw = tailwindScale({ version: 3 });
+
+  it('is the arbitrary form, with the type hint where a prefix has two uses', () => {
+    expect(tw.describe('background-color', 'var(--surface)', null)).toBe('bg-[var(--surface)]');
+    expect(tw.describe('color', 'var(--ink)', null)).toBe('text-[color:var(--ink)]');
+    expect(tw.describe('font-size', 'var(--size)', null)).toBe('text-[length:var(--size)]');
+    expect(tw.describe('padding-top', 'var(--card-pad)', null)).toBe('pt-[var(--card-pad)]');
+    expect(tw.describe('border-radius', 'var(--r)', null)).toBe('rounded-[var(--r)]');
+  });
+
+  it('escapes an underscore in a token’s name, which an arbitrary value would read as a space', () => {
+    expect(tw.describe('padding-top', 'var(--my_token)', null)).toBe('pt-[var(--my\\_token)]');
+    expect(tw.describe('display', 'var(--my_token)', null)).toBe('[display:var(--my\\_token)]');
+  });
+
+  it('does not take a v4 theme name for a class it has', () => {
+    expect(tw.describe('background-color', 'var(--color-brand)', null)).toBe('bg-[var(--color-brand)]');
+  });
+});

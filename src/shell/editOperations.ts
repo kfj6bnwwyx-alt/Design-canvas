@@ -9,6 +9,7 @@ import {
   findEdit,
   isTokenTracked,
   onPage,
+  originalToken,
   originalValue,
   recordChange,
   type Scope,
@@ -118,7 +119,8 @@ export function proposeChange(
   changeEdits((list) => {
     // The source may show a preview: its edit knows the value the page really had.
     const real = originalValue(list, snap, prop, scope, sourceGroup, context.verified) ?? snap.styles[prop];
-    const { css, payload } = valuesFor(scale, snap, prop, real, value, scope);
+    const was = originalToken(list, snap, prop, scope, sourceGroup, context.verified);
+    const { css, payload } = valuesFor(scale, snap, prop, real, value, scope, was);
     return recordChange(list, el, prop, css, payload, context, scope, variant.id, variant.id);
   });
   inspectors.send(variant.id, setStyleMessage(snap, el.id, prop, value, scope));

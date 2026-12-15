@@ -265,7 +265,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read, nor is a `theme.spacing` that replaces the defaults told from one that extends them.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4), and no direct class swaps without the LLM (phase 5).
-- Choosing a token for an element's value is planned, not built (phase 6). Editing a token's own value is built (phase 6b, below).
+- Phase 6 is partly built: an element's fields name the token a value comes from and a token can be chosen for one (*Tokens on an element*, below); adapters, a mapping file and stepping through tokens are not. Editing a token's own value is built (phase 6b, below).
 - The hard cases in SPEC.md still stand: `text-*` line heights, runtime classes, one component in many places, and Shadow DOM.
 
 ## Design tokens
@@ -288,6 +288,29 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 | Element edits after a verified one | A verified element edit is in the source, so the next change to the element starts from what it left: that edit's other changes leave the list (they are in source) and the resend, under the same id, carries only what changed since. Going back to the value before it is a real edit; going back to what source holds drops it, and Claude still holds the verified edit it was sent (the list shows nothing to send) | None needed |
 | Only live screens | A resting screen is woken to be read; a snapshot has no tokens | None |
 | A real Tailwind 4 `@theme` isn't in a browser flow | A browser never sees `@theme`: Tailwind compiles it to a `@layer theme { :root, :host { … } }` rule, and compiling one needs Tailwind, which `fixtures/tailwind-html` doesn't install (its `package.json` only makes detection read Tailwind 4). `e2e/tokens.spec.ts` edits a token from a hand-written rule of that compiled shape (`--card-pad`); reading `@theme` source for the project's scale is unit-tested (`server/detect/themeCss.ts`) | Check a real Tailwind 4 project by hand |
+
+## Tokens on an element
+
+An element's fields name the token a value comes from, a token can be chosen for a field, and the edit carries `token` and `fromToken`. Read from the live page alone.
+
+| Gap | What happens | Way out |
+|---|---|---|
+| Tokens inside a multi-value shorthand | A declaration is a candidate only if its whole value is one `var()`. `padding: var(--a) var(--b)` or `border: 1px solid var(--c)` names nothing, so those fields read as plain values | Name the longhands in source, or write the token in the change's note |
+| Nested rules and `:host` rules | Rules nested in another style rule, and `:host` rules in a shadow root, aren't walked | Use a class or the inline style |
+| Equal values are told apart by selector, not by the whole cascade | When two tokens compute to the same value (`--card: var(--surface)`), the rule whose selector is heavier names its token, then the one declared later (`src/inspector/specificity.ts`). `@layer` order and `!important` in a rule aren't weighed, so a rule that wins only by a layer or an `!important` can lose to another that holds. A winning literal equal to a token's value (`#feffee` beside `--surface: #feffee`) still names the token when a rule that reaches the element uses it | None needed in practice; Claude reads the source |
+| Hover and focus rules, and a changed theme | The list of candidates is cached per element and keyed by its attributes, its ancestors' classes, the stylesheets and the window width, not by pointer state. A stale list can only miss a candidate, since each is confirmed live | Reselect the element |
+| Cost of the walk | Measured in Chrome on a page of 1,000, 3,000 and 10,000 rules (selectors with a descendant and a list): 3.1, 4.4 and 13.8 ms for the first read of an element, 0.1 to 0.2 ms from the cache, which lasts a second. Only the selection's snapshot pays it: a describe, a pin, a line-end drag or a picture's map doesn't. A scrub of a field on the 10,000-rule page measured the selection at every step: 1.34 ms a step (95th percentile 2.4) when every prop was probed again, 0.047 ms (0.1) now that the probe's answers are kept while what they depend on (the prop and the token as computed, the element's inline style for the prop) is as it was | None |
+| Rule budget | At most a fixed number of rules is walked for one element; on a page with more, later rules aren't looked at | None |
+| Unreadable stylesheets | A stylesheet from another origin without CORS is skipped, and so are its tokens | Inline style or a same-origin sheet |
+| Not in the published viewer or a snapshot | The viewer's panel and the read-only inspector don't name tokens | Open the board in the canvas |
+| Arrows don't step through tokens | An arrow in a number field still moves the value by one step or to the next scale value, and drops the token | Type the next token's name |
+| A size token is typed or picked from suggestions | A number field has no token menu: the name is typed, with the page's size tokens as suggestions (`<datalist>`), and a suggestion needs Enter to count | A menu like the colour fields' |
+| Opacity takes no token | Only length, number and colour fields take a typed token; a token for `opacity` is typed as a number | Edit source |
+| Underscores in a token's name | Tailwind reads `_` in an arbitrary value as a space, so a token named `--my_token` is written `pt-[var(--my\_token)]` (and `pt-(--my\_token)`), escaped. Not tried against a real Tailwind build, which the fixtures don't install | Name tokens with hyphens |
+| Tailwind names for a token | Only Tailwind 4 theme names the canvas reads (`--color-*`, `--radius-*`, `--text-*`) give a class (`bg-brand`); `--spacing-*` and `--leading-*` names are written as the arbitrary form (`p-(--card-pad)`) | Claude maps it; `token` says which |
+| Bootstrap and tokens | Bootstrap has no utility for a token, so `to` is what `describe` gives and `token` names the token | Claude writes the token's `var()` in the stylesheet |
+| `font` shorthand | A token in `font: var(--font-body)` names no longhand | Use `font-family` and the others |
+| Replacing a token | A plain value over a token warns, never blocks | None, by design |
 
 ## Other agents
 

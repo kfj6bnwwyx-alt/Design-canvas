@@ -35,6 +35,18 @@ export interface Change {
   /** Set when `to` is off the framework's scale (an arbitrary value): a warning for review, never a block. */
   offScale?: true;
   /**
+   * The design token `to` uses (`--surface`), when the value was chosen as one: write the token to source, not what
+   * it comes to. With no CSS framework `to` is `var(--surface)`; with one it is the class or arbitrary form for it.
+   * A token is never `offScale`.
+   */
+  token?: string;
+  /**
+   * The token the property's value came from before this change (`--surface`: the page declared it as `var(--surface)`),
+   * as the canvas read it from the page. Absent when it came from no one token. With no `token` beside it, the change
+   * replaces a token with a literal value, which is warned about, never blocked.
+   */
+  fromToken?: string;
+  /**
    * Set when the change only applies at one viewport range, e.g. `Tablet`
    * with `(min-width: 768px) and (max-width: 1279px)`. Absent = all widths.
    * With Tailwind, `to` already carries the matching prefix (`md:max-xl:`).

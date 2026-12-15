@@ -74,3 +74,14 @@ export function resolveValue(el: Element, prop: StyleProp, value: string): Resol
   const held = viaStandIn(el, prop, value) ?? resolveByHand(el, prop, value);
   return held !== null ? { computed: held } : { unresolved: 'an !important rule holds this property' };
 }
+
+/**
+ * Whether `value` tried on `prop` of this element computes to what the property computes to now, and an animation can
+ * move the property at all (an `!important` rule holding it would make anything seem to hold). How a `var(--x)` is
+ * confirmed as where a value comes from (usedTokens.ts).
+ */
+export function valueHolds(el: Element, prop: StyleProp, value: string): boolean {
+  if (!CSS.supports(prop, value)) return false;
+  const base = readStyle(el, prop);
+  return readUnder(el, prop, value, () => readStyle(el, prop)) === base && canMove(el, prop, base);
+}

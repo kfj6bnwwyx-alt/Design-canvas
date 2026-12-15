@@ -142,7 +142,7 @@ type Sent = EditingApi['sentEdits'];
 
 /** The edits made here, and sending them to Claude. */
 export interface EditsDomain
-  extends Pick<Edits, 'changedProps' | 'offScaleProps' | 'change'>,
+  extends Pick<Edits, 'changedProps' | 'offScaleProps' | 'replacedProps' | 'change'>,
     Pick<
       Sending,
       | 'held'
@@ -343,6 +343,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     tokens: editing.tokens,
     changedProps: edits.changedProps,
     offScaleProps: edits.offScaleProps,
+    replacedProps: edits.replacedProps,
     change: edits.change,
     held: sending.held,
     resetElement: sending.resetElement,

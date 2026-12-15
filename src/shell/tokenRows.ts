@@ -139,3 +139,24 @@ export function tokenStep(value: string): (n: number, steps: number) => number {
   const by = unit === 'rem' || unit === 'em' ? 0.25 : unit === '' && Math.abs(Number.parseFloat(value)) < 10 ? 0.1 : 1;
   return (n, steps) => round3(n + steps * by);
 }
+
+/** A token a field can be given: what it is called and what it comes to now. */
+export interface TokenChoice {
+  name: string;
+  value: string;
+}
+
+/** What the fields of the Design panel can choose from: the page's colour tokens, and its single-length size tokens. */
+export interface TokenChoices {
+  colors: TokenChoice[];
+  sizes: TokenChoice[];
+}
+
+/** The page's tokens sorted for the fields that take one: a colour field, and a number field. */
+export function choicesOf(rows: readonly TokenRow[]): TokenChoices {
+  const choose = ({ name, value }: TokenRow): TokenChoice => ({ name, value });
+  return {
+    colors: rows.filter((r) => r.group === 'colors').map(choose),
+    sizes: rows.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
+  };
+}

@@ -104,6 +104,11 @@ function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
   };
 }
 
+/** The tokens an element edit's changes use (`token`) or replace (`fromToken`), each once. */
+const tokensNamedIn = (e: Edit): string[] => [
+  ...new Set(e.changes.flatMap((c) => [c.token, c.fromToken].filter((n): n is string => !!n))),
+];
+
 /**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
@@ -128,6 +133,8 @@ export function editContext(e: Edit, ctx: ProjectContext) {
       }),
   );
   if (e.token) wanted.add(e.token.name);
+  const used = tokensNamedIn(e);
+  for (const name of used) wanted.add(name);
   const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
   return {
     edit: e,
@@ -136,6 +143,8 @@ export function editContext(e: Edit, ctx: ProjectContext) {
     sharedComponentLikely: (e.element?.similar ?? 1) > 1,
     components,
     tokens,
+    // Where each token a change uses or replaces is declared, for writing the token rather than its value.
+    changeTokens: Object.fromEntries(used.map((name) => [name, ctx.tokenFiles[name] ?? []])),
     breakpoints: ctx.breakpoints,
     docs: ctx.docs,
   };
