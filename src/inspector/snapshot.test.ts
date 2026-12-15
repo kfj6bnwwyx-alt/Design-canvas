@@ -36,6 +36,27 @@ describe('snapshot selectors', () => {
     expect(snapshot($('div'), 'e1', []).selector).toBe('body > div.ok');
   });
 
+  it('leaves out the classes a framework puts on and takes off as the page runs, so the selector holds after a click', () => {
+    // Angular marks a form and its controls as the person types; Vue marks the active link and a transition's steps.
+    page(
+      '<form class="form ng-untouched ng-pristine ng-valid"><input class="field ng-invalid ng-dirty ng-touched"><a class="nav router-link-active router-link-exact-active">a</a><p class="note fade-enter-active v-leave-to">n</p></form>',
+    );
+    expect(snapshot($('input'), 'e1', []).selector).toBe('body > form.form > input.field');
+    expect(snapshot($('a'), 'e2', []).selector).toBe('body > form.form > a.nav');
+    expect(snapshot($('p'), 'e3', []).selector).toBe('body > form.form > p.note');
+    expect(label($('form'))).toBe('form.form');
+  });
+
+  it('counts the same kind of element by its own classes, not by the state it happens to be in', () => {
+    page('<input class="f ng-pristine"><input class="f ng-dirty"><input class="g">');
+    expect(snapshot($('input'), 'e1', []).similar).toBe(2);
+  });
+
+  it('keeps the page’s own classes, state ones too, in the payload', () => {
+    page('<input class="f ng-pristine">');
+    expect(snapshot($('input'), 'e1', []).classes).toBe('f ng-pristine');
+  });
+
   it('goes at most four levels up', () => {
     page('<section><div><div><div><i></i></div></div></div></section>');
     expect(snapshot($('i'), 'e1', []).selector.split(' > ')).toHaveLength(4);
