@@ -69,6 +69,7 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 | `--no-claude` | Don't run an agent from the board. Claude can still connect over MCP |
 | `--agent` | Which agent runs from the board: `claude` (the default), `codex` or `devin` |
 | `--dev` | Develop the canvas itself, with the shell served through Vite |
+| `--version`, `-v` | Print the version |
 | `--help`, `-h` | Print the usage |
 
 The other commands are `canvas setup`, `canvas publish` and `canvas issues`, below, each with its own `--help`.
@@ -138,7 +139,7 @@ For any target off this machine, with `--review` or without, the canvas's server
 
 A board can be written out as plain files, so someone with only an address can look at it in a browser: no canvas, no clone, no dev server. They can pan and zoom, use a screen, inspect an element, and leave a comment, which goes to GitHub as an issue. Nothing on it can be edited.
 
-Open the canvas on the project first, so `.canvas/board.json` is saved. Then publish into a folder your static host serves. For GitHub Pages serving `docs/`:
+Open the canvas on the project and change the board first (move a screen, or add one), so `.canvas/board.json` is saved: a board nobody has changed isn't saved, and there's nothing to publish. Then publish into a folder your static host serves. For GitHub Pages serving `docs/`:
 
 ```bash
 canvas publish --out docs/board --site https://you.github.io/app

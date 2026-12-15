@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-import { parseArgs } from 'node:util';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
+import { parseCommand, portProblem } from '../cliArgs.ts';
 import { BROWSER } from '../screenshot.ts';
 import { type CommandResult, type Probes, report, runChecks } from './checks.ts';
 
@@ -67,23 +67,32 @@ const probes: Probes = {
 
 /** `canvas setup`. Returns the exit code. */
 export async function runSetup(argv: string[]): Promise<number> {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      check: { type: 'boolean', default: false },
-      port: { type: 'string', default: '4400' },
-      help: { type: 'boolean', short: 'h', default: false },
+  const parsed = parseCommand(
+    {
+      args: argv,
+      options: {
+        check: { type: 'boolean', default: false },
+        port: { type: 'string', default: '4400' },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
     },
-  });
+    'See canvas setup --help.',
+  );
+  if ('problem' in parsed) {
+    process.stderr.write(`${parsed.problem}\n`);
+    return 1;
+  }
+  const { values } = parsed;
   if (values.help) {
     process.stdout.write(USAGE);
     return 0;
   }
-  const port = Number(values.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65_533) {
-    process.stderr.write(`--port is a port number, not ${values.port}\n`);
+  const bad = portProblem({ port: values.port });
+  if (bad) {
+    process.stderr.write(`${bad}\n`);
     return 1;
   }
+  const port = Number(values.port);
   const { text, ok } = report(await runChecks(probes, port, !values.check), port);
   process.stdout.write(text);
   return ok ? 0 : 1;

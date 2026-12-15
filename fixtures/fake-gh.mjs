@@ -2,7 +2,7 @@
 // Stands in for `gh` in tests: prints canned `gh issue list --json` output.
 //   CANVAS_FAKE_GH_FILE  a file whose text is printed (default: three issues: one of ours labelled `canvas`, one of
 //                        ours from someone who may not label issues, so GitHub dropped the label, and one that isn't)
-// Like gh, `--label` lists only the issues with that label.
+// Its `issue list` answers as the real one does, for the flags the canvas uses (see below, and server/issues/fakeGh.test.ts).
 //   CANVAS_FAKE_GH_FAIL  missing-repo | signed-out: fail the way gh does
 //   CANVAS_FAKE_GH_LOG   a file the arguments are appended to
 //   CANVAS_FAKE_GH_FAIL_ON  comment | close: `gh issue comment` or `gh issue close` fails; the others work
@@ -48,6 +48,7 @@ const canned = [
     author: { id: 'MDQ6VXNlcjE=', is_bot: false, login: 'ana', name: 'Ana' },
     labels: [{ id: 'LA_1', name: 'canvas', description: '', color: 'ededed' }],
     createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-10T10:00:00Z',
     state: 'OPEN',
     url: 'https://github.com/acme/site/issues/12',
     comments: [
@@ -68,6 +69,7 @@ const canned = [
     author: { login: 'stranger' },
     labels: [],
     createdAt: '2026-12-03T10:00:00Z',
+    updatedAt: '2026-12-09T10:00:00Z',
     state: 'OPEN',
     url: 'https://github.com/acme/site/issues/14',
     comments: [],
@@ -79,25 +81,55 @@ const canned = [
     author: { login: 'cy' },
     labels: [],
     createdAt: '2026-12-02T10:00:00Z',
+    updatedAt: '2026-12-08T10:00:00Z',
     state: 'CLOSED',
     url: 'https://github.com/acme/site/issues/13',
     comments: [],
   },
 ];
-const label = args.includes('--label') ? args[args.indexOf('--label') + 1] : null;
-const listed = label ? canned.filter((i) => i.labels.some((l) => l.name === label)) : canned;
-// With a file of issues that say when they were updated, a search is answered as GitHub's is: `updated:<=<time>` keeps
-// those updated by then, and `--limit` gives that many, the most recently updated first.
-function searched(text) {
-  const issues = JSON.parse(text);
-  if (!Array.isArray(issues) || !issues.every((i) => i.updatedAt)) return text;
-  const by = /updated:<=(\S+)/.exec(args[args.indexOf('--search') + 1] ?? '')?.[1];
-  const limit = Number(args[args.indexOf('--limit') + 1]) || issues.length;
-  const kept = issues.filter((i) => !by || i.updatedAt <= by);
-  return JSON.stringify(kept.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit));
+// What follows is `gh issue list` as gh 2.105 behaves with it, checked against a real repository:
+//   --limit  a whole number of 1 or more (`invalid limit: 0` and a usage text otherwise); more than 1000 gives 1000
+//   --state  `open` unless given (the code always says `all`); the state is OPEN or CLOSED
+//   --json   only the fields asked for; a name gh doesn't have is refused, listing the ones it does
+//   --search `sort:updated-desc` is the default order of a search; `updated:<=<time>` keeps those updated at or before
+//            that time, so the one that ended the last window comes again; a time that isn't one keeps nothing
+const JSON_FIELDS = [
+  'assignees', 'author', 'blockedBy', 'blocking', 'body', 'closed', 'closedAt', 'closedByPullRequestsReferences',
+  'comments', 'createdAt', 'id', 'isPinned', 'issueType', 'labels', 'milestone', 'number', 'parent', 'projectCards',
+  'projectItems', 'reactionGroups', 'state', 'stateReason', 'subIssues', 'subIssuesSummary', 'title', 'updatedAt', 'url',
+]; // biome-ignore format: a list to read down, as gh prints it
+const MAX_LIMIT = 1000;
+const flagValue = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+
+function refuse(text) {
+  process.stderr.write(`${text}\n`);
+  process.exit(1);
 }
+
+const limitText = flagValue('--limit');
+const limit = limitText === undefined ? 30 : Number(limitText);
+if (!Number.isInteger(limit) || limit < 1) refuse(`invalid limit: ${limitText}`);
+const asked = flagValue('--json')?.split(',');
+const unknown = asked?.find((f) => !JSON_FIELDS.includes(f));
+if (unknown)
+  refuse(`Unknown JSON field: "${unknown}"\nAvailable fields:\n${JSON_FIELDS.map((f) => `  ${f}`).join('\n')}`);
+
+const state = (flagValue('--state') ?? 'open').toUpperCase();
+const by = /updated:<=(\S+)/.exec(flagValue('--search') ?? '')?.[1];
+const dated = (issue) => (issue.updatedAt ? Date.parse(issue.updatedAt) : Number.NaN);
+const matches = (issue) =>
+  (state === 'ALL' || !issue.state || issue.state === state) &&
+  (by === undefined || (!Number.isNaN(Date.parse(by)) && !(dated(issue) > Date.parse(by))));
+const projected = (issue) =>
+  asked ? Object.fromEntries(asked.filter((f) => f in issue).map((f) => [f, issue[f]])) : issue;
+
+// With a file of issues that say when they were updated they are listed the most recently updated first.
+const source = process.env.CANVAS_FAKE_GH_FILE
+  ? JSON.parse(readFileSync(process.env.CANVAS_FAKE_GH_FILE, 'utf8'))
+  : canned;
+const issues = Array.isArray(source) ? source.filter(matches) : source;
+const ordered =
+  Array.isArray(issues) && issues.every((i) => i.updatedAt) ? issues.sort((a, b) => dated(b) - dated(a)) : issues;
 process.stdout.write(
-  process.env.CANVAS_FAKE_GH_FILE
-    ? searched(readFileSync(process.env.CANVAS_FAKE_GH_FILE, 'utf8'))
-    : JSON.stringify(listed),
+  JSON.stringify(Array.isArray(ordered) ? ordered.slice(0, Math.min(limit, MAX_LIMIT)).map(projected) : ordered),
 );

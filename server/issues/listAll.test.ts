@@ -45,6 +45,15 @@ describe('listIssues', () => {
     expect(calls[1][calls[1].indexOf('--search') + 1]).toBe(`sort:updated-desc updated:<=${at(15)}`);
   });
 
+  it('says how many it has read each time it goes on to an older window, and not when the first is all there is', async () => {
+    const told: number[] = [];
+    await listIssues('a/b', repository(25).list, 10, (read) => told.push(read));
+    expect(told).toEqual([10, 19]);
+    const none: number[] = [];
+    await listIssues('a/b', repository(7).list, 10, (read) => none.push(read));
+    expect(none).toEqual([]);
+  });
+
   it('stops, and says so, after the most windows it reads', async () => {
     const { list } = repository(500);
     const listed = await listIssues('a/b', list, 10);

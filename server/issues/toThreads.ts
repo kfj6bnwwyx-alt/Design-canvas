@@ -25,9 +25,13 @@ export interface GhIssue {
   comments: GhComment[];
   /** Comments past the most a thread holds, which weren't kept. */
   commentsDropped?: number;
+  /** `gh` gave as many comments as it ever does for one issue, so there may be later ones it didn't. */
+  commentsMayBeCut?: boolean;
 }
 
 const MAX_ISSUES = 1000;
+/** The most comments `gh issue list` gives for one issue (seen on issues with 113, 151 and 231): the rest aren't sent. */
+export const GH_COMMENT_CAP = 100;
 const NAME_MAX = 200;
 const UNKNOWN_AUTHOR = 'someone';
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -62,6 +66,7 @@ function parseIssue(v: unknown): GhIssue | null {
     .filter((c): c is GhComment => !!c);
   return {
     ...(listed.length > MAX_MESSAGES && { commentsDropped: listed.length - MAX_MESSAGES }),
+    ...(listed.length >= GH_COMMENT_CAP && { commentsMayBeCut: true }),
     number: v.number,
     title: text(v.title, 1000),
     body: text(v.body, 100_000),
@@ -124,6 +129,8 @@ const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\
 interface PulledThread {
   thread: Thread;
   leftOut: number;
+  /** Whether `gh` may have sent only the first of its comments. */
+  mayBeCut: boolean;
 }
 
 /**
@@ -144,5 +151,9 @@ export function issueToThread(issue: GhIssue): PulledThread | null {
     messages: messages.slice(0, MAX_MESSAGES),
     issue: { number: issue.number, url: issue.url, ...(issue.closed && { closed: true as const }) },
   };
-  return { thread, leftOut: Math.max(0, messages.length - MAX_MESSAGES) + (issue.commentsDropped ?? 0) };
+  return {
+    thread,
+    leftOut: Math.max(0, messages.length - MAX_MESSAGES) + (issue.commentsDropped ?? 0),
+    mayBeCut: issue.commentsMayBeCut === true,
+  };
 }

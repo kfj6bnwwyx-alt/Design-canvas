@@ -105,10 +105,17 @@ async function readFits(root: string): Promise<Fits> {
   }
 }
 
+/**
+ * A board nobody has changed isn't saved (opening the canvas alone leaves no `.canvas/`), so "open the canvas on it" is
+ * not enough: someone following that advice has already done it.
+ */
+export const noBoard = (file: string) =>
+  `There's no saved board in ${file}. Open the canvas on this project and change the board (move a screen, or add one), then run this again: a board nobody has changed isn't saved.`;
+
 /** The project's saved board, its comments, its screens' drafts and its cards' documents; a string saying why when there's no board. */
 export async function readProject(root: string): Promise<ProjectBoard | string> {
   const text = await readOwnFile(root, canvasFile(root, 'board.json'));
-  if (text === null) return `There's no saved board in ${canvasFile(root, 'board.json')}. Open the canvas on it first.`;
+  if (text === null) return noBoard(canvasFile(root, 'board.json'));
   const board = parseBoard(parseJson(text));
   if (!board) return `${canvasFile(root, 'board.json')} has no board the canvas can read.`;
   const notices: string[] = [];
