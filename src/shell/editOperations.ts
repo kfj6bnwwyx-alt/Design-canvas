@@ -1,6 +1,6 @@
 // What the edits list can do, each step in order: tell the screens what to preview or drop, and change the list.
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
+import { deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { setStyleMessage, valuesFor } from './editMessages.ts';
 import type { editPreviews } from './editPreviews.ts';
@@ -65,7 +65,9 @@ export function applyChange(
 ) {
   const { frameId, el } = sel;
   previewChange(work, sel, prop, value, scope);
-  const { css, payload } = valuesFor(work.scale, el, prop, el.styles[prop], value, scope);
+  const frame = work.frames.find((f) => f.id === frameId);
+  const width = frame && deviceOf(frame).width;
+  const { css, payload } = valuesFor(work.scale, el, prop, el.styles[prop], value, scope, undefined, width);
   const group = work.previews.groupOf(frameId);
   work.changeEdits((list) => recordChange(list, el, prop, css, payload, work.context, scope, frameId, group, thread));
 }
@@ -120,7 +122,7 @@ export function proposeChange(
     // The source may show a preview: its edit knows the value the page really had.
     const real = originalValue(list, snap, prop, scope, sourceGroup, context.verified) ?? snap.styles[prop];
     const was = originalToken(list, snap, prop, scope, sourceGroup, context.verified);
-    const { css, payload } = valuesFor(scale, snap, prop, real, value, scope, was);
+    const { css, payload } = valuesFor(scale, snap, prop, real, value, scope, was, deviceOf(variant).width);
     return recordChange(list, el, prop, css, payload, context, scope, variant.id, variant.id);
   });
   inspectors.send(variant.id, setStyleMessage(snap, el.id, prop, value, scope));

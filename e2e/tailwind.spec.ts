@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { inspectorStarted, screen as screenAt, screenSettled } from './helpers.ts';
 
 // The canvas in front of fixtures/tailwind-html, which detection reads as a Tailwind 4 project.
 test.use({ baseURL: 'http://localhost:4411' });
@@ -283,4 +284,85 @@ test('stays quiet with an element selected while a theme switch is detected', as
         }),
     );
   expect(count).toBeLessThan(3);
+});
+
+// variants.html has a card with `p-2 md:p-6`: 8px, and 24px from 768px up, so on a wide screen the variant's class is
+// the one in force and a change to the base class `p-2` is not what that screen shows.
+async function showVariants(page: Page, devices: string[]) {
+  await page.goto('/__canvas/');
+  await expect(screenAt(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/variants.html' }], devices } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(1 + devices.length);
+  for (let i = 1; i <= devices.length; i++) {
+    await expect(screenAt(page, i).locator('.variant-card')).toBeVisible();
+    await inspectorStarted(page, i);
+    await screenSettled(page, i);
+  }
+}
+
+/** Select the card in screen `i`, and step its top padding up once. */
+async function stepVariantPadding(page: Page, i: number) {
+  await screenAt(page, i).locator('.variant-card').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.variant-card');
+  const top = page.locator('.field[title^="padding-top"]');
+  await top.locator('input').click();
+  await top.locator('input').press('ArrowUp');
+  return top;
+}
+
+test('a change the width variant’s class overrides is warned about, sent with the class, and verified where the base class shows', async ({
+  page,
+}) => {
+  await showVariants(page, ['Laptop', 'Mobile']);
+  const top = await stepVariantPadding(page, 1);
+  await expect(screenAt(page, 1).locator('.variant-card')).toHaveCSS('padding-top', '28px');
+  await expect(top).toHaveClass(/is-off-scale/);
+  await expect(top).toHaveAttribute('title', /md:p-6 sets this at this width.*base class/);
+  await expect(change(page, 'padding-top')).toHaveText(/p-2\s*pt-7\s*md:p-6 sets this at this width/);
+
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(held.changes).toEqual([
+    expect.objectContaining({ prop: 'padding-top', from: 'p-2', to: 'pt-7', overriddenBy: 'md:p-6' }),
+  ]);
+
+  // The source change, as HMR delivers it to every screen: `pt-7` joins `p-2`. The wide screen goes on showing 24px.
+  for (const i of [1, 2])
+    await screenAt(page, i)
+      .locator('.variant-card')
+      .evaluate((el) => el.classList.add('pt-7'));
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await expect(screenAt(page, 1).locator('.variant-card')).toHaveCSS('padding-top', '24px');
+  await expect(screenAt(page, 2).locator('.variant-card')).toHaveCSS('padding-top', '28px');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('stays applied, and says why, when every open screen shows the variant’s class', async ({ page }) => {
+  await showVariants(page, ['Laptop', 'Tablet']);
+  await stepVariantPadding(page, 1);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  for (const i of [1, 2])
+    await screenAt(page, i)
+      .locator('.variant-card')
+      .evaluate((el) => el.classList.add('pt-7'));
+  await claudeApplies(page);
+  await expect(page.locator('.edit-unchecked')).toContainText('base class');
+  await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('a change in a screen where the base class is in force carries no warning', async ({ page }) => {
+  await showVariants(page, ['Mobile']);
+  const top = await stepVariantPadding(page, 1);
+  await expect(screenAt(page, 1).locator('.variant-card')).toHaveCSS('padding-top', '10px');
+  await expect(top).not.toHaveClass(/is-off-scale/);
+  await expect(change(page, 'padding-top')).not.toContainText('sets this at this width');
 });

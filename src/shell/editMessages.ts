@@ -36,10 +36,14 @@ export const valuesFor = (
   scope: Scope | null,
   /** The token the page's own value came from, when the edit knows (originalToken); else the snapshot is asked. */
   was?: { token?: string },
+  /** The width of the screen the change is made in, to tell whether a variant's class is the one in force there. */
+  width?: number,
 ) => {
   const token = tokenUse(value)?.name ?? scale.themeToken?.(prop, value);
   const fromToken = was ? was.token : el.tokens?.[prop];
   const fromClass = scale.current(prop, el.classes, scope);
+  // A scoped edit reads the class of its own variant; only an all-widths one can be shadowed by another's.
+  const overriddenBy = !scope && width !== undefined ? scale.inForce?.(prop, el.classes, width) : null;
   return {
     css: { from: real, to: value },
     payload: {
@@ -49,6 +53,7 @@ export const valuesFor = (
       offScale: !token && !scale.onScale(prop, value),
       token,
       fromToken,
+      ...(overriddenBy && { overriddenBy }),
     },
   };
 };
@@ -62,6 +67,10 @@ export const changedIn = (changes: Change[]): Set<string> => new Set(changes.map
  */
 export const replacedIn = (changes: Change[]): Map<string, string> =>
   new Map(changes.flatMap((c) => (c.fromToken && !c.token ? [[c.prop, c.fromToken] as const] : [])));
+
+/** Changed props a class under a width variant sets at the screen's width, each with that class, for the panel's warnings. */
+export const overriddenIn = (changes: Change[]): Map<string, string> =>
+  new Map(changes.flatMap((c) => (c.overriddenBy ? [[c.prop, c.overriddenBy] as const] : [])));
 
 /** Changed props whose new value is off the scale, for the panel's warnings. */
 export const offScaleIn = (changes: Change[]): Set<string> =>

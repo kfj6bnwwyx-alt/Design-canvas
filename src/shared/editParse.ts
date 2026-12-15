@@ -14,9 +14,13 @@ function isChange(c: unknown): c is Change {
     (c.media === undefined || str(c.media, 200)) &&
     (c.offScale === undefined || c.offScale === true) &&
     (c.token === undefined || (isTokenName(c.token) && tokenAgrees(c.to as string, c.token))) &&
-    (c.fromToken === undefined || isTokenName(c.fromToken))
+    (c.fromToken === undefined || isTokenName(c.fromToken)) &&
+    (c.overriddenBy === undefined || isVariantClass(c.overriddenBy))
   );
 }
+
+/** A class under a variant (`md:p-6`): one word, with a prefix. */
+const isVariantClass = (v: unknown): boolean => str(v, 200) && /^\S+:\S+$/.test(v);
 
 function isElementEdit(e: Record<string, unknown>): boolean {
   if (!isObject(e.element) || e.token !== undefined) return false;
@@ -37,7 +41,13 @@ function isTokenShape(e: Record<string, unknown>): boolean {
   const changes = e.changes as Change[];
   if (changes.length !== 1) return false;
   const [only] = changes;
-  return only.prop === name && only.media === undefined && isTokenValue(only.from) && isTokenValue(only.to);
+  return (
+    only.prop === name &&
+    only.media === undefined &&
+    only.overriddenBy === undefined &&
+    isTokenValue(only.from) &&
+    isTokenValue(only.to)
+  );
 }
 
 /**

@@ -138,6 +138,17 @@ describe('SelectionPanel with design tokens', () => {
     unmount();
   });
 
+  it('warns on a field whose value a class under a width variant sets at this width', () => {
+    const { host, unmount } = panel(false, {
+      el: { ...el, tokens: undefined },
+      overridden: new Map([['background-color', 'md:bg-red-500']]),
+    });
+    expect(fill(host).classList.contains('is-off-scale')).toBe(true);
+    expect(fill(host).title).toContain('md:bg-red-500 sets this at this width');
+    expect(fill(host).title).toContain('base class');
+    unmount();
+  });
+
   it('offers the size tokens by name to a number field', () => {
     const { host, unmount } = panel(false, { tokens: { colors: [], sizes: [{ name: '--card-pad', value: '16px' }] } });
     expect(host.querySelector('datalist option')?.getAttribute('value')).toBe('--card-pad');

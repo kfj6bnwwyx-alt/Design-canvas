@@ -47,6 +47,12 @@ export interface Change {
    */
   fromToken?: string;
   /**
+   * Set on an all-widths change when a class under a width variant (`md:p-6`) sets the property at the width of the
+   * screen the change was made in, so the page shows that class's value there and `from` (the base class) is not what
+   * the person saw. The change is to the base class, which does not show in a screen where the variant applies.
+   */
+  overriddenBy?: string;
+  /**
    * Set when the change only applies at one viewport range, e.g. `Tablet`
    * with `(min-width: 768px) and (max-width: 1279px)`. Absent = all widths.
    * With Tailwind, `to` already carries the matching prefix (`md:max-xl:`).

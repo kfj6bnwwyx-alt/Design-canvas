@@ -19,6 +19,7 @@ import { keptName } from './scaleTailwindAlpha.ts';
 import { escapedName, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 import { isDefaultColor, KEYWORD_COLORS } from './tailwindColors.ts';
+import { appliesAt, widthRange } from './widthVariants.ts';
 
 /** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
 function tokens(classes: string): { variant: string; base: string }[] {
@@ -408,12 +409,33 @@ function describeClass(
   return kept || variant + classFor(tw, prop, value).cls;
 }
 
+/** The class a width variant that applies at `width` sets `prop` with: from the highest breakpoint in force. */
+function inForceClass(tw: Tailwind, prop: StyleProp, classes: string, width: number): string | null {
+  const variants = new Set(tokens(classes).map((t) => t.variant));
+  let best: { cls: string; min: number } | null = null;
+  for (const variant of variants) {
+    const range = widthRange(variant, tw.breakpoints);
+    if (!range || !appliesAt(range, width)) continue;
+    const cls = currentClass(tw, prop, classes, variant);
+    if (cls && (!best || range.min >= best.min)) best = { cls, min: range.min };
+  }
+  return best?.cls ?? null;
+}
+
+/** Whether a class carries a width variant that applies at `width`. */
+function classAppliesAt(tw: Tailwind, cls: string, width: number): boolean {
+  const range = widthRange(tokens(cls)[0]?.variant ?? '', tw.breakpoints);
+  return range !== null && appliesAt(range, width);
+}
+
 export function tailwindScale(theme: TailwindTheme): CssScale {
   const tw = themed(theme);
   return {
     css: 'tailwind',
     describe: (prop, value, scope, was) => describeClass(tw, prop, value, scope, was),
     current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
+    inForce: (prop, classes, width) => inForceClass(tw, prop, classes, width),
+    appliesAt: (cls, width) => classAppliesAt(tw, cls, width),
     onScale: (prop, value) => classFor(tw, prop, value).on,
     themeToken: (prop, value) => themeVariable(tw, prop, value),
     step: (prop, value, steps) => stepFor(tw, prop, value, steps),

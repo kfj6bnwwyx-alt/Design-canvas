@@ -6,6 +6,7 @@ import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGr
 import type { CssScale } from './scaleCore.ts';
 import { replacesToken } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
+import { overriddenWarning } from './variantOverride.ts';
 
 interface Props {
   el: ElementSnapshot;
@@ -19,6 +20,8 @@ interface Props {
   offScale: Set<string>;
   /** Changed props whose value was a token's and is now none's, with the token each replaces. */
   replaced: ReadonlyMap<string, string>;
+  /** Changed props a class under a width variant sets at this screen's width, with that class. */
+  overridden?: ReadonlyMap<string, string>;
   /** The page's tokens a field can be given: its colours, and its sizes. */
   tokens: TokenChoices;
   /** Null: edits apply at all widths. Otherwise only at the current device's range. */
@@ -37,12 +40,20 @@ interface Props {
 export const READ_ONLY =
   'Last-seen snapshot: its values are shown as they were, and can’t be changed. Edits wait for the app.';
 
+const NONE: ReadonlyMap<string, string> = new Map();
 const OFF_SCALE = 'Off the scale: sent as an arbitrary value. Use ↑/↓ to snap back onto it.';
 
 /** What a field's guardrail says: a token it replaces first, since that is the more particular, else that it is off the scale. */
-function warningFor(prop: string, replaced: ReadonlyMap<string, string>, offScale: Set<string>): string | undefined {
+function warningFor(
+  prop: string,
+  replaced: ReadonlyMap<string, string>,
+  offScale: Set<string>,
+  overridden: ReadonlyMap<string, string>,
+): string | undefined {
   const token = replaced.get(prop);
   if (token) return replacesToken(token);
+  const shadow = overridden.get(prop);
+  if (shadow) return overriddenWarning(shadow);
   return offScale.has(prop) ? OFF_SCALE : undefined;
 }
 
@@ -133,6 +144,7 @@ export function SelectionPanel({
   changed,
   offScale,
   replaced,
+  overridden = NONE,
   tokens,
   scope,
   device,
@@ -146,7 +158,7 @@ export function SelectionPanel({
     el,
     changed,
     onChange,
-    warn: (prop: StyleProp) => warningFor(prop, replaced, offScale),
+    warn: (prop: StyleProp) => warningFor(prop, replaced, offScale, overridden),
     colors: tokens.colors,
     sizes: sizeNames(tokens),
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
