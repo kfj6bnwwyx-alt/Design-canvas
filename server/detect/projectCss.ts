@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const CSS_DIRS = ['src', 'app', 'styles', 'assets', 'resources', 'css', '.'];
-const MAX_CSS_FILES = 300;
+export const MAX_CSS_FILES = 300;
 const MAX_CSS_BYTES = 512 * 1024;
 export const SKIP_DIRS = new Set([
   'node_modules',

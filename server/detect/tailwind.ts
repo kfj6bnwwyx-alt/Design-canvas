@@ -2,7 +2,8 @@ import path from 'node:path';
 import type { TailwindTheme } from '../../src/shared/project.ts';
 import { readOwnFile, readProjectFile } from '../ownFile.ts';
 import { firstExisting, readJson } from './files.ts';
-import { projectCss } from './projectCss.ts';
+import { isThemeWhole, type SheetFacts, sheetFacts } from './paletteRead.ts';
+import { MAX_CSS_FILES, projectCss } from './projectCss.ts';
 import { MAX_CONFIG_BYTES, parseTailwindConfig } from './tailwindConfig.ts';
 import { parseThemeCss } from './themeCss.ts';
 
@@ -21,7 +22,7 @@ export async function detectTailwind(
     const theme = config ? await readV3Theme(root, config) : {};
     const note = !config
       ? 'Tailwind 3 with the default theme.'
-      : Object.keys(theme).length
+      : Object.keys(theme).some((key) => key !== 'paletteRead')
         ? `Tailwind 3; theme from ${config} (values written out in the file; anything computed isn't read).`
         : `Tailwind 3 with the default theme: no values written out in ${config} to read.`;
     return { tailwind: { version, ...theme }, note };
@@ -59,14 +60,18 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
   const files = await projectCss(root);
   const theme: Omit<TailwindTheme, 'version'> = {};
   const used: string[] = [];
+  const facts: SheetFacts[] = [];
   for (const file of files) {
-    const text = await readProjectFile(file).catch(() => '');
-    if (!text.includes('@theme')) continue;
+    const text = await readProjectFile(file).catch(() => null);
+    // A sheet that can't be read may hold anything.
+    facts.push(text === null ? { file, entry: false, code: true, imports: null } : sheetFacts(file, text));
+    if (!text?.includes('@theme')) continue;
     const parsed = parseThemeCss(text);
     if (!Object.keys(parsed).length) continue;
     used.push(file);
     mergeTheme(theme, parsed);
   }
+  if (isThemeWhole(facts, files.length >= MAX_CSS_FILES)) theme.paletteRead = true;
   return { theme, files: used };
 }
 
