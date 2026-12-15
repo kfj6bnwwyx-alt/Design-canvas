@@ -10,8 +10,21 @@ export interface ProjectInfo {
   css: CssFramework;
   /** Present when `css` is `tailwind`. */
   tailwind?: TailwindTheme;
+  /** Present when `css` is `bootstrap` and the project's Sass changes what the canvas would otherwise assume. */
+  bootstrap?: BootstrapTheme;
   /** What was detected and from where, plus anything that couldn't be read, in plain words. */
   notes: string[];
+}
+
+/**
+ * What a Bootstrap project's Sass variables change, read as text from its `.scss` files: the values of the utilities
+ * the canvas names. Missing entries mean Bootstrap's defaults.
+ */
+export interface BootstrapTheme {
+  /** `spacers` 0–5 in px, from `$spacer` (`p-3` is one spacer). */
+  spacers?: number[];
+  /** Theme colours by name (`primary`) as `#rrggbb`, from `$primary` and the like. */
+  colors?: Record<string, string>;
 }
 
 /**

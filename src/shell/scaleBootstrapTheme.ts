@@ -7,7 +7,7 @@ import { near, px } from './scaleCore.ts';
 // the class, which is the one to swap.
 
 /** The theme colours, which `text-*` and `bg-*` share. */
-const THEME_COLORS: Record<string, string> = {
+export const THEME_COLORS: Record<string, string> = {
   primary: '#0d6efd',
   secondary: '#6c757d',
   success: '#198754',
@@ -55,13 +55,17 @@ const alphaStep = (prop: ColorProp, alpha: number): number | undefined =>
  * The class that gives a colour, when it's one of the theme's. With alpha it's the theme colour and the opacity class
  * (`bg-primary bg-opacity-50`), when the alpha is one of Bootstrap's steps; any other alpha is raw CSS.
  */
-export function themeColorClass(prop: ColorProp, value: string): string | null {
+export function themeColorClass(
+  prop: ColorProp,
+  value: string,
+  colors: Record<string, string> = THEME_COLORS,
+): string | null {
   if (prop === 'background-color' && isTransparent(value)) return 'bg-transparent';
   const alpha = parseColor(value)?.a ?? 1;
   const step = alpha < 1 ? alphaStep(prop, alpha) : undefined;
   if (alpha < 1 && step === undefined) return null;
   const opaque = step === undefined ? value : withAlpha(value, 1);
-  const name = opaque ? Object.keys(THEME_COLORS).find((k) => sameColor(THEME_COLORS[k], opaque) === true) : undefined;
+  const name = opaque ? Object.keys(colors).find((k) => sameColor(colors[k], opaque) === true) : undefined;
   if (!name) return null;
   const color = `${COLOR_PREFIX[prop]}-${name}`;
   return step === undefined ? color : `${color} ${opacityClass(prop, step)}`;

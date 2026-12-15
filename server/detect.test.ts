@@ -143,6 +143,54 @@ describe('detectProject', () => {
     expect((await detectProject(dir)).css).toBe('bootstrap');
   });
 
+  it('detects Bootstrap linked from a CDN in the index page of a project that has a package.json', async () => {
+    const link =
+      '<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">';
+    for (const page of ['index.html', 'src/index.html', 'public/index.html']) {
+      const dir = await project({ 'package.json': { dependencies: { react: '^19.0.0' } }, [page]: link });
+      expect(await detectProject(dir), page).toMatchObject({ framework: 'react', css: 'bootstrap' });
+    }
+  });
+
+  it('reads the spacer and theme colours a Bootstrap project sets in its Sass, and says so', async () => {
+    const dir = await project({
+      'package.json': { dependencies: { bootstrap: '^5.3.0', sass: '^1.80.0' } },
+      'src/theme.scss': '$primary: #7b2cbf;\n$spacer: 1.25rem;\n@import "bootstrap/scss/bootstrap";',
+    });
+    const info = await detectProject(dir);
+    expect(info.bootstrap).toEqual({ spacers: [0, 5, 10, 20, 30, 60], colors: { primary: '#7b2cbf' } });
+    expect(info.notes.join(' ')).toMatch(/Sass sets \$spacer, \$primary/);
+    expect(info.notes.join(' ')).not.toMatch(/default spacing/);
+  });
+
+  it('says which Sass settings it could not read, and keeps the default scale for them', async () => {
+    const dir = await project({
+      'package.json': { dependencies: { bootstrap: '^5.3.0' } },
+      'src/theme.scss': '$spacer: $base * 2;\n$spacers: (0: 0);',
+    });
+    const info = await detectProject(dir);
+    expect(info.bootstrap).toBeUndefined();
+    expect(info.notes.join(' ')).toMatch(/can't read \$spacer, \$spacers.*default/);
+  });
+
+  it('keeps the default scale, and says so, for a Bootstrap project that sets nothing', async () => {
+    const dir = await project({
+      'package.json': { dependencies: { bootstrap: '^5.3.0' } },
+      'src/theme.scss': '@import "bootstrap/scss/bootstrap";',
+    });
+    const info = await detectProject(dir);
+    expect(info.bootstrap).toBeUndefined();
+    expect(info.notes).toContain('Bootstrap from package.json, with its default spacing and type scale.');
+  });
+
+  it('does not take a page that merely mentions bootstrap for Bootstrap', async () => {
+    const dir = await project({
+      'package.json': { dependencies: { react: '^19.0.0' } },
+      'index.html': '<link rel="stylesheet" href="/src/bootstrap-theme.js"><p>bootstrap</p>',
+    });
+    expect((await detectProject(dir)).css).toBe('none');
+  });
+
   it('skips node_modules and build output when looking for @theme', async () => {
     const dir = await project({
       'package.json': { devDependencies: { '@tailwindcss/vite': '^4.0.0' } },

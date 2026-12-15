@@ -1,3 +1,4 @@
+import type { BootstrapTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import {
   type ColorProp,
@@ -6,6 +7,7 @@ import {
   setsColor,
   setsOpacity,
   setsRadius,
+  THEME_COLORS,
   themeColorClass,
   themeRadiusClass,
 } from './scaleBootstrapTheme.ts';
@@ -21,15 +23,21 @@ const fontSizeScale = Object.values(BS_FONT_SIZES).sort((a, b) => a - b);
 const OPACITY_PERCENTS = [0, 25, 50, 75, 100];
 
 /** What each kind steps along; a kind that isn't here has no scale, and steps raw. */
-const STEPS: Partial<Record<Kind, number[]>> = {
+const stepsFor = (spacers: number[]): Partial<Record<Kind, number[]>> => ({
   'font-size': fontSizeScale,
   // Margins too: Bootstrap 5 has no negative margin utilities by default, so they stop at 0.
-  spacing: BS_SPACERS,
-  margin: BS_SPACERS,
-  gap: BS_SPACERS,
+  spacing: spacers,
+  margin: spacers,
+  gap: spacers,
   opacity: OPACITY_PERCENTS,
   radius: RADIUS_STEPS,
-};
+});
+
+/** What a project's own Sass has changed of the values the scale names: Bootstrap's defaults where it hasn't. */
+interface Resolved {
+  spacers: number[];
+  colors: Record<string, string>;
+}
 
 function currentClass(prop: StyleProp, classes: string): string | null {
   const list = classes.split(/\s+/);
@@ -62,12 +70,12 @@ function colorClasses(prop: ColorProp, list: string[]): string | null {
   return opacity ? `${color} ${opacity}` : color;
 }
 
-function bsClass(prop: StyleProp, value: string): string | null {
+function bsClass(prop: StyleProp, value: string, { spacers, colors }: Resolved): string | null {
   const spec = PROPS[prop];
   const v = normalValue(prop, value);
   const row = spec.values?.[v]?.bs;
   if (row) return row;
-  if (isColorProp(prop)) return themeColorClass(prop, v);
+  if (isColorProp(prop)) return themeColorClass(prop, v, colors);
   if (prop === 'border-radius') return themeRadiusClass(v);
   const prefix = spec.bs[0];
   const n = px(v);
@@ -77,7 +85,7 @@ function bsClass(prop: StyleProp, value: string): string | null {
     return key ? `fs-${key}` : null;
   }
   // Negative margins aren't in Bootstrap 5's default build.
-  const i = BS_SPACERS.findIndex((s) => near(s, n));
+  const i = spacers.findIndex((s) => near(s, n));
   return i >= 0 ? `${prefix}-${i}` : null;
 }
 
@@ -90,13 +98,23 @@ function bsClass(prop: StyleProp, value: string): string | null {
  * height (`lh-*`) is relative to the font size, so it stays raw too, as do
  * sizes: `w-50` is a utility, but no scale runs through px.
  */
-export const bootstrapScale: CssScale = {
-  css: 'bootstrap',
-  describe: (prop, value, scope) => (scope ? value : (bsClass(prop, value) ?? value)),
-  current: (prop, classes, scope) => (scope ? null : currentClass(prop, classes)),
-  onScale: (prop, value) => !!PROPS[prop].bsRaw || bsClass(prop, value) !== null,
-  step: (prop, value, steps) => {
-    const list = STEPS[PROPS[prop].kind];
-    return list ? stepOnScale(list, value, steps) : stepRaw(prop, value, steps);
-  },
-};
+export function bootstrapScaleFor(theme: BootstrapTheme = {}): CssScale {
+  const resolved: Resolved = {
+    spacers: theme.spacers ?? BS_SPACERS,
+    colors: { ...THEME_COLORS, ...theme.colors },
+  };
+  const steps = stepsFor(resolved.spacers);
+  return {
+    css: 'bootstrap',
+    describe: (prop, value, scope) => (scope ? value : (bsClass(prop, value, resolved) ?? value)),
+    current: (prop, classes, scope) => (scope ? null : currentClass(prop, classes)),
+    onScale: (prop, value) => !!PROPS[prop].bsRaw || bsClass(prop, value, resolved) !== null,
+    step: (prop, value, count) => {
+      const list = steps[PROPS[prop].kind];
+      return list ? stepOnScale(list, value, count) : stepRaw(prop, value, count);
+    },
+  };
+}
+
+/** Bootstrap's own scale, for a project whose Sass changes none of it. */
+export const bootstrapScale: CssScale = bootstrapScaleFor();

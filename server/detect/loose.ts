@@ -5,6 +5,8 @@ import { projectCss } from './projectCss.ts';
 
 const TAILWIND_CONFIGS = ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'];
 const PAGES = ['index.html', 'index.htm'];
+/** Where a bundled app keeps its page: Vite's at the root, Angular's in `src`, others' in `public`. */
+const APP_PAGES = ['index.html', 'src/index.html', 'public/index.html'];
 
 /** What a folder with no package.json says about its CSS framework, from its own files. */
 export interface LooseFinding {
@@ -23,6 +25,12 @@ export function tailwindVersionInCss(css: string): 3 | 4 | null {
 /** Whether markup links Bootstrap's stylesheet. */
 export const linksBootstrap = (html: string): boolean =>
   /<link\b[^>]*\bhref=["'][^"']*bootstrap[^"']*\.css/i.test(html);
+
+/** Whether one of an app's own index pages links Bootstrap's stylesheet, as a CDN `<link>` does with no package of it. */
+export async function pageLinksBootstrap(root: string): Promise<boolean> {
+  const texts = await Promise.all(APP_PAGES.map((p) => readProjectFile(path.join(root, p)).catch(() => '')));
+  return texts.some(linksBootstrap);
+}
 
 async function readAll(files: string[]): Promise<string> {
   const texts = await Promise.all(files.map((f) => readProjectFile(f).catch(() => '')));
