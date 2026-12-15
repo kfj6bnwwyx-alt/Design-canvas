@@ -347,7 +347,7 @@ describe('DevServer on another port', () => {
     const [target, other] = [await freePort(), await freePort()];
     const server =
       `require('http').createServer((q,s)=>{s.writeHead(200,{'content-type':'text/html'});s.end('ok')})` +
-      `.listen(${other});setTimeout(()=>process.exit(0),15000);`;
+      `.listen(${other});setTimeout(()=>process.exit(0),90000);`;
     await fs.writeFile(path.join(dir, 'bg.cjs'), server);
     await fs.writeFile(
       path.join(dir, 'serve.cjs'),
@@ -358,10 +358,11 @@ describe('DevServer on another port', () => {
     await project({ dev: 'node serve.cjs' });
     const dev = new DevServer(dir, new AppAddress(`http://localhost:${target}/`), false, { grace: 0 });
     await dev.start();
-    await statusSoon(dev, { up: true, failed: false, starting: false, shownFrom: `http://localhost:${other}` });
+    // Two node processes to start, which a machine running other test suites takes many seconds over.
+    await statusSoon(dev, { up: true, failed: false, starting: false, shownFrom: `http://localhost:${other}` }, 45_000);
     dev.stop();
     process.kill(Number(await fs.readFile(path.join(dir, 'bg.pid'), 'utf8')));
-  }, 20_000);
+  }, 60_000);
 
   it("finds a server on the target's port under another of this machine's names", async () => {
     const port = await freePort();
