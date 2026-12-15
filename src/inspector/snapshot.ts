@@ -8,7 +8,7 @@ const HTML_LIMIT = 600;
 
 /**
  * `tokens: true` names the token each value comes from, which costs a walk of the page's rules and probes: only the
- * selection's snapshot, which the panel shows, asks. A describe, a pin or a picture's map of every element doesn't.
+ * selection's snapshot, which the panel shows, asks (it also carries the root's font size, for the edits' `rem`). A describe, a pin or a picture's map of every element doesn't.
  */
 export function snapshot(el: Element, id: string, overridden: StyleProp[], tokens = false): ElementSnapshot {
   const cs = getComputedStyle(el);
@@ -29,9 +29,16 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     rect: { x: r.x, y: r.y, width: r.width, height: r.height },
     ancestors: ancestorsOf(el).map(label).reverse(),
     overridden,
+    ...(tokens && { rootFontSize: rootFontSize() }),
     similar: similarCount(el),
     ...(Object.keys(used).length > 0 && { tokens: used }),
   };
+}
+
+/** What one `rem` is on this page, in px; none when the root's size can't be read. */
+function rootFontSize(): number | undefined {
+  const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return size > 0 ? size : undefined;
 }
 
 /** Elements in the same document or shadow root with this tag and exactly these classes. */
