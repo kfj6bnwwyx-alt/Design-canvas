@@ -37,6 +37,8 @@ export interface TailwindTheme {
   spacing?: number;
   /** v3 `theme.spacing` keys (`18`, `4.5`) by name, merged over the defaults. */
   spacingKeys?: Record<string, number>;
+  /** v4 `--spacing-gutter: 40px` and the like: named steps beside the numeric ones (`p-gutter`), by name without the namespace. */
+  spacingNames?: Record<string, number>;
   /** Font sizes by name (`sm`, `base`, `2xl`…) from v4 `--text-*`, merged over the defaults. */
   text?: Record<string, number>;
   /** Corner radii by name (`lg`) from v4 `--radius-*`, merged over the defaults. */

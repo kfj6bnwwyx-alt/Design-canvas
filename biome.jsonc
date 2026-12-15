@@ -11,7 +11,8 @@
   "javascript": {
     "formatter": { "quoteStyle": "single", "trailingCommas": "all", "semicolons": "always" }
   },
-  "css": { "formatter": { "enabled": true } },
+  // fixtures/tailwind-html writes a real `@theme` block, which detection reads as text.
+  "css": { "parser": { "tailwindDirectives": true }, "formatter": { "enabled": true } },
   "linter": {
     "enabled": true,
     "rules": {

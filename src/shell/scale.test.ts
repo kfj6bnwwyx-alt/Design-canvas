@@ -305,6 +305,36 @@ describe('tailwindScale with a palette read in whole', () => {
   });
 });
 
+describe('tailwindScale v4 with named spacing steps', () => {
+  const custom = tailwindScale({ version: 4, spacingNames: { gutter: 40, wide: 75 } });
+
+  it('names a step, on the scale, in every spacing prefix', () => {
+    expect(custom.describe('padding-top', '75px', null)).toBe('pt-wide');
+    expect(custom.describe('margin-top', '-75px', null)).toBe('-mt-wide');
+    expect(custom.describe('gap', '75px', null)).toBe('gap-wide');
+    expect(custom.describe('width', '75px', null)).toBe('w-wide');
+    expect(custom.onScale('padding-top', '75px')).toBe(true);
+  });
+
+  it('keeps the numeric steps, and steps through the names as well', () => {
+    expect(custom.describe('padding-top', '16px', null)).toBe('pt-4');
+    expect(custom.describe('padding-top', '13px', null)).toBe('pt-3.25');
+    expect(custom.step('padding-top', 72, 1)).toBe(75);
+    expect(custom.step('padding-top', 75, 1)).toBe(80);
+    expect(custom.step('padding-top', 75, -1)).toBe(64);
+  });
+
+  it('finds the class that set it', () => {
+    expect(custom.current('padding-top', 'p-2 pt-wide', null)).toBe('pt-wide');
+  });
+
+  it('names the token a step is', () => {
+    expect(custom.describe('padding-top', 'var(--spacing-wide)', null)).toBe('pt-wide');
+    expect(custom.describe('padding-top', 'var(--spacing-nope)', null)).toBe('pt-(--spacing-nope)');
+    expect(custom.describe('padding-top', 'var(--spacing)', null)).toBe('pt-(--spacing)');
+  });
+});
+
 describe('tailwindScale v3 with its own spacing keys', () => {
   const custom = tailwindScale({ version: 3, spacingKeys: { '18': 72, '4': 20, gutter: 30 }, text: { hero: 64 } });
   it('names a project key, and gives up a default key the project changed', () => {
