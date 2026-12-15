@@ -136,6 +136,7 @@ const LABELS: Record<CanvasItem['kind'], string> = {
   frame: 'Screen',
   note: 'Note',
   doc: 'Document',
+  heading: 'Heading',
   connector: 'Line',
 };
 
