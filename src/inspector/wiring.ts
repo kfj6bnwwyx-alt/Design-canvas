@@ -102,8 +102,22 @@ export function reportNavigation(send: (msg: InspectorMessage) => void, onNaviga
   }, NAV_POLL);
 }
 
-/** Run once the document has been parsed. */
-export function whenParsed(fn: () => void): void {
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
-  else fn();
+/**
+ * Whether the page's own scripts have had their turn. The inspector's tag is `defer`red, as every module script is,
+ * and the deferred scripts run in order once parsing is done: `readyState` is already `interactive` while they do, so
+ * the inspector, put first in the head, would find the document "parsed" before a module app (Vite's, Angular's) had
+ * drawn anything or put its stylesheets in. Those scripts all run before `DOMContentLoaded`, which the navigation's
+ * timing says has begun or not. A page with no timing to ask is taken as ready, as it always was.
+ */
+export function pageScriptsHaveRun(): boolean {
+  if (document.readyState === 'loading') return false;
+  if (document.readyState === 'complete') return true;
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  return !navigation || navigation.domContentLoadedEventStart > 0;
+}
+
+/** Run once the document has been parsed and the scripts that run before `DOMContentLoaded` have. */
+export function whenParsed(fn: () => void, scriptsHaveRun: () => boolean = pageScriptsHaveRun): void {
+  if (scriptsHaveRun()) fn();
+  else document.addEventListener('DOMContentLoaded', fn, { once: true });
 }

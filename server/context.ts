@@ -122,7 +122,7 @@ export async function buildContext(
     breakpoints,
     tokens: readTokens(text),
     tokenFiles: tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) }))),
-    components: await componentIndex(root),
+    components: await componentIndex(root, project.framework === 'angular'),
     docs: await findDocs(root),
     theme: themeSwitch(text, pkg, config, project),
     gaps,
@@ -188,25 +188,55 @@ function componentName(file: string): string | null {
 
 const worthEntering = (folder: string) => !SKIP_DIRS.has(folder) && !folder.startsWith('.');
 
+/** A plain `.ts` file that could hold an Angular component: Angular 20's style guide dropped the `.component` suffix. */
+const PLAIN_TS = /^(.+?)\.ts$/;
+const NOT_A_COMPONENT_FILE =
+  /\.(test|spec|stories|d|config|routes|module|service|pipe|directive|guard)$|^(index|main)$/;
+/** How much of a file is read to see whether it declares a component. */
+const DECLARATION_BYTES = 64 * 1024;
+
+/** The component a plain `.ts` file declares with `@Component(`, named by its class; null for any other file. */
+async function decoratedComponent(root: string, file: string, name: string): Promise<string | null> {
+  const stem = PLAIN_TS.exec(name)?.[1];
+  if (!stem || NOT_A_COMPONENT_FILE.test(stem)) return null;
+  const text = await readOwnFile(root, file, DECLARATION_BYTES).catch(() => null);
+  if (!text || !/@Component\s*\(/.test(text)) return null;
+  return /\bclass\s+([A-Za-z_$][\w$]*)/.exec(text.slice(text.indexOf('@Component')))?.[1] ?? pascal(stem);
+}
+
 type Component = { name: string; file: string };
 
 const entriesOf = (dir: string) => fs.readdir(dir, { withFileTypes: true }).catch(() => []);
 
-async function collectComponents(root: string, dir: string, depth: number, out: Component[]): Promise<void> {
+/** The component a file holds, by its name or, in an Angular project, by what it declares. */
+async function fileComponent(root: string, file: string, angular: boolean): Promise<string | null> {
+  const name = path.basename(file);
+  return componentName(name) ?? (angular ? await decoratedComponent(root, file, name) : null);
+}
+
+async function collectComponents(
+  root: string,
+  dir: string,
+  depth: number,
+  out: Component[],
+  angular: boolean,
+): Promise<void> {
   if (depth < 0) return;
   for (const e of await entriesOf(dir)) {
     if (out.length >= MAX_COMPONENTS) return;
     const full = path.join(dir, e.name);
-    const name = componentName(e.name);
     if (e.isDirectory()) {
-      if (worthEntering(e.name)) await collectComponents(root, full, depth - 1, out);
-    } else if (name) out.push({ name, file: path.relative(root, full) });
+      if (worthEntering(e.name)) await collectComponents(root, full, depth - 1, out, angular);
+      continue;
+    }
+    const name = await fileComponent(root, full, angular);
+    if (name) out.push({ name, file: path.relative(root, full) });
   }
 }
 
-async function componentIndex(root: string): Promise<Component[]> {
+async function componentIndex(root: string, angular: boolean): Promise<Component[]> {
   const out: Component[] = [];
-  for (const d of COMPONENT_DIRS) await collectComponents(root, path.join(root, d), 6, out);
+  for (const d of COMPONENT_DIRS) await collectComponents(root, path.join(root, d), 6, out, angular);
   return out;
 }
 

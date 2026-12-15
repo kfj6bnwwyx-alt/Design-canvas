@@ -1,5 +1,6 @@
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { stableClassNames } from './stateClasses.ts';
 import { usedTokens } from './usedTokens.ts';
 
 const TEXT_LIMIT = 120;
@@ -36,15 +37,15 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
 /** Elements in the same document or shadow root with this tag and exactly these classes. */
 function similarCount(el: Element): number {
   const root = el.getRootNode() as Document | ShadowRoot;
-  const classes = classesOf(el);
+  const classes = stableClasses(el);
   let n = 0;
-  for (const other of root.querySelectorAll(el.tagName)) if (classesOf(other) === classes) n++;
+  for (const other of root.querySelectorAll(el.tagName)) if (stableClasses(other) === classes) n++;
   return Math.max(n, 1);
 }
 
 /** `div.card.header`, used for the overlay tag and breadcrumb. */
 export function label(el: Element): string {
-  const cls = classesOf(el).split(' ').filter(Boolean).slice(0, 2);
+  const cls = stableClassNames(classesOf(el)).slice(0, 2);
   return el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + cls.map((c) => `.${c}`).join('');
 }
 
@@ -68,6 +69,9 @@ function classesOf(el: Element): string {
   // SVG elements expose className as an SVGAnimatedString.
   return normalize(el.getAttribute('class') ?? '');
 }
+
+/** The classes without the ones a framework toggles, as one string: what makes two elements the same kind. */
+const stableClasses = (el: Element): string => stableClassNames(classesOf(el)).join(' ');
 
 function normalize(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
@@ -117,9 +121,8 @@ export function resolveSelector(selector: string): Element | null {
 
 function segment(el: Element): string {
   const tag = el.tagName.toLowerCase();
-  const cls = classesOf(el)
-    .split(' ')
-    .filter((c) => c && /^[A-Za-z_-][\w-]*$/.test(c))
+  const cls = stableClassNames(classesOf(el))
+    .filter((c) => /^[A-Za-z_-][\w-]*$/.test(c))
     .slice(0, 3);
   let seg = tag + cls.map((c) => `.${c}`).join('');
   const parent = el.parentElement;

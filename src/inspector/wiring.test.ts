@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followFrameResizes, reportNavigation, whenParsed } from './wiring.ts';
+import { followFrameResizes, pageScriptsHaveRun, reportNavigation, whenParsed } from './wiring.ts';
 
 const happyDOM = (globalThis as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
 
@@ -43,5 +43,43 @@ describe('whenParsed', () => {
     const fn = vi.fn();
     whenParsed(fn);
     expect(fn).toHaveBeenCalledOnce();
+  });
+
+  it('waits for DOMContentLoaded while the page’s deferred scripts have still to run', () => {
+    const fn = vi.fn();
+    whenParsed(fn, () => false);
+    expect(fn).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(fn).toHaveBeenCalledOnce();
+  });
+});
+
+describe('pageScriptsHaveRun', () => {
+  const readyState = (state: DocumentReadyState) => vi.spyOn(document, 'readyState', 'get').mockReturnValue(state);
+  const navigation = (domContentLoadedEventStart: number) =>
+    vi
+      .spyOn(performance, 'getEntriesByType')
+      .mockReturnValue([{ domContentLoadedEventStart } as PerformanceNavigationTiming]);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is false while parsing, true once the page has loaded', () => {
+    readyState('loading');
+    expect(pageScriptsHaveRun()).toBe(false);
+    readyState('complete');
+    expect(pageScriptsHaveRun()).toBe(true);
+  });
+
+  it('is false in the `interactive` stretch the deferred scripts run in, true once DOMContentLoaded has begun', () => {
+    readyState('interactive');
+    navigation(0);
+    expect(pageScriptsHaveRun()).toBe(false);
+    navigation(512);
+    expect(pageScriptsHaveRun()).toBe(true);
+  });
+
+  it('takes a page with no navigation timing as ready', () => {
+    readyState('interactive');
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([]);
+    expect(pageScriptsHaveRun()).toBe(true);
   });
 });
