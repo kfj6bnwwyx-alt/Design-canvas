@@ -8,6 +8,7 @@ import { forgetAddresses, forgetPulled } from './forget.ts';
 import { ghBin, ISSUE_LIMIT, run } from './gh.ts';
 import { type Listed, listIssues, MAX_WINDOWS } from './listAll.ts';
 import { type Merged, mergeThreads } from './merge.ts';
+import { completeComments, type Incomplete } from './moreComments.ts';
 import { PULLED_FILE, type PulledState, pulledChanged, readPulled, writePulled } from './pulledList.ts';
 import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
@@ -37,8 +38,8 @@ type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'not
   forgot: string[];
   /** Issues `--forget` named that weren't on it. */
   notListed: string[];
-  /** Pulled issues that came with as many comments as `gh` ever gives, so later ones may be missing. */
-  mayBeCut: number;
+  /** Issues whose comments past the first 100 couldn't be read, and why: what was read of them is all there is here. */
+  incomplete: Incomplete[];
   /** Issues whose body had no comment of ours to read. */
   skipped: number;
   /** Why older issues weren't read, when they weren't. */
@@ -46,21 +47,19 @@ type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'not
 };
 
 /** The pulled threads, how many issues weren't canvas comments, and how many messages there was no room for. */
-function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; leftOut: number; mayBeCut: number } {
+function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; leftOut: number } {
   const threads: Thread[] = [];
   let skipped = 0;
   let leftOut = 0;
-  let mayBeCut = 0;
   for (const issue of issues) {
     const pulled = issueToThread(issue);
     if (!pulled) skipped++;
     else {
       threads.push(pulled.thread);
       leftOut += pulled.leftOut;
-      if (pulled.mayBeCut) mayBeCut++;
     }
   }
-  return { threads, skipped, leftOut, mayBeCut };
+  return { threads, skipped, leftOut };
 }
 
 const STOPPED = {
@@ -69,6 +68,13 @@ const STOPPED = {
   undated: `gh didn't say when issues were updated, so it couldn't read past the first ${ISSUE_LIMIT}; older issues weren't read.`,
 } as const;
 
+/** Which issues are incomplete, and why, once each. */
+function incompleteLine(incomplete: Incomplete[]): string {
+  const named = incomplete.map((i) => `#${i.number}`).join(', ');
+  const why = [...new Set(incomplete.map((i) => i.problem))].join(' ');
+  return `${plural(incomplete.length, 'issue')} may be incomplete (${named}): gh gives ${GH_COMMENT_CAP} comments of an issue in a list, and the rest couldn't be read. ${why} Run again to read them.`;
+}
+
 /** The lines on what was left as it was, or out. */
 function caveats(o: Outcome, check: boolean): string[] {
   const lines: string[] = [];
@@ -76,10 +82,7 @@ function caveats(o: Outcome, check: boolean): string[] {
     lines.push(`Not ${check ? 'to be ' : ''}added again, since their threads were deleted here: ${o.notAgain}.`);
   if (o.leftOut)
     lines.push(`Left out ${plural(o.leftOut, 'comment')}: a thread holds ${MAX_MESSAGES} messages at most.`);
-  if (o.mayBeCut)
-    lines.push(
-      `${plural(o.mayBeCut, 'issue')} came with ${GH_COMMENT_CAP} comments, the most gh gives for one, so ${o.mayBeCut === 1 ? 'its later comments' : 'their later comments'} may not have been read.`,
-    );
+  if (o.incomplete.length) lines.push(incompleteLine(o.incomplete));
   if (o.skipped)
     lines.push(
       `${plural(o.skipped, 'issue')} had no canvas comment in ${o.skipped === 1 ? 'it, and was' : 'them, and were'} left alone.`,
@@ -164,10 +167,19 @@ async function pull(project: string, repo: string, check: boolean, forget: strin
     (read) => process.stderr.write(`Read ${plural(read, 'issue')} so far; reading older ones…\n`),
   );
   if ('problem' in listed) return fail(listed.problem);
-  const { issues, stoppedBecause } = listed;
+  const { stoppedBecause } = listed;
+  const { issues, incomplete } = await completeComments(
+    listed.issues,
+    repo,
+    (args) => run(ghBin(), args),
+    (issue, at, of) =>
+      process.stderr.write(
+        `Reading the rest of the comments of #${issue.number} (${at} of ${of} issues with more than ${GH_COMMENT_CAP})…\n`,
+      ),
+  );
   const state = await readState(project);
   if ('problem' in state) return fail(state.problem);
-  const { threads, skipped, leftOut, mayBeCut } = threadsFrom(issues);
+  const { threads, skipped, leftOut } = threadsFrom(issues);
   // An issue forgotten is merged as one never pulled: its thread comes back if the issue is still there.
   const forgetting = forgetPulled(state.before.pulled, forget);
   const merged = mergeThreads(state.have, threads, forgetting.pulled);
@@ -178,7 +190,7 @@ async function pull(project: string, repo: string, check: boolean, forget: strin
         ...merged,
         read: issues.length,
         skipped,
-        mayBeCut,
+        incomplete,
         leftOut: leftOut + merged.leftOut,
         stopped: stoppedBecause,
         forgot: forgetting.forgot,

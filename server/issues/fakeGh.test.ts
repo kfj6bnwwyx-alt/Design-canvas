@@ -121,4 +121,46 @@ describe('the fake gh issue list', () => {
     );
     expect([r.code, r.json()]).toEqual([0, []]);
   });
+
+  // gh 2.105 against a large public repository: `issue list --json comments` gave 100 of an issue's 113, 151 and 231,
+  // and `issue view <number or address> --json comments` gave all of them, in the same shape and the same order.
+  describe('comments past 100', () => {
+    const withComments = (n: number) => ({
+      ...issue(1),
+      comments: Array.from({ length: n }, (_, i) => ({ id: `IC_${i}`, author: { login: 'ben' }, body: `r${i}` })),
+    });
+    const view = (...args: string[]) => {
+      const r = spawnSync(process.execPath, [FAKE, 'issue', 'view', ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, CANVAS_FAKE_GH_FILE: file },
+      });
+      return { code: r.status, out: r.stdout, err: r.stderr };
+    };
+    beforeEach(() => fs.writeFileSync(file, JSON.stringify([withComments(231), { ...issue(2), comments: [] }])));
+
+    it('gives 100 comments of an issue in a list, however many it has', () => {
+      const listed = gh('--state', 'all', '--limit', '5', '--json', 'number,comments').json();
+      expect(listed.map((i) => (i.comments as unknown[]).length)).toEqual([0, 100]);
+    });
+
+    it('gives every comment of one issue, by number or by address, with only the fields asked for', () => {
+      for (const target of ['1', 'https://github.com/a/b/issues/1']) {
+        const r = view(target, '--json', 'comments');
+        expect(r.code).toBe(0);
+        const got = JSON.parse(r.out) as { comments: Array<{ id: string }> };
+        expect(Object.keys(got)).toEqual(['comments']);
+        expect(got.comments).toHaveLength(231);
+        expect(got.comments[100].id).toBe('IC_100');
+      }
+    });
+
+    it('refuses an issue that is not there and a field gh does not have, as gh does', () => {
+      const gone = view('99', '--json', 'comments');
+      expect([gone.code, gone.err.trim()]).toEqual([
+        1,
+        'GraphQL: Could not resolve to an issue or pull request with the number of 99. (repository.issue)',
+      ]);
+      expect(view('1', '--json', 'bogus').err).toContain('Unknown JSON field: "bogus"');
+    });
+  });
 });
