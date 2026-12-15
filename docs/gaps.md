@@ -400,8 +400,6 @@ Tried with the build in this repo against small apps made by each framework's ow
 - **Still true of them:**
   - A stylesheet from another origin loaded without `crossorigin` can't be read, so a CDN Bootstrap gives no Tokens panel and no token names on fields. `crossorigin="anonymous"` on the `<link>` fixes it where the CDN allows (jsDelivr does).
   - Neither `data-v-…` nor `_ngcontent-…` is in a selector, but both stay in `element.html`, which is the page's own markup; the edit's `source` is null, so Claude finds the file by the component index and the class.
-  - The detection says nothing of Vue's, Angular's or Bootstrap's version; only Tailwind's is read.
-  - A `package.json` that doesn't parse (a trailing comma) reads as "No UI framework in package.json".
   - A Bootstrap button's colour field names `--bs-btn-hover-color` while the pointer or focus is on it, which is the rule that applies then. It is the real cascade, not the resting state.
   - The Tokens panel on Bootstrap lists 124 `--bs-*` variables (Colours, Sizes, Other), well under the 500 cap, and searches without delay. A read stops at 500 (`MAX_TOKENS`), so a page declaring more lists the first 500 it finds and the panel doesn't say others were left out.
 

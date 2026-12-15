@@ -8,6 +8,8 @@ export interface ProjectInfo {
   root: string | null;
   framework: Framework;
   css: CssFramework;
+  /** The versions of React, Vue, Angular and Bootstrap the project has, where its package.json names them. */
+  versions?: PackageVersions;
   /** Present when `css` is `tailwind`. */
   tailwind?: TailwindTheme;
   /** Present when `css` is `bootstrap` and the project's Sass changes what the canvas would otherwise assume. */
@@ -15,6 +17,17 @@ export interface ProjectInfo {
   /** What was detected and from where, plus anything that couldn't be read, in plain words. */
   notes: string[];
 }
+
+export type VersionedPackage = 'react' | 'vue' | 'angular' | 'bootstrap';
+
+export interface PackageVersion {
+  /** `18.3.1`: the installed package's, else the first version of the declared range. */
+  version: string;
+  /** Whether it was read from the installed package, not from package.json's range. */
+  installed: boolean;
+}
+
+export type PackageVersions = Partial<Record<VersionedPackage, PackageVersion>>;
 
 /**
  * What a Bootstrap project's Sass variables change, read as text from its `.scss` files: the values of the utilities
@@ -69,10 +82,20 @@ const FRAMEWORK_NAMES: Partial<Record<ProjectInfo['framework'], string>> = {
   svelte: 'Svelte',
 };
 
-/** A short line for the board title, e.g. `React · Tailwind 4`; empty when nothing was detected. */
+const majorOf = (v: PackageVersion | undefined) => (v ? ` ${v.version.split('.')[0]}` : '');
+
+/** The framework's name, with its major version where the project's package.json gave one. */
+function frameworkLabel(p: ProjectInfo): string | undefined {
+  const name = FRAMEWORK_NAMES[p.framework];
+  if (!name) return undefined;
+  const key = p.framework as VersionedPackage;
+  return `${name}${key in (p.versions ?? {}) ? majorOf(p.versions?.[key]) : ''}`;
+}
+
+/** A short line for the board title, e.g. `React 19 · Tailwind 4`; empty when nothing was detected. */
 export function projectLabel(p: ProjectInfo): string {
-  const parts = [FRAMEWORK_NAMES[p.framework]];
+  const parts = [frameworkLabel(p)];
   if (p.css === 'tailwind') parts.push(`Tailwind ${p.tailwind?.version ?? ''}`.trim());
-  if (p.css === 'bootstrap') parts.push('Bootstrap');
+  if (p.css === 'bootstrap') parts.push(`Bootstrap${majorOf(p.versions?.bootstrap)}`);
   return parts.filter(Boolean).join(' · ');
 }

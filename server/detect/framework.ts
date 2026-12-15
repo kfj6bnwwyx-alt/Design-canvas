@@ -22,3 +22,7 @@ const LABELS: Record<Framework, string> = {
 export function frameworkNote(framework: Framework): string {
   return framework === 'html' ? 'No UI framework in package.json.' : `${LABELS[framework]} from package.json.`;
 }
+
+/** What a package.json that doesn't parse says, in place of the framework: nothing in it was read. */
+export const unreadablePackage = (problem: string) =>
+  `package.json couldn't be read (${problem}), so no framework or version was taken from it.`;
