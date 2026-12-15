@@ -31,6 +31,7 @@ import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeS
 import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
+import { type KeptNotice, useKeptBoard } from './useKeptBoard.ts';
 import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
 import { type SaveConflict, type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
@@ -47,6 +48,8 @@ export interface BoardApi extends FrameSizesApi {
   saveConflict: SaveConflict | null;
   /** What to tell the person while saves to the project keep failing (`saveNotice`); null when nothing is wrong. */
   saveTrouble: string | null;
+  /** A board file on disk couldn't be read while running, and what a save did about it (`useKeptBoard`); null otherwise. */
+  keptNotice: KeptNotice | null;
   /** Put the whole board back as it was (undo). */
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
@@ -94,6 +97,7 @@ export interface BoardApi extends FrameSizesApi {
 /** The board (screens, notes and lines) for one target app. See boardChanges.ts for what each change does to it. */
 export function useBoard(target: string | null, project: string | null = null): BoardApi {
   const [board, setBoard, serverFixed, saveConflict, outsideAdopted, saveTrouble] = useSavedBoard(target, project);
+  const keptNotice = useKeptBoard(!!target);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -129,6 +133,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     outsideAdopted,
     saveConflict,
     saveTrouble,
+    keptNotice,
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,
