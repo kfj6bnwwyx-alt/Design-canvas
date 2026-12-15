@@ -21,6 +21,8 @@ export interface TokenReadsApi {
   has: (frame: FrameModel, name: string) => boolean;
   /** Whether this screen's page has reported its tokens, or been asked and not answered: either way nothing more is to be waited for. */
   reported: (frame: FrameModel) => boolean;
+  /** The most tokens any screen's page declared past what a read keeps (`MAX_TOKENS`); 0 when none left any out. */
+  omitted: number;
   /** Changes whenever a page is seen to declare something it hadn't been, so what waited on it looks again. */
   learned: number;
 }
@@ -30,6 +32,8 @@ export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): Tok
   const requests = useRequests<TokensRead>('t', READ_TIMEOUT);
   const memory = useRef(new TokenMemory());
   const [learned, setLearned] = useState(0);
+  const omittedBy = useRef(new Map<string, number>());
+  const [omitted, setOmitted] = useState(0);
   const latest = useLatest(frames);
   const read = async (frameId: string) => {
     const answer = await requests.ask((requestId) => inspectors.send(frameId, { type: 'read-tokens', requestId }));
@@ -46,6 +50,8 @@ export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): Tok
       )
     )
       setLearned((n) => n + 1);
+    omittedBy.current.set(frameId, answer.omitted ?? 0);
+    setOmitted(Math.max(0, ...omittedBy.current.values()));
     return answer.tokens;
   };
   return {
@@ -53,6 +59,7 @@ export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): Tok
     answered: requests.answered,
     has: (f, name) => memory.current.has(f.path, name),
     reported: (f) => memory.current.heard(f.path),
+    omitted,
     learned,
   };
 }

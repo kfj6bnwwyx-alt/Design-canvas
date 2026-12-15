@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A page with more tokens than the panel lists</title>
+    <style id="many"></style>
+    <script>
+      // 520 tokens on the root: 20 past what one read keeps (500).
+      const names = Array.from({ length: 520 }, (_, i) => `--many-${String(i).padStart(3, '0')}: ${i}px`);
+      document.getElementById('many').textContent = `:root { ${names.join('; ')} }`;
+    </script>
+  </head>
+  <body>
+    <p class="many-note">This page declares 520 design tokens.</p>
+  </body>
+</html>

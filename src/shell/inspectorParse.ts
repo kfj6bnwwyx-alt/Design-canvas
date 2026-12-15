@@ -129,7 +129,11 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   attached: { id: str },
   described: { requestId: str, element: nullOr(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
-  'tokens-read': { requestId: str, tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken) },
+  'tokens-read': {
+    requestId: str,
+    tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),
+    omitted: optional((v) => Number.isInteger(v) && (v as number) >= 0),
+  },
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },

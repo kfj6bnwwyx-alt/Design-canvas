@@ -79,25 +79,39 @@ export function declaredTokens(doc: Document): Declared {
 /** The names the page declares on its root. */
 export const declaredTokenNames = (doc: Document): Set<string> => new Set(declaredTokens(doc).keys());
 
+/** What a read of the page's tokens found: the first `MAX_TOKENS`, and how many more it left out. */
+export interface TokenReport {
+  tokens: LiveToken[];
+  /**
+   * The tokens past `MAX_TOKENS` that could have been listed. A lower bound: a page that declares more names than
+   * `MAX_NAMES`, or has more rules than a read looks at, has more that were never counted.
+   */
+  omitted: number;
+}
+
 /**
- * Every token the page declares on its root with its computed value, at most `MAX_TOKENS`. One with no value, or a
- * value that couldn't be a token's (too long, or holding `url()`), is left out, since an edit of it couldn't be sent. A
- * declaration's text is carried when it too could be.
+ * Every token the page declares on its root with its computed value, at most `MAX_TOKENS`, and how many more there
+ * were. One with no value, or a value that couldn't be a token's (too long, or holding `url()`), is left out, since an
+ * edit of it couldn't be sent. A declaration's text is carried when it too could be.
  */
-export function readTokens(doc: Document = document): LiveToken[] {
+export function readTokenReport(doc: Document = document): TokenReport {
   const view = doc.defaultView;
-  if (!view) return [];
+  if (!view) return { tokens: [], omitted: 0 };
   const computed = view.getComputedStyle(doc.documentElement);
   const tokens: LiveToken[] = [];
+  let omitted = 0;
   for (const [name, text] of declaredTokens(doc)) {
-    if (tokens.length >= MAX_TOKENS) break;
     if (!isTokenName(name) || INTERNAL.test(name)) continue;
     const value = computed.getPropertyValue(name).trim();
     if (!value || value.length > MAX_TOKEN_VALUE || !isTokenValue(value)) continue;
-    tokens.push({ name, value, ...(text && text !== value && isTokenValue(text) && { declared: text }) });
+    if (tokens.length >= MAX_TOKENS) omitted++;
+    else tokens.push({ name, value, ...(text && text !== value && isTokenValue(text) && { declared: text }) });
   }
-  return tokens;
+  return { tokens, omitted };
 }
+
+/** The tokens of `readTokenReport`, without the count of those left out. */
+export const readTokens = (doc: Document = document): LiveToken[] => readTokenReport(doc).tokens;
 
 /** The one rule of the canvas's sheet: the root, each token written into it as `!important` so no theme's own rule wins. */
 const PREVIEW_RULE = ':root {}';

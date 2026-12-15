@@ -10,6 +10,7 @@ import {
   groupRows,
   isSize,
   mergeLive,
+  omittedNotice,
   screensToRead,
   searchRows,
   tokenRows,
@@ -200,5 +201,17 @@ describe('choicesOf', () => {
 
   it('offers none when the page has none', () => {
     expect(choicesOf([])).toEqual({ colors: [], sizes: [] });
+  });
+});
+
+describe('omittedNotice', () => {
+  it('says nothing when none were left out', () => {
+    expect(omittedNotice(0)).toBe('');
+  });
+
+  it('says how many, and that they can not be changed here', () => {
+    expect(omittedNotice(1)).toContain('At least 1 more token is left out');
+    expect(omittedNotice(40)).toContain('At least 40 more tokens are left out');
+    expect(omittedNotice(40)).toContain('first 500');
   });
 });

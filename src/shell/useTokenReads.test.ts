@@ -47,4 +47,26 @@ describe('useTokenReads', () => {
     });
     expect(result.current.has(frame, '--brand')).toBe(true);
   });
+
+  it('reports the most tokens any screen left out, and none once a read leaves none out', async () => {
+    const { result } = renderHook(() => useTokenReads(inspectors, [frame, { ...frame, id: 'b' }]));
+    const answer = async (frameId: string, requestId: string, omitted?: number) => {
+      await act(async () => {
+        void result.current.read(frameId);
+        result.current.answered({
+          type: 'tokens-read',
+          requestId,
+          tokens: [],
+          ...(omitted !== undefined && { omitted }),
+        } as never);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    };
+    expect(result.current.omitted).toBe(0);
+    await answer('a', 't1', 40);
+    await answer('b', 't2', 7);
+    expect(result.current.omitted).toBe(40);
+    await answer('a', 't3');
+    expect(result.current.omitted).toBe(7);
+  });
 });

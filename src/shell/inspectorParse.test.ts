@@ -86,6 +86,14 @@ describe('tokens-read', () => {
     expect(read(tokens)).toEqual({ type: 'tokens-read', requestId: 't1', tokens });
   });
 
+  it('takes how many tokens were left out, and no other count', () => {
+    const tokens = [{ name: '--a', value: '1' }];
+    expect(parse({ type: 'tokens-read', requestId: 't1', tokens, omitted: 12 })).toMatchObject({ omitted: 12 });
+    for (const omitted of [-1, 1.5, '3', null]) {
+      expect(parse({ type: 'tokens-read', requestId: 't1', tokens, omitted })).toBeNull();
+    }
+  });
+
   it.each([
     ['a name that is no custom property', [{ name: 'a', value: '1' }]],
     ['a value an edit could not carry', [{ name: '--a', value: 'url(x)' }]],

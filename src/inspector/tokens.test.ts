@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MAX_TOKENS } from '../shared/tokens.ts';
 import { isOwnSheet } from './embedShield.ts';
-import { declaredTokenNames, readTokens, rootDeclarations, TokenPreview } from './tokens.ts';
+import { declaredTokenNames, readTokenReport, readTokens, rootDeclarations, TokenPreview } from './tokens.ts';
 
 function page(css: string): void {
   const style = document.createElement('style');
@@ -69,6 +70,34 @@ describe('declaredTokenNames', () => {
   it('is the names alone', () => {
     page(':root { --a: 1; --b: 2 }');
     expect([...declaredTokenNames(document)]).toEqual(['--a', '--b']);
+  });
+});
+
+describe('readTokenReport', () => {
+  const declare = (count: number) =>
+    page(`:root { ${Array.from({ length: count }, (_, i) => `--t${i}: ${i}px`).join('; ')} }`);
+
+  it('says nothing was left out for a page under the cap', () => {
+    declare(3);
+    expect(readTokenReport(document)).toMatchObject({
+      omitted: 0,
+      tokens: [{ name: '--t0' }, { name: '--t1' }, { name: '--t2' }],
+    });
+  });
+
+  it('keeps the first MAX_TOKENS and counts the rest', () => {
+    declare(MAX_TOKENS + 7);
+    const report = readTokenReport(document);
+    expect(report.tokens).toHaveLength(MAX_TOKENS);
+    expect(report.tokens[MAX_TOKENS - 1].name).toBe(`--t${MAX_TOKENS - 1}`);
+    expect(report.omitted).toBe(7);
+  });
+
+  it('does not count what a read would have left out anyway', () => {
+    page(
+      `:root { ${Array.from({ length: MAX_TOKENS }, (_, i) => `--t${i}: 1px`).join('; ')}; --tw-x: 1; --bg: url(a.png) }`,
+    );
+    expect(readTokenReport(document).omitted).toBe(0);
   });
 });
 
