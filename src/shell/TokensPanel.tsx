@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
 import { TokenValue } from './TokenFields.tsx';
-import { followsNote, groupRows, searchRows } from './tokenRows.ts';
+import { followsNote, groupRows, omittedNotice, searchRows } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
-type Props = Pick<TokensApi, 'rows' | 'loaded' | 'refresh' | 'set' | 'reset'>;
+type Props = Pick<TokensApi, 'rows' | 'omitted' | 'loaded' | 'refresh' | 'set' | 'reset'>;
 
 /**
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
  * root, as a colour, a size or text, with a search. A change shows in every screen at once and is kept as an edit.
  */
-export function TokensPanel({ rows, loaded, refresh, set, reset }: Props) {
+export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Props) {
   const [query, setQuery] = useState('');
   const found = searchRows(rows, query);
   const groups = groupRows(found);
@@ -42,6 +42,7 @@ export function TokensPanel({ rows, loaded, refresh, set, reset }: Props) {
           <p className="tokens-note">One value for each token: it shows in every screen and every theme.</p>
         </>
       )}
+      {omitted > 0 && <p className="tokens-note tokens-omitted">{omittedNotice(omitted)}</p>}
       {!loaded && <p className="tokens-empty">Reading the page…</p>}
       {loaded && rows.length === 0 && <p className="tokens-empty">This page declares no tokens.</p>}
       {rows.length > 0 && found.length === 0 && <p className="tokens-empty">No tokens match “{query.trim()}”.</p>}

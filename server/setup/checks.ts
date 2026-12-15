@@ -17,13 +17,16 @@ export interface CommandResult {
   stderr: string;
 }
 
+export type ScreenshotState = 'works' | 'no-package' | 'no-chrome';
+
 /** How setup finds things out, so that it can be tested without this machine. */
 export interface Probes {
   nodeVersion: string;
   claudeBin: string;
+  ghBin: string;
   run: (bin: string, args: string[]) => Promise<CommandResult>;
-  /** Whether a real Chrome starts for screenshots. */
-  screenshotsWork: () => Promise<boolean>;
+  /** Whether a real Chrome starts for screenshots, or which piece is missing: the `playwright-core` package or Chrome. */
+  screenshots: () => Promise<ScreenshotState>;
   /** Why commands in a run wouldn't be sandboxed here, or null. */
   whyNoSandbox: () => Promise<string | null>;
   /** The ports among these that something's already listening on. */
@@ -33,6 +36,7 @@ export interface Probes {
 
 const MIN_NODE = 20;
 const INSTALL_CLAUDE = 'Install Claude Code from https://claude.com/claude-code';
+const WITHOUT_CLAUDE = "Claude from your own Claude Code session won't work; Claude from the board still does";
 
 const mcpUrl = (port: number) => `http://localhost:${port}${MCP_PATH}`;
 
@@ -67,14 +71,22 @@ export function isSignedIn(stdout: string): boolean {
 async function checkClaude({ run, claudeBin }: Probes): Promise<Check[]> {
   const installed = await run(claudeBin, ['--version']);
   if (installed.code !== 0) {
-    return [{ name: 'Claude Code', ok: false, detail: 'not found', fix: INSTALL_CLAUDE }];
+    return [
+      { name: 'Claude Code', ok: false, optional: true, detail: `not found. ${WITHOUT_CLAUDE}`, fix: INSTALL_CLAUDE },
+    ];
   }
   const status = await run(claudeBin, ['auth', 'status', '--json']);
   return [
     { name: 'Claude Code', ok: true, detail: installed.stdout.trim() },
     isSignedIn(status.stdout)
       ? { name: 'Claude Code sign-in', ok: true }
-      : { name: 'Claude Code sign-in', ok: false, detail: 'not signed in', fix: 'Run: claude auth login' },
+      : {
+          name: 'Claude Code sign-in',
+          ok: false,
+          optional: true,
+          detail: `not signed in. ${WITHOUT_CLAUDE}`,
+          fix: 'Run: claude auth login',
+        },
   ];
 }
 
@@ -86,19 +98,53 @@ const manualConnect = (claudeBin: string, port: number) => `Run: ${claudeBin} ${
 /** Connect Claude to the canvas in every folder, unless it already is or this is only a look. */
 export async function checkConnection({ run, claudeBin }: Probes, port: number, change: boolean): Promise<Check> {
   const name = 'Claude connected to the canvas';
+  const base = { name, optional: true };
   const listed = await run(claudeBin, ['mcp', 'list']);
-  if (listsCanvas(listed.stdout, port)) return { name, ok: true };
-  if (!change) return { name, ok: false, detail: 'not yet', fix: manualConnect(claudeBin, port) };
+  if (listsCanvas(listed.stdout, port)) return { ...base, ok: true };
+  if (!change) return { ...base, ok: false, detail: 'not yet', fix: manualConnect(claudeBin, port) };
   const added = await run(claudeBin, connectArgs(port));
-  if (added.code === 0) return { name, ok: true, detail: 'connected just now, for every folder' };
-  return { name, ok: false, detail: added.stderr.trim().slice(0, 300), fix: manualConnect(claudeBin, port) };
+  if (added.code === 0) return { ...base, ok: true, detail: 'connected just now, for every folder' };
+  return { ...base, ok: false, detail: added.stderr.trim().slice(0, 300), fix: manualConnect(claudeBin, port) };
 }
 
-async function checkScreenshots({ screenshotsWork }: Probes): Promise<Check> {
+const NO_LOOK = "Claude can't check how its work looks";
+
+/** Which piece is missing decides what to install: the package comes with `npm install`, Chrome is the person's. */
+export async function checkScreenshots({ screenshots }: Probes): Promise<Check> {
   const base = { name: 'Screenshots (Chrome)', optional: true };
-  return (await screenshotsWork())
-    ? { ...base, ok: true }
-    : { ...base, ok: false, detail: "Claude can't check how its work looks", fix: 'Install Google Chrome' };
+  const state = await screenshots();
+  if (state === 'works') return { ...base, ok: true };
+  if (state === 'no-package') {
+    return {
+      ...base,
+      ok: false,
+      detail: `${NO_LOOK}: the playwright-core package is missing`,
+      fix: 'Run npm install in the canvas folder',
+    };
+  }
+  return { ...base, ok: false, detail: `${NO_LOOK}: Google Chrome didn't start`, fix: 'Install Google Chrome' };
+}
+
+/** `canvas issues` runs `gh`, signed in. Nothing else does. */
+export async function checkGitHub({ run, ghBin }: Probes): Promise<Check> {
+  const base = { name: 'GitHub CLI (gh)', optional: true };
+  const installed = await run(ghBin, ['--version']);
+  if (installed.code !== 0) {
+    return {
+      ...base,
+      ok: false,
+      detail: "canvas issues can't pull comments back",
+      fix: 'Install gh from https://cli.github.com',
+    };
+  }
+  const status = await run(ghBin, ['auth', 'status']);
+  if (status.code === 0) return { ...base, ok: true };
+  return {
+    ...base,
+    ok: false,
+    detail: "not signed in, so canvas issues can't pull comments back",
+    fix: 'Run: gh auth login',
+  };
 }
 
 async function checkSandbox({ whyNoSandbox }: Probes): Promise<Check> {
@@ -134,6 +180,7 @@ export async function runChecks(probes: Probes, port: number, change: boolean): 
     ...(installed ? [await checkConnection(probes, port, change)] : []),
     await checkScreenshots(probes),
     await checkSandbox(probes),
+    await checkGitHub(probes),
     await checkPorts(probes, port),
     await checkOtherAgents(probes),
   ];

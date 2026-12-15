@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type CommandResult,
   checkConnection,
+  checkGitHub,
   checkNode,
   checkPorts,
+  checkScreenshots,
   connectArgs,
   isSignedIn,
   type Probes,
@@ -22,8 +24,9 @@ function machine(answers: Record<string, CommandResult> = {}, more: Partial<Prob
   const probes: Probes = {
     nodeVersion: 'v22.1.0',
     claudeBin: 'claude',
+    ghBin: 'gh',
     run,
-    screenshotsWork: async () => true,
+    screenshots: async () => 'works',
     whyNoSandbox: async () => null,
     portsInUse: async () => [],
     otherAgents: async () => [],
@@ -100,6 +103,39 @@ describe('checkConnection', () => {
   });
 });
 
+describe('checkScreenshots', () => {
+  it('tells a missing package from a missing Chrome', async () => {
+    const missing = (state: 'no-package' | 'no-chrome') => machine({}, { screenshots: async () => state }).probes;
+    expect(await checkScreenshots(missing('no-package'))).toMatchObject({
+      ok: false,
+      optional: true,
+      fix: expect.stringContaining('npm install'),
+    });
+    expect(await checkScreenshots(missing('no-chrome'))).toMatchObject({ fix: 'Install Google Chrome' });
+  });
+});
+
+describe('checkGitHub', () => {
+  it('is optional, and says what canvas issues loses', async () => {
+    const { probes } = machine({ '--version': done('', null, 'ENOENT') });
+    expect(await checkGitHub(probes)).toMatchObject({
+      ok: false,
+      optional: true,
+      fix: expect.stringContaining('cli.github.com'),
+    });
+  });
+
+  it('wants it signed in', async () => {
+    const { probes, run } = machine({ 'auth status': done('', 1, 'not logged in') });
+    expect(await checkGitHub(probes)).toMatchObject({ ok: false, optional: true, fix: 'Run: gh auth login' });
+    expect(run).toHaveBeenCalledWith('gh', ['auth', 'status']);
+  });
+
+  it('passes with both', async () => {
+    expect((await checkGitHub(machine().probes)).ok).toBe(true);
+  });
+});
+
 describe('checkPorts', () => {
   it('only says so when one is taken', async () => {
     const { probes } = machine({}, { portsInUse: async () => [4400] });
@@ -113,24 +149,38 @@ describe('runChecks', () => {
     expect(report(await runChecks(probes, 4400, true), 4400).ok).toBe(true);
   });
 
-  it('tells someone without Claude Code to install it, and tries nothing that needs it', async () => {
+  it('tells someone without Claude Code to install it, and says what is lost, without failing', async () => {
     const { probes, run } = machine({ '--version': done('', null, 'ENOENT') });
     const checks = await runChecks(probes, 4400, true);
-    expect(named(checks, 'Claude Code')).toMatchObject({ ok: false, fix: expect.stringContaining('claude.com') });
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(report(checks, 4400).ok).toBe(false);
+    expect(named(checks, 'Claude Code')).toMatchObject({
+      ok: false,
+      optional: true,
+      detail: expect.stringContaining('from the board still does'),
+      fix: expect.stringContaining('claude.com'),
+    });
+    expect(run.mock.calls.filter(([bin]) => bin === 'claude')).toHaveLength(1);
+    expect(report(checks, 4400).ok).toBe(true);
   });
 
-  it('fails someone who is not signed in, and connects them anyway', async () => {
+  it('tells someone who is not signed in, and connects them anyway, without failing', async () => {
     const { probes, run } = machine({ 'auth status': done('{"loggedIn":false}') });
     const checks = await runChecks(probes, 4400, true);
-    expect(named(checks, 'Claude Code sign-in')).toMatchObject({ ok: false, fix: 'Run: claude auth login' });
+    expect(named(checks, 'Claude Code sign-in')).toMatchObject({
+      ok: false,
+      optional: true,
+      fix: 'Run: claude auth login',
+    });
     expect(run).toHaveBeenCalledWith('claude', connectArgs(4400));
-    expect(report(checks, 4400).ok).toBe(false);
+    expect(report(checks, 4400).ok).toBe(true);
+  });
+
+  it('still fails what the canvas cannot run without', async () => {
+    const { probes } = machine({}, { nodeVersion: 'v18.0.0' });
+    expect(report(await runChecks(probes, 4400, true), 4400).ok).toBe(false);
   });
 
   it('passes without what only costs a feature', async () => {
-    const { probes } = machine({}, { screenshotsWork: async () => false, whyNoSandbox: async () => 'no sandbox' });
+    const { probes } = machine({}, { screenshots: async () => 'no-chrome', whyNoSandbox: async () => 'no sandbox' });
     const { ok, text } = report(await runChecks(probes, 4400, true), 4400);
     expect(ok).toBe(true);
     expect(text).toContain('Install Google Chrome');

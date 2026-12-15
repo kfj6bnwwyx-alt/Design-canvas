@@ -159,8 +159,12 @@ export type InspectorMessage =
       styles: Partial<Record<StyleProp, string>>;
       wanted: Partial<Record<StyleProp, ResolvedValue>>;
     }
-  /** The answer to `read-tokens`: every token the page declares on its root, with what the page computes it to. */
-  | { type: 'tokens-read'; requestId: string; tokens: LiveToken[] }
+  /**
+   * The answer to `read-tokens`: the tokens the page declares on its root, with what the page computes them to, at most
+   * `MAX_TOKENS`; `omitted` is how many more it declares that aren't here (at least: absent from an inspector that
+   * doesn't count).
+   */
+  | { type: 'tokens-read'; requestId: string; tokens: LiveToken[]; omitted?: number }
   /**
    * A click in Comment mode, at page client `x`/`y`: on `element`, or on the
    * page itself (null: the body, or nothing in particular).

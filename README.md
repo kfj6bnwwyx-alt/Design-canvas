@@ -28,7 +28,7 @@ canvas setup
 
 If `npm link` is refused permission, your global npm folder isn't yours: run `node ~/canvas/bin/canvas.js` wherever these say `canvas`, or install Node through a version manager. Don't use `npm install -g github:…`: npm 11 leaves that with no `canvas` command.
 
-`canvas setup` says how to fix anything missing, and connects Claude for every folder. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
+`canvas setup` says how to fix anything missing, and connects Claude for every folder. Only what the canvas can't run without (Node) fails it: Claude Code and its sign-in, Chrome for screenshots, the sandbox and `gh` (for `canvas issues`) are told as optional, with what won't work without them. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
 
 To update later, run `git pull && npm install` in `~/canvas` and restart the canvas. If you use the plugin, also run `claude plugin marketplace update design-canvas` and `claude plugin update canvas@design-canvas`, then start a new Claude session.
 

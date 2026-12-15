@@ -335,6 +335,27 @@ test('an applied token edit with no screen that declares the token says why it i
   await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
 });
 
+// A read keeps 500 tokens (`MAX_TOKENS`): a page that declares more says how many the panel leaves out.
+test('says how many tokens a page declares past the ones it lists', async ({ page }) => {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tokens')).toBeVisible();
+  await expect(row(page, '--brand')).toBeVisible();
+  await expect(page.locator('.tokens-omitted')).toHaveCount(0);
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/many.html' }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('.many-note')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tokens-omitted')).toContainText('first 500 tokens');
+  await expect(page.locator('.tokens-omitted')).toContainText('At least 20 more tokens are left out');
+});
+
 test('a size keeps its unit, a reference says what it follows, and a text value starts at the left', async ({
   page,
 }) => {

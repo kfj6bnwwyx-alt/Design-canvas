@@ -1,9 +1,10 @@
 import path from 'node:path';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import { detectCss } from './detect/css.ts';
-import { asRecord, isFile, readJson } from './detect/files.ts';
-import { frameworkNote, frameworkOf } from './detect/framework.ts';
+import { asRecord, isFile, readJsonReport } from './detect/files.ts';
+import { frameworkNote, frameworkOf, unreadablePackage } from './detect/framework.ts';
 import { detectLoose } from './detect/loose.ts';
+import { detectVersions, versionsNote } from './detect/versions.ts';
 
 /**
  * Read the target project's framework and CSS framework from its files
@@ -14,11 +15,14 @@ export async function detectProject(dir: string): Promise<ProjectInfo> {
   const root = await findRoot(dir);
   if (!root) return detectWithoutPackage(dir);
 
-  const pkg = await readJson(path.join(root, 'package.json'));
+  const { json: pkg, problem } = await readJsonReport(path.join(root, 'package.json'));
   const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
   const framework = frameworkOf((name) => name in deps);
+  const versions = await detectVersions(root, deps);
   const { note, ...css } = await detectCss(root, deps);
-  return { root, framework, ...css, notes: [frameworkNote(framework), note] };
+  const found = problem ? unreadablePackage(problem) : frameworkNote(framework);
+  const notes = [found, versionsNote(versions), note].filter((n): n is string => n !== null);
+  return { root, framework, ...(Object.keys(versions).length > 0 && { versions }), ...css, notes };
 }
 
 /** What a folder with nothing to detect says: true of a plain folder of static files, with no path in it. */
