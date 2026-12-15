@@ -117,3 +117,25 @@ describe('issueToThread', () => {
     expect(parseThread(thread)?.messages).toEqual(thread?.messages);
   });
 });
+
+describe('a comment list as long as gh ever gives', () => {
+  const raw = (n: number) =>
+    JSON.stringify([
+      {
+        number: 7,
+        url: 'https://github.com/acme/site/issues/7',
+        comments: Array.from({ length: n }, (_, i) => ({ id: `IC_${i}`, author: { login: 'ben' }, body: 'hi' })),
+      },
+    ]);
+
+  // gh 2.105 gave 100 comments for issues that have 113, 151 and 231, and says nothing about the rest.
+  it('is marked as possibly cut, and a shorter one is not', () => {
+    expect(parseGhIssues(raw(100))?.[0].commentsMayBeCut).toBe(true);
+    expect(parseGhIssues(raw(99))?.[0].commentsMayBeCut).toBeUndefined();
+  });
+
+  it('carries the mark onto the pulled thread', () => {
+    expect(issueToThread(issue({ commentsMayBeCut: true }))?.mayBeCut).toBe(true);
+    expect(issueToThread(issue())?.mayBeCut).toBe(false);
+  });
+});

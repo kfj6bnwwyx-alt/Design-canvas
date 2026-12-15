@@ -1,15 +1,16 @@
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 import { isAgentId } from '../src/shared/claude.ts';
 import { findOtherAgents } from './agents/find.ts';
 import { startCanvas } from './canvas.ts';
+import { parseCommand, portProblem } from './cliArgs.ts';
 import { BASE } from './http.ts';
 import { runIssues } from './issues/index.ts';
 import { MCP_PATH } from './mcp.ts';
 import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
+import { canvasVersion } from './version.ts';
 
 if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(3)));
 if (process.argv[2] === 'publish') process.exit(await runPublish(process.argv.slice(3)));
@@ -41,26 +42,51 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
       --agent    Which agent runs from the board: claude (the default), codex or devin.
                  Codex and Devin are offered in the panel when they're installed
       --dev      Develop the canvas itself: shell via Vite with HMR
+  -v, --version  Print the canvas's version
 `;
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    target: { type: 'string', short: 't' },
-    port: { type: 'string', short: 'p', default: '4400' },
-    'app-port': { type: 'string' },
-    'draft-port': { type: 'string' },
-    project: { type: 'string' },
-    safe: { type: 'boolean', default: false },
-    review: { type: 'boolean', default: false },
-    'no-app': { type: 'boolean', default: false },
-    'no-claude': { type: 'boolean', default: false },
-    agent: { type: 'string' },
-    allow: { type: 'string', multiple: true, default: [] },
-    dev: { type: 'boolean', default: false },
-    help: { type: 'boolean', short: 'h', default: false },
+const parsed = parseCommand(
+  {
+    allowPositionals: true,
+    options: {
+      target: { type: 'string', short: 't' },
+      port: { type: 'string', short: 'p', default: '4400' },
+      'app-port': { type: 'string' },
+      'draft-port': { type: 'string' },
+      project: { type: 'string' },
+      safe: { type: 'boolean', default: false },
+      review: { type: 'boolean', default: false },
+      'no-app': { type: 'boolean', default: false },
+      'no-claude': { type: 'boolean', default: false },
+      agent: { type: 'string' },
+      allow: { type: 'string', multiple: true, default: [] },
+      dev: { type: 'boolean', default: false },
+      version: { type: 'boolean', short: 'v', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
   },
-});
+  'Run canvas --help for the options.',
+);
+if ('problem' in parsed) {
+  process.stderr.write(`${parsed.problem}\n`);
+  process.exit(1);
+}
+const { values, positionals } = parsed;
+
+if (values.version) {
+  process.stdout.write(`${canvasVersion() ?? 'unknown'}\n`);
+  process.exit(0);
+}
+const badPort = portProblem({ port: values.port, 'app-port': values['app-port'], 'draft-port': values['draft-port'] });
+if (badPort) {
+  process.stderr.write(`${badPort}\n`);
+  process.exit(1);
+}
+
+const NEEDS_TARGET = `The canvas shows a running app: start your dev server, then run  canvas --target http://localhost:5173
+(its address in place of that one). To start with no app, only draft screens: canvas --no-app
+New here? canvas setup checks this machine and connects Claude Code.
+`;
 
 // Never fetched: it only names the board and what's shown as its title.
 const NO_APP_TARGET = 'http://drafts.localhost/';
@@ -70,9 +96,13 @@ if (noApp && (values.target || positionals.length || values.review || values.saf
   process.stderr.write('--no-app has no target to show or protect: leave out --target, --review and --safe\n');
   process.exit(1);
 }
-if (values.help || !target) {
+if (values.help) {
   process.stdout.write(USAGE);
-  process.exit(values.help ? 0 : 1);
+  process.exit(0);
+}
+if (!target) {
+  process.stderr.write(`${NEEDS_TARGET}\n${USAGE}`);
+  process.exit(1);
 }
 
 const chosenAgent = values.agent && isAgentId(values.agent) ? values.agent : undefined;
@@ -162,7 +192,7 @@ process.stdout.write(
     `  Drafts  http://localhost:${draftPort}/ (a third origin, for pages Claude writes)\n` +
     `  Source  ${project}\n${safeLine}` +
     `  MCP     http://localhost:${port}${MCP_PATH}\n` +
-    `          connect Claude Code once: claude mcp add --transport http canvas http://localhost:${port}${MCP_PATH}\n\n`,
+    `          connect Claude Code, for every folder, once: canvas setup${port === 4400 ? '' : ` --port ${port}`}\n\n`,
 );
 if (tidiedDrafts.length)
   process.stdout.write(

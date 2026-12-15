@@ -158,7 +158,7 @@
 <h2>Publishing a board</h2>
 <div class="body">
 <p>A board can be written out as plain files, so someone with only an address can look at it in a browser: no canvas, no clone, no dev server. They can pan and zoom, use a screen, inspect an element, and leave a comment, which goes to GitHub as an issue. Nothing on it can be edited.</p>
-<p>Open the canvas on the project first, so <code>.canvas/board.json</code> is saved. Then publish into a folder your static host serves. For GitHub Pages serving <code>docs/</code>:</p>
+<p>Open the canvas on the project and change the board first (move a screen, or add one), so <code>.canvas/board.json</code> is saved: a board nobody has changed isn't saved, and there's nothing to publish. Then publish into a folder your static host serves. For GitHub Pages serving <code>docs/</code>:</p>
 <pre><code>canvas publish --out docs/board --site https://you.github.io/app</code></pre>
 <pre><code>git add docs/board &amp;&amp; git commit -m "Publish the board" &amp;&amp; git push</code></pre>
 <p>The first command lists each screen and how it will be shown, says what's public, and asks <code>Publish? [y/N]</code>. Pass <code>--yes</code> to skip the question, which is needed when there's no terminal. It writes files and nothing else: pushing is yours to do. Check it first with <code>npx serve docs/board</code>. The board is then at <code>https://you.github.io/app/board/</code>.</p>
@@ -314,6 +314,7 @@
     <tr><td><code>--no-claude</code></td><td>Don't run an agent from the board. Claude can still connect over MCP</td></tr>
     <tr><td><code>--agent</code></td><td>Which agent runs from the board: <code>claude</code> (the default), <code>codex</code> or <code>devin</code></td></tr>
     <tr><td><code>--dev</code></td><td>Develop the canvas itself, with the shell served through Vite</td></tr>
+    <tr><td><code>--version</code>, <code>-v</code></td><td>Print the version</td></tr>
     <tr><td><code>--help</code>, <code>-h</code></td><td>Print the usage</td></tr>
   </tbody>
 </table></div>

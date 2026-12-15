@@ -79,3 +79,8 @@ it('takes a --target with a password, for a dev server behind one', () => {
     options: { target: 'http://ana:s3cret@localhost:5173/' },
   });
 });
+
+it('says which option it does not know, in a line, rather than throwing from inside Node', () => {
+  expect(parsePublishArgs(['--out', '/srv/board', '--nope'])).toEqual({ error: 'Unknown option --nope.' });
+  expect(parsePublishArgs(['--out'])).toEqual({ error: '--out needs a value.' });
+});

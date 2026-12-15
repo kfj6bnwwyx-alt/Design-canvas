@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 
 export interface RunResult {
   code: number | null;
+  /** The signal that ended it, when it was stopped: the timeout, or something else killing it. */
+  signal?: NodeJS.Signals | null;
   stdout: string;
   stderr: string;
 }
@@ -28,7 +30,7 @@ export function run(bin: string, args: string[]): Promise<RunResult> {
       if (stderr.length < MAX_OUTPUT) stderr += c;
     });
     child.on('error', (err) => resolve({ code: null, stdout, stderr: err.message }));
-    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.on('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
   });
 }
 
@@ -61,10 +63,17 @@ export function ghProblem(r: RunResult, repo: string): string | null {
   const err = r.stderr;
   if (r.code === null && /ENOENT/.test(err))
     return "The GitHub command line, gh, isn't installed. Install it from https://cli.github.com and run again.";
-  if (/gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401/i.test(err))
+  if (r.code === null && r.signal)
+    return `gh took too long and was stopped (over ${COMMAND_TIMEOUT / 60_000} minutes for one read). Run again; a slow connection or a very long list of issues can need a second try.`;
+  if (/gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401|Bad credentials|401 Unauthorized/i.test(err))
     return "gh isn't signed in to GitHub. Run `gh auth login` and run again.";
   if (/Could not resolve to a Repository|HTTP 404|not found/i.test(err))
     return `GitHub can't find ${repo}, or you can't see it. Check the name, or sign in with \`gh auth login\` as someone who can.`;
+  if (/disabled issues/i.test(err)) return `${repo} has issues turned off, so there are no comments to pull from it.`;
+  if (/rate limit/i.test(err))
+    return 'GitHub says this account has made too many requests (a rate limit). Wait a few minutes and run again.';
+  if (/error connecting|check your internet connection|dial tcp|no such host/i.test(err))
+    return "gh couldn't reach GitHub. Check your internet connection and run again.";
   const first = err.split('\n').find((l) => l.trim());
   return `gh failed${first ? `: ${first.trim()}` : '.'}`;
 }
