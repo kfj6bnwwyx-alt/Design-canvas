@@ -6,12 +6,15 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
 import { EditStore } from './edits.ts';
 import { createMcpServer } from './mcp/server.ts';
+
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
 
 const edit = (id: string): Edit => ({
   id,

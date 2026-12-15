@@ -1,9 +1,12 @@
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TargetProxy } from './proxy.ts';
 import { MAX_PAGE } from './streamPage.ts';
+
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PAGE = '<!doctype html><html><head><title>t</title></head><body>hi</body></html>';
 

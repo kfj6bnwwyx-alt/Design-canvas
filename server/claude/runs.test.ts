@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaudeState } from '../../src/shared/claude.ts';
 import { ClaudeRuns } from './runs.ts';
 
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
+
 let root: string;
 let bin: string;
 
