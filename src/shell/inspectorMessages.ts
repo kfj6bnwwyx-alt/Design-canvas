@@ -5,6 +5,7 @@ import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import type { TrackedEdit } from './edits.ts';
+import { firstAddresses } from './firstAddresses.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
@@ -99,6 +100,8 @@ function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx
 function pageAddress(frameId: string, from: string | undefined, path: string, ctx: MessageContext): void {
   ctx.boards.updateFrame(frameId, { path });
   if (from !== undefined && from !== path) ctx.pageMoved(frameId, from, path);
+  // A screen Claude has just added is waited for until its page has said where it is (firstAddresses.ts).
+  firstAddresses.reported(frameId);
 }
 
 /** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */

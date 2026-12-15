@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: an old address the app sends to its home</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+    </style>
+  </head>
+  <body>
+    <!-- Like a single-page app's redirect route: as it loads it moves its own address to `/`, without a reload, so a
+         screen added at /redirect-home.html ends up where the first screen already is (e2e/redirectTwins.spec.ts). -->
+    <h1>Sent home</h1>
+    <script>
+      history.replaceState(null, '', '/');
+    </script>
+  </body>
+</html>

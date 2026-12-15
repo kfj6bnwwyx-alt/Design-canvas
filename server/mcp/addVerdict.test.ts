@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AddReport, addVerdict, record } from './addVerdict.ts';
+import { type AddReport, addedScreen, addVerdict, movedNote, record } from './addVerdict.ts';
 
 describe('addVerdict', () => {
   it('reads a string as a refusal', () => {
@@ -13,6 +13,39 @@ describe('addVerdict', () => {
   it('counts anything else, even no answer from the canvas, as added', () => {
     expect(addVerdict({})).toEqual({ kind: 'added' });
     expect(addVerdict(null)).toEqual({ kind: 'added' });
+  });
+});
+
+describe('a screen whose page sent it elsewhere', () => {
+  const moved = { page: '/orders', sharedWith: ['Laptop'] };
+
+  it('carries where it went in the verdict', () => {
+    expect(addVerdict({ movedTo: moved })).toEqual({ kind: 'added', movedTo: moved });
+  });
+
+  it('says where it ended, who else is there, and that remove_screen takes both', () => {
+    expect(addedScreen('/old', 'Laptop', moved)).toMatchObject({
+      page: '/old',
+      endedAt: '/orders',
+      alsoShownBy: ['Laptop'],
+    });
+    const note = movedNote('/old', moved);
+    expect(note).toContain('sent /old to /orders');
+    expect(note).toContain('"Laptop" already showed /orders at this size');
+    expect(note).toContain('remove_screen takes every screen');
+  });
+
+  it('says only where it went when nothing else is there, and nothing at all for a screen that stayed', () => {
+    const alone = addedScreen('/old', 'Laptop', { page: '/orders', sharedWith: [] });
+    expect(alone.alsoShownBy).toBeUndefined();
+    expect(alone.note).not.toContain('remove_screen');
+    expect(addedScreen('/a', 'Laptop')).toEqual({ page: '/a', device: 'Laptop' });
+  });
+
+  it('is told in the report with the added screen', () => {
+    const report: AddReport = { added: [], skipped: [], refused: [] };
+    record(report, '/old', 'Laptop', { kind: 'added', movedTo: moved });
+    expect(report.added[0]).toMatchObject({ page: '/old', device: 'Laptop', endedAt: '/orders' });
   });
 });
 
