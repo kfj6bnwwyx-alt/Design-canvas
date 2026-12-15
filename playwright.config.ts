@@ -70,6 +70,17 @@ export default defineConfig({
       command: 'node bin/canvas.js --no-app --port 4413 --app-port 4423 --draft-port 4433 --project fixtures/no-app',
       url: 'http://localhost:4413/__canvas/',
     },
+    // A static file server with no live reload, so an edit applied to its stylesheet shows only once the page loads
+    // again (e2e/staticReload.spec.ts).
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5190 fixtures/static-edit',
+      url: 'http://localhost:5190',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5190 --port 4460 --app-port 4461 --draft-port 4462 --project fixtures/static-edit',
+      url: 'http://localhost:4460/__canvas/',
+    },
     // Boards published by `canvas publish` from fixtures/published into a temporary folder, and the site they show,
     // under names the publish specs' browser maps to this machine (e2e/publish.spec.ts).
     {

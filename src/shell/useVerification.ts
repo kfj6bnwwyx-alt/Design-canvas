@@ -6,6 +6,7 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
+import { afterReload, type Finding, failureReason, loadsOf, type Pages, toReload } from './reloadForCheck.ts';
 import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
@@ -37,61 +38,103 @@ interface Options {
   declares: (frame: FrameModel, name: string) => boolean;
   /** Changes when a page is seen to declare something new, so an edit waiting for a screen looks again. */
   learned: number;
+  /**
+   * What may be done to a screen's page: one that never loaded again since the edit was applied (a static file server,
+   * no live reload) is reloaded once before the edit fails. Without it nothing is reloaded and nothing said.
+   */
+  pages?: Pages;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
 
 /** What's wrong in the screens right now: how a kind of edit is read back from them. */
-type Probe = (t: TrackedEdit, checks: Check[]) => Promise<string[]>;
+type Probe = (t: TrackedEdit, checks: Check[]) => Promise<Finding[]>;
 
 /** A token edit's screens each say what they compute the token to, and are compared with what was asked for. */
-async function tokenProblemsNow(t: TrackedEdit, checks: Check[], readTokens: Options['readTokens']): Promise<string[]> {
+async function tokenProblemsNow(
+  t: TrackedEdit,
+  checks: Check[],
+  readTokens: Options['readTokens'],
+): Promise<Finding[]> {
   const asked = tokenWant(t);
   if (!asked) return [];
-  const problems: string[] = [];
+  const found: Finding[] = [];
   for (const { frameId } of checks) {
     const read = await readTokens(frameId);
-    problems.push(
-      ...(read ? tokenDifferences(asked.name, asked.want, read) : [`${asked.name}: a screen didn't answer`]),
-    );
+    const problems = read ? tokenDifferences(asked.name, asked.want, read) : [`${asked.name}: a screen didn't answer`];
+    found.push(...problems.map((problem) => ({ frameId, problem })));
   }
-  return problems;
+  return found;
 }
 
 /** What's wrong in the screens right now, measured one after the other. */
-async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): Promise<string[]> {
-  const problems: string[] = [];
+async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): Promise<Finding[]> {
+  const found: Finding[] = [];
   for (const check of checks) {
     const m = await measure(check.frameId, t, check.expected);
-    if (!m?.found) problems.push(notFoundOn(t.edit.element?.page));
-    else problems.push(...differences(check.expected, m.styles, m.wanted));
+    const problems = m?.found ? differences(check.expected, m.styles, m.wanted) : [notFoundOn(t.edit.element?.page)];
+    found.push(...problems.map((problem) => ({ frameId: check.frameId, problem })));
   }
-  return problems;
+  return found;
 }
 
 /**
- * Measure until the styles match or time runs out, and return what's still wrong. Null if the edit moved on meanwhile:
- * resent, withdrawn, discarded, or changed locally (then what's on screen is no longer what Claude applied).
+ * Measure until the styles match or `done` says time is up, and return what's still wrong. Null if the edit moved on
+ * meanwhile: resent, withdrawn, discarded, or changed locally (then what's on screen is no longer what Claude applied).
  */
-async function problemsOnceSettled(
+async function lookUntil(
   t: TrackedEdit,
   checks: Check[],
   probe: Probe,
   latest: { current: Options },
-): Promise<string[] | null> {
+  done: () => boolean,
+): Promise<Finding[] | null> {
   const id = t.edit.id;
-  const until = Date.now() + VERIFY_FOR;
   for (;;) {
-    const problems = await probe(t, checks);
+    const found = await probe(t, checks);
     const now = latest.current.edits.find((e) => e.edit.id === id);
     if (!now || sendState(now, latest.current.sent[id]) !== 'applied') {
       // Checking took its preview away, and it's still an edit that isn't in the source.
       if (now) latest.current.restorePreview(now);
       return null;
     }
-    if (!problems.length || Date.now() > until) return problems;
+    if (!found.length || done()) return found;
     await new Promise((r) => setTimeout(r, RETRY_EVERY));
   }
+}
+
+/** What's still wrong once the check is over, and whether a page was reloaded for it or left alone. */
+interface Settled {
+  found: Finding[];
+  reloaded: string[];
+  kept: string[];
+}
+
+/**
+ * Look for `VERIFY_FOR` ms. If something is still wrong in a screen whose page hasn't loaded since the check began,
+ * reload it once (unless someone is using it) and look again after it has loaded: with no live reload it never would.
+ */
+async function problemsOnceSettled(
+  t: TrackedEdit,
+  checks: Check[],
+  probe: Probe,
+  latest: { current: Options },
+): Promise<Settled | null> {
+  const pages = latest.current.pages;
+  const since = pages
+    ? loadsOf(
+        checks.map((c) => c.frameId),
+        pages,
+      )
+    : new Map<string, number>();
+  const until = Date.now() + VERIFY_FOR;
+  const first = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
+  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [] };
+  const { reload, kept } = toReload(first, since, pages);
+  if (!reload.length) return { found: first, reloaded: [], kept };
+  for (const frameId of reload) pages.reload(frameId);
+  const again = await lookUntil(t, checks, probe, latest, afterReload(reload, since, pages));
+  return again && { found: again, reloaded: reload, kept };
 }
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
@@ -152,11 +195,13 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     const probe: Probe = isTokenTracked(t)
       ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
       : (edit, found) => problemsNow(edit, found, measure);
-    const problems = await problemsOnceSettled(t, checks, probe, latest);
-    if (!problems) return;
-    const unique = [...new Set(problems)];
-    if (unique.length) latest.current.restorePreview(t);
-    await latest.current.setStatus(t.edit.id, unique.length ? 'failed' : 'verified', unique.join('; ') || undefined);
+    const settled = await problemsOnceSettled(t, checks, probe, latest);
+    if (!settled) return;
+    const unique = [...new Set(settled.found.map((f) => f.problem))];
+    if (!unique.length) return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
+    latest.current.restorePreview(t);
+    const outcome = { reloaded: settled.reloaded.length > 0, kept: settled.kept.length > 0 };
+    await latest.current.setStatus(t.edit.id, 'failed', failureReason(unique, outcome));
   };
 
   // Start on every edit that's newly applied and has screens to check in; others wait for one.
