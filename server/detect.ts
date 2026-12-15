@@ -21,11 +21,15 @@ export async function detectProject(dir: string): Promise<ProjectInfo> {
   return { root, framework, ...css, notes: [frameworkNote(framework), note] };
 }
 
+/** What a folder with nothing to detect says: true of a plain folder of static files, with no path in it. */
+const NOTHING_DETECTED =
+  'No package.json here or in a folder above, and no Tailwind or Bootstrap found in the folder: edits are plain CSS values.';
+
 /** No package.json: a folder whose own files show Tailwind or Bootstrap is still read; otherwise nothing is known. */
 async function detectWithoutPackage(dir: string): Promise<ProjectInfo> {
   const folder = path.resolve(dir);
   const found = await detectLoose(folder);
-  if (!found) return { root: null, framework: 'unknown', css: 'none', notes: [`No package.json found from ${dir}.`] };
+  if (!found) return { root: null, framework: 'unknown', css: 'none', notes: [NOTHING_DETECTED] };
   const { note, ...css } = await detectCss(folder, found.deps);
   return { root: folder, framework: 'html', ...css, notes: [found.note, note] };
 }
