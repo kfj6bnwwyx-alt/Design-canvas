@@ -822,20 +822,40 @@
 }
 
 /* The button beside a colour that lists the page's colour tokens, and its list. */
+/* The value is the button: a token's name needs the width an icon beside it would take. */
 .token-menu {
   position: relative;
   display: flex;
-  flex: none;
+  flex: 1;
+  min-width: 0;
 }
 
 .token-pick {
-  width: 18px;
-  height: 18px;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
+.token-pick:hover,
+.token-pick[aria-expanded="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Placed against the window by TokenMenu (menuSpot.ts): the panel scrolls, and would clip a list hung under the button. */
 .token-list {
-  min-width: 180px;
-  max-height: 220px;
+  position: fixed;
+  top: auto;
+  right: auto;
+  width: 180px;
+  min-width: 0;
   overflow-y: auto;
 }
 

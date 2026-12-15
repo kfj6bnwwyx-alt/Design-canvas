@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { TokenIcon } from './icons.tsx';
+import { useEffect, useState } from 'react';
+import { type MenuSpot, menuSpot } from './menuSpot.ts';
 import type { TokenChoice } from './tokenRows.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
@@ -7,6 +7,8 @@ import { useOutsideClose } from './useOutsideClose.ts';
 interface Props {
   /** What the field is called, for the screen reader. */
   label: string;
+  /** The field's value as it reads: a token's name or a colour. It is the button, so the name keeps the field's width. */
+  shown: string;
   /** The page's colour tokens, with what each comes to. None: no button. */
   options: readonly TokenChoice[];
   /** The token the field's value comes from now, ticked in the list. */
@@ -14,12 +16,45 @@ interface Props {
   onPick: (name: string) => void;
 }
 
-/** A small button beside a colour that lists the page's colour tokens, and gives the field the one that is chosen. */
-export function TokenMenu({ label, options, current, onPick }: Props) {
-  const [open, setOpen] = useState(false);
-  const ref = useOutsideClose(open, () => setOpen(false));
+/** A row's height and the list's own padding and border, and what the stylesheet gives the list: its width and most height. */
+const ROW = 26;
+const AROUND = 10;
+const WIDTH = 180;
+const TALLEST = 220;
+
+/** Where the list goes for this button now: against the window, since the panel it is in would clip it. */
+function spotFor(button: HTMLElement, rows: number): MenuSpot {
+  const wanted = Math.min(TALLEST, rows * ROW + AROUND);
+  const spot = menuSpot(button.getBoundingClientRect(), wanted, { width: innerWidth, height: innerHeight }, WIDTH);
+  return { ...spot, maxHeight: Math.min(spot.maxHeight, TALLEST) };
+}
+
+/** A list placed against the window is left behind when the panel scrolls or the window changes: it closes instead. */
+function useClosedByMoving(open: boolean, ref: { current: HTMLElement | null }, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (e: Event) => {
+      // The list's own scrolling is not the panel's.
+      if (!(e.target instanceof Node && ref.current?.querySelector('.token-list')?.contains(e.target))) close();
+    };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', close);
+    };
+  });
+}
+
+/** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
+export function TokenMenu({ label, shown, options, current, onPick }: Props) {
+  const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const open = spot !== null;
+  const close = () => setSpot(null);
+  const ref = useOutsideClose(open, close);
+  useClosedByMoving(open, ref, close);
   const onKeyDown = useMenuNav(ref, open);
-  if (!options.length) return null;
+  if (!options.length) return <span className="color-value">{shown}</span>;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
     <div
@@ -31,17 +66,17 @@ export function TokenMenu({ label, options, current, onPick }: Props) {
     >
       <button
         type="button"
-        className="icon token-pick"
+        className="token-pick"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${label} token`}
+        aria-label={`${label} token, ${shown}`}
         title={`Use a colour token for ${label.toLowerCase()}`}
-        onClick={() => setOpen(!open)}
+        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, options.length))}
       >
-        <TokenIcon />
+        <span className="color-value">{shown}</span>
       </button>
       {open && (
-        <div className="menu token-list" role="menu" aria-label={`${label} tokens`}>
+        <div className="menu token-list" role="menu" aria-label={`${label} tokens`} style={spot}>
           {options.map(({ name, value }) => (
             <button
               type="button"
@@ -50,7 +85,7 @@ export function TokenMenu({ label, options, current, onPick }: Props) {
               aria-checked={name === current}
               title={`${name}: ${value}`}
               onClick={() => {
-                setOpen(false);
+                close();
                 if (name !== current) onPick(name);
               }}
             >

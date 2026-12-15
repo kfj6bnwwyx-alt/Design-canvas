@@ -76,9 +76,16 @@ describe('NumberField with the page’s tokens', () => {
   it('offers the page’s size tokens as suggestions for typing', () => {
     const { input, view } = field('16px', { choices });
     const list = view.host.querySelector('datalist');
+    // At rest it is a plain text box: a list would put an arrow over a value a few characters wide.
+    expect(input.getAttribute('list')).toBeNull();
+    type(input, '12');
+    expect(input.getAttribute('list')).toBeNull();
+    type(input, '--');
     expect(input.getAttribute('list')).toBe(list?.id);
     expect([...(list?.querySelectorAll('option') ?? [])].map((o) => o.value)).toEqual(choices);
-    expect(field('16px').input.getAttribute('list')).toBeNull();
+    const none = field('16px');
+    type(none.input, '--');
+    expect(none.input.getAttribute('list')).toBeNull();
   });
 
   it('gives the field the token that was typed, by name or as a var(), on Enter', () => {

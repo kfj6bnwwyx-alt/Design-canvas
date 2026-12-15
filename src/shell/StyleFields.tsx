@@ -101,8 +101,13 @@ export function ColorField({ prop, label, el, changed, onChange, warn, colors = 
         value={wellHex(value) ?? '#000000'}
         onChange={(e) => onChange(prop, pickedColor(e.target.value, value))}
       />
-      <span className="color-value">{shown}</span>
-      <TokenMenu label={label} options={colors} current={token} onPick={(name) => onChange(prop, `var(${name})`)} />
+      <TokenMenu
+        label={label}
+        shown={shown}
+        options={colors}
+        current={token}
+        onPick={(name) => onChange(prop, `var(${name})`)}
+      />
       <AlphaInput
         prop={prop}
         percent={alphaPercent(value)}

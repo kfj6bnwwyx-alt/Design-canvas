@@ -48,6 +48,10 @@ const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean;
     .filter(Boolean)
     .join(' ');
 
+/** Whether what is being typed could be a token's name: only then is the field given its suggestions. */
+const suggesting = (draft: string | null, names: readonly string[]) =>
+  names.length > 0 && draft !== null && draft.trimStart().startsWith('-');
+
 /** The page's tokens a field takes, as suggestions for typing one. */
 function Suggestions({ id, names }: { id: string; names: readonly string[] }) {
   if (!names.length) return null;
@@ -147,7 +151,8 @@ export function NumberField({
         type="text"
         aria-label={name}
         aria-description={token && fromToken(token)}
-        list={choices.length ? listId : undefined}
+        // Suggested only while a token's name is being typed: a field at rest is a plain text box, with no arrow over its value.
+        list={suggesting(draft, choices) ? listId : undefined}
         inputMode="decimal"
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
