@@ -159,18 +159,57 @@ test('a value with a bracket left open is refused with its reason and never show
   await expect(page.locator('.edit-list > li')).toHaveCount(2);
 });
 
-test('a page that replaces its adopted stylesheets does not lose the preview', async ({ page }) => {
-  await openTwoSizes(page);
-  await setBrand(page, '#ff0000');
-  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
-  await screen(page, 0)
+/** The page drops the canvas's sheet, as a framework that sets its own `adoptedStyleSheets` does. */
+const dropSheets = (page: Page, i: number) =>
+  screen(page, i)
     .locator('html')
     .evaluate(() => {
       document.adoptedStyleSheets = [];
     });
+
+test('a page that replaces its adopted stylesheets does not lose the preview', async ({ page }) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+  await dropSheets(page, 0);
   await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#1f6feb');
   // As the pointer comes over the page, the canvas puts its sheet back.
   await screen(page, 0).locator('.card-header').hover();
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+});
+
+test('a pointer resting on the page gets the preview back when it moves, though it never left the element', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+  const header = screen(page, 0).locator('.card-header');
+  await header.hover();
+  await dropSheets(page, 0);
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#1f6feb');
+  // Within the same element no `pointerover` comes, only moves.
+  const box = await header.boundingBox();
+  if (!box) throw new Error('the header has no box');
+  await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 1);
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+});
+
+test('a page that drops the preview just after the pointer came over gets it back within a moment', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#ff0000');
+  await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
+  // The first `pointerover` puts the sheet back and starts the throttle; the page drops it again inside the window
+  // and the pointer comes over once more, which the throttle holds back. All in one task, so no clock is involved.
+  await screen(page, 0)
+    .locator('.card-header')
+    .evaluate((el) => {
+      el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      document.adoptedStyleSheets = [];
+      el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    });
   await expect.poll(() => tokenIn(page, 0, '--brand')).toBe('#ff0000');
 });
 
