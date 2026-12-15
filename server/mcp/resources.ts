@@ -4,6 +4,7 @@ import type { Edit } from '../../src/shared/edit.ts';
 import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
+import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
 
 const resource = (uri: string, data: unknown) => ({
   contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
@@ -17,10 +18,28 @@ export function registerResources(
   activity: ActivityLog | undefined,
   pictures?: Pick<EditPictures, 'get'>,
 ) {
+  registerGuides(server);
   if (activity) registerActivity(server, activity);
   registerProjectContext(server, context);
   registerEditContext(server, store, context);
   if (pictures) registerEditPicture(server, pictures);
+}
+
+/** The instructions' longer half, one resource per job: Claude Code keeps only the first 4,096 characters of them. */
+function registerGuides(server: McpServer) {
+  for (const topic of Object.keys(GUIDES) as GuideTopic[]) {
+    const { title, about } = GUIDE_TOPICS[topic];
+    server.registerResource(
+      `guide-${topic}`,
+      `canvas://guide/${topic}`,
+      {
+        title: `Guide: ${title}`,
+        description: `How to do this job on the canvas: ${about}.`,
+        mimeType: 'text/markdown',
+      },
+      async (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: GUIDES[topic] }] }),
+    );
+  }
 }
 
 function registerActivity(server: McpServer, activity: ActivityLog) {
