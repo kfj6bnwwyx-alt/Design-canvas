@@ -94,6 +94,8 @@ interface Tailwind {
   radii: Record<string, number>;
   /** v3's `theme.spacing` keys the project added or changed (`18` = 72px): over the default keys. In v4, its named `--spacing-*` steps. */
   keys: Record<string, number>;
+  /** v4 `--leading-*` names. */
+  leadings: Set<string>;
   /** Names in the project's palette, from its theme. */
   colors: Set<string>;
   /** The palette is every colour the project adds: a name in neither it nor Tailwind's own is no colour. */
@@ -120,6 +122,7 @@ function themed(theme: TailwindTheme): Tailwind {
     breakpoints: tableOf(theme.breakpoints, BREAKPOINTS, replaced.has('breakpoints')),
     radii,
     keys: v4 ? { ...theme.spacingNames } : { ...theme.spacingKeys },
+    leadings: new Set(theme.leadings),
     colors: new Set(theme.colors),
     paletteRead: theme.paletteRead === true,
     spacingReplaced: replaced.has('spacing'),

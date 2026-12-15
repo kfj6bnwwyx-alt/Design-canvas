@@ -50,6 +50,14 @@ describe('parseThemeCss', () => {
     });
   });
 
+  it('reads line-height names, whatever their values', () => {
+    expect(
+      parseThemeCss('@theme { --leading-tight: 1.25; --leading-loose: 2rem; --leading-x: calc(1px * 3); }'),
+    ).toEqual({
+      leadings: ['tight', 'loose', 'x'],
+    });
+  });
+
   it('reads colour names, whatever their values', () => {
     expect(
       parseThemeCss(`@theme {

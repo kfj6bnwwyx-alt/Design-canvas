@@ -17,6 +17,18 @@ describe('a token in each framework', () => {
   });
 });
 
+describe('a line-height token in Tailwind 4', () => {
+  const tw = tailwindScale({ version: 4, leadings: ['tight'] });
+
+  it('is the class the theme names it by, and arbitrary when the theme has no such name', () => {
+    expect(tw.describe('line-height', 'var(--leading-tight)', null)).toBe('leading-tight');
+    expect(tw.describe('line-height', 'var(--leading-loose)', null)).toBe('leading-(--leading-loose)');
+    expect(tailwindScale({ version: 3 }).describe('line-height', 'var(--leading-tight)', null)).toBe(
+      'leading-[var(--leading-tight)]',
+    );
+  });
+});
+
 describe('a token in Tailwind 4', () => {
   const tw = tailwindScale({
     version: 4,
