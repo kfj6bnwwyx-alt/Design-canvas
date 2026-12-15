@@ -87,6 +87,7 @@ describe('parseTailwindConfig', () => {
       radius: { '': 5, card: 12, pill: 9999 },
       breakpoints: { tablet: 640 },
       colors: expect.arrayContaining(['primary', 'brand', 'brand-50', 'brand-500', 'left_panel']),
+      replaces: ['breakpoints'],
     });
   });
 
@@ -96,7 +97,31 @@ describe('parseTailwindConfig', () => {
         export default {
           theme: { spacing: { 1: '2px' }, colors: { ink: '#000' }, extend: { spacing: { 1: '3px', 2: '5px' }, colors: { sun: '#ff0' } } },
         } satisfies Config;`),
-    ).toEqual({ spacingKeys: { '1': 3, '2': 5 }, colors: ['ink', 'sun'], paletteRead: true });
+    ).toEqual({
+      spacingKeys: { '1': 3, '2': 5 },
+      colors: ['ink', 'sun'],
+      paletteRead: true,
+      replaces: ['spacing', 'colors'],
+    });
+  });
+
+  // A table set in `theme` rather than `theme.extend` replaces Tailwind's own: `rounded-xl` isn't a class once
+  // `borderRadius` is written out without it (Tailwind 3.4.19, a real build).
+  it('says which tables the config replaces rather than extends', () => {
+    const replaces = (theme: string) => parseTailwindConfig(`module.exports = { theme: ${theme} }`).replaces;
+    expect(replaces("{ borderRadius: { none: '0px', lg: '10px' }, extend: { spacing: { 18: '4.5rem' } } }")).toEqual([
+      'radius',
+    ]);
+    expect(replaces("{ fontSize: { sm: '14px' }, screens: { md: '800px' }, spacing: { 1: '4px' } }")).toEqual([
+      'spacing',
+      'text',
+      'breakpoints',
+    ]);
+    expect(replaces("{ extend: { borderRadius: { pill: '20px' } } }")).toBeUndefined();
+    // Spread over Tailwind's own, or a table built at run time, keeps what it can't be seen to drop.
+    expect(replaces("{ borderRadius: { ...defaultTheme.borderRadius, pill: '20px' } }")).toBeUndefined();
+    expect(replaces('{ borderRadius: radii }')).toBeUndefined();
+    expect(replaces('{ spacing: ({ theme }) => ({}) }')).toBeUndefined();
   });
 
   it('gives nothing for a config with no readable theme', () => {

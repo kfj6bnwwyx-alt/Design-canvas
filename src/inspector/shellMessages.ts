@@ -7,6 +7,7 @@ import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
 import type { Previews } from './previews.ts';
+import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { ThemeOverride } from './theme.ts';
@@ -91,7 +92,10 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'read-tokens':
       parts.tokens?.preview.refresh();
-      if (parts.tokens) send({ type: 'tokens-read', requestId: msg.requestId, tokens: parts.tokens.read() });
+      if (parts.tokens) {
+        const { requestId } = msg;
+        replyWhenStyled(document, parts.tokens.read, (tokens) => send({ type: 'tokens-read', requestId, tokens }));
+      }
       break;
     case 'describe':
       answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));

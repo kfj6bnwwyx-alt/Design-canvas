@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Late styles</title>
+    <!-- A dev server (Vite) puts a page's styles in from a module, which arrives after the inspector has started and
+         before the page has loaded. The delay stands for that. -->
+    <script type="module" src="late-style.js?delay=700"></script>
+  </head>
+  <body>
+    <p class="late-note">Styled by a script</p>
+  </body>
+</html>

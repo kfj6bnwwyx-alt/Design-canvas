@@ -87,6 +87,24 @@ describe('valuesFor with a token', () => {
   });
 });
 
+describe('valuesFor on a theme class', () => {
+  // `text-lg` to `text-xl` in Tailwind 4 is one theme variable for another: nothing is replaced by a plain value.
+  const scale = { ...rawCss, describe: () => 'text-xl', onScale: () => true, themeToken: () => '--text-xl' };
+
+  it('names the theme variable the new class is, beside the one the page used', () => {
+    const el = { classes: 'text-lg', tokens: { 'font-size': '--text-lg' } as const };
+    const { payload } = valuesFor(scale, el, 'font-size', '18px', '20px', null);
+    expect(payload).toEqual({
+      from: '18px',
+      to: 'text-xl',
+      offScale: false,
+      token: '--text-xl',
+      fromToken: '--text-lg',
+    });
+    expect(replacedIn([{ prop: 'font-size', ...payload } as Change])).toEqual(new Map());
+  });
+});
+
 describe('replacedIn', () => {
   it('lists the props whose change had a token and now has none', () => {
     const changes: Change[] = [

@@ -55,6 +55,24 @@ test('lists the page’s tokens in groups, leaving out a component’s own', asy
   await expect(page.locator('.token-list li')).toHaveCount(1);
 });
 
+// A dev server (Vite) puts a page's styles in from a script that arrives after the inspector has started, so a read
+// at the start finds none: the panel waits for the page to load (late.html's script takes 0.7 s).
+test('lists the tokens of a page whose styles a script puts in while it is loading', async ({ page }) => {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/late.html' }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('.late-note')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row(page, '--late-brand')).toBeVisible();
+  await expect(row(page, '--brand')).toBeVisible();
+});
+
 test('a colour token changes in screens of different devices, survives a reload, and discarding it takes it back', async ({
   page,
 }) => {
