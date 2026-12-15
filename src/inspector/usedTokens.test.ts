@@ -57,6 +57,44 @@ describe('usedTokens, from a page’s rules', () => {
     expect(used(el())).toEqual({});
   });
 
+  it('names the token for the side a multi-value shorthand puts it in, and for a gap or radius that repeats one', () => {
+    page(
+      '.card { padding: var(--a) var(--b); margin: 4px var(--m) 8px; gap: var(--g) var(--g); border-radius: var(--r) var(--r) }' +
+        '.card { background: var(--surface) url(x.png) no-repeat }',
+      '<div class="card"></div>',
+    );
+    expect(used(el())).toEqual({
+      'padding-top': '--a',
+      'padding-right': '--b',
+      'padding-bottom': '--a',
+      'padding-left': '--b',
+      'margin-right': '--m',
+      'margin-left': '--m',
+      gap: '--g',
+      'border-radius': '--r',
+      'background-color': '--surface',
+    });
+  });
+
+  it('asks the page about each part, so a part that is not what the side computes to is not named', () => {
+    page('.card { padding: var(--a) var(--b) }', '<div class="card"></div>');
+    const holds = (_el: Element, prop: string, value: string) => value === 'var(--a)' && prop.endsWith('top');
+    expect(used(el(), { holds })).toEqual({ 'padding-top': '--a' });
+  });
+
+  it('names nothing for a gap of two different tokens, or a box part that is a calculation', () => {
+    page('.card { gap: var(--a) var(--b); padding: calc(var(--a) * 2) var(--b) }', '<div class="card"></div>');
+    expect(used(el())).toEqual({ 'padding-right': '--b', 'padding-left': '--b' });
+  });
+
+  it('reads the part of an inline multi-value shorthand, and a plain one hides the rule’s token', () => {
+    page('.card { padding-top: var(--rule) }', '<div class="card" style="padding: var(--a) var(--b)"></div>');
+    expect(used(el())['padding-right']).toBe('--b');
+    expect(used(el())['padding-top']).toBe('--a');
+    el().setAttribute('style', 'padding: 4px 8px');
+    expect(used(el())['padding-top']).toBeUndefined();
+  });
+
   it('only counts rules the element matches', () => {
     page('.card { color: var(--ink) } .other { color: var(--no) } #x { color: var(--no) }', '<div class="card"></div>');
     expect(used(el())).toEqual({ color: '--ink' });
@@ -152,6 +190,19 @@ describe('usedTokens, from a page’s rules', () => {
   it('survives a selector the browser throws on', () => {
     page('.card { color: var(--a) } .card:not(:has-slotted(x)) { color: var(--b) }', '<div class="card"></div>');
     expect(() => used(el())).not.toThrow();
+  });
+
+  it('reads the :host rules of the shadow root an element hosts, below the rules of the page around it', () => {
+    page('#host { background-color: var(--outer) }', '<div id="host" class="on"></div>');
+    const host = document.getElementById('host') as Element;
+    const root = host.attachShadow({ mode: 'open' });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      ':host { color: var(--plain); background-color: var(--inner) } :host(.on) { margin-top: var(--on) } :host(.off) { margin-top: var(--off) } :host .x { padding-top: var(--no) }',
+    );
+    root.adoptedStyleSheets = [sheet];
+    // The page around the host outranks the host's own rule for the same prop.
+    expect(used(host)).toEqual({ color: '--plain', 'background-color': '--outer', 'margin-top': '--on' });
   });
 
   it('reads the open shadow root the element is in, not the document', () => {
