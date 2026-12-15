@@ -226,6 +226,34 @@ function lineEnd(src: string, from: number): number {
   return end < 0 ? src.length : end;
 }
 
+/**
+ * Where the unit that begins at `at` ends (the index just after it): a quoted string or template, a bracketed group or
+ * a comment as a whole, or one character for anything else. For readers that walk source text by hand and need to step
+ * over a group without reading it. Never throws; an unfinished group ends at the text's end.
+ */
+export function unitEnd(src: string, at: number): number {
+  const reader = new Reader(src);
+  reader.at = at;
+  const c = src[at];
+  if (c === '"' || c === "'" || c === '`') reader.skipQuoted();
+  else if (c !== undefined && OPENERS.includes(c)) {
+    reader.skipBalanced();
+    reader.at++;
+  } else if (c === '/' && (src[at + 1] === '/' || src[at + 1] === '*')) reader.skipSpace();
+  else reader.at++;
+  return Math.min(Math.max(reader.at, at + 1), src.length);
+}
+
+/** The plain string literal that begins at `at` (text, and where it ends), or null: a template with `${}`, or not a string. */
+export function stringAt(src: string, at: number): { text: string; end: number } | null {
+  const c = src[at];
+  if (c !== '"' && c !== "'" && c !== '`') return null;
+  const reader = new Reader(src);
+  reader.at = at;
+  const text = reader.string();
+  return text === null ? null : { text, end: Math.min(reader.at, src.length) };
+}
+
 /** The literal that begins at `at`, which must be at its `{`. */
 export function readLiteralAt(src: string, at: number): Lit {
   const reader = new Reader(src);

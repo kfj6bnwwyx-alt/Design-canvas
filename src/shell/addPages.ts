@@ -2,7 +2,7 @@
 
 import { draftSlug } from '../shared/drafts.ts';
 import type { PageSuggestion, SuggestionSource } from '../shared/pageSuggestions.ts';
-import { samePage } from '../shared/paths.ts';
+import { isHashRoute, samePage } from '../shared/paths.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { FrameModel } from './board.ts';
 
@@ -35,7 +35,9 @@ export function pagesToOffer(seen: string[], frames: FrameModel[], named: PageSu
 
 /** "/team-members/" reads as "Team members". Without a name, a screen's label says only its size. */
 export function pageName(path: string): string {
-  const last = path.split(/[?#]/)[0].split('/').filter(Boolean).pop();
+  // A hash route (`/#/orders`) is named by its route, not by the page it hangs on.
+  const route = isHashRoute(path) ? path.slice(path.indexOf('#') + 1) : path;
+  const last = route.split(/[?#]/)[0].split('/').filter(Boolean).pop();
   if (!last) return 'Home';
   let words = last;
   try {
