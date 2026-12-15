@@ -104,23 +104,50 @@ test('the stamp stays out of the shared file, and a save that changes nothing le
   expect((await fs.stat(FILE)).mtimeMs).toBe(mtimeMs);
 });
 
-test('a file left with merge markers is kept aside before the next save replaces it', async ({ page }) => {
+test('a file left with merge markers is kept aside before the next save replaces it, and the tabs are told', async ({
+  page,
+  context,
+}) => {
   const kept = `${FILE}.unreadable`;
+  const KEPT_NAME = '.canvas/board.json.unreadable';
+  const warning = (p: Page) => p.getByRole('alert').filter({ hasText: 'next save keeps that file' });
+  const told = (p: Page) => p.getByRole('alert').filter({ hasText: KEPT_NAME });
   try {
     await open(page);
+    const other = await context.newPage();
+    await open(other);
     await page.keyboard.press('f');
     await expect(page.locator('.device')).toHaveCount(2);
     await savedScreens(page, 2);
 
-    // A pull that stopped half way: the tab isn't told, and keeps its board.
+    // A pull that stopped half way: the tabs keep their boards, and say the next save will keep the file aside.
     const marked = '<<<<<<< HEAD\n{"version":2}\n=======\n{"version":2,"frames":[]}\n>>>>>>> theirs\n';
     await fs.writeFile(FILE, marked);
+    await expect(warning(page)).toBeVisible();
+    await expect(warning(other)).toBeVisible();
+    await expect(told(page)).toBeHidden();
+
     await page.keyboard.press('f');
     await expect(page.locator('.device')).toHaveCount(3);
     await savedScreens(page, 3);
-
     expect(await fs.readFile(kept, 'utf8')).toBe(marked);
     expect(JSON.parse(await fs.readFile(FILE, 'utf8')).frames).toHaveLength(3);
+
+    // Both tabs say which file was kept, with only its name in .canvas/, in place of the warning.
+    for (const p of [page, other]) {
+      await expect(told(p)).toBeVisible();
+      await expect(warning(p)).toBeHidden();
+    }
+    expect(await told(page).textContent()).toContain(`kept it as ${KEPT_NAME} and`);
+
+    // Dismissed in one tab, it stays in the other; and the next save says nothing more about that file.
+    await told(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(told(page)).toBeHidden();
+    await expect(told(other)).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(page.locator('.device')).toHaveCount(4);
+    await savedScreens(page, 4);
+    await expect(told(page)).toBeHidden();
   } finally {
     await fs.rm(kept, { force: true });
   }

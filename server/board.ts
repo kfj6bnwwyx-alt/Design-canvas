@@ -19,6 +19,13 @@ class UnreadableBoard extends Error {}
 /** Stands for a file too large to read, which is kept like any other it can't read. */
 const UNREADABLE_TEXT = '\0';
 
+/** What the canvas tells the tabs about a board file it can't read (`BoardFile.onSaid`). */
+export type BoardSaying =
+  /** A save kept the unreadable file aside first: `kept` is its name in the project, inside `.canvas/`. */
+  | { kind: 'kept'; kept: string }
+  /** The file on disk changed to text that can't be read; the next save keeps it aside. */
+  | { kind: 'unreadable' };
+
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
  * stores it; the shell validates what it reads back (`parseBoard`), as it does
@@ -36,6 +43,11 @@ export class BoardFile {
   /** What the file will say once what's queued is written (`boardSays`): a save that changes nothing isn't written. */
   private wanted: string | null = null;
 
+  /** Who hears of a file that can't be read (`onSaid`). */
+  private said: ((saying: BoardSaying) => void) | null = null;
+  /** The unreadable text already said so about, so a burst of writes to it is said once. */
+  private saidAbout: string | null = null;
+
   constructor(private readonly root: string) {}
 
   async load(): Promise<void> {
@@ -51,6 +63,11 @@ export class BoardFile {
       const kept = await this.keepUnreadable();
       this.notice = `The saved board couldn't be read, so this is a new one. The old file is ${kept}.`;
     }
+  }
+
+  /** Hear of a file that can't be read, found while running (`BoardSaying`). One listener: the canvas's events. */
+  onSaid(listener: (saying: BoardSaying) => void): void {
+    this.said = listener;
   }
 
   /** Move the file out of the way, keeping what it holds (a newer canvas's board, a merge in progress), and keep it out of git. */
@@ -71,7 +88,9 @@ export class BoardFile {
       return UNREADABLE_TEXT;
     });
     if (text === null || text === this.lastText || canReadBoardText(text)) return;
-    await this.keepUnreadable();
+    const kept = await this.keepUnreadable();
+    this.saidAbout = null;
+    this.said?.({ kind: 'kept', kept });
   }
 
   /** The board as read, with the stamp it holds in memory: the sidecar's, or a new one if the file isn't as it was left. */
@@ -136,6 +155,10 @@ export class BoardFile {
       if (stopped || writes !== this.writes) return;
       const found = lookAtBoardFile(this.lastText, text);
       if (found.kind === 'gone') this.forgetFile();
+      if (found.kind === 'unreadable' && text !== null && text !== this.saidAbout) {
+        this.saidAbout = text;
+        this.said?.({ kind: 'unreadable' });
+      }
       if (found.kind !== 'changed' || text === null) return;
       const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
       const board = restamped(found.board, previous, Date.now());
