@@ -63,6 +63,7 @@ describe('keyOfAction', () => {
     expect(keyOfAction('undo')).toBeNull();
     expect(keyOfAction('add-note')).toBeNull();
     expect(keyOfAction('add-doc')).toBeNull();
+    expect(keyOfAction('add-heading')).toBeNull();
     expect(keyOfAction('help')).toBeNull();
   });
 });

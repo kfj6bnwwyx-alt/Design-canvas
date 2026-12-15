@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Grabber } from './Grabber.tsx';
-import { CloseIcon, DocIcon, DraftIcon, FrameIcon, NoteIcon } from './icons.tsx';
+import { CloseIcon, DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon } from './icons.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, outlineKeyStep } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
@@ -12,6 +12,7 @@ const ICONS: Record<OutlineKind, () => ReactNode> = {
   draft: DraftIcon,
   doc: DocIcon,
   note: NoteIcon,
+  heading: HeadingIcon,
 };
 
 interface Props {

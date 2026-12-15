@@ -4,6 +4,7 @@
 import { type Board, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { boxesOverlap, freeAt, itemBoxes, noteBox } from './freeSpace.ts';
+import { type HeadingAlign, headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import type { Box } from './viewport.ts';
 
@@ -50,4 +51,26 @@ export function freeDocAt(
 ): { x: number; y: number } {
   const from = { x, y, width, height: DOC_HEIGHT };
   return freeAt(board, sizes, heights, { from, width, height: DOC_HEIGHT, above: 0 });
+}
+
+/**
+ * Where a new heading wanted at (x, y) goes: there when its box is clear of everything at the size it has on the board,
+ * else the nearest free place. The point is its top left, or its top right when it grows leftward.
+ */
+export function freeHeadingAt(
+  board: Board,
+  sizes: Record<string, Size>,
+  heights: Heights,
+  want: {
+    x: number;
+    y: number;
+    text: string;
+    sub?: string;
+    size: Parameters<typeof headingBox>[0]['size'];
+    align?: HeadingAlign;
+  },
+): { x: number; y: number } {
+  const box = headingBox(want);
+  const at = freeAt(board, sizes, heights, { from: box, width: box.width, height: box.height, above: 0 });
+  return { x: at.x + (want.x - box.x), y: at.y };
 }

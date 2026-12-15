@@ -5,6 +5,7 @@
 // without laying them out beyond the width they may take.
 
 import { letterSpacing, type TrackingTable } from './fontTracking.ts';
+import { HEADING_SIZES, headingFont, subFont } from './headings.ts';
 
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */
 export interface ZoomSheets {
@@ -71,6 +72,18 @@ const labelFit = (z: number) =>
   narrower(LABEL_ROOM.device, z, '.device-name:has(+ .device-path) { display: none; }') +
   narrower(LABEL_ROOM.heldMark, z, '.device-held { display: none; }');
 
+/**
+ * A heading's type at zoom `z`: its own size on the board while that's more than its floor on screen, the floor from the
+ * zoom where it isn't. The floor holds at every zoom the board has, so a heading may grow over what is beside it when the
+ * whole board is in view: that's the price of readable, and a heading placed to the left of a row grows leftward
+ * instead (`align: 'right'`).
+ */
+const headingRules = (z: number) =>
+  HEADING_SIZES.map(
+    (size) =>
+      `.heading-${size} { font-size: ${num(headingFont(size, z))}px; }\n.heading-${size} .heading-sub { font-size: ${num(subFont(size, z))}px; }\n`,
+  ).join('') + `.heading.is-selected { ${outline(2, 4, z)} }\n`;
+
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
 export function boardSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
   return {
@@ -89,7 +102,7 @@ export function boardSheets(z: number, tracking: TrackingTable | null = null): Z
 .connector-label { stroke-width: ${at(4, z)}; font-size: ${at(12, z)}; }
 .connector-port, .connector-handle { stroke-width: ${at(2, z)}; }
 .agent-marker .agent-avatar { transform: ${unzoom(z)}; }
-${labelFit(z)}`,
+${headingRules(z)}${labelFit(z)}`,
     optical: optical('.device-label, .device-snapshot-tag', 11, z, tracking),
   };
 }
