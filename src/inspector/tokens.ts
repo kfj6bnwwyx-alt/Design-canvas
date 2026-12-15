@@ -11,6 +11,8 @@ import {
   MAX_TOKEN_VALUE,
   MAX_TOKENS,
 } from '../shared/tokens.ts';
+import { isTriplet } from '../shared/tripletColors.ts';
+import { resolveColor, tripletUses } from './colorTokens.ts';
 import { isOwnSheet, markOwnSheet } from './embedShield.ts';
 
 /** Tailwind's own working variables, not something to design with. */
@@ -25,6 +27,9 @@ const MAX_NAMES = MAX_TOKENS * 2;
 interface Budget {
   rules: number;
 }
+
+/** Values that are a colour as they stand, and no question to the browser. */
+const PLAIN_COLOR = /^(?:#|rgba?\()/i;
 
 /** What the root's rules declare: each custom property with the text of its last declaration, in the order first declared. */
 export type Declared = Map<string, string>;
@@ -94,20 +99,38 @@ export interface TokenReport {
  * were. One with no value, or a value that couldn't be a token's (too long, or holding `url()`), is left out, since an
  * edit of it couldn't be sent. A declaration's text is carried when it too could be.
  */
-export function readTokenReport(doc: Document = document): TokenReport {
+export function readTokenReport(doc: Document = document, colorOf = resolveColor): TokenReport {
   const view = doc.defaultView;
   if (!view) return { tokens: [], omitted: 0 };
   const computed = view.getComputedStyle(doc.documentElement);
-  const tokens: LiveToken[] = [];
-  let omitted = 0;
+  const found: LiveToken[] = [];
   for (const [name, text] of declaredTokens(doc)) {
     if (!isTokenName(name) || INTERNAL.test(name)) continue;
     const value = computed.getPropertyValue(name).trim();
     if (!value || value.length > MAX_TOKEN_VALUE || !isTokenValue(value)) continue;
-    if (tokens.length >= MAX_TOKENS) omitted++;
-    else tokens.push({ name, value, ...(text && text !== value && isTokenValue(text) && { declared: text }) });
+    found.push({ name, value, ...(text && text !== value && isTokenValue(text) && { declared: text }) });
   }
-  return { tokens, omitted };
+  const tokens = found.slice(0, MAX_TOKENS);
+  markColors(doc, tokens, colorOf);
+  return { tokens, omitted: found.length - tokens.length };
+}
+
+/** Says which tokens are colours the panel couldn't tell from their value: a name the browser knows, and a triplet the page wraps. */
+function markColors(
+  doc: Document,
+  tokens: LiveToken[],
+  colorOf: (doc: Document, value: string) => string | null,
+): void {
+  const triplets = new Set(tokens.filter((t) => isTriplet(t.value)).map((t) => t.name));
+  const uses = triplets.size ? tripletUses(sheetsOf(doc), triplets) : new Map();
+  for (const token of tokens) {
+    const fn = uses.get(token.name);
+    if (fn) token.triplet = fn;
+    else if (!triplets.has(token.name) && !PLAIN_COLOR.test(token.value)) {
+      const color = colorOf(doc, token.value);
+      if (color) token.color = color;
+    }
+  }
 }
 
 /** The tokens of `readTokenReport`, without the count of those left out. */

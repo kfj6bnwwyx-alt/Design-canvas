@@ -1,6 +1,8 @@
 // Design tokens as the canvas means them: a CSS custom property declared on the page's root, read from the live page.
 // Changing a token's own value is not phase 6's use of tokens as values on an element (SPEC.md section 3, "Tokens").
 
+import type { TripletFn } from './tripletColors.ts';
+
 /** A custom property's name: the `--`, then plain word characters, so it is safe in a rule and in a file. */
 export const TOKEN_NAME = /^--[\w-]{1,100}$/;
 /** The longest value a token carries, as a change's value is. */
@@ -60,6 +62,10 @@ export interface LiveToken {
   value: string;
   /** The declaration's own text, from the last rule on the root outside any theme: `var(--blue-500)` where `value` is `#3b82f6`. */
   declared?: string;
+  /** What a colour the value names comes to (`rgb(102, 51, 153)` for `rebeccapurple`), when the browser says it is one. */
+  color?: string;
+  /** For a bare triplet (`222 47% 11%`): the colour function the page's stylesheets wrap it in, which makes it a colour. */
+  triplet?: TripletFn;
 }
 
 /**

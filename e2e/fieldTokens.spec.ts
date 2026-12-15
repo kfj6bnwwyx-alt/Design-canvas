@@ -231,3 +231,40 @@ test('a named colour keeps its name when only its alpha changes', async ({ page 
   expect(edit.changes).toHaveLength(1);
   expect(edit.changes[0]).toMatchObject({ prop: 'background-color', from: 'bg-brand/50', to: 'bg-brand/30' });
 });
+
+test('a token in a multi-value shorthand names the side it lands in', async ({ page }) => {
+  await selectOn(page, '/shorthand.html', '.multi', 'div.multi');
+  // `padding: var(--pad-y) var(--pad-x)`: top and bottom take the first, right and left the second.
+  for (const [side, token] of [
+    ['top', '--pad-y'],
+    ['bottom', '--pad-y'],
+    ['right', '--pad-x'],
+    ['left', '--pad-x'],
+  ]) {
+    await expect(fieldBox(page, `Padding ${side}`)).toHaveAttribute('title', new RegExp(`from ${token}$`));
+  }
+  // `margin: 4px var(--pad-y) 6px`: only right and left are the token's.
+  await expect(fieldBox(page, 'Margin right')).toHaveAttribute('title', /from --pad-y$/);
+  await expect(fieldBox(page, 'Margin left')).toHaveAttribute('title', /from --pad-y$/);
+  await expect(fieldBox(page, 'Margin top')).not.toHaveClass(/has-token/);
+  await expect(fieldBox(page, 'Margin bottom')).not.toHaveClass(/has-token/);
+});
+
+test('a token in a nested rule is named, with the nested selector read as the browser reads it', async ({ page }) => {
+  await selectOn(page, '/shorthand.html', '.nest', 'div.nest');
+  await expect(fieldBox(page, 'Padding top')).toHaveAttribute('title', /from --nest-pad$/);
+  await expect(fieldBox(page, 'Padding bottom')).not.toHaveClass(/has-token/);
+});
+
+test('a token in a nested media block, and in a descendant’s nested rule', async ({ page }) => {
+  await selectOn(page, '/shorthand.html', '.nest-plain', 'div.nest-plain');
+  await expect(fieldBox(page, 'Padding bottom')).toHaveAttribute('title', /from --nest-pad$/);
+  await screen(page, 1).locator('.inner').click();
+  await expect(page.locator('.sel-name')).toHaveText('span.inner');
+  await expect(fieldBox(page, 'Margin left')).toHaveAttribute('title', /from --nest-pad$/);
+});
+
+test('a shadow host is named from its own :host rule', async ({ page }) => {
+  await selectOn(page, '/shorthand.html', 'token-host', 'token-host');
+  await expect(fieldBox(page, 'Padding left')).toHaveAttribute('title', /from --host-pad$/);
+});

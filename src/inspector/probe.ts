@@ -20,7 +20,7 @@ export function readStyle(el: Element, prop: StyleProp): string {
 const camelCase = (prop: string) => prop.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
 /** `read()` with the property at `value`, for just as long as it takes to read. */
-function readUnder<T>(el: Element, prop: string, value: string, read: () => T): T {
+export function readUnder<T>(el: Element, prop: string, value: string, read: () => T): T {
   const animation = el.animate({ [camelCase(prop)]: [value, value] }, { duration: HOLD_MS, fill: 'both' });
   try {
     return read();

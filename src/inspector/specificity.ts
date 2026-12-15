@@ -50,7 +50,7 @@ function closeOf(text: string, open: number): number {
 }
 
 /** The parts of a selector list, split on the commas that are not inside a bracket or a quote. */
-function splitList(text: string): string[] {
+export function splitList(text: string): string[] {
   const parts: string[] = [];
   let start = 0;
   for (let i = 0; i < text.length; i++) {

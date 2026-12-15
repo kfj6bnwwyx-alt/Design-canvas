@@ -12,10 +12,10 @@
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
 import { HeldValues } from './heldValues.ts';
-import { type Matched, matchingStyles, sheetsFor } from './matchingStyles.ts';
+import { hostSheets, type Matched, matchingStyles, sheetsFor } from './matchingStyles.ts';
 import { valueHolds } from './probe.ts';
 import { compareWeight, type Weight } from './specificity.ts';
-import { sourcesOf } from './tokenSources.ts';
+import { partsFor, sourcesOf } from './tokenSources.ts';
 
 /** The most rules one element's walk looks at, as a read of the tokens' own is bounded. */
 export const MAX_RULES = 20_000;
@@ -51,7 +51,7 @@ const pageEnv: Env = {
   maxRules: MAX_RULES,
 };
 
-/** A declaration whose whole value is one token: for which prop, the token's name, and the value as written. */
+/** A declaration, or the part of a shorthand's value that lands in the prop, that is one token: for which prop, the token's name, and the value as written. */
 interface Candidate {
   prop: StyleProp;
   name: string;
@@ -70,8 +70,10 @@ function candidatesIn({ style, weight }: Matched, order: number): Candidate[] {
   const found: Candidate[] = [];
   for (const prop of STYLE_PROPS) {
     for (const source of sourcesOf(prop)) {
-      const use = tokenUse(style.getPropertyValue(source), true);
-      if (use) found.push({ prop, name: use.name, value: use.value, weight, order });
+      for (const part of partsFor(prop, source, style.getPropertyValue(source))) {
+        const use = tokenUse(part, true);
+        if (use) found.push({ prop, name: use.name, value: use.value, weight, order });
+      }
     }
   }
   return found;
@@ -110,6 +112,7 @@ function stamp(el: Element): string {
   const view = el.ownerDocument.defaultView;
   return [
     sheetsFor(el).map(sheetKey).join(','),
+    hostSheets(el).map(sheetKey).join(','),
     view?.innerWidth ?? '',
     attributesOf(el),
     attributesOf(el.ownerDocument.documentElement),
@@ -156,9 +159,10 @@ function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
   for (const source of sourcesOf(prop)) {
     const value = style.getPropertyValue(source);
     if (!value) continue;
-    const use = tokenUse(value, true);
+    const parts = partsFor(prop, source, value);
+    const use = tokenUse(parts[0] ?? '', true);
     if (!use) return 'plain';
-    const sure = source === prop && style.getPropertyPriority(source) === 'important';
+    const sure = source === prop && parts.length === 1 && style.getPropertyPriority(source) === 'important';
     return { prop, name: use.name, value: use.value, weight: INLINE, order: 0, sure };
   }
   return null;
