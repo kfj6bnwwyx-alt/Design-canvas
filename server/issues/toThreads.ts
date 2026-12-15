@@ -25,7 +25,7 @@ export interface GhIssue {
   comments: GhComment[];
   /** Comments past the most a thread holds, which weren't kept. */
   commentsDropped?: number;
-  /** `gh` gave as many comments as it ever does for one issue, so there may be later ones it didn't. */
+  /** The list gave as many comments as it ever does for one issue, so there may be later ones: `moreComments.ts` reads them. */
   commentsMayBeCut?: boolean;
 }
 
@@ -57,15 +57,32 @@ function commentList(v: unknown): unknown[] {
   return isObject(v) && Array.isArray(v.nodes) ? v.nodes : [];
 }
 
-function parseIssue(v: unknown): GhIssue | null {
-  if (!isObject(v) || typeof v.number !== 'number' || !Number.isSafeInteger(v.number) || v.number < 1) return null;
-  const listed = commentList(v.comments);
+/** The comments a thread has room for, and how many more there were. */
+function keptComments(listed: unknown[]): { comments: GhComment[]; dropped: number } {
   const comments = listed
     .slice(0, MAX_MESSAGES)
     .map(parseComment)
     .filter((c): c is GhComment => !!c);
+  return { comments, dropped: Math.max(0, listed.length - MAX_MESSAGES) };
+}
+
+/** An issue's comments out of `gh issue view --json comments`; null when it isn't that. */
+export function parseGhComments(json: string): { comments: GhComment[]; dropped: number } | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  return isObject(data) && Array.isArray(data.comments) ? keptComments(data.comments) : null;
+}
+
+function parseIssue(v: unknown): GhIssue | null {
+  if (!isObject(v) || typeof v.number !== 'number' || !Number.isSafeInteger(v.number) || v.number < 1) return null;
+  const listed = commentList(v.comments);
+  const { comments, dropped } = keptComments(listed);
   return {
-    ...(listed.length > MAX_MESSAGES && { commentsDropped: listed.length - MAX_MESSAGES }),
+    ...(dropped > 0 && { commentsDropped: dropped }),
     ...(listed.length >= GH_COMMENT_CAP && { commentsMayBeCut: true }),
     number: v.number,
     title: text(v.title, 1000),
@@ -129,9 +146,10 @@ const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\
 interface PulledThread {
   thread: Thread;
   leftOut: number;
-  /** Whether `gh` may have sent only the first of its comments. */
-  mayBeCut: boolean;
 }
+
+/** Whether an issue is one the canvas keeps: a block of ours in its body, and an address a thread can be matched by. */
+export const isKept = (issue: GhIssue): boolean => !!readIssueComment(issue.body) && ISSUE_URL.test(issue.url);
 
 /**
  * The thread an issue stands for; null when its body has no block of ours to read, or it isn't an issue on GitHub. Its
@@ -154,6 +172,5 @@ export function issueToThread(issue: GhIssue): PulledThread | null {
   return {
     thread,
     leftOut: Math.max(0, messages.length - MAX_MESSAGES) + (issue.commentsDropped ?? 0),
-    mayBeCut: issue.commentsMayBeCut === true,
   };
 }

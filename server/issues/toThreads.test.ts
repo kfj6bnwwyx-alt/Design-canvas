@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_BODY, MAX_MESSAGES, parseThread } from '../../src/shared/comment.ts';
-import { type GhIssue, issueToThread, parseGhIssues } from './toThreads.ts';
+import { type GhIssue, isKept, issueToThread, parseGhComments, parseGhIssues } from './toThreads.ts';
 
 const anchor = { kind: 'screen', page: '/a', offset: { x: 0.1, y: 0.2 } };
 const block = `<!-- canvas-comment ${JSON.stringify({ v: 1, anchor, breakpoint: 'Tablet' })} -->`;
@@ -134,8 +134,22 @@ describe('a comment list as long as gh ever gives', () => {
     expect(parseGhIssues(raw(99))?.[0].commentsMayBeCut).toBeUndefined();
   });
 
-  it('carries the mark onto the pulled thread', () => {
-    expect(issueToThread(issue({ commentsMayBeCut: true }))?.mayBeCut).toBe(true);
-    expect(issueToThread(issue())?.mayBeCut).toBe(false);
+  it('is read out of `gh issue view --json comments`, in the same shape', () => {
+    const json = JSON.stringify({ comments: [{ id: 'IC_1', author: { login: 'ben' }, body: 'hi', createdAt: 'x' }] });
+    expect(parseGhComments(json)).toEqual({
+      comments: [{ id: 'IC_1', author: 'ben', body: 'hi', createdAt: 'x' }],
+      dropped: 0,
+    });
+    expect(parseGhComments('[]')).toBeNull();
+    expect(parseGhComments('{"comments":5}')).toBeNull();
+    expect(parseGhComments('nope')).toBeNull();
+  });
+});
+
+describe('isKept', () => {
+  it('is true for an issue with a block of ours and an address, and false for any other', () => {
+    expect(isKept(issue())).toBe(true);
+    expect(isKept(issue({ body: 'plain' }))).toBe(false);
+    expect(isKept(issue({ url: 'https://example.com/7' }))).toBe(false);
   });
 });

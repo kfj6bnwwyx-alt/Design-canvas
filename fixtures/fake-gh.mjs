@@ -5,7 +5,9 @@
 // Its `issue list` answers as the real one does, for the flags the canvas uses (see below, and server/issues/fakeGh.test.ts).
 //   CANVAS_FAKE_GH_FAIL  missing-repo | signed-out: fail the way gh does
 //   CANVAS_FAKE_GH_LOG   a file the arguments are appended to
-//   CANVAS_FAKE_GH_FAIL_ON  comment | close: `gh issue comment` or `gh issue close` fails; the others work
+//   CANVAS_FAKE_GH_FAIL_ON  comment | close | view | view:<number>: `gh issue comment`, `gh issue close` or `gh issue view`
+//                        (of that issue number only, with `view:<number>`) fails; the others work
+//   CANVAS_FAKE_GH_VIEW_FAIL_WITH  the text `gh issue view` fails with, default a missing-issue one (try `API rate limit exceeded`)
 // `gh issue comment <url> --body <text>` and `gh issue close <url>` succeed and print nothing, as gh does with a tty-less stdout.
 import { appendFileSync, readFileSync } from 'node:fs';
 
@@ -106,6 +108,34 @@ function refuse(text) {
   process.exit(1);
 }
 
+function readSource() {
+  return process.env.CANVAS_FAKE_GH_FILE ? JSON.parse(readFileSync(process.env.CANVAS_FAKE_GH_FILE, 'utf8')) : canned;
+}
+
+function viewIssue() {
+  const target = args[2] ?? '';
+  const number = Number(/(?:issues\/)?(\d+)$/.exec(target)?.[1]);
+  if (!args.includes('--json')) refuse('this fake gh only reads `gh issue view` with --json');
+  const asked = flagValue('--json').split(',');
+  const unknown = asked.find((f) => !JSON_FIELDS.includes(f));
+  if (unknown)
+    refuse(`Unknown JSON field: "${unknown}"\nAvailable fields:\n${JSON_FIELDS.map((f) => `  ${f}`).join('\n')}`);
+  const failOn = process.env.CANVAS_FAKE_GH_FAIL_ON;
+  if (failOn === 'view' || failOn === `view:${number}`)
+    refuse(
+      process.env.CANVAS_FAKE_GH_VIEW_FAIL_WITH ??
+        `GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issue)`,
+    );
+  const found = readSource().find((i) => i.number === number && (!/^https?:/.test(target) || i.url === target));
+  if (!found)
+    refuse(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issue)`);
+  process.stdout.write(JSON.stringify(Object.fromEntries(asked.filter((f) => f in found).map((f) => [f, found[f]]))));
+  process.exit(0);
+}
+
+// `gh issue view <number or address> --json <fields>` gives one issue with all of its comments.
+if (args[0] === 'issue' && args[1] === 'view') viewIssue();
+
 const limitText = flagValue('--limit');
 const limit = limitText === undefined ? 30 : Number(limitText);
 if (!Number.isInteger(limit) || limit < 1) refuse(`invalid limit: ${limitText}`);
@@ -120,13 +150,15 @@ const dated = (issue) => (issue.updatedAt ? Date.parse(issue.updatedAt) : Number
 const matches = (issue) =>
   (state === 'ALL' || !issue.state || issue.state === state) &&
   (by === undefined || (!Number.isNaN(Date.parse(by)) && !(dated(issue) > Date.parse(by))));
+// `gh issue list` gives the first 100 comments of an issue and no more, whatever it has (seen on issues with 113, 151 and 231).
+const MAX_LIST_COMMENTS = 100;
+const capped = (issue) =>
+  Array.isArray(issue.comments) ? { ...issue, comments: issue.comments.slice(0, MAX_LIST_COMMENTS) } : issue;
 const projected = (issue) =>
-  asked ? Object.fromEntries(asked.filter((f) => f in issue).map((f) => [f, issue[f]])) : issue;
+  asked ? Object.fromEntries(asked.filter((f) => f in issue).map((f) => [f, capped(issue)[f]])) : capped(issue);
 
 // With a file of issues that say when they were updated they are listed the most recently updated first.
-const source = process.env.CANVAS_FAKE_GH_FILE
-  ? JSON.parse(readFileSync(process.env.CANVAS_FAKE_GH_FILE, 'utf8'))
-  : canned;
+const source = readSource();
 const issues = Array.isArray(source) ? source.filter(matches) : source;
 const ordered =
   Array.isArray(issues) && issues.every((i) => i.updatedAt) ? issues.sort((a, b) => dated(b) - dated(a)) : issues;

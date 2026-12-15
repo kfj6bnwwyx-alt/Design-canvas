@@ -57,6 +57,18 @@ export const listArgs = (repo: string, updatedBy?: string, limit = ISSUE_LIMIT) 
   GH_FIELDS,
 ];
 
+/** One issue with all its comments: unlike the list, `gh issue view` reads past a hundred, a page at a time. */
+export const viewArgs = (issueUrl: string) => ['issue', 'view', issueUrl, '--json', 'comments'];
+
+/** Whether a failed run says every other would fail too (no gh, signed out, rate limited, no network, too slow). */
+export function failsEverywhere(r: RunResult): boolean {
+  if (r.code === 0) return false;
+  if (r.code === null) return true;
+  return /gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401|Bad credentials|401 Unauthorized|rate limit|error connecting|check your internet connection|dial tcp|no such host/i.test(
+    r.stderr,
+  );
+}
+
 /** One plain line on what to do when `gh` failed, or null when it worked. */
 export function ghProblem(r: RunResult, repo: string): string | null {
   if (r.code === 0) return null;
