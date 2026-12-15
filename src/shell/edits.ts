@@ -2,6 +2,7 @@ import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { leftBy, startedAt, startedOver } from './editRestart.ts';
+import { sameCssValue } from './tokenValues.ts';
 
 /** An edit plus the inspector id of the live element it came from (not part of the payload). */
 export interface TrackedEdit {
@@ -190,7 +191,7 @@ export function recordChange(
   const payload = withFromToken(started.payload, fromToken);
   const original = values[key]?.from ?? css.from;
   // Back to the original value, or to the token it came from: nothing is changed any more.
-  const backToOriginal = original === css.to || (!!payload.token && payload.token === fromToken);
+  const backToOriginal = sameCssValue(original, css.to) || (!!payload.token && payload.token === fromToken);
   const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
   if (backToOriginal) delete values[key];
   else values[key] = { from: original, to: css.to, ...(fromToken && { fromToken }) };
