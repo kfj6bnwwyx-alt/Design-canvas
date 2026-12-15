@@ -95,18 +95,35 @@ interface Tailwind {
   colors: Set<string>;
   /** The palette is every colour the project adds: a name in neither it nor Tailwind's own is no colour. */
   paletteRead: boolean;
+  /** v3 config tables set outside `extend`: Tailwind's own spacing keys and colours are gone, and so are its own radii. */
+  spacingReplaced: boolean;
+  colorsReplaced: boolean;
+  /** `rounded-full` is a class: Tailwind's own, or one the config that replaced the radii kept. */
+  fullRadius: boolean;
 }
 
-const themed = (theme: TailwindTheme): Tailwind => ({
-  unit: theme.spacing ?? 4,
-  v4: theme.version === 4,
-  sizes: { ...TEXT_SIZES, ...theme.text },
-  breakpoints: { ...BREAKPOINTS, ...theme.breakpoints },
-  radii: { ...(theme.version === 4 ? RADII_V4 : RADII_V3), ...theme.radius },
-  keys: theme.version === 4 ? {} : { ...theme.spacingKeys },
-  colors: new Set(theme.colors),
-  paletteRead: theme.paletteRead === true,
-});
+/** A named table: Tailwind's own with the project's over it, or the project's alone where its config replaced them. */
+const tableOf = (own: Record<string, number> | undefined, defaults: Record<string, number>, replaced: boolean) =>
+  replaced ? { ...own } : { ...defaults, ...own };
+
+function themed(theme: TailwindTheme): Tailwind {
+  const replaced = new Set(theme.replaces);
+  const v4 = theme.version === 4;
+  const radii = tableOf(theme.radius, v4 ? RADII_V4 : RADII_V3, replaced.has('radius'));
+  return {
+    unit: theme.spacing ?? 4,
+    v4,
+    sizes: tableOf(theme.text, TEXT_SIZES, replaced.has('text')),
+    breakpoints: tableOf(theme.breakpoints, BREAKPOINTS, replaced.has('breakpoints')),
+    radii,
+    keys: v4 ? {} : { ...theme.spacingKeys },
+    colors: new Set(theme.colors),
+    paletteRead: theme.paletteRead === true,
+    spacingReplaced: replaced.has('spacing'),
+    colorsReplaced: replaced.has('colors'),
+    fullRadius: !replaced.has('radius') || Object.hasOwn(radii, 'full'),
+  };
+}
 
 /** A value as a class, and whether that's on the scale rather than an arbitrary value. */
 interface ClassFor {
@@ -144,17 +161,20 @@ function alphaModifier({ v4 }: Tailwind, alpha: number): string {
  * A colour with alpha keeps it as Tailwind's modifier: `bg-[#1f6feb]/50`.
  */
 const colorClass = (tw: Tailwind, prefix: string, value: string) => {
-  if (isTransparent(value)) return named(`${prefix}-transparent`);
-  if (value.toLowerCase() === 'currentcolor') return named(`${prefix}-current`);
+  if (isTransparent(value) && hasKeywordColor(tw, 'transparent')) return named(`${prefix}-transparent`);
+  if (value.toLowerCase() === 'currentcolor' && hasKeywordColor(tw, 'current')) return named(`${prefix}-current`);
   const alpha = /^rgba?\(/i.test(value.trim()) ? parseColor(value)?.a : undefined;
   const hex = wellHex(value);
   if (alpha !== undefined && alpha < 1 && hex) return named(`${prefix}-[${hex}]${alphaModifier(tw, alpha)}`);
   return named(`${prefix}-[${compactRgb(value) ?? underscored(value)}]`);
 };
 
-const radiusClass = ({ radii }: Tailwind, value: string) => {
+/** `bg-transparent`, `bg-current`: Tailwind's own colours, which a config that replaced the palette has to name itself. */
+const hasKeywordColor = ({ colorsReplaced, colors }: Tailwind, name: string) => !colorsReplaced || colors.has(name);
+
+const radiusClass = ({ radii, fullRadius }: Tailwind, value: string) => {
   const n = px(value);
-  if (n !== null && n >= FULL_RADIUS) return named('rounded-full');
+  if (n !== null && n >= FULL_RADIUS && fullRadius) return named('rounded-full');
   const name = n === null ? undefined : Object.keys(radii).find((k) => near(radii[k], n));
   if (name === undefined) return arbitrary(`rounded-[${underscored(value)}]`);
   return named(name ? `rounded-${name}` : 'rounded');
@@ -171,15 +191,15 @@ const leadingClass = ({ v4, unit }: Tailwind, n: number) => {
 };
 
 /** Spacing, margin, gap: n units of the spacing scale; margins may be negative. */
-const spacingClass = ({ v4, unit, keys }: Tailwind, prefix: string, n: number) => {
+const spacingClass = ({ v4, unit, keys, spacingReplaced }: Tailwind, prefix: string, n: number) => {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
   const own = Object.keys(keys).find((k) => near(keys[k], abs));
   if (own !== undefined) return named(`${sign}${prefix}-${own}`);
-  if (!v4 && near(abs, 1)) return named(`${sign}${prefix}-px`);
+  if (!v4 && !spacingReplaced && near(abs, 1)) return named(`${sign}${prefix}-px`);
   const quarter = Math.round((abs / unit) * 4) / 4;
   // A default key the project gave another value no longer means this one.
-  const onScale = v4 || (SPACING_KEYS.includes(quarter) && !(fmt(quarter) in keys));
+  const onScale = v4 || (!spacingReplaced && SPACING_KEYS.includes(quarter) && !(fmt(quarter) in keys));
   return near(abs / unit, quarter) && onScale
     ? named(`${sign}${prefix}-${fmt(quarter)}`)
     : arbitrary(`${sign}${prefix}-[${fmt(abs)}px]`);
@@ -216,6 +236,20 @@ function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
   if (spec.kind === 'radius') return radiusClass(tw, v);
   if (spec.kind === 'font-weight') return arbitrary(`font-[${v}]`);
   return lengthClass(tw, prop, v);
+}
+
+/** The variable a named Tailwind 4 size or radius is (`text-xl`: `--text-xl`); none for the rest, `rounded-none` and `-full` included. */
+function themeVariable({ v4, sizes, radii, fullRadius }: Tailwind, prop: StyleProp, value: string): string | undefined {
+  const { kind } = PROPS[prop];
+  const n = px(value);
+  if (!v4 || n === null || (kind !== 'font-size' && kind !== 'radius')) return undefined;
+  if (kind === 'font-size') {
+    const name = Object.keys(sizes).find((k) => near(sizes[k], n));
+    return name ? `--text-${name}` : undefined;
+  }
+  if (n >= FULL_RADIUS && fullRadius) return undefined;
+  const name = Object.keys(radii).find((k) => near(radii[k], n));
+  return name && name !== 'none' ? `--radius-${name}` : undefined;
 }
 
 /** One end of a device range as a variant: the breakpoint where it lines up, or else an arbitrary width. */
@@ -255,12 +289,15 @@ const OTHER_UTILITIES = new Set(
 );
 
 /** Whether what follows `bg-` or `text-` is a colour. */
-function isColor({ colors, sizes, v4, paletteRead }: Tailwind, v: string): boolean {
+function isColor({ colors, sizes, v4, paletteRead, colorsReplaced }: Tailwind, v: string): boolean {
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
   const name = v.split('/')[0];
-  if (KEYWORD_COLORS.has(name) || colors.has(name)) return true;
+  if (colors.has(name)) return true;
+  // A palette the config replaced, written out whole, has nothing of Tailwind's own, not even `white`.
+  if (paletteRead && colorsReplaced) return false;
+  if (KEYWORD_COLORS.has(name)) return true;
   if (paletteRead) return isDefaultColor(name, v4);
   if (Object.hasOwn(sizes, name)) return false;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
@@ -274,7 +311,7 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
     case 'font-weight':
       return /^\[\d+\]$/.test(v);
     case 'radius':
-      return Object.hasOwn(tw.radii, v) || v === 'full' || v.startsWith('[');
+      return Object.hasOwn(tw.radii, v) || (v === 'full' && tw.fullRadius) || v.startsWith('[');
     case 'opacity':
       return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
     case 'color':
@@ -304,7 +341,8 @@ function currentClass(tw: Tailwind, prop: StyleProp, classes: string, want: stri
 }
 
 /** The default spacing keys in px, less those the project gave another value. */
-const defaultKeys = ({ unit, keys }: Tailwind) => SPACING_KEYS.filter((k) => !(String(k) in keys)).map((k) => k * unit);
+const defaultKeys = ({ unit, keys, spacingReplaced }: Tailwind) =>
+  spacingReplaced ? [] : SPACING_KEYS.filter((k) => !(String(k) in keys)).map((k) => k * unit);
 
 /** The scale of sizes: the spacing keys, then on up. Never ends: see stepOnLadder. */
 const sizeLadder = (tw: Tailwind) =>
@@ -312,7 +350,11 @@ const sizeLadder = (tw: Tailwind) =>
 
 /** The scale to step a property along; null when it has none. */
 function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
-  const spacing = sortedScale([...defaultKeys(tw), ...(tw.v4 ? [] : [1]), ...Object.values(tw.keys)]);
+  const spacing = sortedScale([
+    ...defaultKeys(tw),
+    ...(tw.v4 || tw.spacingReplaced ? [] : [1]),
+    ...Object.values(tw.keys),
+  ]);
   switch (kind) {
     case 'spacing':
     case 'gap':
@@ -328,7 +370,7 @@ function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
     case 'font-size':
       return sortedScale(Object.values(tw.sizes));
     case 'radius':
-      return sortedScale([...Object.values(tw.radii), FULL_RADIUS]);
+      return sortedScale([...Object.values(tw.radii), ...(tw.fullRadius ? [FULL_RADIUS] : [])]);
     case 'line-height':
       return tw.v4
         ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16].map((k) => k * tw.unit)
@@ -354,6 +396,7 @@ export function tailwindScale(theme: TailwindTheme): CssScale {
     describe: (prop, value, scope) => variantFor(tw, scope) + classFor(tw, prop, value).cls,
     current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
     onScale: (prop, value) => classFor(tw, prop, value).on,
+    themeToken: (prop, value) => themeVariable(tw, prop, value),
     step: (prop, value, steps) => stepFor(tw, prop, value, steps),
   };
 }

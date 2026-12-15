@@ -37,7 +37,7 @@ export const valuesFor = (
   /** The token the page's own value came from, when the edit knows (originalToken); else the snapshot is asked. */
   was?: { token?: string },
 ) => {
-  const token = tokenUse(value)?.name;
+  const token = tokenUse(value)?.name ?? scale.themeToken?.(prop, value);
   const fromToken = was ? was.token : el.tokens?.[prop];
   return {
     css: { from: real, to: value },

@@ -1,4 +1,4 @@
-import type { TailwindTheme } from '../../src/shared/project.ts';
+import type { ReplacedTable, TailwindTheme } from '../../src/shared/project.ts';
 import { exportedObjectAt, isPartial, type Lit, readLiteralAt, SKIPPED } from './jsLiteral.ts';
 import { toPx } from './themeCss.ts';
 
@@ -96,6 +96,22 @@ const SECTIONS = [
   ['breakpoints', 'screens'],
 ] as const;
 
+const REPLACEABLE: [ReplacedTable, string][] = [
+  ['spacing', 'spacing'],
+  ['text', 'fontSize'],
+  ['radius', 'borderRadius'],
+  ['breakpoints', 'screens'],
+  ['colors', 'colors'],
+];
+
+/** The tables `theme` sets itself, in full: a table with a spread in it may still hold Tailwind's own entries. */
+function replacedTables(theme: Obj): ReplacedTable[] {
+  return REPLACEABLE.filter(([, key]) => {
+    const table = theme[key];
+    return isObject(table) && !isPartial(table);
+  }).map(([name]) => name);
+}
+
 /** The lengths and colour names in a Tailwind 3 config's `theme`, read as text: anything computed is left out. */
 export function parseTailwindConfig(source: string): Theme {
   const at = exportedObjectAt(source);
@@ -110,5 +126,7 @@ export function parseTailwindConfig(source: string): Theme {
   }
   const colors = [...new Set(both(theme, 'colors').flatMap((table) => colorNames(table)))];
   if (colors.length) out.colors = colors.slice(0, MAX_COLORS);
+  const replaces = replacedTables(theme);
+  if (replaces.length) out.replaces = replaces;
   return out;
 }
