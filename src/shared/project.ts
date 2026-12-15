@@ -30,6 +30,12 @@ export interface TailwindTheme {
   radius?: Record<string, number>;
   /** Colour names in the project's palette (`primary`, `brand-500`): v3 `theme.colors`, v4 `--color-*`. */
   colors?: string[];
+  /**
+   * `colors` is every colour the project adds: its config or stylesheets were read through with no plugin,
+   * preset, spread or import that could add more. Only then is a `bg-*` or `text-*` name outside `colors` and
+   * Tailwind's own palette no colour. Absent: unknown, so a name that isn't another utility is taken as one.
+   */
+  paletteRead?: boolean;
   /** Breakpoints by name (`md` = 768) from v3 `screens` or v4 `--breakpoint-*`, merged over the defaults. */
   breakpoints?: Record<string, number>;
 }
