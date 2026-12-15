@@ -12,8 +12,18 @@ export type ThemeSwitch =
   /** Only `prefers-color-scheme`: a page in an iframe can't be given a different system theme. */
   | { kind: 'media' };
 
+/** The project folder, said without a path: every path in the context is relative to it. */
+export interface ProjectFolder {
+  /** Whether a `package.json`, or Tailwind or Bootstrap in the folder's own files, was found (`project.root` is then `.`). False for a plain folder of static files. */
+  detected: boolean;
+  /** Where the canvas keeps its board, comments and edits, relative to the folder; null when it keeps nothing there. */
+  canvasFiles: string | null;
+}
+
 export interface ProjectContext {
+  /** What was detected. Its `root` is `.` (the project root, which paths below are relative to) or null; never an absolute path. */
   project: ProjectInfo;
+  folder: ProjectFolder;
   /** Breakpoints in px by name: the project's, or its CSS framework's defaults. */
   breakpoints: Record<string, number>;
   /** Design tokens: CSS custom properties from `:root` and `@theme` blocks (`--color-brand: #0a66c2`). */

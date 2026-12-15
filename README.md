@@ -345,7 +345,7 @@ claude mcp add --scope user --transport http canvas http://localhost:4400/__canv
 
 The server sends its full instructions when you connect, and those are what to follow. In short:
 
-1. Read `canvas://context` once per session: the project's breakpoints, design tokens, components and convention docs.
+1. Read `canvas://context` once per session: the project's breakpoints, design tokens, components and convention docs. A folder with no `package.json` still gets its stylesheets' `:root` tokens and `@media` widths, and `gaps` says what wasn't detected and where the canvas keeps its files.
 2. Call `get_pending_edits`. It returns the edits and the comment threads waiting for you.
 3. Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. `from` and `to` are classes under Tailwind or Bootstrap, and CSS values otherwise.
 4. Call `mark_applied` with the `file:line` you changed, or `mark_failed` with why. The canvas re-measures the element in the running app and marks the edit verified or failed, so report honestly.

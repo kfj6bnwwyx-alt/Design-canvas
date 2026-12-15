@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../src/shared/project.ts';
-import { buildContext, readTokens, themeSwitch, tokenFiles } from './context.ts';
+import { buildContext, contextCache, mediaWidths, readTokens, themeSwitch, tokenFiles } from './context.ts';
 import { detectProject } from './detect.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
@@ -194,5 +194,73 @@ describe('buildContext', () => {
     expect(ctx.tokens['--color-brand']).toBe('#f00');
     expect(ctx.breakpoints).toMatchObject({ md: 800, lg: 1024 });
     expect(ctx.theme).toEqual({ kind: 'class', className: 'dark' });
+  });
+});
+
+describe('a folder with no package.json', () => {
+  const PAGE = '<!doctype html><title>x</title><link rel="stylesheet" href="site.css">';
+  const SITE =
+    ':root { --ink: #111; --gap: 8px; }\n@media (min-width: 768px) { p { margin: 0 } }\n@media (max-width: 40em) { p { margin: 1px } }';
+
+  it('is a project folder: tokens and breakpoints come from its own stylesheets', async () => {
+    const dir = await project({ 'index.html': PAGE, 'site.css': SITE });
+    const ctx = await contextCache(dir)();
+    expect(ctx.tokens).toEqual({ '--ink': '#111', '--gap': '8px' });
+    expect(ctx.tokenFiles['--ink']).toEqual(['site.css']);
+    expect(ctx.breakpoints).toEqual({ '640px': 640, '768px': 768 });
+    expect(ctx.folder).toEqual({ detected: false, canvasFiles: '.canvas/' });
+    expect(ctx.gaps.join('\n')).not.toMatch(/No project folder/);
+    expect(ctx.gaps.join('\n')).toMatch(/No package\.json/);
+    expect(ctx.gaps.join('\n')).toMatch(/plain CSS values/);
+  });
+
+  it('never gives an absolute path', async () => {
+    const dir = await project({ 'index.html': PAGE, 'site.css': SITE });
+    const text = JSON.stringify(await contextCache(dir)());
+    expect(text).not.toContain(dir);
+    expect(text).not.toContain(os.tmpdir());
+  });
+
+  it('says nothing is kept when the canvas keeps nothing in the folder', async () => {
+    const dir = await project({ 'index.html': PAGE });
+    const ctx = await contextCache(dir, false)();
+    expect(ctx.folder).toEqual({ detected: false, canvasFiles: null });
+    expect(ctx.gaps.join('\n')).toMatch(/home or root folder/);
+    expect(ctx.gaps.join('\n')).not.toMatch(/No project folder/);
+  });
+
+  it('has the project root as "." and the canvas files in .canvas/ when a package.json is found', async () => {
+    const dir = await project({ 'package.json': '{}' });
+    const ctx = await contextCache(dir)();
+    expect(ctx.project.root).toBe('.');
+    expect(ctx.folder).toEqual({ detected: true, canvasFiles: '.canvas/' });
+    expect(ctx.gaps.join('\n')).not.toMatch(/No package\.json/);
+  });
+
+  it('keeps "no project folder" for a context built with no folder at all', async () => {
+    const ctx = await buildContext(UNKNOWN_PROJECT);
+    expect(ctx.folder).toEqual({ detected: false, canvasFiles: null });
+    expect(ctx.gaps.join('\n')).toMatch(/No project folder was given/);
+  });
+
+  it('puts no path in what detection says', async () => {
+    const dir = await project({ 'index.html': PAGE });
+    const info = await detectProject(dir);
+    expect(info.notes.join('\n')).not.toContain(dir);
+    expect(info.notes.join('\n')).toMatch(/No package\.json/);
+  });
+});
+
+describe('mediaWidths', () => {
+  it('reads min and max widths in px, em and rem, each once, in order', () => {
+    expect(
+      mediaWidths(
+        '@media (min-width:600px){} @media screen and (max-width: 48em) and (min-width:600px){} @media (width >= 30rem){} @media (min-height: 500px){}',
+      ),
+    ).toEqual([480, 600, 768]);
+  });
+  it('stops at a few', () => {
+    const css = Array.from({ length: 30 }, (_, i) => `@media (min-width: ${300 + i * 10}px){}`).join('');
+    expect(mediaWidths(css)).toHaveLength(12);
   });
 });

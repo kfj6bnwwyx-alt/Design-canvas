@@ -244,7 +244,7 @@
 <p><code>canvas setup</code> runs that for you. Without <code>--scope user</code>, it only works in the folder you ran it in.</p>
 <p>The server sends its full instructions when you connect, and those are what to follow. In short:</p>
 <ol>
-  <li><span class="step">Read <code>canvas://context</code> once per session: the project's breakpoints, design tokens, components and convention docs.</span></li>
+  <li><span class="step">Read <code>canvas://context</code> once per session: the project's breakpoints, design tokens, components and convention docs. A folder with no <code>package.json</code> still gets its stylesheets' <code>:root</code> tokens and <code>@media</code> widths, and <code>gaps</code> says what wasn't detected and where the canvas keeps its files.</span></li>
   <li><span class="step">Call <code>get_pending_edits</code>. It returns the edits and the comment threads waiting for you.</span></li>
   <li><span class="step">Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. <code>from</code> and <code>to</code> are classes under Tailwind or Bootstrap, and CSS values otherwise.</span></li>
   <li><span class="step">Call <code>mark_applied</code> with the <code>file:line</code> you changed, or <code>mark_failed</code> with why. The canvas re-measures the element in the running app, so report honestly.</span></li>
