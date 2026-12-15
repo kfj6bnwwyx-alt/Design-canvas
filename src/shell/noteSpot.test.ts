@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import type { Board } from './board.ts';
 import { boxesOverlap, noteBox } from './freeSpace.ts';
 import { freeNoteSpot } from './noteSpot.ts';
+
+// CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const board = (notes: Board['notes'], docs: Board['docs'] = []): Board => ({ frames: [], notes, docs, connectors: [] });
 const note = (id: string, x: number, y: number) => ({ id, x, y, runs: [] });

@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { Window as HappyWindow } from 'happy-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { watchOwnFrames } from './ownFrames.ts';
+
+// CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 // happy-dom doesn't load frames: each is a window of its own, set as the frame's, as a loaded one's is.
 type Nested = Window & typeof globalThis;

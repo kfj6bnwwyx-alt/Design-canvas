@@ -3,11 +3,14 @@ import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
 import { EditStore, parseEdits, threadVerified } from './edits.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
+
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
 
 const edit = (id: string): Edit => ({
   id,

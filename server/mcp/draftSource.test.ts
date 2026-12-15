@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { draftSource, type PageSources } from './draftSource.ts';
+
+// CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const PAGE = '<!doctype html><html><head></head><body><h1 class="t">Home</h1><p>x</p></body></html>';
 const info = { id: 's', page: '/', width: 1280, takenAt: 1, scrollY: 0 };

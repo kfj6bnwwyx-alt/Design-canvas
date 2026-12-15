@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatComments, parseComments } from '../comments/format.ts';
 import { runIssues } from './index.ts';
 
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
+
 const FAKE = path.resolve('fixtures/fake-gh.mjs');
 let dir: string;
 let out: string;

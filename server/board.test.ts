@@ -6,7 +6,29 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BoardFile } from './board.ts';
 import { startCanvas } from './canvas.ts';
+import { watchFolder } from './folderWatch.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
+
+/**
+ * Resolves once a watch on `dir` hears a change. Where the file system's events come from a stream that starts a moment
+ * after `watch` returns (macOS), a write made right after it, 8 in 60 times, is never heard at all, however long it's
+ * waited for; a watch made earlier is live once a later one has heard.
+ */
+async function heardIn(dir: string): Promise<void> {
+  let heard = false;
+  const stop = watchFolder(dir, () => (heard = true), 20);
+  try {
+    await vi.waitFor(
+      async () => {
+        await fs.writeFile(path.join(dir, 'probe'), String(Math.random()));
+        expect(heard).toBe(true);
+      },
+      { timeout: 20_000, interval: 50 },
+    );
+  } finally {
+    stop();
+  }
+}
 
 const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), 'canvas-board-'));
 const cleanUp = (dir: string) => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -338,14 +360,15 @@ describe('BoardFile', () => {
     file.onSaid((s) => said.push(s));
     const stop = file.watch(() => {}, 20);
     const board = path.join(root, '.canvas', 'board.json');
+    await heardIn(path.dirname(board));
     await fs.writeFile(board, '<<<<<<< HEAD\n{');
-    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable' }]), { timeout: 10_000 });
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable' }]), { timeout: 20_000 });
     await fs.writeFile(board, '<<<<<<< HEAD\n{\n');
-    await new Promise((r) => setTimeout(r, 400));
-    expect(said).toHaveLength(2);
+    // Heard when the watcher gets to it, which on a busy machine is not within any fixed time.
+    await vi.waitFor(() => expect(said).toHaveLength(2), { timeout: 20_000 });
     stop();
     await cleanUp(root);
-  });
+  }, 60_000);
 
   it('keeps a board that has merge conflicts, which the next save would otherwise replace', async () => {
     const root = await tempDir();

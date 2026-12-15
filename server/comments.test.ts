@@ -11,6 +11,9 @@ import { startCanvas } from './canvas.ts';
 import { formatComments, parseComments } from './comments/format.ts';
 import { CommentStore } from './comments.ts';
 
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
+
 const ana = { kind: 'person' as const, name: 'Ana' };
 const header: CommentAnchor = {
   kind: 'element',

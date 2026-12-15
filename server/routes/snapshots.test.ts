@@ -3,8 +3,24 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startCanvas } from '../canvas.ts';
+
+// The built scripts aren't there in a worktree nobody has built: a unit test serves a stand-in for them.
+vi.mock('../shellFiles.ts', () => {
+  const script = async (res: http.ServerResponse) => {
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+    res.end('/* stand-in */');
+  };
+  return {
+    shellAssets: async () => ({
+      shell: (_req: http.IncomingMessage, res: http.ServerResponse) => void res.writeHead(404).end(),
+      inspector: script,
+      early: script,
+      reader: script,
+    }),
+  };
+});
 
 type Canvas = http.Server & { draftsServer: http.Server };
 

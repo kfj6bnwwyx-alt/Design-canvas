@@ -6,6 +6,9 @@ import { ClaudeRuns } from '../claude/runs.ts';
 import { codexAgent } from './codex/agent.ts';
 import { devinAgent } from './devin/agent.ts';
 
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
+
 // Other agents through the runner, as the canvas uses them, with stand-ins speaking their protocols.
 const fixture = (name: string) => path.resolve('fixtures', name);
 const CLAUDE = fixture('fake-claude.mjs');
