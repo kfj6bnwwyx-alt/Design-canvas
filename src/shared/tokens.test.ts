@@ -135,6 +135,8 @@ describe('tokenAgrees', () => {
     ['md:bg-brand-500', '--color-brand-500'],
     ['rounded-lg', '--radius-lg'],
     ['text-sm', '--text-sm'],
+    ['leading-tight', '--leading-tight'],
+    ['pt-gutter', '--spacing-gutter'],
   ])('takes %s for %s', (to, token) => {
     expect(tokenAgrees(to, token)).toBe(true);
   });

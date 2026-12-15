@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Change } from '../shared/edit.ts';
-import { changedIn, offScaleIn, replacedIn, setStyleMessage, valuesFor } from './editMessages.ts';
+import { changedIn, offScaleIn, overriddenIn, replacedIn, setStyleMessage, valuesFor } from './editMessages.ts';
+import type { Scope } from './edits.ts';
 import { rawCss } from './scaleCore.ts';
+import { tailwindScale } from './scaleTailwind.ts';
 
 const change = (prop: string, offScale?: true): Change => ({ prop, from: '1px', to: '2px', offScale });
 
@@ -140,5 +142,53 @@ describe('changedIn and offScaleIn', () => {
   it('is empty for no changes', () => {
     expect(changedIn([]).size).toBe(0);
     expect(offScaleIn([]).size).toBe(0);
+  });
+});
+
+describe('valuesFor on an element a width variant overrides', () => {
+  const tw = tailwindScale({ version: 4 });
+  const el = { classes: 'p-2 md:p-6', tokens: undefined };
+  const call = (scope: Scope | null, width?: number) =>
+    valuesFor(tw, el, 'padding-top', '24px', '16px', scope, undefined, width).payload;
+
+  it('names the variant class in force at the screen’s width', () => {
+    expect(call(null, 1000)).toMatchObject({ from: 'p-2', to: 'pt-4', overriddenBy: 'md:p-6' });
+  });
+
+  it('names none where the base class is in force, with no width, or for a scoped edit', () => {
+    expect(call(null, 390).overriddenBy).toBeUndefined();
+    expect(call(null).overriddenBy).toBeUndefined();
+    const scope = { breakpoint: 'Tablet', media: '(min-width: 768px) and (max-width: 1279.98px)' };
+    expect(call(scope, 1000).overriddenBy).toBeUndefined();
+  });
+});
+
+describe('overriddenIn', () => {
+  it('maps each changed prop to the variant class that overrides it', () => {
+    const a: Change = { prop: 'padding-top', from: 'p-2', to: 'p-4', overriddenBy: 'md:p-6' };
+    expect(overriddenIn([a, change('color')])).toEqual(new Map([['padding-top', 'md:p-6']]));
+  });
+});
+
+describe('valuesFor on a v4 variable shorthand with an alpha', () => {
+  const tw = tailwindScale({ version: 4 });
+  const el = { classes: 'bg-(--surface)/50', tokens: { 'background-color': '--surface' } as never };
+
+  it('keeps the shorthand and does not say a token was replaced', () => {
+    const { payload } = valuesFor(
+      tw,
+      el,
+      'background-color',
+      'rgba(31, 111, 235, 0.5)',
+      'rgba(31, 111, 235, 0.3)',
+      null,
+    );
+    expect(payload).toMatchObject({ from: 'bg-(--surface)/50', to: 'bg-(--surface)/30' });
+    expect(payload.fromToken).toBeUndefined();
+  });
+
+  it('still says a token was replaced when the new class does not use it', () => {
+    const { payload } = valuesFor(tw, el, 'background-color', 'rgba(31, 111, 235, 0.5)', 'rgba(200, 0, 0, 0.3)', null);
+    expect(payload.fromToken).toBe('--surface');
   });
 });

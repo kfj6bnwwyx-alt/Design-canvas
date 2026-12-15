@@ -11,6 +11,7 @@ import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
+import type { Shadowed } from './variantOverride.ts';
 import { type Check, differences, notFoundOn, plan } from './verify.ts';
 
 /** How long to keep re-measuring while the app reloads (HMR, or a full reload). */
@@ -43,6 +44,8 @@ interface Options {
    * no live reload) is reloaded once before the edit fails. Without it nothing is reloaded and nothing said.
    */
   pages?: Pages;
+  /** Which screens show a variant's class where a change is to the base class's: the change is looked for in the others. */
+  shadowed?: Shadowed;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
@@ -211,7 +214,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       const id = t.edit.id;
       // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
       if (sendState(t, opts.sent[id]) !== 'applied' || running.current.has(id)) continue;
-      const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected);
+      const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected, opts.shadowed);
       if (!checks) continue;
       running.current.add(id);
       verify(t, checks)

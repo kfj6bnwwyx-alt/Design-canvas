@@ -19,6 +19,8 @@ import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
+import { shadowedBy, unshowable } from './variantOverride.ts';
+import { showingFrames } from './verify.ts';
 import type { Device } from './viewport.ts';
 
 type Measured = Extract<InspectorMessage, { type: 'measured' }>;
@@ -78,7 +80,9 @@ export function useEditing({
     detached: status.detached,
   });
   const reads = useTokenReads(inspectors, frames);
+  const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const onMeasured = useVerification({
+    shadowed,
     edits: edits.edits,
     sent: sentEdits.sent,
     frames,
@@ -118,7 +122,9 @@ export function useEditing({
   const scopeDevice = scopeFrame ? deviceOf(scopeFrame) : null;
   const scope: Scope | null = scoped && scopeDevice ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
   const uncheckable = (t: TrackedEdit) =>
-    noScreenCanCheck(t, sendState(t, sentEdits.sent[t.edit.id]), frames, status.connected, reads.has, reads.reported);
+    noScreenCanCheck(t, sendState(t, sentEdits.sent[t.edit.id]), frames, status.connected, reads.has, reads.reported) ||
+    (sendState(t, sentEdits.sent[t.edit.id]) === 'applied' &&
+      unshowable(t, showingFrames(t, frames, status.connected), shadowed));
   return {
     scale,
     sentEdits,

@@ -31,6 +31,7 @@ interface ElementProps {
     | 'changedProps'
     | 'offScaleProps'
     | 'replacedProps'
+    | 'overriddenProps'
     | 'change'
     | 'resetElement'
     | 'tokens'
@@ -53,6 +54,7 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       changed={edits.changedProps(elementSel, scope)}
       offScale={edits.offScaleProps(elementSel, scope)}
       replaced={edits.replacedProps(elementSel, scope)}
+      overridden={edits.overriddenProps(elementSel, scope)}
       tokens={choices}
       scope={scope}
       device={edits.scopeDevice?.name ?? ''}

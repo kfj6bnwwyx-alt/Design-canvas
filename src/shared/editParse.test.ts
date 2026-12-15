@@ -108,3 +108,21 @@ describe('isEdit for a token', () => {
     expect(isEdit({ ...edit, token: { name: '--brand' } })).toBe(false);
   });
 });
+
+describe('isEdit for a change a variant class overrides', () => {
+  const change = { prop: 'padding-top', from: 'p-2', to: 'p-4', overriddenBy: 'md:p-6' };
+
+  it('takes the variant class in force', () => {
+    expect(isEdit({ ...edit, changes: [change] })).toBe(true);
+    expect(isEdit({ ...edit, changes: [{ ...change, overriddenBy: undefined }] })).toBe(true);
+  });
+
+  it.each([
+    ['a class with no variant', { ...change, overriddenBy: 'p-6' }],
+    ['text that is not a class', { ...change, overriddenBy: 'md: p-6' }],
+    ['something that is not text', { ...change, overriddenBy: true }],
+    ['a class too long to be one', { ...change, overriddenBy: `md:${'p'.repeat(200)}` }],
+  ])('refuses %s', (_, bad) => {
+    expect(isEdit({ ...edit, changes: [bad] })).toBe(false);
+  });
+});

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { changedIn, offScaleIn, replacedIn } from './editMessages.ts';
+import { changedIn, offScaleIn, overriddenIn, replacedIn } from './editMessages.ts';
 import {
   applyChange,
   applyToken,
@@ -65,6 +65,8 @@ export interface EditsApi {
   offScaleProps: (sel: ElementSelection, scope: Scope | null) => Set<string>;
   /** Props whose value was a token's and now is none's, with the token each replaces. */
   replacedProps: (sel: ElementSelection, scope: Scope | null) => Map<string, string>;
+  /** Props whose value a class under a width variant sets at the screen's width, with that class. */
+  overriddenProps: (sel: ElementSelection, scope: Scope | null) => Map<string, string>;
 }
 
 /**
@@ -110,5 +112,6 @@ export function useEdits(
     changedProps: (sel, scope) => changedIn(changesInScope(work, sel, scope)),
     offScaleProps: (sel, scope) => offScaleIn(changesInScope(work, sel, scope)),
     replacedProps: (sel, scope) => replacedIn(changesInScope(work, sel, scope)),
+    overriddenProps: (sel, scope) => overriddenIn(changesInScope(work, sel, scope)),
   };
 }

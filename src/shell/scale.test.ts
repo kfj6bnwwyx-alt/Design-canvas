@@ -292,6 +292,16 @@ describe('tailwindScale colours with alpha', () => {
     );
   });
 
+  it('keeps a v4 variable shorthand when only its alpha changes', () => {
+    const was = (cls: string, value = 'rgba(31, 111, 235, 0.5)') => ({ cls, value });
+    const to = (value: string, w: ReturnType<typeof was>) => v4.describe('background-color', value, null, w);
+    expect(to('rgba(31, 111, 235, 0.3)', was('bg-(--surface)/50'))).toBe('bg-(--surface)/30');
+    expect(to('rgba(31, 111, 235, 1)', was('bg-(--surface)/50'))).toBe('bg-(--surface)');
+    expect(to('rgba(31, 111, 235, 0.4)', was('bg-(--surface)', 'rgb(31, 111, 235)'))).toBe('bg-(--surface)/40');
+    // Another colour is written as itself.
+    expect(to('rgba(200, 0, 0, 0.3)', was('bg-(--surface)/50'))).toBe('bg-[#c80000]/30');
+  });
+
   it('writes the new colour as before when the colour changed, or the class names none', () => {
     const named = tailwindScale({ version: 4, colors: ['brand'] });
     const w = (cls: string | null) => ({ cls, value: 'rgba(31, 111, 235, 0.5)' });
@@ -300,9 +310,6 @@ describe('tailwindScale colours with alpha', () => {
       'bg-[#1f6feb]/30',
     );
     expect(named.describe('background-color', 'rgba(31, 111, 235, 0.3)', null, w(null))).toBe('bg-[#1f6feb]/30');
-    expect(named.describe('background-color', 'rgba(31, 111, 235, 0.3)', null, w('bg-(--surface)/50'))).toBe(
-      'bg-[#1f6feb]/30',
-    );
     // v3 has the same modifier for a palette name, on the steps it has.
     const v3 = tailwindScale({ version: 3, colors: ['brand'] });
     expect(v3.describe('color', 'rgba(31, 111, 235, 0.3)', null, { cls: 'text-brand/50', value: w(null).value })).toBe(

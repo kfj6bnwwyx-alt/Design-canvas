@@ -7,6 +7,7 @@ import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import { replacesLabel } from './tokenField.ts';
 import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
+import { NO_SCREEN_SHOWS_BASE, overriddenLabel } from './variantOverride.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
   unsent: 'Not sent',
@@ -30,7 +31,7 @@ function ChangeRow({
   // A value that was a token's and is now none's is warned about, as one off the scale is.
   const replaces = !!c.fromToken && !c.token;
   return (
-    <li className={c.offScale || replaces ? 'is-off-scale' : undefined}>
+    <li className={c.offScale || replaces || c.overriddenBy ? 'is-off-scale' : undefined}>
       {!ofToken && (
         <span className="prop" title={c.media}>
           {c.prop}
@@ -48,6 +49,14 @@ function ChangeRow({
       {replaces && c.fromToken && (
         <span className="off-scale" title="Sent as a plain value. Choose a token in its field to keep using one.">
           {replacesLabel(c.fromToken)}
+        </span>
+      )}
+      {c.overriddenBy && (
+        <span
+          className="off-scale"
+          title="Sent as a change to the base class, which the page doesn't show at the width it was made at. Claude is told."
+        >
+          {overriddenLabel(c.overriddenBy)}
         </span>
       )}
       {c.offScale && (
@@ -70,7 +79,7 @@ interface EditRowProps {
   held: boolean;
   variant: string | undefined;
   detached: boolean;
-  /** A token edit that waits to be checked and no screen can check it. */
+  /** An applied edit that waits to be checked and no screen can check it: a token no page declares, or a change a variant's class shadows everywhere. */
   uncheckable: boolean;
   scaleName: string;
   onSelect: (t: TrackedEdit) => void;
@@ -163,7 +172,7 @@ export function EditRow({
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>
       )}
-      {uncheckable && <p className="edit-unchecked">{NO_SCREEN_TO_CHECK}</p>}
+      {uncheckable && <p className="edit-unchecked">{t.edit.token ? NO_SCREEN_TO_CHECK : NO_SCREEN_SHOWS_BASE}</p>}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
         {label}

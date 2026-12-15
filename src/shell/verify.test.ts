@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
+import { tailwindScale } from './scaleTailwind.ts';
+import { shadowedBy, unshowable } from './variantOverride.ts';
 import { differences, notFoundOn, plan, sameValue } from './verify.ts';
 import { DEVICES } from './viewport.ts';
 
@@ -65,6 +67,36 @@ describe('plan', () => {
     expect(plan(editWith(false), [frame('c', '/', 'Laptop')], { c: true })).toBeNull();
     expect(plan(editWith(true), [frame('a', '/orders', 'Laptop')], { a: true })).toBeNull();
     expect(plan(editWith(false), frames, { c: true })).toBeNull();
+  });
+
+  describe('a change a width variant class shadows', () => {
+    const tw = tailwindScale({ version: 4 });
+    const shadowed = shadowedBy(tw);
+    const shadowedEdit = (): TrackedEdit => {
+      const edit = editWith(false);
+      edit.edit.changes[0] = { ...edit.edit.changes[0], from: 'p-2', to: 'p-4', overriddenBy: 'md:p-6' };
+      return edit;
+    };
+    const wide = [frame('a', '/orders', 'Laptop'), frame('b', '/orders', 'Tablet')];
+    const mixed = [...wide, frame('m', '/orders', 'Mobile')];
+
+    it('is checked only in the screens where the variant does not apply', () => {
+      expect(plan(shadowedEdit(), mixed, { a: true, b: true, m: true }, shadowed)).toEqual([
+        { frameId: 'm', expected: { 'padding-top': '16px' } },
+      ]);
+    });
+
+    it('has no screen to check in when the variant applies in every open one, so it is left applied', () => {
+      expect(plan(shadowedEdit(), wide, { a: true, b: true }, shadowed)).toBeNull();
+      expect(unshowable(shadowedEdit(), wide, shadowed)).toBe(true);
+      expect(unshowable(shadowedEdit(), mixed, shadowed)).toBe(false);
+      expect(unshowable(shadowedEdit(), [], shadowed)).toBe(false);
+      expect(unshowable(editWith(false), wide, shadowed)).toBe(false);
+    });
+
+    it('is checked everywhere when nothing says it is shadowed', () => {
+      expect(plan(shadowedEdit(), wide, { a: true, b: true })?.length).toBe(2);
+    });
   });
 });
 
