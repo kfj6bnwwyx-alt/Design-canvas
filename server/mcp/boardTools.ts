@@ -19,6 +19,10 @@ import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
 import { splitSetsNote } from './splitSets.ts';
 
+/** Said where the board is read and no canvas tab has reported it. */
+const NO_TAB =
+  'No canvas tab has reported the board yet, so this may not be the whole board: ask the user to open the canvas, then call again.';
+
 /** At one go: more would be a board nobody can read. */
 const MAX_AT_ONCE = 20;
 
@@ -40,23 +44,25 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    async () =>
-      text(
-        names()
-          .filter((n) => n.kind === 'screen')
-          .map(({ name, page, device, height, ready, set }) => {
-            const slug = draftSlug(page);
-            return {
-              name,
-              page,
-              device,
-              ...(height !== undefined && { height }),
-              ...(ready && { ready }),
-              ...(set !== undefined && { set }),
-              ...(slug && { draft: draftFile(slug) }),
-            };
-          }),
-      ),
+    async () => {
+      const screens = names()
+        .filter((n) => n.kind === 'screen')
+        .map(({ name, page, device, height, ready, set }) => {
+          const slug = draftSlug(page);
+          return {
+            name,
+            page,
+            device,
+            ...(height !== undefined && { height }),
+            ...(ready && { ready }),
+            ...(set !== undefined && { set }),
+            ...(slug && { draft: draftFile(slug) }),
+          };
+        });
+      // The board lives in an open tab: with none, an empty list would read as a board with nothing on it.
+      if (!screens.length && !options.boardNotes()) return text({ screens, note: NO_TAB });
+      return text(screens);
+    },
   );
 
   registerAddTools(server, options);
@@ -287,7 +293,7 @@ function registerReadingTools(server: McpServer, store: EditStore, { names, boar
           notes: [],
           docs: [],
           lines: [],
-          note: 'No canvas tab has reported the board yet; open the canvas.',
+          note: NO_TAB,
         });
       return text({ ...board, note: COMMENTS_NOTE });
     },
@@ -330,7 +336,8 @@ function registerVariantTool(server: McpServer, { propose }: BoardOptions) {
         'Show the user another version of a screen to compare, for requests like "show me two options". Adds a named ' +
         'variant next to the screen, starting from what that screen shows now, with your changes previewed in it. ' +
         'Nothing changes in source: the user compares, picks a version and sends it; you then get the chosen edits ' +
-        'from get_pending_edits. Call it once per option.',
+        'from get_pending_edits. Call it once per option. To answer a comment thread with a preview, use suggest_edits: ' +
+        'it keeps the preview and the reply on the thread.',
       inputSchema: {
         screen: z
           .string()

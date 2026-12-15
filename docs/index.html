@@ -281,6 +281,7 @@
 <h3>Resources</h3>
 <ul>
   <li><code>canvas://context</code>: the project's framework, scale, tokens, components and docs.</li>
+  <li><code>canvas://guide/edits</code>, <code>screens</code>, <code>drafts</code>, <code>board</code>, <code>documents</code> and <code>comments</code>: the longer instructions for each job. The server's own instructions say what every task needs and point here, because Claude Code keeps only the first 4,096 characters of them.</li>
   <li><code>canvas://edits/{id}/context</code>: how many similar elements the page has, and the components and tokens likely involved.</li>
   <li><code>canvas://edits/{id}/picture</code>: a picture of the element as the page showed it when the edit was sent, before the change. <code>get_pending_edits</code> lists it as <code>picture</code> once it has been taken (it needs Google Chrome).</li>
   <li><code>canvas://activity</code>: who did what to each edit and thread.</li>
