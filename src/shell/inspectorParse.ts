@@ -65,6 +65,8 @@ const liveToken = shape({
   // What the shell makes an edit of, so it is held to what an edit may carry.
   value: isTokenValue,
   declared: optional(isTokenValue),
+  color: optional(isTokenValue),
+  triplet: optional((v) => v === 'hsl' || v === 'rgb' || v === 'oklch' || v === 'oklab'),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 

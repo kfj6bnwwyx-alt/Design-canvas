@@ -95,6 +95,47 @@ test('a colour token changes in screens of different devices, survives a reload,
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
 });
 
+/** The board with `path` added as its second screen, and the tokens listed. */
+async function openWith(page: Page, path: string, ready: string) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: path }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator(ready)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tokens')).toBeVisible();
+}
+
+test('a named colour and a triplet the page wraps are colours, and a triplet is edited as one', async ({ page }) => {
+  await openWith(page, '/colors.html', '.swatch');
+  // The name is a colour the browser resolves, shown as written and painted as what it comes to.
+  await expect(row(page, '--accent').locator('.color-value')).toHaveText('rebeccapurple');
+  await expect(row(page, '--accent').locator('input[type="color"]')).toHaveValue('#663399');
+  // A triplet used as `hsl(var(--x) / .9)`, `rgb(var(--x))` and `oklch(var(--x))` is one, shown as written.
+  await expect(row(page, '--primary').locator('.color-value')).toHaveText('222 47% 11%');
+  await expect(row(page, '--primary').locator('input[type="color"]')).toHaveValue('#0f1729');
+  await expect(row(page, '--edge').locator('input[type="color"]')).toHaveValue('#228b22');
+  await expect(row(page, '--ink').locator('input[type="color"]')).toHaveCount(1);
+  // Three numbers the page never wraps are not a colour.
+  await expect(row(page, '--ratio').locator('input[type="color"]')).toHaveCount(0);
+
+  // Picking writes the triplet form back, for the function the page uses, in every screen.
+  await row(page, '--primary').locator('input[type="color"]').fill('#ff0000');
+  await expect.poll(() => tokenIn(page, 1, '--primary')).toBe('0 100% 50%');
+  await row(page, '--edge').locator('input[type="color"]').fill('#0000ff');
+  await expect.poll(() => tokenIn(page, 1, '--edge')).toBe('0, 0, 255');
+  await row(page, '--accent').locator('input[type="color"]').fill('#00ff00');
+  await expect.poll(() => tokenIn(page, 1, '--accent')).toBe('#00ff00');
+  await expect(page.locator('.edit-list > li')).toHaveCount(3);
+  // The triplet's panel row has no alpha: a triplet holds none.
+  await expect(row(page, '--primary').locator('input[aria-label$="alpha"]')).toBeDisabled();
+});
+
 test('undo takes a token change back in every screen', async ({ page }) => {
   await openTwoSizes(page);
   await page.getByRole('heading', { name: /^Tokens/ }).click();

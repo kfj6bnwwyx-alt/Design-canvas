@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_TOKENS } from '../shared/tokens.ts';
 import { isOwnSheet } from './embedShield.ts';
 import { declaredTokenNames, readTokenReport, readTokens, rootDeclarations, TokenPreview } from './tokens.ts';
+
+// happy-dom can't hold a colour the way a browser does; the real resolution is in e2e/tokens.spec.ts.
+vi.mock('./colorTokens.ts', async (original) => ({
+  ...(await original<typeof import('./colorTokens.ts')>()),
+  resolveColor: () => null,
+}));
 
 function page(css: string): void {
   const style = document.createElement('style');

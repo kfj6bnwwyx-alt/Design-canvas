@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Colours a token's value doesn't show</title>
+    <!-- Not in a stylesheet the other pages read: this page's tokens are its own (e2e/tokens.spec.ts). -->
+    <style>
+      :root {
+        /* A name the browser knows. */
+        --accent: rebeccapurple;
+        /* shadcn's form: bare triplets a stylesheet wraps in a colour function. */
+        --primary: 222 47% 11%;
+        --edge: 34, 139, 34;
+        --ink: 0.62 0.2 29;
+        /* Three numbers nothing wraps in a colour function: not a colour. */
+        --ratio: 16 9 1;
+      }
+      .swatch {
+        padding: 16px;
+        font-family: system-ui, sans-serif;
+        color: hsl(var(--primary) / 0.9);
+        border: 2px solid rgb(var(--edge));
+        background: oklch(var(--ink));
+        outline-color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="swatch">A page with colours in other forms</div>
+  </body>
+</html>
