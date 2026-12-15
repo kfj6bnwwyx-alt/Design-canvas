@@ -197,6 +197,38 @@ describe('buildContext', () => {
   });
 });
 
+describe('Angular components', () => {
+  it('are found by their @Component decorator, since Angular 20 files carry no .component suffix', async () => {
+    const dir = await project({
+      'package.json': '{"dependencies":{"@angular/core":"^21.0.0"}}',
+      'src/app/card-list.ts':
+        "import { Component } from '@angular/core';\n@Component({ selector: 'app-card-list', template: '' })\nexport class CardList {}",
+      'src/app/app.ts': "@Component({ selector: 'app-root', template: '' })\nexport class App {}",
+      'src/app/legacy.component.ts': '',
+      'src/app/format.ts': 'export const format = (s: string) => s;',
+      'src/app/app.config.ts': '@Component({}) export class NotOne {}',
+      'src/main.ts': '@Component({}) export class Boot {}',
+    });
+    const ctx = await buildContext(await detectProject(dir));
+    expect(ctx.components).toEqual(
+      expect.arrayContaining([
+        { name: 'CardList', file: 'src/app/card-list.ts' },
+        { name: 'App', file: 'src/app/app.ts' },
+        { name: 'Legacy', file: 'src/app/legacy.component.ts' },
+      ]),
+    );
+    expect(ctx.components).toHaveLength(3);
+  });
+
+  it('are not looked for in a project that is not Angular', async () => {
+    const dir = await project({
+      'package.json': '{"dependencies":{"react":"^19.0.0"}}',
+      'src/card-list.ts': '@Component({}) export class CardList {}',
+    });
+    expect((await buildContext(await detectProject(dir))).components).toEqual([]);
+  });
+});
+
 describe('a folder with no package.json', () => {
   const PAGE = '<!doctype html><title>x</title><link rel="stylesheet" href="site.css">';
   const SITE =
