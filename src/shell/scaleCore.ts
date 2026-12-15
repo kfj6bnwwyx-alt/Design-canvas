@@ -3,6 +3,12 @@ import type { StyleProp } from '../shared/protocol.ts';
 import type { Scope } from './edits.ts';
 import { PROPS } from './styleProps.ts';
 
+/** What a change starts from: the class that set the property (null when none did) and the value the page really has. */
+export interface Was {
+  cls: string | null;
+  value: string;
+}
+
 /**
  * How a CSS framework expresses and steps a property (SPEC.md section 3):
  * raw CSS, Tailwind (theme scale, class swaps like `pt-3 → pt-4`) or
@@ -13,9 +19,10 @@ export interface CssScale {
   /**
    * The payload value for a CSS value: a class (`pt-4`, `md:max-xl:pt-4`) when
    * the framework can express it, an arbitrary-value class (`pt-[13px]`) or the
-   * raw value when it can't.
+   * raw value when it can't. `was` is what the change starts from, which a framework may keep the name of (Tailwind's
+   * `bg-brand/50` with only its alpha changed stays `bg-brand/30`).
    */
-  describe(prop: StyleProp, value: string, scope: Scope | null): string;
+  describe(prop: StyleProp, value: string, scope: Scope | null, was?: Was): string;
   /** The class on the element that sets `prop` in this scope today, or null (then `from` is the CSS value). */
   current(prop: StyleProp, classes: string, scope: Scope | null): string | null;
   /** Whether `value` is on the framework's scale; false flags an edit for the guardrails. */

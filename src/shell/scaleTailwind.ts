@@ -13,7 +13,9 @@ import {
   stepOnLadder,
   stepOnScale,
   stepRaw,
+  type Was,
 } from './scaleCore.ts';
+import { keptName } from './scaleTailwindAlpha.ts';
 import { escapedName, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 import { isDefaultColor, KEYWORD_COLORS } from './tailwindColors.ts';
@@ -389,11 +391,28 @@ function stepFor(tw: Tailwind, prop: StyleProp, value: number, steps: number): n
   return list ? stepOnScale(list, value, steps) : stepRaw(prop, value, steps);
 }
 
+/** The class for a value in this scope: the colour's own name when only its alpha changed, else what the scale makes of it. */
+function describeClass(
+  tw: Tailwind,
+  prop: StyleProp,
+  value: string,
+  scope: Scope | null,
+  was: Was | undefined,
+): string {
+  const variant = variantFor(tw, scope);
+  const keeping = {
+    isColor: (name: string) => isColor(tw, name),
+    modifier: (alpha: number) => alphaModifier(tw, alpha),
+  };
+  const kept = was && PROPS[prop].kind === 'color' && keptName(keeping, PROPS[prop].tw[0], variant, value, was);
+  return kept || variant + classFor(tw, prop, value).cls;
+}
+
 export function tailwindScale(theme: TailwindTheme): CssScale {
   const tw = themed(theme);
   return {
     css: 'tailwind',
-    describe: (prop, value, scope) => variantFor(tw, scope) + classFor(tw, prop, value).cls,
+    describe: (prop, value, scope, was) => describeClass(tw, prop, value, scope, was),
     current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
     onScale: (prop, value) => classFor(tw, prop, value).on,
     themeToken: (prop, value) => themeVariable(tw, prop, value),

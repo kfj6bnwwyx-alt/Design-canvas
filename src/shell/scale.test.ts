@@ -236,6 +236,46 @@ describe('tailwindScale colours with alpha', () => {
     );
   });
 
+  it('keeps the name of a palette colour when only its alpha changes', () => {
+    const named = tailwindScale({ version: 4, colors: ['brand', 'brand-500'] });
+    const was = (cls: string | null, value = 'rgba(31, 111, 235, 0.5)') => ({ cls, value });
+    const alpha = (to: string, w: ReturnType<typeof was>, at: Scope | null = null) =>
+      named.describe('background-color', to, at, w);
+    expect(alpha('rgba(31, 111, 235, 0.3)', was('bg-brand/50'))).toBe('bg-brand/30');
+    expect(alpha('rgba(31, 111, 235, 0.375)', was('bg-brand/50'))).toBe('bg-brand/[0.375]');
+    // Opaque again is the plain name; from opaque, the modifier is added.
+    expect(alpha('rgba(31, 111, 235, 1)', was('bg-brand/50'))).toBe('bg-brand');
+    expect(alpha('rgba(31, 111, 235, 0.4)', was('bg-brand-500', 'rgb(31, 111, 235)'))).toBe('bg-brand-500/40');
+    expect(named.describe('color', 'rgba(31, 111, 235, 0.3)', null, was('text-brand/50'))).toBe('text-brand/30');
+    // A colour's own rounding is no change of colour.
+    expect(alpha('rgba(31, 111, 236, 0.3)', was('bg-brand/50'))).toBe('bg-brand/30');
+    // The variant of the scope stays in front.
+    expect(alpha('rgba(31, 111, 235, 0.3)', was('md:max-xl:bg-brand/50'), scope('Tablet'))).toBe(
+      'md:max-xl:bg-brand/30',
+    );
+  });
+
+  it('writes the new colour as before when the colour changed, or the class names none', () => {
+    const named = tailwindScale({ version: 4, colors: ['brand'] });
+    const w = (cls: string | null) => ({ cls, value: 'rgba(31, 111, 235, 0.5)' });
+    expect(named.describe('background-color', 'rgba(200, 0, 0, 0.3)', null, w('bg-brand/50'))).toBe('bg-[#c80000]/30');
+    expect(named.describe('background-color', 'rgba(31, 111, 235, 0.3)', null, w('bg-[#1f6feb]/50'))).toBe(
+      'bg-[#1f6feb]/30',
+    );
+    expect(named.describe('background-color', 'rgba(31, 111, 235, 0.3)', null, w(null))).toBe('bg-[#1f6feb]/30');
+    expect(named.describe('background-color', 'rgba(31, 111, 235, 0.3)', null, w('bg-(--surface)/50'))).toBe(
+      'bg-[#1f6feb]/30',
+    );
+    // v3 has the same modifier for a palette name, on the steps it has.
+    const v3 = tailwindScale({ version: 3, colors: ['brand'] });
+    expect(v3.describe('color', 'rgba(31, 111, 235, 0.3)', null, { cls: 'text-brand/50', value: w(null).value })).toBe(
+      'text-brand/30',
+    );
+    expect(v3.describe('color', 'rgba(31, 111, 235, 0.37)', null, { cls: 'text-brand/50', value: w(null).value })).toBe(
+      'text-brand/[0.37]',
+    );
+  });
+
   it('finds the class that set a colour with alpha', () => {
     expect(v4.current('background-color', 'p-2 bg-[#1f6feb]/50', null)).toBe('bg-[#1f6feb]/50');
     expect(v4.current('color', 'text-[#1f6feb]/[0.375]', null)).toBe('text-[#1f6feb]/[0.375]');

@@ -45,6 +45,7 @@ body {
 /* A step the project's `@theme` names (the canvas reads the block as text; a browser ignores it): `pt-gutter` is 40px. */
 @theme {
   --spacing-gutter: 40px;
+  --color-brand: #1f6feb;
 }
 .pt-gutter {
   padding-top: 40px;

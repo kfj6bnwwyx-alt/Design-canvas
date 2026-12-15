@@ -39,11 +39,12 @@ export const valuesFor = (
 ) => {
   const token = tokenUse(value)?.name ?? scale.themeToken?.(prop, value);
   const fromToken = was ? was.token : el.tokens?.[prop];
+  const fromClass = scale.current(prop, el.classes, scope);
   return {
     css: { from: real, to: value },
     payload: {
-      from: scale.current(prop, el.classes, scope) ?? real,
-      to: scale.describe(prop, value, scope),
+      from: fromClass ?? real,
+      to: scale.describe(prop, value, scope, { cls: fromClass, value: real }),
       // A token is a name the page gave the value: never off the scale, whatever the framework makes of `var()`.
       offScale: !token && !scale.onScale(prop, value),
       token,

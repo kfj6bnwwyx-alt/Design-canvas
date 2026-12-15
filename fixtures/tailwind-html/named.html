@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A colour named by the theme</title>
+    <!-- Not in a stylesheet the other pages read: this page's tokens are its own. -->
+    <style>
+      :root {
+        --color-brand: #1f6feb;
+      }
+      /* The shape Tailwind 4 compiles `bg-brand/50` to. */
+      .bg-brand\/50 {
+        background-color: color-mix(in oklab, var(--color-brand) 50%, transparent);
+      }
+      .badge {
+        padding: 16px;
+        font-family: system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="badge bg-brand/50">A badge on a named colour</div>
+  </body>
+</html>
