@@ -52,3 +52,61 @@ describe('NumberField with its unit always shown', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('1.6');
   });
 });
+
+/** What typing into a controlled input is: the native setter, so React sees a change. */
+const type = (input: HTMLInputElement, text: string) =>
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    set?.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+describe('NumberField with the page’s tokens', () => {
+  const choices = ['--card-pad', '--gap'];
+
+  it('is marked where the value comes from a token, and says which in its tooltip and to a screen reader', () => {
+    const { input, view } = field('16px', { token: '--card-pad', choices, title: 'padding-top' });
+    const label = view.host.querySelector('label');
+    expect(label?.classList.contains('has-token')).toBe(true);
+    expect(label?.title).toBe('padding-top\nfrom --card-pad');
+    expect(input.getAttribute('aria-description')).toBe('from --card-pad');
+    expect(field('16px').view.host.querySelector('.has-token')).toBeNull();
+  });
+
+  it('offers the page’s size tokens as suggestions for typing', () => {
+    const { input, view } = field('16px', { choices });
+    const list = view.host.querySelector('datalist');
+    expect(input.getAttribute('list')).toBe(list?.id);
+    expect([...(list?.querySelectorAll('option') ?? [])].map((o) => o.value)).toEqual(choices);
+    expect(field('16px').input.getAttribute('list')).toBeNull();
+  });
+
+  it('gives the field the token that was typed, by name or as a var(), on Enter', () => {
+    const { input, onChange } = field('16px', { choices });
+    type(input, '--card-pad');
+    press(input, 'Enter');
+    type(input, ' var(--gap) ');
+    press(input, 'Enter');
+    expect(onChange.mock.calls).toEqual([['var(--card-pad)'], ['var(--gap)']]);
+  });
+
+  it('ignores a name that is not one of the page’s, like any other entry it can’t read', () => {
+    const { input, onChange } = field('16px', { choices });
+    type(input, '--missing');
+    press(input, 'Enter');
+    type(input, 'var(--nope)');
+    press(input, 'Enter');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe('16');
+  });
+
+  it('does nothing for the token it already has, and still reads a number', () => {
+    const { input, onChange } = field('16px', { choices, token: '--gap' });
+    type(input, '--gap');
+    press(input, 'Enter');
+    expect(onChange).not.toHaveBeenCalled();
+    type(input, '20');
+    press(input, 'Enter');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('20px');
+  });
+});

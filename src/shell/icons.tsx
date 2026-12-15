@@ -67,6 +67,13 @@ export const LinkIcon = () => (
   </Icon>
 );
 
+/** A design token: a drop-shaped diamond, the shape a swatch takes in a list of them. */
+export const TokenIcon = () => (
+  <Icon>
+    <path d="M8 3l4.5 5L8 13 3.5 8z" />
+  </Icon>
+);
+
 export const CopyIcon = () => (
   <Icon>
     <rect x="5.5" y="5.5" width="7" height="7" rx="1.5" />

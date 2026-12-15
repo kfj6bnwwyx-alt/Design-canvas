@@ -94,6 +94,12 @@ export interface ElementSnapshot {
   overridden: StyleProp[];
   /** Elements on the page with the same tag and classes, this one included: >1 suggests a shared component. */
   similar: number;
+  /**
+   * For each prop whose value comes from one custom property (`background: var(--surface)`), that property's name:
+   * a declaration that is whole one `var()` which the page confirmed (`src/inspector/usedTokens.ts`). A canvas
+   * preview is an inline style, so a token chosen for a field is named here too.
+   */
+  tokens?: Partial<Record<StyleProp, string>>;
 }
 
 export type InspectorMessage =

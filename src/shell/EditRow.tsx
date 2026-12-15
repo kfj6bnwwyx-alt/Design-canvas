@@ -5,6 +5,7 @@ import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
+import { fromToken, replacesLabel } from './tokenField.ts';
 import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -26,8 +27,10 @@ function ChangeRow({
   /** The edit is a token's: its row names the token already, so the change says only what it went from and to. */
   ofToken?: boolean;
 }) {
+  // A value that was a token's and is now none's is warned about, as one off the scale is.
+  const replaces = !!c.fromToken && !c.token;
   return (
-    <li className={c.offScale ? 'is-off-scale' : undefined}>
+    <li className={c.offScale || replaces ? 'is-off-scale' : undefined}>
       {!ofToken && (
         <span className="prop" title={c.media}>
           {c.prop}
@@ -35,8 +38,18 @@ function ChangeRow({
         </span>
       )}
       <span className={ofToken ? 'vals is-token' : 'vals'}>
-        <span className="from">{c.from}</span> <span className="to">{c.to}</span>
+        <span className="from" title={c.fromToken && fromToken(c.fromToken)}>
+          {c.from}
+        </span>{' '}
+        <span className="to" title={c.token}>
+          {c.to}
+        </span>
       </span>
+      {replaces && c.fromToken && (
+        <span className="off-scale" title="Sent as a plain value. Choose a token in its field to keep using one.">
+          {replacesLabel(c.fromToken)}
+        </span>
+      )}
       {c.offScale && (
         <span className="off-scale" title="Sent as an arbitrary value. Step with ↑/↓ to snap onto the scale.">
           Off the {scaleName} scale

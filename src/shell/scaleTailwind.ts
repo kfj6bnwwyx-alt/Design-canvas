@@ -1,5 +1,6 @@
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
+import { tokenUse } from '../shared/tokens.ts';
 import { compactRgb, isTransparent, parseColor, wellHex } from './colors.ts';
 import type { Scope } from './edits.ts';
 import {
@@ -13,6 +14,7 @@ import {
   stepOnScale,
   stepRaw,
 } from './scaleCore.ts';
+import { tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 
 /** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
@@ -196,6 +198,10 @@ function lengthClass(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
 }
 
 function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
+  const use = tokenUse(value);
+  const token = use && tokenClass(tw, prop, use.name);
+  // A token is a name the page gave the value: never off the scale, whatever it comes to.
+  if (token) return named(token);
   const spec = PROPS[prop];
   const v = normalValue(prop, value);
   const row = spec.values?.[v]?.tw;

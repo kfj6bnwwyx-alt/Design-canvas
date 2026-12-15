@@ -1,5 +1,6 @@
 import type { Change } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import { tokenUse } from '../shared/tokens.ts';
 import type { Scope } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 
@@ -28,22 +29,36 @@ export const setStyleMessage = (
  */
 export const valuesFor = (
   scale: CssScale,
-  el: Pick<ElementSnapshot, 'classes'>,
+  el: Pick<ElementSnapshot, 'classes' | 'tokens'>,
   prop: StyleProp,
   real: string,
   value: string,
   scope: Scope | null,
-) => ({
-  css: { from: real, to: value },
-  payload: {
-    from: scale.current(prop, el.classes, scope) ?? real,
-    to: scale.describe(prop, value, scope),
-    offScale: !scale.onScale(prop, value),
-  },
-});
+) => {
+  const token = tokenUse(value)?.name;
+  const fromToken = el.tokens?.[prop];
+  return {
+    css: { from: real, to: value },
+    payload: {
+      from: scale.current(prop, el.classes, scope) ?? real,
+      to: scale.describe(prop, value, scope),
+      // A token is a name the page gave the value: never off the scale, whatever the framework makes of `var()`.
+      offScale: !token && !scale.onScale(prop, value),
+      token,
+      fromToken,
+    },
+  };
+};
 
 /** Props changed, for the panel's markers. */
 export const changedIn = (changes: Change[]): Set<string> => new Set(changes.map((c) => c.prop));
+
+/**
+ * Changed props whose value came from a token and is now none's (typed over, or another kind of value), each with the
+ * token it replaces, for the panel's warnings. A token swapped for another token replaces nothing.
+ */
+export const replacedIn = (changes: Change[]): Map<string, string> =>
+  new Map(changes.flatMap((c) => (c.fromToken && !c.token ? [[c.prop, c.fromToken] as const] : [])));
 
 /** Changed props whose new value is off the scale, for the panel's warnings. */
 export const offScaleIn = (changes: Change[]): Set<string> =>

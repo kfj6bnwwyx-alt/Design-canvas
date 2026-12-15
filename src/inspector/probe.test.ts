@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { measureStyles } from './measure.ts';
-import { resolveValue } from './probe.ts';
+import { resolveValue, valueHolds } from './probe.ts';
 
 /**
  * A stand-in for a browser's cascade: a real run is in e2e/edits.spec.ts. `base`
@@ -143,5 +143,42 @@ describe('resolveValue', () => {
       throw new Error('patched');
     });
     expect(measureStyles(el, { width: '50%' }).wanted.width).toEqual({ unresolved: 'trying it failed: patched' });
+  });
+});
+
+describe('valueHolds', () => {
+  beforeEach(() => {
+    vi.stubGlobal('CSS', {
+      supports: (prop: string, value: string) =>
+        /color/.test(prop) ? /^(rgb|#|var)/.test(value) : !/^rgb/.test(value),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const tokens = (_prop: string, value: string) => (value === 'var(--surface)' ? 'rgb(10, 20, 30)' : value);
+
+  it('is true for a var() that computes to what the property is now', () => {
+    const { el } = fakeElement({ base: { 'background-color': 'rgb(10, 20, 30)' }, compute: tokens });
+    expect(valueHolds(el, 'background-color', 'var(--surface)')).toBe(true);
+  });
+
+  it('is false for one that computes to something else', () => {
+    const { el } = fakeElement({ base: { 'background-color': 'rgb(9, 9, 9)' }, compute: tokens });
+    expect(valueHolds(el, 'background-color', 'var(--surface)')).toBe(false);
+  });
+
+  it('is false where an !important rule holds the property, since anything would seem to hold', () => {
+    const { el } = fakeElement({
+      base: { 'background-color': 'rgb(10, 20, 30)' },
+      compute: tokens,
+      locked: ['background-color'],
+    });
+    expect(valueHolds(el, 'background-color', 'var(--surface)')).toBe(false);
+  });
+
+  it('never leaves an animation behind', () => {
+    const { el, playing } = fakeElement({ base: { 'background-color': 'rgb(10, 20, 30)' }, compute: tokens });
+    valueHolds(el, 'background-color', 'var(--surface)');
+    expect(playing).toEqual([]);
   });
 });

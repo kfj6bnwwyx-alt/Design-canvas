@@ -6,10 +6,15 @@ import { LinkIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
 import { ColorField, type FieldProps, SelectField, ToggleField } from './StyleFields.tsx';
 import { optionsOf, sizeApplies } from './styleProps.ts';
+import type { TokenChoice } from './tokenRows.ts';
 
 interface GroupProps extends FieldProps {
   warn: (prop: StyleProp) => string | undefined;
   step: (prop: StyleProp) => (value: number, steps: number) => number;
+  /** The page's colour tokens a colour field can be given. */
+  colors: readonly TokenChoice[];
+  /** The names of the page's size tokens a number field takes. */
+  sizes: readonly string[];
 }
 
 /** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */
@@ -28,7 +33,20 @@ interface LengthProps extends GroupProps {
 }
 
 /** A length that can also be typed over or scrubbed, on the framework's scale. */
-function Length({ prop, label, title, fallback, disabled, named, el, changed, onChange, warn, step }: LengthProps) {
+function Length({
+  prop,
+  label,
+  title,
+  fallback,
+  disabled,
+  named,
+  el,
+  changed,
+  onChange,
+  warn,
+  step,
+  sizes,
+}: LengthProps) {
   return (
     <NumberField
       label={label}
@@ -42,6 +60,8 @@ function Length({ prop, label, title, fallback, disabled, named, el, changed, on
       step={step(prop)}
       changed={changed.has(prop)}
       warn={warn(prop)}
+      token={el.tokens?.[prop]}
+      choices={sizes}
     />
   );
 }
@@ -146,7 +166,7 @@ const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
 
 /** One row of four sides; with the link on, editing one side sets all four. */
-function Sides({ name, el, changed, warn, onChange, step }: GroupProps & { name: 'padding' | 'margin' }) {
+function Sides({ name, el, changed, warn, onChange, step, sizes }: GroupProps & { name: 'padding' | 'margin' }) {
   const [linked, setLinked] = useState(false);
   return (
     <div className="sides">
@@ -168,6 +188,8 @@ function Sides({ name, el, changed, warn, onChange, step }: GroupProps & { name:
             step={step(prop)}
             changed={changed.has(prop)}
             warn={warn(prop)}
+            token={el.tokens?.[prop]}
+            choices={sizes}
           />
         );
       })}
@@ -217,6 +239,7 @@ function OpacityField({ el, changed, onChange, step }: GroupProps) {
       onChange={(css) => onChange('opacity', String(percent(Number.parseFloat(css)) / 100))}
       step={(v, s) => percent(step('opacity')(v, s))}
       changed={changed.has('opacity')}
+      token={el.tokens?.opacity}
     />
   );
 }

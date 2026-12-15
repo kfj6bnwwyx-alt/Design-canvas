@@ -36,9 +36,14 @@ export interface Pair {
   to: string;
 }
 
-/** How a change reads in the payload, plus whether `to` is off the scale (see CssScale.onScale). */
-interface PayloadPair extends Pair {
+/**
+ * How a change reads in the payload, plus whether `to` is off the scale (see CssScale.onScale), the token `to` uses and
+ * the token the value came from before (changes.ts in the payload: `token`, `fromToken`).
+ */
+export interface PayloadPair extends Pair {
   offScale?: boolean;
+  token?: string;
+  fromToken?: string;
 }
 
 export interface EditContext {
@@ -186,14 +191,16 @@ function dropChange(prior: Change[], prop: string, scope: Scope | null): Change[
 /** The changes with this one added, or moved on from where it was: only its `to` changes. */
 function putChange(prior: Change[], prop: string, payload: PayloadPair, scope: Scope | null): Change[] {
   const had = findChange(prior, prop, scope);
-  if (had) return prior.map((c) => (c === had ? withFlag({ ...c, to: payload.to }, payload.offScale) : c));
+  // Moving on from where it was changes only its `to`: it keeps the `from` and the token it came from.
+  if (had) return prior.map((c) => (c === had ? withFlags({ ...c, to: payload.to }, payload) : c));
   const change: Change = {
     prop,
     from: payload.from,
     to: payload.to,
     ...(scope && { breakpoint: scope.breakpoint, media: scope.media }),
+    ...(payload.fromToken && { fromToken: payload.fromToken }),
   };
-  return [...prior, withFlag(change, payload.offScale)];
+  return [...prior, withFlags(change, payload)];
 }
 
 function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, thread: string | undefined): Edit {
@@ -218,8 +225,8 @@ const described = (el: ElementSnapshot) => ({
   similar: el.similar,
 });
 
-/** The change with `offScale` set or cleared; the payload only carries the flag when it's true. */
-function withFlag(c: Change, offScale: boolean | undefined): Change {
-  const { offScale: _, ...rest } = c;
-  return offScale ? { ...rest, offScale: true } : rest;
+/** The change with `offScale` and `token` set or cleared; the payload only carries them when they hold. */
+function withFlags(c: Change, { offScale, token }: PayloadPair): Change {
+  const { offScale: _, token: __, ...rest } = c;
+  return { ...rest, ...(offScale && { offScale: true as const }), ...(token && { token }) };
 }

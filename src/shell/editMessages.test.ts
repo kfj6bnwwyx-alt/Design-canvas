@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Change } from '../shared/edit.ts';
-import { changedIn, offScaleIn, setStyleMessage, valuesFor } from './editMessages.ts';
+import { changedIn, offScaleIn, replacedIn, setStyleMessage, valuesFor } from './editMessages.ts';
 import { rawCss } from './scaleCore.ts';
 
 const change = (prop: string, offScale?: true): Change => ({ prop, from: '1px', to: '2px', offScale });
@@ -54,6 +54,47 @@ describe('valuesFor', () => {
   it('flags a value off the scale', () => {
     const scale = { ...rawCss, onScale: () => false };
     expect(valuesFor(scale, { classes: '' }, 'padding-top', '8px', '13px', null).payload.offScale).toBe(true);
+  });
+});
+
+describe('valuesFor with a token', () => {
+  const scale = { ...rawCss, onScale: () => false };
+
+  it('names the token a chosen var() is, and is never off the scale', () => {
+    const { css, payload } = valuesFor(scale, { classes: '' }, 'background-color', '#feffee', 'var(--card)', null);
+    expect(css).toEqual({ from: '#feffee', to: 'var(--card)' });
+    expect(payload).toEqual({ from: '#feffee', to: 'var(--card)', offScale: false, token: '--card' });
+  });
+
+  it('names the token the value came from, as the snapshot read it', () => {
+    const el = { classes: '', tokens: { 'background-color': '--surface' } as const };
+    expect(valuesFor(rawCss, el, 'background-color', '#feffee', '#ffffff', null).payload.fromToken).toBe('--surface');
+    expect(valuesFor(rawCss, el, 'color', '#000000', '#111111', null).payload.fromToken).toBeUndefined();
+    expect(valuesFor(rawCss, el, 'background-color', '#feffee', 'var(--card)', null).payload).toMatchObject({
+      token: '--card',
+      fromToken: '--surface',
+    });
+  });
+
+  it('does not take a calc() or a var() with a fallback for a token', () => {
+    expect(valuesFor(scale, { classes: '' }, 'padding-top', '8px', 'calc(var(--s) * 2)', null).payload).toMatchObject({
+      offScale: true,
+      token: undefined,
+    });
+    expect(
+      valuesFor(rawCss, { classes: '' }, 'padding-top', '8px', 'var(--s, 4px)', null).payload.token,
+    ).toBeUndefined();
+  });
+});
+
+describe('replacedIn', () => {
+  it('lists the props whose change had a token and now has none', () => {
+    const changes: Change[] = [
+      { prop: 'background-color', from: '#fff', to: '#eee', fromToken: '--surface' },
+      { prop: 'color', from: '#000', to: 'var(--ink-2)', token: '--ink-2', fromToken: '--ink' },
+      { prop: 'padding-top', from: '1px', to: '2px' },
+    ];
+    expect([...replacedIn(changes).entries()]).toEqual([['background-color', '--surface']]);
   });
 });
 

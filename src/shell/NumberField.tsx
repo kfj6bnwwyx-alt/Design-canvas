@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useId, useState } from 'react';
+import { typedToken } from '../shared/tokens.ts';
 import {
   type Named,
   parseField,
@@ -9,6 +10,7 @@ import {
   typedWord,
   wordFor,
 } from './fieldValue.ts';
+import { fromToken, typedChoice } from './tokenField.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
 
@@ -35,6 +37,10 @@ interface Props {
   named?: Named;
   /** Show the unit always, even the field's own, and step by `step` in any unit: for a value that keeps the unit it was written in. */
   withUnit?: boolean;
+  /** The token the value comes from: the field is marked, and says so in its tooltip and to a screen reader. */
+  token?: string;
+  /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
+  choices?: readonly string[];
 }
 
 /**
@@ -55,7 +61,10 @@ export function NumberField({
   name,
   named,
   withUnit,
+  token,
+  choices = [],
 }: Props) {
+  const listId = useId();
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
   const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
@@ -85,6 +94,13 @@ export function NumberField({
 
   const commit = () => {
     if (draft === null) return;
+    const chosen = typedChoice(draft, choices);
+    if (chosen !== null || typedToken(draft) !== null) {
+      // A token of the page is the value; any other name is no more than an entry the field can't read.
+      setDraft(null);
+      if (chosen !== null && chosen !== token) onChange(`var(${chosen})`);
+      return;
+    }
     const atWord = typedWord(draft, named);
     const css = atWord === null ? typedValue(draft, unit) : `${atWord}${unit}`;
     setDraft(null);
@@ -104,8 +120,8 @@ export function NumberField({
 
   return (
     <label
-      className={`field${changed ? ' is-changed' : ''}${warn ? ' is-off-scale' : ''}${disabled ? ' is-disabled' : ''}`}
-      title={[title, warn].filter(Boolean).join('\n')}
+      className={`field${changed ? ' is-changed' : ''}${warn ? ' is-off-scale' : ''}${disabled ? ' is-disabled' : ''}${token ? ' has-token' : ''}`}
+      title={[title, token && fromToken(token), warn].filter(Boolean).join('\n')}
     >
       <span className="field-label" {...scrubbing}>
         {label}
@@ -113,6 +129,8 @@ export function NumberField({
       <input
         type="text"
         aria-label={name}
+        aria-description={token && fromToken(token)}
+        list={choices.length ? listId : undefined}
         inputMode="decimal"
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
@@ -122,6 +140,13 @@ export function NumberField({
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
+      {choices.length > 0 && (
+        <datalist id={listId}>
+          {choices.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      )}
     </label>
   );
 }

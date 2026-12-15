@@ -1,6 +1,9 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellHex, withAlpha } from './colors.ts';
+import { TokenMenu } from './TokenMenu.tsx';
+import { tokenTitle } from './tokenField.ts';
+import type { TokenChoice } from './tokenRows.ts';
 
 /** What every control in the panel needs to show a property and change it. */
 export interface FieldProps {
@@ -67,21 +70,29 @@ export function ToggleField({ prop, label, isOn, on, off, title, el, changed, on
 interface ColorProps extends FieldProps {
   prop: StyleProp;
   label: string;
+  /** A guardrail warning for the prop (it replaces a token): marks the field and joins its tooltip. */
+  warn?: (prop: StyleProp) => string | undefined;
+  /** The page's colour tokens, to choose one for the field; none, no button. */
+  colors?: readonly TokenChoice[];
 }
 
 /**
  * A colour well with its value beside it, and its alpha in percent. Picking a
  * colour keeps the alpha the property had (over nothing at all it's opaque), and
  * the alpha can be set without picking: both are written as one colour. A colour
- * that can't be read without the page (`var()`, a name) has no alpha to change.
+ * that can't be read without the page (`var()`, a name) has no alpha to change. Where the value comes from a token the
+ * token's name is what is shown, the colour is in the tooltip, and a button beside it lists the page's colour tokens.
  */
-export function ColorField({ prop, label, el, changed, onChange }: ColorProps) {
+export function ColorField({ prop, label, el, changed, onChange, warn, colors = [] }: ColorProps) {
   const value = el.styles[prop];
-  const shown = isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
+  const token = el.tokens?.[prop];
+  const warning = warn?.(prop);
+  const shown = token ?? (isTransparent(value) ? 'None' : (compactRgb(value) ?? value));
+  const kind = `${isTransparent(value) ? ' color is-none' : ' color'}${token ? ' has-token' : ''}`;
   return (
     <label
-      className={fieldClass(changed, prop, isTransparent(value) ? ' color is-none' : ' color')}
-      title={`${prop}: ${value}`}
+      className={`${fieldClass(changed, prop, kind)}${warning ? ' is-off-scale' : ''}`}
+      title={[tokenTitle(prop, value, token), warning].filter(Boolean).join('\n')}
     >
       <span className="color-label">{label}</span>
       <input
@@ -91,6 +102,7 @@ export function ColorField({ prop, label, el, changed, onChange }: ColorProps) {
         onChange={(e) => onChange(prop, pickedColor(e.target.value, value))}
       />
       <span className="color-value">{shown}</span>
+      <TokenMenu label={label} options={colors} current={token} onPick={(name) => onChange(prop, `var(${name})`)} />
       <AlphaInput
         prop={prop}
         percent={alphaPercent(value)}

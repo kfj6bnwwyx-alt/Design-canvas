@@ -4,12 +4,14 @@
 // Plain functions; `recordChange` and `originalValue` in edits.ts use them.
 
 import type { Change, ElementEdit } from '../shared/edit.ts';
-import type { Pair, TrackedEdit } from './edits.ts';
+import type { Pair, PayloadPair, TrackedEdit } from './edits.ts';
 
 /** What a verified edit left in the source for one change: the CSS value and the payload's own words for it. */
 export interface Left {
   css: string;
   payload: string;
+  /** The token it left the property on, which the next change's value then comes from. */
+  token?: string;
 }
 
 /**
@@ -25,14 +27,22 @@ export const startedOver = (t: TrackedEdit, element: Partial<ElementEdit['elemen
 /** What the verified edit's change at `key` (`had` in the payload) left in the source, when it had one. */
 export function leftBy(t: TrackedEdit, key: string, had: Change | undefined): Left | undefined {
   const css = t.values[key]?.to;
-  return css !== undefined && had ? { css, payload: had.to } : undefined;
+  return css !== undefined && had ? { css, payload: had.to, ...(had.token && { token: had.token }) } : undefined;
 }
 
 /**
  * A change's two ends with the start taken from what a verified edit left, if it left something for this change: the
  * selection's snapshot may still show the page as it was before the edit, and the class it replaced is gone.
  */
-export function startedAt<P extends Pair>(css: Pair, payload: P, left: Left | undefined): { css: Pair; payload: P } {
+export function startedAt(
+  css: Pair,
+  payload: PayloadPair,
+  left: Left | undefined,
+): { css: Pair; payload: PayloadPair } {
   if (!left) return { css, payload };
-  return { css: { from: left.css, to: css.to }, payload: { ...payload, from: left.payload } };
+  const { fromToken: _, ...rest } = payload;
+  return {
+    css: { from: left.css, to: css.to },
+    payload: { ...rest, from: left.payload, ...(left.token && { fromToken: left.token }) },
+  };
 }

@@ -4,6 +4,8 @@ import type { Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
 import type { CssScale } from './scaleCore.ts';
+import { replacesToken } from './tokenField.ts';
+import type { TokenChoices } from './tokenRows.ts';
 
 interface Props {
   el: ElementSnapshot;
@@ -15,6 +17,10 @@ interface Props {
   changed: Set<string>;
   /** Changed props whose new value is off the framework's scale. */
   offScale: Set<string>;
+  /** Changed props whose value was a token's and is now none's, with the token each replaces. */
+  replaced: ReadonlyMap<string, string>;
+  /** The page's tokens a field can be given: its colours, and its sizes. */
+  tokens: TokenChoices;
   /** Null: edits apply at all widths. Otherwise only at the current device's range. */
   scope: Scope | null;
   /** The current device, which a scoped edit is limited to. */
@@ -32,6 +38,16 @@ export const READ_ONLY =
   'Last-seen snapshot: its values are shown as they were, and can’t be changed. Edits wait for the app.';
 
 const OFF_SCALE = 'Off the scale: sent as an arbitrary value. Use ↑/↓ to snap back onto it.';
+
+/** What a field's guardrail says: a token it replaces first, since that is the more particular, else that it is off the scale. */
+function warningFor(prop: string, replaced: ReadonlyMap<string, string>, offScale: Set<string>): string | undefined {
+  const token = replaced.get(prop);
+  if (token) return replacesToken(token);
+  return offScale.has(prop) ? OFF_SCALE : undefined;
+}
+
+/** The names a number field is offered, kept while the page's tokens are the same. */
+const sizeNames = (tokens: TokenChoices): string[] => tokens.sizes.map((t) => t.name);
 
 interface HeadProps {
   el: ElementSnapshot;
@@ -116,6 +132,8 @@ export function SelectionPanel({
   scale,
   changed,
   offScale,
+  replaced,
+  tokens,
   scope,
   device,
   onScopeChange,
@@ -128,7 +146,9 @@ export function SelectionPanel({
     el,
     changed,
     onChange,
-    warn: (prop: StyleProp) => (offScale.has(prop) ? OFF_SCALE : undefined),
+    warn: (prop: StyleProp) => warningFor(prop, replaced, offScale),
+    colors: tokens.colors,
+    sizes: sizeNames(tokens),
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
   };
   return (

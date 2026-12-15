@@ -84,3 +84,45 @@ export function isProjectPath(v: unknown): v is string {
 export const tokenElementId = (name: string): string => `token:${name}`;
 
 export const isTokenName = (v: unknown): v is string => typeof v === 'string' && TOKEN_NAME.test(v);
+
+/** Tailwind's own working variables, which no one designs with. */
+const WORKING = /^--tw-/;
+
+/** A token a value uses: its name, and the value as written (`var(--surface)`). */
+export interface TokenUse {
+  name: string;
+  value: string;
+}
+
+/** Where the `(` of a leading `var(` closes: the index of its `)`, or -1 when it never does. */
+function closeOf(text: string): number {
+  let depth = 0;
+  for (let i = 3; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * The token a CSS value is when the whole of it is one `var(--name)`, or with `fallback` allowed, `var(--name, fallback)`.
+ * A `calc()` of one, two values or anything after the `)` is no token's. Tailwind's `--tw-*` and a name that couldn't
+ * be written into a rule are not tokens.
+ */
+export function tokenUse(value: string, fallback = false): TokenUse | null {
+  const text = value.trim();
+  if (!text.startsWith('var(') || closeOf(text) !== text.length - 1) return null;
+  const inner = text.slice(4, -1);
+  const comma = inner.indexOf(',');
+  const name = (comma < 0 ? inner : inner.slice(0, comma)).trim();
+  const rest = comma < 0 ? null : inner.slice(comma + 1).trim();
+  if (!TOKEN_NAME.test(name) || WORKING.test(name)) return null;
+  if (rest !== null && (!fallback || rest === '' || !isBalanced(rest))) return null;
+  return { name, value: rest === null ? `var(${name})` : `var(${name}, ${rest})` };
+}
+
+/** The token a person typed into a field: `--card-pad` or `var(--card-pad)`, no fallback; else null. */
+export function typedToken(text: string): string | null {
+  const t = text.trim();
+  return TOKEN_NAME.test(t) && !WORKING.test(t) ? t : (tokenUse(t)?.name ?? null);
+}

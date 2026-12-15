@@ -1,6 +1,6 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
-import { isProjectPath, isTokenValue, MAX_DECLARED_IN, TOKEN_NAME } from './tokens.ts';
+import { isProjectPath, isTokenName, isTokenValue, MAX_DECLARED_IN, TOKEN_NAME } from './tokens.ts';
 
 const ID = /^[\w~-]{1,64}$/;
 
@@ -12,7 +12,9 @@ function isChange(c: unknown): c is Change {
     str(c.to, 500) &&
     (c.breakpoint === undefined || str(c.breakpoint, 64)) &&
     (c.media === undefined || str(c.media, 200)) &&
-    (c.offScale === undefined || c.offScale === true)
+    (c.offScale === undefined || c.offScale === true) &&
+    (c.token === undefined || isTokenName(c.token)) &&
+    (c.fromToken === undefined || isTokenName(c.fromToken))
   );
 }
 

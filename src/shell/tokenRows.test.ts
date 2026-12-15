@@ -3,6 +3,7 @@ import type { FrameModel } from './board.ts';
 import { ctx } from './editFixtures.ts';
 import { recordToken } from './tokenEdits.ts';
 import {
+  choicesOf,
   followed,
   followsNote,
   groupOf,
@@ -167,5 +168,37 @@ describe('screensToRead', () => {
 
   it('asks nobody when no screen is connected', () => {
     expect(screensToRead([frame('a', '/')], {})).toEqual([]);
+  });
+});
+
+describe('choicesOf', () => {
+  const rows = tokenRows(
+    [
+      { name: '--surface', value: '#feffee' },
+      { name: '--card-pad', value: '16px' },
+      { name: '--pad-pair', value: '4px 8px' },
+      { name: '--leading', value: '1.5' },
+      { name: '--font', value: '"Inter", sans-serif' },
+      { name: '--ink', value: 'rgb(0, 0, 0)' },
+    ],
+    [],
+  );
+
+  it('offers the colours to a colour field, with what each comes to', () => {
+    expect(choicesOf(rows).colors).toEqual([
+      { name: '--surface', value: '#feffee' },
+      { name: '--ink', value: 'rgb(0, 0, 0)' },
+    ]);
+  });
+
+  it('offers a number field the sizes that are one length or number, not a pair or anything else', () => {
+    expect(choicesOf(rows).sizes).toEqual([
+      { name: '--card-pad', value: '16px' },
+      { name: '--leading', value: '1.5' },
+    ]);
+  });
+
+  it('offers none when the page has none', () => {
+    expect(choicesOf([])).toEqual({ colors: [], sizes: [] });
   });
 });

@@ -297,3 +297,58 @@ describe('an edit that has been verified', () => {
     expect(later[0]).toBe(next[0]);
   });
 });
+
+describe('a change that names tokens', () => {
+  const choose = (edits: TrackedEdit[], to: string, token?: string, fromToken?: string, c = ctx()) =>
+    recordChange(edits, el('a'), 'background-color', same('#feffee', to), { from: '#feffee', to, token, fromToken }, c);
+
+  it('carries the token it uses and the one the value came from', () => {
+    const edits = choose([], 'var(--card)', '--card', '--surface');
+    expect(edits[0].edit.changes).toEqual([
+      { prop: 'background-color', from: '#feffee', to: 'var(--card)', token: '--card', fromToken: '--surface' },
+    ]);
+    expect(edits[0].values[changeKey('background-color', null)]).toEqual({ from: '#feffee', to: 'var(--card)' });
+  });
+
+  it('says nothing of a token the change has none of', () => {
+    expect(choose([], '#ffffff').flatMap((t) => t.edit.changes)).toEqual([
+      { prop: 'background-color', from: '#feffee', to: '#ffffff' },
+    ]);
+  });
+
+  it('keeps the token the value first came from as the change moves on, and follows the token it uses', () => {
+    let edits = choose([], 'var(--card)', '--card', '--surface');
+    // The snapshot now shows the preview's token as the source; the first one stays.
+    edits = choose(edits, '#ffffff', undefined, '--card');
+    expect(edits[0].edit.changes[0]).toEqual({
+      prop: 'background-color',
+      from: '#feffee',
+      to: '#ffffff',
+      fromToken: '--surface',
+    });
+    edits = choose(edits, 'var(--raised)', '--raised', '--card');
+    expect(edits[0].edit.changes[0]).toMatchObject({ to: 'var(--raised)', token: '--raised', fromToken: '--surface' });
+  });
+
+  it('is never off the scale, and drops with the change that goes back to the original', () => {
+    const edits = choose([], 'var(--card)', '--card');
+    expect(edits[0].edit.changes[0].offScale).toBeUndefined();
+    expect(choose(edits, '#feffee')).toEqual([]);
+  });
+
+  it('starts over from the token a verified edit left in the source', () => {
+    const edits = choose([], 'var(--card)', '--card', '--surface');
+    const next = recordChange(
+      edits,
+      el('a'),
+      'background-color',
+      same('#feffee', '#000000'),
+      { from: '#feffee', to: '#000000', fromToken: '--surface' },
+      ctx(() => true),
+    );
+    expect(next[0].edit.changes).toEqual([
+      { prop: 'background-color', from: 'var(--card)', to: '#000000', fromToken: '--card' },
+    ]);
+    expect(next[0].values[changeKey('background-color', null)]).toEqual({ from: 'var(--card)', to: '#000000' });
+  });
+});
