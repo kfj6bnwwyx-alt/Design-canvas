@@ -29,6 +29,18 @@ export class FrameHearing {
     this.answered.add(frameId);
   }
 
+  /**
+   * The screen's page said where it is now (`navigated`). A browser fires the iframe's load event for a move that only
+   * changes the hash, which loads no document and so has no `ready` to come, and a page that says where it is, is
+   * there: a load still waiting on its inspector stops waiting. Nothing is kept for the next load.
+   */
+  alive(frameId: string): void {
+    const timer = this.waiting.get(frameId);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.waiting.delete(frameId);
+  }
+
   /** The screen's iframe loaded a document. */
   loaded(frameId: string): void {
     if (this.answered.delete(frameId)) return;

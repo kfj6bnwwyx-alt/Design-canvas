@@ -36,6 +36,15 @@ describe('reportLinks', () => {
     expect(said).toEqual([['/a', '/b?x=1', '/c']]);
   });
 
+  it('keeps a hash that is a route, as a hash router writes its links, and drops one that is a spot on the page', () => {
+    page(
+      '<a href="#/orders">O</a><a href="/#/orders/3">D</a><a href="#!/old">P</a><a href="/b#top">B</a><a href="#top">T</a>',
+    );
+    const { said, send } = spy();
+    reportLinks(send)();
+    expect(said).toEqual([['/start#/orders', '/#/orders/3', '/start#!/old', '/b', '/start']]);
+  });
+
   it('leaves out other sites, other ports, mail and script links, and anchors without an href', () => {
     page(`
       <a href="https://example.com/x">out</a>

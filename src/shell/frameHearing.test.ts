@@ -30,4 +30,24 @@ describe('FrameHearing', () => {
     expect(silent).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
+
+  it('says nothing of a load that was only a change of hash, once the page says where it is', () => {
+    vi.useFakeTimers();
+    const silent = vi.fn();
+    const hearing = new FrameHearing();
+    hearing.onSilent(silent);
+    hearing.heard('f1');
+    hearing.loaded('f1');
+    // The hash changed from the shell: the iframe fires `load`, and no hello comes, only the page's new address.
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(300);
+    hearing.alive('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS * 2);
+    expect(silent).not.toHaveBeenCalled();
+    // And it keeps nothing for the next load: a page that then goes quiet is still found so.
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).toHaveBeenCalledWith('f1');
+    vi.useRealTimers();
+  });
 });

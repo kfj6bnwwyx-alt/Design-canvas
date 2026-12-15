@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
-import { differences, plan, sameValue } from './verify.ts';
+import { differences, notFoundOn, plan, sameValue } from './verify.ts';
 import { DEVICES } from './viewport.ts';
 
 const el = { id: 'x', selector: '.h', classes: 'py-3', text: 'Hi', html: '', page: '/orders' } as ElementSnapshot;
@@ -183,5 +183,13 @@ describe('an edit whose value is a token', () => {
       { gap: { unresolved: 'an !important rule holds this property' } },
     );
     expect(reason).toMatch(/gap: wanted var\(--g\), got 4px/);
+  });
+});
+
+describe('notFoundOn', () => {
+  it('names the page, and says a dialog or menu opened by a click is lost when the page reloads', () => {
+    expect(notFoundOn('/orders/1')).toBe(
+      'element not found on /orders/1 (if it sits in a dialog or menu opened by a click, the page lost that when it reloaded: open it again and resend)',
+    );
   });
 });
