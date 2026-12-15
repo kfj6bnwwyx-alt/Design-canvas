@@ -1,6 +1,7 @@
 import { planSwap } from './boardLayout.ts';
 import type { Inspectors } from './bridge.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
+import { moveOf } from './screenMoves.ts';
 import { frameOfSelection } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
@@ -36,11 +37,17 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
 
   const navigate = (frameId: string, to: string) => {
     const path = to.startsWith('/') ? to : `/${to}`;
-    opts.pageLeaving(frameId);
-    inspectors.leaving(frameId);
+    const move = moveOf(find(frameId)?.path, path);
+    // A hash-only move is the same document: nothing will say hello, so the screen isn't muted to wait for one.
+    if (move !== 'within') {
+      opts.pageLeaving(frameId);
+      inspectors.leaving(frameId);
+    }
     boards.updateFrame(frameId, { path });
+    // The same address with a hash loads nothing; the page is asked to reload itself.
+    if (move === 'reload') inspectors.send(frameId, { type: 'reload' });
     // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
-    if (opts.origins) inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));
+    else if (opts.origins) inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));
   };
 
   return {

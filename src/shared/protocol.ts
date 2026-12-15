@@ -204,6 +204,8 @@ export type ShellMessage =
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }
+  /** Load the page again: asked of the page itself when its address is one a browser told to go there wouldn't load. */
+  | { type: 'reload' }
   /** The device's height: the page's window units stay this tall, however tall the frame is. */
   | { type: 'pin-window'; height: number }
   /**
