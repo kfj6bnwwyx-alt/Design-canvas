@@ -18,17 +18,20 @@ interface Slack {
   unitless: number;
   sameUnit: number;
   px: number;
+  /** Whether `rem` and `em` are taken as the usual 16 px; an element's own values have no such root to ask. */
+  relative: boolean;
 }
-const EYE: Slack = { unitless: NUMBER_SLACK, sameUnit: 0.001, px: PX_SLACK };
-const NOTATION: Slack = { unitless: 1e-9, sameUnit: 1e-9, px: 1e-9 };
+const EYE: Slack = { unitless: NUMBER_SLACK, sameUnit: 0.001, px: PX_SLACK, relative: true };
+const NOTATION: Slack = { unitless: 1e-9, sameUnit: 1e-9, px: 1e-9, relative: true };
+const NOTATION_ABSOLUTE: Slack = { ...NOTATION, relative: false };
 
 function quantity(part: string): Quantity | null {
   const m = /^(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(part);
   return m ? { n: Number(m[1]), unit: m[2].toLowerCase() } : null;
 }
 
-const inPx = ({ n, unit }: Quantity): number | null =>
-  unit === 'px' || (unit === '' && n === 0) ? n : unit === 'rem' || unit === 'em' ? n * REM_PX : null;
+const inPx = ({ n, unit }: Quantity, relative: boolean): number | null =>
+  unit === 'px' || (unit === '' && n === 0) ? n : relative && (unit === 'rem' || unit === 'em') ? n * REM_PX : null;
 
 function samePart(a: string, b: string, slack: Slack): boolean {
   if (a === b) return true;
@@ -36,7 +39,7 @@ function samePart(a: string, b: string, slack: Slack): boolean {
   const y = quantity(b);
   if (!x || !y) return false;
   if (x.unit === y.unit) return Math.abs(x.n - y.n) <= (x.unit === '' ? slack.unitless : slack.sameUnit);
-  const [px, py] = [inPx(x), inPx(y)];
+  const [px, py] = [inPx(x, slack.relative), inPx(y, slack.relative)];
   return px !== null && py !== null && Math.abs(px - py) <= slack.px;
 }
 
@@ -76,4 +79,16 @@ export function sameTokenValueExactly(a: string, b: string): boolean {
   const x = words(a);
   const y = words(b);
   return x === y || sameColorExactly(x, y) || sameParts(x, y, NOTATION);
+}
+
+/**
+ * Whether two CSS values of an element are one value written two ways, and nothing the page could tell apart: the same
+ * colour (`#fff`, `rgb(255, 255, 255)`), or the same number or `px` length (`16px`, `16.0px`, `0`). `rem`, `em` and
+ * percentages are never resolved: the shell does not know the root's size or the parent's, so `1rem` and `16px` differ
+ * here (the same unit still compares by number, `1.0rem` and `1rem`).
+ */
+export function sameCssValue(a: string, b: string): boolean {
+  const x = words(a);
+  const y = words(b);
+  return x === y || sameColorExactly(x, y) || sameParts(x, y, NOTATION_ABSOLUTE);
 }
