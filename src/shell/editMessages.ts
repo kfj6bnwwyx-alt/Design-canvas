@@ -40,15 +40,18 @@ export const valuesFor = (
   width?: number,
 ) => {
   const token = tokenUse(value)?.name ?? scale.themeToken?.(prop, value);
-  const fromToken = was ? was.token : el.tokens?.[prop];
   const fromClass = scale.current(prop, el.classes, scope);
+  const to = scale.describe(prop, value, scope, { cls: fromClass, value: real });
+  // A class that still writes the token (`bg-(--surface)/30` after `/50`) replaces nothing.
+  const kept = was ? was.token : el.tokens?.[prop];
+  const fromToken = kept && !to.includes(`(${kept})`) ? kept : undefined;
   // A scoped edit reads the class of its own variant; only an all-widths one can be shadowed by another's.
   const overriddenBy = !scope && width !== undefined ? scale.inForce?.(prop, el.classes, width) : null;
   return {
     css: { from: real, to: value },
     payload: {
       from: fromClass ?? real,
-      to: scale.describe(prop, value, scope, { cls: fromClass, value: real }),
+      to,
       // A token is a name the page gave the value: never off the scale, whatever the framework makes of `var()`.
       offScale: !token && !scale.onScale(prop, value),
       token,

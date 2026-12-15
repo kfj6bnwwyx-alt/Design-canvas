@@ -14,9 +14,9 @@ const NO_ALPHA = new Set(['transparent', 'current', 'inherit']);
 /** Alpha so near 1 that the colour is opaque. */
 const OPAQUE = 0.995;
 
-/** The name in `prefix-name` or `prefix-name/50`, or null for an arbitrary value, a variable or another prefix. */
+/** The name in `prefix-name` or `prefix-name/50`, or v4's variable shorthand `prefix-(--name)`; null for an arbitrary value or another prefix. */
 function nameIn(base: string, prefix: string): string | null {
-  const m = new RegExp(`^${prefix}-([a-z][a-z0-9-]*)(?:/.+)?$`).exec(base);
+  const m = new RegExp(`^${prefix}-(\\(--[\\w-]+\\)|[a-z][a-z0-9-]*)(?:/.+)?$`).exec(base);
   return m && !NO_ALPHA.has(m[1]) ? m[1] : null;
 }
 

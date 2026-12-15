@@ -169,3 +169,26 @@ describe('overriddenIn', () => {
     expect(overriddenIn([a, change('color')])).toEqual(new Map([['padding-top', 'md:p-6']]));
   });
 });
+
+describe('valuesFor on a v4 variable shorthand with an alpha', () => {
+  const tw = tailwindScale({ version: 4 });
+  const el = { classes: 'bg-(--surface)/50', tokens: { 'background-color': '--surface' } as never };
+
+  it('keeps the shorthand and does not say a token was replaced', () => {
+    const { payload } = valuesFor(
+      tw,
+      el,
+      'background-color',
+      'rgba(31, 111, 235, 0.5)',
+      'rgba(31, 111, 235, 0.3)',
+      null,
+    );
+    expect(payload).toMatchObject({ from: 'bg-(--surface)/50', to: 'bg-(--surface)/30' });
+    expect(payload.fromToken).toBeUndefined();
+  });
+
+  it('still says a token was replaced when the new class does not use it', () => {
+    const { payload } = valuesFor(tw, el, 'background-color', 'rgba(31, 111, 235, 0.5)', 'rgba(200, 0, 0, 0.3)', null);
+    expect(payload.fromToken).toBe('--surface');
+  });
+});
