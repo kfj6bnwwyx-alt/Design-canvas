@@ -39,6 +39,17 @@ describe('parseThemeCss', () => {
     });
   });
 
+  it('reads named spacing steps, apart from the --spacing unit', () => {
+    expect(
+      parseThemeCss(
+        '@theme { --spacing: 5px; --spacing-gutter: 40px; --spacing-card: 1.5rem; --spacing-x: calc(1px * 3); }',
+      ),
+    ).toEqual({
+      spacing: 5,
+      spacingNames: { gutter: 40, card: 24 },
+    });
+  });
+
   it('reads colour names, whatever their values', () => {
     expect(
       parseThemeCss(`@theme {

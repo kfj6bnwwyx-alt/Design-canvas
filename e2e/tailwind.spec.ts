@@ -75,6 +75,16 @@ test('warns when a typed value is off the scale, and still records it', async ({
   await expect(top).not.toHaveClass(/is-off-scale/);
 });
 
+test('writes a step the theme names, and calls it on the scale', async ({ page }) => {
+  await selectHeader(page);
+  const top = page.locator('.field[title^="padding-top"]');
+  await top.locator('input').fill('40');
+  await top.locator('input').press('Enter');
+  await expect(screen(page).locator('.card-header')).toHaveCSS('padding-top', '40px');
+  await expect(change(page, 'padding-top')).toHaveText(/py-3\s*pt-gutter$/);
+  await expect(top).not.toHaveClass(/is-off-scale/);
+});
+
 /** Play Claude's part: report the edit applied, as `mark_applied` would. */
 async function claudeApplies(page: Page) {
   const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());

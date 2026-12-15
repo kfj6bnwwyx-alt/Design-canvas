@@ -9,12 +9,16 @@ interface Theme {
   v4: boolean;
   colors: Set<string>;
   radii: Record<string, number>;
+  /** v4's named `--spacing-*` steps. */
+  keys: Record<string, number>;
   sizes: Record<string, number>;
 }
 
 /** The part of a token's name after a theme namespace (`--color-brand` → `brand`), or null for any other token. */
 const inNamespace = (name: string, namespace: string): string | null =>
   name.startsWith(`--${namespace}-`) ? name.slice(namespace.length + 3) : null;
+
+const SPACING_KINDS = new Set(['spacing', 'margin', 'gap', 'size']);
 
 /** The class for a token the theme names, or null. Only Tailwind 4 declares its theme as variables a page can use. */
 function themed(tw: Theme, prop: StyleProp, name: string): string | null {
@@ -26,6 +30,8 @@ function themed(tw: Theme, prop: StyleProp, name: string): string | null {
   const text = inNamespace(name, 'text');
   if (kind === 'color' && color !== null && tw.colors.has(color)) return `${prefix}-${color}`;
   if (kind === 'radius' && radius && Object.hasOwn(tw.radii, radius)) return `${prefix}-${radius}`;
+  const spacing = inNamespace(name, 'spacing');
+  if (SPACING_KINDS.has(kind) && spacing && Object.hasOwn(tw.keys, spacing)) return `${prefix}-${spacing}`;
   if (kind === 'font-size' && text && Object.hasOwn(tw.sizes, text)) return `${prefix}-${text}`;
   return null;
 }
