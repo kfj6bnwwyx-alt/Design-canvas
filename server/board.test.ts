@@ -271,6 +271,23 @@ describe('BoardFile', () => {
       await cleanUp(root);
     });
 
+    it('says which file it kept, once, when a save keeps one aside while running', async () => {
+      const root = await tempDir();
+      const file = new BoardFile(root);
+      await file.load();
+      const said: unknown[] = [];
+      file.onSaid((s) => said.push(s));
+      await file.set({ n: 1 });
+      await fs.writeFile(saved(root), '<<<<<<< HEAD\n{');
+      await file.set({ n: 2 });
+      await file.set({ n: 3 });
+      expect(said).toEqual([{ kind: 'kept', kept: '.canvas/board.json.unreadable' }]);
+      await fs.writeFile(saved(root), '{ half');
+      await file.set({ n: 4 });
+      expect(said[1]).toEqual({ kind: 'kept', kept: '.canvas/board.json.2.unreadable' });
+      await cleanUp(root);
+    });
+
     it('keeps the copies out of git like the other local files', async () => {
       const root = await withFile('{ no');
       const file = new BoardFile(root);
@@ -310,6 +327,24 @@ describe('BoardFile', () => {
       stop();
       await cleanUp(root);
     });
+  });
+
+  it('says a file left unreadable while running can not be read, and says it again only for other text', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set({ n: 1 });
+    const said: unknown[] = [];
+    file.onSaid((s) => said.push(s));
+    const stop = file.watch(() => {}, 20);
+    const board = path.join(root, '.canvas', 'board.json');
+    await fs.writeFile(board, '<<<<<<< HEAD\n{');
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable' }]), { timeout: 10_000 });
+    await fs.writeFile(board, '<<<<<<< HEAD\n{\n');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(said).toHaveLength(2);
+    stop();
+    await cleanUp(root);
   });
 
   it('keeps a board that has merge conflicts, which the next save would otherwise replace', async () => {

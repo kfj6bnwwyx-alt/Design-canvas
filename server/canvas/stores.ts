@@ -76,6 +76,8 @@ export async function openStores(root: string, events: EventStream, claude: Runs
     cards: () => docCardSlugs(savedBoard.get()),
     renaming: (from, to) => savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
   });
+  // A file of the project's that couldn't be read, found while running, is told to every tab (`useKeptBoard`).
+  savedBoard.onSaid((saying) => events.send(saying.kind === 'kept' ? 'board-kept' : 'board-unreadable', saying));
   // A pull or an edit of board.json by hand reaches every open tab, as comments do (`useOutsideBoard`).
   const watching = [
     comments.watch(),
