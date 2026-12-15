@@ -205,6 +205,34 @@ describe('proposeChange', () => {
   });
 });
 
+describe('proposeChange and the token a value came from', () => {
+  it('is the page’s own token, which the source’s edit knows, not the one a preview shows', () => {
+    const variant = frame('v', '/', 'f1');
+    const fill: StyleProp = 'background-color';
+    const source = recordChange(
+      [],
+      el('a'),
+      fill,
+      same('#1f6feb', 'var(--danger)'),
+      { from: '#1f6feb', to: 'var(--danger)', token: '--danger', fromToken: '--brand' },
+      ctx(),
+      null,
+      'f1',
+      '',
+    );
+    const { work, latest } = setup([frame('f1'), variant], source);
+    // The source shows its preview, so its snapshot names the preview's token.
+    const shown = {
+      ...el('a'),
+      styles: { [fill]: '#d12f2f' },
+      tokens: { [fill]: '--danger' },
+    } as unknown as ElementSnapshot;
+    proposeChange(work, variant, '', shown, fill, '#000000', null);
+    const made = latest.current.find((t) => t.group === 'v');
+    expect(made?.edit.changes[0]).toMatchObject({ from: '#1f6feb', to: '#000000', fromToken: '--brand' });
+  });
+});
+
 describe('forkInto', () => {
   it("copies what the source shows into the variant, less what's in source", () => {
     const shown = editOf('a');

@@ -35,7 +35,7 @@ function useClosedByMoving(open: boolean, ref: { current: HTMLElement | null }, 
     if (!open) return;
     const onScroll = (e: Event) => {
       // The list's own scrolling is not the panel's.
-      if (!(e.target instanceof Node && ref.current?.querySelector('.token-list')?.contains(e.target))) close();
+      if (!(e.target instanceof Node && ref.current?.querySelector('.token-choices')?.contains(e.target))) close();
     };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
@@ -76,7 +76,7 @@ export function TokenMenu({ label, shown, options, current, onPick }: Props) {
         <span className="color-value">{shown}</span>
       </button>
       {open && (
-        <div className="menu token-list" role="menu" aria-label={`${label} tokens`} style={spot}>
+        <div className="menu token-choices" role="menu" aria-label={`${label} tokens`} style={spot}>
           {options.map(({ name, value }) => (
             <button
               type="button"

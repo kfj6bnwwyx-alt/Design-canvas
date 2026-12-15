@@ -5,7 +5,7 @@ import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
-import { fromToken, replacesLabel } from './tokenField.ts';
+import { replacesLabel } from './tokenField.ts';
 import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -38,8 +38,8 @@ function ChangeRow({
         </span>
       )}
       <span className={ofToken ? 'vals is-token' : 'vals'}>
-        <span className="from" title={c.fromToken && fromToken(c.fromToken)}>
-          {c.from}
+        <span className="from" title={c.fromToken && c.from}>
+          {c.fromToken ?? c.from}
         </span>{' '}
         <span className="to" title={c.token}>
           {c.to}

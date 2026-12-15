@@ -38,6 +38,9 @@ function hint(prop: StyleProp, v4: boolean): string {
   return kind === 'color' && prop === 'color' && !v4 ? 'color:' : '';
 }
 
+/** A token's name inside an arbitrary value: Tailwind reads an underscore there as a space unless it is escaped. */
+export const escapedName = (name: string): string => name.replaceAll('_', '\\_');
+
 /**
  * The class for a token's `var(--name)` on this prop: the theme's own name, else the arbitrary form. Null for a
  * property with no utility (a keyword like `display`), which the caller writes as an arbitrary property.
@@ -48,5 +51,6 @@ export function tokenClass(tw: Theme, prop: StyleProp, name: string): string | n
   const named = themed(tw, prop, name);
   if (named) return named;
   const type = hint(prop, tw.v4);
-  return tw.v4 ? `${prefix}-(${type}${name})` : `${prefix}-[${type}var(${name})]`;
+  const written = escapedName(name);
+  return tw.v4 ? `${prefix}-(${type}${written})` : `${prefix}-[${type}var(${written})]`;
 }

@@ -2,6 +2,13 @@
 // only: nothing in the page changes. Used to say which token a value comes from (usedTokens.ts).
 
 import { isOwnSheet } from './embedShield.ts';
+import { matchedWeight, type Weight } from './specificity.ts';
+
+/** A matching rule's declarations, and the weight of the selector that matched. */
+export interface Matched {
+  style: CSSStyleDeclaration;
+  weight: Weight;
+}
 
 /** What a walk has left to look at and what it has found. */
 interface Walk {
@@ -9,7 +16,7 @@ interface Walk {
   view: Window | null;
   /** Rules still to look at: a huge sheet is read as far as this and no further. */
   left: number;
-  found: CSSStyleDeclaration[];
+  found: Matched[];
 }
 
 /** The sheets whose rules can match this element, in cascade order: its document's, or its open shadow root's. */
@@ -63,7 +70,9 @@ function walkRules(rules: CSSRuleList, w: Walk): void {
     const rule = rules[i] as CSSRule;
     w.left--;
     if ('selectorText' in rule) {
-      if (matches(w.el, String((rule as CSSStyleRule).selectorText))) w.found.push((rule as CSSStyleRule).style);
+      const { selectorText, style } = rule as CSSStyleRule;
+      if (matches(w.el, String(selectorText)))
+        w.found.push({ style, weight: matchedWeight(w.el, String(selectorText)) });
     } else if ('styleSheet' in rule && rule.styleSheet) {
       walkSheet(rule.styleSheet as CSSStyleSheet, w);
     } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
@@ -82,11 +91,11 @@ function walkSheet(sheet: CSSStyleSheet, w: Walk): void {
 }
 
 /**
- * The style declarations of the rules in the page's readable stylesheets that `el` matches, in the order declared,
+ * The style declarations (with their selectors' weights) of the rules in the page's readable stylesheets that `el` matches, in the order declared,
  * looking at no more than `maxRules` rules. A rule in a layer, an `@supports` that holds, a container query, or a
  * `@media` that matches now counts; a nested rule doesn't.
  */
-export function matchingStyles(el: Element, maxRules: number): CSSStyleDeclaration[] {
+export function matchingStyles(el: Element, maxRules: number): Matched[] {
   const walk: Walk = { el, view: el.ownerDocument.defaultView, left: maxRules, found: [] };
   for (const sheet of sheetsFor(el)) {
     if (walk.left <= 0) break;

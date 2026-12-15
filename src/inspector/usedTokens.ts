@@ -1,17 +1,25 @@
 // Which design token each of an element's values comes from (SPEC.md, "Tokens on an element"). A value counts as a
 // token's when a declaration that reaches the element is, whole, one `var(--name)`, and the browser agrees: that
-// `var(--name)` tried on the element computes to what the property computes to now. The page's cascade is never
-// reimplemented, so a rule that loses, or a value the page sets another way, can't be mistaken for the source.
+// `var(--name)` tried on the element computes to what the property computes to now.
+//
+// What this can get wrong: the browser's agreement is about the value, not the declaration, so when several tokens
+// compute to the same value (`--card: var(--surface)`) more than one holds. Those are told apart by the weight of the
+// selector that matched, then by the order declared; `@layer` order and `!important` in a rule are not weighed, so a
+// rule that wins only by a layer or an `!important` can be passed over for another that holds. And a winning literal
+// that happens to equal a token's value (`#feffee` beside `--surface: #feffee`) still names that token if any rule
+// that reaches the element uses it. Claude reads the source, which is what settles it (docs/gaps.md).
 
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
-import { matchingStyles, sheetsFor } from './matchingStyles.ts';
+import { HeldValues } from './heldValues.ts';
+import { type Matched, matchingStyles, sheetsFor } from './matchingStyles.ts';
 import { valueHolds } from './probe.ts';
+import { compareWeight, type Weight } from './specificity.ts';
 import { sourcesOf } from './tokenSources.ts';
 
 /** The most rules one element's walk looks at, as a read of the tokens' own is bounded. */
 export const MAX_RULES = 20_000;
-/** The most candidates one prop has confirmed, latest declared first. */
+/** The most candidates one prop has confirmed, strongest first. */
 const MAX_TRIES = 8;
 
 /** What the page says: whether a value holds on the element, whether a token is defined for it, and how far to look. */
@@ -20,12 +28,26 @@ export interface Env {
   holds: (el: Element, prop: StyleProp, value: string) => boolean;
   /** Whether the custom property has a value on the element: a `var()` of one that doesn't is its fallback's, not its. */
   defined: (el: Element, name: string) => boolean;
+  /** Whether the token's value on the element is one `prop` takes (a `16px` is no colour, `8px 16px` no padding). */
+  fits: (el: Element, prop: StyleProp, name: string) => boolean;
   maxRules: number;
 }
 
+/** What an answer of the probe depends on besides the value: the prop and the token as the element computes them, and its inline style for the prop. */
+function stateOf(el: Element, prop: StyleProp, value: string): string {
+  const cs = getComputedStyle(el);
+  const name = tokenUse(value, true)?.name;
+  const inline = (el as HTMLElement).style;
+  const set = sourcesOf(prop).map((s) => `${inline?.getPropertyValue(s)}${inline?.getPropertyPriority(s)}`);
+  return [cs.getPropertyValue(prop), name ? cs.getPropertyValue(name) : '', ...set].join('\n');
+}
+
+const held = new HeldValues(valueHolds, stateOf);
+
 const pageEnv: Env = {
-  holds: valueHolds,
+  holds: (el, prop, value) => held.holds(el, prop, value),
   defined: (el, name) => getComputedStyle(el).getPropertyValue(name).trim() !== '',
+  fits: (el, prop, name) => CSS.supports(prop, getComputedStyle(el).getPropertyValue(name).trim()),
   maxRules: MAX_RULES,
 };
 
@@ -34,17 +56,22 @@ interface Candidate {
   prop: StyleProp;
   name: string;
   value: string;
-  /** Written inline with `!important`, as a preview is: nothing outranks it, and no animation can move what it holds. */
+  /** Written inline, as the prop's own declaration, with `!important`, as a preview is: nothing outranks it. */
   sure?: boolean;
+  /** The weight of the selector that matched, and where the declaration came in the page: what breaks a tie. */
+  weight: Weight;
+  order: number;
 }
 
+const INLINE: Weight = [Number.MAX_SAFE_INTEGER, 0, 0];
+
 /** The declarations in a block whose whole value is one token, for each prop they can set. */
-function candidatesIn(style: CSSStyleDeclaration): Candidate[] {
+function candidatesIn({ style, weight }: Matched, order: number): Candidate[] {
   const found: Candidate[] = [];
   for (const prop of STYLE_PROPS) {
     for (const source of sourcesOf(prop)) {
       const use = tokenUse(style.getPropertyValue(source), true);
-      if (use) found.push({ prop, name: use.name, value: use.value });
+      if (use) found.push({ prop, name: use.name, value: use.value, weight, order });
     }
   }
   return found;
@@ -131,19 +158,26 @@ function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
     if (!value) continue;
     const use = tokenUse(value, true);
     if (!use) return 'plain';
-    return { prop, name: use.name, value: use.value, sure: style.getPropertyPriority(source) === 'important' };
+    const sure = source === prop && style.getPropertyPriority(source) === 'important';
+    return { prop, name: use.name, value: use.value, weight: INLINE, order: 0, sure };
   }
   return null;
 }
 
-/** The first candidate, latest declared first, that the page confirms is what the prop is now. */
+/** The candidate a cascade would take: the heavier selector, and of two the same weight the one declared later. */
+const outranks = (a: Candidate, b: Candidate): number => compareWeight(b.weight, a.weight) || b.order - a.order;
+
+/** The first candidate, strongest first, that the page confirms is what the prop is now. */
 function confirmed(el: Element, prop: StyleProp, from: Candidate[], env: Env): string | undefined {
-  const tries = from.filter((c) => c.prop === prop).slice(-MAX_TRIES);
-  for (let i = tries.length - 1; i >= 0; i--) {
-    const { name, value, sure } = tries[i];
+  const tries = from
+    .filter((c) => c.prop === prop)
+    .sort(outranks)
+    .slice(0, MAX_TRIES);
+  for (const { name, value, sure } of tries) {
+    if (!env.defined(el, name)) continue;
     // The probe can't tell anything about an `!important` declaration (it holds against any value tried), and
-    // doesn't need to: an inline one is the value the prop has.
-    if (env.defined(el, name) && (sure || env.holds(el, prop, value))) return name;
+    // doesn't need to: an inline one is the prop's value, if it is a value the prop takes.
+    if (sure ? env.fits(el, prop, name) : env.holds(el, prop, value)) return name;
   }
   return undefined;
 }

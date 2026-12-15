@@ -43,6 +43,11 @@ describe('a token in Tailwind 4', () => {
     expect(tw.describe('opacity', 'var(--o)', null)).toBe('opacity-(--o)');
   });
 
+  it('escapes an underscore in a token’s name, which an arbitrary value would read as a space', () => {
+    expect(tw.describe('padding-top', 'var(--my_token)', null)).toBe('pt-(--my\\_token)');
+    expect(tw.describe('display', 'var(--my_token)', null)).toBe('[display:var(--my\\_token)]');
+  });
+
   it('keeps a breakpoint’s variant in front, and calls none of it off the scale', () => {
     expect(tw.describe('padding-top', 'var(--card-pad)', scope)).toBe('md:max-xl:pt-(--card-pad)');
     expect(tw.onScale('padding-top', 'var(--card-pad)')).toBe(true);
@@ -63,6 +68,11 @@ describe('a token in Tailwind 3', () => {
     expect(tw.describe('font-size', 'var(--size)', null)).toBe('text-[length:var(--size)]');
     expect(tw.describe('padding-top', 'var(--card-pad)', null)).toBe('pt-[var(--card-pad)]');
     expect(tw.describe('border-radius', 'var(--r)', null)).toBe('rounded-[var(--r)]');
+  });
+
+  it('escapes an underscore in a token’s name, which an arbitrary value would read as a space', () => {
+    expect(tw.describe('padding-top', 'var(--my_token)', null)).toBe('pt-[var(--my\\_token)]');
+    expect(tw.describe('display', 'var(--my_token)', null)).toBe('[display:var(--my\\_token)]');
   });
 
   it('does not take a v4 theme name for a class it has', () => {

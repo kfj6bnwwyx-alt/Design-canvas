@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { isTokenEdit } from '../shared/edit.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { toPayload } from './editSending.ts';
-import { changeKey, findEdit, originalValue, recordChange, type Scope, type TrackedEdit } from './edits.ts';
+import {
+  changeKey,
+  findEdit,
+  originalToken,
+  originalValue,
+  recordChange,
+  type Scope,
+  type TrackedEdit,
+} from './edits.ts';
 
 describe('recordChange', () => {
   it('creates one edit per element in the SPEC payload shape', () => {
@@ -307,7 +315,12 @@ describe('a change that names tokens', () => {
     expect(edits[0].edit.changes).toEqual([
       { prop: 'background-color', from: '#feffee', to: 'var(--card)', token: '--card', fromToken: '--surface' },
     ]);
-    expect(edits[0].values[changeKey('background-color', null)]).toEqual({ from: '#feffee', to: 'var(--card)' });
+    // The page's own token is kept with the value it was the token of, for the changes that come after.
+    expect(edits[0].values[changeKey('background-color', null)]).toEqual({
+      from: '#feffee',
+      to: 'var(--card)',
+      fromToken: '--surface',
+    });
   });
 
   it('says nothing of a token the change has none of', () => {
@@ -349,6 +362,65 @@ describe('a change that names tokens', () => {
     expect(next[0].edit.changes).toEqual([
       { prop: 'background-color', from: 'var(--card)', to: '#000000', fromToken: '--card' },
     ]);
-    expect(next[0].values[changeKey('background-color', null)]).toEqual({ from: 'var(--card)', to: '#000000' });
+    expect(next[0].values[changeKey('background-color', null)]).toEqual({
+      from: 'var(--card)',
+      to: '#000000',
+      fromToken: '--card',
+    });
+  });
+
+  it('reads the page’s own token from the edit, not from a snapshot that shows a preview', () => {
+    const tablet: Scope = { breakpoint: 'Tablet', media: '(min-width: 768px)' };
+    const first = choose([], 'var(--danger)', '--danger', '--surface');
+    // The same prop in another scope, measured while the first one's preview is on the page: it names --danger.
+    const edits = recordChange(
+      first,
+      el('a'),
+      'background-color',
+      same('#feffee', '#000000'),
+      { from: '#feffee', to: '#000000', fromToken: '--danger' },
+      ctx(),
+      tablet,
+    );
+    expect(edits[0].edit.changes[1]).toMatchObject({ to: '#000000', fromToken: '--surface', media: tablet.media });
+    // And a raw preview, which hides the token altogether, loses nothing.
+    const raw = recordChange(
+      first,
+      el('a'),
+      'background-color',
+      same('#feffee', '#111111'),
+      { from: '#feffee', to: '#111111' },
+      ctx(),
+      tablet,
+    );
+    expect(raw[0].edit.changes[1].fromToken).toBe('--surface');
+  });
+
+  it('says what the page’s token was for a prop the edit has changed, and nothing for one it has not', () => {
+    const edits = choose([], 'var(--card)', '--card', '--surface');
+    expect(originalToken(edits, el('a'), 'background-color', null)).toEqual({ token: '--surface' });
+    expect(
+      originalToken(edits, el('a'), 'background-color', { breakpoint: 'Tablet', media: '(min-width: 768px)' }),
+    ).toEqual({
+      token: '--surface',
+    });
+    expect(originalToken(edits, el('a'), 'color', null)).toBeUndefined();
+    const plain = choose([], '#ffffff');
+    expect(originalToken(plain, el('a'), 'background-color', null)).toEqual({});
+  });
+
+  it('is no change when the token chosen is the one the value started from', () => {
+    const first = choose([], 'var(--danger)', '--danger', '--brand');
+    expect(first).toHaveLength(1);
+    // The snapshot shows the preview: its token is --danger, and the page's own is --brand.
+    expect(choose(first, 'var(--brand)', '--brand', '--danger')).toEqual([]);
+  });
+
+  it('keeps the other changes of an edit when one goes back to its token', () => {
+    const c = ctx();
+    let edits = recordChange([], el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), c);
+    edits = choose(edits, 'var(--danger)', '--danger', '--brand', c);
+    edits = choose(edits, 'var(--brand)', '--brand', '--danger', c);
+    expect(edits[0].edit.changes.map((x) => x.prop)).toEqual(['font-size']);
   });
 });

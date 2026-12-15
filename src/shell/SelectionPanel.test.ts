@@ -109,19 +109,19 @@ describe('SelectionPanel with design tokens', () => {
     const { host, props, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [] } });
     const button = fill(host).querySelector('.token-pick') as HTMLButtonElement;
     act(() => button.click());
-    const rows = [...host.querySelectorAll<HTMLElement>('.token-list [role="menuitemradio"]')];
+    const rows = [...host.querySelectorAll<HTMLElement>('.token-choices [role="menuitemradio"]')];
     expect(rows.map((r) => r.querySelector('.token-name')?.textContent)).toEqual(['--surface', '--card']);
     expect(rows.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
     act(() => rows[1].click());
     expect(props.onChange).toHaveBeenCalledExactlyOnceWith('background-color', 'var(--card)');
-    expect(host.querySelector('.token-list')).toBeNull();
+    expect(host.querySelector('.token-choices')).toBeNull();
     unmount();
   });
 
   it('does not send the token a field already has', () => {
     const { host, props, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [] } });
     act(() => (fill(host).querySelector('.token-pick') as HTMLButtonElement).click());
-    act(() => host.querySelector<HTMLElement>('.token-list [role="menuitemradio"]')?.click());
+    act(() => host.querySelector<HTMLElement>('.token-choices [role="menuitemradio"]')?.click());
     expect(props.onChange).not.toHaveBeenCalled();
     unmount();
   });

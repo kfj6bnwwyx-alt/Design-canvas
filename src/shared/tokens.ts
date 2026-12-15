@@ -126,3 +126,21 @@ export function typedToken(text: string): string | null {
   const t = text.trim();
   return TOKEN_NAME.test(t) && !WORKING.test(t) ? t : (tokenUse(t)?.name ?? null);
 }
+
+/** The theme namespaces a Tailwind 4 class is written from instead of the variable (`--color-brand` is `bg-brand`). */
+const THEMED = new Set(['color', 'radius', 'text']);
+
+/**
+ * Whether a change's `to` is how the token it names is written: `var(--x)` (with no framework, or Bootstrap), the
+ * arbitrary forms Tailwind takes for a variable (`bg-(--x)`, `bg-[var(--x)]`, `[display:var(--x)]`, an underscore
+ * escaped), or, for a theme token, the class the theme names it by (`--color-brand` as `bg-brand`).
+ */
+export function tokenAgrees(to: string, token: string): boolean {
+  const written = to.replaceAll('\\', '');
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`).test(written)) return true;
+  const [namespace, ...rest] = token.slice(2).split('-');
+  const name = rest.join('-');
+  if (!THEMED.has(namespace) || !name) return false;
+  return written.split(/\s+/).some((c) => (c.split(':').pop() ?? '').replace(/^[!-]/, '').endsWith(`-${name}`));
+}

@@ -45,11 +45,11 @@ const field = (page: Page, name: string) => page.locator(`input[aria-label="${na
 const fieldBox = (page: Page, name: string) => page.locator('label.field').filter({ has: field(page, name) });
 const menuRow = (page: Page, token: string) =>
   page
-    .locator('.token-list [role="menuitemradio"]')
+    .locator('.token-choices [role="menuitemradio"]')
     .filter({ has: page.locator('.token-name', { hasText: new RegExp(`^${token}$`) }) });
 
 async function pickToken(page: Page, label: string, token: string) {
-  await page.getByRole('button', { name: `${label} token` }).click();
+  await page.getByRole('button', { name: new RegExp(`^${label} token,`) }).click();
   await menuRow(page, token).click();
 }
 
@@ -92,8 +92,8 @@ test('a colour token is chosen from a menu, shown on the page, and sent by name 
   page,
 }) => {
   await selectCard(page);
-  await page.getByRole('button', { name: 'Fill token' }).click();
-  await expect(page.locator('.token-list .token-name')).toHaveText(['--brand', '--danger', '--link']);
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['--brand', '--danger', '--link']);
   await expect(menuRow(page, '--brand')).toHaveAttribute('aria-checked', 'true');
   await menuRow(page, '--danger').click();
 
@@ -136,9 +136,7 @@ test('an edit to a token verifies once the source has the card use it', async ({
     });
   await page.request.post('/__canvas/api/edits/status', { data: { id: edit.id, status: 'applied' } });
   await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
-  // Picked again, the card is read as the source has it, and the field names the token itself.
-  await page.keyboard.press('Escape');
-  await card(page).click();
+  // The preview came off and the card was measured again: the field names the token the source uses.
   await expect(fill(page).locator('.color-value')).toHaveText('--danger');
 });
 
@@ -197,4 +195,24 @@ test('undo takes a chosen token back, and the field names the token the page had
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(card(page)).toHaveCSS('background-color', 'rgb(31, 111, 235)');
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  await expect(fill(page).locator('.color-value')).toHaveText('--brand');
+});
+
+test('choosing the token a value started from is no change, and the edit goes', async ({ page }) => {
+  await selectCard(page);
+  await pickToken(page, 'Fill', '--danger');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await pickToken(page, 'Fill', '--brand');
+  await expect(card(page)).toHaveCSS('background-color', 'rgb(31, 111, 235)');
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  await expect(fill(page).locator('.color-value')).toHaveText('--brand');
+  await expect(fill(page)).not.toHaveClass(/is-changed/);
+});
+
+test('an edit’s row says the token it was and the one it is', async ({ page }) => {
+  await selectCard(page);
+  await pickToken(page, 'Fill', '--danger');
+  await expect(page.locator('.changes li .from')).toHaveText('--brand');
+  await expect(page.locator('.changes li .from')).toHaveAttribute('title', 'rgb(31, 111, 235)');
+  await expect(page.locator('.changes li .to')).toHaveText('bg-(--danger)');
 });

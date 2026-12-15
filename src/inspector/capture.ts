@@ -69,7 +69,7 @@ export function collect(width: number, height: number): ElementSnapshot[] {
   const out: ElementSnapshot[] = [];
   let bytes = 2;
   for (const { el } of mostProminent(onThePicture(picture, shift), MAX_ELEMENTS)) {
-    const element = forMap(snapshot(el, `e${out.length + 1}`, [], false), shift);
+    const element = forMap(snapshot(el, `e${out.length + 1}`, []), shift);
     bytes += JSON.stringify(element).length + 1;
     if (bytes > MAX_ELEMENT_BYTES) break;
     out.push(element);

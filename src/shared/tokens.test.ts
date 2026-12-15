@@ -4,6 +4,7 @@ import {
   isProjectPath,
   isRootSelector,
   isTokenValue,
+  tokenAgrees,
   tokenUse,
   tokenValueProblem,
   typedToken,
@@ -117,5 +118,37 @@ describe('isProjectPath', () => {
     for (const p of ['/etc/passwd', '../x.css', 'a/../../x', 'a\\b.css', 'C:/x.css', '', 'a\0b', 'x'.repeat(301), 5]) {
       expect(isProjectPath(p), String(p)).toBe(false);
     }
+  });
+});
+
+describe('tokenAgrees', () => {
+  it.each([
+    ['var(--card)', '--card'],
+    ['var(--card, #fff)', '--card'],
+    ['bg-(--card)', '--card'],
+    ['md:max-xl:pt-(length:--card)', '--card'],
+    ['bg-[var(--card)]', '--card'],
+    ['text-[color:var(--card)]', '--card'],
+    ['[display:var(--card)]', '--card'],
+    ['pt-[var(--my\\_token)]', '--my_token'],
+    ['bg-brand', '--color-brand'],
+    ['md:bg-brand-500', '--color-brand-500'],
+    ['rounded-lg', '--radius-lg'],
+    ['text-sm', '--text-sm'],
+  ])('takes %s for %s', (to, token) => {
+    expect(tokenAgrees(to, token)).toBe(true);
+  });
+
+  it.each([
+    ['red', '--x'],
+    ['#ffffff', '--x'],
+    ['var(--other)', '--x'],
+    ['var(--card-pad)', '--card'],
+    ['bg-red-500', '--card'],
+    ['bg-card', '--card'],
+    ['bg-brand', '--color-brandy'],
+    ['16px', '--spacing-4'],
+  ])('refuses %s for %s', (to, token) => {
+    expect(tokenAgrees(to, token)).toBe(false);
   });
 });

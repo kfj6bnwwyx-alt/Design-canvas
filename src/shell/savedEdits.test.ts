@@ -20,6 +20,25 @@ describe('parseSavedEdits', () => {
     expect(parseSavedEdits(saved)).toEqual(tracked);
   });
 
+  it('keeps the token the page’s value came from with the values, and drops one that is no token', () => {
+    const named = recordChange(
+      [],
+      el,
+      'background-color',
+      { from: '#feffee', to: 'var(--card)' },
+      { from: '#feffee', to: 'var(--card)', token: '--card', fromToken: '--surface' },
+      ctx,
+      null,
+      'f1',
+    );
+    const saved = JSON.parse(JSON.stringify({ version: EDITS_VERSION, edits: named }));
+    expect(parseSavedEdits(saved)).toEqual(named);
+    expect(Object.values(named[0].values)[0].fromToken).toBe('--surface');
+    const [key] = Object.keys(named[0].values);
+    saved.edits[0].values[key].fromToken = 'var(--x)';
+    expect(Object.values(parseSavedEdits(saved)[0].values)[0].fromToken).toBeUndefined();
+  });
+
   it('keeps the not-chosen flag and a variant group', () => {
     const t = { ...tracked[0], group: 'v1', notChosen: true };
     expect(parseSavedEdits({ version: EDITS_VERSION, edits: [t] })[0]).toMatchObject({ group: 'v1', notChosen: true });

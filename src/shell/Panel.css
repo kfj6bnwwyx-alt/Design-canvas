@@ -850,7 +850,7 @@
 }
 
 /* Placed against the window by TokenMenu (menuSpot.ts): the panel scrolls, and would clip a list hung under the button. */
-.token-list {
+.token-choices {
   position: fixed;
   top: auto;
   right: auto;
@@ -859,7 +859,7 @@
   overflow-y: auto;
 }
 
-.token-list button {
+.token-choices button {
   gap: 8px;
 }
 
@@ -887,7 +887,7 @@
   color: var(--muted);
 }
 
-.token-list button:hover:not(:disabled) .token-tick {
+.token-choices button:hover:not(:disabled) .token-tick {
   color: #fff;
 }
 

@@ -49,6 +49,8 @@ describe('isEdit for a change that names tokens', () => {
     ['a token that is no custom property', { ...change, token: 'card' }],
     ['a token with characters that end a rule', { ...change, token: '--a;b' }],
     ['a token that is not text', { ...change, token: 4 }],
+    ['a token its value does not use', { ...change, to: 'red' }],
+    ['a token that is another’s in its value', { ...change, to: 'var(--other)' }],
     ['a from-token that is no custom property', { ...change, fromToken: 'var(--surface)' }],
     ['a from-token over a hundred characters', { ...change, fromToken: `--${'a'.repeat(101)}` }],
   ])('refuses %s', (_, bad) => {

@@ -20,7 +20,7 @@ export interface TrackedEdit {
    * The raw CSS behind each change, keyed by `changeKey`. The payload may say
    * `pt-3 → pt-4`; previews, replays and "back to the original" need `12px → 16px`.
    */
-  values: Record<string, Pair>;
+  values: Record<string, ValuePair>;
 }
 
 /** Whether this edit is about a design token's own value, board-wide, rather than an element (tokenEdits.ts). */
@@ -34,6 +34,11 @@ export const onPage = (t: TrackedEdit, page: string): boolean =>
 export interface Pair {
   from: string;
   to: string;
+}
+
+/** A change's raw CSS ends, and the token the page's own value came from before any change (not a preview's). */
+export interface ValuePair extends Pair {
+  fromToken?: string;
 }
 
 /**
@@ -117,6 +122,38 @@ export function originalValue(
 }
 
 /**
+ * The token the page itself used for a prop before this edit changed it: `{ token }` when the edit knows (`{}` when the
+ * value came from none), nothing when it has not changed the prop. A snapshot taken under a preview names the preview's
+ * token, or none, so this is read from the edit, as `originalValue` is. Another scope's change of the prop knows too.
+ */
+export function originalToken(
+  edits: TrackedEdit[],
+  el: ElementRef,
+  prop: string,
+  scope: Scope | null,
+  group = '',
+  verified?: EditContext['verified'],
+): { token?: string } | undefined {
+  const t = findEdit(edits, el, group);
+  if (!t) return undefined;
+  if (verified?.(t)) {
+    const had = findChange(t.edit.changes, prop, scope);
+    return had ? { ...(had.token && { token: had.token }) } : undefined;
+  }
+  return tokenKnown(t.values, prop, changeKey(prop, scope?.media));
+}
+
+function tokenKnown(values: Record<string, ValuePair>, prop: string, key: string): { token?: string } | undefined {
+  const entry = values[key] ?? Object.entries(values).find(([k]) => k.startsWith(`${prop}|`))?.[1];
+  return entry ? { ...(entry.fromToken && { token: entry.fromToken }) } : undefined;
+}
+
+/** The payload with the token its value came from set or cleared. */
+function withFromToken({ fromToken: _, ...rest }: PayloadPair, fromToken: string | undefined): PayloadPair {
+  return { ...rest, ...(fromToken && { fromToken }) };
+}
+
+/**
  * Record `prop` going from `css.from` to `css.to` on `el`, for all widths or
  * one breakpoint; `payload` is how the change reads in the payload (the same
  * CSS values, or framework classes). One edit per element; a prop changed
@@ -143,14 +180,20 @@ export function recordChange(
   const key = changeKey(prop, scope?.media);
   const existing = findEdit(edits, el, group);
   const { base, left } = baseFor(existing, el, ctx, key, findChange(existing?.edit.changes ?? [], prop, scope));
-  const { css, payload } = startedAt(start, firstPayload, left);
+  const started = startedAt(start, firstPayload, left);
+  const { css } = started;
   const prior = base?.edit.changes ?? [];
   const values = { ...base?.values };
+  // The token the page's value came from is the edit's to say, not the snapshot's, which may show a preview.
+  const known = tokenKnown(values, prop, key);
+  const fromToken = known ? known.token : started.payload.fromToken;
+  const payload = withFromToken(started.payload, fromToken);
   const original = values[key]?.from ?? css.from;
-  const backToOriginal = original === css.to;
+  // Back to the original value, or to the token it came from: nothing is changed any more.
+  const backToOriginal = original === css.to || (!!payload.token && payload.token === fromToken);
   const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
   if (backToOriginal) delete values[key];
-  else values[key] = { from: original, to: css.to };
+  else values[key] = { from: original, to: css.to, ...(fromToken && { fromToken }) };
 
   if (!existing) {
     if (!changes.length) return edits;

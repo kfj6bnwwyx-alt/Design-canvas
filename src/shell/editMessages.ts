@@ -34,9 +34,11 @@ export const valuesFor = (
   real: string,
   value: string,
   scope: Scope | null,
+  /** The token the page's own value came from, when the edit knows (originalToken); else the snapshot is asked. */
+  was?: { token?: string },
 ) => {
   const token = tokenUse(value)?.name;
-  const fromToken = el.tokens?.[prop];
+  const fromToken = was ? was.token : el.tokens?.[prop];
   return {
     css: { from: real, to: value },
     payload: {

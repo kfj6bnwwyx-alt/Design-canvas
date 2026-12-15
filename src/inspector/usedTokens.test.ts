@@ -23,7 +23,7 @@ afterEach(() => {
 
 /** A page's own cascade can't be run here: `holds` says, as the browser's probe does, which `var()` the value comes to. */
 const used = (e: Element, env: Partial<Env> = {}) =>
-  usedTokens(e, { holds: () => true, defined: () => true, maxRules: MAX_RULES, ...env });
+  usedTokens(e, { holds: () => true, defined: () => true, fits: () => true, maxRules: MAX_RULES, ...env });
 const el = (selector = '.card') => document.querySelector(selector) as Element;
 
 describe('usedTokens, from a page’s rules', () => {
@@ -106,6 +106,30 @@ describe('usedTokens, from a page’s rules', () => {
     el().setAttribute('style', 'color: var(--chosen)');
     expect(used(el(), { holds })).toEqual({});
     expect(holds).toHaveBeenCalled();
+  });
+
+  it('does not take an inline !important shorthand on trust, nor a value the prop could not have', () => {
+    page('.card { color: red }', '<div class="card"></div>');
+    // The probe cannot confirm what an !important declaration holds; for a shorthand that is the end of it.
+    el().setAttribute('style', 'padding: var(--p) !important');
+    expect(used(el(), { holds: () => false })).toEqual({});
+    // A longhand is the prop's own declaration, but its token must be a value the prop takes.
+    el().setAttribute('style', 'color: var(--size) !important');
+    expect(used(el(), { holds: () => false, fits: () => false })).toEqual({});
+    expect(used(el(), { holds: () => false, fits: () => true })).toEqual({ color: '--size' });
+  });
+
+  it('breaks a tie between tokens that agree by the more specific selector, then by order', () => {
+    page(
+      '#a { background-color: var(--surface) } .y { background-color: var(--card) } .y { color: var(--first) } .y { color: var(--second) }',
+      '<div id="a" class="y"></div>',
+    );
+    expect(used(el('#a'))).toEqual({ 'background-color': '--surface', color: '--second' });
+  });
+
+  it('uses the most specific part of a selector list the element matches', () => {
+    page('#a, .nope { color: var(--id) } .y.y { color: var(--classes) }', '<div id="a" class="y"></div>');
+    expect(used(el('#a'))).toEqual({ color: '--id' });
   });
 
   it('passes over a sheet it cannot read, and the canvas’s own sheets', () => {

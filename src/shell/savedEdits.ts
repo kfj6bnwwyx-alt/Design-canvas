@@ -8,8 +8,8 @@ import type { Edit } from '../shared/edit.ts';
 import { isEdit } from '../shared/editParse.ts';
 import { isObject, str } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
-import { tokenElementId } from '../shared/tokens.ts';
-import { changeKey, type Pair, type TrackedEdit } from './edits.ts';
+import { isTokenName, tokenElementId } from '../shared/tokens.ts';
+import { changeKey, type Pair, type TrackedEdit, type ValuePair } from './edits.ts';
 
 export const EDITS_VERSION = 1;
 const MAX_SAVED = 2_000_000;
@@ -18,10 +18,11 @@ const MAX_EDITS = 500;
 const storageKey = (target: string) => `canvas:edits:${target}`;
 
 /** The values an edit's changes went between, keeping only the well-formed ones. */
-function parsePairs(values: Record<string, unknown>): Record<string, Pair> {
-  const pairs: Record<string, Pair> = {};
+function parsePairs(values: Record<string, unknown>): Record<string, ValuePair> {
+  const pairs: Record<string, ValuePair> = {};
   for (const [k, v] of Object.entries(values)) {
-    if (isObject(v) && str(v.from, 500) && str(v.to, 500)) pairs[k] = { from: v.from, to: v.to };
+    if (!isObject(v) || !str(v.from, 500) || !str(v.to, 500)) continue;
+    pairs[k] = { from: v.from, to: v.to, ...(isTokenName(v.fromToken) && { fromToken: v.fromToken }) };
   }
   return pairs;
 }

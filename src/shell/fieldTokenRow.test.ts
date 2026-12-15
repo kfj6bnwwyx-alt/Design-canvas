@@ -46,7 +46,9 @@ describe('the edits list for a change that names tokens', () => {
     const host = rowFor({ ...base, to: '#ffffff', fromToken: '--surface' });
     expect(host.querySelector('.off-scale')?.textContent).toBe('Replaces the token --surface');
     expect(host.querySelector('li.is-off-scale')).not.toBeNull();
-    expect(host.querySelector('.from')?.getAttribute('title')).toBe('from --surface');
+    // What it was is the token, not the value it came to, which is in the tooltip.
+    expect(host.querySelector('.from')?.textContent).toBe('--surface');
+    expect(host.querySelector('.from')?.getAttribute('title')).toBe('#feffee');
   });
 
   it('does not warn of a token for another, nor of a token over a plain value', () => {
@@ -55,6 +57,12 @@ describe('the edits list for a change that names tokens', () => {
     ).toBeNull();
     expect(rowFor({ ...base, to: 'var(--card)', token: '--card' }).querySelector('.off-scale')).toBeNull();
     expect(rowFor({ ...base, to: '#ffffff' }).querySelector('.off-scale')).toBeNull();
+  });
+
+  it('shows the value as it was when no token was behind it', () => {
+    const host = rowFor({ ...base, to: '#ffffff' });
+    expect(host.querySelector('.from')?.textContent).toBe('#feffee');
+    expect(host.querySelector('.from')?.getAttribute('title')).toBeNull();
   });
 
   it('names the token a value uses on the value', () => {
