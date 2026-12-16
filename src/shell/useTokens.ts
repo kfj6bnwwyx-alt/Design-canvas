@@ -6,6 +6,7 @@ import type { TrackedEdit } from './edits.ts';
 import { type TokenChange, tokenEdit, tokenValueOf } from './tokenEdits.ts';
 import { tokenTexts, typedValue } from './tokenRefs.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
+import { declaredInForce, scopeOf } from './tokenScopes.ts';
 import { tokenStart } from './tokenStart.ts';
 
 interface Options {
@@ -22,7 +23,7 @@ interface Options {
   change: (change: TokenChange) => void;
   /** Discard a token's edit (and take it back from Claude if it was sent). */
   discard: (elementId: string) => void;
-  /** The tokens whose edit has been verified: the page declares what it asked for, so the next change starts from the page. */
+  /** The edits (by their `elementId`) that have been verified: the page declares what they asked for, so the next change starts from the page. */
   verified: ReadonlySet<string>;
   /** Changes whenever a token edit's state changes (its status, being in the source), so the page is read again. */
   stateKey: string;
@@ -94,18 +95,30 @@ export function useTokens({
       const typed = typedValue(name, value.trim(), tokenTexts(live ?? [], edits));
       if ('problem' in typed) return typed.problem;
       const seen = live?.find((t) => t.name === name);
-      const last = tokenEdit(edits, name);
+      // The declaration in force in the screens is the one that is changed: a theme's, while the theme applies.
+      const selector = scopeOf(seen);
+      const key = tokenElementId(name, selector);
+      const last = tokenEdit(edits, name, selector);
       // Told what the declaration says where the page could say, and what it computed to as well.
       const { from, computed } = tokenStart({
         seen,
+        declaration: seen && declaredInForce(seen),
         original: row.original,
-        verifiedTo: verified.has(name) && last ? tokenValueOf(last) : undefined,
+        verifiedTo: verified.has(key) && last ? tokenValueOf(last) : undefined,
         verifiedValue: row.value,
         fresh: readAt === stateKey,
       });
-      change({ name, from, computed, to: typed.to, declaredIn: declaredIn[name], restart: verified.has(name) });
+      change({
+        name,
+        ...(selector && { selector }),
+        from,
+        computed,
+        to: typed.to,
+        declaredIn: declaredIn[name],
+        restart: verified.has(key),
+      });
       return null;
     },
-    reset: (name) => discard(tokenElementId(name)),
+    reset: (name) => discard(tokenElementId(name, rows.find((r) => r.name === name)?.scope)),
   };
 }

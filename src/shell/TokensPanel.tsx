@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
 import { TokenValue } from './TokenFields.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
+import { TokenScope } from './TokenScope.tsx';
 import { followsNote, groupRows, omittedNotice, searchRows } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
@@ -57,7 +58,9 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Prop
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <p className="tokens-note">One value for each token: it shows in every screen and every theme.</p>
+          <p className="tokens-note">
+            A change shows in every screen. A token a theme sets again is edited for the theme that is showing.
+          </p>
         </>
       )}
       {omitted > 0 && <p className="tokens-note tokens-omitted">{omittedNotice(omitted)}</p>}
@@ -73,6 +76,7 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Prop
                 <span className="token-name" title={row.name}>
                   {row.name}
                 </span>
+                <TokenScope row={row} />
                 <TokenValue row={row} onChange={(value) => set(row.name, value)} />
                 <button
                   type="button"

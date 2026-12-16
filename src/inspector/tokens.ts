@@ -5,6 +5,7 @@
 
 import {
   isRootSelector,
+  isThemeSelector,
   isTokenName,
   isTokenValue,
   type LiveToken,
@@ -13,7 +14,9 @@ import {
 } from '../shared/tokens.ts';
 import { isTriplet } from '../shared/tripletColors.ts';
 import { resolveColor, tripletUses } from './colorTokens.ts';
-import { isOwnSheet, markOwnSheet } from './embedShield.ts';
+import { markOwnSheet } from './embedShield.ts';
+import { sheetsOf } from './tokenSheets.ts';
+import { matchesRoot, selectorsDeclaring, themeDeclarations } from './tokenThemes.ts';
 
 /** Tailwind's own working variables, not something to design with. */
 const INTERNAL = /^--tw-/;
@@ -63,10 +66,6 @@ export function rootDeclarations(
   return into;
 }
 
-function sheetsOf(doc: Document): CSSStyleSheet[] {
-  return [...Array.from(doc.styleSheets), ...doc.adoptedStyleSheets].filter((s) => !isOwnSheet(s));
-}
-
 /** What the page's readable stylesheets declare on the root; another origin's sheet without CORS can't be read, and is passed over. */
 export function declaredTokens(doc: Document): Declared {
   const declared: Declared = new Map();
@@ -97,18 +96,30 @@ export interface TokenReport {
 /**
  * Every token the page declares on its root with its computed value, at most `MAX_TOKENS`, and how many more there
  * were. One with no value, or a value that couldn't be a token's (too long, or holding `url()`), is left out, since an
- * edit of it couldn't be sent. A declaration's text is carried when it too could be.
+ * edit of it couldn't be sent. A declaration's text is carried when it too could be, and so are the declarations of a
+ * theme that is in force (`.dark` on the root) or that is asked for in `scopes` (the themes the board has edits in).
  */
-export function readTokenReport(doc: Document = document, colorOf = resolveColor): TokenReport {
+export function readTokenReport(
+  doc: Document = document,
+  colorOf = resolveColor,
+  scopes: readonly string[] = [],
+): TokenReport {
   const view = doc.defaultView;
   if (!view) return { tokens: [], omitted: 0 };
   const computed = view.getComputedStyle(doc.documentElement);
   const found: LiveToken[] = [];
+  const themes = themeDeclarations(doc, scopes);
   for (const [name, text] of declaredTokens(doc)) {
     if (!isTokenName(name) || INTERNAL.test(name)) continue;
     const value = computed.getPropertyValue(name).trim();
     if (!value || value.length > MAX_TOKEN_VALUE || !isTokenValue(value)) continue;
-    found.push({ name, value, ...(text && text !== value && isTokenValue(text) && { declared: text }) });
+    const themed = themes.get(name);
+    found.push({
+      name,
+      value,
+      ...(text && text !== value && isTokenValue(text) && { declared: text }),
+      ...(themed?.length && { themes: themed }),
+    });
   }
   const tokens = found.slice(0, MAX_TOKENS);
   markColors(doc, tokens, colorOf);
@@ -139,59 +150,132 @@ export const readTokens = (doc: Document = document): LiveToken[] => readTokenRe
 /** The one rule of the canvas's sheet: the root, each token written into it as `!important` so no theme's own rule wins. */
 const PREVIEW_RULE = ':root {}';
 
+/** A value shown for a token: for its base declaration, or for the theme whose declaration it is. */
+interface Shown {
+  name: string;
+  value: string;
+  /** The theme it is shown for: only while the root matches it. Null for the base declaration. */
+  selector: string | null;
+  /** For a base value: the selectors of the page's rules that declare the token again, under which the root's value is not the one in force. */
+  covers: string[];
+}
+
 /**
  * The tokens the board is showing with another value: one constructed sheet adopted by the document, registered as the
  * canvas's own so a snapshot leaves it out. Custom properties inherit, so the root is all it has to reach. `!important`
- * is what makes it one value for a token whatever the theme: a `.dark` rule that sets the token is outranked.
+ * is what makes a value win over the page's own rule for the token.
  *
- * A value is never joined into rule text: the sheet holds one fixed rule and each token is set on it as a property, so
- * a value that doesn't parse can only fail itself and never takes a later token with it.
+ * A value for a theme (`.dark`) is shown only while the root matches that selector, asked of `matches()` again when the
+ * root's class or attributes change, and wins over a base value of the token. A base value is not shown while a rule of
+ * the page that declares the token again matches the root, as the page's own base declaration isn't. Either way the
+ * sheet holds one fixed rule.
+ *
+ * A value is never joined into rule text, and a selector is never put in it at all: the sheet holds one fixed rule and
+ * each token is set on it as a property, so a value that doesn't parse can only fail itself and never takes a later
+ * token with it.
  */
 export class TokenPreview {
-  private readonly values = new Map<string, string>();
+  private readonly shown = new Map<string, Shown>();
+  private forced = new Map<string, string>();
   private sheet: CSSStyleSheet | null = null;
   private style: CSSStyleDeclaration | null = null;
+  private watching: MutationObserver | null = null;
 
   constructor(private readonly doc: Document = document) {}
 
   /**
-   * Show `name` as `value` in the page, or as the page has it for `null`. Whether it took: a name or value that
-   * wouldn't be safe, or that the browser doesn't accept, is refused and leaves the token as the page has it.
+   * Show `name` as `value` in the page, or as the page has it for `null`; for the base declaration, or the theme named
+   * by `selector`. Whether it took: a name, selector or value that wouldn't be safe, or that the browser doesn't
+   * accept, is refused and leaves the token as the page has it.
    */
-  set(name: string, value: string | null): boolean {
+  set(name: string, value: string | null, selector?: string): boolean {
     if (!isTokenName(name) || (value !== null && !isTokenValue(value))) return false;
-    const took = value === null ? this.clear(name) : this.put(name, value.trim());
+    if (selector !== undefined && !isThemeSelector(selector)) return false;
+    const key = `${selector ?? ''}\n${name}`;
+    let took = true;
+    if (value === null) this.shown.delete(key);
+    else if (this.accepts(name, value.trim())) {
+      const covers = selector === undefined ? selectorsDeclaring(this.doc, name) : [];
+      this.shown.set(key, { name, value: value.trim(), selector: selector ?? null, covers });
+    } else took = false;
     this.refresh();
     return took;
   }
 
-  /** Puts the sheet back where the page has dropped it (a page that sets its own `adoptedStyleSheets`). */
+  /**
+   * Shows what is in force for the root's attributes as they are now, and puts the sheet back where the page has
+   * dropped it (a page that sets its own `adoptedStyleSheets`).
+   */
   refresh(): void {
+    this.apply();
     const adopted = this.doc.adoptedStyleSheets ?? [];
-    const sheet = this.values.size ? this.sheet : null;
+    const sheet = this.forced.size ? this.sheet : null;
     if (sheet && !adopted.includes(sheet)) this.doc.adoptedStyleSheets = [...adopted, sheet];
     if (!sheet && this.sheet && adopted.includes(this.sheet)) {
       this.doc.adoptedStyleSheets = adopted.filter((s) => s !== this.sheet);
     }
   }
 
-  private clear(name: string): boolean {
-    this.values.delete(name);
-    this.style?.removeProperty(name);
-    return true;
+  /** Stops following the root and takes everything it shows away. */
+  dispose(): void {
+    this.shown.clear();
+    this.refresh();
   }
 
-  private put(name: string, value: string): boolean {
+  /** Whether the browser keeps `value` as the token's value, tried on the sheet's rule and taken off again. */
+  private accepts(name: string, value: string): boolean {
     const style = this.styleOf();
     if (!style) return false;
     style.removeProperty(name);
     style.setProperty(name, value, 'important');
-    if (!style.getPropertyValue(name)) {
-      this.values.delete(name);
-      return false;
+    const kept = !!style.getPropertyValue(name);
+    style.removeProperty(name);
+    // What was written for the token is gone with it, so the next apply writes it again.
+    this.forced.delete(name);
+    return kept;
+  }
+
+  /** What each token shows as now: a theme's value in force, else a base value no rule of the page's covers. */
+  private inForce(): Map<string, string> {
+    const force = new Map<string, string>();
+    for (const t of this.shown.values()) {
+      if (t.selector === null && !t.covers.some((c) => matchesRoot(this.doc, c))) force.set(t.name, t.value);
     }
-    this.values.set(name, value);
-    return true;
+    for (const t of this.shown.values()) {
+      if (t.selector !== null && matchesRoot(this.doc, t.selector)) force.set(t.name, t.value);
+    }
+    return force;
+  }
+
+  /** Writes what is in force into the sheet's rule, and takes out what no longer is; what hasn't changed is left alone. */
+  private apply(): void {
+    const force = this.inForce();
+    const style = this.styleOf();
+    if (style) {
+      for (const name of this.forced.keys()) if (!force.has(name)) style.removeProperty(name);
+      for (const [name, value] of force) {
+        if (this.forced.get(name) !== value) {
+          style.removeProperty(name);
+          style.setProperty(name, value, 'important');
+        }
+      }
+    }
+    this.forced = force;
+    this.watch();
+  }
+
+  /** Looks at the root's attributes while a theme's value or a base value a theme could cover is shown, and not otherwise. */
+  private watch(): void {
+    const needed = [...this.shown.values()].some((t) => t.selector !== null || t.covers.length > 0);
+    if (!needed) {
+      this.watching?.disconnect();
+      this.watching = null;
+      return;
+    }
+    const view = this.doc.defaultView;
+    if (this.watching || !view?.MutationObserver) return;
+    this.watching = new view.MutationObserver(() => this.refresh());
+    this.watching.observe(this.doc.documentElement, { attributes: true });
   }
 
   private styleOf(): CSSStyleDeclaration | null {

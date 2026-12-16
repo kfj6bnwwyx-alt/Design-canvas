@@ -73,6 +73,11 @@ export interface RejectedVersion {
 export interface TokenTarget {
   /** The custom property, e.g. `--brand`. */
   name: string;
+  /**
+   * The selector of the theme rule whose declaration this changes (`.dark`, `[data-theme="dark"]`), when the page also
+   * declares the token under one that was in force; absent for the base declaration, on the root.
+   */
+  selector?: string;
   /** The project files whose rules declare it (relative paths), when the canvas could tell: where to change it. */
   declaredIn?: string[];
   /**

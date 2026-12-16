@@ -64,7 +64,9 @@ async function tokenProblemsNow(
   const found: Finding[] = [];
   for (const { frameId } of checks) {
     const read = await readTokens(frameId);
-    const problems = read ? tokenDifferences(asked.name, asked.want, read) : [`${asked.name}: a screen didn't answer`];
+    const problems = read
+      ? tokenDifferences(asked.name, asked.want, read, asked.selector)
+      : [`${asked.name}: a screen didn't answer`];
     found.push(...problems.map((problem) => ({ frameId, problem })));
   }
   return found;

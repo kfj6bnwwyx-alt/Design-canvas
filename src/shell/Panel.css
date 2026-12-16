@@ -1108,6 +1108,16 @@
   content: "→ ";
 }
 
+/* The theme a token's row is in, or that sets it too, under its name. */
+.token-scope {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A token that points at another: the reference (a way to its row), and a field to point it elsewhere. */
 .token-points {
   grid-column: 1 / -1;

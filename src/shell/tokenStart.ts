@@ -11,6 +11,8 @@ export interface TokenStart {
 interface Facts {
   /** What the panel last read of the token from a screen, if it listed it. */
   seen: LiveToken | undefined;
+  /** The text of the declaration in force (a theme's, while it applies), when the screen could say; else `seen`'s own. */
+  declaration?: string;
   /** What the token's row has as the page's own value, when the page didn't list it. */
   original: string;
   /** The value of the token's edit that was verified, when the last one was: the page declares that now. */
@@ -26,7 +28,7 @@ interface Facts {
  * before the panel has read the page again: that read was taken with the old declaration, so the verified edit's own
  * value stands for what the page declares now.
  */
-export function tokenStart({ seen, original, verifiedTo, verifiedValue, fresh }: Facts): TokenStart {
+export function tokenStart({ seen, declaration, original, verifiedTo, verifiedValue, fresh }: Facts): TokenStart {
   if (verifiedTo !== undefined && !fresh) return { from: verifiedTo, computed: verifiedValue ?? verifiedTo };
-  return { from: seen ? (seen.declared ?? seen.value) : original, computed: seen?.value ?? original };
+  return { from: seen ? (declaration ?? seen.declared ?? seen.value) : original, computed: seen?.value ?? original };
 }

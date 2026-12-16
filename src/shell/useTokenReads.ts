@@ -28,15 +28,27 @@ export interface TokenReadsApi {
 }
 
 /** Asking a screen for its tokens: for the panel's list, and for checking an edit landed. */
-export function useTokenReads(inspectors: Inspectors, frames: FrameModel[]): TokenReadsApi {
+export function useTokenReads(
+  inspectors: Inspectors,
+  frames: FrameModel[],
+  /** The selectors of the themes the board has token edits in: read whether or not a screen's page is in that theme. */
+  scopes: readonly string[] = [],
+): TokenReadsApi {
   const requests = useRequests<TokensRead>('t', READ_TIMEOUT);
   const memory = useRef(new TokenMemory());
   const [learned, setLearned] = useState(0);
   const omittedBy = useRef(new Map<string, number>());
   const [omitted, setOmitted] = useState(0);
   const latest = useLatest(frames);
+  const latestScopes = useLatest(scopes);
   const read = async (frameId: string) => {
-    const answer = await requests.ask((requestId) => inspectors.send(frameId, { type: 'read-tokens', requestId }));
+    const answer = await requests.ask((requestId) =>
+      inspectors.send(frameId, {
+        type: 'read-tokens',
+        requestId,
+        ...(latestScopes.current.length && { scopes: [...latestScopes.current] }),
+      }),
+    );
     const frame = latest.current.find((f) => f.id === frameId);
     if (!answer) {
       if (frame && memory.current.silent(frame.path)) setLearned((n) => n + 1);

@@ -563,3 +563,113 @@ test('a literal that happens to equal the token it was to point at does not veri
     timeout: 25_000,
   });
 });
+
+const chooseTheme = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: /^(Theme|App default|Dark|Light)$/ }).click();
+  await page.getByRole('menuitemradio', { name }).click();
+};
+
+/** What a screen's page declares a theme's rule as: the text of `selector`'s custom property in tokens.css. */
+const declaredUnder = (page: Page, i: number, selector: string, name: string) =>
+  screen(page, i)
+    .locator('html')
+    .evaluate(
+      (_el, [sel, n]) => {
+        const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/tokens.css'));
+        const rule = Array.from(sheet?.cssRules ?? []).find((r) => r instanceof CSSStyleRule && r.selectorText === sel);
+        return (rule as CSSStyleRule | undefined)?.style.getPropertyValue(n).trim();
+      },
+      [selector, name],
+    );
+
+const setDeclaredUnder = (page: Page, i: number, selector: string, name: string, value: string) =>
+  screen(page, i)
+    .locator('html')
+    .evaluate(
+      (_el, [sel, n, v]) => {
+        const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/tokens.css'));
+        const rule = Array.from(sheet?.cssRules ?? []).find((r) => r instanceof CSSStyleRule && r.selectorText === sel);
+        (rule as CSSStyleRule).style.setProperty(n, v);
+      },
+      [selector, name, value],
+    );
+
+test('with a theme showing, a token the theme sets again is edited for that theme, shown only where it applies, and sent with its selector', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await chooseTheme(page, 'Dark');
+  for (const i of [0, 1]) await expect(screen(page, i).locator('html')).toHaveClass(/\bdark\b/);
+  // The panel says which value it edits, and shows the dark one.
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#58a6ff');
+  await setBrand(page, '#ff0000');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  // Back on the light theme the page's own value shows: the dark edit never reached it.
+  await chooseTheme(page, 'App default');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#1f6feb');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#1f6feb');
+  // A value for the light theme is a second edit of the same token, and the dark one is where it was.
+  await setBrand(page, '#00ff00');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+  await chooseTheme(page, 'Dark');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#ff0000');
+
+  await page.getByRole('button', { name: /^Send 2 edits to Claude$/ }).click();
+  const { edits } = await pendingFromClaude();
+  expect(edits.map((e: { token: unknown; changes: unknown }) => [e.token, e.changes])).toEqual(
+    expect.arrayContaining([
+      [
+        { name: '--brand', selector: '.dark', declaredIn: ['tokens.css'] },
+        [{ prop: '--brand', from: '#58a6ff', to: '#ff0000' }],
+      ],
+      [{ name: '--brand', declaredIn: ['tokens.css'] }, [{ prop: '--brand', from: '#1f6feb', to: '#00ff00' }]],
+    ]),
+  );
+});
+
+test('a theme’s edit is checked against that theme’s rule, whatever theme the screens show, and undo keeps the two edits apart', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTwoSizes(page);
+  await chooseTheme(page, 'Dark');
+  // The row is the dark rule's once the panel has read the page in the theme.
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await setBrand(page, '#ff0000');
+  await chooseTheme(page, 'App default');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await page.getByRole('heading', { name: /^Tokens/ }).click();
+  await setBrand(page, '#00ff00');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // The light edit is undone and the dark one stays: it still shows in a screen forced dark.
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#1f6feb');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  const edit = await sendOne(page);
+  expect(edit.token.selector).toBe('.dark');
+  // Claude changes the `.dark` rule; the screens are on the light theme, so a read of what they show could not tell.
+  for (const i of [0, 1, 2, 3]) await setDeclaredUnder(page, i, '.dark', '--brand', '#ff0000');
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+  expect(await declaredUnder(page, 0, '.dark', '--brand')).toBe('#ff0000');
+});
+
+test('a base value is not forced over a theme that sets the token itself: the page’s own value shows in that theme', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#00ff00');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
+  await chooseTheme(page, 'Dark');
+  // The base edit is for where the base declaration is in force; the dark rule's own value is.
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#58a6ff');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#58a6ff');
+  await expect(row(page, '--brand')).not.toHaveClass(/is-edited/);
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await chooseTheme(page, 'App default');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
+});

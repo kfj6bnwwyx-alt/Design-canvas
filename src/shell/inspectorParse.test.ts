@@ -86,6 +86,19 @@ describe('tokens-read', () => {
     expect(read(tokens)).toEqual({ type: 'tokens-read', requestId: 't1', tokens });
   });
 
+  it('takes the theme declarations of a token, each with its selector, its text and whether the root matches it', () => {
+    const tokens = [{ name: '--a', value: '#fff', themes: [{ selector: '.dark', declared: '#000', applies: true }] }];
+    expect(read(tokens)).toEqual({ type: 'tokens-read', requestId: 't1', tokens });
+  });
+
+  it.each([
+    ['a selector that could end a rule', { selector: '.a { x: y }', declared: '1', applies: true }],
+    ['a text an edit could not carry', { selector: '.dark', declared: 'url(x)', applies: true }],
+    ['no applies', { selector: '.dark', declared: '1' }],
+  ])('drops a theme with %s', (_why, theme) => {
+    expect(read([{ name: '--a', value: '1', themes: [theme] }])).toBeNull();
+  });
+
   it('takes how many tokens were left out, and no other count', () => {
     const tokens = [{ name: '--a', value: '1' }];
     expect(parse({ type: 'tokens-read', requestId: 't1', tokens, omitted: 12 })).toMatchObject({ omitted: 12 });

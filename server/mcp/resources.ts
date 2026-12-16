@@ -117,8 +117,10 @@ function registerEditPicture(server: McpServer, pictures: Pick<EditPictures, 'ge
 function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
   return {
     name: token.name,
+    // A theme's declaration is not the base one the project's text is read from: `declaredAs` is for the base only.
+    ...(token.selector && { selector: token.selector }),
     declaredIn: token.declaredIn ?? ctx.tokenFiles[token.name] ?? [],
-    declaredAs: ctx.tokens[token.name] ?? null,
+    declaredAs: token.selector ? null : (ctx.tokens[token.name] ?? null),
     computed: token.computed ?? null,
   };
 }

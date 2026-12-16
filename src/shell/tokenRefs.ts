@@ -3,7 +3,8 @@
 
 import { type LiveToken, tokenUse, typedToken } from '../shared/tokens.ts';
 import type { TrackedEdit } from './edits.ts';
-import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+import { tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { declaredInForce, scopeOf } from './tokenScopes.ts';
 
 /** What each token is declared as on the board now: the page's text, with an edit's value over it. */
 export type TokenTexts = ReadonlyMap<string, string>;
@@ -18,13 +19,19 @@ export function typedReference(text: string): string | null {
   return name ? `var(${name})` : null;
 }
 
-/** The declaration of each token as the board has it: an edit's value where there is one, else the page's declared text, else its value. */
+/**
+ * The declaration of each token as the board has it: the one in force in the screens (a theme's, while it applies), with
+ * an edit's value over it where the edit is of that declaration.
+ */
 export function tokenTexts(live: readonly LiveToken[], edits: readonly TrackedEdit[]): Map<string, string> {
-  const texts = new Map(live.map((t) => [t.name, t.declared ?? t.value]));
+  const texts = new Map(live.map((t) => [t.name, declaredInForce(t)]));
+  const scopes = new Map(live.map((t) => [t.name, scopeOf(t)]));
   for (const t of edits) {
     const name = tokenNameOf(t);
     const to = tokenValueOf(t);
-    if (name !== null && to !== undefined) texts.set(name, to);
+    if (name !== null && to !== undefined && (!scopes.has(name) || scopes.get(name) === tokenScopeOf(t))) {
+      texts.set(name, to);
+    }
   }
   return texts;
 }

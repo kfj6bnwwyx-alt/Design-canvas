@@ -11,6 +11,10 @@ export const MAX_TOKEN_VALUE = 500;
 export const MAX_TOKENS = 500;
 /** The most files one token is said to be declared in. */
 export const MAX_DECLARED_IN = 10;
+/** The most themes (selectors other than the root's) one token is read as declared under. */
+export const MAX_THEMES = 8;
+/** The longest selector a theme is named by. */
+const MAX_SELECTOR = 120;
 
 /** What a value may not hold: what ends the declaration, opens a rule or a comment, marks it important or fetches. */
 const UNSAFE_VALUE = /[{};<>\\]|\/\*|!|\b(?:url|src|image|image-set|cross-fade|element|paint)\s*\(|expression/i;
@@ -56,6 +60,31 @@ export function tokenValueProblem(v: unknown): string | null {
 /** A value fit to put in a rule the canvas writes: text that stays one declaration, closes what it opens and fetches nothing. */
 export const isTokenValue = (v: unknown): v is string => tokenValueProblem(v) === null;
 
+/** What a selector may not hold to stay one in a file and a message: what ends or opens a rule or a comment. */
+const UNSAFE_SELECTOR = /[{};<>\\]|\/\*/;
+
+/** Whether the text holds a control character: below a space, or DEL. */
+const hasControl = (v: string): boolean =>
+  Array.from(v).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127);
+
+/** A theme's selector as an edit names it (`.dark`, `[data-theme="dark"]`): text that stays one selector. It is only ever asked of `matches()`. */
+export const isThemeSelector = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  v.trim().length > 0 &&
+  v.length <= MAX_SELECTOR &&
+  !UNSAFE_SELECTOR.test(v) &&
+  !hasControl(v);
+
+/** A declaration of a token under a selector the root can match, as the page declares it. */
+export interface ThemeDeclaration {
+  /** The rule's selector as the browser writes it (`.dark`, `[data-theme="dark"]`). */
+  selector: string;
+  /** The text of the declaration under it. */
+  declared: string;
+  /** Whether the page's root matches the selector now, so the rule is in force. */
+  applies: boolean;
+}
+
 /** A token as one page shows it now: its name, what the page computes it to, and the text of its declaration when known. */
 export interface LiveToken {
   name: string;
@@ -66,6 +95,11 @@ export interface LiveToken {
   color?: string;
   /** For a bare triplet (`222 47% 11%`): the colour function the page's stylesheets wrap it in, which makes it a colour. */
   triplet?: TripletFn;
+  /**
+   * Where a rule other than the root's declares it too and the root matches it now (a `.dark` theme in force), or the
+   * canvas asked for the selector (an edit of it): in the order the rules come, so the last that applies is in force.
+   */
+  themes?: ThemeDeclaration[];
 }
 
 /**
@@ -86,8 +120,9 @@ export function isProjectPath(v: unknown): v is string {
   return !v.split('/').includes('..');
 }
 
-/** Where the canvas puts a token's edit in the list: one per token, whatever the page. */
-export const tokenElementId = (name: string): string => `token:${name}`;
+/** Where the canvas puts a token's edit in the list: one for each declaration of it, the base one or a theme's (`selector`). */
+export const tokenElementId = (name: string, selector?: string): string =>
+  selector ? `token:${name}@${selector}` : `token:${name}`;
 
 export const isTokenName = (v: unknown): v is string => typeof v === 'string' && TOKEN_NAME.test(v);
 

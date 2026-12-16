@@ -5,30 +5,49 @@ import { type LiveToken, tokenUse } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { SendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
-import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+import { tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { sameTokenValue } from './tokenValues.ts';
 
 /**
- * What is wrong with a reference: the page must declare the token as pointing at the one asked for, and must compute it
- * to what that token computes to. A literal that equals the other token's value is not a reference, so the text of the
- * declaration is asked first, then the value.
+ * What is wrong with a declaration that is to be a reference: the page must declare the token as pointing at the one
+ * asked for, and, where `value` is what the token computes to now, compute it to what that token computes to. A literal
+ * that equals the other token's value is not a reference, so the declaration's text is asked first, then the value.
  */
-function referenceDifferences(name: string, want: string, seen: LiveToken, got: readonly LiveToken[]): string[] {
+function referenceDifferences(
+  label: string,
+  want: string,
+  declared: string,
+  value: string | null,
+  got: readonly LiveToken[],
+): string[] {
   const target = tokenUse(want, true)?.name ?? '';
-  const declared = seen.declared ?? seen.value;
-  if (tokenUse(declared, true)?.name !== target) return [`${name}: wanted ${want}, declared as ${declared}`];
+  if (tokenUse(declared, true)?.name !== target) return [`${label}: wanted ${want}, declared as ${declared}`];
   const there = got.find((t) => t.name === target);
-  if (there && !sameTokenValue(there.value, seen.value)) {
-    return [`${name}: points at ${target} but computes to ${seen.value}, and ${target} is ${there.value}`];
+  if (there && value !== null && !sameTokenValue(there.value, value)) {
+    return [`${label}: points at ${target} but computes to ${value}, and ${target} is ${there.value}`];
   }
   return [];
 }
 
-/** What is wrong with one screen's report of a token: nothing (an empty list), or one sentence. */
-export function tokenDifferences(name: string, want: string, got: readonly LiveToken[]): string[] {
+/** What is wrong with a theme's declaration of a token: read from its rule, whatever theme the screen shows. */
+function themeDifferences(name: string, want: string, seen: LiveToken, got: readonly LiveToken[], selector: string) {
+  const label = `${name} in ${selector}`;
+  const theme = seen.themes?.find((t) => t.selector === selector);
+  if (!theme) return [`${label}: not declared there`];
+  if (tokenUse(want, true))
+    return referenceDifferences(label, want, theme.declared, theme.applies ? seen.value : null, got);
+  return sameTokenValue(want, theme.declared) ? [] : [`${label}: wanted ${want}, declared as ${theme.declared}`];
+}
+
+/**
+ * What is wrong with one screen's report of a token: nothing (an empty list), or one sentence. With a `selector` it is
+ * that theme's declaration that is read, whether or not the screen's page is in that theme.
+ */
+export function tokenDifferences(name: string, want: string, got: readonly LiveToken[], selector?: string): string[] {
   const seen = got.find((t) => t.name === name);
   if (!seen) return [`${name}: not declared on the page`];
-  if (tokenUse(want, true)) return referenceDifferences(name, want, seen, got);
+  if (selector) return themeDifferences(name, want, seen, got, selector);
+  if (tokenUse(want, true)) return referenceDifferences(name, want, seen.declared ?? seen.value, seen.value, got);
   return sameTokenValue(want, seen.value) ? [] : [`${name}: wanted ${want}, got ${seen.value}`];
 }
 
@@ -71,9 +90,10 @@ export function noScreenCanCheck(
 export const NO_SCREEN_TO_CHECK =
   'No open screen shows a page that declares this token, so it can’t be checked. Open a screen of a page that uses it.';
 
-/** The name and value a token edit asks for, or null for an edit that isn't one. */
-export function tokenWant(t: TrackedEdit): { name: string; want: string } | null {
+/** The name and value a token edit asks for, with the theme it is a declaration of, or null for an edit that isn't one. */
+export function tokenWant(t: TrackedEdit): { name: string; want: string; selector?: string } | null {
   const name = tokenNameOf(t);
   const want = tokenValueOf(t);
-  return name !== null && want !== undefined ? { name, want } : null;
+  const selector = tokenScopeOf(t);
+  return name !== null && want !== undefined ? { name, want, ...(selector && { selector }) } : null;
 }

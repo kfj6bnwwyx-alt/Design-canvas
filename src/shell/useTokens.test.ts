@@ -53,7 +53,7 @@ describe('useTokens.set', () => {
 
   it('starts over from the page when the token’s last edit was verified', async () => {
     const edits = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000' }, ctx());
-    const { change, hook } = await setup([{ name: '--brand', value: '#ff0000' }], edits, ['--brand']);
+    const { change, hook } = await setup([{ name: '--brand', value: '#ff0000' }], edits, ['token:--brand']);
     hook.result.current.set('--brand', '#0000ff');
     expect(change).toHaveBeenCalledWith(expect.objectContaining({ from: '#ff0000', restart: true }));
   });
@@ -140,7 +140,7 @@ describe('useTokens.set right after an edit verified', () => {
     const { hook, state, change } = lagging();
     await act(async () => {});
     // The edit is verified: the page declares #ff0000 now, but the panel's new read has not come back.
-    state.verified = new Set(['--brand']);
+    state.verified = new Set(['token:--brand']);
     state.stateKey = 'verified';
     hook.rerender();
     await act(async () => {});
@@ -153,7 +153,7 @@ describe('useTokens.set right after an edit verified', () => {
   it('starts from the new read once it has come back', async () => {
     const { hook, state, change, release } = lagging();
     await act(async () => {});
-    state.verified = new Set(['--brand']);
+    state.verified = new Set(['token:--brand']);
     state.stateKey = 'verified';
     hook.rerender();
     await act(async () => {});
@@ -171,7 +171,7 @@ describe('useTokens.set right after an edit verified', () => {
     ];
     const { hook, state, change } = lagging(edits, first);
     await act(async () => {});
-    state.verified = new Set(['--b']);
+    state.verified = new Set(['token:--b']);
     state.stateKey = 'verified';
     hook.rerender();
     await act(async () => {});
