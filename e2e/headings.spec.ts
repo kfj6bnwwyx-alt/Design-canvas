@@ -243,8 +243,10 @@ interface SavedBoard {
 }
 const savedBoard = async (page: Page) =>
   (await (await page.request.get('/__canvas/api/board/saved')).json()) as SavedBoard;
-const placeIn = (b: SavedBoard, id: string) =>
-  [...b.frames, ...(b.headings ?? [])].find((thing) => thing.id === id) as { x: number; y: number };
+const placeIn = (b: SavedBoard, id: string) => {
+  const { x, y } = [...b.frames, ...(b.headings ?? [])].find((thing) => thing.id === id) ?? { x: Number.NaN, y: 0 };
+  return { x, y };
+};
 
 test('Tidy up carries a row name and a section title with the screens they name, in one step of undo', async ({
   page,
