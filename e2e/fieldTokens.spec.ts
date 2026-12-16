@@ -373,10 +373,14 @@ test('a theme the page puts on by itself names the tokens in force without choos
 }) => {
   await selectCard(page);
   await expect(fill(page).locator('.color-value')).toHaveText('--brand');
-  // The page sets its theme by an attribute on the root; in it tokens.css fills the card from another token.
-  await screen(page, 1).locator('html').evaluate((el) => el.setAttribute('data-theme', 'dark'));
+  // In the dark theme tokens.css gives the card's fill from another token.
+  await screen(page, 1)
+    .locator('html')
+    .evaluate((el) => el.classList.add('dark'));
   await expect(fill(page).locator('.color-value')).toHaveText('--danger');
   await expect(page.locator('.sel-name')).toHaveText('div.token-card');
-  await screen(page, 1).locator('html').evaluate((el) => el.removeAttribute('data-theme'));
+  await screen(page, 1)
+    .locator('html')
+    .evaluate((el) => el.classList.remove('dark'));
   await expect(fill(page).locator('.color-value')).toHaveText('--brand');
 });
