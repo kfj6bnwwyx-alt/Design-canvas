@@ -287,6 +287,41 @@ function wheelOnBoard(frameId: string, msg: Message<'wheel'>, ctx: MessageContex
   boardWheel.moved(now, frameId);
 }
 
+/** Text of a draft changed in place, to write to its file. */
+function draftTextTyped(
+  frameId: string,
+  frame: FrameModel | undefined,
+  msg: Message<'draft-text'>,
+  from: string,
+  ctx: MessageContext,
+): void {
+  // A draft's own scripts don't run on the drafts' origin, so only the inspector can say this from there.
+  if (frame && from === ctx.origins?.draft)
+    textHolds.track(frameId, Promise.resolve(ctx.draftText(frameId, frame.path, msg)));
+}
+
+/** A page went to another address with no load: a route of its own, or a hash. */
+function pageNavigated(
+  frameId: string,
+  frame: FrameModel | undefined,
+  msg: Message<'navigated'>,
+  from: string,
+  ctx: MessageContext,
+): void {
+  const path = pagePath(msg.url, from);
+  if (!path) return;
+  pageAddress(frameId, frame?.path, path, ctx);
+  ctx.status.setTitle(frameId, msg.title);
+  // A page that says where it is is there, whatever load its iframe fired for it (a change of hash fires one).
+  frameHearing.alive(frameId);
+}
+
+/** How many times a page's stylesheets have changed, told as it happens or as the answer to a question. */
+function stylesChanged(frameId: string, msg: Message<'styles-changed'>): void {
+  styleChanges.set(frameId, msg.count);
+  if (msg.requestId) styleChanges.answered(msg.requestId);
+}
+
 /**
  * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
  * scripts can post anything the inspector can, so what changes saved things is checked against it.
@@ -304,9 +339,7 @@ export function handleInspectorMessage(
       pageOrSnapshotReady(frameId, msg, from, ctx);
       break;
     case 'draft-text':
-      // A draft's own scripts don't run on the drafts' origin, so only the inspector can say this from there.
-      if (frame && from === ctx.origins?.draft)
-        textHolds.track(frameId, Promise.resolve(ctx.draftText(frameId, frame.path, msg)));
+      draftTextTyped(frameId, frame, msg, from, ctx);
       break;
     case 'text-editing':
       if (from === ctx.origins?.draft) typing(frameId, msg.active, ctx);
@@ -314,15 +347,9 @@ export function handleInspectorMessage(
     case 'page-links':
       ctx.seePages(msg.links);
       break;
-    case 'navigated': {
-      const path = pagePath(msg.url, from);
-      if (!path) break;
-      pageAddress(frameId, frame?.path, path, ctx);
-      status.setTitle(frameId, msg.title);
-      // A page that says where it is is there, whatever load its iframe fired for it (a change of hash fires one).
-      frameHearing.alive(frameId);
+    case 'navigated':
+      pageNavigated(frameId, frame, msg, from, ctx);
       break;
-    }
     case 'selected':
       picked(frameId, msg, from, ctx);
       break;
@@ -377,8 +404,7 @@ export function handleInspectorMessage(
       classAnswers.answered(frameId, msg);
       break;
     case 'styles-changed':
-      styleChanges.set(frameId, msg.count);
-      if (msg.requestId) styleChanges.answered(msg.requestId);
+      stylesChanged(frameId, msg);
       break;
     case 'comment-at':
       commentClicked(frameId, msg, ctx);
