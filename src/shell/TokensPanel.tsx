@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
 import { TokenValue } from './TokenFields.tsx';
+import { TokenLink } from './TokenLink.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
 import { TokenScope } from './TokenScope.tsx';
+import { linkChoices, offersLink } from './tokenLinks.ts';
 import { followsNote, groupRows, omittedNotice, searchRows } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
@@ -91,6 +93,9 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset, follow
                 >
                   <ResetIcon />
                 </button>
+                {offersLink(row) && (
+                  <TokenLink row={row} choices={linkChoices(row, rows)} onChange={(value) => set(row.name, value)} />
+                )}
                 {row.pointsAt ? (
                   <TokenPointer
                     row={{ ...row, pointsAt: row.pointsAt }}
