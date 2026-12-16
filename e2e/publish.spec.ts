@@ -359,8 +359,8 @@ test('a picture’s icon is inspected by its shapes, and a click between them gi
   await expect(page.locator('.ep-label')).toHaveText('circle');
   await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#c53030');
   await expect(page.locator('.ep-row', { hasText: 'Stroke' })).toContainText('#222222');
-  // The corner of the icon's box is outside the circle's: the svg.
-  const corner = await pointInPicture(page, 'f_tagged', '#icon', { x: 0.04, y: 0.04 });
+  // The corner of the icon's box (5 px in, so a click rounded to a whole pixel stays on it) is outside the circle's: the svg.
+  const corner = await pointInPicture(page, 'f_tagged', '#icon', { x: 0.1, y: 0.1 });
   await page.mouse.click(corner.x, corner.y);
   await expect(page.locator('.ep-label')).toHaveText('svg');
 });
@@ -514,13 +514,13 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // The heading above the first row, ten screens, the note and the two documents; the first row is read left to
-  // right, then the one below.
-  await expect(options).toHaveCount(14);
+  // The heading above the first row, eleven screens, the note and the two documents; the first row is read left to
+  // right, then the ones below.
+  await expect(options).toHaveCount(15);
   await expect(options.first()).toHaveAccessibleName(/^Heading, Published headings/);
   await expect(options.nth(1)).toHaveAccessibleName(/^Draft, Home draft/);
-  await expect(options.nth(7)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
-  await expect(options.nth(9)).toHaveAccessibleName(/^Document, The fixture brief/);
+  await expect(options.nth(8)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
+  await expect(options.nth(10)).toHaveAccessibleName(/^Document, The fixture brief/);
 
   // Typing in the filter is typing: the board's keys (1 fits it, c comments) leave the board alone.
   const view = await boardView(page);
