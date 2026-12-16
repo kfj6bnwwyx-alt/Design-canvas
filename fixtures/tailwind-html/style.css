@@ -45,6 +45,8 @@ body {
 /* A step the project's `@theme` names (the canvas reads the block as text; a browser ignores it): `pt-gutter` is 40px. */
 @theme {
   --spacing-gutter: 40px;
+  /* A name whose value is no plain length is still the theme's: `pt-wide` is a class for the token (steps.html declares it as 80px). */
+  --spacing-wide: calc(var(--spacing) * 20);
   --color-brand: #1f6feb;
 }
 .pt-gutter {
