@@ -19,6 +19,7 @@ import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { resolveSelector } from './snapshot.ts';
+import { StyleChanges } from './styleChanges.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { readTokenReport, TokenPreview } from './tokens.ts';
@@ -55,7 +56,7 @@ function start(shellOrigin: string): void {
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }));
-  const { parts, overlay, picker, pins, working, previews, chosen, use } = createParts(send, motion.allow);
+  const { parts, overlay, picker, pins, working, previews, chosen, use, styles } = createParts(send, motion.allow);
   redrawWhileBusy(loop, motion, {
     // Whether anything drawn moved: the loop runs every frame only while something does (redraw.ts).
     draw: () => {
@@ -84,6 +85,8 @@ function start(shellOrigin: string): void {
   const ready = () => {
     overlay.mount();
     loop.start();
+    // After the page's own first styles, which are no change.
+    styles.start();
     send({ type: 'ready', url: location.href, title: document.title });
     tellLinks();
   };
@@ -123,8 +126,10 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   // A page that sets its own adoptedStyleSheets drops the preview; it is put back as the pointer comes over, as the shield is.
   const tokenPreview = new TokenPreview();
   refreshOnPointer(tokenPreview);
+  const styles = new StyleChanges(document, (count) => send({ type: 'styles-changed', count }));
   const parts: InspectorParts = {
     send,
+    styles,
     setMode: (next) => {
       mode = next;
     },
@@ -147,5 +152,5 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       skip: (el) => el.localName.startsWith('canvas-inspector'),
     }),
   };
-  return { parts, overlay, picker, pins, working, previews, chosen, use };
+  return { parts, overlay, picker, pins, working, previews, chosen, use, styles };
 }

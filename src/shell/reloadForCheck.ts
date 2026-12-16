@@ -12,31 +12,56 @@ export interface Finding {
 export interface Pages {
   /** How many times the page has loaded (`pageLoads.count`). */
   loads: (frameId: string) => number;
+  /**
+   * How many times the page has changed its own stylesheets (`styleChanges.count`): a hot update swaps one with no new
+   * hello. Absent where nothing is known of it, and then a page is told from the loads alone.
+   */
+  styles?: (frameId: string) => number;
+  /** Ask the screens to look at their stylesheets, which not every change announces, and settle once they have. */
+  refresh?: (frameIds: readonly string[]) => Promise<void>;
   /** Whether someone is working in the screen: a page in use is let be. */
   inUse: (frameId: string) => boolean;
   /** Load the page again, where it is. */
   reload: (frameId: string) => void;
 }
 
-/** How many times each screen's page had loaded when the check began. */
-export function loadsOf(frameIds: readonly string[], pages: Pages): Map<string, number> {
-  return new Map(frameIds.map((id) => [id, pages.loads(id)]));
+/** What a screen's page had done when the check began: how often it loaded, and how often its styles changed. */
+export interface Seen {
+  loads: number;
+  styles: number;
 }
 
-const unloaded = (id: string, since: ReadonlyMap<string, number>, pages: Pages) => pages.loads(id) === since.get(id);
+/** What each screen's page had done when the check began. */
+export function loadsOf(frameIds: readonly string[], pages: Pages): Map<string, Seen> {
+  return new Map(frameIds.map((id) => [id, { loads: pages.loads(id), styles: pages.styles?.(id) ?? 0 }]));
+}
+
+const loaded = (id: string, since: ReadonlyMap<string, Seen>, pages: Pages) => pages.loads(id) !== since.get(id)?.loads;
+const restyled = (id: string, since: ReadonlyMap<string, Seen>, pages: Pages) =>
+  (pages.styles?.(id) ?? 0) !== (since.get(id)?.styles ?? 0);
+/** Whether the page has had no chance since the check began to show a change: no load, and no stylesheet swapped. */
+const unloaded = (id: string, since: ReadonlyMap<string, Seen>, pages: Pages) =>
+  !loaded(id, since, pages) && !restyled(id, since, pages);
 
 /**
  * Of the screens with something wrong, the ones to reload and the ones whose page hasn't loaded since the check began
  * but is left alone because someone is using it. A page that did load again (HMR's full reload, a live reload) already
- * had its chance to show the change, and is neither.
+ * had its chance to show the change, and is neither; nor is one whose stylesheets were swapped since (a hot style
+ * update, no new hello), which is `updated` if it didn't also load. A page that only drew again after a module update
+ * can't be told from one doing so by itself, and is reloaded as one that took nothing.
  */
 export function toReload(
   findings: readonly Finding[],
-  since: ReadonlyMap<string, number>,
+  since: ReadonlyMap<string, Seen>,
   pages: Pages,
-): { reload: string[]; kept: string[] } {
-  const stale = [...new Set(findings.map((f) => f.frameId))].filter((id) => unloaded(id, since, pages));
-  return { reload: stale.filter((id) => !pages.inUse(id)), kept: stale.filter((id) => pages.inUse(id)) };
+): { reload: string[]; kept: string[]; updated: string[] } {
+  const wrong = [...new Set(findings.map((f) => f.frameId))];
+  const stale = wrong.filter((id) => unloaded(id, since, pages));
+  return {
+    reload: stale.filter((id) => !pages.inUse(id)),
+    kept: stale.filter((id) => pages.inUse(id)),
+    updated: wrong.filter((id) => !loaded(id, since, pages) && restyled(id, since, pages)),
+  };
 }
 
 /** How long after a reloaded page says hello to keep looking for the element while it draws, and the most to wait in all. */
@@ -49,7 +74,7 @@ const RELOAD_FOR = 8000;
  */
 export function afterReload(
   frameIds: readonly string[],
-  since: ReadonlyMap<string, number>,
+  since: ReadonlyMap<string, Seen>,
   pages: Pages,
   now: () => number = () => Date.now(),
 ): () => boolean {
@@ -66,11 +91,14 @@ export function afterReload(
 export interface Outcome {
   reloaded: boolean;
   kept: boolean;
+  /** A stylesheet was swapped since the check began, and the page still shows this. */
+  updated?: boolean;
 }
 
 /** The failure for what's still wrong, saying so when the page may simply not have loaded the change. */
-export function failureReason(problems: readonly string[], { reloaded, kept }: Outcome): string {
+export function failureReason(problems: readonly string[], { reloaded, kept, updated }: Outcome): string {
   const notes = [
+    updated && 'the page took a stylesheet update after the apply and still shows this',
     reloaded && 'the page was reloaded after the apply and still shows this',
     kept &&
       "the page hasn't reloaded since the apply, and wasn't reloaded for the check because someone is using it: if the app needs a reload to show the change, reload the screen and send the edit again",

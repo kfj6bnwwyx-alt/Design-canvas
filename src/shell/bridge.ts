@@ -6,6 +6,7 @@ import { pageLoads } from './pageLoads.ts';
 import { needsLivePage, type RestingScreens, restingScreens } from './restingScreens.ts';
 import { SNAPSHOT_FROM, sentToSnapshot, takenFromLive, takenFromSnapshot } from './snapshotMessages.ts';
 import { type SnapshotWindows, snapshotWindows } from './snapshotWindows.ts';
+import { styleChanges } from './styleChanges.ts';
 import { useLatest } from './useLatest.ts';
 
 export interface Inspectors {
@@ -129,6 +130,7 @@ export function useInspectors(
       if (msg.type === 'hello') {
         sentAway.current.delete(id);
         pageLoads.note(id);
+        styleChanges.reset(id);
         shown.current.set(id, origin);
         send(id, { type: 'welcome' });
       } else if (

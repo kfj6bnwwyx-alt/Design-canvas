@@ -34,6 +34,8 @@ describe('isReadingMessage', () => {
       'busy',
       'pin-window',
       'welcome',
+      'check-styles',
+      'probe-classes',
     ]) {
       expect(isReadingMessage(msg(type)), type).toBe(false);
     }

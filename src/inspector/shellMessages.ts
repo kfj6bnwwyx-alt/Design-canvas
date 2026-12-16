@@ -1,5 +1,6 @@
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
+import { probeClasses } from './classProbe.ts';
 import { findLater } from './findLater.ts';
 import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
@@ -10,6 +11,7 @@ import type { Previews } from './previews.ts';
 import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
+import type { StyleChanges } from './styleChanges.ts';
 import type { ThemeOverride } from './theme.ts';
 import type { readTokenReport, TokenPreview } from './tokens.ts';
 import type { WheelFocus } from './wheel.ts';
@@ -26,6 +28,8 @@ export interface InspectorParts {
   theme: Pick<ThemeOverride, 'set'>;
   /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
   tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokenReport };
+  /** Whether the page's stylesheets changed; the inspector that only reads has none. */
+  styles?: Pick<StyleChanges, 'check'>;
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Whether the board is using this screen itself. */
@@ -103,6 +107,17 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
         };
         replyWhenStyled(document, tokensOf, (tokens) => send({ type: 'tokens-read', requestId, tokens, omitted }));
       }
+      break;
+    case 'check-styles':
+      if (parts.styles) send({ type: 'styles-changed', count: parts.styles.check(), requestId: msg.requestId });
+      break;
+    case 'probe-classes':
+      send({
+        type: 'classes-probed',
+        requestId: msg.requestId,
+        viewport: window.innerWidth,
+        answers: probeClasses(document, msg.asks),
+      });
       break;
     case 'describe':
       answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));

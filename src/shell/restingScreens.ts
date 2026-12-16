@@ -21,6 +21,7 @@ const NEEDS_PAGE: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type
   'reset',
   'measure',
   'read-tokens',
+  'probe-classes',
   'select',
   'select-parent',
   'select-child',

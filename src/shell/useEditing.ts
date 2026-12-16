@@ -9,8 +9,10 @@ import { pageLoads } from './pageLoads.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
+import { styleChanges } from './styleChanges.ts';
 import { tokenEdits, tokenNameOf } from './tokenEdits.ts';
 import { noScreenCanCheck } from './tokenVerify.ts';
+import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
@@ -32,7 +34,7 @@ interface Options {
   project: ProjectInfo;
   target: string | null;
   status: Pick<FrameStatusApi, 'connected' | 'detached'>;
-  selection: Pick<SelectionApi, 'active' | 'selFrame'>;
+  selection: Pick<SelectionApi, 'active' | 'selFrame' | 'elementSel'>;
   /** Edits are limited to the device of the screen being edited. */
   scoped: boolean;
   /** Where each design token is declared in the project, for the edit that changes it. */
@@ -51,6 +53,8 @@ export interface EditingApi {
   onTokensRead: TokenReadsApi['answered'];
   /** A token edit that was applied and waits to be checked, with no screen that could check it. */
   uncheckable: (t: TrackedEdit) => boolean;
+  /** What was read from the live page of what the source couldn't give, in words for the detection note. */
+  probeNotes: string[];
   /** What edits are limited to, when they are. */
   scope: Scope | null;
   scopeDevice: Device | null;
@@ -69,7 +73,19 @@ export function useEditing({
   tokenFiles,
 }: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
-  const scale = useMemo(() => scaleFor(project), [project]);
+  const probes = useClassProbes({
+    project,
+    key: target ?? '',
+    frames,
+    connected: status.connected,
+    inspectors,
+    selected:
+      selection.elementSel && !selection.elementSel.snapshot
+        ? { frameId: selection.elementSel.frameId, classes: selection.elementSel.el.classes }
+        : null,
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` stands for what the page said
+  const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
   const edits = useEdits(board, inspectors, scale, project.framework, target, (t) => isVerified(t, sentEdits.sent));
   const sending = useEditSending({
@@ -96,6 +112,11 @@ export function useEditing({
     learned: reads.learned,
     pages: {
       loads: pageLoads.count,
+      styles: styleChanges.count,
+      refresh: (frameIds) =>
+        styleChanges.refresh(frameIds, (frameId, requestId) =>
+          inspectors.send(frameId, { type: 'check-styles', requestId }),
+        ),
       inUse: screenUse.isIn,
       reload: (frameId) => inspectors.send(frameId, { type: 'reload' }),
     },
@@ -134,6 +155,7 @@ export function useEditing({
     tokens,
     onTokensRead: reads.answered,
     uncheckable,
+    probeNotes: probes.notes,
     scope,
     scopeDevice,
   };
