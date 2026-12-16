@@ -61,27 +61,15 @@ describe('RootWatch', () => {
 });
 
 describe('ThemeFollow', () => {
-  it('tells the board while it follows, and measures the selection while there is one', async () => {
+  it('tells the board while it follows, and looks at nothing once it stops', async () => {
     const send = vi.fn();
-    const picker = { selected: null as Element | null, report: vi.fn() };
-    const follow = new ThemeFollow(document, picker, send, 0);
+    const follow = new ThemeFollow(document, send, 0);
     expect(follow.watching).toBe(false);
     follow.follow(true);
     root.classList.add('dark');
     await wait(5);
     expect(send).toHaveBeenCalledWith({ type: 'root-changed' });
-    expect(picker.report).not.toHaveBeenCalled();
     follow.follow(false);
-    expect(follow.watching).toBe(false);
-    picker.selected = document.body;
-    follow.selectionChanged();
-    send.mockClear();
-    root.classList.remove('dark');
-    await wait(5);
-    expect(picker.report).toHaveBeenCalledTimes(1);
-    expect(send).not.toHaveBeenCalled();
-    picker.selected = null;
-    follow.selectionChanged();
     expect(follow.watching).toBe(false);
   });
 });

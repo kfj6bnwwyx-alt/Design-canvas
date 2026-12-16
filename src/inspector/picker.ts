@@ -68,13 +68,9 @@ export class Picker {
     );
   }
 
-  /** Called after the selection is made or let go. */
-  onSelection: () => void = () => {};
-
   /** `under`: the mode a click that picked it was made in, which the board checks against its own; `at`: where. */
   select(el: Element | null, under?: InspectMode, at?: ClickAt): void {
     this.selected = el;
-    this.onSelection();
     if (el) this.sendSelected(false, under, at);
     else this.send({ type: 'deselected' });
     // The pointer usually is on what was just clicked, and needn't move for that to count.

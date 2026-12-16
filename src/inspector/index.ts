@@ -128,8 +128,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const tokenPreview = new TokenPreview();
   refreshOnPointer(tokenPreview);
   const styles = new StyleChanges(document, (count) => send({ type: 'styles-changed', count }));
-  const themeFollow = new ThemeFollow(document, picker, send);
-  picker.onSelection = () => themeFollow.selectionChanged();
+  const themeFollow = new ThemeFollow(document, send);
   const parts: InspectorParts = {
     send,
     styles,
