@@ -410,6 +410,16 @@ Tried with the build in this repo against small apps made by each framework's ow
   - A Bootstrap button's colour field names `--bs-btn-hover-color` while the pointer or focus is on it, which is the rule that applies then. It is the real cascade, not the resting state.
   - The Tokens panel on Bootstrap lists 124 `--bs-*` variables (Colours, Sizes, Other), well under the 500 cap, and searches without delay. A read stops at 500 (`MAX_TOKENS`), so a page declaring more lists the first 500 it finds, and the panel says how many it left out (`omitted` on `tokens-read`, `omittedNotice` in `src/shell/tokenRows.ts`; at least that many, since a read also stops at 1,000 names and 20,000 rules). Those can't be searched or changed from the panel.
 
+## Headings
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| No layer to hide headings | The show/hide settings (`src/shell/layers.ts`) have no *Headings* switch | Add one beside Notes | Small |
+| No lines to a heading | A heading is never a line's end, so a connector can't join a row's name to anything | By design: it labels, it doesn't relate | |
+| Far out, headings can overlap | The floor on screen makes a heading wider than the room beside it at low zoom, and it runs over its neighbour; the box used to place it is an estimate at its base size, not measured | Leave it, or measure the text | Medium |
+| An older canvas drops headings | `version` stays 2, so a canvas from before headings ignores them and a save from it leaves them out, as it does for documents | Bump the version when something else needs to | |
+| Tidy up and `arrange_screens` leave headings | They move screens only, so a heading doesn't follow its row when the row is laid out again | Group a heading with the row it names | Medium |
+
 ## Lines from an element
 
 | Gap | What happens | Way out | Size |

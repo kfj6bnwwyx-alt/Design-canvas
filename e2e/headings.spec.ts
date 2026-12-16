@@ -1,0 +1,166 @@
+import { expect, type Page, test } from '@playwright/test';
+import { addFromMenu, clearBoardBeforeEach, connectClaude, dragTo, middle, open } from './helpers.ts';
+
+clearBoardBeforeEach();
+
+const heading = (page: Page) => page.locator('.heading');
+const menu = (page: Page, name: string) => page.getByRole('menu', { name, exact: true });
+const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+/** A heading's place on the board, in world px. */
+const placeOf = (page: Page, i = 0) =>
+  heading(page)
+    .nth(i)
+    .evaluate((el) => [
+      Number.parseFloat((el as HTMLElement).style.left),
+      Number.parseFloat((el as HTMLElement).style.top),
+    ]);
+
+/** Wait until the heading has stopped moving on screen: a new one is panned into view, and a drag aimed at it before that misses. */
+const heldStill = (page: Page) =>
+  heading(page).evaluate(
+    (el) =>
+      new Promise<void>((resolve, reject) => {
+        const key = () => JSON.stringify(el.getBoundingClientRect());
+        const until = Date.now() + 10_000;
+        let last = key();
+        let still = 0;
+        const look = () => {
+          const now = key();
+          still = now === last ? still + 1 : 0;
+          last = now;
+          if (still >= 10) resolve();
+          else if (Date.now() > until) reject(new Error('the heading kept moving'));
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+
+/** Adds a heading from the Add menu and types its text. */
+async function addHeading(page: Page, text: string) {
+  await addFromMenu(page, 'Heading');
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+  await heldStill(page);
+}
+
+test('adds a heading from the menu, types it, and keeps it across a reload', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Main site');
+  await expect(heading(page)).toHaveCount(1);
+  await expect(heading(page).locator('.heading-text')).toHaveText('Main site');
+  await expect(page.locator('.sel-name')).toHaveText('Heading');
+  // Type, with no box until it is selected, and the heaviest weight the canvas has.
+  await expect(heading(page).locator('.heading-text')).toHaveCSS('font-weight', '800');
+
+  // Not waiting for the save: a reload straight after a change has to keep it.
+  await page.reload();
+  await expect(heading(page).locator('.heading-text')).toHaveText('Main site');
+});
+
+test('edits in place with a double-click, and its panel sets the size and a second line', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Pricing');
+  await heading(page).dblclick();
+  await expect(page.locator('.heading-input')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type(' plans');
+  await page.keyboard.press('Escape');
+  await expect(heading(page).locator('.heading-text')).toHaveText('Pricing plans');
+
+  await page.getByRole('textbox', { name: 'Second line' }).fill('For teams');
+  await expect(heading(page).locator('.heading-sub')).toHaveText('For teams');
+  const before = await heading(page)
+    .locator('.heading-text')
+    .evaluate((el) => getComputedStyle(el).fontSize);
+  await page.getByRole('group', { name: 'Heading size' }).getByRole('button', { name: 'Large', exact: true }).click();
+  const after = await heading(page)
+    .locator('.heading-text')
+    .evaluate((el) => getComputedStyle(el).fontSize);
+  expect(Number.parseFloat(after)).toBeGreaterThan(Number.parseFloat(before));
+});
+
+test('stays at least its floor on screen however far out the board is zoomed', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Case studies');
+  const text = heading(page).locator('.heading-text');
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  const zoom = page.locator('.zoom-menu .menu-select');
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+-');
+  await expect(zoom).toHaveText('1%');
+  // A medium heading is never under 20 px tall on screen, where a note at 1% is a speck.
+  const box = await text.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(20);
+  const note = await page.evaluate(() => document.querySelectorAll('.note').length);
+  expect(note).toBe(0);
+});
+
+test('is dragged by its text, and undo and redo take the step back and forward', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Drag me');
+  const [x0, y0] = await placeOf(page);
+  const from = await middle(page, '.heading .heading-text');
+  await dragTo(page, from, { x: from.x + 120, y: from.y + 60 });
+  // The board takes the move on release.
+  await expect.poll(async () => (await placeOf(page))[0]).toBeGreaterThan(x0);
+  const [x1, y1] = await placeOf(page);
+  expect(y1).toBeGreaterThan(y0);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => placeOf(page)).toEqual([x0, y0]);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(() => placeOf(page)).toEqual([x1, y1]);
+});
+
+test('Duplicate and Delete in its right-click menu', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Docs');
+  await heading(page).click({ button: 'right' });
+  await expect(menu(page, 'Heading')).toBeVisible();
+  await expect(menu(page, 'Heading').locator('.menu-heading')).toHaveText('Heading · Docs');
+  await item(page, 'Duplicate').click();
+  await expect(heading(page)).toHaveCount(2);
+  const [[x0, y0], [x1, y1]] = [await placeOf(page, 0), await placeOf(page, 1)];
+  expect(x0 !== x1 || y0 !== y1).toBe(true);
+
+  await heading(page).nth(1).click({ button: 'right' });
+  await item(page, 'Delete').click();
+  await expect(heading(page)).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(heading(page)).toHaveCount(2);
+});
+
+test('Claude puts a heading left of a screen, and reads headings back', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name, arguments: args });
+    const said = (r.content as { text: string }[])[0].text;
+    return r.isError ? { error: said } : JSON.parse(said);
+  };
+
+  expect((await call('add_heading', { text: 'x', near: { page: '/nowhere' } })).error).toContain('No screen shows');
+  await expect(heading(page)).toHaveCount(0);
+
+  const made = await call('add_heading', {
+    text: 'Main site',
+    sub: 'Marketing',
+    size: 'l',
+    near: { page: '/', side: 'left' },
+  });
+  expect(made.ok).toBe(true);
+  await expect(heading(page)).toHaveCount(1);
+  await expect(heading(page).locator('.heading-text')).toHaveText('Main site');
+  await expect(heading(page).locator('.heading-sub')).toHaveText('Marketing');
+  // Left of the screen, ending short of it, and not over it.
+  const screenBox = await page.locator('.device').first().boundingBox();
+  const box = await heading(page).boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(screenBox?.x ?? 0);
+
+  await expect
+    .poll(async () => {
+      const { headings } = await call('get_board_notes', {});
+      return headings?.find((h: { id: string }) => h.id === made.id)?.text;
+    })
+    .toBe('Main site');
+});
