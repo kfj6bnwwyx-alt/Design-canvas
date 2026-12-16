@@ -54,6 +54,9 @@ requestAnimationFrame(step);
 let n = 0; const loop = () => { document.getElementById('loop').textContent = String(++n); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);
 </script>`;
+/** A page of links: to another page of the app that has a snapshot, to one that has none, and to another site. */
+const LINKS = `<!doctype html><title>Links</title><h1>Links page</h1>
+<p><a id="to-shadow" href="/shadow">Shadow</a> <a id="nowhere" href="/not-seen">Nowhere</a> <a id="out" href="https://example.com/x">Out</a></p>`;
 /** A not-found page someone designed, served as the 404 it is. */
 const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
 
@@ -62,6 +65,7 @@ const files: Record<string, [string, string | Buffer]> = {
   '/shadow': ['text/html; charset=utf-8', SHADOW],
   '/dialog': ['text/html; charset=utf-8', DIALOG],
   '/arrive': ['text/html; charset=utf-8', ARRIVING],
+  '/links': ['text/html; charset=utf-8', LINKS],
   '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
   '/logo.png': ['image/png', PNG],
 };
@@ -138,6 +142,11 @@ test.afterAll(async () => {
   leakServer?.close();
   await fs.rm(project, { recursive: true, force: true });
 });
+
+/** A picture of the board for the review page, only when CANVAS_SHOTS names a folder. */
+async function shoot(page: import('@playwright/test').Page, name: string) {
+  if (process.env.CANVAS_SHOTS) await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, `${name}.png`) });
+}
 
 const listed = async (request: import('@playwright/test').APIRequestContext) =>
   (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as {
@@ -604,4 +613,55 @@ test('the first snapshot of a page that takes a while to arrive shows it arrived
   expect(html).toContain('data-done="1"');
   expect(html).toContain('>100<');
   expect(html.match(/class="r is-in"/g)).toHaveLength(6);
+});
+
+test('with the app down, a link clicked in Interact on a snapshot goes to that page’s snapshot, and says so where there is none', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  if (!site) await startSite();
+  const frames = ['/links', '/shadow'].map((p, i) => ({
+    id: `k${i}`,
+    path: p,
+    device: 'Laptop',
+    x: i * 1500,
+    y: 0,
+  }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  await expect
+    .poll(async () => (await listed(request)).map((s) => s.page).sort(), { timeout: 110_000, intervals: [2000] })
+    .toEqual(expect.arrayContaining(['/links', '/shadow']));
+
+  await stopSite();
+  await page.reload();
+  const screen = page.locator('[data-canvas-item="frame:k0"]');
+  const shot = screen.locator('.device-snapshot');
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 30_000 });
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  const frame = shot.locator('iframe').contentFrame();
+
+  // A link to another site does nothing.
+  await frame.locator('#out').click();
+  await expect(frame.locator('h1')).toHaveText('Links page');
+  await expect(page.getByText(/^No snapshot of/)).toHaveCount(0);
+  // A page of the app with no snapshot: the screen stays, and says so.
+  await frame.locator('#nowhere').click();
+  await expect(page.getByText('No snapshot of /not-seen yet. The app is down.')).toBeVisible();
+  await shoot(page, 'link-no-snapshot');
+  await expect(frame.locator('h1')).toHaveText('Links page');
+  // A page with one: the screen shows it, at the same width.
+  await frame.locator('#to-shadow').click();
+  const there = screen.locator('.device-snapshot iframe').contentFrame();
+  await expect(there.getByText('Shadow content: 12 open orders')).toBeVisible({ timeout: 20_000 });
+  await shoot(page, 'link-followed-in-snapshot');
+
+  // The app is back: the live page of the screen is at the page the link went to.
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 30_000 });
+  await expect(screen.locator('> iframe').contentFrame().getByText('Shadow content: 12 open orders')).toBeVisible({
+    timeout: 30_000,
+  });
 });

@@ -1,13 +1,13 @@
 import type { Action } from '../shared/input.ts';
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
-import { deviceOf } from './board.ts';
+import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { frameHearing } from './frameHearing.ts';
-import { type FrameOrigins, pagePath } from './frameOrigins.ts';
+import { type FrameOrigins, frameUrl, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
@@ -15,6 +15,7 @@ import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
 import { snapshotStore } from './snapshotStore.ts';
@@ -59,6 +60,8 @@ export interface MessageContext {
   onTokensRead: (msg: Message<'tokens-read'>) => void;
   onDescribed: (msg: Message<'described'>) => void;
   openMenu: (at: MenuAt) => void;
+  /** A line over the board. */
+  say: (text: string) => void;
   /** The mode the board is in, which decides what a click a screen made as the mode changed meant. Absent in tests. */
   mode?: InspectMode;
   /** The Interact tool is on: a page's right-clicks are its own, whatever its inspector says. */
@@ -102,6 +105,39 @@ function pageAddress(frameId: string, from: string | undefined, path: string, ct
   if (from !== undefined && from !== path) ctx.pageMoved(frameId, from, path);
   // A screen Claude has just added is waited for until its page has said where it is (firstAddresses.ts).
   firstAddresses.reported(frameId);
+}
+
+/** What the live page of a screen taken to another page by a link in its snapshot owes: to go there when the app is back. */
+const owed = new Map<string, string>();
+
+/**
+ * A link clicked in a screen's snapshot (snapshotLinks.ts): the screen goes to that page's snapshot, as a page's own
+ * move does (no step of undo's); its live page, which the app being down left where it was, is sent there once the
+ * app is back. Where there's no snapshot of that page the screen stays and says so.
+ */
+function snapshotLinkClicked(frameId: string, frame: FrameModel, url: string, ctx: MessageContext): void {
+  const iframe = ctx.inspectors.iframe(frameId);
+  const width = deviceOf(frame).width;
+  const move = linkMove(url, {
+    appOrigin: ctx.origins?.app ?? null,
+    current: frame.path,
+    appDown: !snapshotStore.isAppUp(),
+    interacting: ctx.interacting,
+    pointerOn: !!iframe && (ctx.pointer ?? screenPointer).isOver(iframe),
+    has: (path) => !!snapshotStore.frame(path, width).snapshot,
+  });
+  if (move.kind === 'missing') ctx.say(noSnapshotNote(move.path));
+  if (move.kind !== 'go') return;
+  pageAddress(frameId, frame.path, move.path, ctx);
+  const { origins } = ctx;
+  if (!origins) return;
+  owed.set(frameId, move.path);
+  snapshotStore.whenBack(() => {
+    if (owed.get(frameId) !== move.path) return;
+    owed.delete(frameId);
+    const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
+    live?.contentWindow?.location.replace(frameUrl(origins, move.path));
+  });
 }
 
 /** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */
@@ -327,6 +363,9 @@ export function handleInspectorMessage(
       break;
     case 'attached':
       status.elementAttached(frameId, msg.id);
+      break;
+    case 'link-clicked':
+      if (frame && from === SNAPSHOT_FROM) snapshotLinkClicked(frameId, frame, msg.url, ctx);
       break;
     case 'page-snapshot':
       snapshotStore.save(frameId, msg, from, ctx.origins, frame ? deviceOf(frame).width : null);

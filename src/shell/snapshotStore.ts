@@ -318,6 +318,13 @@ export class SnapshotStore {
     return this.upAt;
   }
 
+  /** Called once, the next time the app comes back after being down. */
+  whenBack(fn: () => void): void {
+    this.back.push(fn);
+  }
+
+  private back: Array<() => void> = [];
+
   /** Whether the app answers, as far as is known (not known counts as up). */
   isAppUp(): boolean {
     return this.appUp !== false;
@@ -333,6 +340,7 @@ export class SnapshotStore {
     if (up && this.appUp === false) {
       this.tellKeeping('keep-snapshots');
       this.upAt = this.now();
+      for (const fn of this.back.splice(0)) fn();
       // Once the grace is over, screens whose live page hasn't come yet go back to it.
       if (this.grace) clearTimeout(this.grace);
       this.grace = setTimeout(() => this.changed(), LIVE_GRACE + 100);

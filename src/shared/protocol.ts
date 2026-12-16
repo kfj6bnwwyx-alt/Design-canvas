@@ -111,6 +111,11 @@ export type InspectorMessage =
   | { type: 'navigated'; url: string; title: string }
   /** Paths this page links to on its own site, for the canvas to suggest. */
   | { type: 'page-links'; links: string[] }
+  /**
+   * A link in a last-seen snapshot was clicked in Interact: its address as the snapshot's page has it. Only the board
+   * can tell whether it is of the app, and whether it has a snapshot of that page to show (src/shell/snapshotLinks.ts).
+   */
+  | { type: 'link-clicked'; url: string }
   /** Someone changed text in place on a draft: the element's position under body, what it held and now holds. */
   | { type: 'draft-text'; path: number[]; text: string; html: string }
   /**
@@ -299,15 +304,15 @@ export type ShellMessage =
   /** The app is down: take no more of this page until told to keep them again. */
   | { type: 'stop-snapshots' }
   /**
-   * Show the page in one of the app's own themes by setting its class or
-   * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.
-   */
-  | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null }
-  /**
    * Take the page again, even if it looks as it did: an edit on it has been verified, so a snapshot taken from now on
    * shows what the source has and the screen may rest on it (src/shell/restingNeeds.ts). Held to the usual spacing.
    */
   | { type: 'snapshot-again' }
+  /**
+   * Show the page in one of the app's own themes by setting its class or
+   * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.
+   */
+  | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null }
   /**
    * Show a design token (a custom property on the page's root) with another value, through a stylesheet the canvas owns
    * in the page; `value: null` takes it away. Throwaway, like previews, and the same in every screen (SPEC.md "Tokens").

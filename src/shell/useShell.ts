@@ -341,6 +341,7 @@ export function useShell(): ShellView {
       onTokensRead: editing.onTokensRead,
       onDescribed,
       openMenu: menu.openMenu,
+      say: trouble.say,
       mode,
       interacting: tool === 'interact',
     },

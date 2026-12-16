@@ -16,6 +16,7 @@ import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { ElementRegistry } from './registry.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
+import { reportLinkClicks } from './snapshotLinks.ts';
 import { isReadingMessage } from './viewMessages.ts';
 import {
   followFrameResizes,
@@ -57,7 +58,7 @@ function start(boardOrigin: string): void {
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle();
-  const { parts, overlay, picker, pins } = createParts(send, motion.allow);
+  const { parts, overlay, picker, pins, currentMode } = createParts(send, motion.allow);
   redrawWhileBusy(loop, motion, {
     draw: () => {
       picker.draw();
@@ -77,6 +78,7 @@ function start(boardOrigin: string): void {
     () => picker.report(),
   );
   reportNavigation(send);
+  if (snapshotPage) reportLinkClicks(send, currentMode);
   whenParsed(() => {
     overlay.mount();
     loop.start();
@@ -122,5 +124,5 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     wheel,
     replayPresses: snapshotPage,
   };
-  return { parts, overlay, picker, pins };
+  return { parts, overlay, picker, pins, currentMode };
 }
