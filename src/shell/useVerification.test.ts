@@ -6,6 +6,7 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange, type TrackedEdit } from './edits.ts';
+import type { Pages } from './reloadForCheck.ts';
 import { renderHook } from './testRender.ts';
 import { useVerification } from './useVerification.ts';
 
@@ -24,7 +25,7 @@ interface Measure {
   requestId: string;
 }
 
-function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: string | null = WANT) {
+function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: string | null = WANT, pages?: Pages) {
   let edits = [edit];
   let sent = sentAs(edit, firstStatus);
   /** What the page answers: its font size, or nothing found. */
@@ -55,6 +56,7 @@ function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: 
       clearPreview,
       restorePreview,
       readTokens: async () => null,
+      pages,
     }),
   );
   return {
@@ -155,5 +157,82 @@ describe('useVerification', () => {
     await run();
     expect(h.asked).toEqual([]);
     expect(h.setStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page that never loaded again', () => {
+  /** A page that takes a reload to show the change: it loads (and says hello) when sent `reload`, and then shows `after`. */
+  function staticPage(after: string, using = false) {
+    let loads = 1;
+    const reload = vi.fn();
+    const h = setup(tracked(), 'applied', '16px', {
+      loads: () => loads,
+      inUse: () => using,
+      reload: (id) => {
+        reload(id);
+        queueMicrotask(() => {
+          loads += 1;
+          h.pageShows(after);
+        });
+      },
+    });
+    return { h, reload };
+  }
+
+  it('is reloaded once the window is out, and verifies when the reloaded page shows the change', async () => {
+    const { h, reload } = staticPage(WANT);
+    await run(9_000);
+    expect(reload).not.toHaveBeenCalled();
+    await run(2_500);
+    expect(reload).toHaveBeenCalledExactlyOnceWith('f1');
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'verified', undefined);
+  });
+
+  it('fails saying the reloaded page still shows the old value', async () => {
+    const { h, reload } = staticPage('16px');
+    await run(20_000);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      'failed',
+      'font-size: wanted 20px, got 16px (the page was reloaded after the apply and still shows this)',
+    );
+    expect(h.restorePreview).toHaveBeenCalledOnce();
+  });
+
+  it('is not reloaded while someone uses it, and the failure says the page did not reload', async () => {
+    const { h, reload } = staticPage(WANT, true);
+    await run(20_000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      'failed',
+      expect.stringMatching(
+        /got 16px \(the page hasn't reloaded since the apply, and wasn't reloaded .*someone is using it/,
+      ),
+    );
+  });
+
+  it('verifies as fast as ever when the page shows the change with no reload', async () => {
+    const reload = vi.fn();
+    const h = setup(tracked(), 'applied', WANT, { loads: () => 1, inUse: () => false, reload });
+    await run();
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'verified', undefined);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('is not reloaded when it loaded by itself since the apply, as HMR does, and fails as before', async () => {
+    let loads = 1;
+    const reload = vi.fn();
+    const h = setup(tracked(), 'applied', '16px', { loads: () => loads, inUse: () => false, reload });
+    await run(5_000);
+    loads = 2;
+    await run(7_000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      'failed',
+      'font-size: wanted 20px, got 16px',
+    );
   });
 });

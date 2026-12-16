@@ -6,6 +6,7 @@ import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx } from './editFixtures.ts';
+import type { Pages } from './reloadForCheck.ts';
 import { renderHook } from './testRender.ts';
 import { recordToken } from './tokenEdits.ts';
 import { sharedReads, useVerification } from './useVerification.ts';
@@ -28,6 +29,7 @@ function setup(
   shows: Record<string, string | null>,
   frames = [frame('f1'), frame('v', 'f1')],
   declares: (f: FrameModel) => boolean = () => true,
+  pages?: Pages,
 ) {
   const setStatus = vi.fn(async () => {});
   const clearPreview = vi.fn();
@@ -52,6 +54,7 @@ function setup(
       readTokens,
       declares,
       learned: 0,
+      pages,
     }),
   );
   return { setStatus, clearPreview, restorePreview, asked, readTokens };
@@ -146,5 +149,47 @@ describe('verifying a token edit', () => {
     await run(2_000);
     expect(h.clearPreview).not.toHaveBeenCalled();
     expect(h.setStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('verifying a token edit in a page that never loaded again', () => {
+  it('reloads each screen once, and verifies when the reloaded pages declare the new value', async () => {
+    const shows: Record<string, string | null> = { f1: '#111111', v: '#111111' };
+    const loads: Record<string, number> = { f1: 1, v: 1 };
+    const reloaded: string[] = [];
+    const h = setup(shows, [frame('f1'), frame('v', 'f1')], () => true, {
+      loads: (id) => loads[id],
+      inUse: () => false,
+      reload: (id) => {
+        reloaded.push(id);
+        loads[id] += 1;
+        shows[id] = '#ff0000';
+      },
+    });
+    await run(12_000);
+    expect(reloaded).toEqual(['f1', 'v']);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(token.edit.id, 'verified', undefined);
+  });
+
+  it('says the reloaded page still has the old value, and one in use is left and said so', async () => {
+    const loads: Record<string, number> = { f1: 1, v: 1 };
+    const reloaded: string[] = [];
+    const h = setup({ f1: '#111111', v: '#111111' }, [frame('f1'), frame('v', 'f1')], () => true, {
+      loads: (id) => loads[id],
+      inUse: (id) => id === 'v',
+      reload: (id) => {
+        reloaded.push(id);
+        loads[id] += 1;
+      },
+    });
+    await run(25_000);
+    expect(reloaded).toEqual(['f1']);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      token.edit.id,
+      'failed',
+      expect.stringMatching(
+        /^--brand: wanted #ff0000, got #111111 \(the page was reloaded after the apply and still shows this\) \(the page hasn't reloaded since the apply, .*someone is using it/,
+      ),
+    );
   });
 });

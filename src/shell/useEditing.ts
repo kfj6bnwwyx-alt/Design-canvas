@@ -5,8 +5,10 @@ import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
+import { pageLoads } from './pageLoads.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
+import { screenUse } from './screenUse.ts';
 import { tokenEdits, tokenNameOf } from './tokenEdits.ts';
 import { noScreenCanCheck } from './tokenVerify.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
@@ -88,6 +90,11 @@ export function useEditing({
     readTokens: reads.read,
     declares: reads.has,
     learned: reads.learned,
+    pages: {
+      loads: pageLoads.count,
+      inUse: screenUse.isIn,
+      reload: (frameId) => inspectors.send(frameId, { type: 'reload' }),
+    },
   });
   const tokens = useTokens({
     frames,

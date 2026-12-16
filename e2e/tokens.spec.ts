@@ -261,9 +261,12 @@ test('an apply that left the source unchanged fails with the difference and show
   await setBrand(page, '#ff0000');
   const edit = await sendOne(page);
   await applied(page, edit.id);
-  await expect(page.locator('.edit-state')).toHaveText('Failed: --brand: wanted #ff0000, got #1f6feb', {
-    timeout: 25_000,
-  });
+  await expect(page.locator('.edit-state')).toHaveText(
+    'Failed: --brand: wanted #ff0000, got #1f6feb (the page was reloaded after the apply and still shows this)',
+    {
+      timeout: 25_000,
+    },
+  );
   for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
   await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
 });
