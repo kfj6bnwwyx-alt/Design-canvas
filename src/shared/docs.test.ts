@@ -49,6 +49,28 @@ describe('parseDoc', () => {
   });
 });
 
+describe('a file with Windows line endings', () => {
+  const CRLF = '---\r\ntitle: A\r\nowner: Ana\r\n---\r\n\r\n# Why\r\n\r\nFewer steps.\r\n';
+
+  it('keeps its body as it is and says what its line ends are', () => {
+    expect(parseDoc(CRLF)).toMatchObject({ title: 'A', body: '# Why\r\n\r\nFewer steps.\r\n', eol: '\r\n' });
+  });
+
+  it('is written back as it was, head and body', () => {
+    expect(docText(parseDoc(CRLF))).toBe(CRLF);
+    expect(docText(parseDoc('Text\r\nmore\r\n'))).toBe('Text\r\nmore\r\n');
+  });
+
+  it('writes a new title with the same line ends', () => {
+    expect(docText({ ...parseDoc(CRLF), title: 'B' })).toBe(CRLF.replace('title: A', 'title: B'));
+  });
+
+  it('says nothing of line ends for a file with plain ones, or with most of them plain', () => {
+    expect(parseDoc('a\nb\r\n')).not.toHaveProperty('eol');
+    expect(parseDoc('a\r\nb\r\nc\n')).toHaveProperty('eol', '\r\n');
+  });
+});
+
 describe('docText', () => {
   it('writes a file that reads back to the same parts', () => {
     const parts = parseDoc(FILE);

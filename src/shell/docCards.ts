@@ -1,6 +1,6 @@
 // What a document's card and its reader show of the file.
 
-import { type DocInfo, docFile, parseDoc } from '../shared/docs.ts';
+import { bodyOf, type DocInfo, docFile } from '../shared/docs.ts';
 
 /** The most of a document a card renders: it shows only its start, clipped, so the rest needn't be laid out. */
 export const PREVIEW_CHARS = 3000;
@@ -16,7 +16,7 @@ export function withoutTitleHeading(body: string, title: string): string {
 
 /** The start of a document's text for its card. */
 export function previewOf(info: DocInfo): string {
-  return withoutTitleHeading(parseDoc(info.text).body, info.title).slice(0, PREVIEW_CHARS);
+  return withoutTitleHeading(bodyOf(info.text), info.title).slice(0, PREVIEW_CHARS);
 }
 
 /** A card's footer: the pages it's about, or else where its file is. A published document has these too. */

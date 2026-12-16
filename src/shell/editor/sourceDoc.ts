@@ -5,6 +5,7 @@
 // as the same thing, is kept as its text, to be edited as text.
 
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
+import { mostlyEnds, withEnding, withoutCr } from '../../shared/lineEnds.ts';
 import { type MdSpan, PARSE_BUDGET, parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
 import { type Fix, shifted } from './fixes.ts';
 import { readBlock, writeBlock } from './fresh.ts';
@@ -28,6 +29,8 @@ export interface Source {
   reading?: string;
   /** A list written with blank lines between its items, kept so if it's written again only for its marker. */
   spread?: boolean;
+  /** `lead` and `text` as the file has them, when its line endings aren't LF: they're written back as they were. */
+  raw?: { lead: string; text: string };
 }
 
 /** The blocks' texts, found by the block (unchanged since reading) or by its content (the same again, after undo). */
@@ -36,6 +39,10 @@ export interface Sources {
   byContent: Map<string, Source>;
   /** Whatever followed the last block: usually a line end. */
   tail: string;
+  /** What the file has after the last block, when its line endings aren't LF. */
+  rawTail?: string;
+  /** The ending a block written afresh gets: what most of the file's lines have. */
+  ending?: '\r\n' | '\n';
   /** A byte-order mark the file starts with, kept there whatever happens to its first block; or nothing. */
   head?: string;
   /** The document's link and footnote definitions, which any block may use, each with a blank line after it. */
@@ -77,6 +84,9 @@ export interface ReadDoc {
   doc: PmNode;
   sources: Source[];
   tail: string;
+  /** The file's own text after the last block, and the ending most of its lines have: for a file that has CR LF. */
+  rawTail?: string;
+  ending?: '\r\n' | '\n';
   /** A byte-order mark the file starts with, or nothing. */
   head: string;
   /** The link and footnote definitions, each with a blank line after it, or nothing. */
@@ -85,31 +95,46 @@ export interface ReadDoc {
 
 /**
  * The Markdown as the editor's document, or null when it can't be read as written in time (too long or complex, a
- * carriage return, the parser's budget spent): that's edited as Markdown instead. Blocks checked after `budget` ms
- * are kept as written, which is always safe.
+ * carriage return that doesn't end a CR LF line, the parser's budget spent): that's edited as Markdown instead. Blocks
+ * checked after `budget` ms are kept as written, which is always safe. A file with CR LF lines is read as LF: nothing
+ * in the editor holds a carriage return, and each block remembers the text it was read from as the file has it
+ * (`Source.raw`), to be written back as it was.
  */
 export function readDoc(body: string, schema: Schema, budget = PARSE_BUDGET): ReadDoc | null {
   const end = performance.now() + budget;
   const spans = parseMarkdownSpans(body, budget);
   if (!spans) return null;
+  const crs = body.includes('\r');
   const children: PmNode[] = [];
   const sources: Source[] = [];
   const head = body.charCodeAt(0) === 0xfeff ? body.slice(0, 1) : '';
   let at = head.length;
   const defs: string[] = [];
   for (const span of spans) {
-    const text = body.slice(span.from, span.to);
+    const own = fileText(body, at, span, crs);
     // The line that keeps two blocks apart is space between them, part of the next one's lead (or the tail).
-    if (text === SEPARATOR) continue;
-    if (/^(definition|footnoteDefinition)$/.test(span.node.type)) defs.push(text);
-    const node = performance.now() < end ? editable(span, text, schema) : null;
-    const index = children.push(node ?? schema.nodeFromJSON(keptJson(text))) - 1;
+    if (own.text === SEPARATOR) continue;
+    if (/^(definition|footnoteDefinition)$/.test(span.node.type)) defs.push(own.text);
+    const node = performance.now() < end ? editable(span, own.text, schema) : null;
+    const index = children.push(node ?? schema.nodeFromJSON(keptJson(own.text))) - 1;
     const spread = span.node.type === 'list' && !!span.node.spread;
-    sources.push({ lead: body.slice(at, span.from), text, index, reading: JSON.stringify(span.blocks), spread });
+    sources.push({ lead: own.lead, text: own.text, index, reading: JSON.stringify(span.blocks), spread, raw: own.raw });
     at = span.to;
   }
   const doc = schema.node('doc', null, children.length ? children : [schema.node('paragraph')]);
-  return { doc, sources, tail: body.slice(at), head, defs: defs.map((d) => `${d}\n\n`).join('') };
+  const rawTail = body.slice(at);
+  const read: ReadDoc = { doc, sources, tail: crs ? withoutCr(rawTail) : rawTail, head, defs: joinedDefs(defs) };
+  return crs ? { ...read, rawTail, ending: mostlyEnds(body) } : read;
+}
+
+const joinedDefs = (defs: string[]) => defs.map((d) => `${d}\n\n`).join('');
+
+/** A block's space before it and its text as the editor reads them (LF), and as the file has them if that differs. */
+function fileText(body: string, at: number, span: MdSpan, crs: boolean) {
+  const rawLead = body.slice(at, span.from);
+  const raw = body.slice(span.from, span.to);
+  if (!crs) return { lead: rawLead, text: raw, raw: undefined };
+  return { lead: withoutCr(rawLead), text: withoutCr(raw), raw: { lead: rawLead, text: raw } };
 }
 
 /** The sources of a document's top-level blocks, by position: `doc` is the one `readDoc` made, as the editor holds it. */
@@ -118,6 +143,8 @@ export function sourcesOf(doc: PmNode, read: ReadDoc): Sources {
     byNode: new WeakMap(),
     byContent: new Map(),
     tail: read.tail,
+    rawTail: read.rawTail,
+    ending: read.ending,
     head: read.head,
     defs: read.defs,
   };
@@ -431,10 +458,23 @@ export function writeDocument(doc: PmNode, sources: Sources): Written {
       throw new WriteFault(i, cause);
     }
   }
+  const ending = sources.ending ?? '\n';
+  const pieces = parts.map((p) => asWritten(p.lead, p.text, p.source, ending));
   return {
-    markdown: (sources.head ?? '') + parts.map((p) => p.lead + p.text).join('') + sources.tail,
+    markdown: (sources.head ?? '') + pieces.join('') + (sources.rawTail ?? sources.tail),
     fixes: parts.flatMap((p) => p.fixes),
   };
+}
+
+/**
+ * A block and the space before it as they're put in the file: as the file has them when they're what was read (a file
+ * with CR LF lines, mixed or not, keeps every line it had), else with the file's usual line ending.
+ */
+function asWritten(lead: string, text: string, source: Source | null, ending: '\r\n' | '\n'): string {
+  const raw = source?.raw;
+  const own = (now: string, was: string, rawWas: string | undefined) =>
+    rawWas !== undefined && now === was ? rawWas : withEnding(now, ending);
+  return own(lead, source?.lead ?? '', raw?.lead) + own(text, source?.text ?? '', raw?.text);
 }
 
 /** The document as Markdown (`writeDocument`). */

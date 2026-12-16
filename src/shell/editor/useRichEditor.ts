@@ -2,6 +2,7 @@ import { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { hasLoneCr } from '../../shared/lineEnds.ts';
 import { useLatest } from '../useLatest.ts';
 import { cleanDocument } from './cleanText.ts';
 import { editorExtensions } from './extensions.ts';
@@ -36,10 +37,10 @@ export interface RichEditorEvents {
   onLink: () => void;
 }
 
-/** Why a text is edited as Markdown: its line ends (carriage returns, kept as they are), or its size or complexity. */
+/** Why a text is edited as Markdown: a line that ends in a carriage return alone, or its size or complexity. */
 export type Unreadable = 'line-ends' | 'complex';
 
-const whyUnreadable = (body: string): Unreadable => (body.includes('\r') ? 'line-ends' : 'complex');
+const whyUnreadable = (body: string): Unreadable => (hasLoneCr(body) ? 'line-ends' : 'complex');
 
 /** What the editor's document was read from, and the Markdown it last stood for. */
 export interface Session {

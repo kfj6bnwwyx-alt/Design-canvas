@@ -100,24 +100,51 @@ function escapeLine(line: string, place: TextPlace, addresses: boolean): string 
   if (!addresses) return escapeChars(line, place);
   let out = '';
   let at = 0;
-  const search = new RegExp(ADDRESS);
-  for (let match = search.exec(line); match; match = search.exec(line)) {
-    const address = addressEnd(match[0]);
-    if (isNameless(address)) {
-      // The search goes on just past the `www.` or the scheme, since an address can start inside what it matched.
-      search.lastIndex = match.index + (/^www/i.test(address) ? 4 : address.indexOf('//') + 2);
-      const before = out + escapeChars(line.slice(at, match.index), place);
-      if (!takesIn(line, match.index, address) || !startsAddress(before)) continue;
+  for (const found of addressesIn(line)) {
+    const { index, address } = found;
+    if (found.nameless) {
+      const before = out + escapeChars(line.slice(at, index), place);
+      if (!takesIn(line, index, address) || !startsAddress(before)) continue;
       // So its dot is escaped.
-      out = `${before}${match[0].slice(0, 3)}\\.`;
-      at = match.index + 4;
+      out = `${before}${address.slice(0, 3)}\\.`;
+      at = index + 4;
       continue;
     }
-    out = withLink(out + escapeChars(line.slice(at, match.index), place), address, place);
-    at = match.index + address.length;
+    out = withLink(out + escapeChars(line.slice(at, index), place), address, place);
+    at = index + address.length;
   }
   return out + escapeChars(line.slice(at), place);
 }
+
+/** An address in a line: where it starts, as GFM ends it, and how much of the line the search took for it. */
+export interface FoundAddress {
+  index: number;
+  address: string;
+  /** A scheme or `www.` with nothing after it, which is text. */
+  nameless: boolean;
+  /** The text up to a space or a character an address can't hold, which may run past the address (`address.`). */
+  reach: number;
+}
+
+/**
+ * The addresses in a line, in order, as the writer reads them. The search goes on just past a nameless one's `www.` or
+ * scheme, since an address can start inside what it matched.
+ */
+function* addressesIn(line: string): Generator<FoundAddress> {
+  const search = new RegExp(ADDRESS);
+  for (let match = search.exec(line); match; match = search.exec(line)) {
+    const address = addressEnd(match[0]);
+    const nameless = isNameless(address);
+    if (nameless) search.lastIndex = match.index + (/^www/i.test(address) ? 4 : address.indexOf('//') + 2);
+    yield { index: match.index, address, nameless, reach: match[0].length };
+  }
+}
+
+/**
+ * The addresses in a line that the writer makes links of (`<https://…>`, `[www.…](http://www.…)`): every one with a name
+ * after its scheme or `www.`. The editor links these as they're typed (`autoLink.ts`), so it shows what's written.
+ */
+export const linkedAddresses = (line: string): FoundAddress[] => [...addressesIn(line)].filter((f) => !f.nameless);
 
 /**
  * A line's start, already escaped mid-line, escaped where it could open a block or make the line before it one: `#`,

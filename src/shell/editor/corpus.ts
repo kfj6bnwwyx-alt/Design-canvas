@@ -62,3 +62,13 @@ export const CORPUS: Record<string, string> = {
   claude:
     '## Steps\n\n1. **Cart**: the person reviews items.\n2. **Pay**: card or wallet.\n   - Errors show inline.\n3. **Done**\n\n## Open questions\n\n- [ ] Guest checkout?\n- [x] Saved cards\n\n| Step | Screen |\n| --- | --- |\n| Cart | `/cart` |\n',
 };
+
+/** A text with every line ending as CR LF. */
+export const crlf = (md: string): string => md.replace(/\r?\n/g, '\r\n');
+
+/** A text with every line ending as LF, whatever it had. */
+export const lfOnly = (md: string): string => md.replace(/\r\n/g, '\n');
+
+/** A text whose line endings are each CR LF (about seven in ten, from `draw`'s numbers between 0 and 1) or LF. */
+export const mixedEnds = (md: string, draw: () => number): string =>
+  md.replace(/\r?\n/g, () => (draw() < 0.7 ? '\r\n' : '\n'));

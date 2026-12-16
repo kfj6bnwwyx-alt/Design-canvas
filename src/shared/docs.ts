@@ -59,7 +59,10 @@ export interface DocParts {
   about: string[];
   /** Frontmatter lines the canvas doesn't read, kept as they were so writing the file back loses nothing. */
   other: string[];
+  /** The text under the frontmatter, its line ends as the file has them. */
   body: string;
+  /** `\r\n` when most of the file's lines end that way (Windows); left out for the usual `\n`. */
+  eol?: '\r\n';
 }
 
 const FENCE = /^---[ \t]*$/;
@@ -89,14 +92,39 @@ const aboutFrom = (value: string): string[] =>
     .filter((page) => isPath(page))
     .slice(0, MAX_ABOUT);
 
-/** A document's text taken apart. A file with no frontmatter is all body. */
-export function parseDoc(text: string): DocParts {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const end = FENCE.test(lines[0] ?? '') ? lines.findIndex((line, i) => i > 0 && FENCE.test(line)) : -1;
-  if (end < 0) return { title: '', about: [], other: [], body: lines.join('\n') };
-  const body = lines.slice(end + 1).join('\n');
-  return { ...readHead(lines.slice(1, end)), body: body.replace(/^\n/, '') };
+/** The lines of a text, whatever ends them, and where each starts in the text. */
+function linesOf(text: string): { lines: string[]; starts: number[] } {
+  const lines: string[] = [];
+  const starts = [0];
+  let at = 0;
+  for (const m of text.matchAll(/\r\n|\r|\n/g)) {
+    lines.push(text.slice(at, m.index));
+    at = m.index + m[0].length;
+    starts.push(at);
+  }
+  lines.push(text.slice(at));
+  return { lines, starts };
 }
+
+/** CR LF when more of the text's lines end with it than with a bare LF, else LF. */
+const endingOf = (text: string): '\r\n' | '\n' =>
+  (text.match(/\r\n/g)?.length ?? 0) > (text.match(/(?<!\r)\n/g)?.length ?? 0) ? '\r\n' : '\n';
+
+/**
+ * A document's text taken apart. A file with no frontmatter is all body. The body keeps the file's line ends, which are
+ * written back as they were (`docText`); only its frontmatter is found by lines.
+ */
+export function parseDoc(text: string): DocParts {
+  const { lines, starts } = linesOf(text);
+  const eol = endingOf(text) === '\r\n' ? ({ eol: '\r\n' } as const) : {};
+  const end = FENCE.test(lines[0] ?? '') ? lines.findIndex((line, i) => i > 0 && FENCE.test(line)) : -1;
+  if (end < 0) return { title: '', about: [], other: [], body: text, ...eol };
+  const body = end + 1 < lines.length ? text.slice(starts[end + 1]) : '';
+  return { ...readHead(lines.slice(1, end)), body: body.replace(/^(\r\n|\r|\n)/, ''), ...eol };
+}
+
+/** A document's body as text to show, with every line ending as LF. */
+export const bodyOf = (text: string): string => parseDoc(text).body.replace(/\r\n?/g, '\n');
 
 /** A title is written on one line, quoted when a colon or a quote in it would read as something else. */
 const titleLine = (title: string) => {
@@ -111,7 +139,8 @@ export function docText(parts: DocParts): string {
     ...(parts.about.length ? [`about: ${parts.about.join(', ')}`] : []),
     ...parts.other,
   ];
-  return head.length ? `---\n${head.join('\n')}\n---\n\n${parts.body}` : parts.body;
+  const e = parts.eol ?? '\n';
+  return head.length ? `---${e}${head.join(e)}${e}---${e}${e}${parts.body}` : parts.body;
 }
 
 /** A document as a published board carries it: the frontmatter keys the viewer reads (`title`, `about`) and no other. */
@@ -122,8 +151,9 @@ export function withoutOtherFrontmatter(text: string): string {
 
 /** What to call a document: its title, else its first heading, else its file's name. */
 export function docTitle(slug: string, text: string): string {
-  const { title, body } = parseDoc(text);
+  const { title } = parseDoc(text);
   if (title) return title;
+  const body = bodyOf(text);
   const heading = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(body)?.[1];
   return (heading ?? slug).slice(0, MAX_DOC_TITLE);
 }

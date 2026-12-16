@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -17,6 +18,7 @@ import {
   slugFitsTitle,
 } from '../src/shared/docs.ts';
 import { isObject } from '../src/shared/guards.ts';
+import { RenameFinder } from './docRenames.ts';
 import { watchFolder } from './folderWatch.ts';
 import { BadRequest } from './http.ts';
 import { listOwnFolder, readOwnBytes, renameOwnFile, writeOwnFile } from './ownFile.ts';
@@ -64,6 +66,10 @@ export class DocFiles {
   /** How many documents the last listing left out for being past `MAX_DOCS`, which the shell says in the outline. */
   private left = 0;
   private saidLeft = 0;
+  /** Renames made through the canvas, whose cards already moved: the folder's change that shows them says nothing more. */
+  private ownMoves = new Set<string>();
+  private finder = new RenameFinder();
+  private digests = new Map<string, { updatedAt: string; hash: string }>();
 
   constructor(
     private readonly root: string,
@@ -208,6 +214,7 @@ export class DocFiles {
   announce(): Promise<void> {
     const next = this.announcing.then(async () => {
       const stamps = await this.stamps();
+      await this.followRename(stamps);
       if (!docStampsChanged(this.said, stamps) && this.saidLeft === this.left) return;
       this.said = stamps;
       this.saidLeft = this.left;
@@ -215,6 +222,32 @@ export class DocFiles {
     });
     this.announcing = next.catch(() => {});
     return next;
+  }
+
+  /**
+   * A file renamed on disk by hand moves its card, when it is certain it was a rename (`RenameFinder`: one file gone and
+   * one new with the same content, close in time). A rename made through the canvas moved its cards already.
+   */
+  private async followRename(stamps: DocStamp[]) {
+    const seen = await Promise.all(stamps.map((s) => this.digest(s)));
+    const found = this.finder.look(
+      seen.filter((s) => s !== null),
+      Date.now(),
+    );
+    if (!found) return;
+    const own = this.ownMoves.delete(`${found.from}\0${found.to}`);
+    if (!own) await this.options.renaming?.(found.from, found.to);
+  }
+
+  /** What a document says, as a digest, read again only when its time has changed. Null if it can't be read. */
+  private async digest({ slug, updatedAt }: DocStamp): Promise<{ slug: string; hash: string } | null> {
+    const kept = this.digests.get(slug);
+    if (kept?.updatedAt === updatedAt) return { slug, hash: kept.hash };
+    const bytes = await readOwnBytes(this.root, this.file(slug), MAX_DOC_BYTES).catch(() => null);
+    if (bytes === null) return null;
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    this.digests.set(slug, { updatedAt, hash });
+    return { slug, hash };
   }
 
   /** Hear files changed in the folder by anything else: an editor, git. Returns a function that stops listening. */
@@ -288,12 +321,14 @@ export class DocFiles {
    */
   private cardsFirst<T>(from: string, to: string, work: () => Promise<T>): Promise<T> {
     const before = [...this.reading];
+    this.ownMoves.add(`${from}\0${to}`);
     const done = (async () => {
       await this.options.renaming?.(from, to);
       await Promise.all(before);
       try {
         return await work();
       } catch (err) {
+        this.ownMoves.delete(`${from}\0${to}`);
         await this.options.renaming?.(to, from);
         throw err;
       }

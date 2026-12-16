@@ -4,6 +4,7 @@
 
 import { Component, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { MAX_DOC_TITLE } from '../../shared/docs.ts';
+import { asTyped, fromTyped } from '../../shared/lineEnds.ts';
 import { titleFieldValue, UNTITLED } from '../docDraft.ts';
 import type { DocEditorApi } from '../useDocEditor.ts';
 import { STUCK_CONFIRM } from './notices.ts';
@@ -16,7 +17,8 @@ type Mode = 'rich' | 'source';
 
 const UNREADABLE: Record<Unreadable, string> = {
   complex: 'This document is edited as Markdown: it’s too long or complex to show formatted without risk.',
-  'line-ends': 'This document is edited as Markdown: it has Windows line endings (CR LF), which are kept as they are.',
+  'line-ends':
+    'This document is edited as Markdown: it has a line ending of a carriage return alone, which becomes a line feed.',
 };
 const NOT_LOADED = 'The formatted editor didn’t load, so this is the Markdown.';
 
@@ -74,9 +76,9 @@ function SourceText({ body, focus, onBody, onBlur, field }: SourceTextProps) {
       className="doc-reader-text"
       aria-label="Text, in Markdown"
       placeholder={'Write in Markdown: # a heading, - a list, **bold**, [a link](https://…)'}
-      value={body}
+      value={asTyped(body)}
       spellCheck
-      onChange={(e) => onBody(e.target.value)}
+      onChange={(e) => onBody(fromTyped(e.target.value, body))}
       onBlur={onBlur}
     />
   );
