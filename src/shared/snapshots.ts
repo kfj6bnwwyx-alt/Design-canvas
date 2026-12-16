@@ -29,6 +29,11 @@ export function snapshotBytes(html: string): number {
 }
 /** Of that, what images inlined as data may take. The rest stay links, which load again once the app is up. */
 export const MAX_SNAPSHOT_IMAGES = 1_500_000;
+/**
+ * The status a snapshot carries when the page's own requests failed (src/inspector/requestWatch.ts): 424, Failed
+ * Dependency. The server treats it as any 4xx: kept where there's no good snapshot, never over one.
+ */
+export const REQUESTS_FAILED = 424;
 /** And what the fonts the page uses may take, as data, the smallest faces first: a face past it stays a link. */
 export const MAX_SNAPSHOT_FONTS = 600_000;
 /** One image bigger than this stays a link: it would take the room of many. */

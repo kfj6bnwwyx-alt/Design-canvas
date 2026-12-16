@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EVERY, JITTER, MOST_WAIT, PageSnapshots, QUIET, RECOVER } from './pageSnapshots.ts';
+import { type RequestEntry, RequestWatch } from './requestWatch.ts';
+
+const START = location.href;
 
 afterEach(() => vi.useRealTimers());
 
@@ -385,5 +388,92 @@ describe('PageSnapshots after an outage', () => {
     history.pushState(null, '', '/shop/2');
     await later('Page two');
     expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PageSnapshots of a page whose own requests failed', () => {
+  beforeEach(() => history.replaceState(null, '', START));
+
+  const request = (e: Partial<RequestEntry>): RequestEntry => ({
+    name: `${location.origin}/api/orders?page=1`,
+    initiatorType: 'fetch',
+    responseStatus: 500,
+    duration: 12,
+    endedAt: 0,
+    ...e,
+  });
+
+  async function taken(requests: RequestWatch) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    document.body.innerHTML = '<h1>Could not load your orders</h1>';
+    const send = vi.fn();
+    new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+      requests,
+    ).start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    return send;
+  }
+
+  it('says no better than a 424, which the server keeps only where there is no good snapshot', async () => {
+    const requests = new RequestWatch(location.origin);
+    requests.note(request({}));
+    expect((await taken(requests)).mock.calls[0][0].status).toBe(424);
+  });
+
+  it('says what its own load did once the address that failed has been answered', async () => {
+    const requests = new RequestWatch(location.origin);
+    requests.note(request({}));
+    requests.note(request({ name: `${location.origin}/api/orders?page=2`, responseStatus: 200, endedAt: 5 }));
+    expect((await taken(requests)).mock.calls[0][0].status).toBe(200);
+  });
+
+  it('is not held back by a beacon to another site, nor a request cut short for long', async () => {
+    const requests = new RequestWatch(location.origin);
+    requests.note(request({ name: 'https://stats.example.com/collect', responseStatus: 0, duration: 3 }));
+    requests.note(request({ responseStatus: 0, duration: 8000 }));
+    expect((await taken(requests)).mock.calls[0][0].status).toBe(200);
+  });
+});
+
+describe('PageSnapshots of a page whose requests fail after its good snapshot', () => {
+  it('sends no more while they have failed, and goes on once the address answers', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    history.replaceState(null, '', START);
+    document.body.innerHTML = '<h1 id="s">Orders: 3</h1>';
+    const requests = new RequestWatch(location.origin);
+    const send = vi.fn();
+    new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+      requests,
+    ).start(JITTER);
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].status).toBe(200);
+
+    const api = `${location.origin}/api/orders`;
+    const done = (status: number, endedAt: number): RequestEntry => ({
+      name: api,
+      initiatorType: 'fetch',
+      responseStatus: status,
+      duration: 5,
+      endedAt,
+    });
+    requests.note(done(500, Date.now()));
+    (document.getElementById('s') as HTMLElement).textContent = 'Could not load orders';
+    await vi.advanceTimersByTimeAsync(EVERY * 3 + JITTER);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    requests.note(done(200, Date.now()));
+    (document.getElementById('s') as HTMLElement).textContent = 'Orders: 4';
+    await vi.advanceTimersByTimeAsync(JITTER + QUIET + 1000);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].status).toBe(200);
   });
 });
