@@ -2,8 +2,9 @@
 // is a unit that stays together in one row.
 
 import { FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
-import { rowTops } from './boardArrange.ts';
+import { type Arranged, type Laid, ridersPlaced, rowTops, withRiderBoxes } from './boardArrange.ts';
 import type { Size } from './camera.ts';
+import type { Rider } from './headingRiders.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
 /** How wide a row of tidied screens may get before the next screen starts a new one. */
@@ -74,13 +75,31 @@ function alongRows(rows: Unit[][], left: number, sizes: Sizes) {
  * would pass `max` wide. The top left corner stays where it was.
  */
 export function tidyUp(frames: FrameModel[], sizes: Sizes = {}, max = TIDY_ROW_WIDTH): FrameModel[] {
-  if (!frames.length) return frames;
+  return tidyWith(frames, sizes, {}, max).frames;
+}
+
+interface TidyOptions {
+  /** Headings that name some of the screens: they keep their place by them, and their rows make room for them. */
+  riders?: Rider[];
+  /** What the rows go around: the headings that stay. */
+  obstacles?: Box[];
+}
+
+/** `tidyUp`, with the headings in `riders` carried along: where each goes is in `headings`. */
+export function tidyWith(
+  frames: FrameModel[],
+  sizes: Sizes,
+  { riders = [], obstacles = [] }: TidyOptions,
+  max = TIDY_ROW_WIDTH,
+): Arranged {
+  if (!frames.length) return { frames, headings: new Map() };
   const rows = rowsOf(unitsOf(frames), sizes, max);
   const { xs, boxes } = alongRows(rows, Math.min(...frames.map((f) => f.x)), sizes);
-  const ys = rowTops(boxes, Math.min(...frames.map((f) => f.y)), []);
+  const laid: Laid = { rowOf: new Map(rows.flatMap((row, i) => row.flat().map((f) => [f.id, i] as const))), xOf: xs };
+  const ys = rowTops(withRiderBoxes(boxes, laid, riders), Math.min(...frames.map((f) => f.y)), obstacles);
   const placed = new Map<string, { x: number; y: number }>();
   rows.forEach((row, i) => {
     for (const f of row.flat()) placed.set(f.id, { x: xs.get(f.id) ?? f.x, y: ys.get(i) ?? f.y });
   });
-  return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
+  return { frames: frames.map((f) => ({ ...f, ...placed.get(f.id) })), headings: ridersPlaced(laid, ys, riders) };
 }

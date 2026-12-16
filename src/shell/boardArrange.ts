@@ -7,6 +7,7 @@ import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './boar
 import { screenOnPage, withFrame } from './boardChanges.ts';
 import type { Size } from './camera.ts';
 import { obstaclesFor, boxesOverlap as overlaps } from './freeSpace.ts';
+import { type Rider, riderAt, riderBox } from './headingRiders.ts';
 import type { Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
@@ -108,17 +109,75 @@ export const cornerOf = (frames: FrameModel[]): Point => ({
   y: Math.min(...frames.map((f) => f.y)),
 });
 
-/** Where each row starts: a row's own height below the one before, or further down to go clear of `obstacles`. */
+/** How far a row's boxes reach above its top beyond a screen's label: a heading over the row. */
+const reachAbove = (boxes: Box[]) => Math.max(0, -LABEL_SPACE - Math.min(...boxes.map((b) => b.y)));
+
+/** How far below its top a row takes room: its tallest box (a screen's with its label), or the lowest that reaches. */
+const reachBelow = (boxes: Box[]) => Math.max(...boxes.map((b) => Math.max(b.height, b.y + b.height)));
+
+/**
+ * Where each row starts: a row's own height below the one before, or further down to go clear of `obstacles`. A row
+ * whose boxes reach higher than its screens' labels (a heading over it) starts lower by that much.
+ */
 export function rowTops(rows: Map<number, Box[]>, top: number, obstacles: Box[]): Map<number, number> {
   const at = new Map<number, number>();
   let next = top;
   for (const i of [...rows.keys()].sort((a, b) => a - b)) {
     const boxes = rows.get(i) ?? [];
-    const y = clearRowY(next, boxes, obstacles);
+    const y = clearRowY(next + (at.size ? reachAbove(boxes) : 0), boxes, obstacles);
     at.set(i, y);
-    next = y + Math.max(...boxes.map((b) => b.height)) + ROW_GAP;
+    next = y + reachBelow(boxes) + ROW_GAP;
   }
   return at;
+}
+
+/** Each laid-out screen's row and x, for putting the headings that ride with them. */
+export interface Laid {
+  rowOf: Map<string, number>;
+  xOf: Map<string, number>;
+}
+
+/** The left edge of each row. */
+function rowLefts({ rowOf, xOf }: Laid): Map<number, number> {
+  const lefts = new Map<number, number>();
+  for (const [id, row] of rowOf) lefts.set(row, Math.min(lefts.get(row) ?? Number.POSITIVE_INFINITY, xOf.get(id) ?? 0));
+  return lefts;
+}
+
+/** `rows` with the boxes of the headings that ride with their screens. */
+export function withRiderBoxes(rows: Map<number, Box[]>, laid: Laid, riders: Rider[]): Map<number, Box[]> {
+  const lefts = rowLefts(laid);
+  const out = new Map(rows);
+  for (const r of riders) {
+    const row = laid.rowOf.get(r.frame);
+    if (row === undefined) continue;
+    const box = riderBox(r, { x: laid.xOf.get(r.frame) ?? 0, left: lefts.get(row) ?? 0 });
+    out.set(row, [...(out.get(row) ?? []), box]);
+  }
+  return out;
+}
+
+/** Where each rider goes once the rows have their tops. */
+export function ridersPlaced(
+  laid: Laid,
+  tops: Map<number, number>,
+  riders: Rider[],
+): Map<string, { x: number; y: number }> {
+  const lefts = rowLefts(laid);
+  const placed = new Map<string, { x: number; y: number }>();
+  for (const r of riders) {
+    const row = laid.rowOf.get(r.frame);
+    const top = row === undefined ? undefined : tops.get(row);
+    if (row === undefined || top === undefined) continue;
+    placed.set(r.id, riderAt(r, { x: laid.xOf.get(r.frame) ?? 0, top, left: lefts.get(row) ?? 0 }));
+  }
+  return placed;
+}
+
+/** Screens laid out, and the headings that ride with them. */
+export interface Arranged {
+  frames: FrameModel[];
+  headings: Map<string, { x: number; y: number }>;
 }
 
 /**
@@ -134,28 +193,49 @@ export function arrangeScreens(
   obstacles: Box[] = [],
   origin?: Point,
 ): FrameModel[] {
-  if (!frames.length) return frames;
+  return arrangeWith(frames, sizes, request, { obstacles, origin }).frames;
+}
+
+interface ArrangeOptions {
+  obstacles?: Box[];
+  origin?: Point;
+  /** Headings that name some of the screens, which keep their place by them and get room in the grid. */
+  riders?: Rider[];
+}
+
+/** `arrangeScreens`, with the headings in `riders` carried along: where each goes is in `headings`. */
+export function arrangeWith(
+  frames: FrameModel[],
+  sizes: Record<string, Size>,
+  request: ArrangeRequest,
+  { obstacles = [], origin, riders = [] }: ArrangeOptions,
+): Arranged {
+  if (!frames.length) return { frames, headings: new Map() };
   const cells = cellsOf(frames, request);
   const widths = new Map<number, number>();
   for (const { frame, column } of cells) growTo(widths, column, sizeOf(frame, sizes).width);
   const xs = offsets(widths, FRAME_GAP);
   const { x: left, y: top } = origin ?? cornerOf(frames);
+  const laid: Laid = {
+    rowOf: new Map(cells.map((c) => [c.frame.id, c.row])),
+    xOf: new Map(cells.map((c) => [c.frame.id, left + (xs.get(c.column) ?? 0)])),
+  };
   const rows = new Map<number, Box[]>();
-  for (const { frame, row, column } of cells) {
+  for (const { frame, row } of cells) {
     const size = sizeOf(frame, sizes);
     const box = {
-      x: left + (xs.get(column) ?? 0),
+      x: laid.xOf.get(frame.id) ?? left,
       y: -LABEL_SPACE,
       width: size.width,
       height: size.height + LABEL_SPACE,
     };
     rows.set(row, [...(rows.get(row) ?? []), box]);
   }
-  const ys = rowTops(rows, top, obstacles);
+  const ys = rowTops(withRiderBoxes(rows, laid, riders), top, obstacles);
   const placed = new Map(
-    cells.map(({ frame, row, column }) => [frame.id, { x: left + (xs.get(column) ?? 0), y: ys.get(row) ?? top }]),
+    cells.map(({ frame, row }) => [frame.id, { x: laid.xOf.get(frame.id) ?? left, y: ys.get(row) ?? top }]),
   );
-  return frames.map((f) => ({ ...f, ...placed.get(f.id) }));
+  return { frames: frames.map((f) => ({ ...f, ...placed.get(f.id) })), headings: ridersPlaced(laid, ys, riders) };
 }
 
 /**

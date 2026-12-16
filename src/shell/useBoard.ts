@@ -24,14 +24,13 @@ import {
   withoutItem,
 } from './boardChanges.ts';
 import { type Clip, pasteOf } from './boardClipboard.ts';
-import { arrangedBoard, docAt, headingAt, noteNear, screensAdded, sizesAdded } from './boardMaking.ts';
+import { arrangedBoard, docAt, headingAt, noteNear, screensAdded, sizesAdded, tidiedBoard } from './boardMaking.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
 import type { HeadingAlign, HeadingSize } from './headings.ts';
 import type { NoteView } from './noteSpot.ts';
 import type { Adopted } from './outsideBoard.ts';
 import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
-import { tidyUp } from './tidyGrid.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type KeptNotice, useKeptBoard } from './useKeptBoard.ts';
@@ -217,12 +216,14 @@ export function useBoard(target: string | null, project: string | null = null): 
     },
     tidy: () => {
       glide();
-      changeBoard((b) => ({ ...b, frames: tidyUp(b.frames, pageSizes) }));
+      changeBoard((b) => tidiedBoard(b, pageSizes));
     },
     arrange: (request) => {
       glide();
       changeBoard((b) =>
-        arrangedBoard(b, pageSizes, request, (frames, origin) => placed.trackGrid(frames, pageSizes, request, origin)),
+        arrangedBoard(b, pageSizes, request, (frames, origin, riding) =>
+          placed.trackGrid(frames, pageSizes, request, origin, riding),
+        ),
       );
     },
   };

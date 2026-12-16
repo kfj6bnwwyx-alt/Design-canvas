@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import type { Board, FrameModel } from './board.ts';
-import { arrangeScreens, newScreens, newScreensAt } from './boardArrange.ts';
+import { arrangeScreens, cornerOf, newScreens, newScreensAt } from './boardArrange.ts';
+import { arrangedBoard } from './boardMaking.ts';
 import type { Size } from './camera.ts';
 import { clearOfOthers, obstaclesFor } from './freeSpace.ts';
 import {
   movedSnapshot,
   PLACED_LIVE_MS,
   placedGroup,
+  type Riding,
   reflowPlaced,
   withMoves,
   withoutHeld,
@@ -477,5 +479,49 @@ describe('withoutHeld', () => {
     const { made, group } = placedPages();
     expect(withoutHeld([group], (id) => id === made[1].id)).toEqual([]);
     expect(withoutHeld([group], (id) => id === 'old')).toEqual([group]);
+  });
+});
+
+describe('headings carried along with an arranged grid', () => {
+  /** Two pages arranged in rows, a heading over the second, with the device's height reserved. */
+  function arranged() {
+    const frames = [frame('a', 0, 0), frame('b', 0, 3000)];
+    const heading = { id: 't', x: 0, y: 3000 - 300, text: 'Second', size: 'l' as const };
+    const base: Board = { ...boardOf(...frames), headings: [heading] };
+    let riding: Riding | undefined;
+    const board = arrangedBoard(base, {}, { by: 'page' }, (_f, _o, r) => {
+      riding = r;
+    });
+    const made = board.frames;
+    const group = placedGroup(
+      { kind: 'grid', request: { by: 'page' } },
+      made,
+      {},
+      NOW,
+      undefined,
+      cornerOf(made),
+      riding,
+    );
+    return { board, group };
+  }
+
+  it('moves the heading with its row when the row before it turns out taller', () => {
+    const { board, group } = arranged();
+    const sizes = tall('a')(2600);
+    const { moves } = reflowPlaced([group], board, sizes, NOW + 300);
+    const after = withMoves(board, moves);
+    const b = after.frames.find((f) => f.id === 'b') as FrameModel;
+    const t = after.headings?.[0];
+    expect(t).toMatchObject({ x: b.x, y: b.y - 300 });
+    // Clear of the taller row above it.
+    expect(t?.y ?? 0).toBeGreaterThan(2600);
+    expect(movedSnapshot(moves)({ board }).board.headings?.[0]).toEqual(t);
+  });
+
+  it('leaves a heading someone moved since where they put it', () => {
+    const { board, group } = arranged();
+    const touched = { ...board, headings: board.headings?.map((h) => ({ ...h, x: h.x - 5000 })) };
+    const { moves } = reflowPlaced([group], touched, tall('a')(2600), NOW + 300);
+    expect(withMoves(touched, moves).headings).toEqual(touched.headings);
   });
 });
