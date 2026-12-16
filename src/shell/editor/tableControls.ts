@@ -1,7 +1,7 @@
 // The table controls of the formatted editor: add a column, delete one, and align one. They are ProseMirror commands on
 // the column the caret is in, so the toolbar's buttons and the tests share them. A column's alignment is Markdown's
 // delimiter row (`:--`, `:-:`, `--:`), which is read from the head's cell; every cell of the column holds it, so the
-// table is drawn as it will read. A row or a column moves a place at a time; the head row is the head, so it stays
+// table is drawn as it will read. A row or a column moves a place at a time, or by a drag to any place; the head row is the head, so it stays
 // first and no row moves above it.
 
 import type { Node as PmNode } from '@tiptap/pm/model';
@@ -75,17 +75,29 @@ function single(state: EditorState): { row: number; col: number; width: number; 
   return { row: top, col: left, width: map.width, height: map.height };
 }
 
-/** Whether the caret's row can move `by` (-1 up, 1 down) among the body rows: never the head row, nor above it. */
-export function canMoveRow(state: EditorState, by: -1 | 1): boolean {
+/** Whether the caret's row can move to body row `to`: never the head row, nor above it, and not where it is. */
+export function canMoveRowTo(state: EditorState, to: number): boolean {
   const at = single(state);
-  return !!at && at.row > 0 && at.row + by >= 1 && at.row + by < at.height;
+  return !!at && at.row > 0 && to >= 1 && to < at.height && to !== at.row;
 }
 
-/** Whether the caret's column can move `by` (-1 left, 1 right) and stay in the table. */
-export function canMoveColumn(state: EditorState, by: -1 | 1): boolean {
+/** Whether the caret's column can move to column `to` and stay in the table, and not where it is. */
+export function canMoveColumnTo(state: EditorState, to: number): boolean {
   const at = single(state);
-  return !!at && at.col + by >= 0 && at.col + by < at.width;
+  return !!at && to >= 0 && to < at.width && to !== at.col;
 }
+
+/** Whether the caret's row can move `by` (-1 up, 1 down) among the body rows: never the head row, nor above it. */
+export const canMoveRow = (state: EditorState, by: -1 | 1): boolean => {
+  const at = single(state);
+  return !!at && canMoveRowTo(state, at.row + by);
+};
+
+/** Whether the caret's column can move `by` (-1 left, 1 right) and stay in the table. */
+export const canMoveColumn = (state: EditorState, by: -1 | 1): boolean => {
+  const at = single(state);
+  return !!at && canMoveColumnTo(state, at.col + by);
+};
 
 /** Where the cell at `row`, `col` of the table `tableStart` starts at, in the table node `table`. */
 function cellIn(table: PmNode, tableStart: number, row: number, col: number): number {
@@ -108,16 +120,34 @@ function caretBack(tr: Transaction, before: EditorState, row: number, col: numbe
   return tr.setSelection(Selection.near(tr.doc.resolve(at + 1 + Math.min(Math.max(offset, 0), size))));
 }
 
+/** A command moving the caret's row to body row `to`, in one step, the caret staying in its cell. */
+export const moveRowTo =
+  (to: number) =>
+  (state: EditorState, dispatch?: Dispatch): boolean => {
+    const at = single(state);
+    if (!at || !canMoveRowTo(state, to)) return false;
+    if (!dispatch) return true;
+    return moveTableRow({ from: at.row, to, select: false })(state, (tr) => dispatch(caretBack(tr, state, to, at.col)));
+  };
+
+/** A command moving the caret's column to `to`, its head and alignment with it, in one step, the caret staying in its cell. */
+export const moveColumnTo =
+  (to: number) =>
+  (state: EditorState, dispatch?: Dispatch): boolean => {
+    const at = single(state);
+    if (!at || !canMoveColumnTo(state, to)) return false;
+    if (!dispatch) return true;
+    return moveTableColumn({ from: at.col, to, select: false })(state, (tr) =>
+      dispatch(caretBack(tr, state, at.row, to)),
+    );
+  };
+
 /** A command moving the caret's row `by` places among the body rows, the caret staying in its cell. */
 export const moveRow =
   (by: -1 | 1) =>
   (state: EditorState, dispatch?: Dispatch): boolean => {
     const at = single(state);
-    if (!at || !canMoveRow(state, by)) return false;
-    if (!dispatch) return true;
-    return moveTableRow({ from: at.row, to: at.row + by, select: false })(state, (tr) =>
-      dispatch(caretBack(tr, state, at.row + by, at.col)),
-    );
+    return !!at && moveRowTo(at.row + by)(state, dispatch);
   };
 
 /** A command moving the caret's column `by` places, its head and alignment with it, the caret staying in its cell. */
@@ -125,9 +155,8 @@ export const moveColumn =
   (by: -1 | 1) =>
   (state: EditorState, dispatch?: Dispatch): boolean => {
     const at = single(state);
-    if (!at || !canMoveColumn(state, by)) return false;
-    if (!dispatch) return true;
-    return moveTableColumn({ from: at.col, to: at.col + by, select: false })(state, (tr) =>
-      dispatch(caretBack(tr, state, at.row, at.col + by)),
-    );
+    return !!at && moveColumnTo(at.col + by)(state, dispatch);
   };
+
+/** The caret's row and column in its table, and the table's size; null outside one or with several cells selected. */
+export const caretCell = single;

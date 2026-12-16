@@ -187,6 +187,14 @@ describe('a document renamed', () => {
     expect(withKeptHidden(board, { hidden: [], docs: [], notes: [] })).toBe(board);
   });
 
+  it('puts back the lines that were attached to a hidden card it puts back', () => {
+    const secret = { id: 'd2', slug: 'secret', x: 0, y: 0, width: 400, hiddenFromAI: true };
+    const line = { id: 'c1', from: { item: 'd2' }, to: { item: 'a' }, arrow: 'end', dash: false };
+    const board = { frames: [frame('a')], notes: [], connectors: [], docs: [] } as unknown as Board;
+    const kept = withKeptHidden(board, { hidden: [], docs: [secret], notes: [], connectors: [line] });
+    expect(kept.connectors.map((c) => c.id)).toEqual(['c1']);
+  });
+
   it('shows the names the server kept for cards, by id, ignoring what is not a name', () => {
     const doc = (id: string, slug: string) => ({ id, slug, x: 0, y: 0, width: 400 });
     const board = { frames: [], notes: [], connectors: [], docs: [doc('d1', 'brief'), doc('d2', 'other')] } as Board;

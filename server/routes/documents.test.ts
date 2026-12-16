@@ -151,7 +151,7 @@ describe('the document routes', () => {
     expect((await (await ask('board/saved')).json()).docs[0]).toMatchObject({ hiddenFromAI: true });
     // Once B chooses to keep its board, its change without the flag is kept hidden, and B is told.
     const b = await (await ask('board/saved', 'POST', { ...board(false), base: first, force: true })).json();
-    expect(b.kept).toEqual({ hidden: ['h1'], docs: [], notes: [] });
+    expect(b.kept).toEqual({ hidden: ['h1'], docs: [], notes: [], connectors: [] });
     let saved = await (await ask('board/saved')).json();
     expect(saved.docs[0]).toMatchObject({ id: 'h1', hiddenFromAI: true });
     expect(saved).not.toHaveProperty('base');
@@ -164,6 +164,13 @@ describe('the document routes', () => {
     expect(saved.docs[0]).toMatchObject({ id: 'h1', hiddenFromAI: true });
     // A tab up to date un-hides it, and that holds.
     await ask('board/saved', 'POST', { ...board(false), base: saved.savedAt });
+    expect((await (await ask('board/saved')).json()).docs[0].hiddenFromAI).toBeUndefined();
+    // A stale tab that saw it hidden and un-hid it says so, and that holds first time; one that says nothing doesn't.
+    const current = (await (await ask('board/saved')).json()).savedAt;
+    await ask('board/saved', 'POST', { ...board(true), base: current });
+    const quiet = await (await ask('board/saved', 'POST', { ...board(false), base: first, force: true })).json();
+    expect(quiet.kept.hidden).toEqual(['h1']);
+    await ask('board/saved', 'POST', { ...board(false), base: first, force: true, unhid: ['h1'] });
     expect((await (await ask('board/saved')).json()).docs[0].hiddenFromAI).toBeUndefined();
   });
 

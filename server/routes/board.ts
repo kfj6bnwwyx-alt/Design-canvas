@@ -48,13 +48,13 @@ function saveSent(
   res: ServerResponse,
 ): unknown {
   if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
-  const { base, force, ...sent } = body;
+  const { base, force, unhid, ...sent } = body;
   // A save built on an older board than the one on disk is held back, with the stamp that's there, unless the
   // person chose to keep it: the tab says so, and shows a notice. `keepSavedHidden` still guards what it hides.
   const conflict = force === true ? null : boardConflict(savedBoard.get(), body);
   if (conflict !== null) return json(res, { conflict: true, savedAt: conflict }, 409);
   // A tab that missed a save can't un-hide or take off what the saved board hides from Claude.
-  const { board: safe, kept } = keepSavedHidden(savedBoard.get(), sent, base);
+  const { board: safe, kept } = keepSavedHidden(savedBoard.get(), sent, base, unhid);
   // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
   const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
   recordReady(savedBoard.get(), board, signedBy);

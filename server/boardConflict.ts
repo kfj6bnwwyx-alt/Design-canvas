@@ -15,6 +15,6 @@ export function boardConflict(saved: unknown, body: Record<string, unknown>): nu
   if (!('base' in body) || !isObject(saved)) return null;
   const stamp = saved.savedAt;
   if (typeof stamp !== 'number' || body.base === stamp) return null;
-  const { base: _base, force: _force, ...sent } = body;
+  const { base: _base, force: _force, unhid: _unhid, ...sent } = body;
   return isDeepStrictEqual(JSON.parse(boardSays(sent)), JSON.parse(boardSays(saved))) ? null : stamp;
 }
