@@ -87,12 +87,21 @@ function layoutOk(v: Fields): boolean {
   return isStyles(v.styles) && text(v.display, MAX_STYLE) && isRect(v.rect) && isAncestors(v.ancestors) && count;
 }
 
+/** A shape's paint: its fill and stroke as the page computed them, or null when they aren't both short text. */
+function parsePaint(v: unknown): ElementSnapshot['paint'] | null {
+  return isObject(v) && text(v.fill, MAX_STYLE) && text(v.stroke, MAX_STYLE)
+    ? { fill: v.fill, stroke: v.stroke }
+    : null;
+}
+
 /** One element from untrusted JSON, with only the fields a snapshot has; null when any is wrong. */
 function parseElement(v: unknown): ElementSnapshot | null {
   if (!isObject(v) || !namesOk(v) || !layoutOk(v)) return null;
   const styles = Object.fromEntries(STYLE_PROPS.map((p) => [p, (v.styles as Fields)[p]]));
   const r = v.rect as Rect;
+  const paint = parsePaint(v.paint);
   return forMap({
+    ...(paint && { paint }),
     id: v.id as string,
     tag: v.tag as string,
     selector: v.selector as string,

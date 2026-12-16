@@ -290,6 +290,33 @@ test('inspects an element in a picture, with the padding the page’s CSS gave i
   await expect(page.locator('.ep-saved')).toBeVisible();
 });
 
+/** Where an element of a picture's map is on the screen as it's drawn, by its selector. */
+async function pointInPicture(page: Page, screen: string, selector: string, at = { x: 0.5, y: 0.5 }) {
+  const map = await page.evaluate((id) => fetch(`shots/${id}.json`).then((r) => r.json()), screen);
+  const found = map.elements.find((e: { selector: string }) => e.selector === selector);
+  const shield = await page.locator(`[data-screen-id=${screen}] .shield`).boundingBox();
+  if (!shield || !found) throw new Error(`no picture or no ${selector} in it`);
+  const scale = shield.width / 390;
+  return {
+    x: shield.x + (found.rect.x + found.rect.width * at.x) * scale,
+    y: shield.y + (found.rect.y + found.rect.height * at.y) * scale,
+  };
+}
+
+test('a picture’s icon is inspected by its shapes, and a click between them gives the svg', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const dot = await pointInPicture(page, 'f_tagged', '#dot');
+  await page.mouse.click(dot.x, dot.y);
+  await expect(page.locator('.ep-label')).toHaveText('circle');
+  await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#c53030');
+  await expect(page.locator('.ep-row', { hasText: 'Stroke' })).toContainText('#222222');
+  // The corner of the icon's box is outside the circle's: the svg.
+  const corner = await pointInPicture(page, 'f_tagged', '#icon', { x: 0.04, y: 0.04 });
+  await page.mouse.click(corner.x, corner.y);
+  await expect(page.locator('.ep-label')).toHaveText('svg');
+});
+
 test('an element thread’s pin sits on its element', async ({ page }) => {
   await openBoard(page, 'board');
   const pin = page.locator('.comment-pin[data-thread=t_button]');

@@ -168,3 +168,23 @@ describe('parent and first child', () => {
     expect(parentOf([body, main, stray], stray)).toBe(main);
   });
 });
+
+describe('a shape inside an svg', () => {
+  const svg = el('e1', ['body', 'svg.icon'], [0, 0, 24, 24]);
+  const shape = {
+    ...el('e2', ['body', 'svg.icon', 'path'], [4, 4, 12, 12]),
+    paint: { fill: 'rgb(255, 0, 0)', stroke: 'none' },
+  };
+
+  it('keeps its fill and stroke, and the svg around it is what a click in the gap between shapes finds', () => {
+    const read = parseElementMap(map([svg, shape])) ?? [];
+    expect(read[1].paint).toEqual({ fill: 'rgb(255, 0, 0)', stroke: 'none' });
+    expect(elementAt(read, { x: 20, y: 20 })?.id).toBe('e1');
+    expect(elementAt(read, { x: 8, y: 8 })?.id).toBe('e2');
+  });
+
+  it('drops a paint that is not two short texts, and keeps the element', () => {
+    for (const paint of [{ fill: 'red' }, { fill: 1, stroke: 'x' }, { fill: 'x'.repeat(301), stroke: 'x' }, 'red'])
+      expect(parseElementMap(map([{ ...shape, paint }]))?.[0].paint).toBeUndefined();
+  });
+});

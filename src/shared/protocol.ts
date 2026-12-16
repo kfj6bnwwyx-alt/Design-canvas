@@ -102,6 +102,8 @@ export interface ElementSnapshot {
    * preview is an inline style, so a token chosen for a field is named here too.
    */
   tokens?: Partial<Record<StyleProp, string>>;
+  /** The computed `fill` and `stroke` of a shape inside an `svg` (a path, rect, circle...), which the style props leave out. */
+  paint?: { fill: string; stroke: string };
 }
 
 export type InspectorMessage =

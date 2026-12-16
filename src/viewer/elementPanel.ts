@@ -14,7 +14,7 @@ import { canvasPage } from './screenPage.ts';
 export interface PanelRow {
   label: string;
   /** The CSS property, for a tooltip. */
-  prop: StyleProp;
+  prop: StyleProp | 'fill' | 'stroke';
   value: string;
   /** A colour to show beside it, readable by CSS; absent when it isn't a colour or can't be read. */
   swatch?: string;
@@ -67,7 +67,7 @@ export function swatchOf(value: string): string | undefined {
 const keyword = (prop: StyleProp, value: string): string => optionsOf(prop)[value] ?? value;
 
 const row = (label: string, prop: StyleProp, value: string): PanelRow => ({ label, prop, value });
-const colorRow = (label: string, prop: StyleProp, value: string): PanelRow => {
+const colorRow = (label: string, prop: PanelRow['prop'], value: string): PanelRow => {
   const swatch = isTransparent(value) ? undefined : swatchOf(value);
   return { label, prop, value: colorText(value), ...(swatch && { swatch }) };
 };
@@ -93,6 +93,11 @@ function typeRows(el: ElementSnapshot): PanelRow[] {
 }
 
 function fillRows(el: ElementSnapshot): PanelRow[] {
+  // A shape inside an svg is painted by its fill and stroke, not a background.
+  if (el.paint) {
+    const paint = (value: string) => (value === 'none' ? 'transparent' : value);
+    return [colorRow('Fill', 'fill', paint(el.paint.fill)), colorRow('Stroke', 'stroke', paint(el.paint.stroke))];
+  }
   const s = el.styles;
   const opacity = Number.parseFloat(s.opacity);
   return [

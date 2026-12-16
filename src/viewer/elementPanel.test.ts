@@ -91,3 +91,15 @@ describe('pictureNote', () => {
     expect(pictureNote(null, { ...sources })).toBeNull();
   });
 });
+
+describe('a shape inside an svg', () => {
+  it('shows its fill and stroke where an element shows its background', () => {
+    const shape = { ...snapshot(), tag: 'path', paint: { fill: 'rgb(255, 0, 0)', stroke: 'none' } };
+    const { fill } = elementPanel(shape, '/', 'Mobile');
+    expect(fill.map((r) => [r.label, r.value])).toEqual([
+      ['Fill', '#ff0000'],
+      ['Stroke', 'None'],
+    ]);
+    expect(fill[0].swatch).toBe('rgba(255, 0, 0, 1)');
+  });
+});

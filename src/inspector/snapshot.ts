@@ -32,7 +32,16 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     ...(tokens && { rootFontSize: rootFontSize() }),
     similar: similarCount(el),
     ...(Object.keys(used).length > 0 && { tokens: used }),
+    ...paintOf(el, cs),
   };
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** A shape inside an `svg` has a fill and a stroke, which an HTML element's styles don't carry. */
+function paintOf(el: Element, cs: CSSStyleDeclaration): { paint?: { fill: string; stroke: string } } {
+  if (el.namespaceURI !== SVG_NS || el.tagName.toLowerCase() === 'svg') return {};
+  return { paint: { fill: cs.getPropertyValue('fill'), stroke: cs.getPropertyValue('stroke') } };
 }
 
 /** What one `rem` is on this page, in px; none when the root's size can't be read. */
