@@ -16,7 +16,7 @@ import {
   type Was,
 } from './scaleCore.ts';
 import { keptName } from './scaleTailwindAlpha.ts';
-import { escapedName, tokenClass } from './scaleTailwindTokens.ts';
+import { escapedName, negativeTokenClass, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 import { isDefaultColor, KEYWORD_COLORS } from './tailwindColors.ts';
 import { appliesAt, widthRange } from './widthVariants.ts';
@@ -94,6 +94,8 @@ interface Tailwind {
   radii: Record<string, number>;
   /** v3's `theme.spacing` keys the project added or changed (`18` = 72px): over the default keys. In v4, its named `--spacing-*` steps. */
   keys: Record<string, number>;
+  /** v4 `--spacing-*` names the theme declares, whatever their values. */
+  spacingTokens: Set<string>;
   /** v4 `--leading-*` names. */
   leadings: Set<string>;
   /** Names in the project's palette, from its theme. */
@@ -122,6 +124,7 @@ function themed(theme: TailwindTheme): Tailwind {
     breakpoints: tableOf(theme.breakpoints, BREAKPOINTS, replaced.has('breakpoints')),
     radii,
     keys: v4 ? { ...theme.spacingNames } : { ...theme.spacingKeys },
+    spacingTokens: new Set(theme.spacingTokens),
     leadings: new Set(theme.leadings),
     colors: new Set(theme.colors),
     paletteRead: theme.paletteRead === true,
@@ -232,6 +235,8 @@ function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
   const token = use && tokenClass(tw, prop, use.name);
   // A token is a name the page gave the value: never off the scale, whatever it comes to.
   if (token) return named(token);
+  const negative = negativeTokenClass(tw, prop, value);
+  if (negative) return named(negative);
   const spec = PROPS[prop];
   const v = normalValue(prop, value);
   const row = spec.values?.[v]?.tw;
