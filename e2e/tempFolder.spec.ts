@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { open } from './helpers.ts';
+import { clearBoardBeforeEach, open } from './helpers.ts';
 
 // A board kept in the system's temporary folder can be lost when the system clears it, and the canvas says so.
 
@@ -14,6 +14,9 @@ const notice = (page: Page) => page.getByRole('alert').filter({ hasText: 'tempor
 let canvas: ChildProcess | undefined;
 let project: string;
 let said = '';
+
+// The last test opens the fixture's own canvas, whose board an earlier spec may have left with other screens.
+clearBoardBeforeEach();
 
 test.beforeEach(async () => {
   project = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-tempnote-')));
