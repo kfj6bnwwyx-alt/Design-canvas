@@ -15,11 +15,33 @@ const placeOf = (page: Page, i = 0) =>
       Number.parseFloat((el as HTMLElement).style.top),
     ]);
 
+/** Wait until the heading has stopped moving on screen: a new one is panned into view, and a drag aimed at it before that misses. */
+const heldStill = (page: Page) =>
+  heading(page).evaluate(
+    (el) =>
+      new Promise<void>((resolve, reject) => {
+        const key = () => JSON.stringify(el.getBoundingClientRect());
+        const until = Date.now() + 10_000;
+        let last = key();
+        let still = 0;
+        const look = () => {
+          const now = key();
+          still = now === last ? still + 1 : 0;
+          last = now;
+          if (still >= 10) resolve();
+          else if (Date.now() > until) reject(new Error('the heading kept moving'));
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+
 /** Adds a heading from the Add menu and types its text. */
 async function addHeading(page: Page, text: string) {
   await addFromMenu(page, 'Heading');
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
+  await heldStill(page);
 }
 
 test('adds a heading from the menu, types it, and keeps it across a reload', async ({ page }) => {
@@ -41,7 +63,7 @@ test('edits in place with a double-click, and its panel sets the size and a seco
   await addHeading(page, 'Pricing');
   await heading(page).dblclick();
   await expect(page.locator('.heading-input')).toBeFocused();
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.type(' plans');
   await page.keyboard.press('Escape');
   await expect(heading(page).locator('.heading-text')).toHaveText('Pricing plans');
@@ -51,7 +73,7 @@ test('edits in place with a double-click, and its panel sets the size and a seco
   const before = await heading(page)
     .locator('.heading-text')
     .evaluate((el) => getComputedStyle(el).fontSize);
-  await page.getByRole('group', { name: 'Heading size' }).getByRole('button', { name: 'L' }).click();
+  await page.getByRole('group', { name: 'Heading size' }).getByRole('button', { name: 'Large', exact: true }).click();
   const after = await heading(page)
     .locator('.heading-text')
     .evaluate((el) => getComputedStyle(el).fontSize);
