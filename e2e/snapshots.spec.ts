@@ -219,7 +219,8 @@ test('with the app down, an element on a snapshot is selected and read, commente
   await expect(page.locator('.sel-name')).toContainText('h1');
   await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
   await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', true);
-  await expect(page.locator('.scope')).toHaveCount(0);
+  // The edits' own switch: Activity keeps one of its own in the panel's foot, collapsed.
+  await expect(page.locator('.scope[aria-label="Edits apply to"]')).toHaveCount(0);
   await expect(page.locator('.field[title="font-size"] input')).toHaveValue(/\d/);
   // A disabled field takes no key: nothing is edited.
   await expect(page.locator('.field[title="font-size"] input')).toBeDisabled();
