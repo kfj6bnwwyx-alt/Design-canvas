@@ -73,8 +73,7 @@ test('a built page takes over from its draft, with its place and comments', asyn
     data: { anchor: { kind: 'screen', page: draftPage, offset: { x: 0.5, y: 0.5 } }, body: 'Roomier, please' },
   });
 
-  // The app answers every path, so the page has to be one the project names: /pricing is in the fixture's sitemap.
-  const done = await claude.callTool({ name: 'promote_draft', arguments: { draft: draftPage, page: '/pricing' } });
+  const done = await claude.callTool({ name: 'promote_draft', arguments: { draft: draftPage, page: '/orders' } });
   expect(done.isError).toBeFalsy();
   await expect(page.locator('.device-draft')).toHaveCount(0);
   await expect(page.locator('.device-label', { hasText: 'Orders' })).toBeVisible();
@@ -82,7 +81,7 @@ test('a built page takes over from its draft, with its place and comments', asyn
   await expect(fs.access(`${DRAFTS}/orders.html`)).rejects.toThrow();
 
   const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
-  expect(threads[0].anchor.page).toBe('/pricing');
+  expect(threads[0].anchor.page).toBe('/orders');
   await clearComments(page);
   await claude.close();
 });

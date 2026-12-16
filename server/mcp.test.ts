@@ -196,9 +196,11 @@ describe('the canvas MCP server', () => {
 
   it("on an app that answers every path, swaps only for a page the project's routes name, or any when told to", async () => {
     const swapped: string[] = [];
+    const shown: { name: string; kind: 'screen'; page: string; device: string }[] = [];
     const routes = (report: { paths: string[]; dynamic: boolean; read: boolean }) =>
       createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
         catchAll: async () => true,
+        names: () => shown,
         routes: async () => report,
         addScreen: async () => null,
         drafts: {
@@ -235,6 +237,13 @@ describe('the canvas MCP server', () => {
     expect(missing.said).toContain('Close: /orders');
     expect(missing.said).toContain('force: true');
     expect(swapped).toEqual([]);
+
+    // A page a screen of the board shows, and the root, are pages whatever the routes read say.
+    shown.push({ name: 'Account', kind: 'screen', page: '/account', device: 'Laptop' });
+    expect((await promote(read, { page: '/account' })).error).toBe(false);
+    expect((await promote({ paths: ['/orders'], dynamic: false, read: true }, { page: '/' })).error).toBe(false);
+    shown.length = 0;
+    swapped.length = 0;
 
     const forced = await promote(read, { page: '/order', force: true });
     expect(forced.error).toBe(false);

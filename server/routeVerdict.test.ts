@@ -31,6 +31,12 @@ describe('judgeRoute', () => {
     expect(judgeRoute('/order', read(['/', '/orders', '/about']))).toEqual({ kind: 'missing', near: ['/orders'] });
   });
 
+  it('always knows the root, and a page a screen of the board shows, whatever the routes say', () => {
+    expect(judgeRoute('/', read(['/orders']))).toEqual({ kind: 'known' });
+    expect(judgeRoute('/account/', read(['/orders']), ['/', '/account'])).toEqual({ kind: 'known' });
+    expect(judgeRoute('/account', read(['/orders']), ['/other'])).toEqual({ kind: 'missing', near: [] });
+  });
+
   it('still knows a page the routes name when they also have a param', () => {
     expect(judgeRoute('/orders', read(['/orders'], true))).toEqual({ kind: 'known' });
   });
@@ -53,5 +59,6 @@ describe('whyNotRoute', () => {
     expect(why).toContain('left as it is');
     expect(why).toContain('force: true');
     expect(whyNotRoute('/order', [])).not.toContain('Close');
+    expect(why).not.toContain('sitemap');
   });
 });

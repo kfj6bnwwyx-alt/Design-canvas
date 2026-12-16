@@ -51,8 +51,13 @@ export function closeRoutes(page: string, paths: string[]): string[] {
     .map(({ path }) => path);
 }
 
-export function judgeRoute(page: string, routes: RouteReport): RouteVerdict {
+/**
+ * `shown` are pages the board already shows: a page someone has a screen of is a page, which no route list can
+ * contradict. The root always is one.
+ */
+export function judgeRoute(page: string, routes: RouteReport, shown: string[] = []): RouteVerdict {
   const key = routeKey(page);
+  if (key === '/' || shown.some((s) => routeKey(s) === key)) return { kind: 'known' };
   if (routes.paths.some((path) => routeKey(path) === key)) return { kind: 'known' };
   if (!routes.read) return { kind: 'unread' };
   if (routes.dynamic) return { kind: 'maybe' };
@@ -63,8 +68,8 @@ export function judgeRoute(page: string, routes: RouteReport): RouteVerdict {
 export function whyNotRoute(page: string, near: string[]): string {
   const close = near.length ? ` Close: ${near.join(', ')}.` : '';
   return (
-    `The app answers every path, and the project's routes (its sitemap, route files and router) don't include ${page}.` +
-    `${close} The draft is left as it is. Fix the path, or pass force: true if ${page} is a real page those routes ` +
+    `The app answers every path, and the project's route files and router don't include ${page}.` +
+    `${close} The draft is left as it is. Fix the path, or pass force: true if ${page} is a real page they ` +
     "don't show."
   );
 }

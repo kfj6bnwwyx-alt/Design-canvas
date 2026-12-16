@@ -36,13 +36,15 @@ export function pageSuggester(o: SuggesterOptions): () => Promise<PageSuggestion
 
 /**
  * Every page the project names, and whether that is the whole of them: its sitemap, route files and router together. A
- * sitemap alone counts as read; routes with a param or a pattern may match more than they list.
+ * sitemap adds pages it names and never proves one missing, since sitemaps are often partial (signed-in pages are left
+ * out); only the route files or the router, when they were read, count as the whole. Routes with a param or a pattern
+ * may match more than they list.
  */
 export function routeKnowledge(o: SuggesterOptions): () => Promise<RouteReport> {
   return async () => {
     const [sitemap, root] = await Promise.all([fromSitemap(o), o.project().then((p) => p.root)]);
     const files = root ? await routeReport(root).catch(() => null) : null;
     const paths = [...new Set([...sitemap, ...(files?.paths ?? [])])];
-    return { paths, dynamic: files?.dynamic ?? false, read: (files?.read ?? false) || sitemap.length > 0 };
+    return { paths, dynamic: files?.dynamic ?? false, read: files?.read ?? false };
   };
 }

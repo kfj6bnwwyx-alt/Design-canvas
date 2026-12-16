@@ -128,7 +128,7 @@ export function createMcpServer(
     screenshot,
     run,
   });
-  if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, setStatus, run });
+  if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, names, setStatus, run });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);

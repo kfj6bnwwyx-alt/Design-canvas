@@ -85,6 +85,7 @@ test("promoting a draft on an app that answers every path needs a page the proje
   expect(refused.isError).toBe(true);
   expect(text(refused)).toContain('Close: /orders');
   expect(text(refused)).toContain('force: true');
+  expect(text(refused)).not.toContain('sitemap');
   await expect(screen(1).locator('.mine')).toHaveText('A draft');
   await expect(page.locator('.device-draft')).toHaveCount(1);
   await expect(fs.access(path.join(project, '.canvas/drafts/order.html'))).resolves.toBeUndefined();

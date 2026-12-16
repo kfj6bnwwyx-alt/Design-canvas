@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
+import type { NamedThing } from '../../src/shared/names.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { RouteReport } from '../detect/routes.ts';
@@ -24,6 +25,8 @@ export interface DraftOptions {
   catchAll: () => Promise<boolean>;
   /** The pages the project's sitemap, route files and router name, for an app that answers every path. */
   routes?: () => Promise<RouteReport>;
+  /** The shell's current names, whose screens say which pages the board already shows. */
+  names?: () => NamedThing[];
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
   setStatus: (status: AgentStatus | null) => void;
@@ -141,7 +144,12 @@ function registerDraftScreen(server: McpServer, options: DraftOptions) {
   );
 }
 
-function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, setStatus, run }: DraftOptions) {
+/** The pages the board's screens show, an option's page included: an option is a screen of the page it is for. */
+function shownPages(named: NamedThing[]): string[] {
+  return named.filter((n) => n.kind === 'screen').map((n) => n.page);
+}
+
+function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, names, setStatus, run }: DraftOptions) {
   server.registerTool(
     'promote_draft',
     {
@@ -150,9 +158,10 @@ function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, se
         "Once a draft's page is built in source and served by the app, put the real page where the draft was: its " +
         'screens keep their place and name, its comment threads move to the new page, and the draft file is removed. ' +
         'An app that answers every path (a single-page app) serves any page, so the page is checked against the ' +
-        "routes the project names (its sitemap, route files and router). If those were read and don't include the " +
-        'page, nothing is swapped and the reply names the close ones: fix the path, or pass force: true when the page ' +
-        "is real and those routes don't show it. When the routes couldn't be read, or one with a param could match, " +
+        'routes the project names (its route files and router; a sitemap is often partial, so it never counts ' +
+        'against a page). A page the board already shows, and /, are always taken as real. If the routes were read and ' +
+        "don't include the page, nothing is swapped and the reply names the close ones: fix the path, or pass force: true when the page " +
+        "is real and the routes don't show it. When the routes couldn't be read, or one with a param could match, " +
         'it swaps and the reply carries a note saying to check the page with screenshot_page.',
       inputSchema: {
         draft: z
@@ -176,7 +185,11 @@ function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, se
       const spa = await catchAll();
       const verdict =
         spa && routes
-          ? judgeRoute(page, await routes().catch(() => ({ paths: [], dynamic: false, read: false })))
+          ? judgeRoute(
+              page,
+              await routes().catch(() => ({ paths: [], dynamic: false, read: false })),
+              shownPages(names?.() ?? []),
+            )
           : null;
       if (verdict?.kind === 'missing' && !force) return error(whyNotRoute(page, verdict.near));
       const why = await promote(slug, page);
