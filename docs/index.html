@@ -234,6 +234,7 @@
     <tr><td><code>--project</code></td><td>The project folder. Default: the current folder</td></tr>
     <tr><td><code>--repo</code></td><td>The repository, as <code>owner/name</code>. Default: the project's github.com <code>origin</code></td></tr>
     <tr><td><code>--forget</code></td><td>An issue's number, or its address, to take off <code>.canvas/issues.json</code>, so this pull brings its thread back if you deleted it here. Give it again for more</td></tr>
+    <tr><td><code>--all</code></td><td>Read every issue again. Without it, after a complete pull the next reads only the issues updated since (the newest update seen, minus ten minutes, kept per repository in <code>.canvas/issues.json</code>). A pull that left an issue incomplete or stopped short doesn't move that mark; a project with no comments file, or another repository, reads everything</td></tr>
     <tr><td><code>--push</code></td><td>After pulling, post to GitHub what you wrote on the canvas under a pulled thread, and close the issue of a thread you marked complete. See below</td></tr>
     <tr><td><code>--check</code></td><td>Only say what would change. With <code>--push</code>, what would be posted</td></tr>
   </tbody>

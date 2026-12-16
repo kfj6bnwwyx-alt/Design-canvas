@@ -94,7 +94,8 @@ const canned = [
 //   --state  `open` unless given (the code always says `all`); the state is OPEN or CLOSED
 //   --json   only the fields asked for; a name gh doesn't have is refused, listing the ones it does
 //   --search `sort:updated-desc` is the default order of a search; `updated:<=<time>` keeps those updated at or before
-//            that time, so the one that ended the last window comes again; a time that isn't one keeps nothing
+//            that time, so the one that ended the last window comes again; `updated:>=<time>` keeps those at or after it,
+//            and `updated:<from>..<to>` those between, both ends included; a time that isn't one keeps nothing
 const JSON_FIELDS = [
   'assignees', 'author', 'blockedBy', 'blocking', 'body', 'closed', 'closedAt', 'closedByPullRequestsReferences',
   'comments', 'createdAt', 'id', 'isPinned', 'issueType', 'labels', 'milestone', 'number', 'parent', 'projectCards',
@@ -145,11 +146,15 @@ if (unknown)
   refuse(`Unknown JSON field: "${unknown}"\nAvailable fields:\n${JSON_FIELDS.map((f) => `  ${f}`).join('\n')}`);
 
 const state = (flagValue('--state') ?? 'open').toUpperCase();
-const by = /updated:<=(\S+)/.exec(flagValue('--search') ?? '')?.[1];
+const search = flagValue('--search') ?? '';
+const range = /updated:(\S+?)\.\.(\S+)/.exec(search);
+const upper = range?.[2] ?? /updated:<=(\S+)/.exec(search)?.[1];
+const lower = range?.[1] ?? /updated:>=(\S+)/.exec(search)?.[1];
 const dated = (issue) => (issue.updatedAt ? Date.parse(issue.updatedAt) : Number.NaN);
-const matches = (issue) =>
-  (state === 'ALL' || !issue.state || issue.state === state) &&
-  (by === undefined || (!Number.isNaN(Date.parse(by)) && !(dated(issue) > Date.parse(by))));
+const within = (issue) =>
+  (upper === undefined || (!Number.isNaN(Date.parse(upper)) && !(dated(issue) > Date.parse(upper)))) &&
+  (lower === undefined || (!Number.isNaN(Date.parse(lower)) && !(dated(issue) < Date.parse(lower))));
+const matches = (issue) => (state === 'ALL' || !issue.state || issue.state === state) && within(issue);
 // `gh issue list` gives the first 100 comments of an issue and no more, whatever it has (seen on issues with 113, 151 and 231).
 const MAX_LIST_COMMENTS = 100;
 const capped = (issue) =>

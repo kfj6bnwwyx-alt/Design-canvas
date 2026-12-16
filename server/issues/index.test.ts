@@ -119,14 +119,93 @@ describe('runIssues', () => {
   it('remembers the issues it pulled, one to a line, and adds none again that was deleted here', async () => {
     await run();
     expect(fs.readFileSync(issuesFile(), 'utf8')).toBe(
-      '{\n  "version": 1,\n  "pulled": [\n    "https://github.com/acme/site/issues/12",\n    "https://github.com/acme/site/issues/14"\n  ]\n}\n',
+      '{\n  "version": 3,\n  "pulled": [\n    "https://github.com/acme/site/issues/12",\n    "https://github.com/acme/site/issues/14"\n  ],\n  "since": {\n    "acme/site": "2026-12-10T10:00:00Z"\n  }\n}\n',
     );
     fs.writeFileSync(file(), '{"version":1,"threads":{}}\n');
     out = '';
-    expect(await run()).toBe(0);
+    expect(await run('--all')).toBe(0);
     expect(out).toContain('Threads added: 0.');
     expect(out).toContain('Not added again, since their threads were deleted here: 2.');
     expect(parseComments(fs.readFileSync(file(), 'utf8'))).toEqual([]);
+  });
+
+  describe('reading only what changed', () => {
+    const logged = (): string[][] =>
+      fs
+        .readFileSync(process.env.CANVAS_FAKE_GH_LOG as string, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l));
+    const searches = () => logged().map((a) => a[a.indexOf('--search') + 1]);
+    const marks = () => JSON.parse(fs.readFileSync(issuesFile(), 'utf8')).since;
+
+    beforeEach(() => {
+      process.env.CANVAS_FAKE_GH_LOG = path.join(dir, 'log');
+    });
+
+    it('remembers the newest update of a complete pull, and the next asks only for issues updated since, ten minutes earlier', async () => {
+      await run();
+      expect(marks()).toEqual({ 'acme/site': '2026-12-10T10:00:00Z' });
+      expect(JSON.parse(fs.readFileSync(issuesFile(), 'utf8')).version).toBe(3);
+      out = '';
+      expect(await run()).toBe(0);
+      expect(searches()[1]).toBe('sort:updated-desc updated:>=2026-12-10T09:50:00Z');
+      expect(out).toContain('Read 1 issue.');
+      expect(out).toContain('--all reads every issue again');
+    });
+
+    it('reads everything again with --all', async () => {
+      await run();
+      out = '';
+      await run('--all');
+      expect(searches()[1]).toBe('sort:updated-desc');
+      expect(out).toContain('Read 3 issues.');
+    });
+
+    it('reads everything when the comments file was removed, or for another repository', async () => {
+      await run();
+      fs.rmSync(file());
+      await run();
+      expect(searches()[1]).toBe('sort:updated-desc');
+      await runIssues(['--project', dir, '--repo', 'other/site']);
+      expect(searches()[2]).toBe('sort:updated-desc');
+      expect(Object.keys(marks()).sort()).toEqual(['acme/site', 'other/site']);
+    });
+
+    it('does not move the mark when an issue was left incomplete, and with --check writes nothing', async () => {
+      const comments = Array.from({ length: 100 }, (_, i) => ({
+        id: `IC_${i}`,
+        author: { login: 'ben' },
+        body: `c${i}`,
+        createdAt: '2026-12-01T11:00:00Z',
+        url: `https://github.com/acme/site/issues/12#issuecomment-${i}`,
+      }));
+      const block = `<!-- canvas-comment ${JSON.stringify({ v: 1, anchor: { kind: 'canvas', x: 1, y: 2 } })} -->`;
+      process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'long.json');
+      fs.writeFileSync(
+        process.env.CANVAS_FAKE_GH_FILE,
+        JSON.stringify([
+          {
+            number: 12,
+            title: 'c',
+            body: `Words.\n\n---\n${block}\n`,
+            author: { login: 'ana' },
+            createdAt: '2026-12-01T10:00:00Z',
+            updatedAt: '2026-12-10T10:00:00Z',
+            state: 'OPEN',
+            url: 'https://github.com/acme/site/issues/12',
+            comments,
+          },
+        ]),
+      );
+      process.env.CANVAS_FAKE_GH_FAIL_ON = 'view';
+      await run();
+      expect(out).toContain('may be incomplete');
+      expect(JSON.parse(fs.readFileSync(issuesFile(), 'utf8')).since).toBeUndefined();
+      delete process.env.CANVAS_FAKE_GH_FAIL_ON;
+      await run('--check');
+      expect(JSON.parse(fs.readFileSync(issuesFile(), 'utf8')).since).toBeUndefined();
+    });
   });
 
   it('brings back the thread of an issue it was told to forget, and no other that was deleted here', async () => {
@@ -262,7 +341,7 @@ describe('runIssues', () => {
       expect(out).toContain('Not posted: 1 reply from Claude or the canvas.');
       const threads = parseComments(fs.readFileSync(file(), 'utf8')) ?? [];
       expect(threads[1].issue?.closed).toBe(true);
-      expect(fs.readFileSync(issuesFile(), 'utf8')).toContain('"version": 2');
+      expect(fs.readFileSync(issuesFile(), 'utf8')).toContain('"pushed"');
       // Again: nothing is posted twice.
       out = '';
       expect(await run('--push')).toBe(0);

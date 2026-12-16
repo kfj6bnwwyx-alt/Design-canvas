@@ -222,6 +222,7 @@ That reads the repository's issues, open and closed, the most recently updated f
 | `--project` | The project folder. Default: the current folder |
 | `--repo` | The repository, as `owner/name`. Default: the project's github.com `origin` |
 | `--forget` | An issue's number, or its address, to take off `.canvas/issues.json`, so this pull brings its thread back if you deleted it here (it's listed again after). Give it again for more. An issue that isn't on the list is said so |
+| `--all` | Read every issue again. Without it, after a complete pull the next reads only the issues updated since (the newest update seen, minus ten minutes, kept per repository in `.canvas/issues.json`). A pull that left an issue incomplete or stopped short doesn't move that mark; a project with no comments file, or another repository, reads everything |
 | `--push` | After pulling, post to GitHub what you wrote on the canvas under a pulled thread, and close the issue of a thread you marked complete. See below |
 | `--check` | Only say what would change. With `--push`, what would be posted |
 
