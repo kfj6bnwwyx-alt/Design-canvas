@@ -69,6 +69,27 @@ describe('serializePage', () => {
       expect(html()).not.toContain('data-canvas-masked');
     });
 
+    it('names no address: not an svg picture, a use of another file, a link, nor a url in an inline style', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private><a href="/customers/jane-doe?tab=billing">Open</a>' +
+        '<svg width="20" height="20"><image href="/secret-a.png"/><image xlink:href="/secret-b.png"/>' +
+        '<use href="/sprite.svg#jane"/><use href="#local"/><filter><feImage href="/secret-c.png"/></filter></svg>' +
+        '<ul style="list-style-image:url(/secret-d.png);mask-image:url(/secret-e.svg);color:red">' +
+        '<li style="border-image:url(/secret-f.png) 30;content:url(/secret-g.png)">x</li></ul>' +
+        '<iframe srcdoc="<p>Jane Doe</p>" src="/secret-h"></iframe></div>';
+      const out = html();
+      expect(out).not.toMatch(/customers|jane|secret-|sprite|srcdoc|url\(/i);
+      expect(out).toContain('href="#local"');
+      expect(out).toContain('color:red');
+    });
+
+    it('keeps an ordinary link of the page, and a style of an unmarked element, as they are', () => {
+      document.body.innerHTML = '<a href="/pricing">Pricing</a><i style="list-style-image:url(/ok.png)"></i>';
+      const out = html();
+      expect(out).toContain('/pricing');
+      expect(out).toContain('/ok.png');
+    });
+
     it('applies in an open shadow root, whether the host or a node in it is marked', () => {
       document.body.innerHTML = '<my-card data-canvas-private></my-card><my-note></my-note>';
       const card = document.querySelector('my-card') as Element;
