@@ -124,7 +124,6 @@ test('a note copied from the menu is pasted from the menu in another tab', async
 });
 
 test('with the clipboard refused, the menu copies and pastes in its own tab and says nothing', async ({ page }) => {
-  await open(page);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: {
@@ -133,7 +132,7 @@ test('with the clipboard refused, the menu copies and pastes in its own tab and 
       },
     });
   });
-  await page.reload();
+  await open(page);
   await noteWith(page, 'Kept in the tab');
   await page.locator('.note').click({ button: 'right' });
   await menuItem(page, 'Copy').click();

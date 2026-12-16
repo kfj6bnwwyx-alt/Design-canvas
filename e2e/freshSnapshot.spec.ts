@@ -8,14 +8,19 @@ clearBoardBeforeEach();
 
 test('as_seen asks the live screen for a fresh snapshot first', async ({ page, request }) => {
   test.setTimeout(60_000);
+  const start = Date.now();
   await open(page);
   await inspectorStarted(page, 0);
-  // The screen is keeping snapshots once its first usual one is kept.
+  // The screen is keeping snapshots once its first usual one for this load is kept (one from an earlier run isn't it).
   await expect
-    .poll(async () => ((await (await request.get('/__canvas/api/snapshots')).json()).snapshots as unknown[]).length, {
-      timeout: 40_000,
-    })
-    .toBeGreaterThan(0);
+    .poll(
+      async () =>
+        (
+          (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as { page: string; takenAt: number }[]
+        ).some((s) => s.page === '/' && s.takenAt >= start),
+      { timeout: 40_000 },
+    )
+    .toBe(true);
   // The page changes after the usual snapshot would have been taken, and nothing the usual timing would send for a minute.
   const marker = `Fresh ${Date.now()}`;
   await screen(page, 0)
