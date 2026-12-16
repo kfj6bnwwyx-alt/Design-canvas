@@ -11,7 +11,7 @@ import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { ThemeOverride } from './theme.ts';
-import type { readTokens, TokenPreview } from './tokens.ts';
+import type { readTokenReport, TokenPreview } from './tokens.ts';
 import type { WheelFocus } from './wheel.ts';
 import type { WindowUnits } from './windowUnits.ts';
 import type { WorkingMark } from './working.ts';
@@ -25,7 +25,7 @@ export interface InspectorParts {
   picker: Pick<Picker, 'clearHover' | 'pointAt' | 'pressAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
   theme: Pick<ThemeOverride, 'set'>;
   /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
-  tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokens };
+  tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokenReport };
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Whether the board is using this screen itself. */
@@ -94,7 +94,14 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       parts.tokens?.preview.refresh();
       if (parts.tokens) {
         const { requestId } = msg;
-        replyWhenStyled(document, parts.tokens.read, (tokens) => send({ type: 'tokens-read', requestId, tokens }));
+        const { read } = parts.tokens;
+        let omitted = 0;
+        const tokensOf = () => {
+          const report = read(document);
+          omitted = report.omitted;
+          return report.tokens;
+        };
+        replyWhenStyled(document, tokensOf, (tokens) => send({ type: 'tokens-read', requestId, tokens, omitted }));
       }
       break;
     case 'describe':

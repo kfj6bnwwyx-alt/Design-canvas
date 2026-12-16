@@ -2,7 +2,7 @@
 // the rest by what their value is, and narrowed by a search. Plain functions; the hook that holds them is useTokens.ts.
 
 import { samePage } from '../shared/paths.ts';
-import type { LiveToken } from '../shared/tokens.ts';
+import { type LiveToken, MAX_TOKENS } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
@@ -159,4 +159,11 @@ export function choicesOf(rows: readonly TokenRow[]): TokenChoices {
     colors: rows.filter((r) => r.group === 'colors').map(choose),
     sizes: rows.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
   };
+}
+
+/** What the panel says when a page declares more tokens than a read keeps; nothing when it left none out. */
+export function omittedNotice(omitted: number): string {
+  if (omitted <= 0) return '';
+  const rest = omitted === 1 ? '1 more token is' : `${omitted} more tokens are`;
+  return `The panel lists the first ${MAX_TOKENS} tokens the page declares. At least ${rest} left out, and can't be searched or changed here.`;
 }

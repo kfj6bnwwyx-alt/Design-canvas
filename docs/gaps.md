@@ -363,7 +363,7 @@ An element's fields name the token a value comes from, a token can be chosen for
 
 ## Small bugs
 
-- `canvas setup` marks Claude Code and its sign-in ✗ and exits 1 when they're missing, though everything but Claude from the board works without them, and it says nothing about `gh`, which `canvas issues` needs. Its Chrome check says *Install Google Chrome* even when the missing piece is the `playwright-core` package, and Chrome missing wasn't tried (it is found through Playwright, not `PATH`).
+- `canvas setup`'s Chrome check was only tried through its fakes (`screenshots` says `no-package`, `no-chrome` or `works`); with Chrome really missing on a machine it hasn't been run, and it hasn't been run for real against Claude Code's settings.
 - `claude plugin validate` passes `plugin/` and the marketplace, and warns only for the plugin directory's own checks: no icon and no `privacyPolicyUrl` in `plugin.json`. They matter only if the plugin is submitted there.
 - A tab hidden or with a dropped connection that learns of another tab's save only when it's back in view, or at its next save through the conflict notice, can't tell whose save it is, so it starts its undo history over; a save announced to a tab that's looking is put into every step (`src/shell/carriedChange.ts`). A thing both tabs changed is as the other tab left it in every step, so this tab's own change to it is no longer a step to undo; and undoing this tab's adding of a thing takes with it a line the other tab drew to that thing.
 - `e2e/boardDrawing.spec.ts` drags its note up, not down: a new note now lands lower, and a release below the test browser's window never reaches the page. That a real release past the window's edge still lands the move (the pointer is captured, and the browser then says `lostpointercapture`, which ends the drag and commits) is pinned by `src/shell/useItemDrag.test.ts`, with `pointercancel` and a press lost before the click slop; the browser flow still drags up.
@@ -400,10 +400,8 @@ Tried with the build in this repo against small apps made by each framework's ow
 - **Still true of them:**
   - A stylesheet from another origin loaded without `crossorigin` can't be read, so a CDN Bootstrap gives no Tokens panel and no token names on fields. `crossorigin="anonymous"` on the `<link>` fixes it where the CDN allows (jsDelivr does).
   - Neither `data-v-…` nor `_ngcontent-…` is in a selector, but both stay in `element.html`, which is the page's own markup; the edit's `source` is null, so Claude finds the file by the component index and the class.
-  - The detection says nothing of Vue's, Angular's or Bootstrap's version; only Tailwind's is read.
-  - A `package.json` that doesn't parse (a trailing comma) reads as "No UI framework in package.json".
   - A Bootstrap button's colour field names `--bs-btn-hover-color` while the pointer or focus is on it, which is the rule that applies then. It is the real cascade, not the resting state.
-  - The Tokens panel on Bootstrap lists 124 `--bs-*` variables (Colours, Sizes, Other), well under the 500 cap, and searches without delay. A read stops at 500 (`MAX_TOKENS`), so a page declaring more lists the first 500 it finds and the panel doesn't say others were left out.
+  - The Tokens panel on Bootstrap lists 124 `--bs-*` variables (Colours, Sizes, Other), well under the 500 cap, and searches without delay. A read stops at 500 (`MAX_TOKENS`), so a page declaring more lists the first 500 it finds, and the panel says how many it left out (`omitted` on `tokens-read`, `omittedNotice` in `src/shell/tokenRows.ts`; at least that many, since a read also stops at 1,000 names and 20,000 rules). Those can't be searched or changed from the panel.
 
 ## Lines from an element
 

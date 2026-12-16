@@ -37,6 +37,32 @@ describe('detectProject', () => {
     }
   });
 
+  it('says a package.json that does not parse could not be read, and where', async () => {
+    const dir = await project({ 'package.json': '{\n  "dependencies": { "react": "^19.0.0", },\n}' });
+    const info = await detectProject(dir);
+    expect(info.notes[0]).toMatch(/^package\.json couldn't be read \(not valid JSON at line 2, column \d+\)/);
+    expect(info.notes.join(' ')).not.toContain('No UI framework');
+    expect(info.versions).toBeUndefined();
+  });
+
+  it('says a package.json that is not an object could not be read', async () => {
+    const info = await detectProject(await project({ 'package.json': '[]' }));
+    expect(info.notes[0]).toContain('it is not a JSON object');
+  });
+
+  it('reads the versions of React, Vue, Angular and Bootstrap, from node_modules first', async () => {
+    const dir = await project({
+      'package.json': { dependencies: { react: '^18.2.0', bootstrap: '~5.3.0' } },
+      'node_modules/react/package.json': { version: '18.3.1' },
+    });
+    const info = await detectProject(dir);
+    expect(info.versions).toEqual({
+      react: { version: '18.3.1', installed: true },
+      bootstrap: { version: '5.3.0', installed: false },
+    });
+    expect(info.notes).toContain("Versions: React 18.3.1 (installed), Bootstrap 5.3.0 (from package.json's range).");
+  });
+
   it('finds package.json in a parent folder', async () => {
     const dir = await project({ 'package.json': { dependencies: { vue: '3' } }, 'src/app/x.txt': '' });
     const info = await detectProject(path.join(dir, 'src/app'));

@@ -21,7 +21,7 @@ import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { resolveSelector } from './snapshot.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
-import { readTokens, TokenPreview } from './tokens.ts';
+import { readTokenReport, TokenPreview } from './tokens.ts';
 import { WindowUnits } from './windowUnits.ts';
 import {
   followFrameResizes,
@@ -132,7 +132,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     previews,
     picker,
     theme: new ThemeOverride(),
-    tokens: { preview: tokenPreview, read: readTokens },
+    tokens: { preview: tokenPreview, read: readTokenReport },
     pins,
     working,
     use,

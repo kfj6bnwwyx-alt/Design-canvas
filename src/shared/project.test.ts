@@ -11,6 +11,16 @@ describe('projectLabel', () => {
       'Tailwind 3',
     );
   });
+  it('adds the major version where one was found', () => {
+    const v = (version: string) => ({ version, installed: true });
+    const react = { ...UNKNOWN_PROJECT, framework: 'react', css: 'bootstrap' } as const;
+    expect(projectLabel({ ...react, versions: { react: v('18.3.1'), bootstrap: v('5.3.2') } })).toBe(
+      'React 18 · Bootstrap 5',
+    );
+    expect(projectLabel({ ...UNKNOWN_PROJECT, framework: 'angular', versions: { angular: v('20.1.0') } })).toBe(
+      'Angular 20',
+    );
+  });
   it('is empty when nothing was detected', () => {
     expect(projectLabel(UNKNOWN_PROJECT)).toBe('');
     expect(projectLabel({ ...UNKNOWN_PROJECT, framework: 'html' })).toBe('');

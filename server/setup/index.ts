@@ -3,8 +3,9 @@ import net from 'node:net';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
 import { parseCommand, portProblem } from '../cliArgs.ts';
+import { ghBin } from '../issues/gh.ts';
 import { BROWSER } from '../screenshot.ts';
-import { type CommandResult, type Probes, report, runChecks } from './checks.ts';
+import { type CommandResult, type Probes, report, runChecks, type ScreenshotState } from './checks.ts';
 
 const USAGE = `Usage: canvas setup [--check] [--port 4400]
 
@@ -34,14 +35,15 @@ function run(bin: string, args: string[]): Promise<CommandResult> {
   });
 }
 
-async function screenshotsWork(): Promise<boolean> {
+async function screenshots(): Promise<ScreenshotState> {
+  const playwright = await import('playwright-core').catch(() => null);
+  if (!playwright) return 'no-package';
   try {
-    const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch(BROWSER);
+    const browser = await playwright.chromium.launch(BROWSER);
     await browser.close();
-    return true;
+    return 'works';
   } catch {
-    return false;
+    return 'no-chrome';
   }
 }
 
@@ -55,8 +57,9 @@ const portInUse = (port: number) =>
 const probes: Probes = {
   nodeVersion: process.version,
   claudeBin: process.env.CANVAS_CLAUDE_BIN ?? 'claude',
+  ghBin: ghBin(),
   run,
-  screenshotsWork,
+  screenshots,
   whyNoSandbox: () => whyNoSandbox(),
   portsInUse: async (ports) => {
     const used = await Promise.all(ports.map(portInUse));

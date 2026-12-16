@@ -15,6 +15,8 @@ interface Options {
   declaredIn: Record<string, string[]>;
   /** What a screen reports its tokens as; null when it doesn't answer. */
   read: (frameId: string) => Promise<LiveToken[] | null>;
+  /** How many tokens the page declares past what a read keeps; 0 when it left none out. */
+  omitted: number;
   /** Change a token's value: previewed everywhere and recorded as its edit. */
   change: (change: TokenChange) => void;
   /** Discard a token's edit (and take it back from Claude if it was sent). */
@@ -28,6 +30,8 @@ interface Options {
 export interface TokensApi {
   /** Every token the page declares, with the board's edits laid over. */
   rows: TokenRow[];
+  /** How many tokens the page declares that the panel doesn't list. */
+  omitted: number;
   /** The page has been read at least once. */
   loaded: boolean;
   /** Read the page's tokens again. */
@@ -48,6 +52,7 @@ export function useTokens({
   edits,
   declaredIn,
   read,
+  omitted,
   change,
   discard,
   verified,
@@ -78,6 +83,7 @@ export function useTokens({
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
   return {
     rows,
+    omitted,
     loaded: live !== null,
     refresh: () => setAgain((n) => n + 1),
     set: (name, value) => {
