@@ -30,7 +30,7 @@ function spotFor(button: HTMLElement, rows: number): MenuSpot {
 }
 
 /** A list placed against the window is left behind when the panel scrolls or the window changes: it closes instead. */
-function useClosedByMoving(open: boolean, ref: { current: HTMLElement | null }, close: () => void) {
+export function useClosedByMoving(open: boolean, ref: { current: HTMLElement | null }, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const onScroll = (e: Event) => {

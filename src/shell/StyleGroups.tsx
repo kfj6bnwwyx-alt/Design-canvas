@@ -13,8 +13,8 @@ interface GroupProps extends FieldProps {
   step: (prop: StyleProp) => (value: number, steps: number) => number;
   /** The page's colour tokens a colour field can be given. */
   colors: readonly TokenChoice[];
-  /** The names of the page's size tokens a number field takes. */
-  sizes: readonly string[];
+  /** The page's size tokens a number field takes. */
+  sizes: readonly TokenChoice[];
 }
 
 /** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */

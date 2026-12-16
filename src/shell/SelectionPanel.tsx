@@ -57,9 +57,6 @@ function warningFor(
   return offScale.has(prop) ? OFF_SCALE : undefined;
 }
 
-/** The names a number field is offered, kept while the page's tokens are the same. */
-const sizeNames = (tokens: TokenChoices): string[] => tokens.sizes.map((t) => t.name);
-
 interface HeadProps {
   el: ElementSnapshot;
   canReset: boolean;
@@ -160,7 +157,7 @@ export function SelectionPanel({
     onChange,
     warn: (prop: StyleProp) => warningFor(prop, replaced, offScale, overridden),
     colors: tokens.colors,
-    sizes: sizeNames(tokens),
+    sizes: tokens.sizes,
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
   };
   return (

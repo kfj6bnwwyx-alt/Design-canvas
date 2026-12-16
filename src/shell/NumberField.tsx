@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import {
   type Named,
   parseField,
@@ -9,7 +9,11 @@ import {
   typedWord,
   wordFor,
 } from './fieldValue.ts';
+import type { MenuSpot } from './menuSpot.ts';
+import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
+import { SEARCH_FROM } from './sizeTokens.ts';
 import { fromToken, tokenEntry } from './tokenField.ts';
+import type { TokenChoice } from './tokenRows.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
 
@@ -39,7 +43,7 @@ interface Props {
   /** The token the value comes from: the field is marked, and says so in its tooltip and to a screen reader. */
   token?: string;
   /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
-  choices?: readonly string[];
+  choices?: readonly TokenChoice[];
 }
 
 /** The field's classes: what has changed, a warning on it, being off, and a token its value comes from. */
@@ -47,22 +51,6 @@ const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean;
   ['field', f.changed && 'is-changed', f.warn && 'is-off-scale', f.disabled && 'is-disabled', f.token && 'has-token']
     .filter(Boolean)
     .join(' ');
-
-/** Whether what is being typed could be a token's name: only then is the field given its suggestions. */
-const suggesting = (draft: string | null, names: readonly string[]) =>
-  names.length > 0 && draft !== null && draft.trimStart().startsWith('-');
-
-/** The page's tokens a field takes, as suggestions for typing one. */
-function Suggestions({ id, names }: { id: string; names: readonly string[] }) {
-  if (!names.length) return null;
-  return (
-    <datalist id={id}>
-      {names.map((n) => (
-        <option key={n} value={n} />
-      ))}
-    </datalist>
-  );
-}
 
 /**
  * A length or number: type and press Enter, use ↑/↓ (Shift = ×10), or drag the
@@ -85,7 +73,10 @@ export function NumberField({
   token,
   choices = [],
 }: Props) {
-  const listId = useId();
+  const names = choices.map((c) => c.name);
+  const input = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [spot, setSpot] = useState<MenuSpot | null>(null);
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
   const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
@@ -115,7 +106,7 @@ export function NumberField({
 
   const commit = () => {
     if (draft === null) return;
-    const entry = tokenEntry(draft, choices);
+    const entry = tokenEntry(draft, names);
     if (entry !== undefined) {
       // A token of the page is the value; any other name is no more than an entry the field can't read.
       setDraft(null);
@@ -131,6 +122,10 @@ export function NumberField({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' && e.altKey && button.current) {
+      e.preventDefault();
+      return setSpot(sizeMenuSpot(button.current, choices.length + 1, choices.length > SEARCH_FROM));
+    }
     if (e.key === 'Enter') return commit();
     if (e.key === 'Escape') return setDraft(null);
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -151,8 +146,7 @@ export function NumberField({
         type="text"
         aria-label={name}
         aria-description={token && fromToken(token)}
-        // Suggested only while a token's name is being typed: a field at rest is a plain text box, with no arrow over its value.
-        list={suggesting(draft, choices) ? listId : undefined}
+        ref={input}
         inputMode="decimal"
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
@@ -162,7 +156,17 @@ export function NumberField({
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
-      <Suggestions id={listId} names={choices} />
+      <SizeTokenMenu
+        label={name ?? title ?? label}
+        options={choices}
+        current={token}
+        spot={spot}
+        setSpot={setSpot}
+        input={input}
+        button={button}
+        onPick={(picked) => onChange(`var(${picked})`)}
+        onNone={() => onChange(value)}
+      />
     </label>
   );
 }

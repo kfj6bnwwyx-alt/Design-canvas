@@ -149,9 +149,9 @@ describe('SelectionPanel with design tokens', () => {
     unmount();
   });
 
-  it('offers the size tokens by name to a number field', () => {
+  it('gives a number field a token button when the page has size tokens', () => {
     const { host, unmount } = panel(false, { tokens: { colors: [], sizes: [{ name: '--card-pad', value: '16px' }] } });
-    expect(host.querySelector('datalist option')?.getAttribute('value')).toBe('--card-pad');
+    expect(host.querySelector('.size-token-btn')).not.toBeNull();
     unmount();
   });
 });
