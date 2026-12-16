@@ -69,3 +69,23 @@ export function headingBox(h: Placed): Box {
   const height = font * LINE + (h.sub ? sub * 1.35 : 0);
   return { x: h.align === 'right' ? h.x - width : h.x, y: h.y, width, height };
 }
+
+/**
+ * Letters are wider than `LETTER` says for a fit, which must never take a heading for narrower than it is drawn: the
+ * heaviest weight across a line of capitals and wide letters. A little room over is harmless.
+ */
+const WIDE_LETTER = 0.68;
+const WIDE_SUB_LETTER = 0.6;
+
+/**
+ * The box a heading takes on the board at zoom `z`, where its type is at least its floor on screen and so may be far
+ * larger in world px than at its own size (`headingBox`, which is for finding room and stays as it is). For fitting a
+ * view, so it errs wide.
+ */
+export function headingBoxAt(h: Placed, z: number): Box {
+  const font = headingFont(h.size, z);
+  const sub = subFont(h.size, z);
+  const width = Math.max(h.text.length * font * WIDE_LETTER, (h.sub?.length ?? 0) * sub * WIDE_SUB_LETTER, font);
+  const height = font * 1.2 + (h.sub ? sub * 1.5 : 0);
+  return { x: h.align === 'right' ? h.x - width : h.x, y: h.y, width, height };
+}

@@ -3,10 +3,10 @@ import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
 import type { NewScreen } from './addPages.ts';
 import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
 import { boardClipboard, canCopy, clipOf } from './boardClipboard.ts';
-import { boundsOf } from './boardLayout.ts';
 import { cardHeights } from './cardHeights.ts';
 import { duplicateBox } from './duplicateBox.ts';
 import { itemOf } from './duplicates.ts';
+import { fitBoard } from './fitBoard.ts';
 import { noteBox } from './freeSpace.ts';
 import { headingBox } from './headings.ts';
 import { holdKeys } from './keyHold.ts';
@@ -128,9 +128,12 @@ function addingView(opts: AddingOptions): AddingView {
     if (!board || !frames.length) return;
     // What each takes: the height its page is known to have, not the device's it would be counted at.
     const taken = [...frames.map((f) => placedBox(board, f, sizes)), ...more];
-    const whole = camera.fitting(
-      boundsWith(boundsOf({ ...board, frames: [...board.frames, ...frames] }, sizes), taken),
-      1,
+    const whole = fitBoard(
+      { ...board, frames: [...board.frames, ...frames] },
+      sizes,
+      (b) => camera.fitting(b, 1),
+      {},
+      (box) => boundsWith(box, taken),
     );
     if (whole && (!board.frames.length || whole.z >= READABLE_ZOOM)) camera.animateTo(whole);
     else bringIntoView(unionBoxes([...frames.map((f) => frameBox(f, sizes)), ...taken]));

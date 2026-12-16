@@ -1,9 +1,10 @@
 import type { Action } from '../shared/input.ts';
 import type { Board } from './board.ts';
-import { boundsOf } from './boardLayout.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import { type MenuAt, selectionMenuAt } from './contextMenu.ts';
+import { fitBoard } from './fitBoard.ts';
+import { fitWithHeadings } from './fitWithHeadings.ts';
 import { itemDrag } from './itemDrag.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
@@ -92,13 +93,18 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
     case 'zoom-100':
       return camera.zoomTo(() => 1);
     case 'zoom-fit': {
-      const v = drawn && camera.fitting(boundsOf(drawn, sizes), 1);
+      const v = drawn && fitBoard(drawn, sizes, (b) => camera.fitting(b, 1));
       if (v) camera.animateTo(v);
       return;
     }
     case 'zoom-selection': {
       const board = ctx.boards.board;
-      const v = board && camera.fitting(selectionBox(selection.selection, board, sizes), 4, 64);
+      const v =
+        board &&
+        fitWithHeadings(
+          (z) => selectionBox(selection.selection, board, sizes, z),
+          (b) => camera.fitting(b, 4, 64),
+        );
       if (v) camera.animateTo(v);
       return;
     }

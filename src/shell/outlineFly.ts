@@ -3,6 +3,7 @@
 
 import { type Board, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { fitWithHeadings } from './fitWithHeadings.ts';
 import { itemOf, type OutlineEntry } from './outline.ts';
 import { selectionBox } from './selection.ts';
 import type { Box, View } from './viewport.ts';
@@ -57,6 +58,9 @@ export function viewForEntry(
   sizes: Record<string, Size>,
   fitTo: (box: Box) => View | null,
 ): View | null {
-  const box = selectionBox(itemOf(entry), board, sizes);
-  return box && fitBeside(fitTo, box, outlineInset());
+  const item = itemOf(entry);
+  return fitWithHeadings(
+    (z) => selectionBox(item, board, sizes, z),
+    (box) => fitBeside(fitTo, box, outlineInset()),
+  );
 }
