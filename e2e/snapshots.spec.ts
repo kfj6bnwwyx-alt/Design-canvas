@@ -37,6 +37,23 @@ body { margin: 0; } .backdrop { position: fixed; inset: 0; display: flex; align-
 const SPA = `<!doctype html><title>App</title><h1 id="route">Not found</h1><script>
 setTimeout(() => { history.pushState(null, '', '/app/orders'); document.getElementById('route').textContent = 'Your orders'; }, 300);
 </script>`;
+/**
+ * A page that takes a while to arrive: six blocks an observer reveals (a snapshot has no script, so one never revealed
+ * stays hidden for good), a count run from frames for 2.4 s that marks itself done, and a loop that never ends.
+ */
+const ARRIVING = `<!doctype html><title>Arriving</title><style>
+.r { opacity: 0; transition: opacity .9s; } .r.is-in { opacity: 1; } .tall { height: 1200px; }</style>
+<h1>Arriving</h1><p id="count">0</p><p id="loop">0</p><div id="rs"></div><div class="tall"></div><script>
+const host = document.getElementById('rs');
+for (let i = 0; i < 6; i++) { const p = document.createElement('p'); p.className = 'r'; p.textContent = 'Block ' + i; p.style.transitionDelay = (i * 0.45) + 's'; host.append(p); }
+const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); } });
+for (const p of host.children) io.observe(p);
+const begin = performance.now(), count = document.getElementById('count');
+const step = (now) => { const d = Math.min(1, (now - begin) / 2400); count.textContent = String(Math.round(d * 100)); if (d < 1) requestAnimationFrame(step); else count.dataset.done = '1'; };
+requestAnimationFrame(step);
+let n = 0; const loop = () => { document.getElementById('loop').textContent = String(++n); requestAnimationFrame(loop); };
+requestAnimationFrame(loop);
+</script>`;
 /** A not-found page someone designed, served as the 404 it is. */
 const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
 
@@ -44,6 +61,7 @@ const files: Record<string, [string, string | Buffer]> = {
   '/': ['text/html; charset=utf-8', PAGE],
   '/shadow': ['text/html; charset=utf-8', SHADOW],
   '/dialog': ['text/html; charset=utf-8', DIALOG],
+  '/arrive': ['text/html; charset=utf-8', ARRIVING],
   '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
   '/logo.png': ['image/png', PNG],
 };
@@ -564,4 +582,26 @@ test('a screen showing its snapshot because the app stopped, with no reload, is 
   await startSite();
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(height, { timeout: 20_000 }).toBe(800);
+});
+
+test('the first snapshot of a page that takes a while to arrive shows it arrived, though a loop on it never ends', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  if (!site) await startSite();
+  const frames = [{ id: 'a0', path: '/arrive', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const first = async () => {
+    const one = (await listed(request)).find((s) => s.page === '/arrive');
+    return one ? fs.readFile(path.join(project, '.canvas/snapshots', `${one.id}.html`), 'utf8') : '';
+  };
+  await expect.poll(first, { timeout: 60_000, intervals: [500] }).toContain('Arriving');
+  // Whenever it was taken: the count finished, and every block was revealed (the page's script isn't in the snapshot).
+  const html = await first();
+  expect(html).toContain('data-done="1"');
+  expect(html).toContain('>100<');
+  expect(html.match(/class="r is-in"/g)).toHaveLength(6);
 });

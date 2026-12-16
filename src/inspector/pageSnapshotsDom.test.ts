@@ -8,7 +8,12 @@ async function run(markup: string) {
   vi.useFakeTimers({ now: 0 });
   document.body.innerHTML = markup;
   const send = vi.fn();
-  const snaps = new PageSnapshots(send, () => false, {});
+  const snaps = new PageSnapshots(
+    send,
+    () => false,
+    {},
+    () => true,
+  );
   snaps.start();
   await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
   return { send, snaps };
@@ -28,7 +33,12 @@ describe('PageSnapshots', () => {
       vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
       document.body.innerHTML = '<h1>Good app</h1>';
       const send = vi.fn();
-      new PageSnapshots(send, () => false, {}).start();
+      new PageSnapshots(
+        send,
+        () => false,
+        {},
+        () => true,
+      ).start();
       await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
       expect(send).not.toHaveBeenCalled();
       expect(idle.length).toBe(1);
@@ -45,7 +55,12 @@ describe('PageSnapshots', () => {
     const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 401 }] as never);
     document.body.innerHTML = '<h1>Please sign in</h1>';
     const send = vi.fn();
-    new PageSnapshots(send, () => false, {}).start();
+    new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+    ).start();
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
     status.mockRestore();
     expect(send.mock.calls[0][0]).toMatchObject({ type: 'page-snapshot', status: 401 });
@@ -60,7 +75,12 @@ describe('PageSnapshots', () => {
       vi.spyOn(Math, 'random').mockReturnValue(0.99);
       document.body.innerHTML = '<h1>Good app</h1>';
       const send = vi.fn();
-      new PageSnapshots(send, () => false, {}).start(delay);
+      new PageSnapshots(
+        send,
+        () => false,
+        {},
+        () => true,
+      ).start(delay);
       if (changedAt) {
         await vi.advanceTimersByTimeAsync(changedAt);
         (document.querySelector('h1') as HTMLElement).textContent = 'Good app, loaded';
@@ -106,11 +126,36 @@ describe('PageSnapshots', () => {
     vi.useFakeTimers({ now: 0 });
     document.body.innerHTML = '<h1>Good app</h1>';
     const send = vi.fn();
-    const snaps = new PageSnapshots(send, () => false, {});
+    const snaps = new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+    );
     snaps.start();
     snaps.stop();
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('PageSnapshots of a page still arriving', () => {
+  it('takes none until the page has arrived, then takes it', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    document.body.innerHTML = '<h1>Coming in</h1>';
+    const send = vi.fn();
+    let arrived = false;
+    new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => arrived,
+    ).start(0);
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    expect(send).not.toHaveBeenCalled();
+    arrived = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -120,7 +165,12 @@ describe('PageSnapshots of a broken page', () => {
     const status = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ responseStatus: 500 }] as never);
     document.body.innerHTML = '<h1>Internal Server Error</h1>';
     const send = vi.fn();
-    new PageSnapshots(send, () => false, {}).start();
+    new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+    ).start();
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
     status.mockRestore();
     expect(send).not.toHaveBeenCalled();
@@ -154,7 +204,7 @@ describe('PageSnapshots looking at a page it declines', () => {
   async function declined(markup: string, inUse = () => false, start = (s: PageSnapshots) => s.start(0)) {
     vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
     document.body.innerHTML = markup;
-    const snaps = new PageSnapshots(vi.fn(), inUse, {});
+    const snaps = new PageSnapshots(vi.fn(), inUse, {}, () => true);
     start(snaps);
     await vi.advanceTimersByTimeAsync(30_000);
     const looks = vi.spyOn(globalThis, 'setTimeout');
@@ -203,7 +253,12 @@ describe('PageSnapshots looking at a page it declines', () => {
     vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
     document.body.innerHTML = '<h1>Good app</h1><p>With plenty of words on it, as a page has.</p>';
     const send = vi.fn();
-    const snaps = new PageSnapshots(send, () => false, {});
+    const snaps = new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+    );
     snaps.start(0);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(send).toHaveBeenCalledTimes(1);
@@ -231,7 +286,12 @@ describe('PageSnapshots after an outage', () => {
     history.replaceState(null, '', '/shop');
     document.body.innerHTML = '<h1 id="s">Good app</h1><canvas-inspector-box></canvas-inspector-box>';
     const send = vi.fn();
-    const snaps = new PageSnapshots(send, () => false, { skip });
+    const snaps = new PageSnapshots(
+      send,
+      () => false,
+      { skip },
+      () => true,
+    );
     // The screen's delay as the board gives it: the whole spread, so the next is due well after the stop.
     snaps.start(JITTER);
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
