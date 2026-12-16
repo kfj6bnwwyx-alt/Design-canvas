@@ -80,4 +80,46 @@ describe('why a screen needs its live page', () => {
     expect(needsPageBecause(b, n)).toMatch(/comment/);
     expect(needsPageBecause(c, n)).toBeNull();
   });
+
+  describe('a verified edit', () => {
+    const verifiedAt = (at: number | null) => () => at;
+    const settings = frame('a', { path: '/settings' });
+
+    it('stops needing the page once the screen took a snapshot after it was verified', () => {
+      const n = needs([settings], { edits: [edit('/settings')], verifiedAt: verifiedAt(100), snapshotAt: () => 150 });
+      expect(needsPageBecause(settings, n)).toBeNull();
+    });
+
+    it('still needs it with no snapshot, or one taken before', () => {
+      const e = [edit('/settings')];
+      const none = needs([settings], { edits: e, verifiedAt: verifiedAt(100), snapshotAt: () => null });
+      const before = needs([settings], { edits: e, verifiedAt: verifiedAt(100), snapshotAt: () => 99 });
+      expect(needsPageBecause(settings, none)).toMatch(/edit/);
+      expect(needsPageBecause(settings, before)).toMatch(/edit/);
+    });
+
+    it('an edit not verified (not sent, sent, applied, failed, or changed since) still needs it', () => {
+      const n = needs([settings], { edits: [edit('/settings')], verifiedAt: verifiedAt(null), snapshotAt: () => 500 });
+      expect(needsPageBecause(settings, n)).toMatch(/edit/);
+    });
+
+    it('a variant stays live whatever its edits', () => {
+      const v = frame('v', { path: '/settings', variant: { name: 'V', of: 'a' } });
+      const n = needs([settings, v], {
+        edits: [edit('/settings', 'v')],
+        verifiedAt: verifiedAt(1),
+        snapshotAt: () => 9,
+      });
+      expect(needsPageBecause(v, n)).toMatch(/compared/);
+    });
+
+    it('a token edit, for the whole board, lets every screen rest once verified and live again when changed', () => {
+      const token = { group: '', edit: { token: { name: '--brand' } } } as unknown as Needs['edits'][number];
+      const other = frame('b', { path: '/other' });
+      const done = needs([settings, other], { edits: [token], verifiedAt: verifiedAt(10), snapshotAt: () => 20 });
+      expect(screensNeedingPage(done).size).toBe(0);
+      const changed = needs([settings, other], { edits: [token], verifiedAt: verifiedAt(null), snapshotAt: () => 20 });
+      expect(screensNeedingPage(changed).size).toBe(2);
+    });
+  });
 });

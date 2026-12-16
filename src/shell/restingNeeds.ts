@@ -16,13 +16,27 @@ export interface Needs {
   layered: Readonly<Record<string, boolean>>;
   /** The screen a comment is open on, if any. */
   commentOn: string | null;
+  /**
+   * When an edit was first seen verified (in the app's source, and checked), or null. With `snapshotAt`, a verified edit
+   * stops needing the page once a snapshot of the screen was taken after that.
+   */
+  verifiedAt?: (t: Pick<TrackedEdit, 'group' | 'edit'>) => number | null;
+  /** When the last-seen snapshot of the screen's page at its width was taken, if there is one. */
+  snapshotAt?: (f: FrameModel) => number | null;
+}
+
+/** Whether the screen's snapshot was taken after the edit was verified, so it shows what the source now has. */
+function snapshotShowsIt(t: Pick<TrackedEdit, 'group' | 'edit'>, f: FrameModel, n: Needs): boolean {
+  const verified = n.verifiedAt?.(t) ?? null;
+  const taken = n.snapshotAt?.(f) ?? null;
+  return verified !== null && taken !== null && taken >= verified;
 }
 
 /**
  * Whether an edit's changes show on this screen: its variant, or the ordinary screens for a shared edit. A token's edit
  * shows on every screen, and a snapshot is taken without it.
  */
-function editShows(t: Pick<TrackedEdit, 'group' | 'edit'>, f: FrameModel): boolean {
+export function editShows(t: Pick<TrackedEdit, 'group' | 'edit'>, f: FrameModel): boolean {
   if (t.edit.token) return true;
   if (!t.edit.element) return false;
   const inGroup = t.group ? f.id === t.group : !f.variant;
@@ -38,7 +52,8 @@ function compared(f: FrameModel, frames: readonly FrameModel[]): boolean {
 export function needsPageBecause(f: FrameModel, n: Needs): string | null {
   if (draftSlug(f.path)) return 'a draft, which has no snapshot';
   if (compared(f, n.frames)) return 'compared with another version';
-  if (n.edits.some((t) => editShows(t, f))) return 'an edit shows on it or is being checked';
+  if (n.edits.some((t) => editShows(t, f) && !snapshotShowsIt(t, f, n)))
+    return 'an edit shows on it or is being checked';
   if (Object.hasOwn(n.working, f.id)) return 'Claude is working in it';
   if (Object.hasOwn(n.layered, f.id) && n.layered[f.id]) return 'a dialog is open in it';
   if (n.commentOn === f.id) return 'a comment is open on it';

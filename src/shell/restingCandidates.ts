@@ -30,6 +30,8 @@ export interface Facts {
   wokeAt: (frameId: string) => number | null;
   /** When the last snapshot of a screen's page at its width was taken. */
   snapshotAt: (path: string, width: number) => number | null;
+  /** When the page this screen shows changed in another screen's snapshot (`SnapshotChanges`), if it has. */
+  staleSince?: (f: FrameModel) => number | null;
 }
 
 /** When a screen was last used: waking it counts, whatever woke it, or it would be put back to rest straight away. */
@@ -37,6 +39,12 @@ const lastUsedOf = (f: FrameModel, facts: Facts): number =>
   Math.max(facts.lastUsed.get(f.id) ?? 0, facts.wokeAt(f.id) ?? 0);
 
 /** One screen as `planResting` takes it. */
+/** Its page's own change in another screen, when it has one. */
+function staleOf(f: FrameModel, facts: Facts): { staleSince?: number } {
+  const at = facts.staleSince?.(f) ?? null;
+  return at === null ? {} : { staleSince: at };
+}
+
 export function candidate(f: FrameModel, facts: Facts): Candidate {
   const { width, height } = sizeOf(f, facts.sizes);
   return {
@@ -49,6 +57,7 @@ export function candidate(f: FrameModel, facts: Facts): Candidate {
     atStart: !facts.touched(f.id),
     snapshotAt: facts.snapshotAt(f.path, deviceOf(f).width),
     loadedAt: facts.loadedAt(f.id),
+    ...staleOf(f, facts),
     inView: boxInView({ x: f.x, y: f.y, width, height }, facts.view, facts.stage),
   };
 }

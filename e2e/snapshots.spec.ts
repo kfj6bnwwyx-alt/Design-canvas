@@ -53,6 +53,9 @@ requestAnimationFrame(step);
 let n = 0; const loop = () => { document.getElementById('loop').textContent = String(++n); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);
 </script>`;
+/** A page of links: to another page of the app that has a snapshot, to one that has none, and to another site. */
+const LINKS = `<!doctype html><title>Links</title><h1>Links page</h1>
+<p><a id="to-shadow" href="/shadow">Shadow</a> <a id="nowhere" href="/not-seen">Nowhere</a> <a id="out" href="https://example.com/x">Out</a></p>`;
 /** A not-found page someone designed, served as the 404 it is. */
 const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
 
@@ -61,6 +64,8 @@ const files: Record<string, [string, string | Buffer]> = {
   '/shadow': ['text/html; charset=utf-8', SHADOW],
   '/dialog': ['text/html; charset=utf-8', DIALOG],
   '/arrive': ['text/html; charset=utf-8', ARRIVING],
+  '/links': ['text/html; charset=utf-8', LINKS],
+  '/login': ['text/html; charset=utf-8', '<!doctype html><title>Login</title><h1>Please sign in</h1>'],
   '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
   '/logo.png': ['image/png', PNG],
 };
@@ -81,6 +86,7 @@ function startSite(): Promise<void> {
     const file = files[pathname];
     if (pathname === '/edited')
       return res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><h1>${edited}</h1>`);
+    if (pathname === '/account') return res.writeHead(302, { location: '/login' }).end();
     if (pathname === '/nope') return res.writeHead(404, { 'content-type': 'text/html' }).end(NOT_FOUND);
     if (pathname.startsWith('/app/')) return res.writeHead(404, { 'content-type': 'text/html' }).end(SPA);
     if (!file) return res.writeHead(404).end();
@@ -140,6 +146,11 @@ test.afterAll(async () => {
   leakServer?.close();
   await fs.rm(project, { recursive: true, force: true });
 });
+
+/** A picture of the board for the review page, only when CANVAS_SHOTS names a folder. */
+async function shoot(page: import('@playwright/test').Page, name: string) {
+  if (process.env.CANVAS_SHOTS) await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, `${name}.png`) });
+}
 
 const listed = async (request: import('@playwright/test').APIRequestContext) =>
   (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as {
@@ -606,4 +617,102 @@ test('the first snapshot of a page that takes a while to arrive shows it arrived
   expect(html).toContain('data-done="1"');
   expect(html).toContain('>100<');
   expect(html.match(/class="r is-in"/g)).toHaveLength(6);
+});
+
+test('with the app down, a link clicked in Interact on a snapshot goes to that page’s snapshot, and says so where there is none', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  if (!site) await startSite();
+  const frames = ['/links', '/shadow'].map((p, i) => ({
+    id: `k${i}`,
+    path: p,
+    device: 'Laptop',
+    x: i * 1500,
+    y: 0,
+  }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  await expect
+    .poll(async () => (await listed(request)).map((s) => s.page).sort(), { timeout: 110_000, intervals: [2000] })
+    .toEqual(expect.arrayContaining(['/links', '/shadow']));
+
+  await stopSite();
+  await page.reload();
+  const screen = page.locator('[data-canvas-item="frame:k0"]');
+  const shot = screen.locator('.device-snapshot');
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 30_000 });
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  const frame = shot.locator('iframe').contentFrame();
+
+  // A link to another site does nothing.
+  await frame.locator('#out').click();
+  await expect(frame.locator('h1')).toHaveText('Links page');
+  await expect(page.getByText(/^No snapshot of/)).toHaveCount(0);
+  // A page of the app with no snapshot: the screen stays, and says so.
+  await frame.locator('#nowhere').click();
+  await expect(page.getByText('No snapshot of /not-seen yet. The app is down.')).toBeVisible();
+  await shoot(page, 'link-no-snapshot');
+  await expect(frame.locator('h1')).toHaveText('Links page');
+  // A page with one: the screen shows it, at the same width.
+  await frame.locator('#to-shadow').click();
+  const there = screen.locator('.device-snapshot iframe').contentFrame();
+  await expect(there.getByText('Shadow content: 12 open orders')).toBeVisible({ timeout: 20_000 });
+  await shoot(page, 'link-followed-in-snapshot');
+
+  // The app is back: the live page of the screen is at the page the link went to.
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 30_000 });
+  await expect(screen.locator('> iframe').contentFrame().getByText('Shadow content: 12 open orders')).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test('screenshot_page as_seen pictures the saved snapshot with no network, and a page behind a login says as_seen exists', async ({
+  request,
+}) => {
+  test.setTimeout(120_000);
+  if (!site) await startSite();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${CANVAS}/__canvas/mcp`)));
+  type Part = { type: string; text?: string; data?: string };
+  const call = async (args: Record<string, unknown>) => {
+    const r = await claude.callTool({ name: 'screenshot_page', arguments: args });
+    return { error: !!r.isError, parts: r.content as Part[] };
+  };
+
+  // Logged out, a page behind a login ends at the login: the picture is of that, and the answer says as_seen exists.
+  const out = await call({ page: '/account' });
+  expect(out.error).toBe(false);
+  expect(out.parts.find((p) => p.type === 'text')?.text).toMatch(/\/login.*as_seen/s);
+  // A page that is where it was asked for says nothing of the kind.
+  expect((await call({ page: '/' })).parts.some((p) => p.type === 'text')).toBe(false);
+
+  // A saved copy of the page as the person saw it, signed in: markup that fetches and runs what it can.
+  const leak = `http://localhost:${LEAK_PORT}`;
+  const html = `<!doctype html><title>Account</title><h1>Signed in as Ann</h1><img src="${leak}/img.png">
+    <div style="background:url(${leak}/bg.png)">bg</div><script>fetch('${leak}/script')</script>`;
+  const put = await request.put('/__canvas/api/snapshots', {
+    headers: { origin: `http://localhost:${CANVAS}` },
+    data: { page: '/account', width: 1280, html, scrollY: 0 },
+  });
+  expect(put.ok()).toBe(true);
+  leaks = [];
+  const seen = await call({ page: '/account', as_seen: true });
+  expect(seen.error).toBe(false);
+  expect(seen.parts.find((p) => p.type === 'image')?.data?.length).toBeGreaterThan(100);
+  const picture = seen.parts.find((p) => p.type === 'image')?.data;
+  if (process.env.CANVAS_SHOTS && picture)
+    await fs.writeFile(path.join(process.env.CANVAS_SHOTS, 'as-seen-picture.png'), Buffer.from(picture, 'base64'));
+  expect(seen.parts.find((p) => p.type === 'text')?.text).toMatch(/saved copy of \/account.*taken \d{4}-/s);
+  expect(leaks).toEqual([]);
+
+  // Nothing is kept for a page never seen, and a draft has none.
+  expect((await call({ page: '/never-seen', as_seen: true })).error).toBe(true);
+  expect((await call({ page: '/__canvas-draft/home', as_seen: true })).error).toBe(true);
+  await claude.close();
 });

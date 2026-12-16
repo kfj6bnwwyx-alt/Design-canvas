@@ -33,6 +33,8 @@ export interface Candidate {
   loadedAt: number | null;
   /** Any of it is in the part of the board being looked at. */
   inView: boolean;
+  /** When its own page changed in another screen of the board (a hot update), so its snapshot at this width is of old code. */
+  staleSince?: number | null;
 }
 
 interface RestingOptions {
@@ -95,12 +97,16 @@ export const REFRESH_AT_ONCE = 2;
  * are loading together, those in view first, then the oldest snapshot; the rest wait for a later look.
  */
 export function planRefresh(cands: Candidate[], staleSince: number | null, loading = REFRESH_AT_ONCE): string[] {
-  if (staleSince === null) return [];
   const room = loading - cands.filter((c) => c.waking).length;
   if (room <= 0) return [];
   const stale = cands.filter(
-    (c) => c.resting && !c.waking && !c.using && c.snapshotAt !== null && c.snapshotAt < staleSince,
+    (c) => c.resting && !c.waking && !c.using && c.snapshotAt !== null && c.snapshotAt < staleAfter(c, staleSince),
   );
   stale.sort((a, b) => Number(b.inView) - Number(a.inView) || (a.snapshotAt ?? 0) - (b.snapshotAt ?? 0));
   return stale.slice(0, room).map((c) => c.id);
+}
+
+/** The latest moment its snapshot is older than: the app's code changing anywhere, or its own page changing in another screen. */
+function staleAfter(c: Candidate, staleSince: number | null): number {
+  return Math.max(staleSince ?? Number.NEGATIVE_INFINITY, c.staleSince ?? Number.NEGATIVE_INFINITY);
 }

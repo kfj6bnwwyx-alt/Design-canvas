@@ -144,6 +144,8 @@ export class PageSnapshots {
   private sentGood = false;
   private lastFailing: string | null = null;
   private every = EVERY;
+  /** The board asked for one even if the page looks as it did (`again`). */
+  private forced = false;
   /** The screen's own moment, as the board gives it (`start`); picked here only where it doesn't. */
   private jitter = Math.random() * JITTER;
 
@@ -191,6 +193,12 @@ export class PageSnapshots {
     this.keeping = false;
     if (!this.stopped) this.changedWhileStopped = Date.now() - this.pageChangedAt < SUSPECT;
     this.stopped = true;
+  }
+
+  /** Take it again though nothing changed, so the board has one from after an edit was verified (`snapshot-again`). */
+  again(): void {
+    this.forced = true;
+    this.changed();
   }
 
   /** The page's own nodes changed, not the canvas's. */
@@ -280,6 +288,8 @@ export class PageSnapshots {
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
+    const forced = this.forced;
+    this.forced = false;
     const backgrounds = attempt(
       () => backgroundUrls(document, (el) => !!this.options.skip?.(el) || underPrivate(el)),
       [],
@@ -291,6 +301,7 @@ export class PageSnapshots {
     const fonts = await planFonts(document, { sheets }).catch(() => null);
     if (this.inUse() || !this.mayTake() || this.broken() || !this.arrived()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
+      this.forced = this.forced || forced;
       return;
     }
     const scrollY = window.scrollY;
@@ -301,11 +312,11 @@ export class PageSnapshots {
       return serializePage(document, { ...base, assets, shared, remoteSheet: fonts?.remote });
     };
     const html = snapshotHtml(withinLimit(rich, () => serializePage(document, base)));
-    this.deliver(html, scrollY);
+    this.deliver(html, scrollY, forced);
   }
 
   /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
-  private deliver(html: string, scrollY: number): void {
+  private deliver(html: string, scrollY: number, forced = false): void {
     const hash = pageHash(html);
     const failing = this.requests.failing();
     if (failing) {
@@ -316,7 +327,7 @@ export class PageSnapshots {
       this.goodShape = pageShape(document, this.options.skip);
       const differed = hash !== this.last;
       if (this.last !== null) this.every = nextEvery(this.every, differed);
-      if (!differed) return;
+      if (!differed && !forced) return;
       this.last = hash;
       this.sentGood = true;
     }
