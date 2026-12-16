@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 // A second canvas on a project the fixture canvas (4410) already has open says so, with the first one's address.
 
-const PORT = 4470;
+const PORT = 4620;
 const BASE = `http://localhost:${PORT}/__canvas/`;
 const FOLDER = path.resolve('fixtures/vite-react/.canvas');
 const notice = (page: Page) => page.getByRole('alert').filter({ hasText: 'already open on this project' });
