@@ -33,4 +33,9 @@
     color: #fff;
     font-family: var(--font-display);
   }
+  /* The dark theme fills the card from another token (e2e/fieldTokens.spec.ts reads it again when the page turns dark). */
+  .dark .token-card,
+  [data-theme="dark"] .token-card {
+    background: var(--danger);
+  }
 }

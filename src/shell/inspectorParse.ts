@@ -144,6 +144,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),
     omitted: optional((v) => Number.isInteger(v) && (v as number) >= 0),
   },
+  'root-changed': {},
   'styles-changed': { count: (v) => Number.isInteger(v) && (v as number) >= 0, requestId: optional(str) },
   'classes-probed': {
     requestId: str,

@@ -135,6 +135,7 @@ export function useEditing({
         .filter((t) => isVerified(t, sentEdits.sent))
         .map((t) => t.elementId),
     ),
+    followRoot: (frameId, on) => inspectors.send(frameId, { type: 'follow-root', on }),
     stateKey: tokenEdits(edits.edits)
       .map((t) => `${t.edit.id}:${sendState(t, sentEdits.sent[t.edit.id])}`)
       .join(','),

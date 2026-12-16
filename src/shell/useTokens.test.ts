@@ -181,3 +181,46 @@ describe('useTokens.set right after an edit verified', () => {
     );
   });
 });
+
+describe('useTokens following the root', () => {
+  it('asks the screens it reads to follow their root while the panel shows, and reads again when one changed', async () => {
+    const followRoot = vi.fn<(id: string, on: boolean) => void>();
+    const read = vi.fn(async () => [{ name: '--brand', value: '#111111' }]);
+    const hook = renderHook(() =>
+      useTokens({
+        frames: [frame],
+        connected: { f1: true },
+        edits: [],
+        declaredIn: {},
+        read,
+        omitted: 0,
+        change: vi.fn(),
+        discard: vi.fn(),
+        verified: new Set(),
+        stateKey: '',
+        followRoot,
+      }),
+    );
+    await act(async () => {});
+    expect(read).toHaveBeenCalledTimes(1);
+    // Nothing follows while no panel shows, so a change heard is no reason to read.
+    hook.result.current.rootChanged();
+    await act(async () => new Promise((r) => setTimeout(r, 10)));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(followRoot).not.toHaveBeenCalled();
+
+    let stop = () => {};
+    await act(async () => {
+      stop = hook.result.current.follow();
+    });
+    expect(followRoot).toHaveBeenCalledExactlyOnceWith('f1', true);
+    await act(async () => {
+      hook.result.current.rootChanged();
+      hook.result.current.rootChanged();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => stop());
+    expect(followRoot).toHaveBeenLastCalledWith('f1', false);
+  });
+});

@@ -22,6 +22,7 @@ import { resolveSelector } from './snapshot.ts';
 import { StyleChanges } from './styleChanges.ts';
 import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
+import { ThemeFollow } from './themeFollow.ts';
 import { readTokenReport, TokenPreview } from './tokens.ts';
 import { WindowUnits } from './windowUnits.ts';
 import {
@@ -127,6 +128,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const tokenPreview = new TokenPreview();
   refreshOnPointer(tokenPreview);
   const styles = new StyleChanges(document, (count) => send({ type: 'styles-changed', count }));
+  const themeFollow = new ThemeFollow(document, send);
   const parts: InspectorParts = {
     send,
     styles,
@@ -138,6 +140,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     picker,
     theme: new ThemeOverride(),
     tokens: { preview: tokenPreview, read: readTokenReport },
+    themeFollow,
     pins,
     working,
     use,

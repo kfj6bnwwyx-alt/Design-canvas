@@ -367,3 +367,16 @@ test('a whole font token is named in the Text group, and changing a field of it 
   await expect(fieldBox(page, 'Font size')).toHaveClass(/is-off-scale/);
   await expect(fieldBox(page, 'Font size')).toHaveAttribute('title', /Replaces part of the token --font-body/);
 });
+
+test('a theme the page puts on by itself names the tokens in force without choosing the element again', async ({
+  page,
+}) => {
+  await selectCard(page);
+  await expect(fill(page).locator('.color-value')).toHaveText('--brand');
+  // The page sets its theme by an attribute on the root; in it tokens.css fills the card from another token.
+  await screen(page, 1).locator('html').evaluate((el) => el.setAttribute('data-theme', 'dark'));
+  await expect(fill(page).locator('.color-value')).toHaveText('--danger');
+  await expect(page.locator('.sel-name')).toHaveText('div.token-card');
+  await screen(page, 1).locator('html').evaluate((el) => el.removeAttribute('data-theme'));
+  await expect(fill(page).locator('.color-value')).toHaveText('--brand');
+});
