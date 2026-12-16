@@ -7,6 +7,7 @@ import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useRedu
 import type { Align } from './extensions.ts';
 import { FORMATS, linkAt, setLink } from './formatting.ts';
 import { droppedNotice } from './notices.ts';
+import TableGrips from './TableGrips.tsx';
 import {
   addColumn,
   alignColumn,
@@ -232,6 +233,7 @@ export default function RichEditor(props: RichEditorProps) {
   const { body, onBody, onBlur, onUnreadable, onStuck, focusAt, handle, children } = props;
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [linking, setLinking] = useState(false);
   const [dropped, setDropped] = useState<string[] | null>(null);
   const editor = useRichEditor(host, {
@@ -262,7 +264,7 @@ export default function RichEditor(props: RichEditorProps) {
   // One stop for Tab, and the arrow keys along it.
   useEffect(() => (toolbar.current ? rovingToolbar(toolbar.current) : undefined), []);
   return (
-    <div className="doc-editor">
+    <div ref={root} className="doc-editor">
       <div ref={toolbar} className="doc-editor-toolbar" role="toolbar" aria-label="Formatting">
         {editor && <FormatButtons editor={editor} onLink={() => setLinking(true)} />}
         {editor && <TableButtons editor={editor} />}
@@ -272,6 +274,7 @@ export default function RichEditor(props: RichEditorProps) {
       {linking && editor && <LinkField editor={editor} onDone={() => setLinking(false)} />}
       {dropped && <DroppedNotice marks={dropped} onDismiss={() => setDropped(null)} />}
       <div ref={host} className="doc-editor-host" />
+      {editor && <TableGrips editor={editor} root={root.current} />}
     </div>
   );
 }
