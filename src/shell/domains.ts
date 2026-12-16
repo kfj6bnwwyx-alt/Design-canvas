@@ -37,7 +37,7 @@ import type { WorkingApi } from './useWorking.ts';
 
 /** The project on the canvas, and what safe mode has refused. */
 export interface ConfigDomain
-  extends Pick<ShellConfig, 'target' | 'project' | 'context' | 'safe' | 'review' | 'notice'> {
+  extends Pick<ShellConfig, 'target' | 'project' | 'context' | 'safe' | 'review' | 'notice' | 'notices'> {
   blocked: BlockedNotice[];
 }
 
@@ -79,6 +79,7 @@ export interface BoardDomain
       | 'layered'
       | 'saveConflict'
       | 'saveTrouble'
+      | 'mergedNotice'
       | 'keptNotice'
       | 'moveItem'
       | 'setFrameHeight'
@@ -220,8 +221,8 @@ export interface ShellDomains {
 }
 
 export function configDomain(config: ShellConfig, blocked: BlockedNotice[]): ConfigDomain {
-  const { target, project, context, safe, review, notice } = config;
-  return { target, project, context, safe, review, notice, blocked };
+  const { target, project, context, safe, review, notice, notices } = config;
+  return { target, project, context, safe, review, notice, notices, blocked };
 }
 
 interface ViewParts extends Pick<ViewDomain, 'theme' | 'layers' | 'show' | 'toggleLayer' | 'run'> {
@@ -295,6 +296,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     layered: boards.layered,
     saveConflict: boards.saveConflict,
     saveTrouble: boards.saveTrouble,
+    mergedNotice: boards.mergedNotice,
     keptNotice: boards.keptNotice,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,

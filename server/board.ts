@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { isObject } from '../src/shared/guards.ts';
 import { canReadBoardText, lookAtBoardFile, restamped } from './boardOutside.ts';
+import { boardSides, mergedFromMarkers } from './boardSides.ts';
 import { boardFileText, boardSays, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
 import {
@@ -23,8 +24,11 @@ const UNREADABLE_TEXT = '\0';
 export type BoardSaying =
   /** A save kept the unreadable file aside first: `kept` is its name in the project, inside `.canvas/`. */
   | { kind: 'kept'; kept: string }
-  /** The file on disk changed to text that can't be read; the next save keeps it aside. */
-  | { kind: 'unreadable' };
+  /**
+   * The file on disk changed to text that can't be read; the next save keeps it aside. `mergeable`: it is a merge left
+   * with conflict markers whose two sides are both boards, which `BoardFile.mergeSides` can put together.
+   */
+  | { kind: 'unreadable'; mergeable: boolean };
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -140,6 +144,22 @@ export class BoardFile {
   }
 
   /**
+   * Put together the two sides of a file a `git merge` left with conflict markers, when both are boards: from the board
+   * git says they started from, else the last board this canvas had. The marked file is kept aside first, as for any
+   * save; the merged board is written in its place with a new stamp, which is returned. Null when the file isn't like
+   * that any more, or the two sides can't be put together. Where both changed the same thing, the first side's stays.
+   */
+  async mergeSides(): Promise<number | null> {
+    await this.writing;
+    const text = await readOwnFile(this.root, this.file());
+    const merged = text === null || text === this.lastText ? null : mergedFromMarkers(text, this.board);
+    if (!merged) return null;
+    // Written even if it says what the last board did: the file holds the markers.
+    this.wanted = null;
+    return this.set(merged);
+  }
+
+  /**
    * Hear the file changed by anything but this (a git pull, an editor), once for a burst of writes, and take the board it
    * now holds with a new stamp, so a tab that built on the old one is held back at its next save. What this writes
    * itself isn't heard. Returns a function that stops listening.
@@ -157,7 +177,7 @@ export class BoardFile {
       if (found.kind === 'gone') this.forgetFile();
       if (found.kind === 'unreadable' && text !== null && text !== this.saidAbout) {
         this.saidAbout = text;
-        this.said?.({ kind: 'unreadable' });
+        this.said?.({ kind: 'unreadable', mergeable: boardSides(text) !== null });
       }
       if (found.kind !== 'changed' || text === null) return;
       const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type KeptEvent, type KeptState, keptName, keptNext, keptText, NOTHING_KEPT } from './keptBoard.ts';
+import { canMerge, type KeptEvent, type KeptState, keptName, keptNext, keptText, NOTHING_KEPT } from './keptBoard.ts';
 
 const run = (...events: KeptEvent[]): KeptState => events.reduce(keptNext, NOTHING_KEPT);
 const kept = (name: string): KeptEvent => ({ type: 'kept', data: { kind: 'kept', kept: name } });
@@ -56,5 +56,23 @@ describe('keptNext and keptText', () => {
 
   it('dismisses the warning too', () => {
     expect(keptText(run({ type: 'unreadable' }, { type: 'dismiss' }))).toBeNull();
+  });
+});
+
+describe('a board file left with the two sides of a merge', () => {
+  const merge: KeptEvent = { type: 'unreadable', mergeable: true };
+
+  it('offers to merge them, and says what that does', () => {
+    expect(canMerge(run(merge))).toBe(true);
+    expect(canMerge(run({ type: 'unreadable' }))).toBe(false);
+    const text = keptText(run(merge)) ?? '';
+    expect(text).toContain('Merge both sides');
+    expect(text).toContain('next save keeps that file');
+  });
+
+  it('stops offering once the board changes, a save kept the file, or it is dismissed', () => {
+    expect(canMerge(run(merge, { type: 'changed' }))).toBe(false);
+    expect(canMerge(run(merge, kept(FIRST)))).toBe(false);
+    expect(canMerge(run(merge, { type: 'dismiss' }))).toBe(false);
   });
 });
