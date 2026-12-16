@@ -4,13 +4,14 @@
 
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
-import { type Board, DOC_WIDTH, type Doc, type FrameModel, type Note } from './board.ts';
+import { type Board, DOC_WIDTH, type Doc, type FrameModel, type Heading, type Note } from './board.ts';
 import { arrangeScreens, cornerOf, newScreensAt } from './boardArrange.ts';
-import { newDoc, newNote } from './boardChanges.ts';
+import { newDoc, newHeading, newNote } from './boardChanges.ts';
 import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
 import { obstaclesFor } from './freeSpace.ts';
-import { freeDocAt, freeNoteAt } from './newCardSpot.ts';
+import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize } from './headings.ts';
+import { freeDocAt, freeHeadingAt, freeNoteAt } from './newCardSpot.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import { type SizeRow, sizeRow } from './sizeSets.ts';
 
@@ -22,6 +23,26 @@ export function noteNear(b: Board, sizes: Sizes, x: number, y: number, view?: No
   const wanted = freeNoteSpot(b, heights, x, y, view);
   const at = freeNoteAt(b, sizes, heights, wanted.x, wanted.y);
   return newNote(at.x, at.y);
+}
+
+/** A heading wanted at x, y (its top left, or top right with `align: 'right'`), moved to the nearest free spot. */
+export function headingAt(
+  b: Board,
+  sizes: Sizes,
+  x: number,
+  y: number,
+  more: { text?: string; sub?: string; size?: HeadingSize; align?: HeadingAlign } = {},
+): Heading {
+  const want = {
+    x,
+    y,
+    text: more.text ?? 'Heading',
+    sub: more.sub,
+    size: more.size ?? DEFAULT_HEADING_SIZE,
+    align: more.align,
+  };
+  const at = freeHeadingAt(b, sizes, cardHeights.all(), want);
+  return newHeading(at.x, at.y, { ...more, text: want.text });
 }
 
 /** A card for the document in `slug`, its top left at x, y or the nearest spot clear of what's there. */

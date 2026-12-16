@@ -6,6 +6,7 @@ import {
   type Connector,
   type ConnectorEnd,
   type Doc,
+  type Heading,
   type Note,
   sizeOf,
 } from './board.ts';
@@ -17,6 +18,7 @@ import { DocCard, type DocEvents } from './DocCard.tsx';
 import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
+import { HeadingCard, type HeadingEvents } from './HeadingCard.tsx';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles, pickRole } from './options.ts';
 import type { PinRectStore } from './pins.ts';
@@ -56,6 +58,7 @@ interface Props {
   selected: CanvasItem | null;
   /** The screen whose page Tab goes into, if any (screenTabStop.ts). */
   tabStop: string | null;
+  /** The note or heading being written: their ids never meet. */
   editingNote: string | null;
   connected: Record<string, boolean>;
   /** Where each screen sees the elements lines end on. */
@@ -85,6 +88,7 @@ interface Props {
   marker?: ReactNode;
   onEditNote: (id: string | null) => void;
   onNoteChange: (id: string, patch: Partial<Note>) => void;
+  onHeadingChange: (id: string, patch: Partial<Heading>) => void;
   /** The project's documents by file name, which the cards show, and whether that list has come yet. */
   docs: { bySlug: Record<string, DocInfo>; loaded: boolean };
   onOpenDoc: (id: string) => void;
@@ -160,11 +164,13 @@ function StageCards({
   linkTarget,
   docEvents,
   noteEvents,
+  headingEvents,
 }: {
   props: Props;
   linkTarget: string | null;
   docEvents: DocEvents;
   noteEvents: NoteEvents;
+  headingEvents: HeadingEvents;
 }) {
   const { board } = props;
   return (
@@ -178,6 +184,15 @@ function StageCards({
           selected={props.selected?.kind === 'doc' && props.selected.id === d.id}
           linkTarget={linkTarget === d.id}
           events={docEvents}
+        />
+      ))}
+      {board.headings?.map((h) => (
+        <HeadingCard
+          key={h.id}
+          heading={h}
+          selected={props.selected?.kind === 'heading' && props.selected.id === h.id}
+          editing={props.editingNote === h.id}
+          events={headingEvents}
         />
       ))}
       {board.notes.map((n) => (
@@ -252,6 +267,12 @@ export function Stage(props: Props) {
     onHeight: onCardHeight,
   });
 
+  const headingEvents = useStableEvents<HeadingEvents>({
+    onPointerDown: (e, h) => dragItem(e, { kind: 'heading', id: h.id }, h),
+    onEdit: props.onEditNote,
+    onChange: (id, text) => props.onHeadingChange(id, { text }),
+  });
+
   const docEvents = useStableEvents<DocEvents>({
     onPointerDown: (e, d) => dragItem(e, { kind: 'doc', id: d.id }, d),
     onWidthPointerDown: dragWidth,
@@ -299,7 +320,13 @@ export function Stage(props: Props) {
           onLinePointerDown={onLinePointerDown}
           onHandlePointerDown={onHandlePointerDown}
         />
-        <StageCards props={props} linkTarget={linkTarget} docEvents={docEvents} noteEvents={noteEvents} />
+        <StageCards
+          props={props}
+          linkTarget={linkTarget}
+          docEvents={docEvents}
+          noteEvents={noteEvents}
+          headingEvents={headingEvents}
+        />
         {props.marker}
       </div>
       {props.children}
