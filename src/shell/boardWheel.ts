@@ -102,6 +102,8 @@ export function createBoardWheel(pointerOn: (iframe: Element | undefined) => boo
       if (wheel.zoom || keeper === null || !heldBy(now)) return false;
       const bounded = budget(keeper).take(wheel, now);
       if (!bounded) return false;
+      // The screen can't say it keeps the wheel with the pointer off it, so the steps carried on keep the hold alive.
+      latch.claim('item', now);
       scrollWith(keeper, { dx: bounded.dx, dy: bounded.dy, zoom: false });
       return true;
     },

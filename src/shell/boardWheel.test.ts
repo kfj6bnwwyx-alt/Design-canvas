@@ -148,6 +148,17 @@ describe('the rest of a scroll that left its screen', () => {
     expect(sent).toEqual([{ frameId: 'f1', wheel: { ...down } }]);
   });
 
+  it('goes on past the quiet time while each step off the screen comes within it', () => {
+    wheel.kept('f1', iframe('f1'), 0);
+    // The screen's own word can't refresh the hold once the pointer is off it; the steps the board carries on do.
+    for (let t = 100; t <= 500; t += 100) {
+      expect(wheel.onBoard(document.body, down, t)).toBe('hold');
+      expect(wheel.forward(down, t)).toBe(true);
+    }
+    expect(sent).toHaveLength(5);
+    expect(wheel.onBoard(document.body, down, 500 + WHEEL_QUIET_MS + 1)).toBe('board');
+  });
+
   it('is sent to nobody once the screen has stopped keeping the wheel, nor for a zoom', () => {
     wheel.kept('f1', iframe('f1'), 0);
     expect(wheel.forward({ ...down, zoom: true }, 16)).toBe(false);
