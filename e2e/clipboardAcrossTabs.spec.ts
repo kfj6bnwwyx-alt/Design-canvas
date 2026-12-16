@@ -141,3 +141,36 @@ test('with the clipboard refused, the menu copies and pastes in its own tab and 
   await expect(page.locator('.note')).toHaveCount(2);
   await expect(page.locator('.app-down')).toHaveCount(0);
 });
+
+test('a note copied from the menu is pasted with ⌘V in another tab', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await noteWith(page, 'Menu then keys');
+  await page.locator('.note').click({ button: 'right' });
+  await menuItem(page, 'Copy').click();
+
+  const other = await context.newPage();
+  await open(other);
+  await other.bringToFront();
+  await expect(other.locator('.note')).toHaveCount(1);
+  await other.mouse.move(400, 400);
+  await other.keyboard.press('ControlOrMeta+v');
+  await expect(other.locator('.note')).toHaveCount(2);
+  await expect(other.locator('.note p').nth(1)).toHaveText('Menu then keys');
+});
+
+test('a note copied with ⌘C is pasted from the menu in another tab', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await noteWith(page, 'Keys then menu');
+  await page.keyboard.press('ControlOrMeta+c');
+
+  const other = await context.newPage();
+  await open(other);
+  await other.bringToFront();
+  await expect(other.locator('.note')).toHaveCount(1);
+  await other.locator('.note').click({ button: 'right' });
+  await menuItem(other, 'Paste').click();
+  await expect(other.locator('.note')).toHaveCount(2);
+  await expect(other.locator('.note p').nth(1)).toHaveText('Keys then menu');
+});
