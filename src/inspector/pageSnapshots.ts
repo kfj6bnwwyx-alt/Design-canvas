@@ -15,6 +15,7 @@ import { brokenPage, loadStatus } from './brokenPage.ts';
 import { backgroundUrls } from './pageBackgrounds.ts';
 import { planFonts } from './pageFonts.ts';
 import { inlinePictures } from './pageImages.ts';
+import { underPrivate } from './pagePrivate.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
 import { looksLike, type PageShape, pageShape } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
@@ -279,9 +280,12 @@ export class PageSnapshots {
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
-    const backgrounds = attempt(() => backgroundUrls(document, this.options.skip), []);
+    const backgrounds = attempt(
+      () => backgroundUrls(document, (el) => !!this.options.skip?.(el) || underPrivate(el)),
+      [],
+    );
     const [pictures, sheets] = await Promise.all([
-      inlinePictures(document, undefined, undefined, { may: this.mayEncode, backgrounds }),
+      inlinePictures(document, undefined, undefined, { may: this.mayEncode, backgrounds, skip: underPrivate }),
       remoteSheets(document),
     ]);
     const fonts = await planFonts(document, { sheets }).catch(() => null);

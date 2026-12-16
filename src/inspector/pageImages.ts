@@ -158,6 +158,8 @@ export function rememberedShrinks(shrink: Shrink = shrinkPicture, kept: ImageMem
 }
 
 export interface InlineOptions {
+  /** Elements whose pictures are left out: what a page marks private (pagePrivate.ts). */
+  skip?: (el: Element) => boolean;
   /** Addresses of CSS background images that are painted, most important first: they take shares of the room too. */
   backgrounds?: readonly string[];
   shrink?: Shrink;
@@ -185,10 +187,16 @@ async function candidate(el: Element, read: ReadImage, each: number): Promise<Ca
 }
 
 /** Each picture on the page, in the order they matter. */
-async function candidates(doc: Document, read: ReadImage, each: number): Promise<Candidate[]> {
+async function candidates(
+  doc: Document,
+  read: ReadImage,
+  each: number,
+  skip?: (el: Element) => boolean,
+): Promise<Candidate[]> {
   const viewport = doc.defaultView?.innerHeight ?? 1000;
   const found: Candidate[] = [];
-  for (const el of viewOrder([...doc.querySelectorAll('img, canvas')], viewport)) {
+  const els = [...doc.querySelectorAll('img, canvas')].filter((el) => !skip?.(el));
+  for (const el of viewOrder(els, viewport)) {
     const c = await candidate(el, read, each);
     if (c) found.push(c);
   }
@@ -240,7 +248,7 @@ export async function inlinePictures(
   const out = new Map<Element, string>();
   const backgrounds = new Map<string, string>();
   const found = [
-    ...(await candidates(doc, read, budget.each)),
+    ...(await candidates(doc, read, budget.each, o.skip)),
     ...(await backgroundCandidates(o.backgrounds ?? [], read, budget.each)),
   ];
   const allowances = imageAllowances(

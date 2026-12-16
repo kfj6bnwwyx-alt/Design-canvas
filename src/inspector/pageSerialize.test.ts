@@ -17,6 +17,71 @@ beforeEach(() => {
 });
 
 describe('serializePage', () => {
+  describe('what a page marks private', () => {
+    it('is written with its text as blocks of the same length, spaces kept, and what is around it as it is', () => {
+      document.body.innerHTML =
+        '<p id="open">Open: $4.00</p><div data-canvas-private><h2>Jane Doe</h2><p>Owes <b>$120.50</b></p></div>';
+      const out = html();
+      expect(out).toContain('Open: $4.00');
+      expect(out).not.toMatch(/Jane|Doe|120|Owes/);
+      expect(out).toContain('<h2>\u2588\u2588\u2588\u2588 \u2588\u2588\u2588</h2>');
+      expect(out).toContain('<b>\u2588\u2588\u2588\u2588\u2588\u2588\u2588</b>');
+    });
+
+    it.each([
+      '<div data-private>',
+      '<div data-sl="mask">',
+      '<div class="ph-no-capture">',
+      '<div class="fs-mask">',
+      '<div class="fs-exclude">',
+      '<div data-hj-suppress>',
+      '<div class="sentry-mask">',
+      '<div class="sentry-block">',
+      '<div data-rrweb-ignore>',
+      '<div class="rr-block">',
+    ])('is told by the mark %s', (open) => {
+      document.body.innerHTML = `${open}Secret words</div><p>Public words</p>`;
+      const out = html();
+      expect(out).not.toContain('Secret');
+      expect(out).toContain('Public words');
+    });
+
+    it('has the words in its attributes as blocks too, and no picture, whatever was carried for it', () => {
+      document.body.innerHTML =
+        '<div class="ph-no-capture" title="Jane\'s card"><img src="/face.png" alt="Jane Doe" width="40" height="40" srcset="/f2.png 2x">' +
+        '<picture><source srcset="/s.png"><img src="/p.png"></picture><input value="x" aria-label="Card number"></div>';
+      const face = document.querySelector('img') as Element;
+      const out = html({ images: new Map([[face, 'data:image/png;base64,AAAA']]) });
+      expect(out).not.toMatch(/Jane|Doe|Card number|face\.png|f2\.png|s\.png|p\.png|base64|<source/);
+      expect(out).toContain('title="\u2588\u2588\u2588\u2588\u2588\u2588 \u2588\u2588\u2588\u2588"');
+      expect(out).toContain('alt="\u2588\u2588\u2588\u2588 \u2588\u2588\u2588"');
+    });
+
+    it('leaves its backgrounds out by a rule of the snapshot, and writes it once', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private style="background:url(/a.png)">x</div><div data-private>y</div>';
+      const out = html();
+      expect(out).toContain('data-canvas-masked');
+      expect(out.match(/<style data-canvas-masked-style>/g)).toHaveLength(1);
+      expect(out).toMatch(/\[data-canvas-masked\] \*::before[^}]*background-image:none!important/);
+      expect(html().includes('data-canvas-masked-style')).toBe(true);
+      document.body.innerHTML = '<p>Nothing private</p>';
+      expect(html()).not.toContain('data-canvas-masked');
+    });
+
+    it('applies in an open shadow root, whether the host or a node in it is marked', () => {
+      document.body.innerHTML = '<my-card data-canvas-private></my-card><my-note></my-note>';
+      const card = document.querySelector('my-card') as Element;
+      card.attachShadow({ mode: 'open' }).innerHTML = '<p>Inside the card</p>';
+      const note = document.querySelector('my-note') as Element;
+      note.attachShadow({ mode: 'open' }).innerHTML = '<p>Shown</p><p class="sentry-block">Hidden words</p>';
+      const out = html();
+      expect(out).not.toMatch(/Inside the card|Hidden words/);
+      expect(out).toContain('Shown');
+      expect(out.match(/data-canvas-masked-style/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
   it('points every use of a background image, in a style attribute or a rule, at one copy of it', () => {
     document.head.innerHTML = '<style>.hero{background:url(/hero.png)}</style>';
     document.body.innerHTML = '<div class="hero"></div><div style="background-image:url(/hero.png)"></div>';
