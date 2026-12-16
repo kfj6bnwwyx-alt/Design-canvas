@@ -34,7 +34,7 @@ export interface InspectorParts {
   windowUnits: Pick<WindowUnits, 'pin'>;
   measureHeight: () => void;
   /** Last-seen snapshots; the inspector that only reads has none. */
-  snapshots?: Pick<PageSnapshots, 'start' | 'stop'>;
+  snapshots?: Pick<PageSnapshots, 'start' | 'stop' | 'again'>;
   /** Whether a plain wheel scrolls in this screen or pans the board (wheel.ts). */
   wheel?: WheelFocus;
   /** Whether a press the board says the page never heard is done here: a last-seen snapshot's inspector only. */
@@ -145,6 +145,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'keep-snapshots':
       parts.snapshots?.start(msg.delay);
+      break;
+    case 'snapshot-again':
+      parts.snapshots?.again();
       break;
     case 'stop-snapshots':
       parts.snapshots?.stop();

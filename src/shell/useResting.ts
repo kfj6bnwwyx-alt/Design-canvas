@@ -1,12 +1,12 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import type { FrameModel } from './board.ts';
+import { deviceOf, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
 import { planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
 import { restTimes } from './restingFacts.ts';
-import { screensNeedingPage } from './restingNeeds.ts';
+import { editShows, screensNeedingPage } from './restingNeeds.ts';
 import { screensToRefresh } from './restingRefresh.ts';
 import { restingScreens } from './restingScreens.ts';
 import { screenHover } from './screenHover.ts';
@@ -14,6 +14,7 @@ import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
+import { VerifiedClock } from './verifiedClock.ts';
 import type { View } from './viewport.ts';
 
 /** How often the board looks again at which screens may rest, in ms. Waking doesn't wait for it. */
@@ -26,6 +27,10 @@ interface Options {
   viewport: RefObject<HTMLElement | null>;
   selection: Selection | null;
   edits: readonly TrackedEdit[];
+  /** Whether an edit is in the app's source and checked. */
+  verified: (t: TrackedEdit) => boolean;
+  /** What `verified` reads, so a look is made when an edit's standing changes. */
+  sent: unknown;
   /** Screens Claude is working in. */
   working: Record<string, string | null>;
   layered: Record<string, boolean>;
@@ -33,6 +38,8 @@ interface Options {
   commentOn: string | null;
   /** Every screen stays live (the View menu). */
   keepLive: boolean;
+  /** Ask a live screen's page for a new snapshot even if it looks as it did. */
+  snapshotAgain: (frameId: string) => void;
   /** A screen's live page has gone: it isn't connected any more. */
   pageLeaving: (frameId: string) => void;
 }
@@ -49,7 +56,7 @@ function inUse(o: Options): Set<string> {
 }
 
 /** What the board knows, for `candidates`. */
-function factsOf(o: Options, lastUsed: Map<string, number>): Facts {
+function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): Facts {
   const stage = o.viewport.current?.getBoundingClientRect();
   return {
     frames: o.frames,
@@ -63,6 +70,8 @@ function factsOf(o: Options, lastUsed: Map<string, number>): Facts {
       working: o.working,
       layered: o.layered,
       commentOn: o.commentOn,
+      verifiedAt: clock.at,
+      snapshotAt: (f) => snapshotStore.frame(f.path, deviceOf(f).width).snapshot?.takenAt ?? null,
     }),
     lastUsed,
     resting: (id) => restingScreens.showsSnapshot(id),
@@ -89,12 +98,16 @@ export const gestures = new GestureQuiet();
 const calm = { moving: () => gestures.busy(), visible: () => document.visibilityState !== 'hidden' };
 
 /** One look at the board: who has been using what, then who rests and who wakes. */
-function look(o: Options, lastUsed: Map<string, number>): void {
+function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): void {
   const now = Date.now();
   for (const id of Object.keys(restingScreens.all())) {
     if (!o.frames.some((f) => f.id === id)) restingScreens.forget(id);
   }
-  const facts = factsOf(o, lastUsed);
+  for (const t of clock.note(o.edits, o.verified)) {
+    // Verified: a snapshot taken from now on shows the source's value, and lets the screen rest.
+    for (const f of o.frames) if (editShows(t, f) && !restingScreens.showsSnapshot(f.id)) o.snapshotAgain(f.id);
+  }
+  const facts = factsOf(o, lastUsed, clock);
   noteUse(facts, lastUsed, now);
   const cands = candidates(facts);
   const plan = planResting(cands, now, restTimes(window.location.search));
@@ -116,13 +129,14 @@ export function useResting(opts: Options): void {
   useEffect(() => {
     const stop = screenHover.watch();
     const stopGestures = gestures.watch();
-    const timer = setInterval(() => look(latest.current, lastUsed.current), LOOK_EVERY);
+    const timer = setInterval(() => look(latest.current, lastUsed.current, clock.current), LOOK_EVERY);
     return () => {
       stop();
       stopGestures();
       clearInterval(timer);
     };
   }, [latest]);
+  const clock = useRef(new VerifiedClock());
 
   useEffect(() => {
     restingScreens.setOff(opts.keepLive);
@@ -131,6 +145,6 @@ export function useResting(opts: Options): void {
   // What brings a screen back or keeps it live changes: don't wait for the next look.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a look reads the latest options through a ref
   useEffect(() => {
-    look(latest.current, lastUsed.current);
-  }, [opts.selection, opts.edits, opts.working, opts.layered, opts.commentOn, opts.frames, opts.keepLive]);
+    look(latest.current, lastUsed.current, clock.current);
+  }, [opts.selection, opts.edits, opts.sent, opts.working, opts.layered, opts.commentOn, opts.frames, opts.keepLive]);
 }

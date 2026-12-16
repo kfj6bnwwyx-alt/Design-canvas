@@ -269,6 +269,23 @@ test('an edit to a resting screen is applied once it is live, and verifies', asy
   await claude.close();
   await expect(page.locator('.edit-state')).toHaveClass(/is-verified/);
   await expect(target).not.toHaveClass(/is-resting/);
+  // Verified, and a snapshot taken after it: the edit no longer holds the screen live. Other screens are used, so this
+  // one is no longer among the six most recent, and it rests, showing the page with the edit in it.
+  await page.mouse.move(5, 450);
+  await page.keyboard.press('Escape');
+  for (const i of [0, 1, 2, 3, 4, 5]) {
+    await device(page, i).hover();
+    await page.waitForTimeout(2600);
+  }
+  await page.mouse.move(5, 450);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 90_000 });
+  await expect(snapshot(page, EDIT)).toHaveCount(1);
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, 'verified-edit-rests.png') });
+  // Choosing the edit in the list wakes the screen first, then selects its element.
+  await page.locator('.edit-target').first().click();
+  await expect(target).not.toHaveClass(/is-resting/, { timeout: 20_000 });
+  await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', false, { timeout: 20_000 });
   // Discarded, so the next flow starts from the board as it was.
   await discardEdit(page);
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);

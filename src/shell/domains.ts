@@ -15,6 +15,8 @@ import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
+import { restingScreens } from './restingScreens.ts';
+import { selectEdit } from './selectEdit.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -137,8 +139,8 @@ export interface SelectionDomain
   extends Pick<SelectionApi, 'canvasSel' | 'elementSel' | 'clearSelection' | 'selectItem'>,
     Pick<UiApi, 'pointerOver' | 'copySignal'> {
   selected: SelectionApi['selection'];
-  /** Select an element in a screen's page. */
-  selectInPage: (frameId: string, elementId: string) => void;
+  /** Select an edit's element in its screen's page, waking the screen first when it rests. */
+  selectInPage: (t: TrackedEdit) => void;
 }
 
 type Edits = EditingApi['edits'];
@@ -340,7 +342,12 @@ export function selectionDomain(selection: SelectionApi, ui: UiApi, inspectors: 
     selectItem: selection.selectItem,
     pointerOver: ui.pointerOver,
     copySignal: ui.copySignal,
-    selectInPage: (frameId, elementId) => inspectors.send(frameId, { type: 'select', id: elementId }),
+    selectInPage: (t) =>
+      selectEdit(t, {
+        send: inspectors.send,
+        showsSnapshot: (id) => restingScreens.showsSnapshot(id),
+        whenLive: (id) => restingScreens.whenLive(id),
+      }),
   };
 }
 

@@ -304,6 +304,11 @@ export type ShellMessage =
    */
   | { type: 'set-theme'; theme: Exclude<ThemeSwitch, { kind: 'media' }>; value: string | null }
   /**
+   * Take the page again, even if it looks as it did: an edit on it has been verified, so a snapshot taken from now on
+   * shows what the source has and the screen may rest on it (src/shell/restingNeeds.ts). Held to the usual spacing.
+   */
+  | { type: 'snapshot-again' }
+  /**
    * Show a design token (a custom property on the page's root) with another value, through a stylesheet the canvas owns
    * in the page; `value: null` takes it away. Throwaway, like previews, and the same in every screen (SPEC.md "Tokens").
    */
