@@ -3,6 +3,7 @@
 import { type Board, FRAME_GAP, NOTE_ANGLE, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import { MAX_COORD } from './boardParse.ts';
 import type { Size } from './camera.ts';
+import { headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
@@ -21,7 +22,7 @@ export function noteBox(note: Note, height: number): Box {
   return { x: cx - width / 2, y: cy - tall / 2, width, height: tall };
 }
 
-/** Each screen (with its label), note and document card as a box in world px. */
+/** Each screen (with its label), note, document card and heading as a box in world px. */
 export function itemBoxes(board: Board, sizes: Record<string, Size>, heights: Heights = {}): Box[] {
   return [
     ...board.frames.map((f) => {
@@ -30,6 +31,7 @@ export function itemBoxes(board: Board, sizes: Record<string, Size>, heights: He
     }),
     ...board.notes.map((n) => noteBox(n, heights[n.id] ?? NOTE_SIZE.height)),
     ...(board.docs ?? []).map((d) => ({ x: d.x, y: d.y, width: d.width, height: heights[d.id] ?? DOC_HEIGHT })),
+    ...(board.headings ?? []).map(headingBox),
   ];
 }
 

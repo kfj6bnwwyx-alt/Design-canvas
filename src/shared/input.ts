@@ -20,6 +20,7 @@ export type Action =
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
+  | 'add-heading'
   | 'add-doc'
   | 'undo'
   | 'redo'
@@ -88,6 +89,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: 'D', label: 'Add a draft, a screen not in the app yet' },
       { keys: 'N', label: 'Add a note' },
       { keys: '⇧N', label: 'Add a doc, a page of Markdown' },
+      { keys: '⇧H', label: 'Add a heading, a large label for a row or region of the board' },
     ],
   },
   {
@@ -103,9 +105,9 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     title: 'Edit',
     shortcuts: [
       { keys: '⌘Z / ⇧⌘Z', label: 'Undo / redo' },
-      { keys: '⌘D', label: 'Duplicate the selected screen or note' },
-      { keys: '⌘C / ⌘V', label: 'Copy the selected screen or note, and paste it (at the pointer)' },
-      { keys: '⌫', label: 'Delete the selected screen, note or line' },
+      { keys: '⌘D', label: 'Duplicate the selected screen, note or heading' },
+      { keys: '⌘C / ⌘V', label: 'Copy the selected screen, note or heading, and paste it (at the pointer)' },
+      { keys: '⌫', label: 'Delete the selected screen, note, heading or line' },
       { keys: 'Drag a screen’s name', label: 'Move the screen' },
       { keys: '⌥ + drag', label: 'Move one screen of a set of sizes on its own' },
       { keys: '⌃⌥T', label: 'Tidy up screens' },
@@ -155,6 +157,8 @@ const SHIFT_KEYS: Record<string, Action> = {
   KeyC: 'copy-name',
   // A note's bigger sibling.
   KeyN: 'add-doc',
+  // The big label: H alone is the hand.
+  KeyH: 'add-heading',
 };
 
 /** On their own, by what the key says. */

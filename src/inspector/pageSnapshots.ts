@@ -9,6 +9,8 @@
 
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT, SNAPSHOT_SPREAD, snapshotBytes } from '../shared/snapshots.ts';
+import { pageArrived } from './arrival.ts';
+import { attempt } from './attempt.ts';
 import { brokenPage, loadStatus } from './brokenPage.ts';
 import { inlineImages } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
@@ -134,6 +136,8 @@ export class PageSnapshots {
     private readonly send: (msg: Message) => void,
     private readonly inUse: () => boolean,
     private readonly options: Pick<SerializeOptions, 'styleOf' | 'skip'>,
+    /** Whether the page has finished arriving (arrival.ts); a page still coming in isn't written out. */
+    private readonly arrived: () => boolean = () => attempt(() => pageArrived(), true),
   ) {}
 
   /**
@@ -221,6 +225,7 @@ export class PageSnapshots {
    */
   private check = (): number => {
     if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.inUse()) return CHECK;
+    if (!this.arrived()) return SOONEST_LOOK * 10;
     const until = untilDue(this.clock, Date.now(), this.every, this.jitter);
     if (until > 0) return Math.min(CHECK, Math.max(SOONEST_LOOK, until));
     if (this.broken()) return CHECK;
@@ -235,11 +240,17 @@ export class PageSnapshots {
     return CHECK;
   };
 
+  /** Pictures are drawn smaller only while the screen is left alone and its page has arrived. */
+  private mayEncode = (): boolean => !this.inUse() && this.arrived();
+
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
-    const [images, sheets] = await Promise.all([inlineImages(document), remoteSheets(document)]);
-    if (this.inUse() || !this.mayTake() || this.broken()) {
+    const [images, sheets] = await Promise.all([
+      inlineImages(document, undefined, undefined, { may: this.mayEncode }),
+      remoteSheets(document),
+    ]);
+    if (this.inUse() || !this.mayTake() || this.broken() || !this.arrived()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;
     }

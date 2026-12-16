@@ -57,7 +57,8 @@ export function wakeOnPointer() {
  * screen isn't in use and the shell hasn't said to let it run (idleMotion.ts). `report` hears whether anything is held.
  */
 export function holdMotionWhenIdle(report: (held: boolean) => void = () => {}) {
-  const idle = new IdleMotion(new MotionHold(), withLeeway(pageFrames()), pageSettled, report);
+  const frames = withLeeway(pageFrames());
+  const idle = new IdleMotion(new MotionHold(), frames, () => pageSettled(frames), report);
   // The board clears the mark when the screen's frame loads, which may come just after this page said it holds.
   const retell = () => {
     idle.retell();

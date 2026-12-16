@@ -152,6 +152,10 @@ export class LateFrames implements FrameControl {
     this.tell = fn;
   }
 
+  ranFor(): number | null {
+    return this.frames.ranFor?.() ?? null;
+  }
+
   onFrame(fn: Parameters<FrameControl['onFrame']>[0]): void {
     this.frames.onFrame(fn);
   }

@@ -55,6 +55,7 @@ export function describePublish(s: SummaryInput): string {
   const counts = [
     plural(board.frames.length, 'screen'),
     plural(board.notes.length, 'note'),
+    ...(board.headings?.length ? [plural(board.headings.length, 'heading')] : []),
     plural(s.docs, 'document'),
     ...(s.images ? [`${plural(s.images, 'image')} from the project in them`] : []),
     plural(board.connectors.length, 'line'),

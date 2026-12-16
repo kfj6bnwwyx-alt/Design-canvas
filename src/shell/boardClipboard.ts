@@ -5,10 +5,19 @@
 // document card isn't copied, as it isn't duplicated (a board shows each document once).
 
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, type CanvasItem, type FrameModel, NOTE_SIZE, type Note, sizeOf } from './board.ts';
-import { MAX_NOTES } from './boardParse.ts';
+import { type Board, type CanvasItem, type FrameModel, type Heading, NOTE_SIZE, type Note, sizeOf } from './board.ts';
+import { MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
 import type { Size } from './camera.ts';
-import { type Duplicate, FULL_BOARD, FULL_NOTES, frameCopy, NO_ROOM, noteCopy } from './duplicates.ts';
+import {
+  type Duplicate,
+  FULL_BOARD,
+  FULL_HEADINGS,
+  FULL_NOTES,
+  frameCopy,
+  headingCopy,
+  NO_ROOM,
+  noteCopy,
+} from './duplicates.ts';
 import type { Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
@@ -18,7 +27,10 @@ interface Point {
 }
 
 /** What was copied, as it was: a screen with the size it was drawn at, or a note with its height. */
-export type Clip = { kind: 'frame'; frame: FrameModel; size: Size } | { kind: 'note'; note: Note; height: number };
+export type Clip =
+  | { kind: 'frame'; frame: FrameModel; size: Size }
+  | { kind: 'note'; note: Note; height: number }
+  | { kind: 'heading'; heading: Heading };
 
 /** Why nothing is pasted: nothing was copied. */
 export const NOTHING_COPIED = 'Nothing is copied';
@@ -35,11 +47,24 @@ export function clipOf(b: Board, item: CanvasItem, sizes: Sizes, heights: Height
     const copy = { ...note, runs: note.runs.map((r) => ({ ...r })) };
     return { kind: 'note', note: copy, height: heights[note.id] ?? NOTE_SIZE.height };
   }
+  if (item.kind === 'heading') {
+    const heading = b.headings?.find((h) => h.id === item.id);
+    return heading ? { kind: 'heading', heading: { ...heading } } : null;
+  }
   return null;
 }
 
 /** Whether `item` can be copied at all. */
-export const canCopy = (item: CanvasItem | null): boolean => item?.kind === 'frame' || item?.kind === 'note';
+export const canCopy = (item: CanvasItem | null): boolean =>
+  item?.kind === 'frame' || item?.kind === 'note' || item?.kind === 'heading';
+
+function pasteHeading(b: Board, copied: Heading, sizes: Sizes, heights: Heights, at?: Point): Duplicate | null {
+  if ((b.headings?.length ?? 0) >= MAX_HEADINGS) return null;
+  const here = b.headings?.find((h) => h.id === copied.id);
+  const heading = here ? { ...copied, x: here.x, y: here.y } : copied;
+  const copy = headingCopy(b, heading, sizes, heights, at);
+  return copy ? { kind: 'heading', heading: copy } : null;
+}
 
 /**
  * The paste of `clip` onto `b`: at `at` if that's free, else beside it, or, with no `at`, beside the original, where it
@@ -53,6 +78,7 @@ export function pasteOf(b: Board, clip: Clip, sizes: Sizes, heights: Heights = {
     const copy = frameCopy(b, frame, { ...sizes, [frame.id]: clip.size }, heights, at);
     return copy ? { kind: 'frame', frame: copy } : null;
   }
+  if (clip.kind === 'heading') return pasteHeading(b, clip.heading, sizes, heights, at);
   if (b.notes.length >= MAX_NOTES) return null;
   const here = b.notes.find((n) => n.id === clip.note.id);
   const note = here ? { ...clip.note, x: here.x, y: here.y } : clip.note;
@@ -65,6 +91,7 @@ export function whyNotPasted(b: Board, clip: Clip | null, sizes: Sizes, heights:
   if (!clip) return NOTHING_COPIED;
   if (clip.kind === 'frame' && b.frames.length >= MAX_SCREENS) return FULL_BOARD;
   if (clip.kind === 'note' && b.notes.length >= MAX_NOTES) return FULL_NOTES;
+  if (clip.kind === 'heading' && (b.headings?.length ?? 0) >= MAX_HEADINGS) return FULL_HEADINGS;
   return pasteOf(b, clip, sizes, heights, at) ? null : NO_ROOM;
 }
 

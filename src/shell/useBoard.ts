@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
-import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Note } from './board.ts';
+import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Heading, Note } from './board.ts';
 import {
   copyOfFrame,
   newConnector,
@@ -16,15 +16,18 @@ import {
   withDocRenamed,
   withFrame,
   withFrameChanged,
+  withHeading,
+  withHeadingPatched,
   withNote,
   withNotePatched,
   withoutFrames,
   withoutItem,
 } from './boardChanges.ts';
 import { type Clip, pasteOf } from './boardClipboard.ts';
-import { arrangedBoard, docAt, noteNear, screensAdded, sizesAdded } from './boardMaking.ts';
+import { arrangedBoard, docAt, headingAt, noteNear, screensAdded, sizesAdded } from './boardMaking.ts';
 import { cardHeights } from './cardHeights.ts';
 import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
+import type { HeadingAlign, HeadingSize } from './headings.ts';
 import type { NoteView } from './noteSpot.ts';
 import type { Adopted } from './outsideBoard.ts';
 import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
@@ -60,6 +63,7 @@ export interface BoardApi extends FrameSizesApi {
   placementMoved: PlacedMoves | null;
   updateFrame: (id: string, patch: Partial<FrameModel>) => void;
   updateNote: (id: string, patch: Partial<Note>) => void;
+  updateHeading: (id: string, patch: Partial<Heading>) => void;
   updateConnector: (id: string, patch: Partial<Connector>) => void;
   updateDoc: (id: string, patch: Partial<Doc>) => void;
   /** Every card for the document `from` showing it under its new name `to`. */
@@ -81,6 +85,12 @@ export interface BoardApi extends FrameSizesApi {
   addNote: (x: number, y: number) => Note | null;
   /** A note wanted at x, y, moved to the nearest spot not on top of another note or a card (noteSpot.ts). */
   addNoteNear: (x: number, y: number, view?: NoteView) => Note | null;
+  /** A heading wanted at x, y, moved to the nearest spot clear of what's there (newCardSpot.ts, `freeHeadingAt`). */
+  addHeadingNear: (
+    x: number,
+    y: number,
+    more?: { text?: string; sub?: string; size?: HeadingSize; align?: HeadingAlign },
+  ) => Heading | null;
   /** A card for the document in `slug`, its top left at x, y. */
   addDoc: (x: number, y: number, slug: string) => Doc | null;
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => Connector | null;
@@ -121,6 +131,7 @@ export function useBoard(target: string | null, project: string | null = null): 
 
   const updateFrame = (id: string, patch: Partial<FrameModel>) => changeFrame(id, (f) => ({ ...f, ...patch }));
   const updateNote = (id: string, patch: Partial<Note>) => changeBoard((b) => withNotePatched(b, id, patch));
+  const updateHeading = (id: string, patch: Partial<Heading>) => changeBoard((b) => withHeadingPatched(b, id, patch));
   const updateDoc = (id: string, patch: Partial<Doc>) => changeBoard((b) => withDocPatched(b, id, patch));
 
   /** Put something new on the board, made from the board as it stands. */
@@ -147,6 +158,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     updateFrame,
     updateNote,
     updateDoc,
+    updateHeading,
     renameDocCards: (from, to) => changeBoard((b) => withDocRenamed(b, from, to)),
     updateConnector: (id, patch) => changeBoard((b) => withConnectorPatched(b, id, patch)),
     // A connector has no position of its own: its ends move, by their handles or with what they're attached to.
@@ -154,6 +166,7 @@ export function useBoard(target: string | null, project: string | null = null): 
       if (item.kind === 'frame') changeBoard((b) => withFrameMoved(b, item.id, { x, y }, alone));
       else if (item.kind === 'note') updateNote(item.id, { x, y });
       else if (item.kind === 'doc') updateDoc(item.id, { x, y });
+      else if (item.kind === 'heading') updateHeading(item.id, { x, y });
     },
     addFrame: (like) => added((b) => copyOfFrame(b, like, sizes, cardHeights.all()), withFrame),
     addScreens: (screens) =>
@@ -188,6 +201,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),
     addNoteNear: (x, y, view) => added((b) => noteNear(b, sizes, x, y, view), withNote),
+    addHeadingNear: (x, y, more) => added((b) => headingAt(b, sizes, x, y, more), withHeading),
     addDoc: (x, y, slug) => added((b) => docAt(b, sizes, x, y, slug), withDoc),
     addConnector: (from, to) => added(() => newConnector(from, to), withConnector),
     removeItem: (item) => {

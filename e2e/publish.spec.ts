@@ -45,6 +45,11 @@ test('opens from its sub-path fitted, with every kind of screen, the notes and l
   await expect(note).toContainText('Unedited');
   await expect(note).toHaveAttribute('title', /without this variant’s edits/);
   await expect(page.locator('.note.is-read-only')).toContainText('Published from the e2e fixture');
+  // A heading is drawn as type, at least its floor on screen, and read only.
+  const published = page.locator('.heading').first();
+  await expect(published.locator('.heading-text')).toHaveText('Published headings');
+  await expect(published.locator('.heading-sub')).toHaveText('From the e2e fixture');
+  expect((await published.locator('.heading-text').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(20);
   await expect(page.locator('.connectors .connector-line')).toHaveCount(3);
   await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(3);
   await expect(page.locator('.viewer-comments')).toContainText('Bigger button');
@@ -404,11 +409,13 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // Eight screens, the note and the two documents; the first row is read left to right, then the one below.
-  await expect(options).toHaveCount(11);
-  await expect(options.first()).toHaveAccessibleName(/^Draft, Home draft/);
-  await expect(options.nth(6)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
-  await expect(options.nth(8)).toHaveAccessibleName(/^Document, The fixture brief/);
+  // The heading above the first row, eight screens, the note and the two documents; the first row is read left to
+  // right, then the one below.
+  await expect(options).toHaveCount(12);
+  await expect(options.first()).toHaveAccessibleName(/^Heading, Published headings/);
+  await expect(options.nth(1)).toHaveAccessibleName(/^Draft, Home draft/);
+  await expect(options.nth(7)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
+  await expect(options.nth(9)).toHaveAccessibleName(/^Document, The fixture brief/);
 
   // Typing in the filter is typing: the board's keys (1 fits it, c comments) leave the board alone.
   const view = await boardView(page);
