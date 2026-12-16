@@ -79,10 +79,10 @@ const labelFit = (z: number) =>
  * instead (`align: 'right'`).
  */
 const headingRules = (z: number) =>
-  HEADING_SIZES.map(
+  `${HEADING_SIZES.map(
     (size) =>
       `.heading-${size} { font-size: ${num(headingFont(size, z))}px; }\n.heading-${size} .heading-sub { font-size: ${num(subFont(size, z))}px; }\n`,
-  ).join('') + `.heading.is-selected { ${outline(2, 4, z)} }\n`;
+  ).join('')}.heading.is-selected { ${outline(2, 4, z)} }\n`;
 
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
 export function boardSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
