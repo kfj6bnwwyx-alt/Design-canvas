@@ -34,10 +34,24 @@ export type PackageVersions = Partial<Record<VersionedPackage, PackageVersion>>;
  * the canvas names. Missing entries mean Bootstrap's defaults.
  */
 export interface BootstrapTheme {
-  /** `spacers` 0–5 in px, from `$spacer` (`p-3` is one spacer). */
+  /** `$spacers` in px, one for each class number from 0 (`p-3` is the fourth), from `$spacer` or a map written out. */
   spacers?: number[];
-  /** Theme colours by name (`primary`) as `#rrggbb`, from `$primary` and the like. */
+  /** Theme colours by name (`primary`, `brand`) as `#rrggbb`, from `$primary` and the like or `$theme-colors`. */
   colors?: Record<string, string>;
+  /** `fs-1…6` in px, from `$font-size-base`, `$h1-font-size`… or `$font-sizes`. */
+  fontSizes?: number[];
+  /** The corners `rounded-*` set, in px, for what the project changes: `$border-radius` and its sizes. */
+  radii?: BootstrapRadii;
+}
+
+/** `rounded-1` is `sm`, `rounded` and `rounded-2` are `base`, `rounded-3` is `lg`, then `xl`, `xxl` and `pill`. */
+export interface BootstrapRadii {
+  sm?: number;
+  base?: number;
+  lg?: number;
+  xl?: number;
+  xxl?: number;
+  pill?: number;
 }
 
 /**

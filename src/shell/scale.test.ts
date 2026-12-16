@@ -100,6 +100,43 @@ describe('bootstrapScaleFor', () => {
     expect(themed.describe('color', 'rgb(25, 135, 84)', null)).toBe('text-success');
   });
 
+  it('names a spacing with a step beyond 5, and reads the class number of any step', () => {
+    const wide = bootstrapScaleFor({ spacers: [0, 4, 8, 16, 24, 48, 80] });
+    expect(wide.describe('padding-top', '80px', null)).toBe('pt-6');
+    expect(wide.current('padding-top', 'pt-6 mb-2', null)).toBe('pt-6');
+    expect(wide.step('gap', 48, 1)).toBe(80);
+  });
+
+  it('names a custom theme colour, and knows its class as the one to swap', () => {
+    const brand = bootstrapScaleFor({ colors: { brand: '#7b2cbf' } });
+    expect(brand.describe('color', 'rgb(123, 44, 191)', null)).toBe('text-brand');
+    expect(brand.describe('background-color', 'rgba(123, 44, 191, 0.25)', null)).toBe('bg-brand bg-opacity-25');
+    expect(brand.current('color', 'fw-bold text-brand', null)).toBe('text-brand');
+    expect(brand.current('background-color', 'bg-brand bg-opacity-50', null)).toBe('bg-brand bg-opacity-50');
+    expect(bootstrapScaleFor().current('color', 'text-brand', null)).toBeNull();
+  });
+
+  it('names the fs-* size the project’s Sass gives, and steps along them', () => {
+    const type = bootstrapScaleFor({ fontSizes: [45, 36, 31.5, 27, 22.5, 18] });
+    expect(type.describe('font-size', '27px', null)).toBe('fs-4');
+    expect(type.describe('font-size', '24px', null)).toBe('24px');
+    expect(type.onScale('font-size', '24px')).toBe(false);
+    expect(type.step('font-size', 18, 1)).toBe(22.5);
+    expect(bootstrapScaleFor().describe('font-size', '24px', null)).toBe('fs-4');
+  });
+
+  it('names the corner the project’s Sass gives, and steps along them', () => {
+    const corners = bootstrapScaleFor({ radii: { base: 8, lg: 12, pill: 1600 } });
+    expect(corners.describe('border-radius', '12px', null)).toBe('rounded-3');
+    expect(corners.describe('border-radius', '8px', null)).toBe('rounded');
+    expect(corners.describe('border-radius', '6px', null)).toBe('6px');
+    expect(corners.describe('border-radius', '4px', null)).toBe('rounded-1');
+    expect(corners.describe('border-radius', '9999px', null)).toBe('rounded-pill');
+    expect(corners.describe('border-radius', '1000px', null)).toBe('1000px');
+    expect(corners.step('border-radius', 8, 1)).toBe(12);
+    expect(bootstrapScaleFor().describe('border-radius', '8px', null)).toBe('rounded-3');
+  });
+
   it('is Bootstrap’s own scale with no theme', () => {
     expect(bootstrapScaleFor().describe('padding-top', '24px', null)).toBe('pt-4');
     expect(bootstrapScaleFor({}).describe('color', 'rgb(13, 110, 253)', null)).toBe('text-primary');
