@@ -92,6 +92,8 @@ export interface ElementSnapshot {
   ancestors: string[];
   /** Props that currently carry a live override. */
   overridden: StyleProp[];
+  /** The root element's computed font size in px: what one `rem` is here (the shell can't see it). */
+  rootFontSize?: number;
   /** Elements on the page with the same tag and classes, this one included: >1 suggests a shared component. */
   similar: number;
   /**

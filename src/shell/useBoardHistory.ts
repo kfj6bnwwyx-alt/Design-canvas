@@ -1,11 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { withChangeCarried } from './carriedChange.ts';
+import type { TrackedEdit } from './edits.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { startedAt } from './outsideBoard.ts';
 import { pageMoved as pageMovedIn } from './pageMoves.ts';
 import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
+import { rebaseUndone } from './undoRebase.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
 import { type DraftTextApi, useDraftText } from './useDraftText.ts';
@@ -20,6 +22,8 @@ interface Options {
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
   layers: Layers;
+  /** Whether an edit is in the source and checked: what undo leaves is then what the source holds (undoRebase.ts). */
+  verified: (t: TrackedEdit) => boolean;
   /** Says what went wrong, where other failures on the board are said. */
   report: (err: Error) => void;
 }
@@ -32,7 +36,15 @@ interface BoardHistoryApi {
 }
 
 /** Text changed in place on a draft, and undo over that, the board and the edits. */
-export function useBoardHistory({ boards, edits, actions, selection, layers, report }: Options): BoardHistoryApi {
+export function useBoardHistory({
+  boards,
+  edits,
+  actions,
+  selection,
+  layers,
+  verified,
+  report,
+}: Options): BoardHistoryApi {
   const { board, sizes } = boards;
   const draftText = useDraftText(actions.reloadPage);
   const snapshot = useMemo(
@@ -41,7 +53,10 @@ export function useBoardHistory({ boards, edits, actions, selection, layers, rep
   );
   const history = useUndo(snapshot, (to, from) => {
     boards.restore(to.board);
-    edits.restore(to.edits);
+    // An edit undone past a verified one that was changed again starts from what the source holds, not from its own start.
+    const restored = rebaseUndone(to.edits, from.edits, verified);
+    if (restored !== to.edits) history.reshape((h) => ({ ...h, present: { ...h.present, edits: restored } }));
+    edits.restore(restored);
     draftText.restore(to.drafts, from.drafts).catch(report);
     // A screen's page changing takes a load, unlike the rest of the board.
     for (const f of to.board.frames) {
