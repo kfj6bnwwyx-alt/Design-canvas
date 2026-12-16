@@ -26,4 +26,4 @@ const READING: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type']>
  * published draft or a person's site must not let a board do (`describe-at` is left out for the same reason).
  */
 export const isReadingMessage = (msg: ShellMessage, snapshotPage = false): boolean =>
-  READING.has(msg.type) || (snapshotPage && msg.type === 'press-at');
+  READING.has(msg.type) || (snapshotPage && (msg.type === 'press-at' || msg.type === 'link-at'));

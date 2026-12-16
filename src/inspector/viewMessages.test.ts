@@ -52,6 +52,12 @@ describe('isReadingMessage', () => {
     expect(isReadingMessage(msg('press-at'))).toBe(false);
   });
 
+  it("takes link-at from a last-seen snapshot's inspector only", () => {
+    expect(isReadingMessage(msg('link-at'), true)).toBe(true);
+    expect(isReadingMessage(msg('link-at'), false)).toBe(false);
+    expect(isReadingMessage(msg('link-at'))).toBe(false);
+  });
+
   it('never takes describe-at, whatever the page', () => {
     expect(isReadingMessage(msg('describe-at'), true)).toBe(false);
   });

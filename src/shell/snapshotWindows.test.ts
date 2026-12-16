@@ -74,4 +74,21 @@ describe('SnapshotWindows', () => {
     windows.register('a', null);
     expect(windows.isHandingOver('a')).toBe(false);
   });
+
+  it('takes a link a snapshot tells of only once, soon after the board asked for it', () => {
+    const windows = new SnapshotWindows();
+    const post = vi.fn();
+    windows.register('a', frame({ postMessage: post }));
+    windows.followLink('a', 1, 2, 1000);
+    expect(post).not.toHaveBeenCalled(); // not yet inspectable
+    expect(windows.takeAsk('a', 1000)).toBe(false);
+    windows.welcomed('a');
+    windows.ready('a');
+    windows.followLink('a', 1, 2, 1000);
+    expect(post).toHaveBeenCalledWith({ type: 'link-at', x: 1, y: 2, channel: expect.any(String) }, '*');
+    expect(windows.takeAsk('a', 1500)).toBe(true);
+    expect(windows.takeAsk('a', 1500)).toBe(false);
+    windows.followLink('a', 1, 2, 1000);
+    expect(windows.takeAsk('a', 3000)).toBe(false);
+  });
 });
