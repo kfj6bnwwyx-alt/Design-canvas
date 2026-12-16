@@ -1,12 +1,14 @@
 // Checking that an applied edit really landed (SPEC.md section 6): which
 // screens can show it, and whether the measured styles match.
 
+import type { Change } from '../shared/edit.ts';
 import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { sameColor } from './colors.ts';
 import { changeKey, onPage, type TrackedEdit } from './edits.ts';
 import { px } from './scaleCore.ts';
 import { type Compare, normalValue, PROPS } from './styleProps.ts';
+import { type Shadowed, shadowedEverywhere } from './variantOverride.ts';
 import { deviceByName } from './viewport.ts';
 
 /** The props one screen must show, and the values they should have. */
@@ -22,25 +24,52 @@ export interface Check {
  * when some change has no screen to be checked in yet (the page isn't open, or
  * not at that device size).
  */
-export function plan(t: TrackedEdit, frames: FrameModel[], connected: Record<string, boolean>): Check[] | null {
-  // Only the screens that show this edit: its variant, or the ordinary screens for a shared edit.
-  const inGroup = (f: FrameModel) => (t.group ? f.id === t.group : !f.variant);
-  const showing = frames.filter((f) => connected[f.id] && inGroup(f) && onPage(t, f.path));
+export function plan(
+  t: TrackedEdit,
+  frames: FrameModel[],
+  connected: Record<string, boolean>,
+  shadowed: Shadowed = () => false,
+): Check[] | null {
+  const showing = showingFrames(t, frames, connected);
   const checks = new Map<string, Check>();
+  let unseen = 0;
   for (const c of t.edit.changes) {
     const value = t.values[changeKey(c.prop, c.media)]?.to;
     if (value === undefined) continue;
-    const where = showing.filter((f) => !c.media || deviceByName(f.device).media === c.media);
-    if (!where.length) return null;
-    for (const f of where) {
-      const check = checks.get(f.id) ?? { frameId: f.id, expected: {} };
-      // An all-widths change is overridden by a breakpoint change on the same screen.
-      if (!c.media && check.expected[c.prop as StyleProp] !== undefined) continue;
-      check.expected[c.prop as StyleProp] = value;
-      checks.set(f.id, check);
-    }
+    const where = screensFor(c, showing, shadowed);
+    if (where === 'unseen') unseen++;
+    else if (where === null) return null;
+    else for (const f of where) expectIn(checks, f, c, value);
   }
-  return [...checks.values()];
+  // Nothing checkable but changes no screen can show: not verified, and not failed either.
+  return checks.size === 0 && unseen > 0 ? null : [...checks.values()];
+}
+
+/**
+ * The screens a change is read in: where it applies, less those where a class under a variant sets the property (the
+ * base class's change can't show there). `unseen` when it applies in some but every one of them shows the variant's
+ * class; null when none shows the page at the change's device yet.
+ */
+function screensFor(c: Change, showing: readonly FrameModel[], shadowed: Shadowed): FrameModel[] | 'unseen' | null {
+  const there = showing.filter((f) => !c.media || deviceByName(f.device).media === c.media);
+  const where = there.filter((f) => !shadowed(c, f));
+  if (where.length) return where;
+  return shadowedEverywhere(c, there, shadowed) ? 'unseen' : null;
+}
+
+/** Add what a change expects to the screen's check. */
+function expectIn(checks: Map<string, Check>, f: FrameModel, c: Change, value: string) {
+  const check = checks.get(f.id) ?? { frameId: f.id, expected: {} };
+  // An all-widths change is overridden by a breakpoint change on the same screen.
+  if (!c.media && check.expected[c.prop as StyleProp] !== undefined) return;
+  check.expected[c.prop as StyleProp] = value;
+  checks.set(f.id, check);
+}
+
+/** The screens that show this edit: its variant, or the ordinary screens for a shared edit, that are connected. */
+export function showingFrames(t: TrackedEdit, frames: readonly FrameModel[], connected: Record<string, boolean>) {
+  const inGroup = (f: FrameModel) => (t.group ? f.id === t.group : !f.variant);
+  return frames.filter((f) => connected[f.id] && inGroup(f) && onPage(t, f.path));
 }
 
 /** Half a pixel either way: fractional layout and rounding, not a real difference. */

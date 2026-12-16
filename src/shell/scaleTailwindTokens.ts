@@ -8,6 +8,8 @@ import { PROPS } from './styleProps.ts';
 interface Theme {
   v4: boolean;
   colors: Set<string>;
+  /** v4's `--leading-*` names. */
+  leadings: Set<string>;
   radii: Record<string, number>;
   /** v4's named `--spacing-*` steps. */
   keys: Record<string, number>;
@@ -32,6 +34,8 @@ function themed(tw: Theme, prop: StyleProp, name: string): string | null {
   if (kind === 'radius' && radius && Object.hasOwn(tw.radii, radius)) return `${prefix}-${radius}`;
   const spacing = inNamespace(name, 'spacing');
   if (SPACING_KINDS.has(kind) && spacing && Object.hasOwn(tw.keys, spacing)) return `${prefix}-${spacing}`;
+  const leading = inNamespace(name, 'leading');
+  if (kind === 'line-height' && leading && tw.leadings.has(leading)) return `${prefix}-${leading}`;
   if (kind === 'font-size' && text && Object.hasOwn(tw.sizes, text)) return `${prefix}-${text}`;
   return null;
 }

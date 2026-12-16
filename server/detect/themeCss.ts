@@ -9,8 +9,9 @@ export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
   for (const body of themeBodies(stripComments(css))) {
     for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
       const px = toPx(value.trim());
+      if (/^leading-[\w-]+$/.test(name)) addName(out, 'leadings', name.slice(8));
       if (px !== null) addToTheme(out, name, px);
-      else if (isColorName(name)) addColor(out, name.slice(6));
+      else if (isColorName(name)) addName(out, 'colors', name.slice(6));
     }
   }
   return out;
@@ -20,9 +21,9 @@ export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
 const isColorName = (name: string) => /^color-[\w-]+$/.test(name);
 const MAX_COLORS = 2000;
 
-function addColor(out: Omit<TailwindTheme, 'version'>, name: string): void {
-  const colors = out.colors ?? [];
-  if (colors.length < MAX_COLORS && !colors.includes(name)) out.colors = [...colors, name];
+function addName(out: Omit<TailwindTheme, 'version'>, list: 'colors' | 'leadings', name: string): void {
+  const names = out[list] ?? [];
+  if (names.length < MAX_COLORS && !names.includes(name)) out[list] = [...names, name];
 }
 
 function addToTheme(out: Omit<TailwindTheme, 'version'>, name: string, px: number): void {

@@ -87,6 +87,7 @@ type Theme = Omit<TailwindTheme, 'version'>;
 function mergeTheme(into: Theme, from: Theme): void {
   if (from.spacing !== undefined) into.spacing = from.spacing;
   if (from.colors) into.colors = [...new Set([...(into.colors ?? []), ...from.colors])];
+  if (from.leadings) into.leadings = [...new Set([...(into.leadings ?? []), ...from.leadings])];
   for (const key of ['text', 'radius', 'breakpoints', 'spacingNames'] as const) {
     if (from[key]) into[key] = { ...into[key], ...from[key] };
   }

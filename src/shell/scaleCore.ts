@@ -25,6 +25,13 @@ export interface CssScale {
   describe(prop: StyleProp, value: string, scope: Scope | null, was?: Was): string;
   /** The class on the element that sets `prop` in this scope today, or null (then `from` is the CSS value). */
   current(prop: StyleProp, classes: string, scope: Scope | null): string | null;
+  /**
+   * The class under a width variant (`md:p-6`) that sets `prop` on an element with these `classes` at a screen `width` px
+   * wide, when there is one: it, not the base class, is what the page shows there. Absent where a framework has no variants.
+   */
+  inForce?(prop: StyleProp, classes: string, width: number): string | null;
+  /** Whether a class under a width variant (`md:p-6`) applies at a screen `width` px wide; false for any other class. */
+  appliesAt?(cls: string, width: number): boolean;
   /** Whether `value` is on the framework's scale; false flags an edit for the guardrails. */
   onScale(prop: StyleProp, value: string): boolean;
   /**

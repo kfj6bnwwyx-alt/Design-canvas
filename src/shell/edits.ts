@@ -50,6 +50,8 @@ export interface PayloadPair extends Pair {
   offScale?: boolean;
   token?: string;
   fromToken?: string;
+  /** The class under a width variant that sets the prop at the screen's width (`md:p-6`); see `Change.overriddenBy`. */
+  overriddenBy?: string;
 }
 
 export interface EditContext {
@@ -270,8 +272,13 @@ const described = (el: ElementSnapshot) => ({
   similar: el.similar,
 });
 
-/** The change with `offScale` and `token` set or cleared; the payload only carries them when they hold. */
-function withFlags(c: Change, { offScale, token }: PayloadPair): Change {
-  const { offScale: _, token: __, ...rest } = c;
-  return { ...rest, ...(offScale && { offScale: true as const }), ...(token && { token }) };
+/** The change with `offScale`, `token` and `overriddenBy` set or cleared; the payload only carries them when they hold. */
+function withFlags(c: Change, { offScale, token, overriddenBy }: PayloadPair): Change {
+  const { offScale: _, token: __, overriddenBy: ___, ...rest } = c;
+  return {
+    ...rest,
+    ...(offScale && { offScale: true as const }),
+    ...(token && { token }),
+    ...(overriddenBy && { overriddenBy }),
+  };
 }
