@@ -29,13 +29,22 @@ function spotFor(button: HTMLElement, rows: number): MenuSpot {
   return { ...spot, maxHeight: Math.min(spot.maxHeight, TALLEST) };
 }
 
+/**
+ * Whether a scroll somewhere moves the button a list hangs from: the page or a scroller that holds the button. The
+ * list's own scrolling doesn't, nor does a text field's, whose text scrolls inside it as it takes the focus.
+ */
+export function scrollMovesList(target: EventTarget | null, wrapper: HTMLElement | null): boolean {
+  if (!wrapper) return false;
+  if (target === wrapper.ownerDocument) return true;
+  return target instanceof Element && target.contains(wrapper);
+}
+
 /** A list placed against the window is left behind when the panel scrolls or the window changes: it closes instead. */
 export function useClosedByMoving(open: boolean, ref: { current: HTMLElement | null }, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const onScroll = (e: Event) => {
-      // The list's own scrolling is not the panel's.
-      if (!(e.target instanceof Node && ref.current?.querySelector('.token-choices')?.contains(e.target))) close();
+      if (scrollMovesList(e.target, ref.current)) close();
     };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
