@@ -46,6 +46,8 @@ export class RestingScreens {
   private readonly listeners = new Set<Listener>();
   /** What a render compares: replaced whenever a screen's state changes. */
   private current: Readonly<Record<string, RestingState>> = {};
+  /** When a live screen's page was last loaded again by itself (a reload from the dev server): snapshots older than it are of old code. */
+  private staleAt: number | null = null;
   /** Turned off: nothing rests (the View menu's *Keep every screen live*). */
   private off = false;
 
@@ -90,11 +92,17 @@ export class RestingScreens {
     return rested;
   }
 
+  /** Whether the screen's page is loading under its snapshot, woken. */
+  isWaking(frameId: string): boolean {
+    return this.states.get(frameId) === 'waking';
+  }
+
   /** Bring a resting screen back: its live page loads, under the snapshot. */
-  wake(frameId: string): void {
+  wake(frameId: string, refresh = false): void {
     if (this.states.get(frameId) !== 'resting') return;
     this.states.set(frameId, 'waking');
-    this.woke.set(frameId, this.now());
+    // Waking only to take a new snapshot isn't use, so the screen rests again as soon as it has one.
+    if (!refresh) this.woke.set(frameId, this.now());
     this.graces.set(
       frameId,
       setTimeout(() => this.settle(frameId), WAKE_GRACE),
@@ -104,14 +112,22 @@ export class RestingScreens {
 
   /** The screen's live page said it's ready: it's live, and the snapshot goes. */
   pageLoaded(frameId: string): void {
+    // A live page loaded again with nobody having used it: the dev server reloaded it, so the code changed.
+    if (!this.states.has(frameId) && this.loaded.has(frameId) && !this.touchedSet.has(frameId))
+      this.staleAt = this.now();
     this.loaded.set(frameId, this.now());
     this.touchedSet.delete(frameId);
     this.settle(frameId);
   }
 
-  /** When the screen was last woken, if it has been. */
+  /** When the screen was last woken, if it has been; not for a wake only to take a new snapshot. */
   wokeAt(frameId: string): number | null {
     return this.woke.get(frameId) ?? null;
+  }
+
+  /** When the app's code last changed under live screens (see `staleAt`), or null. */
+  staleSince(): number | null {
+    return this.staleAt;
   }
 
   /** When the screen's live page last loaded, if it has. */

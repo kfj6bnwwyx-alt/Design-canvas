@@ -2,10 +2,12 @@ import { type RefObject, useEffect, useRef } from 'react';
 import type { FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import type { TrackedEdit } from './edits.ts';
+import { GestureQuiet } from './gestureQuiet.ts';
 import { planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
 import { restTimes } from './restingFacts.ts';
 import { screensNeedingPage } from './restingNeeds.ts';
+import { screensToRefresh } from './restingRefresh.ts';
 import { restingScreens } from './restingScreens.ts';
 import { screenHover } from './screenHover.ts';
 import { screenUse } from './screenUse.ts';
@@ -64,6 +66,7 @@ function factsOf(o: Options, lastUsed: Map<string, number>): Facts {
     }),
     lastUsed,
     resting: (id) => restingScreens.showsSnapshot(id),
+    waking: (id) => restingScreens.isWaking(id),
     touched: (id) => restingScreens.isTouched(id),
     loadedAt: (id) => restingScreens.loadedAt(id),
     wokeAt: (id) => restingScreens.wokeAt(id),
@@ -79,6 +82,12 @@ function noteUse(facts: Facts, lastUsed: Map<string, number>, now: number): void
   }
 }
 
+/** Whether someone is dragging or panning the board. */
+export const gestures = new GestureQuiet();
+
+/** Whether the board can take pages loading: nobody is dragging or panning it, and the tab is in front. */
+const calm = { moving: () => gestures.busy(), visible: () => document.visibilityState !== 'hidden' };
+
 /** One look at the board: who has been using what, then who rests and who wakes. */
 function look(o: Options, lastUsed: Map<string, number>): void {
   const now = Date.now();
@@ -87,8 +96,10 @@ function look(o: Options, lastUsed: Map<string, number>): void {
   }
   const facts = factsOf(o, lastUsed);
   noteUse(facts, lastUsed, now);
-  const plan = planResting(candidates(facts), now, restTimes(window.location.search));
+  const cands = candidates(facts);
+  const plan = planResting(cands, now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
+  for (const id of screensToRefresh(cands, restingScreens.staleSince(), calm)) restingScreens.wake(id, true);
   // Their pages are gone: nothing is to be applied to or measured in them until they load again. A screen the plan
   // chose but that stays live (Keep every screen live) has its page, and so is still heard.
   for (const id of restingScreens.rest(plan.rest)) o.pageLeaving(id);
@@ -104,9 +115,11 @@ export function useResting(opts: Options): void {
 
   useEffect(() => {
     const stop = screenHover.watch();
+    const stopGestures = gestures.watch();
     const timer = setInterval(() => look(latest.current, lastUsed.current), LOOK_EVERY);
     return () => {
       stop();
+      stopGestures();
       clearInterval(timer);
     };
   }, [latest]);

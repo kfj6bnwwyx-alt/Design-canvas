@@ -22,6 +22,8 @@ export interface Facts {
   lastUsed: ReadonlyMap<string, number>;
   /** Whether each screen's page is out of its live page now (resting, or waking). */
   resting: (frameId: string) => boolean;
+  /** Whether a screen's live page is loading under its snapshot. */
+  waking: (frameId: string) => boolean;
   /** Whether someone used a screen in Interact since it loaded. */
   touched: (frameId: string) => boolean;
   loadedAt: (frameId: string) => number | null;
@@ -40,6 +42,7 @@ export function candidate(f: FrameModel, facts: Facts): Candidate {
   return {
     id: f.id,
     resting: facts.resting(f.id),
+    waking: facts.waking(f.id),
     using: facts.using.has(f.id),
     lastUsed: lastUsedOf(f, facts),
     needsPage: facts.needsPage.has(f.id),

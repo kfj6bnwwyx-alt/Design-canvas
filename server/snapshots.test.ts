@@ -139,6 +139,17 @@ describe('SnapshotFiles', () => {
       expect((await new SnapshotFiles(root, { on: true }).list()).find((i) => i.id === designed.id)?.status).toBe(404);
     });
 
+    it('keeps a page whose own requests failed (424) only where there is no good snapshot of it, and a good one then replaces it', async () => {
+      const banner = await guarded.write({ ...upload('<h1>Could not load</h1>', '/orders'), status: 424 });
+      expect(banner.status).toBe(424);
+      const good = await guarded.write(upload('<h1>Orders: 3</h1>', '/orders'));
+      expect(good.status).toBeUndefined();
+      await expect(guarded.write({ ...upload('<h1>Could not load</h1>', '/orders'), status: 424 })).rejects.toThrow(
+        /good/,
+      );
+      expect(await guarded.read(good.id)).toBe('<h1>Orders: 3</h1>');
+    });
+
     it('judges a page by the status its own screen loaded it with too, the worse of that and the last served', async () => {
       served['/dashboard'] = 200;
       const good = await guarded.write(upload('<h1>Dashboard</h1>', '/dashboard'));

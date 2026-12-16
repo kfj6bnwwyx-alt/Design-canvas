@@ -6,7 +6,18 @@
 
 import { MAX_SNAPSHOT_ELEMENTS, SCROLL_MARK } from '../shared/snapshots.ts';
 import { fieldState, metaContent, secretMeta, secretName, stateBlob, typedText } from './pagePrivacy.ts';
-import { adoptedStyles, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
+import {
+  addressAttribute,
+  loadedAttribute,
+  MASKED,
+  MASKED_RULE,
+  markedPrivate,
+  maskText,
+  withoutStyleUrls,
+  wordsAttribute,
+} from './pagePrivate.ts';
+import { adoptedStyles, type CssAssets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
+import type { SharedImages } from './sharedImages.ts';
 
 export interface SerializeOptions {
   /** An element's inline style as the page has it, without the canvas's previews; undefined keeps the attribute. */
@@ -17,6 +28,12 @@ export interface SerializeOptions {
   images?: ReadonlyMap<Element, string>;
   /** Another site's stylesheets the page can't read, as fetched (`remoteSheets`), by `<link>`. */
   sheets?: ReadonlyMap<Element, string>;
+  /** What stylesheets and style attributes point at, written in as data: fonts and background images. */
+  assets?: CssAssets;
+  /** The copies of background images, written once at the end of the body, which `assets.data` points at. */
+  shared?: SharedImages;
+  /** Another site's stylesheet's text as the snapshot writes it (`FontPlan.remote`). */
+  remoteSheet?: (text: string, address: string) => string;
   /** Where the page was scrolled to, marked so the snapshot can open there. */
   scrollY?: number;
   maxElements?: number;
@@ -58,6 +75,9 @@ const runsScript = (url: string) => /^javascript:/i.test(url.replace(/[\t\n\r]/g
 class Writer {
   readonly out: string[] = [];
   elements = 0;
+  /** How deep in what a page marks private the writer is (pagePrivate.ts), and how many such elements it has written. */
+  hidden = 0;
+  masked = 0;
   readonly base: string;
 
   constructor(
@@ -84,25 +104,41 @@ export function serializePage(doc: Document, o: SerializeOptions = {}): Serializ
 
 function writeElement(w: Writer, el: Element): void {
   if (w.full || leftOut(w, el)) return;
+  const marked = markedPrivate(el);
+  if (marked) {
+    w.hidden++;
+    w.masked++;
+  }
+  try {
+    writeKept(w, el, marked);
+  } finally {
+    if (marked) w.hidden--;
+  }
+}
+
+function writeKept(w: Writer, el: Element, marked: boolean): void {
   w.elements++;
   const tag = tagFor(el);
   if (tag === 'style' || (tag === 'link' && el instanceof HTMLLinkElement && el.sheet)) {
     writeSheet(w, el);
     return;
   }
-  w.out.push(`<${tag}${attributes(w, el)}>`);
+  w.out.push(`<${tag}${attributes(w, el, marked)}>`);
   if (VOID.has(tag)) return;
   if (tag === 'head') writeHeadStart(w);
   writeShadow(w, el);
   writeChildren(w, el, tag);
-  if (tag === 'head') w.out.push(adoptedStyles(w.doc, w.base));
+  if (tag === 'head') w.out.push(adoptedStyles(w.doc, w.base, w.o.assets));
   if (tag === 'body') writeScrollMark(w);
+  if (tag === 'body' && w.o.shared) w.out.push(w.o.shared.style());
+  if (tag === 'body' && w.masked) w.out.push(MASKED_RULE);
   w.out.push(`</${tag}>`);
 }
 
 function leftOut(w: Writer, el: Element): boolean {
   const tag = el.localName;
   if (DROPPED.has(tag) || w.o.skip?.(el)) return true;
+  if (w.hidden > 0 && (tag === 'source' || tag === 'track')) return true;
   if (tag === 'meta') return el.hasAttribute('http-equiv');
   if (tag === 'link') return !keptLink(el);
   // An inlined picture stands for every source a `<picture>` offers: a source would win over it.
@@ -140,7 +176,7 @@ function writeScrollMark(w: Writer): void {
 /** A stylesheet as a `<style>` with its rules as text; one that can't be read stays a link to it. */
 function writeSheet(w: Writer, el: Element): void {
   const sheet = (el as HTMLStyleElement | HTMLLinkElement).sheet;
-  const text = (sheet ? sheetText(sheet, w.base) : null) ?? w.o.sheets?.get(el) ?? null;
+  const text = (sheet ? sheetText(sheet, w.base, 0, w.o.assets) : null) ?? remoteText(w, el);
   if (text === null && el.localName === 'link') {
     w.out.push(`<link${attributes(w, el)}>`);
     return;
@@ -151,12 +187,22 @@ function writeSheet(w: Writer, el: Element): void {
   w.out.push(`<style${mediaAttr}>${css}</style>`);
 }
 
+/** Another site's stylesheet, as text, if it was fetched. */
+function remoteText(w: Writer, el: Element): string | null {
+  const text = w.o.sheets?.get(el) ?? null;
+  const address = (el as HTMLLinkElement).href;
+  return text !== null && address && w.o.remoteSheet ? w.o.remoteSheet(text, address) : text;
+}
+
 function writeShadow(w: Writer, el: Element): void {
   const root = el.shadowRoot;
   if (!root) return;
   w.out.push('<template shadowrootmode="open">');
-  w.out.push(adoptedStyles(root, w.base));
+  w.out.push(adoptedStyles(root, w.base, w.o.assets));
+  const before = w.masked;
   for (const child of Array.from(root.childNodes)) writeNode(w, child, '');
+  // The page's rule for backgrounds doesn't reach into a shadow root, so what is marked in it (or the host is) has its own.
+  if (w.masked > before || w.hidden > 0) w.out.push(MASKED_RULE);
   w.out.push('</template>');
 }
 
@@ -172,27 +218,57 @@ function writeNode(w: Writer, node: Node, parentTag: string): void {
     return;
   }
   if (node.nodeType !== Node.TEXT_NODE) return;
-  const text = node.textContent ?? '';
+  const text = w.hidden > 0 ? maskText(node.textContent ?? '') : (node.textContent ?? '');
   w.out.push(RAW_TEXT.has(parentTag) ? text : escapeText(text));
 }
 
-function attributes(w: Writer, el: Element): string {
+function attributes(w: Writer, el: Element, marked = false): string {
   const parts: string[] = [];
-  for (const [name, value] of attributeList(w, el)) {
+  for (const [name, value] of attributeList(w, el, marked)) {
     parts.push(value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`);
   }
   return parts.join('');
 }
 
 /** The attributes to write: the element's own, cleaned, with fields empty (`fieldState`). */
-function attributeList(w: Writer, el: Element): [string, string][] {
+function attributeList(w: Writer, el: Element, marked = false): [string, string][] {
   const list = new Map<string, string>();
   for (const attr of Array.from(el.attributes)) {
     const value = cleanAttribute(w, el, attr.name, attr.value);
     if (value !== null) list.set(attr.name, value);
   }
   stateOf(w, el, list);
+  if (w.hidden > 0) hide(el, list, marked);
   return [...list];
+}
+
+/** What is marked private: its words in attributes as blocks, nothing to load, and the size it had. */
+function hide(el: Element, list: Map<string, string>, marked: boolean): void {
+  for (const [name, value] of list) {
+    if (wordsAttribute(name)) list.set(name, maskText(value));
+    else if (loadedAttribute(name) || addressAttribute(name, value)) list.delete(name);
+    else if (name.toLowerCase() === 'style') list.set(name, withoutStyleUrls(value));
+  }
+  if (marked) list.set(MASKED, '');
+  if (marked || el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg') keepBox(el, list);
+}
+
+/**
+ * The box the element had: its border box, as a minimum for a block and as the size of a picture or svg, which is left
+ * out. `box-sizing` goes with it, or a padding and a border would be counted twice; an inline element has no box to keep.
+ */
+function keepBox(el: Element, list: Map<string, string>): void {
+  const { width, height } = el.getBoundingClientRect();
+  if (!width && !height) return;
+  if (el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline') return;
+  const sized = el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg';
+  const [w, h] = sized ? ['width', 'height'] : ['min-width', 'min-height'];
+  addStyle(list, `box-sizing:border-box!important;${w}:${width}px!important;${h}:${height}px!important`);
+}
+
+function addStyle(list: Map<string, string>, css: string): void {
+  const style = list.get('style') ?? '';
+  list.set('style', `${style}${style && !style.trim().endsWith(';') ? ';' : ''}${css}`);
 }
 
 function cleanAttribute(w: Writer, el: Element, name: string, value: string): string | null {
@@ -209,7 +285,7 @@ function cleanAttribute(w: Writer, el: Element, name: string, value: string): st
 function styleAttribute(w: Writer, el: Element, value: string): string | null {
   const own = w.o.styleOf?.(el);
   const style = own === undefined ? value : own;
-  return style ? wholeUrlsInCss(style, w.base) : null;
+  return style ? wholeUrlsInCss(style, w.base, w.o.assets?.data) : null;
 }
 
 function wholeSrcset(value: string, base: string): string {
@@ -246,7 +322,7 @@ function emptyFrame(el: Element, list: Map<string, string>): void {
 }
 
 function pictureState(w: Writer, el: Element, list: Map<string, string>): void {
-  const data = w.o.images?.get(el);
+  const data = w.hidden > 0 ? undefined : w.o.images?.get(el);
   if (!data) {
     if (el.localName === 'canvas') list.set('alt', '');
     // A picture left as a link loads at once: a snapshot is looked at whole, and a lazy one waits for a scroll.
