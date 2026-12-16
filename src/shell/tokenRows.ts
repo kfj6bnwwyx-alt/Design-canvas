@@ -8,6 +8,7 @@ import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
 import { tripletColor } from './tripletColors.ts';
 
 export type TokenGroup = 'colors' | 'sizes' | 'other';
@@ -46,6 +47,8 @@ export interface TokenRow {
   edited: boolean;
   /** What the page declares it as, when that refers to something else (`var(--brand)`): the value is that one's, not its own. */
   follows?: string;
+  /** The token it points at, when its declaration (or its edit) is exactly `var(--that)`: the value is that one's. */
+  pointsAt?: string;
   /** The colour to paint where the value isn't one a colour well reads: a name the browser knows, or a triplet a page wraps. */
   look?: string;
   /** For a triplet, the function it is written for: a pick is written back as three numbers for it. */
@@ -67,14 +70,10 @@ export const followed = (declared: string | undefined): string | undefined =>
 
 /** How the field says that typing a value writes a literal over a reference. */
 export const followsNote = (follows: string): string =>
-  `Declared as ${follows}. A value typed here is written as a literal in its place.`;
+  `Declared as ${follows}. A value typed here is written as a literal in its place; type another token’s name to point at it instead.`;
 
-/**
- * The page's tokens with the board's edits laid over, in the order the page declares them. A token that is edited but
- * the page no longer reports (its screens are away, or Claude has changed the source and renamed it) is still listed,
- * from its edit, so it can be reset.
- */
-export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdit[]): TokenRow[] {
+/** The edits' tokens, each with the value the page had on screen and the value the edit asks for. */
+function changesOf(edits: readonly TrackedEdit[]): Map<string, { from: string; to: string }> {
   const changed = new Map<string, { from: string; to: string }>();
   for (const t of edits) {
     const name = tokenNameOf(t);
@@ -83,11 +82,26 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
     const from = t.edit.token?.computed ?? t.edit.changes[0]?.from ?? to;
     if (name !== null && to !== undefined && from !== undefined) changed.set(name, { from, to });
   }
+  return changed;
+}
+
+/**
+ * The page's tokens with the board's edits laid over, in the order the page declares them. A token that is edited but
+ * the page no longer reports (its screens are away, or Claude has changed the source and renamed it) is still listed,
+ * from its edit, so it can be reset. A token that points at another shows that one's value, edited or not.
+ */
+export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdit[]): TokenRow[] {
+  const changed = changesOf(edits);
+  const texts = tokenTexts(live, edits);
+  // What each token holds of its own: an edit's literal over the page's value. A reference's value comes from its target.
+  const values = new Map(live.map((t) => [t.name, t.value]));
+  for (const [name, { to }] of changed) if (!pointsAt(to)) values.set(name, to);
   const tokens = new Map(live.map((t) => [t.name, t]));
-  const rows = live.map(({ name, value, declared }): TokenRow => {
+  const rowFor = (name: string, value: string, declared: string | undefined): TokenRow => {
     const edit = changed.get(name);
-    const shown = edit?.to ?? value;
-    const follows = followed(declared);
+    const target = pointsAt(texts.get(name));
+    const shown = (target && resolvedValue(name, texts, values)) || edit?.to || value;
+    const follows = edit ? (target ? edit.to : undefined) : followed(declared);
     const paint = lookOf(tokens.get(name), shown);
     return {
       name,
@@ -97,12 +111,12 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       ...paint,
       edited: !!edit,
       ...(follows && { follows }),
+      ...(target && { pointsAt: target }),
     };
-  });
+  };
+  const rows = live.map(({ name, value, declared }) => rowFor(name, value, declared));
   const listed = new Set(live.map((t) => t.name));
-  for (const [name, { from, to }] of changed) {
-    if (!listed.has(name)) rows.push({ name, value: to, original: from, group: groupOf(to), edited: true });
-  }
+  for (const [name, { from }] of changed) if (!listed.has(name)) rows.push(rowFor(name, from, undefined));
   return rows;
 }
 

@@ -487,3 +487,79 @@ test('at 520px the panel body is one scroll area that reaches the last token, an
   ]);
   expect(send && activity && send.y + send.height <= activity.y).toBe(true);
 });
+
+/** Writes `value` over the token's declaration in refs.css, as the source change Claude would make. */
+function declareRef(_html: HTMLElement, [name, value]: string[]) {
+  const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/refs.css'));
+  const rules = Array.from(sheet?.cssRules ?? []).filter((r): r is CSSStyleRule => r instanceof CSSStyleRule);
+  rules.find((r) => r.selectorText === ':root')?.style.setProperty(name, value);
+}
+
+/** The board with the Tokens page's screen and the page of tokens that follow tokens, nothing chosen. */
+async function openRefs(page: Page) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/refs.html' }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('.ref-note')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row(page, '--ref-b')).toBeVisible();
+}
+
+test('a token that points at another says so, goes to it, and takes a reference typed in place of a value', async ({
+  page,
+}) => {
+  await openRefs(page);
+  const b = row(page, '--ref-b');
+  await expect(b.locator('.token-follows')).toHaveText('var(--ref-a)');
+  // The way to the token it points at: its row is shown and its field has the focus.
+  await b.getByRole('button', { name: 'Edit --ref-a' }).click();
+  await expect(row(page, '--ref-a').locator('input[type="color"]')).toBeFocused();
+
+  // A reference to a token the page doesn't have, and one that comes back round to this token, are refused with a reason.
+  const typed = b.getByRole('textbox', { name: '--ref-b points at' });
+  await typed.fill('--nope');
+  await typed.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveText('No token is called --nope.');
+  await typed.fill('var(--ref-c)');
+  await typed.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveText(
+    '--ref-c follows --ref-b, so that would go round in a circle.',
+  );
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+
+  // Another token's name is a reference to it: shown at once, and sent as a reference over the old one.
+  await typed.fill('--ref-d');
+  await typed.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveCount(0);
+  await expect.poll(() => tokenIn(page, 1, '--ref-b')).toBe('#123456');
+  await expect(b.locator('.token-follows')).toHaveText('var(--ref-d)');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([{ prop: '--ref-b', from: 'var(--ref-a)', to: 'var(--ref-d)' }]);
+
+  // Claude writes the reference: the page declares it, computes the same, and the edit is verified.
+  for (const i of [0, 1]) await screen(page, i).locator('html').evaluate(declareRef, ['--ref-b', 'var(--ref-d)']);
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+});
+
+test('a literal that happens to equal the token it was to point at does not verify the edit', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openRefs(page);
+  const typed = row(page, '--ref-b').getByRole('textbox', { name: '--ref-b points at' });
+  await typed.fill('var(--ref-d)');
+  await typed.press('Enter');
+  const edit = await sendOne(page);
+  for (const i of [0, 1]) await screen(page, i).locator('html').evaluate(declareRef, ['--ref-b', '#123456']);
+  await applied(page, edit.id);
+  // Never verified, though the page computes the value asked for: it ends as failed, with the reference that was wanted.
+  // The page is reloaded at the end of the check and then declares what its source does, which is what the message names.
+  await expect(page.locator('.edit-state')).toContainText('Failed: --ref-b: wanted var(--ref-d), declared as', {
+    timeout: 25_000,
+  });
+});

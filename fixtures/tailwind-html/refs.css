@@ -1,0 +1,8 @@
+/* Tokens that point at one another, for e2e/tokens.spec.ts (refs.html links it). --ref-b follows --ref-a and --ref-c
+   follows --ref-b, so a reference from --ref-b to --ref-c would be a cycle. */
+:root {
+  --ref-a: #ff8800;
+  --ref-b: var(--ref-a);
+  --ref-c: var(--ref-b);
+  --ref-d: #123456;
+}

@@ -15,6 +15,8 @@ interface Facts {
   original: string;
   /** The value of the token's edit that was verified, when the last one was: the page declares that now. */
   verifiedTo: string | undefined;
+  /** What the verified edit's value computes to, when that isn't its text (a reference); else the text stands for both. */
+  verifiedValue?: string;
   /** The panel's read was taken after the edit's state last changed, so it shows the page as it is now. */
   fresh: boolean;
 }
@@ -24,7 +26,7 @@ interface Facts {
  * before the panel has read the page again: that read was taken with the old declaration, so the verified edit's own
  * value stands for what the page declares now.
  */
-export function tokenStart({ seen, original, verifiedTo, fresh }: Facts): TokenStart {
-  if (verifiedTo !== undefined && !fresh) return { from: verifiedTo, computed: verifiedTo };
+export function tokenStart({ seen, original, verifiedTo, verifiedValue, fresh }: Facts): TokenStart {
+  if (verifiedTo !== undefined && !fresh) return { from: verifiedTo, computed: verifiedValue ?? verifiedTo };
   return { from: seen ? (seen.declared ?? seen.value) : original, computed: seen?.value ?? original };
 }

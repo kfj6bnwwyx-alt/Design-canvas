@@ -21,6 +21,43 @@ describe('tokenDifferences', () => {
   });
 });
 
+describe('tokenDifferences for a reference', () => {
+  const page = (b: { value: string; declared?: string }) => [
+    { name: '--a', value: '#123456' },
+    { name: '--b', ...b },
+  ];
+
+  it('is met when the page declares the reference and it computes to what the other token does', () => {
+    expect(tokenDifferences('--b', 'var(--a)', page({ value: '#123456', declared: 'var(--a)' }))).toEqual([]);
+  });
+
+  it('is not met by a literal that happens to equal the other token, which is no reference', () => {
+    expect(tokenDifferences('--b', 'var(--a)', page({ value: '#123456' }))).toEqual([
+      '--b: wanted var(--a), declared as #123456',
+    ]);
+  });
+
+  it('is not met when the page points at another token', () => {
+    expect(tokenDifferences('--b', 'var(--a)', page({ value: '#ff0000', declared: 'var(--c)' }))).toEqual([
+      '--b: wanted var(--a), declared as var(--c)',
+    ]);
+  });
+
+  it('is not met when it points where wanted but doesn’t compute to what that token does', () => {
+    expect(tokenDifferences('--b', 'var(--a)', page({ value: '#ff0000', declared: 'var(--a)' }))).toEqual([
+      '--b: points at --a but computes to #ff0000, and --a is #123456',
+    ]);
+  });
+
+  it('takes a reference with spaces and a computed value in another notation', () => {
+    const read = [
+      { name: '--a', value: 'rgb(18, 52, 86)' },
+      { name: '--b', value: '#123456', declared: 'var( --a )' },
+    ];
+    expect(tokenDifferences('--b', 'var(--a)', read)).toEqual([]);
+  });
+});
+
 describe('tokenPlan', () => {
   const frame = (id: string, variantOf?: string): FrameModel =>
     ({

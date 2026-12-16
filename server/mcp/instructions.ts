@@ -51,8 +51,9 @@ declaration you are looking at. Change the declaration, not any element or class
 the \`@theme\` block, otherwise the \`:root\` (or \`html\`) rule, in "token.declaredIn" when it lists files (the project's
 relative paths; search for the name if it doesn't; canvas://edits/{id}/context repeats them with the text the project
 declares it with now). Keep the notation the declaration already uses where it renders the same (a hex stays hex, rem
-stays rem), and write "to" as given: a literal replaces a var() reference. Change that declaration only: a theme's own
-override of the token (a \`.dark\` rule, \`[data-theme=dark]\`) stays as it is. The canvas read and showed the token as the
+stays rem), and write "to" as given: a literal replaces a var() reference, and a "to" that is var(--other) makes
+the token point at that token (write the reference, never the value it comes to; the user chose it from the tokens the
+page declares). Change that declaration only: a theme's own override of the token (a \`.dark\` rule, \`[data-theme=dark]\`) stays as it is. The canvas read and showed the token as the
 page was when it was changed, whatever theme the Theme menu had forced, and shows one value for it in every screen. Report
 with mark_applied(id, note) naming the file and line; the canvas then reads the token back from the running app in every
 screen whose page declares it and marks it verified, or failed with the difference; where no screen can check it, it

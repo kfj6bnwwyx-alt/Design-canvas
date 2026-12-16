@@ -40,4 +40,10 @@ describe('tokenStart', () => {
   it('ignores staleness for a token with no verified edit', () => {
     expect(tokenStart({ seen, original: '#000', verifiedTo: undefined, fresh: false }).from).toBe('var(--blue-500)');
   });
+
+  it('computes to the verified reference’s value, where its text is a reference', () => {
+    expect(
+      tokenStart({ seen, original: '#000', verifiedTo: 'var(--d)', verifiedValue: '#123456', fresh: false }),
+    ).toEqual({ from: 'var(--d)', computed: '#123456' });
+  });
 });

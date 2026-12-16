@@ -1,17 +1,34 @@
 // Checking that a token edit landed (SPEC.md, "Tokens"): with its preview off, every screen is asked what it computes
 // the token to, and each answer is compared with the value that was asked for.
 
-import type { LiveToken } from '../shared/tokens.ts';
+import { type LiveToken, tokenUse } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { SendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
 import { sameTokenValue } from './tokenValues.ts';
 
+/**
+ * What is wrong with a reference: the page must declare the token as pointing at the one asked for, and must compute it
+ * to what that token computes to. A literal that equals the other token's value is not a reference, so the text of the
+ * declaration is asked first, then the value.
+ */
+function referenceDifferences(name: string, want: string, seen: LiveToken, got: readonly LiveToken[]): string[] {
+  const target = tokenUse(want, true)?.name ?? '';
+  const declared = seen.declared ?? seen.value;
+  if (tokenUse(declared, true)?.name !== target) return [`${name}: wanted ${want}, declared as ${declared}`];
+  const there = got.find((t) => t.name === target);
+  if (there && !sameTokenValue(there.value, seen.value)) {
+    return [`${name}: points at ${target} but computes to ${seen.value}, and ${target} is ${there.value}`];
+  }
+  return [];
+}
+
 /** What is wrong with one screen's report of a token: nothing (an empty list), or one sentence. */
 export function tokenDifferences(name: string, want: string, got: readonly LiveToken[]): string[] {
   const seen = got.find((t) => t.name === name);
   if (!seen) return [`${name}: not declared on the page`];
+  if (tokenUse(want, true)) return referenceDifferences(name, want, seen, got);
   return sameTokenValue(want, seen.value) ? [] : [`${name}: wanted ${want}, got ${seen.value}`];
 }
 

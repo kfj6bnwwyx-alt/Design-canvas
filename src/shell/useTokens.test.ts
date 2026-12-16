@@ -71,15 +71,48 @@ describe('useTokens.set', () => {
   });
 });
 
+describe('useTokens.set with a reference', () => {
+  const live: LiveToken[] = [
+    { name: '--a', value: '#ff8800' },
+    { name: '--b', value: '#ff8800', declared: 'var(--a)' },
+    { name: '--c', value: '#ff8800', declared: 'var(--b)' },
+    { name: '--d', value: '#123456' },
+  ];
+
+  it('takes a typed token name as a reference over the declaration, and says nothing', async () => {
+    const { change, hook } = await setup(live);
+    expect(hook.result.current.set('--b', '--d')).toBeNull();
+    expect(change).toHaveBeenCalledWith(
+      expect.objectContaining({ name: '--b', from: 'var(--a)', computed: '#ff8800', to: 'var(--d)' }),
+    );
+  });
+
+  it('refuses a token that is not declared, and one that would go round, with the reason, recording nothing', async () => {
+    const { change, hook } = await setup(live);
+    expect(hook.result.current.set('--b', '--nope')).toBe('No token is called --nope.');
+    expect(hook.result.current.set('--b', 'var(--c)')).toBe('--c follows --b, so that would go round in a circle.');
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('sees a cycle made through the board’s own edits', async () => {
+    const edits = recordToken([], { name: '--d', from: '#123456', to: 'var(--a)' }, ctx());
+    const { change, hook } = await setup(live, edits);
+    expect(hook.result.current.set('--a', '--d')).toBe('--d follows --a, so that would go round in a circle.');
+    expect(change).not.toHaveBeenCalled();
+  });
+});
+
 describe('useTokens.set right after an edit verified', () => {
   /** The panel's reads: the first answers at once, later ones wait for `release`. */
-  function lagging() {
-    const edits = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000' }, ctx());
+  function lagging(
+    edits = recordToken([], { name: '--brand', from: '#111111', to: '#ff0000' }, ctx()),
+    first: LiveToken[] = [{ name: '--brand', value: '#111111', declared: '#111111' }],
+  ) {
     let release: (tokens: LiveToken[]) => void = () => {};
     let reads = 0;
     const read = vi.fn(async (): Promise<LiveToken[] | null> => {
       reads += 1;
-      if (reads === 1) return [{ name: '--brand', value: '#111111', declared: '#111111' }];
+      if (reads === 1) return first;
       return new Promise((resolve) => {
         release = resolve;
       });
@@ -127,5 +160,24 @@ describe('useTokens.set right after an edit verified', () => {
     await act(async () => release([{ name: '--brand', value: '#ff0000', declared: 'red' }]));
     hook.result.current.set('--brand', '#0000ff');
     expect(change).toHaveBeenCalledWith(expect.objectContaining({ from: 'red', computed: '#ff0000', restart: true }));
+  });
+
+  it('starts from the text of a verified reference, and the value it computes to, not the read taken before it', async () => {
+    const edits = recordToken([], { name: '--b', from: 'var(--a)', computed: '#ff8800', to: 'var(--d)' }, ctx());
+    const first = [
+      { name: '--a', value: '#ff8800' },
+      { name: '--b', value: '#ff8800', declared: 'var(--a)' },
+      { name: '--d', value: '#123456' },
+    ];
+    const { hook, state, change } = lagging(edits, first);
+    await act(async () => {});
+    state.verified = new Set(['--b']);
+    state.stateKey = 'verified';
+    hook.rerender();
+    await act(async () => {});
+    hook.result.current.set('--b', '#0000ff');
+    expect(change).toHaveBeenCalledWith(
+      expect.objectContaining({ from: 'var(--d)', computed: '#123456', to: '#0000ff', restart: true }),
+    );
   });
 });

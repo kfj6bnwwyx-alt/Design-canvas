@@ -62,6 +62,58 @@ describe('a token that follows another', () => {
   });
 });
 
+describe('a token that points at another', () => {
+  const live = [
+    { name: '--a', value: '#ff8800' },
+    { name: '--b', value: '#ff8800', declared: 'var(--a)' },
+    { name: '--c', value: '8px', declared: 'calc(var(--x) * 2)' },
+    { name: '--d', value: '#123456' },
+  ];
+  const find = (rows: ReturnType<typeof tokenRows>, name: string) => rows.find((r) => r.name === name);
+
+  it('names the one it points at when its declaration is exactly that reference, and not for a calculation', () => {
+    const rows = tokenRows(live, []);
+    expect(find(rows, '--b')).toMatchObject({ pointsAt: '--a', follows: 'var(--a)' });
+    expect(find(rows, '--c')?.follows).toBe('calc(var(--x) * 2)');
+    expect(find(rows, '--c') && 'pointsAt' in (find(rows, '--c') ?? {})).toBe(false);
+  });
+
+  it('shows a reference typed over a literal as pointing there, with the value it brings and the page’s as the original', () => {
+    const edits = recordToken([], { name: '--a', from: '#ff8800', to: 'var(--d)' }, ctx());
+    const row = find(tokenRows(live, edits), '--a');
+    expect(row).toMatchObject({
+      pointsAt: '--d',
+      follows: 'var(--d)',
+      value: '#123456',
+      original: '#ff8800',
+      edited: true,
+    });
+    expect(row?.group).toBe('colors');
+  });
+
+  it('shows the value a token it follows is edited to, so a follower never shows the old one', () => {
+    const edits = recordToken([], { name: '--a', from: '#ff8800', to: '#00ff00' }, ctx());
+    const rows = tokenRows(live, edits);
+    expect(find(rows, '--b')).toMatchObject({ value: '#00ff00', edited: false, pointsAt: '--a' });
+  });
+
+  it('keeps the declaration as the original when a reference is typed over a reference', () => {
+    const edits = recordToken([], { name: '--b', from: 'var(--a)', computed: '#ff8800', to: 'var(--d)' }, ctx());
+    expect(find(tokenRows(live, edits), '--b')).toMatchObject({
+      pointsAt: '--d',
+      value: '#123456',
+      original: '#ff8800',
+    });
+  });
+
+  it('shows no reference for a literal typed over one', () => {
+    const edits = recordToken([], { name: '--b', from: 'var(--a)', computed: '#ff8800', to: '#00ff00' }, ctx());
+    const row = find(tokenRows(live, edits), '--b');
+    expect(row?.value).toBe('#00ff00');
+    expect(row && 'pointsAt' in row).toBe(false);
+  });
+});
+
 describe('isSize', () => {
   it('takes up to four lengths in a row and no more', () => {
     expect(isSize('1px 2px 3px 4px')).toBe(true);
