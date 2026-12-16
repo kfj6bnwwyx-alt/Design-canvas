@@ -20,23 +20,26 @@ test.afterEach(async ({ request }) => {
   await clearEdits(request);
 });
 
-/** The board with fields.html as its second screen, and its card selected. */
-async function selectCard(page: Page) {
+/** The board with `path` as its second screen, and its element `selector` selected. */
+async function selectOn(page: Page, path: string, selector: string, name: string) {
   await page.goto('/__canvas/');
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const client = new Client({ name: 'e2e', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
-  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/fields.html' }] } });
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: path }] } });
   await client.close();
   await expect(page.locator('.device')).toHaveCount(2);
-  await expect(screen(page, 1).locator('.token-card')).toBeVisible();
+  await expect(screen(page, 1).locator(selector)).toBeVisible();
   await inspectorStarted(page, 1);
   await screenSettled(page, 1);
-  await screen(page, 1).locator('.token-card').click();
-  await expect(page.locator('.sel-name')).toHaveText('div.token-card');
+  await screen(page, 1).locator(selector).click();
+  await expect(page.locator('.sel-name')).toHaveText(name);
 }
+
+/** The board with fields.html as its second screen, and its card selected. */
+const selectCard = (page: Page) => selectOn(page, '/fields.html', '.token-card', 'div.token-card');
 
 const card = (page: Page) => screen(page, 1).locator('.token-card');
 const fill = (page: Page) => page.locator('label.color').filter({ hasText: 'Fill' });
@@ -215,4 +218,16 @@ test('an edit’s row says the token it was and the one it is', async ({ page })
   await expect(page.locator('.changes li .from')).toHaveText('--brand');
   await expect(page.locator('.changes li .from')).toHaveAttribute('title', 'rgb(31, 111, 235)');
   await expect(page.locator('.changes li .to')).toHaveText('bg-(--danger)');
+});
+
+test('a named colour keeps its name when only its alpha changes', async ({ page }) => {
+  await selectOn(page, '/named.html', '.badge', 'div.badge');
+  const alpha = page.locator('.field[title^="background-color"] input[aria-label="background-color alpha"]');
+  await expect(alpha).toHaveValue('50%');
+  await alpha.fill('30');
+  await alpha.press('Enter');
+
+  const edit = await sendOne(page);
+  expect(edit.changes).toHaveLength(1);
+  expect(edit.changes[0]).toMatchObject({ prop: 'background-color', from: 'bg-brand/50', to: 'bg-brand/30' });
 });

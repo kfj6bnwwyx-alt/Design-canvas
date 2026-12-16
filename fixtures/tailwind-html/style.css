@@ -42,6 +42,14 @@ body {
 .pb-3 {
   padding-bottom: 12px;
 }
+/* A step the project's `@theme` names (the canvas reads the block as text; a browser ignores it): `pt-gutter` is 40px. */
+@theme {
+  --spacing-gutter: 40px;
+  --color-brand: #1f6feb;
+}
+.pt-gutter {
+  padding-top: 40px;
+}
 /* Dark mode by class, as Tailwind's class strategy does: the canvas offers a theme menu for it. */
 .dark body {
   background: #0d1117;

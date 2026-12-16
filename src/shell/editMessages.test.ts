@@ -51,6 +51,15 @@ describe('valuesFor', () => {
     expect(valuesFor(none, { classes: '' }, 'padding-top', '8px', '12px', null).payload.from).toBe('8px');
   });
 
+  it('tells the scale the class and the value it is changing from', () => {
+    const scale = { ...rawCss, current: () => 'bg-brand/50', describe: vi.fn(() => 'bg-brand/30') };
+    valuesFor(scale, { classes: 'bg-brand/50' }, 'background-color', 'rgba(1, 2, 3, 0.5)', 'rgba(1, 2, 3, 0.3)', null);
+    expect(scale.describe).toHaveBeenCalledWith('background-color', 'rgba(1, 2, 3, 0.3)', null, {
+      cls: 'bg-brand/50',
+      value: 'rgba(1, 2, 3, 0.5)',
+    });
+  });
+
   it('flags a value off the scale', () => {
     const scale = { ...rawCss, onScale: () => false };
     expect(valuesFor(scale, { classes: '' }, 'padding-top', '8px', '13px', null).payload.offScale).toBe(true);

@@ -27,6 +27,7 @@ function addColor(out: Omit<TailwindTheme, 'version'>, name: string): void {
 
 function addToTheme(out: Omit<TailwindTheme, 'version'>, name: string, px: number): void {
   if (name === 'spacing') out.spacing = px;
+  else if (/^spacing-[\w-]+$/.test(name)) out.spacingNames = { ...out.spacingNames, [name.slice(8)]: px };
   else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };
   else if (/^radius-[\w-]+$/.test(name)) out.radius = { ...out.radius, [name.slice(7)]: px };
   else if (name.startsWith('breakpoint-')) out.breakpoints = { ...out.breakpoints, [name.slice(11)]: px };
