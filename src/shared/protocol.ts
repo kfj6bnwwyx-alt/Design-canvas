@@ -110,6 +110,8 @@ export interface ElementSnapshot {
   setBy?: Partial<Record<StyleProp, string>>;
   /** The computed `fill` and `stroke` of a shape inside an `svg` (a path, rect, circle...), which the style props leave out. */
   paint?: { fill: string; stroke: string };
+  /** The token that is the element's whole `font` (`font: var(--font-body)`): no longhand field can be given it, but the type comes from it. */
+  fontToken?: string;
 }
 
 export type InspectorMessage =

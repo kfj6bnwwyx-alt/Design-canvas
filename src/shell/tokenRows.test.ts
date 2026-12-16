@@ -237,6 +237,24 @@ describe('choicesOf', () => {
     [],
   );
 
+  it('offers an opacity field the tokens that are 0 to 1 or a percentage, as percents', () => {
+    const r = tokenRows(
+      [
+        { name: '--fade', value: '0.5' },
+        { name: '--dim', value: '30%' },
+        { name: '--leading', value: '1.5' },
+        { name: '--card-pad', value: '16px' },
+        { name: '--none', value: '0' },
+      ],
+      [],
+    );
+    expect(choicesOf(r).opacities).toEqual([
+      { name: '--fade', value: '50%' },
+      { name: '--dim', value: '30%' },
+      { name: '--none', value: '0%' },
+    ]);
+  });
+
   it('offers the colours to a colour field, with what each comes to', () => {
     expect(choicesOf(rows).colors).toEqual([
       { name: '--surface', value: '#feffee' },
@@ -252,7 +270,7 @@ describe('choicesOf', () => {
   });
 
   it('offers none when the page has none', () => {
-    expect(choicesOf([])).toEqual({ colors: [], sizes: [] });
+    expect(choicesOf([])).toEqual({ colors: [], sizes: [], opacities: [] });
   });
 });
 

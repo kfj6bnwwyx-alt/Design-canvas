@@ -83,6 +83,8 @@ export interface TailwindTheme {
   spacingKeys?: Record<string, number>;
   /** v4 `--spacing-gutter: 40px` and the like: named steps beside the numeric ones (`p-gutter`), by name without the namespace. */
   spacingNames?: Record<string, number>;
+  /** v4 `--spacing-*` names (`gutter`) the theme declares, whatever their values: `p-gutter` is a class for the token, unless the theme resets the name. */
+  spacingTokens?: string[];
   /** v4 `--leading-*` names (`tight`), whatever their values: `leading-tight` is a class for the token. */
   leadings?: string[];
   /** Font sizes by name (`sm`, `base`, `2xl`…) from v4 `--text-*`, merged over the defaults. */

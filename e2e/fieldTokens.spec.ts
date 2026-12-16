@@ -169,11 +169,6 @@ test('typing a token’s name into a number field sets it, and a name the page d
   page,
 }) => {
   await selectCard(page);
-  const offered = await page
-    .locator('datalist option')
-    .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  expect(offered).toEqual(expect.arrayContaining(['--card-pad', '--card-radius']));
-  expect(offered).not.toContain('--brand');
   const radius = field(page, 'Border radius');
   await radius.fill('--nope');
   await radius.press('Enter');
@@ -189,6 +184,41 @@ test('typing a token’s name into a number field sets it, and a name the page d
   expect(edit.changes).toEqual([
     { prop: 'border-radius', from: '8px', to: 'rounded-(--card-pad)', token: '--card-pad', fromToken: '--card-radius' },
   ]);
+});
+
+test('a size token is picked from a menu opened by the keyboard, smallest first, and Esc gives the field back', async ({
+  page,
+}) => {
+  await selectCard(page);
+  const radius = field(page, 'Border radius');
+  await radius.focus();
+  await radius.press('Alt+ArrowDown');
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['No token', '--card-radius', '--card-pad']);
+  await expect(menuRow(page, '--card-radius')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.token-choices .token-size').first()).toHaveText('8px');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.token-choices')).toHaveCount(0);
+  await expect(radius).toBeFocused();
+
+  await radius.press('Alt+ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toHaveCSS('border-top-left-radius', '16px');
+  await expect(radius).toBeFocused();
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /from --card-pad$/);
+
+  // The button does the same with the pointer.
+  await fieldBox(page, 'Padding top').hover();
+  await fieldBox(page, 'Padding top').getByRole('button', { name: 'Padding top token' }).click();
+  await menuRow(page, '--card-radius').click();
+  await expect(card(page)).toHaveCSS('padding-top', '8px');
+  const edit = await sendOne(page);
+  expect(edit.changes.find((c: { prop: string }) => c.prop === 'padding-top')).toMatchObject({
+    to: 'pt-(--card-radius)',
+    token: '--card-radius',
+    fromToken: '--card-pad',
+  });
 });
 
 test('undo takes a chosen token back, and the field names the token the page had', async ({ page }) => {

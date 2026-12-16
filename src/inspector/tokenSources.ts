@@ -1,4 +1,5 @@
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { fontParts } from './fontShorthand.ts';
 
 /** The sides, for the shorthands that hold them. */
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -21,12 +22,15 @@ const SHORTHANDS: Partial<Record<StyleProp, string[]>> = {
   ...Object.fromEntries(sides('margin')),
   gap: ['row-gap', 'column-gap'],
   'background-color': ['background'],
+  'font-size': ['font'],
+  'line-height': ['font'],
+  'font-weight': ['font'],
 };
 
 /**
  * The declared properties that can set each style prop, its own first: where a rule says `background: var(--surface)`
- * the Fill is `--surface`. `font` is left out on purpose: a `var()` that is a whole font is no size, and a browser
- * would not confirm it as one.
+ * the Fill is `--surface`. A `font` shorthand gives its size, line height and weight the part that stands there, when that is one `var()`;
+ * a `var()` that is the whole font names no longhand (`fontParts`, and `fontTokenOf` in usedTokens.ts).
  */
 const SOURCES = new Map<StyleProp, readonly string[]>(
   STYLE_PROPS.map((prop) => [prop, [prop, ...(SHORTHANDS[prop] ?? [])]]),
@@ -119,6 +123,7 @@ function boxPart(prop: string, source: string, parts: string[]): string[] {
 export function partsFor(prop: StyleProp, source: string, value: string): string[] {
   const text = value.trim();
   if (!text) return [];
+  if (source === 'font') return fontPartFor(prop, text);
   const parts = splitParts(text);
   if (parts.length <= 1) return [text];
   if (BOX.test(prop) && source !== prop) return boxPart(prop, source, parts);
@@ -126,4 +131,13 @@ export function partsFor(prop: StyleProp, source: string, value: string): string
     return parts.every((p) => p === parts[0]) ? [parts[0]] : [];
   }
   return source === 'background' ? parts : [];
+}
+
+/** The `var()` of a `font` shorthand that lands in this prop, if it stands there as a whole part. */
+function fontPartFor(prop: StyleProp, text: string): string[] {
+  const parts = fontParts(text);
+  const part = { 'font-size': parts.size, 'line-height': parts.lineHeight, 'font-weight': parts.weight }[
+    prop as 'font-size' | 'line-height' | 'font-weight'
+  ];
+  return part ? [part] : [];
 }

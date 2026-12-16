@@ -329,3 +329,72 @@
 .text-btn.danger:hover:not(:disabled) {
   color: #ff8a80;
 }
+
+/* A number field's size-token button: out of the way until the field is hovered, focused, or has a token. */
+.size-token {
+  display: none;
+  flex: none;
+  position: relative;
+}
+
+.field:hover .size-token,
+.field:focus-within .size-token,
+.field.has-token .size-token,
+.size-token:has([aria-expanded="true"]) {
+  display: flex;
+}
+
+.size-token-btn {
+  width: 14px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--small);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.size-token-btn:hover,
+.size-token-btn[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.field.has-token .size-token-btn {
+  color: var(--accent);
+}
+
+.token-size {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--small);
+}
+
+.token-search {
+  width: calc(100% - 12px);
+  height: 24px;
+  margin: 4px 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: var(--small);
+}
+
+.token-none {
+  margin: 6px 10px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+/* The token that is a whole `font`, beside the Text group's name. */
+.font-token {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--small);
+  font-weight: 400;
+  text-transform: none;
+}
