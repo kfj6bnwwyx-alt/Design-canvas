@@ -1,0 +1,109 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+
+// Canvases of their own, in front of a copy of fixtures/also-api: the app on 5195, its API on 5196.
+const PORT = 4590;
+const API = `http://localhost:${PORT}/__canvas/api`;
+const TARGET = 'http://localhost:5195';
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+let canvas: ChildProcess | undefined;
+let project: string;
+let stderr = '';
+
+test.beforeEach(async () => {
+  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-also-'));
+  await fs.cp('fixtures/also-api', project, { recursive: true });
+  stderr = '';
+});
+test.afterEach(async () => {
+  canvas?.kill('SIGKILL');
+  for (const name of ['dev', 'api']) {
+    const pid = Number(await fs.readFile(path.join(project, '.pids', name), 'utf8').catch(() => 0));
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+  }
+  await fs.rm(project, { recursive: true, force: true });
+});
+
+function startCanvas(...extra: string[]) {
+  canvas = spawn(
+    'node',
+    [
+      'bin/canvas.js',
+      '--target',
+      TARGET,
+      '--port',
+      String(PORT),
+      '--app-port',
+      String(PORT + 1),
+      '--draft-port',
+      String(PORT + 2),
+      '--project',
+      project,
+      ...extra,
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  canvas.stderr?.on('data', (d) => {
+    stderr += String(d);
+  });
+}
+
+const ready = (request: import('@playwright/test').APIRequestContext) =>
+  expect
+    .poll(() =>
+      request.get(`${API}/app`).then(
+        (r) => r.ok(),
+        () => false,
+      ),
+    )
+    .toBe(true);
+
+test('a second script is started with the app, named in the notice, and stops when the canvas does', async ({
+  page,
+  request,
+}) => {
+  startCanvas('--also', 'api');
+  await ready(request);
+  await page.goto(`http://localhost:${PORT}/__canvas/`);
+
+  const notice = page.locator('.app-down');
+  await expect(notice).toContainText("isn't running");
+  await expect(notice).toContainText('npm run api');
+  await expect(notice).toContainText('node api.mjs');
+  await expect(notice).toContainText('will start first');
+
+  await notice.getByRole('button', { name: /^Run npm run dev/ }).click();
+  const screen = page.locator('.device iframe').first().contentFrame();
+  // The app asked the API when it served the page: the API was already there.
+  await expect(screen.locator('#api')).toHaveText('from the API', { timeout: 15_000 });
+  // Where the API says it is isn't taken for the app's: the app is shown from where it was, so the board never moved.
+  expect((await (await request.get(`${API}/app`)).json()).shownFrom).toBeNull();
+  const status = await (await request.get(`${API}/app`)).json();
+  expect(status.also).toMatchObject([{ script: 'api', command: 'npm run api', state: 'running' }]);
+
+  const pids = await Promise.all(
+    ['dev', 'api'].map(async (n) => Number(await fs.readFile(path.join(project, '.pids', n), 'utf8'))),
+  );
+  expect(pids.every(alive)).toBe(true);
+  canvas?.kill('SIGTERM');
+  await expect.poll(() => pids.some(alive), { timeout: 10_000 }).toBe(false);
+});
+
+test('a script the project does not have is an error at start, and nothing starts', async () => {
+  startCanvas('--also', 'nothing');
+  const code = await new Promise<number | null>((resolve) => canvas?.once('exit', resolve));
+  expect(code).toBe(1);
+  expect(stderr).toContain('no script named nothing');
+});

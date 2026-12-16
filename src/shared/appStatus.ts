@@ -5,6 +5,22 @@ export interface NotFollowed {
   why: 'protocol' | 'canvas';
 }
 
+/** A script started beside the app's because the person asked for it (`--also`). */
+export interface AlsoStatus {
+  /** Its name in the project's package.json. */
+  script: string;
+  /** What the canvas runs, like `npm run api`. */
+  command: string;
+  /** What that runs, as package.json has it: the project's code, so people should see it. */
+  runs: string | null;
+  /** A file in the project that can change what really runs, whatever that says. */
+  overriddenBy: string | null;
+  /** `idle` not started, `running` going, `ended` stopped without an error, `failed` stopped with one. */
+  state: 'idle' | 'running' | 'ended' | 'failed';
+  /** The last line it printed. */
+  output: string;
+}
+
 /** Whether the app the canvas shows is running, and whether the canvas can start it. */
 export interface AppStatus {
   up: boolean;
@@ -31,4 +47,6 @@ export interface AppStatus {
   moveId: string | null;
   /** Where the dev script says the app is, while it's down, when the canvas doesn't follow it there. */
   notFollowed: NotFollowed | null;
+  /** The scripts started with it, in the order they start. Empty unless the person asked for some. */
+  also: AlsoStatus[];
 }

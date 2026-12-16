@@ -1,7 +1,23 @@
-import type { AppStatus } from '../shared/appStatus.ts';
+import type { AlsoStatus, AppStatus } from '../shared/appStatus.ts';
 import { AppMovedNotice } from './AppMovedNotice.tsx';
+import { alsoRuns, alsoState } from './alsoText.ts';
 import { notFollowedText } from './appMoved.ts';
 import { useAppStatus } from './useAppStatus.ts';
+
+/** The scripts started beside the app, one line each: what the canvas runs, what that runs, and how it's going. */
+function AlsoScripts({ also }: { also: AlsoStatus[] }) {
+  return also.map((a) => (
+    <span className="app-down-output app-also" key={a.script}>
+      Also <code>{a.command}</code>, {alsoState(a)}
+      {alsoRuns(a) !== null && (
+        <>
+          . It runs <code>{alsoRuns(a)}</code>
+        </>
+      )}
+      .
+    </span>
+  ));
+}
 
 function Starting({ status }: { status: AppStatus }) {
   return (
@@ -10,6 +26,7 @@ function Starting({ status }: { status: AppStatus }) {
         Starting <code>{status.command}</code>…
       </span>
       {status.output && <span className="app-down-output">{status.output}</span>}
+      <AlsoScripts also={status.also} />
       {status.notFollowed && (
         <span className="app-down-output app-not-followed">{notFollowedText(status.notFollowed)}</span>
       )}
@@ -42,6 +59,7 @@ function NotRunning({ status, start, host }: { status: AppStatus; start: () => v
       ) : (
         <span>Start it, and screens load by themselves.</span>
       )}
+      {status.command && <AlsoScripts also={status.also} />}
       {status.command && status.runs && (
         <span className="app-down-output">
           It runs <code>{status.runs}</code>, the project's own code, outside any sandbox and without the tokens in your

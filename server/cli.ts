@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { isAgentId } from '../src/shared/claude.ts';
 import { findOtherAgents } from './agents/find.ts';
+import { problemWithAlso } from './alsoArgs.ts';
 import { startCanvas } from './canvas.ts';
 import { parseCommand, portProblem } from './cliArgs.ts';
 import { BASE } from './http.ts';
@@ -21,6 +22,7 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
        canvas issues [--project <dir>] [--repo <owner/name>] [--check] (see canvas issues --help)
        canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
        canvas --target <deployed url> --review [--project <dir>]
+       canvas --target <url> --also <script> [--project <dir>]
        canvas --no-app [--project <dir>]
 
   -t, --target   URL of the running dev server to inspect (e.g. http://localhost:5173)
@@ -30,6 +32,9 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
       --project  The app's source folder, read to detect its framework and CSS
                  scale (default: the current folder; in a home or root folder
                  nothing is saved unless you pass it)
+      --also     Start this script of the project's package.json too, before the app's, when
+                 the app is started from the canvas (repeatable): an API the app needs, say.
+                 A name from package.json, never a command line
       --safe     Safe mode: refuse the app's writes (POST, PUT, PATCH, DELETE and
                  non-HMR websockets) so clicking around can't change your data
       --allow    With --safe, let writes under this path through (repeatable),
@@ -57,6 +62,7 @@ const parsed = parseCommand(
       safe: { type: 'boolean', default: false },
       review: { type: 'boolean', default: false },
       'no-app': { type: 'boolean', default: false },
+      also: { type: 'string', multiple: true, default: [] },
       'no-claude': { type: 'boolean', default: false },
       agent: { type: 'string' },
       allow: { type: 'string', multiple: true, default: [] },
@@ -141,6 +147,17 @@ function reviewOptions() {
   return token ? { headers: { 'x-vercel-protection-bypass': token } } : {};
 }
 
+const alsoProblem = await problemWithAlso(values.also, {
+  project: path.resolve(values.project ?? '.'),
+  noApp,
+  review: !!values.review,
+  target: targetUrl,
+});
+if (alsoProblem) {
+  process.stderr.write(`${alsoProblem}\n`);
+  process.exit(1);
+}
+
 const port = Number(values.port);
 const appPortArg = values['app-port'] === undefined ? undefined : Number(values['app-port']);
 const project = path.resolve(values.project ?? '.');
@@ -160,6 +177,7 @@ try {
     projectNamed: values.project !== undefined,
     safe: safeMode ? { allow: values.allow } : undefined,
     noApp,
+    also: values.also.length ? values.also : undefined,
     review: values.review ? reviewOptions() : undefined,
     claudeBin: values['no-claude'] ? undefined : (process.env.CANVAS_CLAUDE_BIN ?? 'claude'),
     otherAgents,

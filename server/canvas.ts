@@ -63,6 +63,11 @@ export interface CanvasOptions {
   otherAgents?: Agent[];
   /** The agent asked for by name. */
   agent?: AgentId;
+  /**
+   * Scripts of the project's package.json to start before the app's (`--also`). Only what the person typed: nothing
+   * in the project's files turns one on.
+   */
+  also?: string[];
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
@@ -239,6 +244,7 @@ function startWatchers(
   // It reaches the app through the proxy's address, so if the script comes up on another port, the proxy follows.
   const devServer = new DevServer(root, proxy.address, !!opts.noApp, {
     ownPorts: () => [shellPort(), config.appPort, config.draftPort],
+    also: opts.also,
   });
   // Whatever way the canvas goes, what it started goes with it.
   const stopStarted = () => {

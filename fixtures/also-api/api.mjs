@@ -1,0 +1,19 @@
+// A small local API the app needs (e2e/also.spec.ts): `canvas --also api` starts it before the app's own script. It
+// says where it is the way a dev server does, which must never be taken for the app's address. It stops itself after a
+// while, so that a run that ended badly leaves nothing behind.
+
+import fs from 'node:fs';
+import http from 'node:http';
+
+const PORT = 5196;
+
+fs.mkdirSync('.pids', { recursive: true });
+fs.writeFileSync('.pids/api', String(process.pid));
+
+http
+  .createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }).end('from the API');
+  })
+  .listen(PORT, () => console.log(`  Local:   http://localhost:${PORT}/`));
+
+setTimeout(() => process.exit(0), 120_000);
