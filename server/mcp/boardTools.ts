@@ -400,7 +400,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
 type BoardOptions = Required<
   Omit<
     McpOptions,
-    'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'docs' | 'approvals' | 'pictures' | 'who'
+    'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'docs' | 'approvals' | 'pictures' | 'who' | 'routes'
   >
 > &
   Pick<McpOptions, 'screenshot'> & {

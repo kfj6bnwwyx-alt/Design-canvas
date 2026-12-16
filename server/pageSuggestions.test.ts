@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../src/shared/project.ts';
-import { pageSuggester } from './pageSuggestions.ts';
+import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import type { AppFetch } from './publish/appFetch.ts';
 
 const NAMED = new URL('http://localhost:5173');
@@ -59,5 +59,32 @@ describe('pageSuggester', () => {
       { path: '/a', from: 'sitemap' },
       { path: '/c', from: 'files' },
     ]);
+  });
+});
+
+describe('routeKnowledge', () => {
+  const knowledge = (root: string | null) =>
+    routeKnowledge({
+      project: async () => ({ ...UNKNOWN_PROJECT, root }),
+      app: () => ({ live: NAMED, named: NAMED }),
+      fetchApp: async () => ({ bytes: xml('/a', '/b'), type: 'application/xml' }) as never,
+    })();
+
+  it('takes the sitemap as pages that are there, and never as the whole of them', async () => {
+    expect(await knowledge(null)).toEqual({ paths: ['/a', '/b'], dynamic: false, read: false });
+  });
+
+  it('counts as read only when route files were read', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-knowledge-'));
+    try {
+      await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ dependencies: { astro: '*' } }));
+      await fs.mkdir(path.join(dir, 'src/pages'), { recursive: true });
+      await fs.writeFile(path.join(dir, 'src/pages/c.astro'), '');
+      const got = await knowledge(dir);
+      expect(got.read).toBe(true);
+      expect(got.paths).toEqual(expect.arrayContaining(['/a', '/b', '/c']));
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

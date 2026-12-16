@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { kindsOf, routeFilePaths, routeOf } from './routes.ts';
+import { kindsOf, routeFilePaths, routeOf, routeReport } from './routes.ts';
 
 describe('routeOf', () => {
   it('reads Astro pages by their names', () => {
@@ -131,5 +131,49 @@ describe('routeFilePaths', () => {
       'src/big.tsx': `createBrowserRouter([{ path: "/a" }]);${' '.repeat(300_000)}`,
     });
     expect(await routeFilePaths(dir)).toEqual([]);
+  });
+});
+
+describe('routeReport', () => {
+  let dir = '';
+  afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+  const make = async (pkg: object, files: Record<string, string>) => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-report-'));
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(pkg));
+    for (const [f, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, f)), { recursive: true });
+      await fs.writeFile(path.join(dir, f), text);
+    }
+  };
+  const router = { dependencies: { 'react-router-dom': '*' } };
+
+  it('says the routes were read when route files made pages, and that none has a dynamic part', async () => {
+    await make({ dependencies: { astro: '*' } }, { 'src/pages/index.astro': '', 'src/pages/about.astro': '' });
+    expect(await routeReport(dir)).toEqual({ paths: ['/', '/about'], dynamic: false, read: true });
+  });
+
+  it('says a route file with a dynamic part may match an address the pages do not list', async () => {
+    await make({ dependencies: { astro: '*' } }, { 'src/pages/index.astro': '', 'src/pages/blog/[slug].astro': '' });
+    expect(await routeReport(dir)).toEqual({ paths: ['/'], dynamic: true, read: true });
+  });
+
+  it('says nothing was read for a project whose routes are not in files or a router it understands', async () => {
+    await make({ dependencies: { react: '*' } }, { 'src/App.tsx': '' });
+    expect(await routeReport(dir)).toEqual({ paths: [], dynamic: false, read: false });
+    await fs.rm(dir, { recursive: true, force: true });
+    await make(router, { 'src/a.tsx': 'createBrowserRouter([{ path: "/a" }], { basename: "/app" })' });
+    expect((await routeReport(dir)).read).toBe(false);
+  });
+
+  it('reads a router that has a param route as dynamic, and a not-found catch-all as nothing', async () => {
+    await make(router, {
+      'src/main.tsx': 'createBrowserRouter([{ path: "/" }, { path: "orders" }, { path: "orders/:id" }])',
+    });
+    expect(await routeReport(dir)).toEqual({ paths: ['/', '/orders'], dynamic: true, read: true });
+    await fs.rm(dir, { recursive: true, force: true });
+    await make(router, {
+      'src/main.tsx': 'createBrowserRouter([{ path: "/" }, { path: "orders" }, { path: "*" }])',
+    });
+    expect(await routeReport(dir)).toEqual({ paths: ['/', '/orders'], dynamic: false, read: true });
   });
 });

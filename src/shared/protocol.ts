@@ -113,6 +113,8 @@ export type InspectorMessage =
   | { type: 'page-links'; links: string[] }
   /** Someone changed text in place on a draft: the element's position under body, what it held and now holds. */
   | { type: 'draft-text'; path: number[]; text: string; html: string }
+  /** Text is being typed in place on a draft, or that ended (after its `draft-text`, if it changed anything). */
+  | { type: 'text-editing'; active: boolean }
   /**
    * What's selected in the page. `again` when it's the same selection measured again (the page resized, a preview or
    * theme changed it), not a new pick. `under` is the mode the screen was in for a click that picked, so the board can

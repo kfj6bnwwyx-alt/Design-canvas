@@ -1,6 +1,15 @@
 import fs from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
-import { addFromMenu, clearBoardBeforeEach, clearComments, connectClaude, open, screen } from './helpers.ts';
+import { expect, type Page, test } from '@playwright/test';
+import {
+  addFromMenu,
+  clearBoardBeforeEach,
+  clearComments,
+  connectClaude,
+  inspectorStarted,
+  open,
+  screen,
+  screenSettled,
+} from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -121,6 +130,121 @@ ${doctype}
   // Undo gives back the very file, however it was written.
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFile(file, 'utf8')).toBe(original);
+});
+
+const HELD = (body: string) => `<!doctype html><html><head><title>Held</title></head><body>${body}</body></html>`;
+
+/** Listen for the server's word that a draft's file changed, apart from the board's own listener. */
+async function listenForDraftChange(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise((opened) => {
+        const es = new EventSource('/__canvas/api/events');
+        (window as unknown as { changed: Promise<boolean> }).changed = new Promise((seen) =>
+          es.addEventListener('drafts-changed', () => seen(true)),
+        );
+        es.onopen = () => opened(true);
+      }),
+  );
+}
+const drafted = (page: Page) => page.evaluate(() => (window as unknown as { changed: Promise<boolean> }).changed);
+
+async function startTyping(page: Page, text: string) {
+  const claude = await connectClaude();
+  await claude.callTool({
+    name: 'draft_screen',
+    arguments: { name: 'Held', html: HELD('<p>Hello there</p>') },
+  });
+  await claude.close();
+  const draft = screen(page, 1);
+  await expect(draft.locator('p')).toHaveText('Hello there');
+  await inspectorStarted(page, 1);
+  await screenSettled(page, 1);
+  // The page takes a double-click for typing once the board has told it the mode, which a pick shows it has.
+  await expect(async () => {
+    await draft.locator('p').click();
+    await expect(page.locator('.sel-name')).toHaveText('p', { timeout: 500 });
+  }).toPass();
+  await draft.locator('p').dblclick();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type(text);
+  await expect(draft.locator('p')).toContainText(text);
+  return draft;
+}
+
+test('a draft changed on disk while text is typed in it waits, then takes the typing into the new file', async ({
+  page,
+}) => {
+  await open(page);
+  const draft = await startTyping(page, 'Oh! ');
+  const file = `${DRAFTS}/held.html`;
+  await listenForDraftChange(page);
+  await fs.writeFile(file, HELD('<h2>Added</h2><p>Hello there</p>'));
+  await drafted(page);
+  // The page isn't loaded under what's being typed.
+  await expect(draft.locator('p')).toHaveAttribute('contenteditable', 'plaintext-only');
+  await expect(draft.locator('p')).toContainText('Oh! ');
+  await page.keyboard.press('Enter');
+
+  // What was typed is in the file as it is now, and the screen shows that file.
+  await expect.poll(() => fs.readFile(file, 'utf8')).toContain('Oh! Hello there');
+  expect(await fs.readFile(file, 'utf8')).toContain('<h2>Added</h2>');
+  await expect(draft.locator('h2')).toHaveText('Added');
+  await expect(draft.locator('p')).toContainText('Oh! Hello there');
+
+  // One step of undo gives back the file as it was written by the other.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFile(file, 'utf8')).toBe(HELD('<h2>Added</h2><p>Hello there</p>'));
+});
+
+test('Esc on text typed in a draft that changed on disk drops the typing, and the new file loads', async ({ page }) => {
+  await open(page);
+  const draft = await startTyping(page, 'Oh! ');
+  const file = `${DRAFTS}/held.html`;
+  await listenForDraftChange(page);
+  await fs.writeFile(file, HELD('<h2>Added</h2><p>Hello there</p>'));
+  await drafted(page);
+  await expect(draft.locator('p')).toContainText('Oh! ');
+  await page.keyboard.press('Escape');
+  await expect(draft.locator('h2')).toHaveText('Added');
+  await expect(draft.locator('p')).toHaveText('Hello there');
+  expect(await fs.readFile(file, 'utf8')).not.toContain('Oh!');
+});
+
+test("typing that the changed file has no place for isn't dropped: the new page loads and the text is given back", async ({
+  page,
+}) => {
+  await open(page);
+  const draft = await startTyping(page, 'Oh! ');
+  const file = `${DRAFTS}/held.html`;
+  await listenForDraftChange(page);
+  await fs.writeFile(file, HELD('<p>Something else entirely</p>'));
+  await drafted(page);
+  await page.keyboard.press('Enter');
+
+  await expect(draft.locator('p')).toHaveText('Something else entirely');
+  const notice = page.locator('.app-down[role="alert"]');
+  await expect(notice).toContainText('Oh! Hello there');
+  expect(await fs.readFile(file, 'utf8')).toBe(HELD('<p>Something else entirely</p>'));
+  // It stays until it's let go, long enough to copy from.
+  await notice.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test('a draft with <plaintext> shows its text, and nothing after the tag comes alive', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const html = `<!doctype html><title>Raw</title><h1>Before</h1><plaintext><b>not bold</b>
+<script>document.title = 'ran'</script>`;
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Raw', html } });
+  await claude.close();
+  const draft = screen(page, 1);
+  await expect(draft.locator('h1')).toHaveText('Before');
+  await expect(draft.locator('pre')).toContainText('<b>not bold</b>');
+  await expect(draft.locator('pre')).toContainText("document.title = 'ran'");
+  await expect(draft.locator('body')).not.toContainText('couldn’t be shown');
+  expect(await draft.locator('b').count()).toBe(0);
+  expect(await draft.locator('plaintext').count()).toBe(0);
 });
 
 test("a new draft isn't sent messages before its page is there to hear them", async ({ page }) => {

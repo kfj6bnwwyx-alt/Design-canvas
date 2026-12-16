@@ -186,7 +186,8 @@ test('a board opened with the app down shows each screen as last seen, and goes 
   await expect(shot.locator('#logo')).toHaveAttribute('src', /^data:image\/png;base64,/);
   // The script that made #made didn't run again: one paragraph, not two.
   await expect(shot.locator('p#made')).toHaveCount(1);
-  await expect(page.locator('.app-down')).toBeVisible();
+  // (the project is in the temporary folder, which has a notice of its own: this is the one about the app)
+  await expect(page.locator('.app-down').filter({ hasText: "isn't running" })).toBeVisible();
 
   await startSite();
   await expect(shots).toHaveCount(0, { timeout: 15_000 });

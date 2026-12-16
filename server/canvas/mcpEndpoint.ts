@@ -7,6 +7,7 @@ import { answersEveryPath } from '../catchAll.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
+import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount, docsHiddenFromAI } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { mcpHandler } from '../mcp.ts';
@@ -50,10 +51,22 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   /** The app's and drafts' ports, known once they're listening. */
   appPort: () => number;
   draftPort: () => number;
+  /** What the project's sitemap, route files and router name. */
+  routes: () => Promise<RouteReport>;
 }
 
 /** What Claude reaches over MCP. */
-export function mcpEndpoint({ stores, snapshots, context, runs, token, appPort, draftPort, ...promote }: McpWiring) {
+export function mcpEndpoint({
+  stores,
+  snapshots,
+  context,
+  runs,
+  token,
+  appPort,
+  draftPort,
+  routes,
+  ...promote
+}: McpWiring) {
   const { edits, activity, comments } = stores;
   const { claude, drafts } = promote;
   // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
@@ -84,6 +97,7 @@ export function mcpEndpoint({ stores, snapshots, context, runs, token, appPort, 
       addHeading: claude.addHeading,
       pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
       catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
+      routes,
       boardNotes: claude.boardNotes,
       propose: claude.propose,
       suggest: claude.suggest,

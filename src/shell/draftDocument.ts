@@ -49,6 +49,26 @@ function topLevelText(node: ChildNode): string {
 /** Everything in the document, and not only `<html>`: a comment can sit outside it. */
 const documentText = (doc: Document) => `${Array.from(doc.childNodes, topLevelText).join('\n')}\n`;
 
+/** The element at `path` under `<body>`, if it holds `text`. */
+function atPath(doc: Document, path: number[], text: string): Element | null {
+  let el: Element | undefined = doc.body;
+  for (const i of path) el = el?.children[i];
+  return el && flat(el.textContent) === flat(text) ? el : null;
+}
+
+/**
+ * The one innermost element holding `text`, for a file that changed since the page was drawn so that the element moved.
+ * Two of them, or none, is no way to know which was meant.
+ */
+function onlyHolding(doc: Document, text: string): Element | null {
+  const holding = Array.from(doc.body.querySelectorAll('*')).filter((el) => flat(el.textContent) === flat(text));
+  const innermost = holding.filter((el) => !holding.some((other) => other !== el && el.contains(other)));
+  return innermost.length === 1 ? innermost[0] : null;
+}
+
+const elementAt = (doc: Document, path: number[], text: string) =>
+  atPath(doc, path, text) ?? (flat(text) ? onlyHolding(doc, text) : null);
+
 /**
  * The draft's source with one element's text changed, found by its position under `<body>`. `html` is that element's
  * content in the page, which only gives the new text and shape. Null when that element doesn't hold `text`: a script
@@ -56,12 +76,20 @@ const documentText = (doc: Document) => `${Array.from(doc.childNodes, topLevelTe
  */
 export function withContent(source: string, path: number[], text: string, html: string): string | null {
   const doc = new DOMParser().parseFromString(source, 'text/html');
-  let el: Element | undefined = doc.body;
-  for (const i of path) el = el?.children[i];
-  if (!el || flat(el.textContent) !== flat(text)) return null;
+  const el = elementAt(doc, path, text);
+  if (!el) return null;
   // Parsed as the element's own content, as a `<td>` only means something in a `<tr>`. Nothing loads in this document.
   const page = el.cloneNode(false) as Element;
   page.innerHTML = html;
   takeText(el, page);
   return documentText(doc);
+}
+
+/** What was typed, as plain text: a line break in it as one. For showing back to the person; nothing in it runs. */
+export function typedText(html: string): string {
+  const holder = new DOMParser().parseFromString('<!doctype html><body></body>', 'text/html');
+  const box = holder.createElement('div');
+  box.innerHTML = html;
+  for (const br of Array.from(box.querySelectorAll('br'))) br.replaceWith('\n');
+  return box.textContent ?? '';
 }

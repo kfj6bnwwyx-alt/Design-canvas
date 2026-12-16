@@ -53,6 +53,8 @@ export interface McpOptions {
   pageExists?: (page: string) => Promise<boolean>;
   /** Whether the app answers every path with a success (a single-page app), so `pageExists` can't tell a missing page. */
   catchAll?: () => Promise<boolean>;
+  /** The pages the project's sitemap, route files and router name, which `promote_draft` checks a page against when the app is a catch-all. */
+  routes?: DraftOptions['routes'];
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
   suggest?: (s: Suggestion) => Promise<Refusable>;
   /** Show what Claude is doing; null clears it. */
@@ -90,6 +92,7 @@ export function createMcpServer(
     addHeading = async () => 'Adding headings is not available.',
     pageExists = async () => true,
     catchAll = async () => false,
+    routes,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
     screenshot,
@@ -125,7 +128,7 @@ export function createMcpServer(
     screenshot,
     run,
   });
-  if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, setStatus, run });
+  if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, names, setStatus, run });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);

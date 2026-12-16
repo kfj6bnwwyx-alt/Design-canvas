@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AppStatus } from '../src/shared/appStatus.ts';
 import { withoutAgentMarks } from './agentEnv.ts';
+import { AlsoScripts } from './alsoScripts.ts';
 import { AppAddress } from './appAddress.ts';
 import { Follower } from './appFollower.ts';
 import { withoutSecrets } from './claude/command.ts';
@@ -11,14 +11,9 @@ import { type Announced, AnnouncementReader } from './devAddress.ts';
 import { answers, servesPage } from './devFollow.ts';
 import { isThisMachine } from './http.ts';
 import { readProjectFile } from './ownFile.ts';
+import { runnerOf, scriptText } from './scriptText.ts';
 
 const SCRIPTS = ['dev', 'start'];
-const RUNNERS: [lockfile: string, runner: string][] = [
-  ['pnpm-lock.yaml', 'pnpm'],
-  ['yarn.lock', 'yarn'],
-  ['bun.lock', 'bun'],
-  ['bun.lockb', 'bun'],
-];
 // Terminal colours and cursor moves, which a dev server's output is full of.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
@@ -34,23 +29,6 @@ interface DevCommand {
 
 const RUNNER_CONFIGS = ['.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs', 'bunfig.toml'];
 
-/** Past this, nobody reads what they're about to run, so it isn't offered. */
-const MAX_SCRIPT = 2000;
-
-/**
- * What the script and its `pre` and `post` steps run, for the person to read before saying go. Spaces, line breaks and
- * characters that don't show could otherwise hide the end of it.
- */
-function scriptText(scripts: Record<string, unknown>, script: string): string | null {
-  const steps = [`pre${script}`, script, `post${script}`].map((name) => scripts[name]);
-  const text = steps
-    .filter((step) => typeof step === 'string')
-    .join(' && ')
-    .replace(/[\s\p{C}]+/gu, ' ')
-    .trim();
-  return text.length > MAX_SCRIPT ? null : text;
-}
-
 /** The runner and script that start this project's dev server, read from its package.json and lockfile. */
 export async function findDevCommand(root: string): Promise<DevCommand | null> {
   const pkg = await readProjectFile(path.join(root, 'package.json')).catch(() => '');
@@ -65,14 +43,7 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
   const text = scriptText(scripts, script);
   if (text === null) return null;
   const overriddenBy = await firstExisting(root, RUNNER_CONFIGS);
-  for (const [lockfile, runner] of RUNNERS) {
-    const found = await fs.access(path.join(root, lockfile)).then(
-      () => true,
-      () => false,
-    );
-    if (found) return { runner, script, text, overriddenBy };
-  }
-  return { runner: 'npm', script, text, overriddenBy };
+  return { runner: await runnerOf(root), script, text, overriddenBy };
 }
 
 /** How long the target's port may stay empty after the script first says where it is, before the canvas follows it. */
@@ -83,10 +54,21 @@ interface DevServerOptions {
   ownPorts?: () => number[];
   /** In place of `FOLLOW_GRACE`. */
   grace?: number;
+  /** Scripts of the project's package.json to start before the app's, named by the person on the command line. */
+  also?: string[];
 }
 
 /** What the status says while there's no app at all. */
-const NO_APP = { up: true, command: null, runs: null, overriddenBy: null, starting: false, output: '', failed: false };
+const NO_APP = {
+  up: true,
+  command: null,
+  runs: null,
+  overriddenBy: null,
+  starting: false,
+  output: '',
+  failed: false,
+  also: [],
+};
 
 /**
  * The project's dev server, when someone asks the canvas to start it. It only ever runs the project's own script,
@@ -107,6 +89,8 @@ export class DevServer {
   private readonly address: AppAddress;
   /** Where the app is shown from when the script comes up elsewhere. */
   private readonly follower: Follower;
+  /** Scripts started before the app's, which the person asked for by name. */
+  private readonly also: AlsoScripts;
   /** The status check under way: several pages polling at once get the same answer, not a check each. */
   private reaching: Promise<boolean> | null = null;
 
@@ -117,6 +101,7 @@ export class DevServer {
     options: DevServerOptions = {},
   ) {
     this.address = typeof target === 'string' ? new AppAddress(target) : target;
+    this.also = new AlsoScripts(root, options.also ?? []);
     this.follower = new Follower(
       this.address,
       { answers, servesPage },
@@ -147,6 +132,7 @@ export class DevServer {
       shownFrom: this.address.movedTo,
       moveId: this.address.moveId,
       notFollowed: up ? null : this.follower.notFollowed,
+      also: command ? await this.also.describe() : [],
     };
   }
 
@@ -200,6 +186,8 @@ export class DevServer {
     this.failed = false;
     // A new run says afresh where it is.
     this.follower.reset();
+    // What the app needs goes first, the same way. Nothing it prints says where the app is.
+    await this.also.start(process.env);
     // Its own process group, so stopping it takes the server the runner started, too.
     const child = spawn(command.runner, ['run', command.script], {
       cwd: this.root,
@@ -237,6 +225,7 @@ export class DevServer {
   }
 
   stop(): void {
+    this.also.stop();
     const pid = this.child?.pid;
     this.child = null;
     this.handedOff = false;
