@@ -205,7 +205,7 @@ The *Outline* button opens the same list as the canvas, with its filter; picking
 
 It does nothing unless the page is framed by a board at an origin named in `data-canvas-board` (several can be listed, separated by spaces; a value with anything else in it switches the script off). It only reads: it points, selects, follows comment pins and reports the page's height, and changes nothing on the page. `canvas publish` prints this tag when you pass `--site`.
 
-The board hears a screen only from its own frame and from the origin its page was published at. A live site that redirects to another origin, such as `example.com` to `www.example.com`, can't be inspected: publish with the address it ends up at.
+The board hears a screen only from its own frame and from the origin its page was published at. When publishing with `--site`, a page that redirects is followed with a plain request (at most 5 hops and 5 seconds, `http` and `https` only, the body not read), and the screen is published at the address it ends at when that is the same site: `example.com` to `www.example.com`, or to a subdomain. A redirect to another site (a login page, say), to an address on this machine or its network, or with a password in it is not followed: the screen keeps the address it was asked for, can be looked at but not inspected, and the summary says so.
 
 **A live page on the board's own origin**, such as a project site served beside its board on GitHub Pages, is framed without access to that origin, so it can't reach the board. Inside the board it has no cookies, `localStorage`, `sessionStorage` or IndexedDB, and touching them throws, so a page that doesn't catch that breaks there. Its inspector still starts, whether the tag names the board's origin or says `self`.
 

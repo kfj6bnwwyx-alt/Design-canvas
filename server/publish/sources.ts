@@ -6,6 +6,7 @@ import { DRAFT_BASE, draftSlug } from '../../src/shared/drafts.ts';
 import { isPublicUrl } from '../../src/shared/published.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
 import { withoutAddresses, withoutCredentials } from './addresses.ts';
+import type { Landing } from './redirects.ts';
 
 /** Whether a site lets another site frame it, as its answer said. */
 export type Framing = 'allowed' | 'refused' | { unreachable: string };
@@ -19,7 +20,12 @@ export type DraftRead = { html: string } | { why: string };
  */
 export type Plan =
   | { kind: 'draft'; slug: string; html: string }
-  | { kind: 'live'; url: string }
+  | {
+      kind: 'live';
+      url: string /** The address asked for, when the page redirects to this one. */;
+      from?: string /** Why a redirect wasn't followed. */;
+      kept?: string;
+    }
   | {
       kind: 'capture';
       url: string;
@@ -35,6 +41,8 @@ export interface Facts {
   target?: string;
   /** For each address on the site, whether it may be framed. */
   framing: Map<string, Framing>;
+  /** For each address on the site that redirects, where it ends, or why the first address was kept. */
+  landed?: Map<string, Landing>;
   /** Why no picture can be taken here, when none can. */
   noCapture?: string;
 }
@@ -73,9 +81,15 @@ function capture(plan: { url: string; site?: true }, facts: Facts, why = ''): Pl
   return { kind: 'capture', ...plan };
 }
 
+/** A live screen: at the address its page ends at when that is the same site, else at the one asked for, with why. */
+function live(url: string, landed: Landing | undefined): Plan {
+  if (!landed) return { kind: 'live', url };
+  return 'url' in landed ? { kind: 'live', url: landed.url, from: url } : { kind: 'live', url, kept: landed.kept };
+}
+
 function fromSite(url: string, facts: Facts): Plan {
   const framing = facts.framing.get(url);
-  if (framing === 'allowed' && isPublicUrl(url)) return { kind: 'live', url };
+  if (framing === 'allowed' && isPublicUrl(url)) return live(url, facts.landed?.get(url));
   const shown = withoutCredentials(url);
   if (framing === 'refused') return capture({ url, site: true }, facts, `${shown} refuses to be shown in a frame. `);
   const why = typeof framing === 'object' ? withoutAddresses(framing.unreachable) : 'it wasn’t checked';
@@ -111,7 +125,13 @@ export const needsCapture = (frames: FrameModel[], facts: Omit<Facts, 'noCapture
 /** How a screen will be shown, in a few words for the person publishing. */
 export function describePlan(plan: Plan, size: { width: number; height: number }): string {
   if (plan.kind === 'draft') return `draft, copied from .canvas/drafts/${plan.slug}.html`;
-  if (plan.kind === 'live') return `live, framed from ${plan.url}`;
+  if (plan.kind === 'live') return `live, framed from ${plan.url}${liveNote(plan)}`;
   if (plan.kind === 'capture') return `a picture of ${withoutCredentials(plan.url)} at ${size.width}×${size.height}`;
   return `not shown: ${plan.why}`;
+}
+
+/** What a redirect did to a live screen, in the summary. */
+function liveNote(plan: { url: string; from?: string; kept?: string }): string {
+  if (plan.from) return ` (${plan.from} redirects there, so the board can inspect it)`;
+  return plan.kept ? ` (${plan.kept}, so the screen keeps this address and can be looked at but not inspected)` : '';
 }

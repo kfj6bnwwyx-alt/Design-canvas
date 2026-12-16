@@ -163,6 +163,24 @@ test('inspects a button in a draft, with its real padding, and walks to its pare
   await expect(page.getByRole('radio', { name: 'Look' })).toHaveAttribute('aria-checked', 'true');
 });
 
+test('a live page whose site redirects to its www variant is framed there, and inspected', async ({ page }) => {
+  await openBoard(page, 'board');
+  // site.example sends /apex.html to www.site.example: the published screen carries the address it ends at, so the
+  // board hears it from that origin. (The Moved screen's redirect leaves for another site, and keeps its first address.)
+  await expect(page.locator('[data-screen-id=f_apex] iframe')).toHaveAttribute(
+    'src',
+    'http://www.site.example:4441/apex.html',
+  );
+  await expect(page.locator('[data-screen-id=f_moved] iframe')).toHaveAttribute(
+    'src',
+    'http://site.example:4441/moved.html',
+  );
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_apex');
+  await inspectIn(page, 'f_apex', '#cta', 'button.cta');
+  expect(await boxModel(page)).toContain(`padding ${await paddingOf(await frameOf(page, 'f_apex'), '#cta')}`);
+});
+
 test('an element picked in a second screen has the first let go of its own, and the panel is on the second', async ({
   page,
 }) => {
