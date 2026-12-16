@@ -16,7 +16,7 @@ import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { cleanPastedHtml, markdownSlice } from './paste.ts';
 import { isBlank, meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
-import { addColumn, alignColumn, removeColumn, removeRow } from './tableControls.ts';
+import { addColumn, alignColumn, moveColumn, moveRow, removeColumn, removeRow } from './tableControls.ts';
 
 function seeded(seed: number) {
   let s = seed;
@@ -98,12 +98,16 @@ const KEYS = [
   'Mod-i',
   'Mod-e',
 ];
-/** What the table controls do: a column added or deleted, and one aligned each way or not at all. */
+/** What the table controls do: a column added or deleted, a row or column moved, one aligned each way or not at all. */
 const TABLE_STEPS = [
   addColumn,
   addColumn,
   removeColumn,
   removeRow,
+  moveRow(1),
+  moveRow(-1),
+  moveColumn(1),
+  moveColumn(-1),
   alignColumn('left'),
   alignColumn('center'),
   alignColumn('right'),
@@ -353,7 +357,51 @@ function strayFault(md: string, shown: PmNode, sources: Sources): string | null 
   return null;
 }
 
-function session(r: Random, steps: number, tally: Tally) {
+/** A document of a few blocks from the pool. */
+const bodyOf = (r: Random) =>
+  `${Array.from({ length: 2 + Math.floor(r.rnd() * 4) }, () => r.pick(POOL)).join('\n\n')}\n`;
+
+/** Tables of different shapes, to have rows and columns moved, added and deleted in. */
+const TABLES = [
+  '| a | b |\n| --- | :-: |\n| c | d |',
+  '| h1 | h2 | h3 |\n| :-- | --: | --- |\n| a | `b` | c@d.com |\n| *e* | f | |\n| g | h | i |',
+  '| x |\n| --- |\n| 1 |\n| 2 |\n| 3 |',
+  '| a | b | c | d |\n| --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 |',
+];
+const tablesBody = (r: Random) => `${r.pick(TABLES)}\n\n${r.pick(POOL)}\n`;
+
+/** Table controls that threw: a control is only run where it can be, so one that throws is a bug. */
+const controlFaults: string[] = [];
+
+function runControl(r: Random, ed: Editor) {
+  const control = r.pick(TABLE_STEPS);
+  try {
+    control(ed.state, ed.view.dispatch);
+  } catch (e) {
+    controlFaults.push(`${control.name || 'a control'}: ${e} in ${ed.state.doc.toString().slice(0, 200)}`);
+  }
+}
+
+/** A step in a table: a control, some typing in a cell, a key, or undo and redo. */
+function tableStep(r: Random, s: Session): string {
+  const { ed } = s;
+  const spots = caretSpots(ed.state.doc);
+  const kind = r.pick(['control', 'control', 'control', 'control', 'type', 'key', 'undo']);
+  ed.commands.setTextSelection(r.pick(spots));
+  if (kind === 'control') runControl(r, ed);
+  else if (kind === 'type') ed.view.dispatch(ed.state.tr.insertText(r.pick(TYPED)));
+  else if (kind === 'key') ed.commands.keyboardShortcut(r.pick(['Enter', 'Tab', 'Backspace', 'Mod-b']));
+  else (r.rnd() < 0.7 ? ed.commands.undo : ed.commands.redo)();
+  return kind;
+}
+
+function session(
+  r: Random,
+  steps: number,
+  tally: Tally,
+  make = bodyOf,
+  next: (r: Random, s: Session) => string = step,
+) {
   const element = document.createElement('div');
   document.body.append(element);
   const ed = new Editor({
@@ -362,7 +410,7 @@ function session(r: Random, steps: number, tally: Tally) {
     injectCSS: false,
     editorProps: { transformPastedHTML: cleanPastedHtml },
   });
-  const body = `${Array.from({ length: 2 + Math.floor(r.rnd() * 4) }, () => r.pick(POOL)).join('\n\n')}\n`;
+  const body = make(r);
   const read = readDoc(body, ed.schema) as ReadDoc;
   ed.view.dispatch(
     ed.state.tr.replaceWith(0, ed.state.doc.content.size, read.doc.content).setMeta('addToHistory', false),
@@ -371,7 +419,7 @@ function session(r: Random, steps: number, tally: Tally) {
   const log: string[] = [];
   for (let i = 0; i < steps; i++) {
     try {
-      log.push(step(r, s));
+      log.push(next(r, s));
     } catch {
       // A step that isn't possible where it landed.
     }
@@ -394,6 +442,18 @@ describe('editing sessions in the editor', () => {
       console.log(
         `seed ${seed}: ${tally.steps} steps, ${tally.fixed} brought in line, ${tally.flats.length} made plain text, ${tally.faults.length} faults`,
       );
+    expect(tally.faults.slice(0, 3)).toEqual([]);
+    expect([...new Set(tally.flats)].slice(0, 5)).toEqual([]);
+    expect(tally.steps).toBeGreaterThan(1000);
+  });
+});
+
+describe('editing a table in the editor', () => {
+  it.each(SEEDS)('writes rows and columns moved, added and deleted as the table shown (seed %i)', (seed) => {
+    const r = seeded(seed + 100);
+    const tally: Tally = { steps: 0, fixed: 0, faults: [], flats: [] };
+    for (let k = 0; k < 40; k++) session(r, 30, tally, tablesBody, tableStep);
+    expect(controlFaults.slice(0, 3)).toEqual([]);
     expect(tally.faults.slice(0, 3)).toEqual([]);
     expect([...new Set(tally.flats)].slice(0, 5)).toEqual([]);
     expect(tally.steps).toBeGreaterThan(1000);

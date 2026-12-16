@@ -866,6 +866,47 @@ test('a table row is deleted from the toolbar, except the head row and the last 
   await client.close();
 });
 
+test('a table row and a column are moved from the toolbar by keyboard, and the head row stays the head', async ({
+  page,
+}) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Moves', text: '| a | b | c |\n| --- | :-: | --: |\n| d | e | f |\n| g | h | i |\n' },
+  });
+  await expect(page.locator('.doc-card[data-doc="moves"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Moves/ }).click();
+  await page.locator('.doc-card[data-doc="moves"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+
+  const tools = reader.getByRole('toolbar', { name: 'Formatting' });
+  const button = (name: string) => tools.getByRole('button', { name });
+  await richText(page).locator('th', { hasText: 'a' }).click();
+  await expect(button('Move row up')).toBeDisabled();
+  await expect(button('Move row down')).toBeDisabled();
+  await expect(button('Move column left')).toBeDisabled();
+  await expect(button('Move column right')).toBeEnabled();
+
+  // From the keyboard: the toolbar is one Tab stop, and the arrow keys go along it.
+  await richText(page).locator('td', { hasText: 'd' }).click();
+  await button('Move row down').focus();
+  await page.keyboard.press('Enter');
+  await expect(button('Move row down')).toBeDisabled();
+  await expect(richText(page).locator('tr').nth(2).locator('td').first()).toHaveText('d');
+  await expect(richText(page)).toBeFocused();
+  await button('Move column right').focus();
+  await page.keyboard.press('Space');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+
+  await expect(await sourceText(page)).toHaveValue(
+    /\| b \| a \| c \|\n\| :-: \| --- \| --: \|\n\| h \| g \| i \|\n\| e \| d \| f \|/,
+  );
+  await client.close();
+});
+
 test('a document and the note Claude adds about it are one step to undo', async ({ page }) => {
   await open(page);
   const client = await claude();

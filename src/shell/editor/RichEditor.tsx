@@ -10,9 +10,13 @@ import { droppedNotice } from './notices.ts';
 import {
   addColumn,
   alignColumn,
+  canMoveColumn,
+  canMoveRow,
   canRemoveColumn,
   canRemoveRow,
   columnAlign,
+  moveColumn,
+  moveRow,
   removeColumn,
   removeRow,
 } from './tableControls.ts';
@@ -87,7 +91,19 @@ const ALIGNS: { align: Align; label: string; name: string }[] = [
   { align: 'right', label: 'Right', name: 'Align column right' },
 ];
 
-/** What the table's column the caret is in can do: another after it, taken out, aligned. Only while in a table. */
+type TableState = Editor['state'];
+const MOVES = [
+  { name: 'Move row up', title: 'Move this row up (the head row stays first)', label: '↑ Row', by: -1, row: true },
+  { name: 'Move row down', title: 'Move this row down', label: '↓ Row', by: 1, row: true },
+  { name: 'Move column left', title: 'Move this column left', label: '← Col', by: -1, row: false },
+  { name: 'Move column right', title: 'Move this column right', label: '→ Col', by: 1, row: false },
+].map(({ by, row, ...m }) => ({
+  ...m,
+  can: (state: TableState) => (row ? canMoveRow(state, by as -1 | 1) : canMoveColumn(state, by as -1 | 1)),
+  run: row ? moveRow(by as -1 | 1) : moveColumn(by as -1 | 1),
+}));
+
+/** What the table's row and column the caret is in can do: another after it, taken out, moved, aligned. Only while in a table. */
 function TableButtons({ editor }: { editor: Editor }) {
   useEditorTick(editor);
   if (!isInTable(editor.state)) return null;
@@ -98,7 +114,7 @@ function TableButtons({ editor }: { editor: Editor }) {
   };
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
   return (
-    <div className="doc-editor-table" role="group" aria-label="Table column">
+    <div className="doc-editor-table" role="group" aria-label="Table">
       <button
         type="button"
         aria-label="Add column"
@@ -128,6 +144,19 @@ function TableButtons({ editor }: { editor: Editor }) {
       >
         − Row
       </button>
+      {MOVES.map((m) => (
+        <button
+          key={m.name}
+          type="button"
+          aria-label={m.name}
+          title={m.title}
+          disabled={!m.can(editor.state)}
+          onMouseDown={keep}
+          onClick={press(m.run)}
+        >
+          {m.label}
+        </button>
+      ))}
       {ALIGNS.map((a) => (
         <button
           key={a.name}

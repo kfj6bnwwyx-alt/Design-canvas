@@ -1,3 +1,4 @@
+import { history, undo } from '@tiptap/pm/history';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -8,9 +9,13 @@ import { meaning, readDoc } from './sourceDoc.ts';
 import {
   addColumn,
   alignColumn,
+  canMoveColumn,
+  canMoveRow,
   canRemoveColumn,
   canRemoveRow,
   columnAlign,
+  moveColumn,
+  moveRow,
   removeColumn,
   removeRow,
 } from './tableControls.ts';
@@ -145,5 +150,118 @@ describe('aligning a column', () => {
     expect(written(state).md.split('\n')[1]).toBe('| --: | --- | :-: |');
     state = run(state, removeColumn);
     expect(written(state)).toEqual({ md: '|   | b |\n| --- | :-: |\n|   | d |', same: true });
+  });
+});
+
+describe('moving a row', () => {
+  const THREE = '| a | b |\n| --- | :-: |\n| c | d |\n| e | f |\n';
+
+  it('moves a body row up or down among the body rows, written as a valid table', () => {
+    const down = run(caretIn(THREE, 'c'), moveRow(1));
+    expect(written(down)).toEqual({ md: '| a | b |\n| --- | :-: |\n| e | f |\n| c | d |', same: true });
+    const up = run(caretIn(THREE, 'e'), moveRow(-1));
+    expect(written(up)).toEqual({ md: '| a | b |\n| --- | :-: |\n| e | f |\n| c | d |', same: true });
+  });
+
+  it('keeps the head row the head: it never moves, and nothing moves above it', () => {
+    expect(canMoveRow(caretIn(THREE, 'a'), 1)).toBe(false);
+    expect(canMoveRow(caretIn(THREE, 'c'), -1)).toBe(false);
+    expect(canMoveRow(caretIn(THREE, 'e'), 1)).toBe(false);
+    expect(canMoveRow(caretIn(THREE, 'c'), 1)).toBe(true);
+    expect(canMoveRow(caretIn(THREE, 'e'), -1)).toBe(true);
+    expect(moveRow(-1)(caretIn(THREE, 'c'), undefined)).toBe(false);
+    expect(written(run(caretIn(THREE, 'a'), moveRow(1))).md).toBe('| a | b |\n| --- | :-: |\n| c | d |\n| e | f |');
+  });
+
+  it('leaves the caret in the same cell of the moved row, at the same place', () => {
+    const state = run(caretIn(THREE, 'c'), moveRow(1));
+    expect(state.selection.$from.parent.textContent).toBe('c');
+    expect(state.selection.$from.parentOffset).toBe(1);
+    expect(canMoveRow(state, 1)).toBe(false);
+    expect(canMoveRow(state, -1)).toBe(true);
+  });
+
+  it('does nothing outside a table, or with several rows selected', () => {
+    expect(canMoveRow(caretIn('Para.\n', 'Para.'), 1)).toBe(false);
+    expect(moveRow(1)(caretIn('Para.\n', 'Para.'), undefined)).toBe(false);
+    const state = caretIn(THREE, 'c');
+    const cells: number[] = [];
+    state.doc.descendants((node, pos) => {
+      if (node.type.name === 'tableCell') cells.push(pos);
+    });
+    const across = state.apply(state.tr.setSelection(CellSelection.create(state.doc, cells[0] ?? 0, cells.at(-1))));
+    expect(canMoveRow(across, 1)).toBe(false);
+  });
+});
+
+describe('moving in a table with something after it', () => {
+  // The move replaces the table, so a caret in it maps out of it, to the paragraph that follows.
+  const AFTER = '| a | b |\n| --- | :-: |\n| c | d |\n| e | f |\n\nAfter.\n';
+
+  it('moves a row, and keeps the caret in its cell', () => {
+    const state = run(caretIn(AFTER, 'c'), moveRow(1));
+    expect(written(state).md).toBe('| a | b |\n| --- | :-: |\n| e | f |\n| c | d |\n\nAfter.');
+    expect(state.selection.$from.parent.textContent).toBe('c');
+    expect(canMoveRow(state, 1)).toBe(false);
+  });
+
+  it('moves a column, and keeps the caret in its cell', () => {
+    const state = run(caretIn(AFTER, 'e'), moveColumn(1));
+    expect(written(state).md).toBe('| b | a |\n| :-: | --- |\n| d | c |\n| f | e |\n\nAfter.');
+    expect(state.selection.$from.parent.textContent).toBe('e');
+  });
+});
+
+describe('moving a column', () => {
+  const THREE = '| a | b | c |\n| --- | :-: | --: |\n| d | e | f |\n';
+
+  it('moves a column left or right with its head, cells and alignment', () => {
+    const right = run(caretIn(THREE, 'a'), moveColumn(1));
+    expect(written(right)).toEqual({ md: '| b | a | c |\n| :-: | --- | --: |\n| e | d | f |', same: true });
+    const left = run(caretIn(THREE, 'f'), moveColumn(-1));
+    expect(written(left)).toEqual({ md: '| a | c | b |\n| --- | --: | :-: |\n| d | f | e |', same: true });
+  });
+
+  it('stops at the ends, and does nothing outside a table', () => {
+    expect(canMoveColumn(caretIn(THREE, 'a'), -1)).toBe(false);
+    expect(canMoveColumn(caretIn(THREE, 'c'), 1)).toBe(false);
+    expect(canMoveColumn(caretIn(THREE, 'b'), 1)).toBe(true);
+    expect(canMoveColumn(caretIn('Para.\n', 'Para.'), 1)).toBe(false);
+    expect(moveColumn(-1)(caretIn(THREE, 'a'), undefined)).toBe(false);
+  });
+
+  it('keeps the head row a head row of heads, and the caret in the moved cell', () => {
+    const state = run(caretIn(THREE, 'a'), moveColumn(1));
+    const kinds: string[] = [];
+    state.doc.descendants((node) => {
+      if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') kinds.push(node.type.name);
+    });
+    expect(kinds).toEqual(['tableHeader', 'tableHeader', 'tableHeader', 'tableCell', 'tableCell', 'tableCell']);
+    expect(state.selection.$from.parent.textContent).toBe('a');
+  });
+});
+
+describe('undoing a move', () => {
+  const body = '| a | b |\n| --- | :-: |\n| c | d |\n| e | f |\n';
+  const start = () => {
+    const base = caretIn(body, 'c');
+    return EditorState.create({ doc: base.doc, selection: base.selection, plugins: [history()] });
+  };
+  const undoOnce = (state: EditorState): EditorState => {
+    let next = state;
+    undo(state, (tr) => {
+      next = state.apply(tr);
+    });
+    return next;
+  };
+
+  it.each([
+    ['a row', moveRow(1)],
+    ['a column', moveColumn(1)],
+  ])('takes %s move back in one step', (_name, command) => {
+    const state = start();
+    const moved = run(state, command);
+    expect(written(moved).md).not.toBe(written(state).md);
+    expect(written(undoOnce(moved)).md).toBe(written(state).md);
   });
 });
