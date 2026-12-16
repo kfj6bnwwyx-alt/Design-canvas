@@ -10,6 +10,7 @@
 // - board:    --site http://site.example:4441, another origin than the board's: live screens that run as themselves.
 // - pictures: --target http://localhost:4441: every page of the site as a picture, with its elements recorded.
 // - unsent:   as pictures, with --unsent-edits: the edits in tracked-edits.json that were never sent, shown on them.
+// - apex.html on site.example redirects to www.site.example, which the published board frames and hears.
 // - same:     --site http://pages.example:4440/app, the board's own origin, as a GitHub Pages project site would be.
 
 import { execFile } from 'node:child_process';
@@ -56,6 +57,9 @@ function route(url) {
     return { file: fileIn(OUT, rel) };
   }
   // A page that sends its frame to another site, which a board must not hear from.
+  // A page the apex host sends to its www variant, the same site on another origin: the board must frame the www one.
+  if (rel === '/apex.html' && url.hostname === 'site.example')
+    return { redirect: `http://www.site.example:${SITE_PORT}/apex.html` };
   if (rel === '/moved.html') return { redirect: `http://other.example:${SITE_PORT}/forged.html` };
   return { file: fileIn(SITE, rel) };
 }

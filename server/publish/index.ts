@@ -60,8 +60,8 @@ async function repositoryFor(o: PublishOptions): Promise<string | undefined> {
 
 /** What's known before deciding how screens show: the drafts, and whether the site's pages may be framed. */
 async function gatherFacts(o: PublishOptions, project: ProjectBoard): Promise<Omit<Facts, 'noCapture'>> {
-  const framing = await checkAll(siteAddresses(project.board.frames, o.site));
-  return { drafts: project.drafts, site: o.site, target: o.target, framing };
+  const { framing, landed } = await checkAll(siteAddresses(project.board.frames, o.site));
+  return { drafts: project.drafts, site: o.site, target: o.target, framing, landed };
 }
 
 /** A browser for the pictures, if any are needed; otherwise why there's none. */

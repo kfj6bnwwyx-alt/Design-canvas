@@ -23,6 +23,7 @@ function Rows({ title, rows }: { title: string; rows: PanelRow[] }) {
             <dd>
               {r.swatch && <span className="ep-swatch" style={{ background: r.swatch }} aria-hidden="true" />}
               {r.value}
+              {r.from && <span className="ep-from">{r.from}</span>}
             </dd>
           </div>
         ))}

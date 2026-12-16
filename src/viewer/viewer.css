@@ -944,6 +944,13 @@ body {
   border-radius: 3px;
 }
 
+/* What set the value (a token, a class): beside it and quieter, in the panel's small type. */
+.ep-from {
+  color: var(--muted);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
 /* Quiet, but above the values it's about. */
 .ep-saved {
   margin: 0;

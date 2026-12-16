@@ -108,6 +108,33 @@ describe('the fake gh issue list', () => {
     expect(next.json()).toHaveLength(501);
   });
 
+  it('reads `updated:>=` as inclusive, and `from..to` as both ends included', () => {
+    const since = gh(
+      '--state',
+      'all',
+      '--search',
+      `sort:updated-desc updated:>=${stamp(1490)}`,
+      '--limit',
+      '1000',
+      '--json',
+      'number',
+    );
+    expect(since.json().map((i) => i.number)).toEqual([
+      1500, 1499, 1498, 1497, 1496, 1495, 1494, 1493, 1492, 1491, 1490,
+    ]);
+    const between = gh(
+      '--state',
+      'all',
+      '--search',
+      `sort:updated-desc updated:${stamp(10)}..${stamp(12)}`,
+      '--limit',
+      '1000',
+      '--json',
+      'number',
+    );
+    expect(between.json().map((i) => i.number)).toEqual([12, 11, 10]);
+  });
+
   it('keeps nothing for a time that is not one, without failing', () => {
     const r = gh(
       '--state',

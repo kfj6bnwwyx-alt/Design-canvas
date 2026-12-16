@@ -75,7 +75,7 @@ export async function pushToGithub(
     pushed.push(post.key);
     done.push(post);
     if (post.kind === 'close') closed.add(post.issue);
-    await writePulled(project, before.pulled, pushed);
+    await writePulled(project, before.pulled, pushed, before.since);
     out(`${describePost(post, true)}\n`);
   }
   await finish(project, have, before, pushed, closed);
@@ -91,7 +91,7 @@ async function finish(
   pushed: string[],
   closed: Set<string>,
 ): Promise<void> {
-  await writePulled(project, before.pulled, pushed);
+  await writePulled(project, before.pulled, pushed, before.since);
   if (closed.size)
     await writeOwnFile(project, canvasFile(project, 'comments.json'), formatComments(withClosed(have, closed)));
 }

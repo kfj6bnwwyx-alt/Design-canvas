@@ -15,10 +15,11 @@ function repository(n: number, updated: (i: number) => string = at) {
   const list = async (args: string[]) => {
     calls.push(args);
     const search = args[args.indexOf('--search') + 1];
-    const by = /updated:<=(\S+)/.exec(search)?.[1];
+    const by = /updated:<=(\S+)/.exec(search)?.[1] ?? /\.\.(\S+)/.exec(search)?.[1];
+    const from = /updated:>=(\S+)/.exec(search)?.[1] ?? /updated:(\S+?)\.\./.exec(search)?.[1];
     const limit = Number(args[args.indexOf('--limit') + 1]);
     const all = Array.from({ length: n }, (_, i) => raw(i, updated(i)));
-    const kept = all.filter((i) => !by || i.updatedAt <= by);
+    const kept = all.filter((i) => (!by || i.updatedAt <= by) && (!from || i.updatedAt >= from));
     const page = kept.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit);
     return { code: 0, stdout: JSON.stringify(page), stderr: '' };
   };
@@ -26,6 +27,14 @@ function repository(n: number, updated: (i: number) => string = at) {
 }
 
 describe('listIssues', () => {
+  it('asks only for the issues updated since a time, and for a window of them with both ends', async () => {
+    const { list, calls } = repository(25);
+    const listed = await listIssues('a/b', list, 10, () => {}, at(8));
+    expect('issues' in listed && listed.issues).toHaveLength(17);
+    expect(calls[0][calls[0].indexOf('--search') + 1]).toBe(`sort:updated-desc updated:>=${at(8)}`);
+    expect(calls[1][calls[1].indexOf('--search') + 1]).toBe(`sort:updated-desc updated:${at(8)}..${at(15)}`);
+  });
+
   it('asks once when the first answer is short', async () => {
     const { list, calls } = repository(7);
     const listed = await listIssues('a/b', list, 10);

@@ -25,7 +25,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('reports what’s on the picture as the inspector would, in document order', () => {
   const elements = collect(400, 1000);
-  expect(elements.map((e) => e.tag)).toEqual(['body', 'main', 'button', 'b', 'svg']);
+  expect(elements.map((e) => e.tag)).toEqual(['body', 'main', 'button', 'b', 'svg', 'path']);
   const button = elements[2];
   expect(button).toMatchObject({
     id: 'e3',
@@ -50,4 +50,22 @@ it('changes nothing on the page', () => {
   const before = document.documentElement.outerHTML;
   collect(400, 1000);
   expect(document.documentElement.outerHTML).toBe(before);
+});
+
+it('records the shapes inside an svg after it, at least 4 px each way, a g only with a fill of its own, and not the insides of math', () => {
+  document.body.innerHTML = `<main data-box="0 0 400 900">
+    <svg data-box="0 0 100 100">
+      <path d="M0 0" data-box="0 0 50 50" fill="red"></path>
+      <path d="M0 0" data-box="60 0 3 50"></path>
+      <g data-box="0 60 40 40"><circle data-box="0 60 20 20"></circle></g>
+      <g fill="blue" data-box="50 60 40 40"></g>
+    </svg>
+    <math data-box="0 200 40 20"><mi data-box="0 200 20 20">x</mi></math>
+  </main>`;
+  const elements = collect(400, 1000);
+  expect(elements.map((e) => e.tag)).toEqual(['body', 'main', 'svg', 'path', 'circle', 'g', 'math']);
+  const path = elements.find((e) => e.tag === 'path');
+  expect(path?.paint).toBeDefined();
+  expect(elements.find((e) => e.tag === 'svg')?.paint).toBeUndefined();
+  expect(parseElementMap({ version: 1, elements })).toEqual(elements);
 });
