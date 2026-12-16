@@ -298,3 +298,72 @@ test('a shadow host is named from its own :host rule', async ({ page }) => {
   await selectOn(page, '/shorthand.html', 'token-host', 'token-host');
   await expect(fieldBox(page, 'Padding left')).toHaveAttribute('title', /from --host-pad$/);
 });
+
+test('arrows go through a family of size tokens, and Alt steps the value instead', async ({ page }) => {
+  await selectOn(page, '/steps.html', '.stepped', 'div.stepped');
+  const top = field(page, 'Padding top');
+  const stepped = screen(page, 1).locator('.stepped');
+  await top.focus();
+  await expect(fieldBox(page, 'Padding top')).toHaveAttribute('title', /--step tokens/);
+  await top.press('ArrowUp');
+  await expect(stepped).toHaveCSS('padding-top', '12px');
+  // The family ends at --step-3: another arrow does nothing.
+  await top.press('ArrowUp');
+  await expect(stepped).toHaveCSS('padding-top', '12px');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    { prop: 'padding-top', from: '8px', to: 'pt-(--step-3)', token: '--step-3', fromToken: '--step-2' },
+  ]);
+  await top.press('Alt+ArrowUp');
+  await expect(stepped).toHaveCSS('padding-top', '14px');
+});
+
+test('an opacity field takes a token from the menu and by name, and sends it as opacity-(--name)', async ({ page }) => {
+  await selectOn(page, '/steps.html', '.faded', 'p.faded');
+  const opacity = field(page, 'Opacity');
+  const faded = screen(page, 1).locator('.faded');
+  await expect(fieldBox(page, 'Opacity')).toHaveClass(/has-token/);
+  await opacity.focus();
+  await opacity.press('Alt+ArrowDown');
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['No token', '--dim', '--fade']);
+  await expect(page.locator('.token-choices .token-size')).toHaveText(['25%', '50%']);
+  await menuRow(page, '--dim').click();
+  await expect(faded).toHaveCSS('opacity', '0.25');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    { prop: 'opacity', from: '0.5', to: 'opacity-(--dim)', token: '--dim', fromToken: '--fade' },
+  ]);
+});
+
+test('a spacing token the theme names is written as its class, whatever the theme gives it', async ({ page }) => {
+  await selectOn(page, '/steps.html', '.stepped', 'div.stepped');
+  await fieldBox(page, 'Padding top').hover();
+  await fieldBox(page, 'Padding top').getByRole('button', { name: 'Padding top token' }).click();
+  await menuRow(page, '--spacing-wide').click();
+  await expect(screen(page, 1).locator('.stepped')).toHaveCSS('padding-top', '80px');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    { prop: 'padding-top', from: '8px', to: 'pt-wide', token: '--spacing-wide', fromToken: '--step-2' },
+  ]);
+});
+
+test('a token inside a font shorthand is named on the size and line height it lands in', async ({ page }) => {
+  await selectOn(page, '/steps.html', '.typed', 'p.typed');
+  await expect(fieldBox(page, 'Font size')).toHaveAttribute('title', /from --text-size$/);
+  await expect(fieldBox(page, 'Line height')).toHaveAttribute('title', /from --text-lh$/);
+  await expect(fieldBox(page, 'Font size')).toHaveClass(/has-token/);
+});
+
+test('a whole font token is named in the Text group, and changing a field of it warns', async ({ page }) => {
+  await selectOn(page, '/steps.html', '.whole', 'p.whole');
+  const text = page.locator('.group h3', { hasText: 'Text' });
+  await expect(text).toContainText('--font-body');
+  await expect(text).toHaveAttribute('title', /comes from --font-body, as a whole font/);
+  await expect(fieldBox(page, 'Font size')).not.toHaveClass(/has-token/);
+  const size = field(page, 'Font size');
+  await size.fill('18');
+  await size.press('Enter');
+  await expect(screen(page, 1).locator('.whole')).toHaveCSS('font-size', '18px');
+  await expect(fieldBox(page, 'Font size')).toHaveClass(/is-off-scale/);
+  await expect(fieldBox(page, 'Font size')).toHaveAttribute('title', /Replaces part of the token --font-body/);
+});

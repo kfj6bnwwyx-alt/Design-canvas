@@ -152,7 +152,7 @@ export function NumberField({
   return (
     <label
       className={fieldClasses({ changed, warn, disabled, token })}
-      title={[title, token && fromToken(token), tokens.family && stepHint(tokens.family), warn]
+      title={[title, tokens.family && stepHint(tokens.family), token && fromToken(token), warn]
         .filter(Boolean)
         .join('\n')}
     >

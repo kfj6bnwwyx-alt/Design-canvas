@@ -84,7 +84,8 @@ export function SizeTokenMenu({ label, options, current, spot, setSpot, input, b
       // The list opened from the field's keys or the pointer: either way the keyboard starts inside it.
       const target =
         search.current ?? ref.current?.querySelector<HTMLElement>('[aria-checked="true"], [role^="menuitem"]');
-      target?.focus();
+      // The list is fixed against the window: scrolling to it would only close it.
+      target?.focus({ preventScroll: true });
     }
     was.current = open;
   }, [open, ref]);

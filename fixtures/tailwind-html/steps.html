@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A family of size tokens</title>
+    <style>
+      :root {
+        --step-1: 4px;
+        --step-2: 8px;
+        --step-3: 12px;
+        --spacing-wide: 80px;
+        --text-size: 20px;
+        --text-lh: 28px;
+        --font-body: 14px/1.4 sans-serif;
+        --fade: 0.5;
+        --dim: 0.25;
+      }
+      .faded {
+        opacity: var(--fade);
+      }
+      .typed {
+        font: 600 var(--text-size)/var(--text-lh) sans-serif;
+      }
+      .whole {
+        font: var(--font-body);
+      }
+      .stepped {
+        padding: var(--step-2);
+        background: #eee;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="stepped">A box whose padding is one of a family of three tokens</div>
+      <p class="faded">Text that is half there</p>
+      <p class="typed">Type from the parts of a font shorthand</p>
+      <p class="whole">Type from a whole font token</p>
+    </main>
+  </body>
+</html>
