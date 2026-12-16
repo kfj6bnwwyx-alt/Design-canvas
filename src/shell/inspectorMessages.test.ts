@@ -4,6 +4,7 @@ import { frameGate } from './frameShortcuts.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
+import { textHolds } from './textHolds.ts';
 
 const origins = { app: 'http://localhost:4420', draft: 'http://localhost:4430' };
 const frame = { id: 'f1', path: '/__canvas-draft/plan', device: 'Laptop', x: 0, y: 0 };
@@ -25,6 +26,7 @@ function fakeContext() {
     inSource: () => false,
     sendSettings: vi.fn(),
     draftText: vi.fn(),
+    reloadScreen: vi.fn(),
     setPointerOver: vi.fn(),
     working: { pageLoaded: vi.fn() },
     run: vi.fn(),
@@ -52,6 +54,45 @@ describe('draft-text', () => {
   it("isn't taken from the app's origin, where a page's scripts run", () => {
     handle(change, origins.app);
     expect(ctx.draftText).not.toHaveBeenCalled();
+  });
+});
+
+describe('text-editing', () => {
+  const begin: InspectorMessage = { type: 'text-editing', active: true };
+  const end: InspectorMessage = { type: 'text-editing', active: false };
+  afterEach(() => textHolds.forget('f1'));
+
+  it('holds the screen while text is typed, and loads it when typing ends if a load was asked for', async () => {
+    handle(begin, origins.draft);
+    expect(textHolds.holds('f1')).toBe(true);
+    handle(end, origins.draft);
+    await vi.waitFor(() => expect(ctx.reloadScreen).toHaveBeenCalledExactlyOnceWith('f1'));
+  });
+
+  it('loads nothing when no load was asked for while text was typed', async () => {
+    handle(begin, origins.draft);
+    handle(end, origins.draft);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ctx.reloadScreen).not.toHaveBeenCalled();
+  });
+
+  it('waits for what was typed to be saved before it loads the page', async () => {
+    let saved = () => {};
+    ctx.draftText.mockReturnValue(new Promise<void>((done) => (saved = done)));
+    handle(begin, origins.draft);
+    handle({ type: 'draft-text', path: [0], text: 'a', html: 'b' }, origins.draft);
+    textHolds.holds('f1');
+    handle(end, origins.draft);
+    await Promise.resolve();
+    expect(ctx.reloadScreen).not.toHaveBeenCalled();
+    saved();
+    await vi.waitFor(() => expect(ctx.reloadScreen).toHaveBeenCalledOnce());
+  });
+
+  it("isn't taken from the app's origin, where a page's scripts run", () => {
+    handle(begin, origins.app);
+    expect(textHolds.holds('f1')).toBe(false);
   });
 });
 

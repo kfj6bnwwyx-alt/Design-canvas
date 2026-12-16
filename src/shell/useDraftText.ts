@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { draftPage, draftSlug } from '../shared/drafts.ts';
-import { withContent } from './draftDocument.ts';
+import { typedText, withContent } from './draftDocument.ts';
 import { readDraft, restoreDrafts, writeDraft } from './draftFiles.ts';
 
 export interface TextChange {
@@ -22,9 +22,13 @@ export interface DraftTextApi {
 
 /**
  * Changes people make to a draft's text on the canvas, written straight to its file. `reload` shows a draft's file
- * again in the screens on it, except one that already shows the change.
+ * again in the screens on it, except one that already shows the change. `typedLost` is told the text of a change the
+ * file had no place for.
  */
-export function useDraftText(reload: (page: string, except?: string) => void): DraftTextApi {
+export function useDraftText(
+  reload: (page: string, except?: string) => void,
+  typedLost: (typed: string) => void = () => undefined,
+): DraftTextApi {
   // The text of each draft changed here, as of the last change: part of what undo puts back.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   // Each one's file before the first change, which is what undoing that change goes back to.
@@ -35,7 +39,9 @@ export function useDraftText(reload: (page: string, except?: string) => void): D
     const source = slug && (await readDraft(slug));
     const next = source && withContent(source, change.path, change.text, change.html);
     if (!slug || !source || !next || !(await writeDraft(slug, next))) {
-      // Nowhere to put it, so show what the file really says rather than a change that won't last.
+      // Nowhere to put it, so show what the file really says rather than a change that won't last, and give back what
+      // was typed: it's never dropped without a word.
+      typedLost(typedText(change.html));
       reload(page);
       return;
     }

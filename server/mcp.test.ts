@@ -194,6 +194,72 @@ describe('the canvas MCP server', () => {
     expect(plain.promoted).not.toHaveProperty('note');
   });
 
+  it("on an app that answers every path, swaps only for a page the project's routes name, or any when told to", async () => {
+    const swapped: string[] = [];
+    const shown: { name: string; kind: 'screen'; page: string; device: string }[] = [];
+    const routes = (report: { paths: string[]; dynamic: boolean; read: boolean }) =>
+      createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
+        catchAll: async () => true,
+        names: () => shown,
+        routes: async () => report,
+        addScreen: async () => null,
+        drafts: {
+          drafts: { read: async () => '<p>x</p>' } as never,
+          snapshots: {} as never,
+          promote: async (slug, page) => {
+            swapped.push(`${slug} ${page}`);
+            return null;
+          },
+        },
+      });
+    const promote = async (report: Parameters<typeof routes>[0], args: Record<string, unknown>) => {
+      const [ours, theirs] = InMemoryTransport.createLinkedPair();
+      await routes(report).connect(ours);
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(theirs);
+      const res = await client.callTool({
+        name: 'promote_draft',
+        arguments: { draft: '/__canvas-draft/x', ...args },
+      });
+      await client.close();
+      return { error: res.isError === true, said: textOf(res) };
+    };
+    const read = { paths: ['/', '/orders'], dynamic: false, read: true };
+
+    const known = await promote(read, { page: '/orders' });
+    expect(known.error).toBe(false);
+    expect(known.said).not.toContain('screenshot_page');
+    expect(swapped).toEqual(['x /orders']);
+
+    swapped.length = 0;
+    const missing = await promote(read, { page: '/order' });
+    expect(missing.error).toBe(true);
+    expect(missing.said).toContain('Close: /orders');
+    expect(missing.said).toContain('force: true');
+    expect(swapped).toEqual([]);
+
+    // A page a screen of the board shows, and the root, are pages whatever the routes read say.
+    shown.push({ name: 'Account', kind: 'screen', page: '/account', device: 'Laptop' });
+    expect((await promote(read, { page: '/account' })).error).toBe(false);
+    expect((await promote({ paths: ['/orders'], dynamic: false, read: true }, { page: '/' })).error).toBe(false);
+    shown.length = 0;
+    swapped.length = 0;
+
+    const forced = await promote(read, { page: '/order', force: true });
+    expect(forced.error).toBe(false);
+    expect(forced.said).toContain('screenshot_page');
+    expect(swapped).toEqual(['x /order']);
+
+    swapped.length = 0;
+    const unread = await promote({ paths: [], dynamic: false, read: false }, { page: '/anything' });
+    expect(unread.error).toBe(false);
+    expect(unread.said).toContain('screenshot_page');
+    const param = await promote({ ...read, dynamic: true }, { page: '/orders/7' });
+    expect(param.error).toBe(false);
+    expect(param.said).toContain('screenshot_page');
+    expect(swapped).toEqual(['x /anything', 'x /orders/7']);
+  });
+
   it('lists the picture of an edit and serves it as a resource, when there is one', async () => {
     const store = new EditStore(root, () => {});
     store.send([edit('p1'), edit('p2')]);

@@ -21,7 +21,7 @@ import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
-import { pageSuggester } from './pageSuggestions.ts';
+import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
@@ -65,6 +65,11 @@ export interface CanvasOptions {
   otherAgents?: Agent[];
   /** The agent asked for by name. */
   agent?: AgentId;
+  /**
+   * Scripts of the project's package.json to start before the app's (`--also`). Only what the person typed: nothing
+   * in the project's files turns one on.
+   */
+  also?: string[];
 }
 
 /** What the shell learns from `/__canvas/api/config`. */
@@ -246,6 +251,7 @@ function startWatchers(
   // It reaches the app through the proxy's address, so if the script comes up on another port, the proxy follows.
   const devServer = new DevServer(root, proxy.address, !!opts.noApp, {
     ownPorts: () => [shellPort(), config.appPort, config.draftPort],
+    also: opts.also,
   });
   // Whatever way the canvas goes, what it started goes with it.
   const stopStarted = () => {
@@ -364,11 +370,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
-  const pages = pageSuggester({
+  const named = {
     project: () => detectProject(opts.project),
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
     fetchApp: appFetcher(SITEMAP_MAX),
-  });
+  };
+  const pages = pageSuggester(named);
   const mcp = mcpEndpoint({
     stores,
     snapshots,
@@ -377,6 +384,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     token,
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
+    routes: routeKnowledge(named),
     drafts,
     claude,
     person,

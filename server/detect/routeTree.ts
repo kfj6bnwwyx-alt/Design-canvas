@@ -40,6 +40,21 @@ function collect(nodes: RouteNode[], base: string, out: Set<string>): void {
   }
 }
 
+/** A catch-all for what no route matches (a not-found page): it makes no page, and it says nothing of the others. */
+const isNotFound = (path: string) => path === '*' || path === '/*';
+
+/**
+ * Whether some route may match addresses the pages don't list: one with a param, a splat or a pattern in its path, or
+ * one read as something we can't say (a computed path, a redirect). A bare `*` for a not-found page doesn't count.
+ */
+export function hasDynamicRoute(nodes: RouteNode[]): boolean {
+  return nodes.some((node) => {
+    const own = node.path ?? '';
+    if (node.unknown || (!node.index && isDynamic(own) && !isNotFound(own))) return true;
+    return hasDynamicRoute(node.children);
+  });
+}
+
 /** The static paths the routes make, each once, in the order they're first reached. The root is '/'. */
 export function pagesOf(nodes: RouteNode[]): string[] {
   const out = new Set<string>();

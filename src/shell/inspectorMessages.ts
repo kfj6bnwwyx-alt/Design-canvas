@@ -19,6 +19,7 @@ import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
+import { textHolds } from './textHolds.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -47,7 +48,9 @@ export interface MessageContext {
   /** A page took its screen to another address by itself: not a step for undo (pageMoves.ts). */
   pageMoved: (frameId: string, from: string, to: string) => void;
   /** Someone changed text in place on a draft. */
-  draftText: (frameId: string, page: string, change: TextChange) => void;
+  draftText: (frameId: string, page: string, change: TextChange) => Promise<void> | void;
+  /** Load a screen's page again: a reload that was held while text was typed on it. */
+  reloadScreen: (frameId: string) => void;
   setPanelView: (view: PanelView) => void;
   /** Paths a page links to, to suggest as pages. */
   seePages: (links: string[]) => void;
@@ -104,6 +107,19 @@ function pageAddress(frameId: string, from: string | undefined, path: string, ct
   firstAddresses.reported(frameId);
 }
 
+/**
+ * Text is being typed in a draft's screen, or that stopped. While it's typed the screen isn't loaded again (a change
+ * of the file would take what's typed away); when it stops, and what was typed is in the file, the page is loaded if a
+ * load was asked for meanwhile.
+ */
+function typing(frameId: string, active: boolean, ctx: MessageContext): void {
+  if (active) {
+    textHolds.begin(frameId);
+    return;
+  }
+  void textHolds.end(frameId).then((owed) => owed && ctx.reloadScreen(frameId));
+}
+
 /** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */
 function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
   const { boards, commentFlow, inspectors, selection, status } = ctx;
@@ -113,6 +129,8 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   const carried = carryOver(selection.elementSel, frameId);
   // A page that's reloaded under the pointer never said it left.
   ctx.setPointerOver(frameId, false, false);
+  // A new page has nothing being typed in it.
+  textHolds.forget(frameId);
   // A new page holds nothing yet, and says so when it does.
   (ctx.held ?? heldScreens).set(frameId, false);
   status.pageLoaded(frameId, msg.title);
@@ -249,7 +267,11 @@ export function handleInspectorMessage(
       break;
     case 'draft-text':
       // A draft's own scripts don't run on the drafts' origin, so only the inspector can say this from there.
-      if (frame && from === ctx.origins?.draft) ctx.draftText(frameId, frame.path, msg);
+      if (frame && from === ctx.origins?.draft)
+        textHolds.track(frameId, Promise.resolve(ctx.draftText(frameId, frame.path, msg)));
+      break;
+    case 'text-editing':
+      if (from === ctx.origins?.draft) typing(frameId, msg.active, ctx);
       break;
     case 'page-links':
       ctx.seePages(msg.links);

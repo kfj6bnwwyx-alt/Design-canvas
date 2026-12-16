@@ -26,6 +26,8 @@ interface Options {
   verified: (t: TrackedEdit) => boolean;
   /** Says what went wrong, where other failures on the board are said. */
   report: (err: Error) => void;
+  /** Text someone typed in a draft that the file, changed since, had no place for: to be given back. */
+  typedLost?: (typed: string) => void;
 }
 
 interface BoardHistoryApi {
@@ -44,9 +46,10 @@ export function useBoardHistory({
   layers,
   verified,
   report,
+  typedLost,
 }: Options): BoardHistoryApi {
   const { board, sizes } = boards;
-  const draftText = useDraftText(actions.reloadPage);
+  const draftText = useDraftText(actions.reloadPage, typedLost);
   const snapshot = useMemo(
     () => board && { board, edits: edits.edits, drafts: draftText.drafts },
     [board, edits.edits, draftText.drafts],

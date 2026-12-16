@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { withContent } from './draftDocument.ts';
+import { typedText, withContent } from './draftDocument.ts';
 
 const SOURCE = `<!doctype html><html><head><title>t</title></head><body>
 <main><h1 class="big">Plans</h1><p>Hello <b>you</b></p></main></body></html>`;
@@ -82,7 +82,36 @@ describe('withContent', () => {
   });
 
   it("refuses when the element isn't there or holds something else", () => {
-    expect(withContent(SOURCE, [0, 5], 'Plans', 'x')).toBeNull();
+    expect(withContent(SOURCE, [0, 5], 'Nothing like it', 'x')).toBeNull();
     expect(withContent(SOURCE, [0, 0], 'Something a script wrote', 'x')).toBeNull();
+  });
+});
+
+describe('withContent in a file that changed', () => {
+  it('finds the element where it moved, by the text it had', () => {
+    const moved = '<!doctype html><html><body><h2>New</h2><main><p>Hello <b>you</b></p></main></body></html>';
+    const out = withContent(moved, [0, 1], 'Hello you', 'Oh! Hello <b>you</b>') as string;
+    expect(out).toContain('<p>Oh! Hello <b>you</b></p>');
+    expect(out).toContain('<h2>New</h2>');
+  });
+
+  it('takes the innermost element that holds the text, not the ones around it', () => {
+    const wrapped = '<!doctype html><html><body><div><section><p>Hi</p></section></div></body></html>';
+    expect(withContent(wrapped, [5], 'Hi', 'Oh! Hi')).toContain('<p>Oh! Hi</p>');
+  });
+
+  it('gives up when two elements hold the text, or none does, rather than guess', () => {
+    const twice = '<!doctype html><html><body><p>Hi</p><p>Hi</p></body></html>';
+    expect(withContent(twice, [5], 'Hi', 'Oh! Hi')).toBeNull();
+    expect(withContent(twice, [0], 'Something else', 'x')).toBeNull();
+    expect(withContent(twice, [0], '', 'x')).toBeNull();
+  });
+});
+
+describe('typedText', () => {
+  it('is the text of what was typed, with no markup and no script run', () => {
+    expect(typedText('Hi <b>there</b><br>friend')).toBe('Hi there\nfriend');
+    expect(typedText('<img src=x onerror="window.ran = 1">a &amp; b')).toBe('a & b');
+    expect((window as unknown as { ran?: number }).ran).toBeUndefined();
   });
 });

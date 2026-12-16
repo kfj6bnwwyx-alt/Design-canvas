@@ -17,7 +17,16 @@ describe('takenFromSnapshot', () => {
   });
 
   it('leaves out what is about a page loading, which a snapshot has no business saying', () => {
-    for (const type of ['hello', 'ready', 'navigated', 'page-links', 'draft-text', 'page-height', 'page-snapshot'])
+    for (const type of [
+      'hello',
+      'ready',
+      'navigated',
+      'page-links',
+      'draft-text',
+      'text-editing',
+      'page-height',
+      'page-snapshot',
+    ])
       expect(takenFromSnapshot(say(type))).toBe(false);
     for (const type of ['motion-held', 'detached', 'attached', 'described', 'measured'])
       expect(takenFromSnapshot(say(type))).toBe(false);

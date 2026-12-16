@@ -3,6 +3,7 @@ import type { Inspectors } from './bridge.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { moveOf } from './screenMoves.ts';
 import { frameOfSelection } from './selection.ts';
+import { textHolds } from './textHolds.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { SelectionApi } from './useSelection.ts';
@@ -79,7 +80,10 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
       boards.removeFrames(drop.map((d) => d.frame.id));
     },
     reloadPage: (page, except) => {
-      for (const frame of board?.frames ?? []) if (frame.path === page && frame.id !== except) navigate(frame.id, page);
+      for (const frame of board?.frames ?? []) {
+        // Text being typed on the screen isn't lost: the load waits for it (textHolds.ts).
+        if (frame.path === page && frame.id !== except && !textHolds.holds(frame.id)) navigate(frame.id, page);
+      }
     },
   };
 }
