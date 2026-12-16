@@ -82,6 +82,10 @@ function parseFrame(f: unknown, ids: Ids): FrameModel | null {
   return frame;
 }
 
+/** One screen, note or heading read as a saved board's are, for a paste that came from another tab (clipTransfer.ts). */
+export const readFrame = (f: unknown): FrameModel | null => parseFrame(f, uniqueIds());
+export const readNote = (n: unknown): Note | null => parseNote(n, uniqueIds());
+
 /** A size set of one screen is no set: what's left after the others were deleted, or a hand-edited file. */
 function withoutLoneSets(frames: FrameModel[]): FrameModel[] {
   const counts = new Map<string, number>();
@@ -139,6 +143,8 @@ function parseHeading(h: unknown, ids: Ids): Heading | null {
     ...(h.align === 'right' && { align: 'right' as const }),
   };
 }
+
+export const readHeading = (h: unknown): Heading | null => parseHeading(h, uniqueIds());
 
 /** Sticky notes were replaced by notes; a saved one keeps its place and text. */
 function parseSticky(s: unknown, ids: Ids): Note | null {

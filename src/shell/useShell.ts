@@ -35,6 +35,7 @@ import { useBoardCamera } from './useBoardCamera.ts';
 import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
+import { useClipboardEvents } from './useClipboardEvents.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useContextMenu } from './useContextMenu.ts';
@@ -60,7 +61,7 @@ import { useResting } from './useResting.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
-import { useShortcuts } from './useShortcuts.ts';
+import { behindDialog, useShortcuts } from './useShortcuts.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
@@ -169,6 +170,14 @@ export function useShell(): ShellView {
     pageLeaving: status.pageLeaving,
     onDraftAdded: ui.focusAsk,
     onFailed: trouble.say,
+  });
+  useClipboardEvents({
+    selected: () => selection.canvasSel,
+    copy: actions.copySelected,
+    paste: actions.pasteAtPointer,
+    tell: trouble.say,
+    project: () => config.projectKey ?? null,
+    behindDialog,
   });
   const claude = useAskClaude(setPanelView, actions.reloadPage);
   useDraftChanges(actions.reloadPage);

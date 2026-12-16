@@ -14,7 +14,7 @@ import { useLatest } from './useLatest.ts';
  * Whether a key was pressed outside a dialog that is open over the board (a document): the board's keys do nothing
  * behind it, wherever the focus got to.
  */
-function behindDialog(target: EventTarget | null): boolean {
+export function behindDialog(target: EventTarget | null): boolean {
   const dialog = document.querySelector('[aria-modal="true"]');
   return !!dialog && !(target instanceof Node && dialog.contains(target));
 }
@@ -25,8 +25,8 @@ function boardAction(e: KeyboardEvent): Action | null {
   if (keyBelongsToTarget(e.target, e) && !enterAfterClick(e.target, e, clickedButton.is(e.target))) return null;
   const action = matchShortcut(e);
   if (!action) return null;
-  // Copying text that's selected on the board (a document's, the panel's) is the browser's, not a screen's.
-  if (action === 'copy' && window.getSelection()?.toString()) return null;
+  // Copying and pasting go through the browser's own events, which the system clipboard needs (clipboardEvents.ts).
+  if (action === 'copy' || action === 'paste') return null;
   e.preventDefault(); // e.g. not the browser's own ⌘+ page zoom
   return e.repeat && !runsOnRepeat(action) ? null : action;
 }
