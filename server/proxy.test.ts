@@ -1,9 +1,12 @@
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import zlib from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TargetProxy } from './proxy.ts';
 import { MAX_PAGE } from './streamPage.ts';
+
+// Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PAGE = '<!doctype html><html><head><title>t</title></head><body>hi</body></html>';
 
@@ -224,11 +227,10 @@ describe('TargetProxy', () => {
       req.end();
     });
     socket.on('data', (d) => received.push(String(d)));
-    await new Promise((r) => setTimeout(r, 50));
     socket.write('ping');
-    await new Promise((r) => setTimeout(r, 50));
+    // Heard when the echo has come back through the tunnel, which takes as long as the machine lets it.
+    await vi.waitFor(() => expect(received.join('')).toBe('helloecho:ping'), { timeout: 20_000 });
     socket.destroy();
-    expect(received.join('')).toBe('helloecho:ping');
   });
 
   it('explains an unreachable target instead of hanging', async () => {

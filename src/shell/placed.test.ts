@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import type { Board, FrameModel } from './board.ts';
 import { arrangeScreens, newScreens, newScreensAt } from './boardArrange.ts';
 import type { Size } from './camera.ts';
@@ -14,6 +15,9 @@ import {
 } from './placed.ts';
 import { sizeRow } from './sizeSets.ts';
 import { LABEL_SPACE } from './viewport.ts';
+
+// CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const NOW = 1_000_000;
 const boardOf = (...frames: FrameModel[]): Board => ({ frames, notes: [], connectors: [] });

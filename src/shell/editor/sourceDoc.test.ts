@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
-import { describe, expect, it } from 'vitest';
-import { cpuTime } from '../../../scripts/cpuTime.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { cpuTime, NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseDoc } from '../../shared/docs.ts';
 import { parseMarkdown } from '../../shared/markdown.ts';
 import { CORPUS } from './corpus.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDoc } from './sourceDoc.ts';
+
+// CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
+vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
 
 const schema = editorSchema();
 
