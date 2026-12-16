@@ -10,6 +10,8 @@ export const HEAR_WITHIN_MS = 1500;
 export class FrameHearing {
   /** Screens whose inspector answered since their last load, for the next. */
   private answered = new Set<string>();
+  /** Screens whose load gave up waiting: a `ready` after that is the same load's, late, not the next one's early. */
+  private lapsed = new Set<string>();
   private waiting = new Map<string, ReturnType<typeof setTimeout>>();
   private silent: (frameId: string) => void = () => {};
 
@@ -26,6 +28,8 @@ export class FrameHearing {
       this.waiting.delete(frameId);
       return;
     }
+    // Late, after the wait ran out: it answers that load, and says nothing of the next.
+    if (this.lapsed.delete(frameId)) return;
     this.answered.add(frameId);
   }
 
@@ -43,12 +47,14 @@ export class FrameHearing {
 
   /** The screen's iframe loaded a document. */
   loaded(frameId: string): void {
+    this.lapsed.delete(frameId);
     if (this.answered.delete(frameId)) return;
     clearTimeout(this.waiting.get(frameId));
     this.waiting.set(
       frameId,
       setTimeout(() => {
         this.waiting.delete(frameId);
+        this.lapsed.add(frameId);
         this.silent(frameId);
       }, HEAR_WITHIN_MS),
     );
