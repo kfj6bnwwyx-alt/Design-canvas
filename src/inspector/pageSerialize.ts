@@ -254,16 +254,20 @@ function hide(el: Element, list: Map<string, string>, marked: boolean): void {
 }
 
 /**
- * The box the element had: its border box, as a minimum for a block and as the size of a picture or svg, which is left
- * out. `box-sizing` goes with it, or a padding and a border would be counted twice; an inline element has no box to keep.
+ * The box the element had, its border box, clipped to it: the blocks for its text may be taller or wider in another
+ * font, and a picture or svg is left out. `box-sizing` goes with it, or a padding and a border would be counted twice; an inline element has no box to keep.
+ * A picture with no `src` and an alt is laid out as inline text, so it is made an inline block that clips what widens it.
  */
 function keepBox(el: Element, list: Map<string, string>): void {
   const { width, height } = el.getBoundingClientRect();
   if (!width && !height) return;
-  if (el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline') return;
-  const sized = el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg';
-  const [w, h] = sized ? ['width', 'height'] : ['min-width', 'min-height'];
-  addStyle(list, `box-sizing:border-box!important;${w}:${width}px!important;${h}:${height}px!important`);
+  const picture = el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg';
+  const inline = el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline';
+  if (inline && !picture) return;
+  // Exactly the box it had, clipped: the blocks that stand for its text may be taller or wider in another font.
+  let css = `box-sizing:border-box!important;width:${width}px!important;height:${height}px!important;overflow:hidden!important`;
+  if (inline) css += ';display:inline-block!important';
+  addStyle(list, css);
 }
 
 function addStyle(list: Map<string, string>, css: string): void {
