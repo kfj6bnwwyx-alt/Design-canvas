@@ -20,6 +20,8 @@ export interface FrameControl {
   release(): void;
   /** Whether any frame the page asked for is being kept. */
   held(): boolean;
+  /** How long the page's frames have been running, in ms: since the first the browser delivered; null before one. */
+  ranFor?(): number | null;
   /** Told when that changes. */
   onChange(fn: (held: boolean) => void): void;
   /** Told of the page's frames: a chain started outside any frame, and each callback run (`FrameEvent`). */
@@ -113,6 +115,7 @@ export function wrapFrames(win: FrameWindow): FrameControl | null {
     hold: () => hold.hold(),
     release: () => hold.release(),
     held: () => hold.held,
+    ranFor: () => hold.ranFor(),
     onChange: (fn) => {
       hold.onChange = fn;
     },

@@ -249,6 +249,8 @@ function pictureState(w: Writer, el: Element, list: Map<string, string>): void {
   const data = w.o.images?.get(el);
   if (!data) {
     if (el.localName === 'canvas') list.set('alt', '');
+    // A picture left as a link loads at once: a snapshot is looked at whole, and a lazy one waits for a scroll.
+    else list.delete('loading');
     return;
   }
   list.set('src', data);

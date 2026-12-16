@@ -16,6 +16,14 @@ beforeEach(() => {
 });
 
 describe('serializePage', () => {
+  it('shows a picture left as a link at once, not when scrolled to', () => {
+    document.body.innerHTML = '<img id="a" src="/a.png" loading="lazy"><img id="b" src="/b.png" loading="lazy">';
+    const kept = new Map([[document.getElementById('b') as Element, 'data:image/png;base64,AAAA']]);
+    const out = html({ images: kept });
+    expect(out).toMatch(/<img[^>]*id="a"[^>]*src="[^"]*a\.png"/);
+    expect(out).not.toContain('loading');
+  });
+
   it('leaves out scripts, handlers and javascript: addresses', () => {
     document.body.innerHTML = `
       <script>alert(1)</script><noscript>Turn on JavaScript</noscript>
