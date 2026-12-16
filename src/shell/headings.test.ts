@@ -3,7 +3,16 @@ import type { Board } from './board.ts';
 import { headingsOf, newHeading, withHeading, withHeadingPatched, withoutItem } from './boardChanges.ts';
 import { BOARD_VERSION, boardText, MAX_HEADINGS, parseBoard } from './boardParse.ts';
 import { withChangeCarried } from './carriedChange.ts';
-import { headingBox, headingFont, MAX_HEADING_SUB, MAX_HEADING_TEXT, oneLine, SUB_FLOOR, subFont } from './headings.ts';
+import {
+  headingBox,
+  headingBoxAt,
+  headingFont,
+  MAX_HEADING_SUB,
+  MAX_HEADING_TEXT,
+  oneLine,
+  SUB_FLOOR,
+  subFont,
+} from './headings.ts';
 import { movedOnBoard } from './itemDrag.ts';
 
 const frame = { id: 'f_one', path: '/', device: 'Desktop', x: 0, y: 0 };
@@ -131,5 +140,21 @@ describe('changing headings', () => {
     )({ past: [{ board: earlier }], present: { board: base }, future: [] });
     expect(headingsOf(out.present.board)).toEqual([h]);
     expect(headingsOf(out.past[0]?.board ?? base)).toEqual([h]);
+  });
+});
+
+describe('headingBoxAt', () => {
+  const h = { x: -80, y: 0, text: 'Marketing', size: 'l' as const, align: 'right' as const };
+
+  it('is as wide as its floor makes it where the board is far out, and grows leftward when right-aligned', () => {
+    const far = headingBoxAt(h, 0.02);
+    // 28 px floor at 2% is 1400 world px of type: far wider than the 128 it has at its own size.
+    expect(far.width).toBeGreaterThan(headingBox(h).width * 5);
+    expect(far.x + far.width).toBe(-80);
+  });
+
+  it('is never under the width the heading is drawn at, and equals its own size zoomed in', () => {
+    expect(headingBoxAt(h, 0.02).width).toBeGreaterThanOrEqual(h.text.length * headingFont('l', 0.02) * 0.6);
+    expect(headingBoxAt(h, 1).height).toBeCloseTo(128 * 1.2, 5);
   });
 });

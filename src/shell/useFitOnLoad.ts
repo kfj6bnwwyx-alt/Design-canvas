@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Board } from './board.ts';
-import { boundsOf } from './boardLayout.ts';
 import type { Size } from './camera.ts';
+import { fitBoard } from './fitBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 
 /**
@@ -19,7 +19,7 @@ export function useFitOnLoad(
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on load and on UI toggle only, not on every board change
   useEffect(() => {
     if (!drawn) return;
-    const v = camera.fitting(boundsOf(drawn, sizes), 1);
+    const v = fitBoard(drawn, sizes, (b) => camera.fitting(b, 1));
     if (!v) return;
     if (firstFit.current) {
       firstFit.current = false;
