@@ -11,10 +11,12 @@ export interface Calm {
   moving: () => boolean;
   /** The tab is in front. */
   visible: () => boolean;
+  /** The app answers: a page woken while it's down would only show its error. Taken as up when not said. */
+  appUp?: () => boolean;
 }
 
 /** The resting screens to wake now to take a new snapshot. */
 export function screensToRefresh(cands: Candidate[], staleSince: number | null, calm: Calm): string[] {
-  if (calm.moving() || !calm.visible()) return [];
+  if (calm.moving() || !calm.visible() || calm.appUp?.() === false) return [];
   return planRefresh(cands, staleSince);
 }

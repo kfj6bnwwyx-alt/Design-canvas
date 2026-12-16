@@ -291,6 +291,39 @@ test('an edit to a resting screen is applied once it is live, and verifies', asy
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
 });
 
+test('an app that went down and came back has its resting screens take new snapshots, with no live screen showing their page', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await openBoard(page);
+  const target = device(page, EDIT);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  const editTakenAt = async () =>
+    (
+      (await (await page.request.get('/__canvas/api/snapshots')).json()).snapshots as {
+        page: string;
+        takenAt: number;
+      }[]
+    )
+      .filter((s) => s.page === '/edit')
+      .reduce((latest, s) => Math.max(latest, s.takenAt), 0);
+  const appUp = async () => ((await (await page.request.get('/__canvas/api/app')).json()) as { up: boolean }).up;
+  const before = await editTakenAt();
+  expect(before).toBeGreaterThan(0);
+
+  // The app goes away, and the board learns of it.
+  site.closeAllConnections();
+  await new Promise<void>((resolve) => site.close(() => resolve()));
+  await expect.poll(appUp, { timeout: 20_000 }).toBe(false);
+  await page.waitForTimeout(4500);
+  await new Promise<void>((resolve) => site.listen(SITE, '127.0.0.1', resolve));
+  await expect.poll(appUp, { timeout: 20_000 }).toBe(true);
+
+  // Only /edit's own screen shows that page, and it rests: it is woken to take a new snapshot, and rests again.
+  await expect.poll(editTakenAt, { timeout: 90_000 }).toBeGreaterThan(before);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 40_000 });
+});
+
 test('Keep every screen live brings them all back and stops screens resting', async ({ page }) => {
   test.setTimeout(120_000);
   await openBoard(page);

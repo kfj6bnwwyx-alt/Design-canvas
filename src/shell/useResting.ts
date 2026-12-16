@@ -79,6 +79,7 @@ function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock
     touched: (id) => restingScreens.isTouched(id),
     loadedAt: (id) => restingScreens.loadedAt(id),
     wokeAt: (id) => restingScreens.wokeAt(id),
+    staleSince: (f) => snapshotStore.changes.at(f.path),
     snapshotAt: (path, width) => snapshotStore.frame(path, width).snapshot?.takenAt ?? null,
   };
 }
@@ -95,7 +96,17 @@ function noteUse(facts: Facts, lastUsed: Map<string, number>, now: number): void
 export const gestures = new GestureQuiet();
 
 /** Whether the board can take pages loading: nobody is dragging or panning it, and the tab is in front. */
-const calm = { moving: () => gestures.busy(), visible: () => document.visibilityState !== 'hidden' };
+const calm = {
+  moving: () => gestures.busy(),
+  visible: () => document.visibilityState !== 'hidden',
+  appUp: () => snapshotStore.isAppUp(),
+};
+
+/** When the app's code may have changed under the snapshots: a live screen reloaded by the dev server, or the app coming back. */
+function staleSince(): number | null {
+  const times = [restingScreens.staleSince(), snapshotStore.cameBackAt()].filter((t): t is number => t !== null);
+  return times.length ? Math.max(...times) : null;
+}
 
 /** One look at the board: who has been using what, then who rests and who wakes. */
 function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): void {
@@ -112,7 +123,7 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
   const cands = candidates(facts);
   const plan = planResting(cands, now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
-  for (const id of screensToRefresh(cands, restingScreens.staleSince(), calm)) restingScreens.wake(id, true);
+  for (const id of screensToRefresh(cands, staleSince(), calm)) restingScreens.wake(id, true);
   // Their pages are gone: nothing is to be applied to or measured in them until they load again. A screen the plan
   // chose but that stays live (Keep every screen live) has its page, and so is still heard.
   for (const id of restingScreens.rest(plan.rest)) o.pageLeaving(id);
@@ -125,6 +136,7 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
 export function useResting(opts: Options): void {
   const latest = useLatest(opts);
   const lastUsed = useRef(new Map<string, number>());
+  const clock = useRef(new VerifiedClock());
 
   useEffect(() => {
     const stop = screenHover.watch();
@@ -136,7 +148,6 @@ export function useResting(opts: Options): void {
       clearInterval(timer);
     };
   }, [latest]);
-  const clock = useRef(new VerifiedClock());
 
   useEffect(() => {
     restingScreens.setOff(opts.keepLive);
