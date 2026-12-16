@@ -232,6 +232,7 @@ const LOCAL_FILES = [
   'snapshots/',
   'fits.json',
   'board-stamp.json',
+  'running-*.json',
 ];
 
 /** The rest of `.canvas/` is shared through git; these aren't. Adds to a `.gitignore` that's already there. */

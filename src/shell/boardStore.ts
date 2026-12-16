@@ -120,18 +120,19 @@ export async function fetchSaved(): Promise<{ board: Board | null; savedAt: numb
 export async function openBoard(
   target: string,
   project: string | null,
-): Promise<{ board: Board; held: boolean; base: number | null }> {
+): Promise<{ board: Board; held: boolean; base: number | null; saved: Board | null }> {
   const { board, savedAt, savedBy } = await fetchSaved();
   const held = readHeldBoard(target, project);
   if (held && heldBoardWins(held, { board, savedAt, savedBy })) {
     // It's this project's now: the next save or the page's end holds it under the project's own key.
     if (held.legacy) releaseHeldBoard(target, project, true);
-    return { board: held.board, held: true, base: savedAt };
+    return { board: held.board, held: true, base: savedAt, saved: board ?? defaultBoard(target) };
   }
   // A change someone else's save overtook is dropped; a board from before `.canvas/` is kept until the next save,
   // and a copy under the address alone stays, since it may be another project's.
   if (held?.by && !held.legacy) releaseHeldBoard(target, project);
-  return { board: board ?? defaultBoard(target), held: false, base: savedAt };
+  const opened = board ?? defaultBoard(target);
+  return { board: opened, held: false, base: savedAt, saved: opened };
 }
 
 /** The document cards the server kept under their saved names, by id, from a save's answer; null for none. */

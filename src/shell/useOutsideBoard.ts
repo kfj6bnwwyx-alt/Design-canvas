@@ -3,8 +3,9 @@ import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
 import { fetchSaved, PAGE_ID, releaseHeldBoard } from './boardStore.ts';
 import { latestOnly } from './latestOnly.ts';
-import { type Adopted, changedBy, changedStamp, outsideAction } from './outsideBoard.ts';
+import { changedBy, changedStamp, hasUnsaved, outsideAction } from './outsideBoard.ts';
 import { useServerEvent } from './serverEvents.ts';
+import type { Saved } from './useBoardMerge.ts';
 import { useLatest } from './useLatest.ts';
 
 /** What `useSavedBoard` keeps track of, which a board changed outside the canvas has to agree with. */
@@ -17,36 +18,55 @@ interface Tracked {
   /** What the project's board holds as far as this tab knows, and what will be there once what's on its way lands. */
   savedText: MutableRefObject<string | null>;
   queuedText: MutableRefObject<string | null>;
+  /** The project's board this tab built on, which a merge starts from. */
+  baseBoard: MutableRefObject<Board | null>;
   setBoard: (board: Board) => void;
+  /** Said when a board was taken: the board, and the one this tab held if another tab's save is what it took. */
+  adopt: (board: Board, carriedFrom: Board | null) => void;
+  /** Merge this tab's changes into a board saved elsewhere; false when they clash or can't be merged. */
+  merge: (theirs: Saved, mine: Board) => boolean;
   /** The person must choose: this tab has changes of its own the new board would overwrite. */
   ask: () => void;
 }
 
+/** This tab's changes aren't in the project's board yet: merged in, or the person is asked. */
+function settle(t: Tracked, saved: Saved | null, mine: Board | null) {
+  if (!(saved && mine && t.merge(saved, mine))) t.ask();
+}
+
+/** Take a board nobody here changed. */
+function adopt(t: Tracked, board: Board, savedAt: number | null, carriedFrom: Board | null) {
+  if (t.target) releaseHeldBoard(t.target, t.project);
+  t.base.current = savedAt;
+  t.baseBoard.current = board;
+  t.savedText.current = boardText(board);
+  t.queuedText.current = t.savedText.current;
+  t.setBoard(board);
+  t.adopt(board, carriedFrom);
+}
+
+/** What to do with the project's board as just fetched: take it, merge it with this tab's changes, or nothing. */
+function lookedAt(t: Tracked, { board, savedAt, savedBy }: Awaited<ReturnType<typeof fetchSaved>>, byTab: boolean) {
+  const mine = t.latest.current;
+  const unsaved = !!mine && hasUnsaved(boardText(mine), t.savedText.current, t.queuedText.current);
+  const action = outsideAction({ board, savedAt, base: t.base.current, unsaved, savedBy, me: PAGE_ID });
+  if (!board || action === 'ignore') return;
+  if (action === 'adopt') adopt(t, board, savedAt, byTab ? mine : null);
+  else settle(t, savedAt === null ? null : { board, savedAt }, mine);
+}
+
 /**
  * Follow `.canvas/board.json` when something other than the canvas writes it (a `git pull`, an editor): a tab with
- * nothing unsaved takes the new board, and one with changes of its own asks, so they aren't lost silently. Returns the
- * last board taken, for undo's history to start from.
+ * nothing unsaved takes the new board, and one with changes of its own merges them in, or asks when they clash, so
+ * they aren't lost silently. Each board taken is told to `adopt`, for undo's history to start from.
  */
-export function useOutsideBoard(t: Tracked): Adopted | null {
-  const [adopted, setAdopted] = useState<Adopted | null>(null);
+export function useOutsideBoard(t: Tracked): void {
   // Two events close together have their fetches answered in any order: only the latest ask's answer is taken.
   const [begin] = useState(latestOnly);
   const take = (byTab: boolean) => {
     const latest = begin();
-    fetchSaved().then(({ board, savedAt, savedBy }) => {
-      if (!latest()) return;
-      const mine = t.latest.current;
-      const unsaved =
-        !!mine && (boardText(mine) !== t.savedText.current || t.queuedText.current !== t.savedText.current);
-      const action = outsideAction({ board, savedAt, base: t.base.current, unsaved, savedBy, me: PAGE_ID });
-      if (action === 'ask') t.ask();
-      if (action !== 'adopt' || !board) return;
-      if (t.target) releaseHeldBoard(t.target, t.project);
-      t.base.current = savedAt;
-      t.savedText.current = boardText(board);
-      t.queuedText.current = t.savedText.current;
-      t.setBoard(board);
-      setAdopted((last) => ({ board, carriedFrom: byTab ? mine : null, n: (last?.n ?? 0) + 1 }));
+    fetchSaved().then((saved) => {
+      if (latest()) lookedAt(t, saved, byTab);
     });
   };
   const takeNow = useLatest(take);
@@ -71,5 +91,4 @@ export function useOutsideBoard(t: Tracked): Adopted | null {
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, [enabled, t.queuedText, t.savedText, takeNow]);
-  return adopted;
 }

@@ -16,6 +16,8 @@ interface CanvasConfig {
   /** Your name in comments (the project's git user name). */
   person?: string;
   notice?: string | null;
+  /** More lines to tell, each one to dismiss. */
+  notices?: unknown;
   /** Which project this is, for what's kept in browser storage, which every project on the same port shares. */
   project?: string;
 }
@@ -33,9 +35,15 @@ export interface ShellConfig {
   context: ProjectContext | null;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
   notice: string | null;
+  /** More to tell on opening, each dismissible: another canvas on this project, a folder the system clears. */
+  notices: string[];
   /** The project's id from the server (`projectKey`), or null until it's known. */
   projectKey: string | null;
 }
+
+/** The lines of text in a list from the server, and nothing else. */
+export const textsOf = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string' && t.length > 0).slice(0, 10) : [];
 
 /** What the server says about this canvas and the project behind it, read once on load. */
 export function useCanvasConfig(): ShellConfig {
@@ -49,6 +57,7 @@ export function useCanvasConfig(): ShellConfig {
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
   const [context, setContext] = useState<ProjectContext | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [notices, setNotices] = useState<string[]>([]);
   const [projectKey, setProjectKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,6 +71,7 @@ export function useCanvasConfig(): ShellConfig {
         setReview(!!c.review);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
+        setNotices(textsOf(c.notices));
         setProjectKey(typeof c.project === 'string' && c.project ? c.project : null);
       })
       .catch(() => setTarget('unknown'));
@@ -75,5 +85,5 @@ export function useCanvasConfig(): ShellConfig {
       .catch(() => {});
   }, []);
 
-  return { target, origins, safe, review, me, project, context, notice, projectKey };
+  return { target, origins, safe, review, me, project, context, notice, notices, projectKey };
 }

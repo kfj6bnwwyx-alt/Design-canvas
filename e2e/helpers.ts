@@ -63,6 +63,15 @@ export async function bumpHeaderFont(page: Page, i = 0) {
   await size.press('Shift+ArrowUp');
 }
 
+/** Give the first screen a name by its label: a change to one field of an item, which two tabs can both make. */
+export async function renameScreen(page: Page, name: string) {
+  await page.locator('.device-label').first().dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.device-label .device-name').first()).toHaveText(name);
+}
+
 /** A thing's middle on screen. */
 export async function middle(page: Page, selector: string) {
   const box = await page.locator(selector).boundingBox();
