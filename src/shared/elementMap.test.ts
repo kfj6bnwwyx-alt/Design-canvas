@@ -168,3 +168,77 @@ describe('parent and first child', () => {
     expect(parentOf([body, main, stray], stray)).toBe(main);
   });
 });
+
+describe('a shape inside an svg', () => {
+  const svg = el('e1', ['body', 'svg.icon'], [0, 0, 24, 24]);
+  const shape = {
+    ...el('e2', ['body', 'svg.icon', 'path'], [4, 4, 12, 12]),
+    paint: { fill: 'rgb(255, 0, 0)', stroke: 'none' },
+  };
+
+  it('keeps its fill and stroke, and the svg around it is what a click in the gap between shapes finds', () => {
+    const read = parseElementMap(map([svg, shape])) ?? [];
+    expect(read[1].paint).toEqual({ fill: 'rgb(255, 0, 0)', stroke: 'none' });
+    expect(elementAt(read, { x: 20, y: 20 })?.id).toBe('e1');
+    expect(elementAt(read, { x: 8, y: 8 })?.id).toBe('e2');
+  });
+
+  it('drops a paint that is not two short texts, and keeps the element', () => {
+    for (const paint of [{ fill: 'red' }, { fill: 1, stroke: 'x' }, { fill: 'x'.repeat(301), stroke: 'x' }, 'red'])
+      expect(parseElementMap(map([{ ...shape, paint }]))?.[0].paint).toBeUndefined();
+  });
+});
+
+describe('the names behind an element’s values', () => {
+  const base = el('e1', ['body', 'p.a'], [0, 0, 10, 10]);
+
+  it('keeps the tokens and classes of the panel’s props, and no others', () => {
+    const read = parseElementMap(
+      map([
+        {
+          ...base,
+          tokens: { color: '--ink', 'padding-top': '--pad' },
+          setBy: { 'font-size': 'text-lg', color: 'ink' },
+        },
+      ]),
+    );
+    expect(read?.[0].tokens).toEqual({ color: '--ink' });
+    expect(read?.[0].setBy).toEqual({ 'font-size': 'text-lg', color: 'ink' });
+  });
+
+  it('leaves out names that are too long, are not a token or a class, or are the wrong kind of thing', () => {
+    const read = parseElementMap(
+      map([
+        {
+          ...base,
+          tokens: { color: 'ink', 'font-size': `--${'x'.repeat(80)}`, opacity: 5, display: '--ok' },
+          setBy: { color: 'two words', 'font-size': '.dot', gap: 'x'.repeat(81), 'font-weight': 7, display: 'flex' },
+        },
+      ]),
+    );
+    expect(read?.[0].tokens).toEqual({ display: '--ok' });
+    expect(read?.[0].setBy).toEqual({ display: 'flex' });
+  });
+
+  it('keeps 12 names at most, the first of the panel’s props, and still reads the element', () => {
+    const tokens = Object.fromEntries(
+      ['font-size', 'line-height', 'font-weight', 'text-align', 'color', 'background-color', 'border-radius'].map(
+        (p) => [p, '--t'],
+      ),
+    );
+    const setBy = Object.fromEntries(
+      ['font-size', 'line-height', 'font-weight', 'text-align', 'color', 'background-color', 'border-radius'].map(
+        (p) => [p, 'c'],
+      ),
+    );
+    const read = parseElementMap(map([{ ...base, tokens, setBy }]))?.[0];
+    expect(Object.keys(read?.tokens ?? {}).length + Object.keys(read?.setBy ?? {}).length).toBe(12);
+    expect(read?.tokens?.['font-size']).toBe('--t');
+    expect(read?.setBy?.['border-radius']).toBeUndefined();
+  });
+
+  it('is nothing for a value that is not an object', () => {
+    for (const v of ['--x', ['--x'], 5, null])
+      expect(parseElementMap(map([{ ...base, tokens: v, setBy: v }]))?.[0].tokens).toBeUndefined();
+  });
+});

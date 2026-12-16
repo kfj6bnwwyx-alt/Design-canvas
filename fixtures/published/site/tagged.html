@@ -4,9 +4,10 @@
     <meta charset="utf-8" />
     <title>Tagged page</title>
     <style>
+      :root { --brand: #276749; }
       body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
       main { padding: 40px 24px; }
-      .cta { padding: 14px 28px; font-size: 18px; border: 0; border-radius: 8px; background: #276749; color: #fff; }
+      .cta { padding: 14px 28px; font-size: 18px; border: 0; border-radius: 8px; background: var(--brand); color: #fff; }
     </style>
     <!-- The board's inspector, as a site of the person's own adds it: it names the board's origin. -->
     <script src="http://pages.example:4440/board/inspector.js" data-canvas-board="http://pages.example:4440" defer></script>
@@ -16,6 +17,9 @@
       <h1 class="title">A page that carries the inspector</h1>
       <p class="lede">The board may inspect it.</p>
       <button type="button" id="cta" class="cta">Start now</button>
+      <svg id="icon" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+        <circle id="dot" cx="24" cy="24" r="16" fill="#c53030" stroke="#222222" stroke-width="3" />
+      </svg>
     </main>
   </body>
 </html>

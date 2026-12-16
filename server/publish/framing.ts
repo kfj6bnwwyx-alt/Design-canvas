@@ -1,7 +1,5 @@
+import { follow, type Landing, landing } from './redirects.ts';
 import type { Framing } from './sources.ts';
-
-/** Long enough for a slow site's first answer; a board with many screens checks them all at once. */
-const CHECK_TIMEOUT = 10_000;
 
 /** Whether a `frame-ancestors` in this policy keeps a board on another site from framing the page. */
 function ancestorsRefuse(csp: string): boolean {
@@ -23,19 +21,23 @@ export function refusesFrame(headers: { get(name: string): string | null }): boo
   return !!csp && ancestorsRefuse(csp);
 }
 
-/** Ask the site for the page, to read whether it may be framed. Only its headers are read. */
-async function checkFraming(url: string): Promise<Framing> {
-  try {
-    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(CHECK_TIMEOUT) });
-    await res.body?.cancel();
-    return refusesFrame(res.headers) ? 'refused' : 'allowed';
-  } catch (err) {
-    return { unreachable: (err as Error).message };
-  }
+/** What asking the site for a page found: whether it may be framed, and where its redirects lead. */
+async function check(url: string): Promise<{ framing: Framing; landed: Landing | null }> {
+  const followed = await follow(url);
+  const landed = landing(url, followed);
+  if (followed.failed || !followed.last) return { framing: { unreachable: followed.failed ?? 'no answer' }, landed };
+  return { framing: refusesFrame(followed.last.headers) ? 'refused' : 'allowed', landed };
 }
 
-/** Check each address, all at once. */
-export async function checkAll(urls: string[]): Promise<Map<string, Framing>> {
-  const answers = await Promise.all(urls.map(checkFraming));
-  return new Map(urls.map((u, i) => [u, answers[i]]));
+/** Check each address, all at once: its framing, and where a page that redirects ends up. */
+export async function checkAll(
+  urls: string[],
+): Promise<{ framing: Map<string, Framing>; landed: Map<string, Landing> }> {
+  const answers = await Promise.all(urls.map(check));
+  const landed = new Map<string, Landing>();
+  urls.forEach((u, i) => {
+    const l = answers[i].landed;
+    if (l) landed.set(u, l);
+  });
+  return { framing: new Map(urls.map((u, i) => [u, answers[i].framing])), landed };
 }

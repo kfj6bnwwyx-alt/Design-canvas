@@ -33,18 +33,19 @@ function addNew(into: Map<string, GhIssue>, page: GhIssue[]): number {
  * Read the repository's issues, newest update first, past the search's limit by windows of time. Stops when a window is
  * short (that was all of them), or says why it stopped: it read `MAX_WINDOWS`, a whole window shared one update time
  * so the next would be the same, or `gh` didn't say when issues were updated. `onWindow` is told how many have been read
- * whenever it is going on to an older window.
+ * whenever it is going on to an older window. With `since`, only issues updated at or after that time are read.
  */
 export async function listIssues(
   repo: string,
   list: (args: string[]) => Promise<RunResult>,
   limit = ISSUE_LIMIT,
   onWindow: (read: number) => void = () => {},
+  since?: string,
 ): Promise<Listed> {
   const all = new Map<string, GhIssue>();
   let updatedBy: string | undefined;
   for (let windows = 1; windows <= MAX_WINDOWS; windows++) {
-    const listed = await list(listArgs(repo, updatedBy, limit));
+    const listed = await list(listArgs(repo, updatedBy, limit, since));
     const problem = ghProblem(listed, repo);
     if (problem) return { problem };
     const page = parseGhIssues(listed.stdout);

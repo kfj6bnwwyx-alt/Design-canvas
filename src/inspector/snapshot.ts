@@ -1,7 +1,9 @@
+import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { classesSetting } from './setByClass.ts';
 import { stableClassNames } from './stateClasses.ts';
-import { usedTokens } from './usedTokens.ts';
+import { MAX_RULES, usedTokens } from './usedTokens.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
@@ -16,6 +18,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
   for (const prop of STYLE_PROPS) styles[prop] = prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
   const r = el.getBoundingClientRect();
   const used = tokens ? usedTokens(el) : {};
+  const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
   return {
     id,
     tag: el.tagName.toLowerCase(),
@@ -32,7 +35,17 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     ...(tokens && { rootFontSize: rootFontSize() }),
     similar: similarCount(el),
     ...(Object.keys(used).length > 0 && { tokens: used }),
+    ...(Object.keys(setBy).length > 0 && { setBy }),
+    ...paintOf(el, cs),
   };
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** A shape inside an `svg` has a fill and a stroke, which an HTML element's styles don't carry. */
+function paintOf(el: Element, cs: CSSStyleDeclaration): { paint?: { fill: string; stroke: string } } {
+  if (el.namespaceURI !== SVG_NS || el.tagName.toLowerCase() === 'svg') return {};
+  return { paint: { fill: cs.getPropertyValue('fill'), stroke: cs.getPropertyValue('stroke') } };
 }
 
 /** What one `rem` is on this page, in px; none when the root's size can't be read. */

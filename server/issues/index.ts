@@ -9,22 +9,25 @@ import { ghBin, ISSUE_LIMIT, run } from './gh.ts';
 import { type Listed, listIssues, MAX_WINDOWS } from './listAll.ts';
 import { type Merged, mergeThreads } from './merge.ts';
 import { completeComments, type Incomplete } from './moreComments.ts';
-import { PULLED_FILE, type PulledState, pulledChanged, readPulled, writePulled } from './pulledList.ts';
+import { PULLED_FILE, type PulledState, pulledChanged, pulledText, readPulled, writePulled } from './pulledList.ts';
 import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
+import { markAfter, readFrom } from './since.ts';
 import { GH_COMMENT_CAP, type GhIssue, issueToThread } from './toThreads.ts';
 
-const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--forget <issue>]... [--push] [--check]
+const USAGE = `Usage: canvas issues [--project <dir>] [--repo <owner/name>] [--forget <issue>]... [--all] [--push] [--check]
 
 Pulls the comments left on a published board, which arrive as GitHub issues, into this project's
 comment threads, pinned where they were left. It reads the repository's most recently updated
-issues and keeps those written from a board. Uses the gh command, so the canvas never holds a
+issues and keeps those written from a board; after the first pull it reads only the issues updated since
+the last complete one. Uses the gh command, so the canvas never holds a
 token: install it from https://cli.github.com and run \`gh auth login\`.
 
       --project  The project folder. Default: the current folder
       --repo     The repository, owner/name. Default: this project's github.com "origin"
       --forget   Take an issue off the list of those pulled (an issue number, or its address; give it again
                  for more), so this pull brings its thread back if you deleted it here. Nothing is deleted
+      --all      Read every issue again, not only those updated since the last complete pull
       --push     After pulling, post what you wrote on the canvas under a pulled thread to its issue as a
                  comment, and close the issue of a thread marked complete. Each is posted once. Replies
                  from Claude or the canvas are never posted
@@ -42,6 +45,8 @@ type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'not
   incomplete: Incomplete[];
   /** Issues whose body had no comment of ours to read. */
   skipped: number;
+  /** The time (as searched) only issues updated since were read from, when this pull was incremental. */
+  since?: string;
   /** Why older issues weren't read, when they weren't. */
   stopped?: Extract<Listed, { issues: unknown }>['stoppedBecause'];
 };
@@ -88,6 +93,10 @@ function caveats(o: Outcome, check: boolean): string[] {
       `${plural(o.skipped, 'issue')} had no canvas comment in ${o.skipped === 1 ? 'it, and was' : 'them, and were'} left alone.`,
     );
   if (o.stopped) lines.push(STOPPED[o.stopped]);
+  if (o.since)
+    lines.push(
+      'Read only the issues updated since the last complete pull (with ten minutes to spare). --all reads every issue again.',
+    );
   return lines;
 }
 
@@ -129,42 +138,71 @@ async function findRepo(project: string, given: string | undefined): Promise<{ r
 }
 
 /** The threads now in the project's file; null when there's a file the canvas can't read, which nothing may write over. */
-async function readThreads(project: string): Promise<Thread[] | null> {
+async function readThreads(project: string): Promise<{ threads: Thread[]; existed: boolean } | null> {
   let text: string | null;
   try {
     text = await readOwnFile(project, canvasFile(project, 'comments.json'));
   } catch {
     return null;
   }
-  if (text === null) return [];
+  if (text === null) return { threads: [], existed: false };
   const threads = parseComments(text);
-  return threads && storedThreads(text) <= threads.length ? threads : null;
+  return threads && storedThreads(text) <= threads.length ? { threads, existed: true } : null;
 }
 
 const unreadable = (name: string) =>
   `.canvas/${name} is there but the canvas can't read it all (a merge conflict, perhaps), so nothing was changed. Fix it, or move it aside, and run again.`;
 
 /** The comments and the issues pulled before; what to say instead when either can't be read. */
-async function readState(project: string): Promise<{ have: Thread[]; before: PulledState } | { problem: string }> {
-  const have = await readThreads(project);
-  if (!have) return { problem: unreadable('comments.json') };
+async function readState(
+  project: string,
+): Promise<{ have: Thread[]; commentsExisted: boolean; before: PulledState } | { problem: string }> {
+  const read = await readThreads(project);
+  if (!read) return { problem: unreadable('comments.json') };
   const before = await readPulled(project);
   if (!before) return { problem: unreadable(PULLED_FILE) };
-  return { have, before };
+  return { have: read.threads, commentsExisted: read.existed, before };
 }
 
 /** The threads first: an issue listed as pulled whose thread was never written would never be added. */
-async function save(project: string, before: PulledState, merged: Merged): Promise<void> {
+async function save(
+  project: string,
+  before: PulledState,
+  merged: Merged,
+  since: Record<string, string>,
+): Promise<void> {
   if (merged.changed) await writeOwnFile(project, canvasFile(project, 'comments.json'), formatComments(merged.threads));
-  if (pulledChanged(before.pulled, merged.pulled)) await writePulled(project, merged.pulled, before.pushed);
+  const changed =
+    pulledChanged(before.pulled, merged.pulled) || pulledText([], [], before.since) !== pulledText([], [], since);
+  if (changed) await writePulled(project, merged.pulled, before.pushed, since);
 }
 
-async function pull(project: string, repo: string, check: boolean, forget: string[] = []): Promise<number> {
+/** What a pull reads from: everything with `--all`, with `--forget`, with no comments file or no mark for this repository. */
+function sinceOf(
+  state: { commentsExisted: boolean; before: PulledState },
+  repo: string,
+  all: boolean,
+  forget: string[],
+) {
+  return all || forget.length || !state.commentsExisted ? undefined : readFrom(state.before.since, repo);
+}
+
+interface PullOptions {
+  check: boolean;
+  forget: string[];
+  all: boolean;
+}
+
+async function pull(project: string, repo: string, { check, forget, all }: PullOptions): Promise<number> {
+  const first = await readState(project);
+  if ('problem' in first) return fail(first.problem);
+  const since = sinceOf(first, repo, all, forget);
   const listed = await listIssues(
     repo,
     (args) => run(ghBin(), args),
     ISSUE_LIMIT,
     (read) => process.stderr.write(`Read ${plural(read, 'issue')} so far; reading older ones…\n`),
+    since,
   );
   if ('problem' in listed) return fail(listed.problem);
   const { stoppedBecause } = listed;
@@ -183,7 +221,9 @@ async function pull(project: string, repo: string, check: boolean, forget: strin
   // An issue forgotten is merged as one never pulled: its thread comes back if the issue is still there.
   const forgetting = forgetPulled(state.before.pulled, forget);
   const merged = mergeThreads(state.have, threads, forgetting.pulled);
-  if (!check) await save(project, state.before, merged);
+  const complete = !stoppedBecause && !incomplete.length;
+  const marks = markAfter(state.before.since, repo, issues, complete);
+  if (!check) await save(project, state.before, merged, marks);
   process.stdout.write(
     summary(
       {
@@ -193,6 +233,7 @@ async function pull(project: string, repo: string, check: boolean, forget: strin
         incomplete,
         leftOut: leftOut + merged.leftOut,
         stopped: stoppedBecause,
+        since,
         forgot: forgetting.forgot,
         notListed: forget.filter((u) => !forgetting.forgot.includes(u)),
       },
@@ -218,6 +259,7 @@ export async function runIssues(argv: string[]): Promise<number> {
         project: { type: 'string' },
         repo: { type: 'string' },
         forget: { type: 'string', multiple: true },
+        all: { type: 'boolean', default: false },
         push: { type: 'boolean', default: false },
         check: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -237,7 +279,7 @@ export async function runIssues(argv: string[]): Promise<number> {
   const forget = forgetAddresses(values.forget ?? [], found.repo);
   if ('problem' in forget) return fail(forget.problem);
   try {
-    const pulled = await pull(project, found.repo, values.check, forget.urls);
+    const pulled = await pull(project, found.repo, { check: values.check, forget: forget.urls, all: values.all });
     return pulled === 0 && values.push ? await push(project, found.repo, values.check) : pulled;
   } catch (err) {
     return fail(`Couldn't update the comments: ${err instanceof Error ? err.message : String(err)}`);

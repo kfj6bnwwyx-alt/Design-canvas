@@ -100,3 +100,30 @@ it('says how each screen will be shown', () => {
   );
   expect(describePlan({ kind: 'none', why: 'Gone.' }, size)).toBe('not shown: Gone.');
 });
+
+describe('a live page that redirects', () => {
+  const site = 'https://example.com';
+  const asked = 'https://example.com/pricing';
+
+  it('is framed from the address it ends at, when that is the same site', () => {
+    const f = facts({
+      site,
+      framing: new Map([[asked, 'allowed']]),
+      landed: new Map([[asked, { url: 'https://www.example.com/pricing' }]]),
+    });
+    const plan = planScreen(frame('/pricing'), f);
+    expect(plan).toEqual({ kind: 'live', url: 'https://www.example.com/pricing', from: asked });
+    expect(describePlan(plan, { width: 1, height: 1 })).toContain('redirects there');
+  });
+
+  it('keeps the first address, and the summary says why', () => {
+    const f = facts({
+      site,
+      framing: new Map([[asked, 'allowed']]),
+      landed: new Map([[asked, { kept: 'it redirects to login.other.com, another site' }]]),
+    });
+    const plan = planScreen(frame('/pricing'), f);
+    expect(plan).toEqual({ kind: 'live', url: asked, kept: 'it redirects to login.other.com, another site' });
+    expect(describePlan(plan, { width: 1, height: 1 })).toContain('keeps this address');
+  });
+});

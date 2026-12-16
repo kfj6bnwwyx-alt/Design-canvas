@@ -36,13 +36,21 @@ export function run(bin: string, args: string[]): Promise<RunResult> {
 
 export const ghBin = () => process.env.CANVAS_GH_BIN || 'gh';
 
+/** The search: newest update first; with `since`, only issues updated at or after it; with `updatedBy`, at or before it. */
+function searchFor(updatedBy?: string, since?: string): string {
+  const order = 'sort:updated-desc';
+  if (updatedBy && since) return `${order} updated:${since}..${updatedBy}`;
+  if (updatedBy) return `${order} updated:<=${updatedBy}`;
+  return since ? `${order} updated:>=${since}` : order;
+}
+
 /**
  * Every issue of the repository, open and closed, the most recently updated first, so the ones still being talked about
  * come within the limit. Not by label: GitHub drops `labels=` from a new-issue link for anyone who may not label issues
  * there, so a comment from someone outside the project arrives with none. Which issues are comments is read from each.
  * With `updatedBy`, only those last updated at or before that time: the next window, when a search gave all it can.
  */
-export const listArgs = (repo: string, updatedBy?: string, limit = ISSUE_LIMIT) => [
+export const listArgs = (repo: string, updatedBy?: string, limit = ISSUE_LIMIT, since?: string) => [
   'issue',
   'list',
   '--repo',
@@ -50,7 +58,7 @@ export const listArgs = (repo: string, updatedBy?: string, limit = ISSUE_LIMIT) 
   '--state',
   'all',
   '--search',
-  updatedBy ? `sort:updated-desc updated:<=${updatedBy}` : 'sort:updated-desc',
+  searchFor(updatedBy, since),
   '--limit',
   String(limit),
   '--json',

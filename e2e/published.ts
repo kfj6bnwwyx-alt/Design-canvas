@@ -7,7 +7,7 @@ import { expect, type Frame, type Page, test } from '@playwright/test';
 
 const BOARDS = 'http://pages.example:4440';
 /** Another origin than the boards': the live screens' site, and where its moved page sends its frame. */
-const SITE_HOSTS = ['site.example', 'other.example', 'pages.example'];
+const SITE_HOSTS = ['site.example', 'www.site.example', 'other.example', 'pages.example'];
 
 /** The names the fixture's boards and site are served under, all on this machine, for this file's browser. */
 export function mapFixtureHosts(): void {

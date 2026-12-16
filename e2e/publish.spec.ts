@@ -163,6 +163,24 @@ test('inspects a button in a draft, with its real padding, and walks to its pare
   await expect(page.getByRole('radio', { name: 'Look' })).toHaveAttribute('aria-checked', 'true');
 });
 
+test('a live page whose site redirects to its www variant is framed there, and inspected', async ({ page }) => {
+  await openBoard(page, 'board');
+  // site.example sends /apex.html to www.site.example: the published screen carries the address it ends at, so the
+  // board hears it from that origin. (The Moved screen's redirect leaves for another site, and keeps its first address.)
+  await expect(page.locator('[data-screen-id=f_apex] iframe')).toHaveAttribute(
+    'src',
+    'http://www.site.example:4441/apex.html',
+  );
+  await expect(page.locator('[data-screen-id=f_moved] iframe')).toHaveAttribute(
+    'src',
+    'http://site.example:4441/moved.html',
+  );
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_apex');
+  await inspectIn(page, 'f_apex', '#cta', 'button.cta');
+  expect(await boxModel(page)).toContain(`padding ${await paddingOf(await frameOf(page, 'f_apex'), '#cta')}`);
+});
+
 test('an element picked in a second screen has the first let go of its own, and the panel is on the second', async ({
   page,
 }) => {
@@ -270,6 +288,46 @@ test('inspects an element in a picture, with the padding the page’s CSS gave i
   // The fixture's CSS: padding 14px 28px.
   expect(await boxModel(page)).toContain('padding 14 28 14 28');
   await expect(page.locator('.ep-saved')).toBeVisible();
+});
+
+/** Where an element of a picture's map is on the screen as it's drawn, by its selector. */
+async function pointInPicture(page: Page, screen: string, selector: string, at = { x: 0.5, y: 0.5 }) {
+  const map = await page.evaluate((id) => fetch(`shots/${id}.json`).then((r) => r.json()), screen);
+  const found = map.elements.find((e: { selector: string }) => e.selector === selector);
+  const shield = await page.locator(`[data-screen-id=${screen}] .shield`).boundingBox();
+  if (!shield || !found) throw new Error(`no picture or no ${selector} in it`);
+  const scale = shield.width / 390;
+  return {
+    x: shield.x + (found.rect.x + found.rect.width * at.x) * scale,
+    y: shield.y + (found.rect.y + found.rect.height * at.y) * scale,
+  };
+}
+
+test('a picture’s panel names the token and the class behind a value, beside it', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const at = await pointInPicture(page, 'f_tagged', '#cta');
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.ep-label')).toHaveText('button.cta');
+  // `.cta { background: var(--brand); font-size: 18px }` in the fixture's own CSS.
+  const fill = page.locator('.ep-row', { hasText: 'Fill' }).first();
+  await expect(fill).toContainText('#276749');
+  await expect(fill.locator('.ep-from')).toHaveText('--brand · .cta');
+  await expect(page.locator('.ep-row', { hasText: 'Size' }).first().locator('.ep-from')).toHaveText('.cta');
+});
+
+test('a picture’s icon is inspected by its shapes, and a click between them gives the svg', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const dot = await pointInPicture(page, 'f_tagged', '#dot');
+  await page.mouse.click(dot.x, dot.y);
+  await expect(page.locator('.ep-label')).toHaveText('circle');
+  await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#c53030');
+  await expect(page.locator('.ep-row', { hasText: 'Stroke' })).toContainText('#222222');
+  // The corner of the icon's box is outside the circle's: the svg.
+  const corner = await pointInPicture(page, 'f_tagged', '#icon', { x: 0.04, y: 0.04 });
+  await page.mouse.click(corner.x, corner.y);
+  await expect(page.locator('.ep-label')).toHaveText('svg');
 });
 
 test('an element thread’s pin sits on its element', async ({ page }) => {

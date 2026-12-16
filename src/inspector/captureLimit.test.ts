@@ -33,3 +33,12 @@ it('keeps the ids in document order, running on from the first', () => {
   const ids = collect(400, 1000).map((e) => e.id);
   expect(ids).toEqual(['e1', 'e2', 'e3', 'e4', 'e5']);
 });
+
+it('puts an svg’s shapes in only after every ordinary element, the largest first, in document order', () => {
+  const shapes = ['10', '30', '20', '40'].map((w, i) => `<path data-box="${i * 50} 5 ${w} ${w}"></path>`).join('');
+  document.body.innerHTML = `<main data-box="0 0 400 900"><svg data-box="0 0 300 60">${shapes}</svg><p data-box="0 800 400 50">End</p></main>`;
+  // body, main, svg and p are ordinary: four of the five places. One is left, for the biggest shape (40 wide).
+  const found = collect(400, 1000);
+  expect(found.map((e) => e.tag)).toEqual(['body', 'main', 'svg', 'path', 'p']);
+  expect(found[3].rect.width).toBe(40);
+});

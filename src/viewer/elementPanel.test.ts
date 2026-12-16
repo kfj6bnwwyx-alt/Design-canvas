@@ -91,3 +91,45 @@ describe('pictureNote', () => {
     expect(pictureNote(null, { ...sources })).toBeNull();
   });
 });
+
+describe('a shape inside an svg', () => {
+  it('shows its fill and stroke where an element shows its background', () => {
+    const shape = { ...snapshot(), tag: 'path', paint: { fill: 'rgb(255, 0, 0)', stroke: 'none' } };
+    const { fill } = elementPanel(shape, '/', 'Mobile');
+    expect(fill.map((r) => [r.label, r.value])).toEqual([
+      ['Fill', '#ff0000'],
+      ['Stroke', 'None'],
+    ]);
+    expect(fill[0].swatch).toBe('rgba(255, 0, 0, 1)');
+  });
+});
+
+describe('what set each value', () => {
+  it('names the token and the class beside the value, for the props the panel shows', () => {
+    const el = {
+      ...snapshot(),
+      tokens: { 'background-color': '--surface', color: '--ink' },
+      setBy: { 'background-color': 'btn', 'font-size': 'text-lg' },
+    };
+    const p = elementPanel(el, '/', 'Mobile');
+    expect(p.fill.find((r) => r.label === 'Fill')?.from).toBe('--surface · .btn');
+    expect(p.type.find((r) => r.label === 'Colour')?.from).toBe('--ink');
+    expect(p.type.find((r) => r.label === 'Size')?.from).toBe('.text-lg');
+    expect(p.fill.find((r) => r.label === 'Radius')?.from).toBeUndefined();
+  });
+
+  it('shows nothing a page sent that is not a short token or class, since a live page’s inspector is only trusted so far', () => {
+    const el = {
+      ...snapshot(),
+      tokens: { color: 'not a token', opacity: '--'.padEnd(200, 'x') },
+      setBy: { color: 'a b' },
+    } as never;
+    const p = elementPanel(el, '/', 'Mobile');
+    expect([...p.type, ...p.fill, ...p.layout].some((r) => r.from)).toBe(false);
+  });
+
+  it('names nothing for an element the page named nothing for', () => {
+    const p = elementPanel(snapshot(), '/', 'Mobile');
+    expect([...p.type, ...p.fill, ...p.layout].some((r) => r.from)).toBe(false);
+  });
+});
