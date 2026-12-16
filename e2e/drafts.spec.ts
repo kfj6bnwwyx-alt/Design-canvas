@@ -232,6 +232,22 @@ test("typing that the changed file has no place for isn't dropped: the new page 
   await expect(notice).toHaveCount(0);
 });
 
+test('a draft with <plaintext> shows its text, and nothing after the tag comes alive', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const html = `<!doctype html><title>Raw</title><h1>Before</h1><plaintext><b>not bold</b>
+<script>document.title = 'ran'</script>`;
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Raw', html } });
+  await claude.close();
+  const draft = screen(page, 1);
+  await expect(draft.locator('h1')).toHaveText('Before');
+  await expect(draft.locator('pre')).toContainText('<b>not bold</b>');
+  await expect(draft.locator('pre')).toContainText("document.title = 'ran'");
+  await expect(draft.locator('body')).not.toContainText('couldn’t be shown');
+  expect(await draft.locator('b').count()).toBe(0);
+  expect(await draft.locator('plaintext').count()).toBe(0);
+});
+
 test("a new draft isn't sent messages before its page is there to hear them", async ({ page }) => {
   const warnings: string[] = [];
   page.on('console', (m) => {

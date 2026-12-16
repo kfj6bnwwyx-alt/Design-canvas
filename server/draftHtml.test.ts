@@ -158,3 +158,59 @@ it.each([
 ])('reads %s as running script: %s', (url, runs) => {
   expect(runsScript(url)).toBe(runs);
 });
+
+describe('a draft with <plaintext>', () => {
+  const ATTACK = '<script>window.ran = 1</script><img src=x onerror="window.ran = 2">';
+  const cases: [string, string][] = [
+    ['markup after the tag', `<p>Before</p><plaintext><b>bold</b>\n<p>after</p>${ATTACK}</body></html>`],
+    ['the tag inside a table', `<table><tr><td>cell<plaintext>${ATTACK}</td></tr></table>`],
+    ['an uppercase tag', `<PLAINTEXT>${ATTACK}<B>x</B>`],
+    ['a leading line break', '<plaintext>\n\nline'],
+    ['several leading line breaks', '<plaintext>\n\n\n\n\n\nline'],
+    ['an attribute', `<plaintext class="a" data-x="1">${ATTACK}`],
+  ];
+
+  it.each(cases)('is shown, not given up on, with %s', (_, html) => {
+    expect(disarmedDraft(html)).not.toContain('couldn’t be shown');
+  });
+
+  it.each(cases)('writes out the same bytes when written again, with %s', (_, html) => {
+    const once = disarmedDraft(html);
+    expect(disarmedDraft(once)).toBe(once);
+    const published = disarmedDraft(html, { scripts: true, head: () => [] });
+    expect(disarmedDraft(published, { scripts: true, head: () => [] })).toBe(published);
+  });
+
+  it.each(cases)('becomes a <pre> with the same text, and no tag in it is alive, with %s', (_, html) => {
+    const doc = parse(disarmedDraft(html, { scripts: true }));
+    const tags: string[] = [];
+    const visit = (node: Node) => {
+      if ('tagName' in node) tags.push(node.tagName);
+      if ('childNodes' in node) node.childNodes.forEach(visit);
+      if ('content' in node) visit(node.content);
+    };
+    visit(doc);
+    expect(tags).not.toContain('plaintext');
+    expect(tags).not.toContain('script');
+    expect(tags).not.toContain('img');
+    expect(tags).toContain('pre');
+  });
+
+  it('shows the text as it was written, line breaks included', () => {
+    const text = (html: string) => {
+      const pre: string[] = [];
+      const visit = (node: Node) => {
+        if ('tagName' in node && node.tagName === 'pre') pre.push(textOf(node));
+        if ('childNodes' in node) node.childNodes.forEach(visit);
+        if ('content' in node) visit(node.content);
+      };
+      visit(parse(html));
+      return pre;
+    };
+    const textOf = (node: Node): string =>
+      'value' in node ? node.value : 'childNodes' in node ? node.childNodes.map(textOf).join('') : '';
+    expect(text(disarmedDraft('<plaintext><b>x</b> & y\n<i>z'))).toEqual(['<b>x</b> & y\n<i>z']);
+    expect(text(disarmedDraft('<plaintext>\nline'))).toEqual(['\nline']);
+    expect(text(disarmedDraft('<plaintext>\n\n\n\n\n\nline'))).toEqual(['\n\n\n\n\n\nline']);
+  });
+});

@@ -20,7 +20,29 @@ function turnOff(el: Element, name: string): void {
   for (const attr of el.attrs) if (attr.name === name) attr.name = `data-off-${name}`;
 }
 
+/**
+ * `<plaintext>` has no end tag: everything after it is its text, and it is written with a `</plaintext>` that a
+ * browser reads as more of that text, so every writing adds one and the markup never settles. A `<pre>` shows the same
+ * text, and written out its text is escaped, so no tag in it can come alive.
+ */
+function plaintextToPre(el: Element): void {
+  el.tagName = 'pre';
+  el.nodeName = 'pre';
+}
+
+/** Elements whose parser drops a line break right after the start tag, so one that's there needs another to be kept. */
+const DROPS_FIRST_BREAK = new Set(['pre', 'listing', 'textarea']);
+
+/** Written out, a leading line break in the text would be dropped when the page is read again: put one more in front. */
+function keepFirstBreak(el: Element): void {
+  const first = el.childNodes[0];
+  if (first && 'value' in first && first.nodeName === '#text' && first.value.startsWith('\n'))
+    first.value = `\n${first.value}`;
+}
+
 function disarm(el: Element): void {
+  if (el.tagName === 'plaintext' && el.namespaceURI === html5.NS.HTML) plaintextToPre(el);
+  if (DROPS_FIRST_BREAK.has(el.tagName) && el.namespaceURI === html5.NS.HTML) keepFirstBreak(el);
   if (FRAMES.has(el.tagName)) el.tagName = 'x-frame-off';
   if (el.tagName === 'meta') turnOff(el, 'http-equiv');
   if (el.tagName !== 'link') return;

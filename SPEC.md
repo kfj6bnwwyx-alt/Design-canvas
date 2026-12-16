@@ -308,7 +308,6 @@ A new component starts on the canvas as a contract and ends as real code in the 
 - Pinch on a touch screen isn't handled; a trackpad's pinch is.
 - A picture is taken once, logged out, and goes stale until the next publish.
 - A draft's links to the app's stylesheets, images, icons and fonts are copied from the app with `--target` (into `app/`, bounded, the app on this machine only); without it they have nothing to load from.
-- A draft that uses `<plaintext>` can be published as "couldn't be shown", since its markup keeps changing as it's written out.
 - `.canvas/issues.json` only grows, and a brand-new issue may not be listed for a few seconds, since the list comes from GitHub's search.
 - A page of the person's own, framed on the board's own origin, loses its cookies and storage inside the board.
 
