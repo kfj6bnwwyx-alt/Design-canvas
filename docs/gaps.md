@@ -73,7 +73,6 @@ The pointer on a screen used to keep the inspector's redraw loop going every fra
 | Review verifies against the deployed site | An edit applied in source shows as failed until the change is deployed, since the canvas re-measures the site it's showing |
 | Protected previews | `CANVAS_BYPASS_TOKEN` sends Vercel's bypass header; it's tested against a stand-in server, not a real protected preview. Other logins aren't handled |
 | Links in scripts | `--review` keeps a deployed site's `<a href>` links in the canvas; a script navigating to its full URL still leaves it |
-| A draft changed on disk loads again | Its screens reload when the file changes, so text being typed in place in that draft and not yet saved is lost |
 | An option from one element needs a last-seen page | `draft_screen` with `from_page` builds on the page as the canvas last saw it, so there is none for a deployed site, under `--review` or with `--no-app`, nor for a page no screen has shown; Claude then has to send the whole page |
 
 ## Published board

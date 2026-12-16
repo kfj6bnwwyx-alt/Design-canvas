@@ -5,18 +5,21 @@ import { NOTICE_MS } from './blocked.ts';
 export interface Trouble {
   /** What went wrong, or null when nothing is being said. */
   text: string | null;
-  /** Say it. A newer one replaces the one showing and starts the time again. */
-  say: (text: string) => void;
+  /** Say it. A newer one replaces the one showing and starts the time again. `keep` leaves it until it's dismissed. */
+  say: (text: string, keep?: boolean) => void;
   dismiss: () => void;
 }
 
 /** One line over the board for an action that failed with nothing else to show it (a request the server refused). */
 export function useTrouble(): Trouble {
-  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
-  const say = useCallback((text: string) => setSaid((last) => ({ text, n: (last?.n ?? 0) + 1 })), []);
+  const [said, setSaid] = useState<{ text: string; n: number; keep: boolean } | null>(null);
+  const say = useCallback(
+    (text: string, keep = false) => setSaid((last) => ({ text, keep, n: (last?.n ?? 0) + 1 })),
+    [],
+  );
   const dismiss = useCallback(() => setSaid(null), []);
   useEffect(() => {
-    if (!said) return;
+    if (!said || said.keep) return;
     const t = setTimeout(() => setSaid(null), NOTICE_MS);
     return () => clearTimeout(t);
   }, [said]);

@@ -221,6 +221,11 @@ export function useShell(): ShellView {
     layers,
     verified: (t) => isVerified(t, editing.sentEdits.sent),
     report: claude.report,
+    typedLost: (typed) =>
+      trouble.say(
+        `The text you typed wasn't put in the draft, which changed meanwhile. Here it is to copy: "${typed}"`,
+        true,
+      ),
   });
   const renameDoc = useDocRenaming({
     failed: trouble.say,
@@ -318,7 +323,11 @@ export function useShell(): ShellView {
       pageMoved,
       draftText: (frameId, page, change) => {
         history.checkpoint();
-        draftText.commit(frameId, page, change).catch(claude.report);
+        return draftText.commit(frameId, page, change).catch(claude.report);
+      },
+      reloadScreen: (frameId) => {
+        const page = boards.board?.frames.find((f) => f.id === frameId)?.path;
+        if (page) actions.navigate(frameId, page);
       },
       // Selecting an element shows its properties, but mustn't take Claude's conversation away mid-run.
       setPanelView: (view) => {

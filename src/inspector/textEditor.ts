@@ -56,6 +56,7 @@ export class TextEditor {
     getSelection()?.selectAllChildren(el);
     el.addEventListener('keydown', this.onKey);
     el.addEventListener('blur', this.onBlur);
+    this.send({ type: 'text-editing', active: true });
   }
 
   private close(keep: boolean): void {
@@ -71,6 +72,8 @@ export class TextEditor {
     }
     el.blur();
     getSelection()?.removeAllRanges();
+    // After the change, so the board has what was typed before it lets the page be loaded again.
+    this.send({ type: 'text-editing', active: false });
   }
 
   private readonly onBlur = () => this.close(true);

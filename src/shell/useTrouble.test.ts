@@ -30,4 +30,14 @@ describe('useTrouble', () => {
     expect(result.current.text).toBeNull();
     unmount();
   });
+
+  it('keeps a line that was told to stay, until it is dismissed', () => {
+    const { result, unmount } = renderHook(useTrouble);
+    act(() => result.current.say('Copy this', true));
+    act(() => vi.advanceTimersByTime(NOTICE_MS * 5));
+    expect(result.current.text).toBe('Copy this');
+    act(() => result.current.dismiss());
+    expect(result.current.text).toBeNull();
+    unmount();
+  });
 });
