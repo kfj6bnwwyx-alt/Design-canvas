@@ -60,4 +60,19 @@ describe('the class that set a value', () => {
     expect(setBy(document.querySelector('p') as Element)).toEqual({ opacity: 'b' });
     expect(el).toBeTruthy();
   });
+
+  it('names the class behind each side of the padding and margin, by the shorthand or the side’s own', () => {
+    const el = page(
+      '.p-4 { padding: 16px } .pt-1 { padding-top: 4px } .mx-2 { margin-left: 8px; margin-right: 8px }',
+      '<p class="p-4 pt-1 mx-2"></p>',
+    );
+    expect(setBy(el)).toEqual({
+      'padding-top': 'pt-1',
+      'padding-right': 'p-4',
+      'padding-bottom': 'p-4',
+      'padding-left': 'p-4',
+      'margin-right': 'mx-2',
+      'margin-left': 'mx-2',
+    });
+  });
 });

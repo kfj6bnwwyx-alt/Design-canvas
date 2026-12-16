@@ -316,6 +316,19 @@ test('a picture’s panel names the token and the class behind a value, beside i
   await expect(page.locator('.ep-row', { hasText: 'Size' }).first().locator('.ep-from')).toHaveText('.cta');
 });
 
+test('a picture’s box figure names the class behind its padding and margin', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const at = await pointInPicture(page, 'f_cascade', '#boxed');
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.ep-label')).toHaveText('div.box');
+  // `.p-4 { padding: 16px }` and `.mx-2 { margin-left: 8px; margin-right: 8px }` in the fixture.
+  const from = page.locator('.ep-box-from');
+  await expect(from.locator('.ep-row', { hasText: 'Padding' }).locator('.ep-from')).toHaveText('.p-4');
+  await expect(from.locator('.ep-row', { hasText: 'Margin' }).locator('.ep-from')).toHaveText('right and left .mx-2');
+  await expect(page.locator('.ep-padding > .ep-side.is-top')).toHaveAttribute('title', 'padding-top: 16 · .p-4');
+});
+
 test('a picture’s icon is inspected by its shapes, and a click between them gives the svg', async ({ page }) => {
   await openBoard(page, 'pictures');
   await useTool(page, 'Inspect');
@@ -467,9 +480,9 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // The heading above the first row, eight screens, the note and the two documents; the first row is read left to
+  // The heading above the first row, nine screens, the note and the two documents; the first row is read left to
   // right, then the one below.
-  await expect(options).toHaveCount(12);
+  await expect(options).toHaveCount(13);
   await expect(options.first()).toHaveAccessibleName(/^Heading, Published headings/);
   await expect(options.nth(1)).toHaveAccessibleName(/^Draft, Home draft/);
   await expect(options.nth(7)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);

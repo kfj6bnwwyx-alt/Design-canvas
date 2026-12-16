@@ -31,6 +31,11 @@ export interface Sides {
   left: string;
 }
 
+/** What set each side of a ring, where the page said. */
+export type SideNames = Partial<Record<keyof Sides, string>>;
+
+type Ring = 'margin' | 'padding';
+
 export interface ElementPanel {
   /** Its copyable name (SPEC.md section 1b). */
   name: string;
@@ -39,7 +44,16 @@ export interface ElementPanel {
   size: string;
   /** From the root down to the element itself. */
   crumbs: string[];
-  box: { margin: Sides; padding: Sides; width: string; height: string };
+  box: {
+    margin: Sides;
+    padding: Sides;
+    width: string;
+    height: string;
+    /** What set each side, for its tooltip. */
+    sideFrom: Record<Ring, SideNames>;
+    /** Each ring's names in a line (`.p-4`, or `top .pt-1, right and left .px-6`), when the page said any. */
+    from: Partial<Record<Ring, string>>;
+  };
   type: PanelRow[];
   fill: PanelRow[];
   layout: PanelRow[];
@@ -92,7 +106,37 @@ const colorRow = (label: string, prop: PanelRow['prop'], value: string): PanelRo
   return { label, prop, value: colorText(value), ...(swatch && { swatch }) };
 };
 
-const sides = (el: ElementSnapshot, name: 'margin' | 'padding'): Sides => ({
+const SIDE_ORDER = ['top', 'right', 'bottom', 'left'] as const;
+
+/** What set each side of a ring, from the names the page sent. */
+const sideNames = (by: Partial<Record<StyleProp, string>>, ring: Ring): SideNames =>
+  Object.fromEntries(SIDE_ORDER.flatMap((side) => (by[`${ring}-${side}`] ? [[side, by[`${ring}-${side}`]]] : [])));
+
+/** `top`, `right and left`, `top, right and bottom`. */
+const sideList = (names: string[]): string =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+/** A ring's names in one line: the name alone when it set all four sides, else each name after the sides it set. */
+export function ringLine(names: SideNames): string | undefined {
+  const groups = new Map<string, string[]>();
+  for (const side of SIDE_ORDER) {
+    const name = names[side];
+    if (name) groups.set(name, [...(groups.get(name) ?? []), side]);
+  }
+  if (groups.size === 0) return undefined;
+  const [only] = groups;
+  if (groups.size === 1 && only[1].length === 4) return only[0];
+  return [...groups].map(([name, at]) => `${sideList(at)} ${name}`).join(', ');
+}
+
+function boxFrom(by: Partial<Record<StyleProp, string>>): Pick<ElementPanel['box'], 'sideFrom' | 'from'> {
+  const sideFrom = { margin: sideNames(by, 'margin'), padding: sideNames(by, 'padding') };
+  const margin = ringLine(sideFrom.margin);
+  const padding = ringLine(sideFrom.padding);
+  return { sideFrom, from: { ...(padding && { padding }), ...(margin && { margin }) } };
+}
+
+const sides = (el: ElementSnapshot, name: Ring): Sides => ({
   top: boxNumber(el.styles[`${name}-top`]),
   right: boxNumber(el.styles[`${name}-right`]),
   bottom: boxNumber(el.styles[`${name}-bottom`]),
@@ -159,6 +203,7 @@ export function elementPanel(el: ElementSnapshot, page: string, device: string):
       padding: sides(el, 'padding'),
       width: String(Math.round(el.rect.width)),
       height: String(Math.round(el.rect.height)),
+      ...boxFrom(by),
     },
     type: named(typeRows(el), by),
     fill: named(fillRows(el), by),

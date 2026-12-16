@@ -10,6 +10,7 @@
     { "id": "f_self", "path": "/self.html", "device": "Mobile", "x": 2350, "y": 0, "name": "Self" },
     { "id": "f_apex", "path": "/apex.html", "device": "Mobile", "x": 2820, "y": 0, "name": "Apex" },
     { "id": "f_fade", "path": "/fade.html", "device": "Mobile", "x": 0, "y": 2000, "name": "Fades in" },
+    { "id": "f_cascade", "path": "/cascade.html", "device": "Mobile", "x": 470, "y": 2000, "name": "What set it" },
     {
       "id": "f_variant",
       "path": "/tagged.html",

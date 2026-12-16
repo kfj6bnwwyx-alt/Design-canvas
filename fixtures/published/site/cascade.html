@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What set a value</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+      main { padding: 40px 24px; }
+      /* The box figure's sides: one class sets all the padding, another two sides of the margin. */
+      .p-4 { padding: 16px; }
+      .mx-2 { margin-left: 8px; margin-right: 8px; }
+      .box { background: #e2e8f0; }
+    </style>
+  </head>
+  <body>
+    <!-- For the published board's element panel (e2e/publish.spec.ts): which class set each value. -->
+    <main>
+      <div id="boxed" class="box p-4 mx-2">Boxed</div>
+    </main>
+  </body>
+</html>
