@@ -674,6 +674,18 @@ test('a base value is not forced over a theme that sets the token itself: the pa
   for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
 });
 
+test('a token a theme the page declares sets again says so before any edit is made in that theme', async ({ page }) => {
+  await openTwoSizes(page);
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await expect(row(page, '--card-radius').locator('.token-scope')).toHaveCount(0);
+  // Shown, the theme is the one the row edits; back on the default it is told again.
+  await chooseTheme(page, 'Dark');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await chooseTheme(page, 'App default');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+});
+
 test('a token the page declares again for some widths says so, is edited for its base declaration, and tells Claude of the other', async ({
   page,
 }) => {

@@ -44,16 +44,36 @@ describe('themeDeclarations', () => {
     page(THEMES);
     root.classList.add('dark');
     const found = themeDeclarations(document);
-    expect(found.get('--brand')).toEqual([{ selector: '.dark', declared: '#58a6ff', applies: true }]);
+    expect(found.get('--brand')?.[0]).toEqual({ selector: '.dark', declared: '#58a6ff', applies: true });
     expect(found.has('--gap')).toBe(false);
   });
 
-  it('lists nothing for a theme that doesn’t apply, unless it is asked for by its selector', () => {
+  it('lists a theme that doesn’t apply when the root could take it by itself, and nothing in the body has it', () => {
     page(THEMES);
-    expect(themeDeclarations(document).size).toBe(0);
-    expect(themeDeclarations(document, ['.dark']).get('--brand')).toEqual([
+    expect(themeDeclarations(document).get('--brand')).toEqual([
       { selector: '.dark', declared: '#58a6ff', applies: false },
+      { selector: '[data-theme=sepia]', declared: '#aa8844', applies: false },
     ]);
+  });
+
+  it('leaves out a component’s class the body uses, a selector the root can’t match alone, unless asked for', () => {
+    page(':root { --pad: 4px } .card { --pad: 8px } .dark .x { --pad: 2px } body.dark { --pad: 1px }');
+    document.body.innerHTML = '<div class="card"></div>';
+    try {
+      expect(themeDeclarations(document).has('--pad')).toBe(false);
+      expect(themeDeclarations(document, ['.card']).get('--pad')).toEqual([
+        { selector: '.card', declared: '8px', applies: false },
+      ]);
+    } finally {
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('looks at a bounded number of selectors that don’t apply', () => {
+    page(Array.from({ length: 40 }, (_, i) => `.t${i} { --brand: #00000${i % 10} }`).join(' '));
+    const listed = themeDeclarations(document).get('--brand') ?? [];
+    expect(listed.length).toBeLessThanOrEqual(8);
+    expect(listed[0].selector).toBe('.t0');
   });
 
   it('keeps the rules in the order they come, so the last that applies is the one that wins', () => {
@@ -90,15 +110,16 @@ describe('readTokenReport with themes', () => {
     const { tokens } = readTokenReport(document);
     expect(tokens.find((t) => t.name === '--brand')?.themes).toEqual([
       { selector: '.dark', declared: '#58a6ff', applies: true },
+      { selector: '[data-theme=sepia]', declared: '#aa8844', applies: false },
     ]);
     expect('themes' in (tokens.find((t) => t.name === '--gap') ?? {})).toBe(false);
   });
 
   it('asks for the scopes it is given, so an edit in a theme that isn’t showing can be read back', () => {
-    page(THEMES);
-    const { tokens } = readTokenReport(document, undefined, ['.dark']);
+    page(':root { --brand: #1f6feb } .dark .x { --brand: #58a6ff }');
+    const { tokens } = readTokenReport(document, undefined, ['.dark .x']);
     expect(tokens.find((t) => t.name === '--brand')?.themes).toEqual([
-      { selector: '.dark', declared: '#58a6ff', applies: false },
+      { selector: '.dark .x', declared: '#58a6ff', applies: false },
     ]);
   });
 });
