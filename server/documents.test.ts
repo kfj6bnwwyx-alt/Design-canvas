@@ -394,3 +394,65 @@ describe('docsHiddenFromAI', () => {
     expect(docsHiddenFromAI({ docs: 'no' }).size).toBe(0);
   });
 });
+
+describe('a file renamed by hand', () => {
+  const moved: [string, string][] = [];
+  let mine: DocFiles;
+  const heard = (n: number) => expect.poll(() => changes.length, { timeout: 4000 }).toBeGreaterThanOrEqual(n);
+
+  beforeEach(async () => {
+    moved.length = 0;
+    mine = new DocFiles(root, (list) => changes.push(list), { renaming: (from, to) => void moved.push([from, to]) });
+    await fs.mkdir(folder(), { recursive: true });
+  });
+
+  it('moves its card when one file went and one with the same text came', async () => {
+    await fs.writeFile(path.join(folder(), 'old.md'), 'Same words');
+    await fs.writeFile(path.join(folder(), 'other.md'), 'Other');
+    await mine.announce();
+    const stop = mine.watch(20);
+    try {
+      await settle();
+      await fs.rename(path.join(folder(), 'old.md'), path.join(folder(), 'new.md'));
+      await expect.poll(() => moved, { timeout: 4000 }).toEqual([['old', 'new']]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('changes nothing when it is not certain', async () => {
+    await fs.writeFile(path.join(folder(), 'a.md'), 'One');
+    await fs.writeFile(path.join(folder(), 'b.md'), 'Two');
+    await mine.announce();
+    const stop = mine.watch(20);
+    try {
+      await settle();
+      const before = changes.length;
+      await fs.rename(path.join(folder(), 'a.md'), path.join(folder(), 'c.md'));
+      await fs.rename(path.join(folder(), 'b.md'), path.join(folder(), 'd.md'));
+      await heard(before + 1);
+      await fs.writeFile(path.join(folder(), 'e.md'), 'Brand new');
+      await fs.rm(path.join(folder(), 'c.md'));
+      await settle();
+      await settle();
+      expect(moved).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+
+  it("doesn't move the cards a second time for a rename made through the canvas", async () => {
+    const made = await mine.write('plan', '---\ntitle: Plan\n---\n\nBody');
+    expect(made.slug).toBe('plan');
+    const stop = mine.watch(20);
+    try {
+      await settle();
+      await mine.rename('plan', 'Roadmap');
+      await settle();
+      await settle();
+      expect(moved).toEqual([['plan', 'roadmap']]);
+    } finally {
+      stop();
+    }
+  });
+});

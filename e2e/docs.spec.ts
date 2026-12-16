@@ -256,6 +256,23 @@ test('a document renamed in another tab: the card and the open editor follow it,
   await expect(fs.access(`${DOCS}/${slug}.md`)).rejects.toThrow();
 });
 
+test('a file renamed by hand in the folder takes its card along, and a file that is only removed does not', async ({
+  page,
+}) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Renamed outside', 'Same words');
+  const card = page.locator('.doc-card');
+  await expect(card).toHaveAttribute('data-doc', slug);
+  await fs.rename(`${DOCS}/${slug}.md`, `${DOCS}/by-a-shell.md`);
+  await expect(card).toHaveAttribute('data-doc', 'by-a-shell');
+  await expect(page.locator('.doc-card-missing')).toHaveCount(0);
+  await expect(card.locator('.md')).toHaveText('Same words');
+  // Only taken away, nothing new beside it: not a rename, so the card says its file is missing.
+  await fs.rm(`${DOCS}/by-a-shell.md`);
+  await expect(page.locator('.doc-card-missing')).toBeVisible();
+  await expect(card).toHaveAttribute('data-doc', 'by-a-shell');
+});
+
 test('typing in a document removed elsewhere stays on screen and can be saved as a new one', async ({ page }) => {
   await open(page);
   const slug = await writeDoc(page, 'Draft plan', 'Kept');
