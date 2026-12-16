@@ -158,6 +158,7 @@ export function SelectionPanel({
     warn: (prop: StyleProp) => warningFor(prop, replaced, offScale, overridden),
     colors: tokens.colors,
     sizes: tokens.sizes,
+    opacities: tokens.opacities,
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
   };
   return (

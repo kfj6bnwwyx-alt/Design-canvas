@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
+import { tokenUse } from '../shared/tokens.ts';
 import { fieldName } from './fieldName.ts';
 import type { Named } from './fieldValue.ts';
 import { LinkIcon } from './icons.tsx';
@@ -15,6 +16,8 @@ interface GroupProps extends FieldProps {
   colors: readonly TokenChoice[];
   /** The page's size tokens a number field takes. */
   sizes: readonly TokenChoice[];
+  /** The page's opacity tokens, as percents. */
+  opacities: readonly TokenChoice[];
 }
 
 /** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */
@@ -227,7 +230,7 @@ export function SpacingGroup(props: GroupProps) {
 }
 
 /** Opacity reads and types as a percent, so its unit here isn't the CSS value's. */
-function OpacityField({ el, changed, onChange, step }: GroupProps) {
+function OpacityField({ el, changed, onChange, step, opacities }: GroupProps) {
   const opacity = Number.parseFloat(el.styles.opacity);
   return (
     <NumberField
@@ -236,10 +239,12 @@ function OpacityField({ el, changed, onChange, step }: GroupProps) {
       title="opacity (percent)"
       value={String(Math.round((Number.isFinite(opacity) ? opacity : 1) * 100))}
       unit=""
-      onChange={(css) => onChange('opacity', String(percent(Number.parseFloat(css)) / 100))}
+      // A token is sent as it is: `var(--fade)`, not a percent.
+      onChange={(css) => onChange('opacity', tokenUse(css) ? css : String(percent(Number.parseFloat(css)) / 100))}
       step={(v, s) => percent(step('opacity')(v, s))}
       changed={changed.has('opacity')}
       token={el.tokens?.opacity}
+      choices={opacities}
     />
   );
 }
