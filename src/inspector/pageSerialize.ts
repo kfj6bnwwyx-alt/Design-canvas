@@ -253,13 +253,17 @@ function hide(el: Element, list: Map<string, string>, marked: boolean): void {
   if (marked || el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg') keepBox(el, list);
 }
 
-/** The box the element had, as a minimum for a block and as the size of a picture, which is left out. */
+/**
+ * The box the element had: its border box, as a minimum for a block and as the size of a picture or svg, which is left
+ * out. `box-sizing` goes with it, or a padding and a border would be counted twice; an inline element has no box to keep.
+ */
 function keepBox(el: Element, list: Map<string, string>): void {
   const { width, height } = el.getBoundingClientRect();
   if (!width && !height) return;
-  const picture = el.localName === 'img' || el.localName === 'canvas';
-  const css = picture ? `width:${width}px;height:${height}px` : `min-width:${width}px;min-height:${height}px`;
-  addStyle(list, css);
+  if (el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline') return;
+  const sized = el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg';
+  const [w, h] = sized ? ['width', 'height'] : ['min-width', 'min-height'];
+  addStyle(list, `box-sizing:border-box!important;${w}:${width}px!important;${h}:${height}px!important`);
 }
 
 function addStyle(list: Map<string, string>, css: string): void {
