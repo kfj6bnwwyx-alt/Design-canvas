@@ -232,6 +232,7 @@
   </tbody>
 </table></div>
 <p><code>canvas issues</code> uses the <code>gh</code> command, so the canvas never holds a token. Install it from <a href="https://cli.github.com">cli.github.com</a> and run <code>gh auth login</code>.</p>
+<p><code>gh issue list</code> gives 100 comments of an issue at most, so an issue from a board whose list came back with exactly 100 is read again, whole, with <code>gh issue view</code>, and only those. If one can't be read (a rate limit, a lost connection) the pull goes on with the 100 it has, the summary names the issues that may be incomplete and why, and running it again reads the rest.</p>
 <p><strong>Sending replies back.</strong> Nothing goes to GitHub unless you run <code>canvas issues --push</code>, which pulls first and then, for each thread that came from an issue of this repository, posts each reply a person wrote on the canvas as a comment on the issue (as you, through <code>gh</code>), and closes the issue of a thread you marked complete. Run it with <code>--check</code> first to read what it would post. Replies from Claude or the canvas are never posted, and messages that came from GitHub aren't sent back. Each reply and each close is posted once: <code>.canvas/issues.json</code> remembers them, so running it again posts only what's new, and a run that fails halfway keeps what it did. A thread you resolve is closed on GitHub once, and reopening the issue there doesn't close it again.</p>
 </div>
 </section>

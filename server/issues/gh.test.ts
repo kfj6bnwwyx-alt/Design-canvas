@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ghProblem } from './gh.ts';
+import { failsEverywhere, ghProblem, viewArgs } from './gh.ts';
 
 const fail = (stderr: string, code: number | null = 1) => ({ code, stdout: '', stderr });
 
@@ -46,5 +46,30 @@ describe('ghProblem', () => {
   it('passes on the first line of anything else', () => {
     expect(ghProblem(fail('\nboom\nmore'), 'a/b')).toBe('gh failed: boom');
     expect(ghProblem(fail(''), 'a/b')).toBe('gh failed.');
+  });
+});
+
+describe('viewArgs', () => {
+  it('names the issue by its address and asks for its comments', () => {
+    expect(viewArgs('https://github.com/a/b/issues/3')).toEqual([
+      'issue',
+      'view',
+      'https://github.com/a/b/issues/3',
+      '--json',
+      'comments',
+    ]);
+  });
+});
+
+describe('failsEverywhere', () => {
+  it('is true for what every issue would meet, and false for one issue being gone', () => {
+    expect(failsEverywhere({ code: 0, stdout: '', stderr: '' })).toBe(false);
+    expect(failsEverywhere(fail('', null))).toBe(true);
+    expect(failsEverywhere(fail('gh: API rate limit exceeded for user'))).toBe(true);
+    expect(failsEverywhere(fail('To get started with GitHub CLI, please run:  gh auth login'))).toBe(true);
+    expect(failsEverywhere(fail('error connecting to api.github.com'))).toBe(true);
+    expect(failsEverywhere(fail('GraphQL: Could not resolve to an issue or pull request with the number of 3.'))).toBe(
+      false,
+    );
   });
 });
