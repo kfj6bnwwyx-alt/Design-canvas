@@ -12,11 +12,14 @@ import { MAX_SNAPSHOT, SNAPSHOT_SPREAD, snapshotBytes } from '../shared/snapshot
 import { pageArrived } from './arrival.ts';
 import { attempt } from './attempt.ts';
 import { brokenPage, loadStatus } from './brokenPage.ts';
-import { inlineImages } from './pageImages.ts';
+import { backgroundUrls } from './pageBackgrounds.ts';
+import { planFonts } from './pageFonts.ts';
+import { inlinePictures } from './pageImages.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
 import { looksLike, type PageShape, pageShape } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
 import { ShadowWatch } from './shadowWatch.ts';
+import { SharedImages } from './sharedImages.ts';
 
 /** How long the page has to stay still before it's taken. */
 export const QUIET = 2000;
@@ -99,6 +102,12 @@ export function pageHash(html: string): string {
 /** What a page too big to keep shows in its place, so the screen says why rather than nothing. */
 function tooBigPage(elements: number): string {
   return `<!doctype html><meta charset="utf-8"><title>Not kept</title><body style="font:14px/1.5 system-ui;padding:32px;color:#333"><p>This page has ${elements} elements, too many to keep a snapshot of. It shows again once the app is running.</p>`;
+}
+
+/** `rich` (with fonts and background images in it) if it is within what is kept, else `plain`. */
+export function withinLimit(rich: () => Serialized, plain: () => Serialized): Serialized {
+  const result = rich();
+  return 'html' in result && snapshotBytes(result.html) > MAX_SNAPSHOT ? plain() : result;
 }
 
 /** The markup to send, or null when there's nothing new. */
@@ -246,16 +255,24 @@ export class PageSnapshots {
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
-    const [images, sheets] = await Promise.all([
-      inlineImages(document, undefined, undefined, { may: this.mayEncode }),
+    const backgrounds = attempt(() => backgroundUrls(document, this.options.skip), []);
+    const [pictures, sheets] = await Promise.all([
+      inlinePictures(document, undefined, undefined, { may: this.mayEncode, backgrounds }),
       remoteSheets(document),
     ]);
+    const fonts = await planFonts(document, { sheets }).catch(() => null);
     if (this.inUse() || !this.mayTake() || this.broken() || !this.arrived()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;
     }
     const scrollY = window.scrollY;
-    const html = snapshotHtml(serializePage(document, { ...this.options, images, sheets, scrollY }));
+    const base = { ...this.options, images: pictures.images, sheets, scrollY };
+    const rich = () => {
+      const shared = new SharedImages(pictures.backgrounds);
+      const assets = { data: shared.use, ...fonts?.assets };
+      return serializePage(document, { ...base, assets, shared, remoteSheet: fonts?.remote });
+    };
+    const html = snapshotHtml(withinLimit(rich, () => serializePage(document, base)));
     this.goodShape = pageShape(document, this.options.skip);
     const hash = pageHash(html);
     const differed = hash !== this.last;

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Overrides } from './overrides.ts';
 import { serializePage } from './pageSerialize.ts';
+import { SharedImages } from './sharedImages.ts';
 
 const html = (o: Parameters<typeof serializePage>[1] = {}) => {
   const out = serializePage(document, o);
@@ -16,6 +17,18 @@ beforeEach(() => {
 });
 
 describe('serializePage', () => {
+  it('points every use of a background image, in a style attribute or a rule, at one copy of it', () => {
+    document.head.innerHTML = '<style>.hero{background:url(/hero.png)}</style>';
+    document.body.innerHTML = '<div class="hero"></div><div style="background-image:url(/hero.png)"></div>';
+    const shared = new SharedImages(
+      new Map([[`${document.baseURI.replace(/[^/]*$/, '')}hero.png`, 'data:image/png;base64,AA']]),
+    );
+    const out = html({ assets: { data: shared.use }, shared });
+    expect(out).not.toMatch(/hero\.png/);
+    expect(out.match(/var\(--canvas-img-0\)/g)).toHaveLength(2);
+    expect(out.match(/data:image\/png;base64,AA/g)).toHaveLength(1);
+  });
+
   it('shows a picture left as a link at once, not when scrolled to', () => {
     document.body.innerHTML = '<img id="a" src="/a.png" loading="lazy"><img id="b" src="/b.png" loading="lazy">';
     const kept = new Map([[document.getElementById('b') as Element, 'data:image/png;base64,AAAA']]);

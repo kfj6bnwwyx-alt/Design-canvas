@@ -6,7 +6,8 @@
 
 import { MAX_SNAPSHOT_ELEMENTS, SCROLL_MARK } from '../shared/snapshots.ts';
 import { fieldState, metaContent, secretMeta, secretName, stateBlob, typedText } from './pagePrivacy.ts';
-import { adoptedStyles, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
+import { adoptedStyles, type CssAssets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
+import type { SharedImages } from './sharedImages.ts';
 
 export interface SerializeOptions {
   /** An element's inline style as the page has it, without the canvas's previews; undefined keeps the attribute. */
@@ -17,6 +18,12 @@ export interface SerializeOptions {
   images?: ReadonlyMap<Element, string>;
   /** Another site's stylesheets the page can't read, as fetched (`remoteSheets`), by `<link>`. */
   sheets?: ReadonlyMap<Element, string>;
+  /** What stylesheets and style attributes point at, written in as data: fonts and background images. */
+  assets?: CssAssets;
+  /** The copies of background images, written once at the end of the body, which `assets.data` points at. */
+  shared?: SharedImages;
+  /** Another site's stylesheet's text as the snapshot writes it (`FontPlan.remote`). */
+  remoteSheet?: (text: string, address: string) => string;
   /** Where the page was scrolled to, marked so the snapshot can open there. */
   scrollY?: number;
   maxElements?: number;
@@ -95,8 +102,9 @@ function writeElement(w: Writer, el: Element): void {
   if (tag === 'head') writeHeadStart(w);
   writeShadow(w, el);
   writeChildren(w, el, tag);
-  if (tag === 'head') w.out.push(adoptedStyles(w.doc, w.base));
+  if (tag === 'head') w.out.push(adoptedStyles(w.doc, w.base, w.o.assets));
   if (tag === 'body') writeScrollMark(w);
+  if (tag === 'body' && w.o.shared) w.out.push(w.o.shared.style());
   w.out.push(`</${tag}>`);
 }
 
@@ -140,7 +148,7 @@ function writeScrollMark(w: Writer): void {
 /** A stylesheet as a `<style>` with its rules as text; one that can't be read stays a link to it. */
 function writeSheet(w: Writer, el: Element): void {
   const sheet = (el as HTMLStyleElement | HTMLLinkElement).sheet;
-  const text = (sheet ? sheetText(sheet, w.base) : null) ?? w.o.sheets?.get(el) ?? null;
+  const text = (sheet ? sheetText(sheet, w.base, 0, w.o.assets) : null) ?? remoteText(w, el);
   if (text === null && el.localName === 'link') {
     w.out.push(`<link${attributes(w, el)}>`);
     return;
@@ -151,11 +159,18 @@ function writeSheet(w: Writer, el: Element): void {
   w.out.push(`<style${mediaAttr}>${css}</style>`);
 }
 
+/** Another site's stylesheet, as text, if it was fetched. */
+function remoteText(w: Writer, el: Element): string | null {
+  const text = w.o.sheets?.get(el) ?? null;
+  const address = (el as HTMLLinkElement).href;
+  return text !== null && address && w.o.remoteSheet ? w.o.remoteSheet(text, address) : text;
+}
+
 function writeShadow(w: Writer, el: Element): void {
   const root = el.shadowRoot;
   if (!root) return;
   w.out.push('<template shadowrootmode="open">');
-  w.out.push(adoptedStyles(root, w.base));
+  w.out.push(adoptedStyles(root, w.base, w.o.assets));
   for (const child of Array.from(root.childNodes)) writeNode(w, child, '');
   w.out.push('</template>');
 }
@@ -209,7 +224,7 @@ function cleanAttribute(w: Writer, el: Element, name: string, value: string): st
 function styleAttribute(w: Writer, el: Element, value: string): string | null {
   const own = w.o.styleOf?.(el);
   const style = own === undefined ? value : own;
-  return style ? wholeUrlsInCss(style, w.base) : null;
+  return style ? wholeUrlsInCss(style, w.base, w.o.assets?.data) : null;
 }
 
 function wholeSrcset(value: string, base: string): string {

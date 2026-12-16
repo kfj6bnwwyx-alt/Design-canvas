@@ -2,10 +2,18 @@
 // added (CSS-in-JS often writes no text at all) are kept, and the addresses in them are made whole, since the snapshot
 // is served from another origin and another path.
 
+import { mapCssUrls, type RawCss } from './cssUrls.ts';
 import { isOwnSheet } from './embedShield.ts';
 
-/** `url(...)` in CSS, quoted or not. A data URL with a `)` in it is left alone, as are the rest of them. */
-const URL_IN_CSS = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
+/** What a snapshot puts in place of what a stylesheet points at, so that nothing is asked for (pageFonts.ts, pageBackgrounds.ts). */
+export interface CssAssets {
+  /** What to write in place of `url()` of an address (made whole) that has a copy as data, if there is one. */
+  data?: (address: string) => RawCss | undefined;
+  /** An `@font-face` rule as it is written: its text, null to leave it out, undefined to keep it as it is. */
+  face?: (rule: CSSFontFaceRule, base: string) => string | null | undefined;
+  /** The rules of an `@import` the page can't read, fetched by its address. */
+  imported?: (address: string) => CSSStyleSheet | undefined;
+}
 
 /** An address made whole against `base`, or as it was if it can't be. Data and blob addresses stay as they are. */
 export function wholeUrl(url: string, base: string): string {
@@ -19,54 +27,67 @@ export function wholeUrl(url: string, base: string): string {
 }
 
 /** CSS with every `url()` in it made whole against `base`. */
-export function wholeUrlsInCss(css: string, base: string): string {
-  return css.replace(URL_IN_CSS, (match, _quote: string, url: string) => {
+export function wholeUrlsInCss(css: string, base: string, data?: CssAssets['data']): string {
+  return mapCssUrls(css, (url) => {
     const whole = wholeUrl(url, base);
-    return whole === url ? match : `url("${whole.replace(/["\\\n]/g, (c) => `\\${c === '\n' ? 'a ' : c}`)}")`;
+    return data?.(whole) ?? (whole === url ? null : whole);
   });
 }
 
 /** A `</style` in a rule would close the element it's written into. */
 const keptInStyle = (css: string) => css.replace(/<\/(style)/gi, '<\\/$1');
 
-function rulesText(sheet: CSSStyleSheet, base: string, depth: number): string {
+function rulesText(sheet: CSSStyleSheet, base: string, depth: number, assets?: CssAssets): string {
   const out: string[] = [];
+  const own = sheet.href ?? base;
   for (const rule of Array.from(sheet.cssRules)) {
-    const imported = importedText(rule, base, depth);
-    out.push(imported ?? rule.cssText);
+    const imported = importedText(rule, base, depth, assets);
+    out.push(imported ?? ruleText(rule, own, assets));
   }
-  return wholeUrlsInCss(out.join('\n'), sheet.href ?? base);
+  return wholeUrlsInCss(out.join('\n'), own, assets?.data);
+}
+
+/** A rule as text, an `@font-face` as the snapshot is to have it (`assets.face`); an empty one is left out. */
+function ruleText(rule: CSSRule, base: string, assets?: CssAssets): string {
+  if (assets?.face && rule.type === 5) {
+    const text = assets.face(rule as CSSFontFaceRule, base);
+    if (text !== undefined) return text ?? '';
+  }
+  return rule.cssText;
 }
 
 /** An `@import`'s rules in its place, if they can be read; `null` to keep the rule as it is. */
-function importedText(rule: CSSRule, base: string, depth: number): string | null {
+function importedText(rule: CSSRule, base: string, depth: number, assets?: CssAssets): string | null {
   if (depth > 4 || !('styleSheet' in rule) || !('media' in rule)) return null;
-  const sheet = (rule as CSSImportRule).styleSheet;
-  if (!sheet) return null;
-  const text = sheetText(sheet, base, depth + 1);
-  if (text === null) return null;
-  const media = (rule as CSSImportRule).media.mediaText;
-  return media && media !== 'all' ? `@media ${media} {\n${text}\n}` : text;
+  const imported = rule as CSSImportRule;
+  const sheet = imported.styleSheet;
+  const text = sheet ? sheetText(sheet, base, depth + 1, assets) : null;
+  const href = wholeUrl(imported.href, rule.parentStyleSheet?.href ?? base);
+  const fetched = text === null ? assets?.imported?.(href) : undefined;
+  const found = text ?? (fetched ? sheetText(fetched, href, depth + 1, assets) : null);
+  if (found === null) return null;
+  const media = imported.media.mediaText;
+  return media && media !== 'all' ? `@media ${media} {\n${found}\n}` : found;
 }
 
 /**
  * A stylesheet's rules as text, ready to go between `<style>` tags, or null when it can't be read: another origin's,
  * without CORS, or one still loading.
  */
-export function sheetText(sheet: CSSStyleSheet, base: string, depth = 0): string | null {
+export function sheetText(sheet: CSSStyleSheet, base: string, depth = 0, assets?: CssAssets): string | null {
   try {
-    return keptInStyle(rulesText(sheet, base, depth));
+    return keptInStyle(rulesText(sheet, base, depth, assets));
   } catch {
     return null;
   }
 }
 
 /** Constructed stylesheets adopted by a document or shadow root, each as a `<style>` element's markup. */
-export function adoptedStyles(root: Document | ShadowRoot, base: string): string {
+export function adoptedStyles(root: Document | ShadowRoot, base: string, assets?: CssAssets): string {
   const sheets = root.adoptedStyleSheets ?? [];
   return sheets
     .filter((sheet) => !isOwnSheet(sheet))
-    .map((sheet) => sheetText(sheet, base))
+    .map((sheet) => sheetText(sheet, base, 0, assets))
     .filter((text): text is string => text !== null)
     .map((text) => `<style data-canvas-adopted>${text}</style>`)
     .join('');
@@ -116,7 +137,8 @@ export function rememberedSheets(read: ReadSheet): ReadSheet {
   };
 }
 
-const pageSheets = rememberedSheets(fetchSheet);
+/** A stylesheet's text by its address, fetched once. */
+export const pageSheets = rememberedSheets(fetchSheet);
 
 function cantRead(link: HTMLLinkElement): boolean {
   if (!link.sheet) return false; // Not applied: nothing to keep.

@@ -29,6 +29,8 @@ export function snapshotBytes(html: string): number {
 }
 /** Of that, what images inlined as data may take. The rest stay links, which load again once the app is up. */
 export const MAX_SNAPSHOT_IMAGES = 1_500_000;
+/** And what the fonts the page uses may take, as data, the smallest faces first: a face past it stays a link. */
+export const MAX_SNAPSHOT_FONTS = 600_000;
 /** One image bigger than this stays a link: it would take the room of many. */
 export const MAX_SNAPSHOT_IMAGE = 400_000;
 /** A page with more elements than this isn't kept: writing it out would hold the page up, and serving it the canvas. */
