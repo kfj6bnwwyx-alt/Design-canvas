@@ -40,6 +40,16 @@ const fromSrgbFractions = (r: number, g: number, b: number, alpha: string | unde
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
+/** `hsl()` as sRGB: hue in degrees, saturation and lightness 0–100. */
+function fromHsl(h: number, s: number, l: number, alpha: string | undefined): Srgb {
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const light = Math.max(0, Math.min(100, l)) / 100;
+  const k = (n: number) => (n + (((h % 360) + 360) % 360) / 30) % 12;
+  const a = sat * Math.min(light, 1 - light);
+  const at = (n: number) => (light - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) * 255;
+  return { r: at(0), g: at(8), b: at(4), a: alpha === undefined ? 1 : channel(alpha, 1) };
+}
+
 /** Each colour function a browser reports, or that's common enough to be typed. */
 const READERS: Record<string, (args: string[]) => Srgb | null> = {
   rgb: ([r, g, b, a]) => ({
@@ -63,6 +73,8 @@ const READERS: Record<string, (args: string[]) => Srgb | null> = {
     space === 'srgb' ? fromSrgbFractions(channel(r, 1), channel(g, 1), channel(b, 1), a) : null,
 };
 READERS.rgba = READERS.rgb;
+READERS.hsl = ([h, sat, l, a]) => fromHsl(channel(h, 360), channel(sat, 100), channel(l, 100), a);
+READERS.hsla = READERS.hsl;
 
 function readHex(value: string): Srgb | null {
   const short = /^#([\da-f])([\da-f])([\da-f])([\da-f])?$/.exec(value);

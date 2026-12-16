@@ -3,10 +3,12 @@
 
 import { samePage } from '../shared/paths.ts';
 import { type LiveToken, MAX_TOKENS } from '../shared/tokens.ts';
+import type { TripletFn } from '../shared/tripletColors.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+import { tripletColor } from './tripletColors.ts';
 
 export type TokenGroup = 'colors' | 'sizes' | 'other';
 
@@ -44,6 +46,19 @@ export interface TokenRow {
   edited: boolean;
   /** What the page declares it as, when that refers to something else (`var(--brand)`): the value is that one's, not its own. */
   follows?: string;
+  /** The colour to paint where the value isn't one a colour well reads: a name the browser knows, or a triplet a page wraps. */
+  look?: string;
+  /** For a triplet, the function it is written for: a pick is written back as three numbers for it. */
+  triplet?: TripletFn;
+}
+
+/** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
+function lookOf(token: LiveToken | undefined, shown: string): Pick<TokenRow, 'look' | 'triplet'> {
+  if (token?.triplet) {
+    const look = tripletColor(token.triplet, shown);
+    return look ? { look, triplet: token.triplet } : {};
+  }
+  return token?.color && shown === token.value ? { look: token.color } : {};
 }
 
 /** The text of a declaration that follows another property, or nothing for a literal. */
@@ -68,15 +83,18 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
     const from = t.edit.token?.computed ?? t.edit.changes[0]?.from ?? to;
     if (name !== null && to !== undefined && from !== undefined) changed.set(name, { from, to });
   }
+  const tokens = new Map(live.map((t) => [t.name, t]));
   const rows = live.map(({ name, value, declared }): TokenRow => {
     const edit = changed.get(name);
     const shown = edit?.to ?? value;
     const follows = followed(declared);
+    const paint = lookOf(tokens.get(name), shown);
     return {
       name,
       value: shown,
       original: edit?.from ?? value,
-      group: groupOf(shown),
+      group: paint.look ? 'colors' : groupOf(shown),
+      ...paint,
       edited: !!edit,
       ...(follows && { follows }),
     };

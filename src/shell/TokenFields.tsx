@@ -5,6 +5,7 @@ import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellH
 import { parseField } from './fieldValue.ts';
 import { NumberField } from './NumberField.tsx';
 import { followsNote, type TokenRow, tokenStep } from './tokenRows.ts';
+import { writeTriplet } from './tripletColors.ts';
 
 interface FieldProps {
   row: TokenRow;
@@ -18,25 +19,35 @@ const titleOf = (row: TokenRow): string =>
 /** A colour as a token writes it: `#rrggbb`, or `rgba()` when it isn't opaque; what can't be written compactly stays as it is. */
 const written = (css: string | null, fallback: string): string => (css && (compactRgb(css) ?? css)) || fallback;
 
+/** What a pick in the well makes of the token: a triplet as three numbers for its function, else a colour written compactly. */
+function pickedValue(row: TokenRow, hex: string): string {
+  const current = row.look ?? row.value;
+  const picked = pickedColor(hex, current);
+  const triplet = row.triplet && writeTriplet(row.triplet, picked, row.value);
+  return triplet || written(picked, row.value);
+}
+
 /** A colour token: the well, the value beside it, and its alpha, written back in the notation a stylesheet would hold. */
 export function TokenColor({ row, onChange }: FieldProps) {
   const { value, name } = row;
+  // A name the browser knows or a triplet is painted as the colour it makes and shown as it was written.
+  const paint = row.look ?? value;
   const note = titleOf(row);
-  const shown = isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
+  const shown = isTransparent(paint) ? 'None' : row.look ? value : (compactRgb(value) ?? value);
   return (
     <label className={`field color${row.edited ? ' is-changed' : ''}`} title={note}>
       <input
         type="color"
         aria-label={name}
-        value={wellHex(value) ?? '#000000'}
-        onChange={(e) => onChange(written(pickedColor(e.target.value, value), value))}
+        value={wellHex(paint) ?? '#000000'}
+        onChange={(e) => onChange(pickedValue(row, e.target.value))}
       />
       <span className="color-value">{shown}</span>
       <AlphaInput
         prop={name}
-        percent={alphaPercent(value)}
-        disabled={!parseColor(value) || isTransparent(value)}
-        onChange={(percent) => onChange(written(withAlpha(value, percent / 100), value))}
+        percent={alphaPercent(paint)}
+        disabled={!parseColor(paint) || isTransparent(paint) || !!row.triplet}
+        onChange={(percent) => onChange(written(withAlpha(paint, percent / 100), value))}
       />
     </label>
   );

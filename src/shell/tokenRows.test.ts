@@ -215,3 +215,29 @@ describe('omittedNotice', () => {
     expect(omittedNotice(40)).toContain('first 500');
   });
 });
+
+describe('tokenRows with colours the value does not show', () => {
+  it('groups a named colour with the colours and paints it as what the browser says it comes to', () => {
+    const [row] = tokenRows([{ name: '--accent', value: 'rebeccapurple', color: 'rgb(102, 51, 153)' }], []);
+    expect(row).toMatchObject({ group: 'colors', value: 'rebeccapurple', look: 'rgb(102, 51, 153)' });
+  });
+
+  it('groups a triplet a page wraps with the colours, and keeps it a triplet while it is edited', () => {
+    const live = [{ name: '--primary', value: '222 47% 11%', triplet: 'hsl' as const }];
+    const [row] = tokenRows(live, []);
+    expect(row).toMatchObject({ group: 'colors', triplet: 'hsl', value: '222 47% 11%' });
+    expect(row.look).toMatch(/^hsl\(/);
+    const edits = recordToken([], { name: '--primary', from: '222 47% 11%', to: '0 100% 50%' }, ctx());
+    const [edited] = tokenRows(live, edits);
+    expect(edited).toMatchObject({ group: 'colors', triplet: 'hsl', value: '0 100% 50%', edited: true });
+  });
+
+  it('leaves a triplet nothing wraps where it was, and a named colour that was edited painted by its new value', () => {
+    expect(tokenRows([{ name: '--x', value: '1 2 3' }], [])[0].look).toBeUndefined();
+    const live = [{ name: '--accent', value: 'rebeccapurple', color: 'rgb(102, 51, 153)' }];
+    const edits = recordToken([], { name: '--accent', from: 'rebeccapurple', to: '#ff0000' }, ctx());
+    const [row] = tokenRows(live, edits);
+    expect(row).toMatchObject({ group: 'colors', value: '#ff0000' });
+    expect(row.look).toBeUndefined();
+  });
+});

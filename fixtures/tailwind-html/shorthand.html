@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tokens in shorthands, nested rules and a :host rule</title>
+    <!-- This page's tokens are its own (e2e/fieldTokens.spec.ts). -->
+    <style>
+      :root {
+        --pad-y: 8px;
+        --pad-x: 24px;
+        --nest-pad: 12px;
+        --host-pad: 20px;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+      }
+      /* Two values: the first is top and bottom, the second right and left. */
+      .multi {
+        padding: var(--pad-y) var(--pad-x);
+        margin: 4px var(--pad-y) 6px;
+      }
+      /* Nested: `&.on` is the same element, `.inner` a descendant. */
+      .nest {
+        border: 1px solid #ccc;
+        &.on {
+          padding-top: var(--nest-pad);
+        }
+        .inner {
+          margin-left: var(--nest-pad);
+        }
+      }
+      .nest-plain {
+        color: #123456;
+        @media (min-width: 1px) {
+          padding-bottom: var(--nest-pad);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="multi">Two values</div>
+    <div class="nest on"><span class="inner">Nested</span></div>
+    <div class="nest-plain">Nested media</div>
+    <token-host>The host</token-host>
+    <script>
+      class TokenHost extends HTMLElement {
+        constructor() {
+          super();
+          const root = this.attachShadow({ mode: 'open' });
+          root.innerHTML = '<style>:host { display: block; padding-left: var(--host-pad); }</style><slot></slot>';
+        }
+      }
+      customElements.define('token-host', TokenHost);
+    </script>
+  </body>
+</html>

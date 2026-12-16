@@ -2,6 +2,7 @@
 // only: nothing in the page changes. Used to say which token a value comes from (usedTokens.ts).
 
 import { isOwnSheet } from './embedShield.ts';
+import { hostSelector, nestedSelector } from './nestedSelector.ts';
 import { matchedWeight, type Weight } from './specificity.ts';
 
 /** A matching rule's declarations, and the weight of the selector that matched. */
@@ -19,14 +20,23 @@ interface Walk {
   found: Matched[];
 }
 
+/** A `:host` rule loses to every rule from the page around the host, whatever the selectors weigh. */
+const HOST_WEIGHT: Weight = [-1, 0, 0];
+
 /** The sheets whose rules can match this element, in cascade order: its document's, or its open shadow root's. */
 export function sheetsFor(el: Element): CSSStyleSheet[] {
   const root = el.getRootNode();
-  const scope = root instanceof ShadowRoot ? root : el.ownerDocument;
+  return sheetsIn(root instanceof ShadowRoot ? root : el.ownerDocument);
+}
+
+function sheetsIn(scope: Document | ShadowRoot): CSSStyleSheet[] {
   return [...Array.from(scope.styleSheets ?? []), ...(scope.adoptedStyleSheets ?? [])].filter(
     (s) => !isOwnSheet(s) && !s.disabled,
   );
 }
+
+/** The sheets of the open shadow root an element hosts, whose `:host` rules reach the element itself. */
+export const hostSheets = (el: Element): CSSStyleSheet[] => (el.shadowRoot ? sheetsIn(el.shadowRoot) : []);
 
 const matchesMedia = (view: Window | null, text: string): boolean => {
   if (!text.trim() || !view?.matchMedia) return true;
@@ -65,26 +75,56 @@ function opensUp(rule: Grouping, view: Window | null): boolean {
   return true;
 }
 
-function walkRules(rules: CSSRuleList, w: Walk): void {
-  for (let i = 0; i < rules.length && w.left > 0; i++) {
+/** The rules nested in a style rule whose full selector is `parent`: a nested rule, or the bare declarations of a nested `@media`. */
+function walkNested(rules: CSSRuleList | undefined, parent: string, w: Walk): void {
+  for (let i = 0; rules && i < rules.length && w.left > 0; i++) {
     const rule = rules[i] as CSSRule;
     w.left--;
     if ('selectorText' in rule) {
-      const { selectorText, style } = rule as CSSStyleRule;
-      if (matches(w.el, String(selectorText)))
-        w.found.push({ style, weight: matchedWeight(w.el, String(selectorText)) });
-    } else if ('styleSheet' in rule && rule.styleSheet) {
-      walkSheet(rule.styleSheet as CSSStyleSheet, w);
+      const { selectorText, style, cssRules } = rule as CSSStyleRule;
+      const selector = nestedSelector(parent, String(selectorText));
+      if (matches(w.el, selector)) w.found.push({ style, weight: matchedWeight(w.el, selector) });
+      walkNested(cssRules, selector, w);
+    } else if ('style' in rule) {
+      // Declarations written straight in a nested group are the parent's own.
+      if (matches(w.el, parent))
+        w.found.push({ style: (rule as CSSStyleRule).style, weight: matchedWeight(w.el, parent) });
     } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
-      walkRules((rule as Grouping).cssRules, w);
+      walkNested((rule as Grouping).cssRules, parent, w);
     }
   }
 }
 
-function walkSheet(sheet: CSSStyleSheet, w: Walk): void {
+/** What a style rule gives the element: its own declarations when its selector reaches it (or, in a shadow root, its `:host`), and its nested rules'. */
+function noteStyleRule(rule: CSSStyleRule, w: Walk, host: boolean): void {
+  const { selectorText, style, cssRules } = rule;
+  if (host) {
+    const selector = hostSelector(String(selectorText));
+    if (selector && matches(w.el, selector)) w.found.push({ style, weight: HOST_WEIGHT });
+    return;
+  }
+  if (matches(w.el, String(selectorText))) w.found.push({ style, weight: matchedWeight(w.el, String(selectorText)) });
+  if (cssRules?.length) walkNested(cssRules, String(selectorText), w);
+}
+
+function walkRules(rules: CSSRuleList, w: Walk, host = false): void {
+  for (let i = 0; i < rules.length && w.left > 0; i++) {
+    const rule = rules[i] as CSSRule;
+    w.left--;
+    if ('selectorText' in rule) {
+      noteStyleRule(rule as CSSStyleRule, w, host);
+    } else if ('styleSheet' in rule && rule.styleSheet) {
+      walkSheet(rule.styleSheet as CSSStyleSheet, w, host);
+    } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
+      walkRules((rule as Grouping).cssRules, w, host);
+    }
+  }
+}
+
+function walkSheet(sheet: CSSStyleSheet, w: Walk, host = false): void {
   if (sheet.disabled || !matchesMedia(w.view, sheet.media?.mediaText ?? '')) return;
   try {
-    walkRules(sheet.cssRules, w);
+    walkRules(sheet.cssRules, w, host);
   } catch {
     // Not readable (another origin's without CORS, or still loading): passed over.
   }
@@ -93,13 +133,19 @@ function walkSheet(sheet: CSSStyleSheet, w: Walk): void {
 /**
  * The style declarations (with their selectors' weights) of the rules in the page's readable stylesheets that `el` matches, in the order declared,
  * looking at no more than `maxRules` rules. A rule in a layer, an `@supports` that holds, a container query, or a
- * `@media` that matches now counts; a nested rule doesn't.
+ * `@media` that matches now counts, and so does a rule nested in another (its selector is the browser's own reading of `&`). An
+ * element that hosts an open shadow root also gets the `:host` rules of that root that name the host alone.
  */
 export function matchingStyles(el: Element, maxRules: number): Matched[] {
   const walk: Walk = { el, view: el.ownerDocument.defaultView, left: maxRules, found: [] };
   for (const sheet of sheetsFor(el)) {
     if (walk.left <= 0) break;
     walkSheet(sheet, walk);
+  }
+  // A shadow host is styled from inside by its own `:host` rules, which lose to the page around it.
+  for (const sheet of hostSheets(el)) {
+    if (walk.left <= 0) break;
+    walkSheet(sheet, walk, true);
   }
   return walk.found;
 }
