@@ -75,6 +75,26 @@ export const isThemeSelector = (v: unknown): v is string =>
   !UNSAFE_SELECTOR.test(v) &&
   !hasControl(v);
 
+/** The most media-query conditions one token is said to be declared again under. */
+export const MAX_MEDIA = 4;
+/** The longest condition a media query is named by. */
+const MAX_CONDITION = 120;
+
+/**
+ * A media query's condition as an edit carries it (`(min-width: 768px)`, `print`, an outer one `→` an inner): text for
+ * Claude to read, so what ends or opens a rule or a comment is not in it.
+ */
+export const isMediaCondition = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  v.trim().length > 0 &&
+  v.length <= MAX_CONDITION &&
+  !UNSAFE_SELECTOR.test(v) &&
+  !hasControl(v);
+
+/** The conditions of a list of them: at most `MAX_MEDIA`, each one safe. */
+export const isMediaList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.length <= MAX_MEDIA && v.every(isMediaCondition);
+
 /** A declaration of a token under a selector the root can match, as the page declares it. */
 export interface ThemeDeclaration {
   /** The rule's selector as the browser writes it (`.dark`, `[data-theme="dark"]`). */
@@ -100,6 +120,11 @@ export interface LiveToken {
    * canvas asked for the selector (an edit of it): in the order the rules come, so the last that applies is in force.
    */
   themes?: ThemeDeclaration[];
+  /**
+   * The conditions of the media queries that declare the token on the root again, so it has another value at some
+   * widths (or in print): told, never edited. A token declared only inside a query is not read at all.
+   */
+  media?: string[];
 }
 
 /**

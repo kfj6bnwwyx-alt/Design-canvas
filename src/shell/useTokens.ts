@@ -111,6 +111,7 @@ export function useTokens({
       change({
         name,
         ...(selector && { selector }),
+        ...(row.media && { media: row.media }),
         from,
         computed,
         to: typed.to,

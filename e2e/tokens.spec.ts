@@ -673,3 +673,21 @@ test('a base value is not forced over a theme that sets the token itself: the pa
   await chooseTheme(page, 'App default');
   for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
 });
+
+test('a token the page declares again for some widths says so, is edited for its base declaration, and tells Claude of the other', async ({
+  page,
+}) => {
+  await openRefs(page);
+  await expect(row(page, '--ref-a').locator('.token-widths')).toHaveText(
+    'Another value at some widths: (min-width: 5000px)',
+  );
+  await expect(row(page, '--ref-d').locator('.token-widths')).toHaveCount(0);
+  // The value shown is the one these screens have, and a change is made to that one.
+  await expect(row(page, '--ref-a').locator('.color-value')).toHaveText('#ff8800');
+  await row(page, '--ref-a').locator('input[type="color"]').fill('#112233');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--ref-a')).toBe('#112233');
+  const edit = await sendOne(page);
+  expect(edit.token).toMatchObject({ name: '--ref-a', media: ['(min-width: 5000px)'] });
+  expect(edit.token.selector).toBeUndefined();
+  expect(edit.changes).toEqual([{ prop: '--ref-a', from: '#ff8800', to: '#112233' }]);
+});

@@ -97,6 +97,14 @@ describe('a token edit and what an element’s context says', () => {
     });
   });
 
+  it('passes on the media queries the page declares the token again under, which are not what changed', () => {
+    const widths = { ...token, token: { ...token.token, media: ['(min-width: 5000px)'] } } as Edit;
+    expect(editContext(widths, project as never).token).toMatchObject({
+      name: '--color-brand',
+      media: ['(min-width: 5000px)'],
+    });
+  });
+
   it('falls back on the project’s files when the edit lists none', () => {
     const bare = { ...token, token: { name: '--color-brand' } } as Edit;
     expect(editContext(bare, project as never).token).toMatchObject({ declaredIn: ['src/theme.css'], computed: null });

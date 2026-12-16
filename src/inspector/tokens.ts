@@ -15,6 +15,7 @@ import {
 import { isTriplet } from '../shared/tripletColors.ts';
 import { resolveColor, tripletUses } from './colorTokens.ts';
 import { markOwnSheet } from './embedShield.ts';
+import { mediaDeclarations } from './tokenMedia.ts';
 import { sheetsOf } from './tokenSheets.ts';
 import { matchesRoot, selectorsDeclaring, themeDeclarations } from './tokenThemes.ts';
 
@@ -109,6 +110,7 @@ export function readTokenReport(
   const computed = view.getComputedStyle(doc.documentElement);
   const found: LiveToken[] = [];
   const themes = themeDeclarations(doc, scopes);
+  const widths = mediaDeclarations(doc);
   for (const [name, text] of declaredTokens(doc)) {
     if (!isTokenName(name) || INTERNAL.test(name)) continue;
     const value = computed.getPropertyValue(name).trim();
@@ -119,6 +121,7 @@ export function readTokenReport(
       value,
       ...(text && text !== value && isTokenValue(text) && { declared: text }),
       ...(themed?.length && { themes: themed }),
+      ...(widths.has(name) && { media: widths.get(name) }),
     });
   }
   const tokens = found.slice(0, MAX_TOKENS);

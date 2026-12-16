@@ -1,6 +1,7 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
 import {
+  isMediaList,
   isProjectPath,
   isThemeSelector,
   isTokenName,
@@ -43,9 +44,10 @@ const isDeclaredIn = (v: unknown): boolean =>
 /** A token edit: one change, from what the declaration holds to a value, whatever its scope; both read as one value. */
 function isTokenShape(e: Record<string, unknown>): boolean {
   if (!isObject(e.token) || e.element !== undefined) return false;
-  const { name, declaredIn, computed, selector } = e.token;
+  const { name, declaredIn, computed, selector, media } = e.token;
   if (typeof name !== 'string' || !TOKEN_NAME.test(name) || !isDeclaredIn(declaredIn)) return false;
   if (selector !== undefined && !isThemeSelector(selector)) return false;
+  if (media !== undefined && !isMediaList(media)) return false;
   if (computed !== undefined && !isTokenValue(computed)) return false;
   const changes = e.changes as Change[];
   if (changes.length !== 1) return false;

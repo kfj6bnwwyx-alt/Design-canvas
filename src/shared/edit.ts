@@ -81,6 +81,11 @@ export interface TokenTarget {
   /** The project files whose rules declare it (relative paths), when the canvas could tell: where to change it. */
   declaredIn?: string[];
   /**
+   * The conditions of the media queries (`(min-width: 768px)`) under which the page declares the token again, with
+   * another value at those widths. For Claude to know: the change is to the declaration it names, never to those.
+   */
+  media?: string[];
+  /**
    * What the page computed the token to when the edit began, where the change's `from` is the declaration's own text
    * (`var(--blue-500)`): the value that was on screen, for telling the two apart.
    */

@@ -1,12 +1,21 @@
-import { scopeNote, type TokenRow } from './tokenRows.ts';
+import { scopeNote, type TokenRow, widthsNote } from './tokenRows.ts';
 
-/** Under a token's name: the theme whose value the row shows (and a change edits), or the themes that set the token too. */
-export function TokenScope({ row }: { row: Pick<TokenRow, 'scope' | 'alsoIn'> }) {
-  const note = scopeNote(row);
-  if (!note) return null;
+/** Under a token's name: the theme whose value the row shows (and a change edits), the themes that set it too, and the widths it has another value at. */
+export function TokenScope({ row }: { row: Pick<TokenRow, 'scope' | 'alsoIn' | 'media'> }) {
+  const theme = scopeNote(row);
+  const widths = widthsNote(row);
   return (
-    <span className="token-scope" title={note.title}>
-      {note.text}
-    </span>
+    <>
+      {theme && (
+        <span className="token-scope" title={theme.title}>
+          {theme.text}
+        </span>
+      )}
+      {widths && (
+        <span className="token-scope token-widths" title={widths.title}>
+          {widths.text}
+        </span>
+      )}
+    </>
   );
 }

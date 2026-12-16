@@ -58,7 +58,8 @@ page declares). Change that declaration only: another declaration of the token s
 force when the user changed it: "from" and "to" are that rule's declaration, so change the token inside the rule with
 that selector and not the \`:root\` one. Without "token.selector" it is the base declaration, and a theme's own override
 of the token stays as it is. The same token may come as two edits, one of each; they are separate. A token edit shows
-in every screen whose page is in the theme it names. Report
+in every screen whose page is in the theme it names. A "token.media" lists the media queries the page declares the token
+again under (another value at those widths): it is told so you know, and those declarations are not what changed. Report
 with mark_applied(id, note) naming the file and line; the canvas then reads the token back from the running app in every
 screen whose page declares it and marks it verified, or failed with the difference; where no screen can check it, it
 stays applied.

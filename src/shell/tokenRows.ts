@@ -52,6 +52,8 @@ export interface TokenRow {
   scope?: string;
   /** Themes that declare the token too and aren't in force now: another value, edited by showing the theme. */
   alsoIn?: string[];
+  /** The media queries the page declares the token again under: it has another value at those widths. */
+  media?: string[];
   /** The token it points at, when its declaration (or its edit) is exactly `var(--that)`: the value is that one's. */
   pointsAt?: string;
   /** The colour to paint where the value isn't one a colour well reads: a name the browser knows, or a triplet a page wraps. */
@@ -127,6 +129,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
     return {
       ...rowFor(t.name, t.value, declaredInForce(t), editOf(t.name, scope)),
       ...(scope && { scope }),
+      ...(t.media?.length && { media: t.media }),
       ...(also.length && { alsoIn: also }),
     };
   });
@@ -142,6 +145,16 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
     });
   }
   return rows;
+}
+
+/** What a row says about the widths at which the page gives the token another value, and what that means for a change. */
+export function widthsNote(row: Pick<TokenRow, 'media'>): { text: string; title: string } | null {
+  if (!row.media?.length) return null;
+  const when = row.media.join(', ');
+  return {
+    text: `Another value at some widths: ${when}`,
+    title: `The page declares this token again under ${when}. A change here is for the base declaration only; the other value stays as it is.`,
+  };
 }
 
 /** What a row says about the themes that set its token: the one whose value it shows, or the ones that set it too, with what that means for a change. */

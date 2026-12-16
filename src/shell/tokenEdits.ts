@@ -19,6 +19,8 @@ export interface TokenChange {
   to: string;
   /** The project files that declare it, when known: where Claude changes it. */
   declaredIn?: string[];
+  /** The media queries the page declares the token again under (another value at those widths), for Claude to know. */
+  media?: string[];
   /**
    * Start from `from` even if the token has an edit: the page now declares what the last edit asked for (it was
    * verified), so that edit's `from` is no longer what is in source.
@@ -74,6 +76,7 @@ export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: Edit
   if (!isTokenName(name) || (selector !== undefined && !isThemeSelector(selector))) return edits;
   const elementId = tokenElementId(name, selector);
   const existing = tokenEdit(edits, name, selector);
+  const widths = change.media ?? existing?.edit.token?.media;
   const { from, computed } = startOf(existing, change);
   if (sameTokenValueExactly(from, to) || (computed !== undefined && sameTokenValueExactly(computed, to))) {
     return edits.filter((t) => t !== existing);
@@ -91,6 +94,7 @@ export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: Edit
         name,
         ...(selector ? { selector } : {}),
         ...(files?.length ? { declaredIn: files } : {}),
+        ...(widths?.length ? { media: widths } : {}),
         ...(computed !== undefined && !sameText(computed, from) ? { computed } : {}),
       },
       changes: [{ prop: name, from, to }],

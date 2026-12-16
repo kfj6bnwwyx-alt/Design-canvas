@@ -99,6 +99,14 @@ describe('tokens-read', () => {
     expect(read([{ name: '--a', value: '1', themes: [theme] }])).toBeNull();
   });
 
+  it('takes the media conditions a token is declared again under, as safe text only', () => {
+    const tokens = [{ name: '--a', value: '1px', media: ['(min-width: 5000px)', 'print'] }];
+    expect(read(tokens)).toEqual({ type: 'tokens-read', requestId: 't1', tokens });
+    for (const media of ['print', [''], ['.a { x: y }'], [4], Array.from({ length: 5 }, () => 'print')]) {
+      expect(read([{ name: '--a', value: '1px', media }]), JSON.stringify(media)).toBeNull();
+    }
+  });
+
   it('takes how many tokens were left out, and no other count', () => {
     const tokens = [{ name: '--a', value: '1' }];
     expect(parse({ type: 'tokens-read', requestId: 't1', tokens, omitted: 12 })).toMatchObject({ omitted: 12 });

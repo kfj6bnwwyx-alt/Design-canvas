@@ -82,6 +82,21 @@ describe('isEdit for a token', () => {
     }
   });
 
+  it('takes the media queries the page also declares the token under, as plain text', () => {
+    const media = ['(min-width: 5000px)', 'print'];
+    expect(isEdit({ ...token, token: { name: '--brand', media } })).toBe(true);
+    for (const bad of [
+      ['.a { x: y }'],
+      [''],
+      'print',
+      [4],
+      Array.from({ length: 5 }, () => 'print'),
+      ['a'.repeat(121)],
+    ]) {
+      expect(isEdit({ ...token, token: { name: '--brand', media: bad } }), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it('takes the declared text as its from, and the computed value beside it', () => {
     const declared = {
       ...token,
