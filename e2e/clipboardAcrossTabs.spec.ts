@@ -89,9 +89,12 @@ test("a note from another project is pasted, and the keys stay a field's", async
   await pasteOf(page, { 'application/x-canvas-clip': note });
   await expect(page.locator('.note p')).toHaveText('From elsewhere');
 
-  // Typing into a note: ⌘V is the editor's, so nothing more is pasted onto the board.
+  // Typing into a note: ⌘V is the editor's, so nothing more is pasted onto the board. A note is edited by a double click.
   await page.locator('.note').click();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.locator('.note').dblclick();
+  await expect(page.locator('.note [contenteditable]')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+v');
   await pasteOf(page, { 'application/x-canvas-clip': note });
   await expect(page.locator('.note')).toHaveCount(1);
 });
