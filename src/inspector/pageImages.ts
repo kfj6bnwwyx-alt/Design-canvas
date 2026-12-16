@@ -158,13 +158,20 @@ export function rememberedShrinks(shrink: Shrink = shrinkPicture, kept: ImageMem
 }
 
 export interface InlineOptions {
+  /** Elements whose pictures are left out: what a page marks private (pagePrivate.ts). */
+  skip?: (el: Element) => boolean;
+  /** Addresses of CSS background images that are painted, most important first: they take shares of the room too. */
+  backgrounds?: readonly string[];
   shrink?: Shrink;
   /** Whether work may go on: not while the page is in use or arriving. When it says no, what is done is all there is. */
   may?: () => boolean;
 }
 
 interface Candidate {
-  el: HTMLImageElement | HTMLCanvasElement;
+  /** The picture, or null for a background image, which is carried as it is or not at all. */
+  el: HTMLImageElement | HTMLCanvasElement | null;
+  /** The address of a background image. */
+  url?: string;
   /** What it is as it stands, if it was had in the room of one picture. */
   data: string | null;
 }
@@ -180,10 +187,16 @@ async function candidate(el: Element, read: ReadImage, each: number): Promise<Ca
 }
 
 /** Each picture on the page, in the order they matter. */
-async function candidates(doc: Document, read: ReadImage, each: number): Promise<Candidate[]> {
+async function candidates(
+  doc: Document,
+  read: ReadImage,
+  each: number,
+  skip?: (el: Element) => boolean,
+): Promise<Candidate[]> {
   const viewport = doc.defaultView?.innerHeight ?? 1000;
   const found: Candidate[] = [];
-  for (const el of viewOrder([...doc.querySelectorAll('img, canvas')], viewport)) {
+  const els = [...doc.querySelectorAll('img, canvas')].filter((el) => !skip?.(el));
+  for (const el of viewOrder(els, viewport)) {
     const c = await candidate(el, read, each);
     if (c) found.push(c);
   }
@@ -193,7 +206,24 @@ async function candidates(doc: Document, read: ReadImage, each: number): Promise
 /** The picture as data within `allowance`, as it stands or drawn smaller. */
 async function fitted(c: Candidate, allowance: number, shrink: Shrink, may: () => boolean): Promise<string | null> {
   if (c.data && c.data.length <= allowance) return c.data;
-  return shrink(c.el, allowance, may);
+  return c.el ? shrink(c.el, allowance, may) : null;
+}
+
+/** Each background image's data, in the order given; one that can't be read isn't carried. */
+async function backgroundCandidates(urls: readonly string[], read: ReadImage, each: number): Promise<Candidate[]> {
+  const found: Candidate[] = [];
+  for (const url of urls) {
+    const data = await read(url, each);
+    if (data) found.push({ el: null, url, data });
+  }
+  return found;
+}
+
+export interface Pictures {
+  /** Pictures on the page, as data, by element. */
+  images: Map<Element, string>;
+  /** Background images, as data, by address. */
+  backgrounds: Map<string, string>;
 }
 
 /** The pictures on the page that can be carried, as data, by element. */
@@ -203,10 +233,24 @@ export async function inlineImages(
   budget: ImageBudget = DEFAULT_BUDGET,
   o: InlineOptions = {},
 ): Promise<Map<Element, string>> {
+  return (await inlinePictures(doc, read, budget, o)).images;
+}
+
+/** Pictures and background images, sharing the room (`imageAllowances`) in the order they matter. */
+export async function inlinePictures(
+  doc: Document,
+  read: ReadImage = pageImages,
+  budget: ImageBudget = DEFAULT_BUDGET,
+  o: InlineOptions = {},
+): Promise<Pictures> {
   const shrink = o.shrink ?? rememberedShrinks();
   const may = o.may ?? (() => true);
   const out = new Map<Element, string>();
-  const found = await candidates(doc, read, budget.each);
+  const backgrounds = new Map<string, string>();
+  const found = [
+    ...(await candidates(doc, read, budget.each, o.skip)),
+    ...(await backgroundCandidates(o.backgrounds ?? [], read, budget.each)),
+  ];
   const allowances = imageAllowances(
     found.map((c) => c.data?.length ?? budget.each),
     budget.total,
@@ -216,7 +260,9 @@ export async function inlineImages(
     if (!may()) break;
     if (allowances[i] <= 0) continue;
     const data = await fitted(c, allowances[i], shrink, may);
-    if (data && data.length <= allowances[i]) out.set(c.el, data);
+    if (!data || data.length > allowances[i]) continue;
+    if (c.el) out.set(c.el, data);
+    else if (c.url) backgrounds.set(c.url, data);
   }
-  return out;
+  return { images: out, backgrounds };
 }

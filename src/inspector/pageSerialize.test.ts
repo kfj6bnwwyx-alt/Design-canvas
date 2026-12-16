@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Overrides } from './overrides.ts';
 import { serializePage } from './pageSerialize.ts';
+import { SharedImages } from './sharedImages.ts';
 
 const html = (o: Parameters<typeof serializePage>[1] = {}) => {
   const out = serializePage(document, o);
@@ -16,6 +17,127 @@ beforeEach(() => {
 });
 
 describe('serializePage', () => {
+  describe('what a page marks private', () => {
+    it('is written with its text as blocks of the same length, spaces kept, and what is around it as it is', () => {
+      document.body.innerHTML =
+        '<p id="open">Open: $4.00</p><div data-canvas-private><h2>Jane Doe</h2><p>Owes <b>$120.50</b></p></div>';
+      const out = html();
+      expect(out).toContain('Open: $4.00');
+      expect(out).not.toMatch(/Jane|Doe|120|Owes/);
+      expect(out).toContain('<h2>\u2588\u2588\u2588\u2588 \u2588\u2588\u2588</h2>');
+      expect(out).toContain('<b>\u2588\u2588\u2588\u2588\u2588\u2588\u2588</b>');
+    });
+
+    it.each([
+      '<div data-private>',
+      '<div data-sl="mask">',
+      '<div class="ph-no-capture">',
+      '<div class="fs-mask">',
+      '<div class="fs-exclude">',
+      '<div data-hj-suppress>',
+      '<div class="sentry-mask">',
+      '<div class="sentry-block">',
+      '<div data-rrweb-ignore>',
+      '<div class="rr-block">',
+    ])('is told by the mark %s', (open) => {
+      document.body.innerHTML = `${open}Secret words</div><p>Public words</p>`;
+      const out = html();
+      expect(out).not.toContain('Secret');
+      expect(out).toContain('Public words');
+    });
+
+    it('has the words in its attributes as blocks too, and no picture, whatever was carried for it', () => {
+      document.body.innerHTML =
+        '<div class="ph-no-capture" title="Jane\'s card"><img src="/face.png" alt="Jane Doe" width="40" height="40" srcset="/f2.png 2x">' +
+        '<picture><source srcset="/s.png"><img src="/p.png"></picture><input value="x" aria-label="Card number"></div>';
+      const face = document.querySelector('img') as Element;
+      const out = html({ images: new Map([[face, 'data:image/png;base64,AAAA']]) });
+      expect(out).not.toMatch(/Jane|Doe|Card number|face\.png|f2\.png|s\.png|p\.png|base64|<source/);
+      expect(out).toContain('title="\u2588\u2588\u2588\u2588\u2588\u2588 \u2588\u2588\u2588\u2588"');
+      expect(out).toContain('alt="\u2588\u2588\u2588\u2588 \u2588\u2588\u2588"');
+    });
+
+    it('leaves its backgrounds out by a rule of the snapshot, and writes it once', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private style="background:url(/a.png)">x</div><div data-private>y</div>';
+      const out = html();
+      expect(out).toContain('data-canvas-masked');
+      expect(out.match(/<style data-canvas-masked-style>/g)).toHaveLength(1);
+      expect(out).toMatch(/\[data-canvas-masked\] \*::before[^}]*background-image:none!important/);
+      expect(html().includes('data-canvas-masked-style')).toBe(true);
+      document.body.innerHTML = '<p>Nothing private</p>';
+      expect(html()).not.toContain('data-canvas-masked');
+    });
+
+    it('names no address: not an svg picture, a use of another file, a link, nor a url in an inline style', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private><a href="/customers/jane-doe?tab=billing">Open</a>' +
+        '<svg width="20" height="20"><image href="/secret-a.png"/><image xlink:href="/secret-b.png"/>' +
+        '<use href="/sprite.svg#jane"/><use href="#local"/><filter><feImage href="/secret-c.png"/></filter></svg>' +
+        '<ul style="list-style-image:url(/secret-d.png);mask-image:url(/secret-e.svg);color:red">' +
+        '<li style="border-image:url(/secret-f.png) 30;content:url(/secret-g.png)">x</li></ul>' +
+        '<iframe srcdoc="<p>Jane Doe</p>" src="/secret-h"></iframe></div>';
+      const out = html();
+      expect(out).not.toMatch(/customers|jane|secret-|sprite|srcdoc|url\(/i);
+      expect(out).toContain('href="#local"');
+      expect(out).toContain('color:red');
+    });
+
+    it('keeps the border box it had, with box-sizing, so padding and border are not counted twice', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private style="padding:9px;border:1px solid red">Words</div>' +
+        '<span data-canvas-private style="display:inline">inline</span><div data-canvas-private><svg width="30" height="20"></svg><img src="/x.png" width="10" height="10"></div>';
+      const rect = (w: number, h: number) =>
+        ({ width: w, height: h, top: 0, left: 0, right: w, bottom: h, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      const sizes: Record<string, DOMRect> = {
+        DIV: rect(278, 122),
+        SVG: rect(30, 20),
+        IMG: rect(10, 10),
+        SPAN: rect(40, 16),
+      };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return sizes[this.tagName.toUpperCase()] ?? rect(0, 0);
+      });
+      const out = html();
+      vi.restoreAllMocks();
+      expect(out).toMatch(/box-sizing:border-box!important;min-width:278px!important;min-height:122px!important/);
+      expect(out).toMatch(/<svg[^>]*width:30px!important;height:20px!important/);
+      expect(out).toMatch(/<img[^>]*box-sizing:border-box!important;width:10px!important;height:10px!important/);
+      expect(out.match(/<span[^>]*>/)?.[0]).not.toContain('min-width');
+    });
+
+    it('keeps an ordinary link of the page, and a style of an unmarked element, as they are', () => {
+      document.body.innerHTML = '<a href="/pricing">Pricing</a><i style="list-style-image:url(/ok.png)"></i>';
+      const out = html();
+      expect(out).toContain('/pricing');
+      expect(out).toContain('/ok.png');
+    });
+
+    it('applies in an open shadow root, whether the host or a node in it is marked', () => {
+      document.body.innerHTML = '<my-card data-canvas-private></my-card><my-note></my-note>';
+      const card = document.querySelector('my-card') as Element;
+      card.attachShadow({ mode: 'open' }).innerHTML = '<p>Inside the card</p>';
+      const note = document.querySelector('my-note') as Element;
+      note.attachShadow({ mode: 'open' }).innerHTML = '<p>Shown</p><p class="sentry-block">Hidden words</p>';
+      const out = html();
+      expect(out).not.toMatch(/Inside the card|Hidden words/);
+      expect(out).toContain('Shown');
+      expect(out.match(/data-canvas-masked-style/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it('points every use of a background image, in a style attribute or a rule, at one copy of it', () => {
+    document.head.innerHTML = '<style>.hero{background:url(/hero.png)}</style>';
+    document.body.innerHTML = '<div class="hero"></div><div style="background-image:url(/hero.png)"></div>';
+    const shared = new SharedImages(
+      new Map([[`${document.baseURI.replace(/[^/]*$/, '')}hero.png`, 'data:image/png;base64,AA']]),
+    );
+    const out = html({ assets: { data: shared.use }, shared });
+    expect(out).not.toMatch(/hero\.png/);
+    expect(out.match(/var\(--canvas-img-0\)/g)).toHaveLength(2);
+    expect(out.match(/data:image\/png;base64,AA/g)).toHaveLength(1);
+  });
+
   it('shows a picture left as a link at once, not when scrolled to', () => {
     document.body.innerHTML = '<img id="a" src="/a.png" loading="lazy"><img id="b" src="/b.png" loading="lazy">';
     const kept = new Map([[document.getElementById('b') as Element, 'data:image/png;base64,AAAA']]);

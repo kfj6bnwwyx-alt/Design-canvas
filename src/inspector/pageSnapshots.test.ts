@@ -12,6 +12,7 @@ import {
   snapshotDue,
   snapshotHtml,
   untilDue,
+  withinLimit,
 } from './pageSnapshots.ts';
 
 const clock = (c: Partial<SnapshotClock>): SnapshotClock => ({
@@ -114,5 +115,30 @@ describe('snapshotHtml', () => {
     expect(snapshotHtml({ html: 'x'.repeat(MAX_SNAPSHOT + 1), elements: 10 })).toContain('too many to keep');
     expect(snapshotHtml({ html: '<p>ok</p>', elements: 1 })).toBe('<p>ok</p>');
     expect(snapshotHtml({ html: 'é'.repeat(MAX_SNAPSHOT / 2 + 1), elements: 10 })).toContain('too many to keep');
+  });
+});
+
+describe('withinLimit', () => {
+  it('writes the plain page when the one with fonts and backgrounds is over what is kept', () => {
+    const big = { html: 'x'.repeat(MAX_SNAPSHOT + 1), elements: 3 };
+    const small = { html: '<p>x</p>', elements: 3 };
+    expect(
+      withinLimit(
+        () => big,
+        () => small,
+      ),
+    ).toBe(small);
+    expect(
+      withinLimit(
+        () => small,
+        () => big,
+      ),
+    ).toBe(small);
+    expect(
+      withinLimit(
+        () => ({ tooMany: 20_000 }),
+        () => big,
+      ),
+    ).toEqual({ tooMany: 20_000 });
   });
 });

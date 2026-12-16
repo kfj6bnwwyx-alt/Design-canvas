@@ -8,15 +8,20 @@
 // (brokenPage.ts). The page is written out without the canvas's previews (`styleOf`), as the app served it.
 
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { MAX_SNAPSHOT, SNAPSHOT_SPREAD, snapshotBytes } from '../shared/snapshots.ts';
+import { MAX_SNAPSHOT, REQUESTS_FAILED, SNAPSHOT_SPREAD, snapshotBytes } from '../shared/snapshots.ts';
 import { pageArrived } from './arrival.ts';
 import { attempt } from './attempt.ts';
 import { brokenPage, loadStatus } from './brokenPage.ts';
-import { inlineImages } from './pageImages.ts';
+import { backgroundUrls } from './pageBackgrounds.ts';
+import { planFonts } from './pageFonts.ts';
+import { inlinePictures } from './pageImages.ts';
+import { underPrivate } from './pagePrivate.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
 import { looksLike, type PageShape, pageShape } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
+import { RequestWatch, watchRequests } from './requestWatch.ts';
 import { ShadowWatch } from './shadowWatch.ts';
+import { SharedImages } from './sharedImages.ts';
 
 /** How long the page has to stay still before it's taken. */
 export const QUIET = 2000;
@@ -101,6 +106,12 @@ function tooBigPage(elements: number): string {
   return `<!doctype html><meta charset="utf-8"><title>Not kept</title><body style="font:14px/1.5 system-ui;padding:32px;color:#333"><p>This page has ${elements} elements, too many to keep a snapshot of. It shows again once the app is running.</p>`;
 }
 
+/** `rich` (with fonts and background images in it) if it is within what is kept, else `plain`. */
+export function withinLimit(rich: () => Serialized, plain: () => Serialized): Serialized {
+  const result = rich();
+  return 'html' in result && snapshotBytes(result.html) > MAX_SNAPSHOT ? plain() : result;
+}
+
 /** The markup to send, or null when there's nothing new. */
 export function snapshotHtml(result: Serialized): string {
   if ('tooMany' in result) return tooBigPage(result.tooMany);
@@ -123,11 +134,15 @@ export class PageSnapshots {
   /** Since when it has been kept without a stop, and the shape of the last page it wrote out. */
   private keptSince = 0;
   private goodShape: PageShape | null = null;
+
   private taking = false;
   /** The open shadow roots the observer also watches. */
   private shadows: ShadowWatch | null = null;
   /** The last page sent, as `pageHash`; null before the first. */
   private last: string | null = null;
+  /** A good snapshot of this page has been sent since it loaded; and the last of one sent while its requests failed. */
+  private sentGood = false;
+  private lastFailing: string | null = null;
   private every = EVERY;
   /** The screen's own moment, as the board gives it (`start`); picked here only where it doesn't. */
   private jitter = Math.random() * JITTER;
@@ -138,7 +153,11 @@ export class PageSnapshots {
     private readonly options: Pick<SerializeOptions, 'styleOf' | 'skip'>,
     /** Whether the page has finished arriving (arrival.ts); a page still coming in isn't written out. */
     private readonly arrived: () => boolean = () => attempt(() => pageArrived(), true),
-  ) {}
+    /** The page's own data requests that failed and have not been answered since (requestWatch.ts). */
+    private readonly requests: RequestWatch = new RequestWatch(location.origin),
+  ) {
+    watchRequests(this.requests);
+  }
 
   /**
    * Start keeping snapshots of this page. Safe to call again. After an outage in which the page changed, it may still
@@ -201,8 +220,13 @@ export class PageSnapshots {
     return true;
   }
 
-  /** Up for `RECOVER` since the outage, and the page looks like its last good one, with nothing broken about it. */
+  /**
+   * Back from an outage: a page that makes requests of its own is good once one of them has been answered since the app
+   * came back and none has failed since (`RequestWatch`); one that makes none, once it has been up for `RECOVER`
+   * and looks like its last good one, with nothing broken about it.
+   */
   private recovered(): boolean {
+    if (this.requests.madeSince(this.keptSince)) return this.requests.recoveredSince(this.keptSince) && !this.broken();
     if (!this.goodShape || Date.now() - this.keptSince < RECOVER) return false;
     const shape = pageShape(document, this.options.skip);
     return looksLike(shape, this.goodShape) && !brokenPage(document, this.options.skip, shape);
@@ -228,7 +252,8 @@ export class PageSnapshots {
     if (!this.arrived()) return SOONEST_LOOK * 10;
     const until = untilDue(this.clock, Date.now(), this.every, this.jitter);
     if (until > 0) return Math.min(CHECK, Math.max(SOONEST_LOOK, until));
-    if (this.broken()) return CHECK;
+    // Its own requests failed since it was last good: what it shows may be a banner, which is no better than the snapshot.
+    if (this.broken() || (this.sentGood && this.requests.failing())) return CHECK;
     this.taking = true;
     whenIdle(() => {
       this.take()
@@ -240,29 +265,62 @@ export class PageSnapshots {
     return CHECK;
   };
 
+  /**
+   * The status its snapshot carries: the page's own load's, or, for a page whose own requests failed since (so what it
+   * shows may be an error banner), no better than a 4xx, which the server keeps only where there's no good snapshot.
+   */
+  private statusToSend(): number | null {
+    const loaded = loadStatus(document);
+    return this.requests.failing() ? Math.max(loaded ?? 0, REQUESTS_FAILED) : loaded;
+  }
+
   /** Pictures are drawn smaller only while the screen is left alone and its page has arrived. */
   private mayEncode = (): boolean => !this.inUse() && this.arrived();
 
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
-    const [images, sheets] = await Promise.all([
-      inlineImages(document, undefined, undefined, { may: this.mayEncode }),
+    const backgrounds = attempt(
+      () => backgroundUrls(document, (el) => !!this.options.skip?.(el) || underPrivate(el)),
+      [],
+    );
+    const [pictures, sheets] = await Promise.all([
+      inlinePictures(document, undefined, undefined, { may: this.mayEncode, backgrounds, skip: underPrivate }),
       remoteSheets(document),
     ]);
+    const fonts = await planFonts(document, { sheets }).catch(() => null);
     if (this.inUse() || !this.mayTake() || this.broken() || !this.arrived()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;
     }
     const scrollY = window.scrollY;
-    const html = snapshotHtml(serializePage(document, { ...this.options, images, sheets, scrollY }));
-    this.goodShape = pageShape(document, this.options.skip);
+    const base = { ...this.options, images: pictures.images, sheets, scrollY };
+    const rich = () => {
+      const shared = new SharedImages(pictures.backgrounds);
+      const assets = { data: shared.use, ...fonts?.assets };
+      return serializePage(document, { ...base, assets, shared, remoteSheet: fonts?.remote });
+    };
+    const html = snapshotHtml(withinLimit(rich, () => serializePage(document, base)));
+    this.deliver(html, scrollY);
+  }
+
+  /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
+  private deliver(html: string, scrollY: number): void {
     const hash = pageHash(html);
-    const differed = hash !== this.last;
-    if (this.last !== null) this.every = nextEvery(this.every, differed);
-    if (!differed) return;
-    this.last = hash;
+    const failing = this.requests.failing();
+    if (failing) {
+      if (hash === this.lastFailing) return;
+      this.lastFailing = hash;
+    } else {
+      this.lastFailing = null;
+      this.goodShape = pageShape(document, this.options.skip);
+      const differed = hash !== this.last;
+      if (this.last !== null) this.every = nextEvery(this.every, differed);
+      if (!differed) return;
+      this.last = hash;
+      this.sentGood = true;
+    }
     // What its own load got, so the server judges it by this load, not a later one in another screen.
-    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status: loadStatus(document) });
+    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status: this.statusToSend() });
   }
 }

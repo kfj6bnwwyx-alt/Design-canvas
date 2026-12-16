@@ -3,7 +3,9 @@ import {
   type Candidate,
   mayRest,
   mustWake,
+  planRefresh,
   planResting,
+  REFRESH_AT_ONCE,
   REST_AFTER,
   REST_AFTER_IN_VIEW,
   snapshotStands,
@@ -137,5 +139,40 @@ describe('which resting screens come back', () => {
         NOW,
       ).wake,
     ).toEqual([]);
+  });
+});
+
+describe('which resting screens take a new snapshot', () => {
+  const rested = (id: string, over: Partial<Candidate> = {}) => screen(id, { resting: true, ...over });
+
+  it('is none until the code has changed under a live screen', () => {
+    expect(planRefresh([rested('a')], null)).toEqual([]);
+  });
+
+  it('is the resting screens whose snapshot is older than the change, in view first, then the oldest', () => {
+    const cands = [
+      rested('old-out', { snapshotAt: NOW - 500 }),
+      rested('new', { snapshotAt: NOW + 10 }),
+      rested('in', { snapshotAt: NOW - 100, inView: true }),
+      rested('oldest-in', { snapshotAt: NOW - 900, inView: true }),
+    ];
+    expect(planRefresh(cands, NOW, 4)).toEqual(['oldest-in', 'in', 'old-out']);
+  });
+
+  it('wakes no more than two at once, counting those already loading', () => {
+    const many = Array.from({ length: 5 }, (_, i) => rested(`r${i}`, { snapshotAt: NOW - 100 - i }));
+    expect(planRefresh(many, NOW)).toHaveLength(REFRESH_AT_ONCE);
+    const loading = [rested('w', { waking: true }), ...many];
+    expect(planRefresh(loading, NOW)).toHaveLength(REFRESH_AT_ONCE - 1);
+    expect(planRefresh([rested('w1', { waking: true }), rested('w2', { waking: true }), ...many], NOW)).toEqual([]);
+  });
+
+  it('leaves alone a live screen, one being used and one with no snapshot', () => {
+    const cands = [
+      screen('live', { snapshotAt: NOW - 5 }),
+      rested('used', { using: true, snapshotAt: NOW - 5 }),
+      rested('none', { snapshotAt: null }),
+    ];
+    expect(planRefresh(cands, NOW)).toEqual([]);
   });
 });

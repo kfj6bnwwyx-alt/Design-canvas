@@ -17,6 +17,8 @@ export interface Candidate {
   id: string;
   /** Whether its page is out of its live page now (resting, or waking back). */
   resting: boolean;
+  /** Its live page is loading under the snapshot (a resting screen woken). */
+  waking?: boolean;
   /** Someone is using it now: the pointer on it, a selection or focus in it, chosen, a comment open on it. */
   using: boolean;
   /** When it was last in use, in ms. */
@@ -82,4 +84,23 @@ export function planResting(cands: Candidate[], now: number, o: RestingOptions =
     rest: rest.map((c) => c.id),
     wake: cands.filter((c) => c.resting && mustWake(c, now)).map((c) => c.id),
   };
+}
+
+/** How many resting screens are woken at once to take a new snapshot (`planRefresh`), the pages loading together. */
+export const REFRESH_AT_ONCE = 2;
+
+/**
+ * The resting screens to wake so their pages take a new snapshot, because the app's code changed since the snapshot they
+ * stand as was taken (`staleSince`: when a live screen's page was reloaded by the dev server). At most `REFRESH_AT_ONCE`
+ * are loading together, those in view first, then the oldest snapshot; the rest wait for a later look.
+ */
+export function planRefresh(cands: Candidate[], staleSince: number | null, loading = REFRESH_AT_ONCE): string[] {
+  if (staleSince === null) return [];
+  const room = loading - cands.filter((c) => c.waking).length;
+  if (room <= 0) return [];
+  const stale = cands.filter(
+    (c) => c.resting && !c.waking && !c.using && c.snapshotAt !== null && c.snapshotAt < staleSince,
+  );
+  stale.sort((a, b) => Number(b.inView) - Number(a.inView) || (a.snapshotAt ?? 0) - (b.snapshotAt ?? 0));
+  return stale.slice(0, room).map((c) => c.id);
 }
