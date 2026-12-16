@@ -365,9 +365,18 @@ describe('parseMarkdownSpans: the blocks with where each is in the source', () =
   });
 
   it('gives nothing for text it could not read as written', () => {
-    expect(parseMarkdownSpans('a\r\nb')).toBeNull();
+    expect(parseMarkdownSpans('a\rb')).toBeNull();
+    expect(parseMarkdownSpans('a\r\nb\r')).toBeNull();
     expect(parseMarkdownSpans(`${'> '.repeat(12)}deep`)).toBeNull();
     expect(parseMarkdownSpans('x'.repeat(200_001))).toBeNull();
+  });
+
+  it('gives the offsets of a text whose lines end CR LF, or some of them, in the text itself', () => {
+    const text = '# One\r\n\r\nTwo\nlines\r\n\r\n- a\r\n- b\r\n';
+    const spans = parseMarkdownSpans(text) ?? [];
+    expect(spans.map((s) => text.slice(s.from, s.to))).toEqual(['# One', 'Two\nlines', '- a\r\n- b']);
+    expect(spans.map((s) => s.node.type)).toEqual(['heading', 'paragraph', 'list']);
+    expect(parseMarkdownSpans(`\ufeff${text}`)?.map((s) => s.from)).toEqual(spans.map((s) => s.from + 1));
   });
 
   it.each([

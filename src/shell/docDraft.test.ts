@@ -27,6 +27,16 @@ describe('a document being written', () => {
     expect(shouldSave(d)).toBe(false);
   });
 
+  it('starts from a file with Windows line endings with nothing to save, and writes the same ones', () => {
+    const file = FILE.replace(/\n/g, '\r\n');
+    const d = startDraft(file);
+    expect(d.body).toBe('Hello');
+    expect(isDirty(d)).toBe(false);
+    expect(shouldSave(d)).toBe(false);
+    const more = typed(startDraft(`${file}\r\nMore\r\n`), { body: 'Hello\r\nMore\r\nand more\r\n' });
+    expect(draftText(more)).toBe('---\r\ntitle: Brief\r\nowner: sam\r\n---\r\n\r\nHello\r\nMore\r\nand more\r\n');
+  });
+
   it('keeps frontmatter it does not show when the title and text change', () => {
     const d = typed(startDraft(FILE), { title: 'Brief: v2', body: 'Hi' });
     expect(draftText(d)).toBe('---\ntitle: "Brief: v2"\nowner: sam\n---\n\nHi');

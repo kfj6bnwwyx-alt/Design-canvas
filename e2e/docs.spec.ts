@@ -256,6 +256,104 @@ test('a document renamed in another tab: the card and the open editor follow it,
   await expect(fs.access(`${DOCS}/${slug}.md`)).rejects.toThrow();
 });
 
+test('a file renamed by hand in the folder takes its card along, and a file that is only removed does not', async ({
+  page,
+}) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Renamed outside', 'Same words');
+  const card = page.locator('.doc-card');
+  await expect(card).toHaveAttribute('data-doc', slug);
+  await fs.rename(`${DOCS}/${slug}.md`, `${DOCS}/by-a-shell.md`);
+  await expect(card).toHaveAttribute('data-doc', 'by-a-shell');
+  await expect(page.locator('.doc-card-missing')).toHaveCount(0);
+  await expect(card.locator('.md')).toHaveText('Same words');
+  // Only taken away, nothing new beside it: not a rename, so the card says its file is missing.
+  await fs.rm(`${DOCS}/by-a-shell.md`);
+  await expect(page.locator('.doc-card-missing')).toBeVisible();
+  await expect(card).toHaveAttribute('data-doc', 'by-a-shell');
+});
+
+test('a document with Windows line endings opens formatted, and what is typed in it keeps them, every line it had too', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const windows =
+    '---\r\ntitle: Windows\r\n---\r\n\r\n# Head\r\n\r\nFirst\r\nsecond line.\r\n\r\n- a\r\n- b\r\n\r\nLast para.\r\n';
+  // Two lines end with LF alone, among CR LF: they're kept as they are in a block nobody changes.
+  const mixed = 'One\r\n\r\nTwo\nlines\r\n\r\nThree\r\n';
+  await fs.writeFile(`${DOCS}/windows.md`, windows);
+  await fs.writeFile(`${DOCS}/mixed.md`, mixed);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: 'Place Windows on the board' }).click();
+  await page.getByRole('button', { name: 'Place mixed on the board' }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card[data-doc="windows"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  // Formatted, with no note about line endings.
+  await expect(richText(page).locator('h1')).toHaveText('Head');
+  await expect(reader.locator('.doc-editor-notice')).toHaveCount(0);
+  // Opened and left alone, the file is as it was.
+  await page.waitForTimeout(800);
+  expect(await fs.readFile(`${DOCS}/windows.md`, 'utf8')).toBe(windows);
+
+  await richText(page).getByText('Last para.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/windows.md`, 'utf8')).toBe(windows.replace('Last para.', 'Last para. More'));
+  // Source shows it as lines, and typing there keeps the endings too.
+  const source = await sourceText(page);
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('X');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/windows.md`, 'utf8')).toBe(
+    windows.replace('Last para.\r\n', 'Last para. More\r\nX'),
+  );
+  await page.keyboard.press('Escape');
+
+  await expect(reader).toHaveCount(0);
+  await page.locator('.doc-card[data-doc="mixed"]').dblclick();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  await richText(page).getByText('One', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await expect(page.getByRole('dialog').locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/mixed.md`, 'utf8')).toBe(mixed.replace('One', 'One!'));
+});
+
+test('an address typed in the formatted text becomes a link after a space, and undo leaves it as text', async ({
+  page,
+}) => {
+  await open(page);
+  await writeDoc(page, 'Links', 'Intro');
+  await page.locator('.doc-card[data-doc="links"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await richText(page).getByText('Intro').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' see https://example.com/a');
+  // Not while it is still being typed.
+  await expect(richText(page).locator('a')).toHaveCount(0);
+  await page.keyboard.type(' ');
+  const link = richText(page).locator('a');
+  await expect(link).toHaveText('https://example.com/a');
+  await expect(link).toHaveAttribute('href', 'https://example.com/a');
+
+  // Undo takes off the link, and nothing else; typing on leaves the address as text.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(link).toHaveCount(0);
+  await expect(richText(page)).toContainText('Intro see https://example.com/a');
+  await page.keyboard.type('and www.example.org ');
+  await expect(richText(page).locator('a')).toHaveText('www.example.org');
+  await expect(richText(page).locator('a')).toHaveAttribute('href', 'http://www.example.org/');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  // Markdown can't say an address in text without it reading as a link, so the file has it as one.
+  await expect(await sourceText(page)).toHaveValue(/<https:\/\/example\.com\/a>/);
+});
+
 test('typing in a document removed elsewhere stays on screen and can be saved as a new one', async ({ page }) => {
   await open(page);
   const slug = await writeDoc(page, 'Draft plan', 'Kept');
@@ -846,6 +944,47 @@ test('a table row is deleted from the toolbar, except the head row and the last 
   await expect(deleteRow).toBeDisabled();
 
   await expect(await sourceText(page)).toHaveValue(/\| a \| b \|\n\| --- \| --- \|\n\| e \| f \|/);
+  await client.close();
+});
+
+test('a table row and a column are moved from the toolbar by keyboard, and the head row stays the head', async ({
+  page,
+}) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Moves', text: '| a | b | c |\n| --- | :-: | --: |\n| d | e | f |\n| g | h | i |\n' },
+  });
+  await expect(page.locator('.doc-card[data-doc="moves"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Moves/ }).click();
+  await page.locator('.doc-card[data-doc="moves"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+
+  const tools = reader.getByRole('toolbar', { name: 'Formatting' });
+  const button = (name: string) => tools.getByRole('button', { name });
+  await richText(page).locator('th', { hasText: 'a' }).click();
+  await expect(button('Move row up')).toBeDisabled();
+  await expect(button('Move row down')).toBeDisabled();
+  await expect(button('Move column left')).toBeDisabled();
+  await expect(button('Move column right')).toBeEnabled();
+
+  // From the keyboard: the toolbar is one Tab stop, and the arrow keys go along it.
+  await richText(page).locator('td', { hasText: 'd' }).click();
+  await button('Move row down').focus();
+  await page.keyboard.press('Enter');
+  await expect(button('Move row down')).toBeDisabled();
+  await expect(richText(page).locator('tr').nth(2).locator('td').first()).toHaveText('d');
+  await expect(richText(page)).toBeFocused();
+  await button('Move column right').focus();
+  await page.keyboard.press('Space');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+
+  await expect(await sourceText(page)).toHaveValue(
+    /\| b \| a \| c \|\n\| :-: \| --- \| --: \|\n\| h \| g \| i \|\n\| e \| d \| f \|/,
+  );
   await client.close();
 });
 

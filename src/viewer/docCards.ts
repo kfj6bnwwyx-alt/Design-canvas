@@ -1,7 +1,7 @@
 // Documents on a published board: what a card shows of one, and what the reader shows. Where cards sit, for the lines
 // that end at them and for fitting the board, is the shell's own code (shapes.ts, boardLayout.ts), which knows them.
 
-import { parseDoc } from '../shared/docs.ts';
+import { bodyOf } from '../shared/docs.ts';
 import type { PublishedDoc } from '../shared/published.ts';
 
 /** As much of a document's text as a card renders; the rest would be clipped anyway. */
@@ -19,7 +19,7 @@ function bodyAfterTitle(title: string, body: string): string {
 
 /** What a document reads as: its title, and the Markdown under it. */
 export function docParts(doc: PublishedDoc): { title: string; body: string } {
-  return { title: doc.title, body: bodyAfterTitle(doc.title, parseDoc(doc.text).body) };
+  return { title: doc.title, body: bodyAfterTitle(doc.title, bodyOf(doc.text)) };
 }
 
 /** The start of a document's body for its card, cut at a line so a word or a line of a table isn't split. */

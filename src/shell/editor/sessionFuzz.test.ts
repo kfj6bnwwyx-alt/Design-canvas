@@ -11,6 +11,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdownSpans } from '../../shared/markdown.ts';
+import { crlf, mixedEnds } from './corpus.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { editorSchema } from './schema.ts';
 import { isBlank, meaning, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
@@ -203,9 +204,16 @@ function flatShapes(doc: PmNode, fixes: Fix[]): string[] {
   return out;
 }
 
+/** A fault in the line endings: a carriage return alone, or with all CR LF in, a line ending that isn't. */
+function endsFault(md: string, ends: string): string | null {
+  if (/\r(?!\n)/.test(md)) return 'a carriage return alone';
+  return ends === 'crlf' && /(?<!\r)\n/.test(md) ? 'a line ending that is not CR LF' : null;
+}
+
 /** One session: what went wrong, if anything. */
-function session(r: Random, steps: number): string | null {
-  const body = `${Array.from({ length: 2 + Math.floor(r.rnd() * 4) }, () => r.pick(POOL)).join('\n\n')}\n`;
+function session(r: Random, steps: number, ends: 'lf' | 'crlf' | 'mixed' = 'lf'): string | null {
+  const plain = `${Array.from({ length: 2 + Math.floor(r.rnd() * 4) }, () => r.pick(POOL)).join('\n\n')}\n`;
+  const body = ends === 'crlf' ? crlf(plain) : ends === 'mixed' ? mixedEnds(plain, r.rnd) : plain;
   const read = readDoc(body, schema);
   if (!read) return `not read: ${JSON.stringify(body)}`;
   const sources = sourcesOf(read.doc, read);
@@ -222,7 +230,7 @@ function session(r: Random, steps: number): string | null {
     flats.push(...flatShapes(next.doc, written.fixes));
     const shown = applyFixes(new Transform(next.doc), written.fixes).doc;
     state = EditorState.create({ doc: shown, schema });
-    const why = fault(written.markdown, shown, sources);
+    const why = fault(written.markdown, shown, sources) ?? endsFault(written.markdown, ends);
     if (why) return `${why}\n  body=${JSON.stringify(body)}\n  out=${JSON.stringify(written.markdown)}`;
   }
   return null;
@@ -242,4 +250,19 @@ describe('editing sessions', () => {
       expect(flats.slice(0, 5)).toEqual([]);
     },
   );
+});
+
+describe('editing sessions in a document with Windows or mixed line endings', () => {
+  it.each([
+    [4, 'crlf'],
+    [5, 'mixed'],
+  ] as const)('never fail to write, and the file reads back as what the editor shows (seed %i, %s)', (seed, ends) => {
+    const r = seeded(seed);
+    const faults: string[] = [];
+    for (let k = 0; k < 150; k++) {
+      const why = session(r, 30, ends);
+      if (why) faults.push(why);
+    }
+    expect(faults.slice(0, 3)).toEqual([]);
+  });
 });

@@ -8,6 +8,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { MAX_DOC } from './docs.ts';
+import { hasLoneCr, restorer, withoutCr } from './lineEnds.ts';
 import { projectImagePath } from './projectImage.ts';
 
 /** How deep blocks and inline marks may nest, and how many nodes one document may become: the rest is dropped. */
@@ -968,11 +969,22 @@ function tiles(source: string, spans: MdSpan[]): boolean {
 
 /**
  * The document's top-level blocks with where each is in the source, for an editor that keeps what it doesn't change
- * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, with a carriage return, changed
+ * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, with a carriage return that
+ * doesn't end a CR LF line (a text whose lines end CR LF is read, its offsets those of the text itself), changed
  * by bounding, past the time budget or past `MAX_NODES`, or with blocks that overlap; such a text is better edited as
  * Markdown.
  */
 export function parseMarkdownSpans(source: string, budget = PARSE_BUDGET): MdSpan[] | null {
+  if (hasLoneCr(source)) return null;
+  if (!source.includes('\r')) return spansWithMark(source, budget);
+  // Lines ending CR LF are read as LF, the offsets given being the text's own.
+  const at = restorer(source);
+  return (
+    spansWithMark(withoutCr(source), budget)?.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })) ?? null
+  );
+}
+
+function spansWithMark(source: string, budget: number): MdSpan[] | null {
   // A byte-order mark the parser drops: the blocks are read after it, and it's left before the first.
   if (source.charCodeAt(0) !== 0xfeff) return spansOf(source, budget);
   return spansOf(source.slice(1), budget)?.map((span) => ({ ...span, from: span.from + 1, to: span.to + 1 })) ?? null;

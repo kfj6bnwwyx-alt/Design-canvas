@@ -20,6 +20,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { Text } from '@tiptap/extension-text';
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode, UndoRedo } from '@tiptap/extensions';
 import { safeHref } from '../../shared/markdown.ts';
+import { AutoLink } from './autoLink.ts';
 import { enterInCell, shiftEnterInCell } from './cellKeys.ts';
 import { CleanText } from './cleanText.ts';
 import { imageView } from './imageView.ts';
@@ -230,5 +231,6 @@ export function editorExtensions(hooks: EditorHooks): AnyExtension[] {
     CellKeys,
     StuckBlock,
     CleanText,
+    AutoLink,
   ];
 }
