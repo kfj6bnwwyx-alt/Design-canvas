@@ -3,7 +3,7 @@ import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { connectorRoute } from './connectorRoute.ts';
 import { connectorLine } from './connectors.ts';
-import { headingBox } from './headings.ts';
+import { headingBox, headingBoxAt } from './headings.ts';
 import { DOC_HEIGHT } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
@@ -61,9 +61,10 @@ function noteBox(id: string, board: Board): Box | null {
   return n ? { x: n.x, y: n.y, ...NOTE_SIZE } : null;
 }
 
-function headingSelectionBox(id: string, board: Board): Box | null {
+function headingSelectionBox(id: string, board: Board, z?: number): Box | null {
   const h = board.headings?.find((x) => x.id === id);
-  return h ? headingBox(h) : null;
+  if (!h) return null;
+  return z === undefined ? headingBox(h) : headingBoxAt(h, z);
 }
 
 function docBox(id: string, board: Board): Box | null {
@@ -72,7 +73,7 @@ function docBox(id: string, board: Board): Box | null {
 }
 
 /** Where the selection is on the board, for zooming to it. */
-export function selectionBox(selection: Selection | null, board: Board, sizes: Sizes): Box | null {
+export function selectionBox(selection: Selection | null, board: Board, sizes: Sizes, z?: number): Box | null {
   if (!selection) return null;
   switch (selection.kind) {
     case 'element':
@@ -84,7 +85,7 @@ export function selectionBox(selection: Selection | null, board: Board, sizes: S
     case 'note':
       return noteBox(selection.id, board);
     case 'heading':
-      return headingSelectionBox(selection.id, board);
+      return headingSelectionBox(selection.id, board, z);
     default:
       return docBox(selection.id, board);
   }

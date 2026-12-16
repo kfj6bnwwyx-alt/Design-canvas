@@ -164,3 +164,53 @@ test('Claude puts a heading left of a screen, and reads headings back', async ({
     })
     .toBe('Main site');
 });
+
+test('fitting a board of many screens keeps every right-aligned large heading in the window, not under the panel', async ({
+  page,
+  request,
+}) => {
+  const frames = Array.from({ length: 32 }, (_, i) => ({
+    id: `fit${i}`,
+    path: '/',
+    device: 'Laptop',
+    x: (i % 8) * 1400,
+    y: Math.floor(i / 8) * 1000,
+  }));
+  const headings = ['Marketing site', 'Customer portal', 'Billing', 'Administration'].map((text, i) => ({
+    id: `hfit${i}`,
+    x: -80,
+    y: i * 1000,
+    text,
+    size: 'l',
+    align: 'right',
+  }));
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes: [], connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(4);
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press('1');
+  const lands = async () =>
+    page.evaluate(() => {
+      const panel = document.querySelector('.panel')?.getBoundingClientRect();
+      const stage = document.querySelector('.stage')?.getBoundingClientRect();
+      const right = Math.min(panel?.left ?? Number.POSITIVE_INFINITY, stage?.right ?? Number.POSITIVE_INFINITY);
+      const left = stage?.left ?? 0;
+      return [...document.querySelectorAll('.heading .heading-text')].map((el) => {
+        // The text's own width, not its block's.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return { text: el.textContent, left: r.left - left, right: right - r.right };
+      });
+    });
+  // The view springs to the fit: wait for it to stop.
+  await expect
+    .poll(async () => (await lands()).every((h) => h.left >= -1 && h.right >= -1), { timeout: 8000 })
+    .toBe(true);
+  for (const h of await lands()) {
+    expect(h.left, `${h.text} runs off the left`).toBeGreaterThanOrEqual(-1);
+    expect(h.right, `${h.text} runs under the panel`).toBeGreaterThanOrEqual(-1);
+  }
+});
