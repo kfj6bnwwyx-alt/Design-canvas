@@ -219,5 +219,6 @@ export function shieldUntilChosen(wheel: WheelFocus, shield: EmbedShield = new E
       wheel.setFocus(focused);
     },
     boardWheel: () => wheel.boardWheel(),
+    scrollOn: (w) => wheel.scrollOn(w),
   };
 }

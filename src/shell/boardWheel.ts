@@ -34,6 +34,14 @@ export interface BoardWheel {
   fromScreen: (frameId: string, iframe: Element | undefined, wheel: Wheel, now: number) => Wheel | null;
   /** Screen `frameId` kept a wheel to scroll in: the board holds still for the rest of the gesture. */
   kept: (frameId: string, iframe: Element | undefined, now: number) => void;
+  /**
+   * Carry on a scroll a screen kept after the pointer left it: a wheel the board held still for it (`'hold'`) goes to that
+   * screen, bounded like what a screen forwards and scaled by the board's zoom to the page's own px. False when no
+   * screen keeps the gesture, or for a zoom.
+   */
+  forward: (wheel: Wheel, now: number, zoom: number) => boolean;
+  /** Who takes what `forward` sends. */
+  scrollingWith: (send: (frameId: string, wheel: Wheel) => void) => void;
   /** The board was moved by a wheel: on its own page, or forwarded by screen `from`. */
   moved: (now: number, from?: string) => void;
   /** The screen to tell when the board is being wheeled, and how. */
@@ -52,6 +60,7 @@ export function createBoardWheel(pointerOn: (iframe: Element | undefined) => boo
   let keeper: string | null = null;
   let focused: string | null = null;
   let tell: (frameId: string) => void = () => {};
+  let scrollWith: (frameId: string, wheel: Wheel) => void = () => {};
   const budget = (frameId: string) => {
     const b = budgets.get(frameId) ?? new WheelBudget();
     budgets.set(frameId, b);
@@ -87,6 +96,16 @@ export function createBoardWheel(pointerOn: (iframe: Element | undefined) => boo
       if (!pointerOn(iframe) || latch.ongoing(now) === 'board') return;
       latch.claim('item', now);
       keeper = frameId;
+    },
+    forward: (wheel, now, zoom) => {
+      if (wheel.zoom || keeper === null || !heldBy(now)) return false;
+      const bounded = budget(keeper).take(wheel, now);
+      if (!bounded) return false;
+      scrollWith(keeper, { dx: bounded.dx / zoom, dy: bounded.dy / zoom, zoom: false });
+      return true;
+    },
+    scrollingWith: (send) => {
+      scrollWith = send;
     },
     moved: (now, from) => {
       latch.claim('board', now);

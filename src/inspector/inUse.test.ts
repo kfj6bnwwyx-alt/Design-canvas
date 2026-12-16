@@ -3,7 +3,7 @@ import { BoardUse, hearChosen } from './inUse.ts';
 
 describe('hearChosen', () => {
   it('passes the board’s choice on to the wheel, and remembers it', () => {
-    const wheel = { setFocus: vi.fn(), boardWheel: vi.fn() };
+    const wheel = { setFocus: vi.fn(), boardWheel: vi.fn(), scrollOn: vi.fn() };
     const heard = hearChosen(wheel);
     expect(heard.chosen()).toBe(false);
     heard.wheel.setFocus(true);

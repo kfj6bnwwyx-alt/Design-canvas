@@ -15,6 +15,8 @@ export interface WheelFocus {
   setFocus: (focused: boolean) => void;
   /** The board is being wheeled: a wheel that comes onto this screen now carries on that gesture. */
   boardWheel: () => void;
+  /** The rest of a scroll that began here, with the pointer off the screen now (the board's wheel, in the page's px). */
+  scrollOn: (wheel: Wheel) => void;
 }
 
 /** Whether a box under the pointer, or else the page itself, can still scroll the wheel's way. */
@@ -22,6 +24,14 @@ function canScrollAt(target: EventTarget | null, w: Wheel): boolean {
   if (nestedScroller(target, w.dx, w.dy)) return true;
   const doc = target instanceof Node ? target.ownerDocument : null;
   return !!doc && pageCanScroll(doc, w.dx, w.dy);
+}
+
+/** The box the page's wheel scrolls at `target`: a scroll area under it that can still move, else the page itself. */
+function scrollerAt(target: EventTarget | null, w: Wheel): Element | null {
+  const nested = nestedScroller(target, w.dx, w.dy);
+  if (nested) return nested;
+  const doc = target instanceof Node ? target.ownerDocument : null;
+  return doc && pageCanScroll(doc, w.dx, w.dy) ? (doc.scrollingElement ?? doc.documentElement) : null;
 }
 
 /** How often, at most, a key is told to the board, in ms. */
@@ -35,6 +45,8 @@ interface PageWheelOptions {
 
 export class PageWheel implements WheelFocus {
   private latch = new WheelLatch();
+  /** The box this screen's current scroll gesture is scrolling, for the board to carry on with (`scrollOn`). */
+  private scroller: Element | null = null;
   /** Events left to the page's own handlers first, each to go to the board if none of them used it. */
   private offered = new Set<Event>();
   private readonly now: () => number;
@@ -57,12 +69,25 @@ export class PageWheel implements WheelFocus {
     this.latch.claim('board', this.now());
   };
 
+  scrollOn = (wheel: Wheel) => {
+    const el = this.scroller;
+    if (wheel.zoom || !el?.isConnected) return;
+    const before = { left: el.scrollLeft, top: el.scrollTop };
+    el.scrollBy({ left: wheel.dx, top: wheel.dy, behavior: 'instant' });
+    // At its end the scroll has nothing more to say, so the gesture goes as it does there: the board takes it back.
+    if (el.scrollLeft === before.left && el.scrollTop === before.top) return;
+    this.latch.claim('item', this.now());
+    this.keep();
+  };
+
   /** First, before the page's own listeners. */
   capture = (e: WheelEvent) => {
     // A wheel the page made up is the page's own business, never the board's.
     if (!this.trusted(e)) return;
     const wheel = normalizeWheel(e);
     const now = this.now();
+    // A new gesture starts with nothing scrolling: only a wheel that scrolls something names what the board carries on.
+    if (this.latch.ongoing(now) === null) this.scroller = null;
     const route = routeWheel({
       zoom: wheel.zoom,
       focused: this.focused,
@@ -76,6 +101,7 @@ export class PageWheel implements WheelFocus {
       return;
     }
     if (route === 'item') {
+      this.followScroller(e, wheel);
       this.latch.claim('item', now);
       this.keep();
       return;
@@ -118,6 +144,12 @@ export class PageWheel implements WheelFocus {
       win.removeEventListener('wheel', this.bubble);
       win.removeEventListener('pointerdown', this.press, { capture: true });
     };
+  }
+
+  /** Remember what this wheel scrolls, for the rest of its gesture; at the end of the box the gesture goes on with it. */
+  private followScroller(e: WheelEvent, wheel: Wheel): void {
+    const found = scrollerAt(e.target, wheel);
+    if (found) this.scroller = found;
   }
 
   /** A wheel nothing could scroll goes to the board, unless the page used it. */

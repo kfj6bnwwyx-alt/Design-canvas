@@ -290,6 +290,12 @@ export type ShellMessage =
   | { type: 'set-focus'; focused: boolean }
   /** The board is being panned or zoomed by a wheel just now: a wheel that comes onto this screen carries that on. */
   | { type: 'board-wheel' }
+  /**
+   * A scroll that began in this screen goes on with the pointer off it (the board's own wheel events, in the page's px):
+   * the page scrolls the box that was scrolling, as the browser does for a scroll container. Not for the inspector
+   * that only reads.
+   */
+  | { type: 'scroll-on'; wheel: Wheel }
   /** This board keeps last-seen snapshots: take them of this page from now on (pageSnapshots.ts). */
   | {
       type: 'keep-snapshots';

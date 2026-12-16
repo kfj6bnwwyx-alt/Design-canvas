@@ -133,3 +133,41 @@ describe('a scroll kept by a screen', () => {
     expect(wheel.onBoard(document.body, down, 16)).toBe('board');
   });
 });
+
+describe('the rest of a scroll that left its screen', () => {
+  let sent: { frameId: string; wheel: unknown }[];
+  beforeEach(() => {
+    sent = [];
+    wheel.scrollingWith((frameId, w) => sent.push({ frameId, wheel: w }));
+  });
+
+  it('is sent to the screen that kept the wheel, in the page’s px, while it keeps it', () => {
+    wheel.kept('f1', iframe('f1'), 0);
+    expect(wheel.onBoard(document.body, down, 16)).toBe('hold');
+    expect(wheel.forward(down, 16, 0.5)).toBe(true);
+    expect(sent).toEqual([{ frameId: 'f1', wheel: { dx: 0, dy: 80, zoom: false } }]);
+  });
+
+  it('is sent to nobody once the screen has stopped keeping the wheel, nor for a zoom', () => {
+    wheel.kept('f1', iframe('f1'), 0);
+    expect(wheel.forward({ ...down, zoom: true }, 16, 1)).toBe(false);
+    expect(wheel.forward(down, WHEEL_QUIET_MS + 1, 1)).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('is sent to nobody when no screen kept the wheel, or the gesture began on the board', () => {
+    expect(wheel.forward(down, 0, 1)).toBe(false);
+    wheel.moved(10);
+    wheel.kept('f1', iframe('f1'), 16);
+    expect(wheel.forward(down, 32, 1)).toBe(false);
+  });
+
+  it('is bounded by the same budget as the wheels a screen forwards', () => {
+    wheel.kept('f1', iframe('f1'), 0);
+    let taken = 0;
+    for (let i = 0; i < 40; i++) if (wheel.forward({ dx: 0, dy: 800, zoom: false }, 10 + i, 1)) taken++;
+    expect(taken).toBeGreaterThan(0);
+    expect(taken).toBeLessThan(40);
+    expect(sent.every((m) => (m.wheel as { dy: number }).dy <= 800)).toBe(true);
+  });
+});
