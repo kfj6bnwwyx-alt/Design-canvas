@@ -185,6 +185,21 @@ describe('serializePage', () => {
     expect(out).toContain('<picture><img src="data:image/png;base64,AAAA"></picture>');
   });
 
+  it('keeps the size a picture had on the page when it is carried as a smaller copy', () => {
+    document.body.innerHTML = '<img src="/a.png" srcset="/a2.png 2x"><img src="/b.png" width="50">';
+    const [a, b] = [...document.querySelectorAll('img')] as HTMLImageElement[];
+    for (const img of [a, b])
+      Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 200 } });
+    const out = html({
+      images: new Map([
+        [a, 'data:image/webp;base64,AAAA'],
+        [b, 'data:image/webp;base64,BBBB'],
+      ]),
+    });
+    expect(out).toContain('<img src="data:image/webp;base64,AAAA" width="400" height="200">');
+    expect(out).toContain('<img src="data:image/webp;base64,BBBB" width="50">');
+  });
+
   it('keeps a frame as an empty box', () => {
     document.body.innerHTML = '<iframe src="https://elsewhere.example/" srcdoc="<script>1</script>"></iframe>';
     const out = html();

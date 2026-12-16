@@ -240,10 +240,16 @@ export class PageSnapshots {
     return CHECK;
   };
 
+  /** Pictures are drawn smaller only while the screen is left alone and its page has arrived. */
+  private mayEncode = (): boolean => !this.inUse() && this.arrived();
+
   private async take(): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
-    const [images, sheets] = await Promise.all([inlineImages(document), remoteSheets(document)]);
+    const [images, sheets] = await Promise.all([
+      inlineImages(document, undefined, undefined, { may: this.mayEncode }),
+      remoteSheets(document),
+    ]);
     if (this.inUse() || !this.mayTake() || this.broken() || !this.arrived()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       return;

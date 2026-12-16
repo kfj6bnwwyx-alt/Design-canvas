@@ -1,0 +1,180 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+
+// A last-seen snapshot in a browser that refuses every request from a page with an opaque origin
+// (net::ERR_BLOCKED_BY_CLIENT; a snapshot is sandboxed, so its origin is "null"): its pictures are carried in the page,
+// each drawn smaller where it's too big, and its inspector is in the page too, so nothing is asked for. A canvas of its
+// own in front of a small site of 22 large pictures, which this file serves and stops.
+
+const SITE_PORT = 5284;
+const CANVAS = 4584;
+const DRAFTS = `http://localhost:${CANVAS + 2}`;
+const PICTURES = 22;
+/** Each picture is noise this many pixels square: a PNG of about 480 KB, more than a snapshot keeps as it is. */
+const SIDE = 400;
+
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (buf: Buffer) => {
+  let c = 0xffffffff;
+  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const chunk = (type: string, data: Buffer) => {
+  const out = Buffer.concat([Buffer.alloc(4), Buffer.from(type), data, Buffer.alloc(4)]);
+  out.writeUInt32BE(data.length, 0);
+  out.writeUInt32BE(crc32(out.subarray(4, out.length - 4)), out.length - 4);
+  return out;
+};
+
+/** A PNG of noise, which no encoder makes small: different for each `n`, and made here, not kept in the repo. */
+function noisePng(n: number): Buffer {
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(SIDE, 0);
+  head.writeUInt32BE(SIDE, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const row = SIDE * 3 + 1;
+  const raw = Buffer.alloc(row * SIDE);
+  let seed = 0x9e3779b9 ^ (n * 7919);
+  for (let i = 0; i < raw.length; i++) {
+    seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x1b873593;
+    raw[i] = i % row === 0 ? 0 : (seed >>> 16) & 0xff;
+  }
+  const png = [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head)];
+  png.push(chunk('IDAT', zlib.deflateSync(raw, { level: 1 })), chunk('IEND', Buffer.alloc(0)));
+  return Buffer.concat(png);
+}
+
+const pictures = Array.from({ length: PICTURES }, (_, i) => noisePng(i));
+
+/** Some pictures with a `srcset`, one in a `<picture>` whose source is the one shown and would win over a copy, and the rest plain and lazy. */
+const tags = pictures
+  .map((_, i) => {
+    const size = 'width="120" height="120"';
+    if (i === 1) return `<img id="p${i}" src="/p${i}.png" srcset="/p${i}.png 1x, /p${i}.png 2x" ${size}>`;
+    if (i === 2)
+      return `<picture><source srcset="/p${i}.png" type="image/png"><img id="p${i}" src="/not-this.png" ${size}></picture>`;
+    return `<img id="p${i}" src="/p${i}.png" loading="lazy" ${size}>`;
+  })
+  .join('\n');
+const PAGE = `<!doctype html><html><head><title>Pictures</title><style>img { margin: 4px; }</style></head>
+<body><h1>Many large pictures</h1><div>${tags}</div></body></html>`;
+
+let site: http.Server | null = null;
+let canvas: ChildProcess;
+let project: string;
+
+function startSite(): Promise<void> {
+  site = http.createServer((req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+    const n = /^\/p(\d+)\.png$/.exec(pathname)?.[1];
+    if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+    if (n && pictures[Number(n)]) return res.writeHead(200, { 'content-type': 'image/png' }).end(pictures[Number(n)]);
+    res.writeHead(404).end();
+  });
+  return new Promise((resolve) => site?.listen(SITE_PORT, '127.0.0.1', resolve));
+}
+
+function stopSite(): Promise<void> {
+  const s = site;
+  site = null;
+  if (!s) return Promise.resolve();
+  s.closeAllConnections();
+  return new Promise((resolve) => s.close(() => resolve()));
+}
+
+async function waitFor(url: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${url} never came up`);
+}
+
+/** The browser of someone whose snapshots are refused every request: only the snapshot page itself is let through. */
+async function refuseSnapshotRequests(page: Page): Promise<string[]> {
+  const refused: string[] = [];
+  const snapshots = `${DRAFTS}/__canvas-snapshot/`;
+  await page.route('**/*', (route) => {
+    const asked = route.request();
+    if (!asked.frame().url().startsWith(snapshots) || asked.url().startsWith(snapshots)) return route.continue();
+    refused.push(asked.url());
+    return route.abort('blockedbyclient');
+  });
+  return refused;
+}
+
+const listed = async (request: APIRequestContext) =>
+  ((await (await request.get('/__canvas/api/snapshots')).json()).snapshots as { id: string; page: string }[]).find(
+    (s) => s.page === '/',
+  );
+
+test.describe.configure({ mode: 'serial' });
+test.use({ baseURL: `http://localhost:${CANVAS}` });
+
+test.beforeAll(async () => {
+  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-snapimages-'));
+  await fs.writeFile(path.join(project, 'package.json'), '{}');
+  await startSite();
+  const args = ['bin/canvas.js', '--target', `http://localhost:${SITE_PORT}`, '--port', String(CANVAS)];
+  args.push('--app-port', String(CANVAS + 1), '--draft-port', String(CANVAS + 2), '--project', project);
+  canvas = spawn('node', args, { stdio: 'ignore' });
+  await waitFor(`http://localhost:${CANVAS}/__canvas/`);
+});
+
+test.afterAll(async () => {
+  canvas?.kill();
+  await stopSite();
+  await fs.rm(project, { recursive: true, force: true });
+});
+
+test('a snapshot of a page of large pictures carries all of them, drawn smaller, where it may ask for nothing', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const refused = await refuseSnapshotRequests(page);
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames: [{ id: 'p0', path: '/', device: 'Laptop', x: 0, y: 0 }], notes: [], connectors: [] },
+  });
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device > iframe').first().contentFrame().locator('h1')).toHaveText('Many large pictures');
+  await page.mouse.move(5, 450);
+  await expect.poll(async () => !!(await listed(request)), { timeout: 120_000, intervals: [1000] }).toBe(true);
+  const taken = await listed(request);
+  const html = await fs.readFile(path.join(project, '.canvas/snapshots', `${taken?.id}.html`), 'utf8');
+  // Every picture was written into the page as data, none left as a link, and the page is within what is kept.
+  expect(html.match(/<img [^>]*src="data:image\//g)).toHaveLength(PICTURES);
+  expect(html).not.toMatch(/src="[^d"]|srcset=|<source|loading="lazy"/);
+  expect(Buffer.byteLength(html)).toBeLessThan(4_000_000);
+
+  await stopSite();
+  await page.reload();
+  const shot = page.locator('.device-snapshot').first();
+  await expect(shot).toBeVisible({ timeout: 30_000 });
+  const frame = shot.locator('iframe').contentFrame();
+  await expect(frame.locator('h1')).toHaveText('Many large pictures');
+  const widths = () =>
+    frame.locator('img').evaluateAll((els) => els.map((el) => (el as HTMLImageElement).naturalWidth));
+  await expect.poll(async () => (await widths()).filter((w) => w > 0).length, { timeout: 30_000 }).toBe(PICTURES);
+  // Each in the box it had, drawn no larger than the 400 px it was.
+  const shown = await frame.locator('img').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+  expect(shown.every((w) => Math.round(w) === 120)).toBe(true);
+  expect((await widths()).every((w) => w <= SIDE)).toBe(true);
+  // Nothing was asked for from the snapshot: no picture.
+  expect(refused.filter((u) => /\.png/.test(u))).toEqual([]);
+});
