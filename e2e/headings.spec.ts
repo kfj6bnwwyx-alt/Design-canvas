@@ -214,3 +214,25 @@ test('fitting a board of many screens keeps every right-aligned large heading in
     expect(h.right, `${h.text} runs under the panel`).toBeGreaterThanOrEqual(-1);
   }
 });
+
+test('the Headings switch hides headings and keeps the setting, and adding one shows them again', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Main site');
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  const switchFor = (name: string) => page.getByRole('menuitemcheckbox', { name, exact: true });
+  await page.getByRole('button', { name: 'Show or hide' }).click();
+  await switchFor('Headings').click();
+  await expect(heading(page)).toHaveCount(0);
+  await expect(switchFor('Headings')).toHaveAttribute('aria-checked', 'false');
+  await expect(switchFor('Notes')).toHaveAttribute('aria-checked', 'true');
+
+  // A way of looking, kept per browser: the board still has the heading.
+  await page.reload();
+  await expect(page.locator('.device').first()).toBeVisible();
+  await expect(heading(page)).toHaveCount(0);
+  const saved = (await (await page.request.get('/__canvas/api/board/saved')).json()) as { headings?: unknown[] };
+  expect(saved.headings?.length).toBe(1);
+
+  await addFromMenu(page, 'Heading');
+  await expect(heading(page)).toHaveCount(2);
+});

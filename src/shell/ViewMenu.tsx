@@ -19,7 +19,7 @@ interface ViewMenuProps {
   onToggleKeepLive: () => void;
 }
 
-/** Show or hide comments, notes, documents and lines, and whether idle screens keep moving; it stays open to change several. */
+/** Show or hide comments, notes, headings, documents and lines, and whether idle screens keep moving; it stays open to change several. */
 export function ViewMenu({
   layers,
   onToggle,
@@ -43,7 +43,9 @@ export function ViewMenu({
         aria-expanded={open}
         aria-label="Show or hide"
         title={
-          hiding ? 'Show or hide: some things are hidden' : 'Show or hide comments, notes, documents and connectors'
+          hiding
+            ? 'Show or hide: some things are hidden'
+            : 'Show or hide comments, notes, headings, documents and connectors'
         }
       >
         <EyeIcon />

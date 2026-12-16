@@ -407,7 +407,6 @@ Tried with the build in this repo against small apps made by each framework's ow
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| No layer to hide headings | The show/hide settings (`src/shell/layers.ts`) have no *Headings* switch | Add one beside Notes | Small |
 | No lines to a heading | A heading is never a line's end, so a connector can't join a row's name to anything | By design: it labels, it doesn't relate | |
 | Far out, headings can overlap | The floor on screen makes a heading wider than the room beside it at low zoom, and it runs over its neighbour; the box used to place it is an estimate at its base size, not measured | Leave it, or measure the text | Medium |
 | An older canvas drops headings | `version` stays 2, so a canvas from before headings ignores them and a save from it leaves them out, as it does for documents | Bump the version when something else needs to | |

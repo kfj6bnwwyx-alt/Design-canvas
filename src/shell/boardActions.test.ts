@@ -173,6 +173,13 @@ describe('boardAdding', () => {
     expect(a.setEditingNote).toHaveBeenCalledWith('n');
   });
 
+  it('shows headings if they were hidden when one is added', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.addHeading();
+    expect(a.show).toHaveBeenCalledWith('headings');
+    expect(a.setEditingNote).toHaveBeenCalledWith('h');
+  });
+
   it('gives the spot search the view, and brings a note it put out of sight into view', () => {
     const a = adding(boardOf(frame('a')));
     const view = { area: { x: 0, y: 0, width: 800, height: 600 }, z: 2 };
