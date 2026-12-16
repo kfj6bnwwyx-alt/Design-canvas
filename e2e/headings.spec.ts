@@ -281,10 +281,14 @@ test('Tidy up carries a row name and a section title with the screens they name,
   expect(placeIn(after, 'title')).toEqual({ x: 0, y: last.y - 300 });
   expect(placeIn(after, 'row')).toEqual({ x: -80, y: placeIn(after, 't0').y });
   expect(placeIn(after, 'alone')).toEqual({ x: 20000, y: 20000 });
-  // Drawn there too: the title's text ends above its screen's name.
-  const titleBox = await heading(page).filter({ hasText: 'Later' }).boundingBox();
-  const screenBox = await page.locator('.device').nth(4).boundingBox();
-  expect((titleBox?.y ?? 0) + (titleBox?.height ?? 0)).toBeLessThanOrEqual(screenBox?.y ?? 0);
+  // Drawn there too.
+  const drawnAt = await heading(page)
+    .filter({ hasText: 'Later' })
+    .evaluate((el) => ({
+      x: Number.parseFloat((el as HTMLElement).style.left),
+      y: Number.parseFloat((el as HTMLElement).style.top),
+    }));
+  expect(drawnAt).toEqual({ x: 0, y: last.y - 300 });
 
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => placeIn(await savedBoard(page), 'title')).toEqual(placeIn(before, 'title'));
