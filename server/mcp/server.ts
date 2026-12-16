@@ -57,8 +57,21 @@ export interface McpOptions {
   suggest?: (s: Suggestion) => Promise<Refusable>;
   /** Show what Claude is doing; null clears it. */
   setStatus?: (status: AgentStatus | null) => void;
-  /** A PNG of a page of the app at a device size. */
-  screenshot?: (page: string, device: string | undefined, fullPage: boolean) => Promise<Buffer>;
+  /** A PNG of a page of the app at a device size, loaded logged out, and the address it ended at (a path on the app, or another site's address) when a redirect moved it. */
+  screenshot?: (
+    page: string,
+    device: string | undefined,
+    fullPage: boolean,
+  ) => Promise<{ png: Buffer; endedAt?: string }>;
+  /**
+   * A PNG of the screen's last-seen snapshot, taken from the person's own signed-in browser (`as_seen`): a saved copy,
+   * so nothing is loaded and no cookie is needed. A string says why there is none.
+   */
+  seen?: (
+    page: string,
+    device: string | undefined,
+    fullPage: boolean,
+  ) => Promise<{ png: Buffer; takenAt: number; width: number; wanted: number } | string>;
   activity?: ActivityLog;
   comments?: CommentStore;
   /** Screens that aren't in the app yet. */
@@ -93,6 +106,7 @@ export function createMcpServer(
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
     screenshot,
+    seen,
     activity,
     comments,
     drafts,
@@ -123,6 +137,7 @@ export function createMcpServer(
     catchAll,
     setStatus,
     screenshot,
+    seen,
     run,
   });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, setStatus, run });

@@ -9,9 +9,10 @@ import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { CommentStore } from '../comments.ts';
 import { docCardCount, docsHiddenFromAI } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
+import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { mcpHandler } from '../mcp.ts';
-import { sharedScreenBrowser, takeElementPicture, takeScreenshot } from '../screenshot.ts';
-import type { SnapshotFiles } from '../snapshots.ts';
+import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
+import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
 import type { Stores } from './stores.ts';
 
 interface PromoteWiring {
@@ -69,12 +70,21 @@ export function mcpEndpoint({ stores, snapshots, context, runs, token, appPort, 
       names: claude.names,
       setStatus: claude.setStatus,
       // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
-      screenshot: (page, device, fullPage) =>
-        takeScreenshot(
-          `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`,
-          deviceByName(device),
-          fullPage,
-        ),
+      screenshot: async (page, device, fullPage) => {
+        const origin = `http://localhost:${draftSlug(page) ? draftPort() : appPort()}`;
+        const { png, endedAt } = await takeScreenshot(`${origin}${page}`, deviceByName(device), fullPage);
+        return { png, endedAt: endedPath(endedAt, origin) ?? undefined };
+      },
+      seen: async (page, device, fullPage) => {
+        const wanted = deviceByName(device).width;
+        const refused = whyNoSavedCopy(page, !!promote.noApp, snapshots.on);
+        if (refused) return refused;
+        const kept = await snapshots.lastSeen(page, wanted);
+        if (!kept)
+          return `There is no snapshot of ${page} yet. Open it on the canvas while the app runs, then try again.`;
+        const png = await takeSavedPicture(disarmedSnapshot(kept.html), deviceByName(device), fullPage);
+        return { png, takenAt: kept.info.takenAt, width: kept.info.width, wanted };
+      },
       addScreen: claude.addScreen,
       removeScreens: claude.removeScreens,
       arrangeScreens: claude.arrangeScreens,
