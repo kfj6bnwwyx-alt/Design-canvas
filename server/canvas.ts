@@ -29,6 +29,7 @@ import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
+import { isInTempFolder, tempFolderNote } from './tempFolder.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
@@ -337,6 +338,7 @@ async function buildServers(parts: Parts) {
  */
 async function meetOthers({ root, config, keepsNothing }: Project, server: http.Server, port: number): Promise<void> {
   if (keepsNothing) return;
+  if (isInTempFolder(root)) config.notices.push(tempFolderNote);
   const others = await otherCanvases(root, config.project, process.pid).catch(() => []);
   if (others.length) config.notices.push(otherCanvasNote(others));
   const stop = await announce(root, { pid: process.pid, port, startedAt: Date.now() });
