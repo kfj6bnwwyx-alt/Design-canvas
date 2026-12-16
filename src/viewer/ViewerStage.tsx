@@ -5,6 +5,7 @@ import type { Doc } from '../shell/board.ts';
 import type { PinRectStore } from '../shell/pins.ts';
 import { StageGrid } from '../shell/StageGrid.tsx';
 import type { Heights } from '../shell/shapes.ts';
+import { useHeadingYields } from '../shell/useHeadingYields.ts';
 import { useZoomStyle } from '../shell/useZoomStyle.ts';
 import type { View } from '../shell/viewport.ts';
 import { viewerSheets } from '../shell/zoomStyle.ts';
@@ -64,7 +65,8 @@ export function ViewerStage(props: Props) {
     [],
   );
   const { panning, handlers } = useViewerPan(viewport, setView);
-  useZoomStyle(view.z, viewerSheets);
+  const { yields, sheetsFor } = useHeadingYields(board.headings, viewerSheets);
+  useZoomStyle(view.z, sheetsFor);
   const onClick = (e: MouseEvent<HTMLElement>) => {
     if (e.target instanceof Element && e.target.closest(ON_SOMETHING)) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -106,7 +108,7 @@ export function ViewerStage(props: Props) {
         })}
         <ViewerConnectors board={board} heights={heights} ends={published.ends} pinRects={props.pinRects} z={view.z} />
         {(board.headings ?? []).map((h) => (
-          <ViewerHeading key={h.id} heading={h} />
+          <ViewerHeading key={h.id} heading={h} yieldRank={yields.rank.get(h.id)} />
         ))}
         {board.notes.map((n) => (
           <ViewerNote key={n.id} note={n} onHeight={onHeight} />

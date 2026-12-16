@@ -319,3 +319,32 @@ test('arrange_screens carries the name of a page’s row with it', async ({ page
     })
     .toEqual([-80, 0]);
 });
+
+test('far out, the later of two headings that would run into each other gives way, and comes back nearer in', async ({
+  page,
+  request,
+}) => {
+  const frames = [{ id: 'y0', path: '/', device: 'Laptop', x: 0, y: 400 }];
+  const headings = [
+    { id: 'first', x: 0, y: 0, text: 'Marketing', size: 'm' },
+    { id: 'second', x: 900, y: 0, text: 'Pricing', size: 'm' },
+  ];
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes: [], connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(2);
+  const shown = (text: string) =>
+    heading(page)
+      .filter({ hasText: text })
+      .evaluate((el) => getComputedStyle(el).visibility);
+  await expect.poll(() => shown('Pricing')).toBe('visible');
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+-');
+  await expect(page.locator('.zoom-menu .menu-select')).toHaveText('1%');
+  await expect.poll(() => shown('Pricing')).toBe('hidden');
+  expect(await shown('Marketing')).toBe('visible');
+  // Nearer in there is room for both again.
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+=');
+  await expect.poll(() => shown('Pricing')).toBe('visible');
+});

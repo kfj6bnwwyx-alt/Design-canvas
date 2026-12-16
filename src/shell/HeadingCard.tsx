@@ -17,6 +17,8 @@ interface Props {
   selected: boolean;
   editing: boolean;
   events: HeadingEvents;
+  /** Its rank among the headings that give way far out (headingYield.ts), if it is one. */
+  yieldRank?: number;
 }
 
 /** The class a heading's size and side give it. */
@@ -24,13 +26,14 @@ export const headingClass = (h: Pick<Heading, 'size' | 'align'>, more = ''): str
   `heading heading-${h.size}${h.align === 'right' ? ' is-right' : ''}${more}`;
 
 /** A heading on the canvas: type with no box, moved by its text, written in place with a double-click. */
-export const HeadingCard = memo(function HeadingCard({ heading, selected, editing, events }: Props) {
+export const HeadingCard = memo(function HeadingCard({ heading, selected, editing, events, yieldRank }: Props) {
   const dragged = dragStyle(useDragPlace(heading.id), heading.x, heading.y);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       data-canvas-item={`heading:${heading.id}`}
       className={headingClass(heading, selected ? ' is-selected' : '')}
+      data-yield={yieldRank}
       style={{ left: heading.x, top: heading.y, ...dragged }}
       onPointerDown={(e) => events.onPointerDown(e, heading)}
       onDoubleClick={() => events.onEdit(heading.id)}
