@@ -53,3 +53,19 @@ export function shouldReplay(press: Press): boolean {
   const { down, up, button, ctrlKey, takesPointer } = press;
   return button === 0 && !ctrlKey && takesPointer && down.pointerId === up.pointerId && isPlainClick(down, up);
 }
+
+/** What the board saw of a press in Interact, where the frame takes no pointer and the page hears nothing. */
+export type Follow = {
+  down: Down;
+  up: Down;
+  button: number;
+  /** Ctrl, Meta, Shift or Alt was held: not a plain click on a link. */
+  modified: boolean;
+  /** The browser's own, not a script's. */
+  trusted: boolean;
+};
+
+/** Whether a press is a plain click the person made, which follows a link in the snapshot (`link-at`). */
+export function shouldFollow({ down, up, button, modified, trusted }: Follow): boolean {
+  return trusted && button === 0 && !modified && down.pointerId === up.pointerId && isPlainClick(down, up);
+}

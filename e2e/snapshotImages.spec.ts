@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
@@ -127,7 +126,10 @@ test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: `http://localhost:${CANVAS}` });
 
 test.beforeAll(async () => {
-  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-snapimages-'));
+  // Not in the system's temporary folder, whose notice would lie over the page these flows click in.
+  const projects = path.resolve('node_modules/.canvas-e2e');
+  await fs.mkdir(projects, { recursive: true });
+  project = await fs.mkdtemp(path.join(projects, 'snapimages-'));
   await fs.writeFile(path.join(project, 'package.json'), '{}');
   await startSite();
   const args = ['bin/canvas.js', '--target', `http://localhost:${SITE_PORT}`, '--port', String(CANVAS)];

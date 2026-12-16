@@ -15,7 +15,7 @@ export interface WheelFocus {
   setFocus: (focused: boolean) => void;
   /** The board is being wheeled: a wheel that comes onto this screen now carries on that gesture. */
   boardWheel: () => void;
-  /** The rest of a scroll that began here, with the pointer off the screen now (the board's wheel, in the page's px). */
+  /** The rest of a scroll that began here, with the pointer off the screen now (the board's wheel, as it came). */
   scrollOn: (wheel: Wheel) => void;
 }
 

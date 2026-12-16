@@ -295,6 +295,8 @@ export type ShellMessage =
   | { type: 'describe-at'; requestId: string; x: number; y: number }
   /** A press the board saw land on a snapshot's frame and the page never heard: done there as the click it was. */
   | { type: 'press-at'; x: number; y: number }
+  /** A click the board saw on a snapshot's screen in Interact, where the frame takes no pointer: the link at this point, if any, is told back as `link-clicked`. */
+  | { type: 'link-at'; x: number; y: number }
   /** The board has stopped pointing at the page: the outline `describe-at` left goes. */
   | { type: 'point-away' }
   /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */
@@ -319,7 +321,7 @@ export type ShellMessage =
   /** The board is being panned or zoomed by a wheel just now: a wheel that comes onto this screen carries that on. */
   | { type: 'board-wheel' }
   /**
-   * A scroll that began in this screen goes on with the pointer off it (the board's own wheel events, in the page's px):
+   * A scroll that began in this screen goes on with the pointer off it (the board's own wheel events, as they came):
    * the page scrolls the box that was scrolling, as the browser does for a scroll container. Not for the inspector
    * that only reads.
    */

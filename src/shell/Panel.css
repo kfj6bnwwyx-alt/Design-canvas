@@ -1120,7 +1120,8 @@
 
 /* A token that points at another: the reference (a way to its row), and a field to point it elsewhere. */
 .token-points {
-  grid-column: 1 / -1;
+  /* As wide as the value's field above it, clear of the reset button's column. */
+  grid-column: 1;
   display: grid;
   gap: 2px;
   min-width: 0;

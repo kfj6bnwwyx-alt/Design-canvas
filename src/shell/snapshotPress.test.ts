@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPlainClick, pagePoint, shouldReplay } from './snapshotPress.ts';
+import { isPlainClick, pagePoint, shouldFollow, shouldReplay } from './snapshotPress.ts';
 
 describe('pagePoint', () => {
   it('is the point itself at full size', () => {
@@ -61,5 +61,27 @@ describe('shouldReplay', () => {
 
   it("leaves an up that is not its down's pointer", () => {
     expect(shouldReplay({ ...press, up: { x: 1, y: 1, pointerId: 2 } })).toBe(false);
+  });
+});
+
+describe('shouldFollow', () => {
+  const click = {
+    down: { x: 1, y: 1, pointerId: 1 },
+    up: { x: 1, y: 1, pointerId: 1 },
+    button: 0,
+    modified: false,
+    trusted: true,
+  };
+
+  it('follows a plain, trusted click of the primary button', () => {
+    expect(shouldFollow(click)).toBe(true);
+  });
+
+  it('leaves a drag, another button, a held key, a script and an up that is not its down', () => {
+    expect(shouldFollow({ ...click, up: { x: 40, y: 1, pointerId: 1 } })).toBe(false);
+    expect(shouldFollow({ ...click, button: 2 })).toBe(false);
+    expect(shouldFollow({ ...click, modified: true })).toBe(false);
+    expect(shouldFollow({ ...click, trusted: false })).toBe(false);
+    expect(shouldFollow({ ...click, up: { x: 1, y: 1, pointerId: 2 } })).toBe(false);
   });
 });

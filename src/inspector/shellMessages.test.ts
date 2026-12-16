@@ -108,4 +108,13 @@ describe('handleShellMessage', () => {
     handleShellMessage({ type: 'press-at', x: 4, y: 5 }, { ...all, replayPresses: true });
     expect(fakes.picker.pressAt).toHaveBeenCalledWith(4, 5);
   });
+
+  it("does a link-at only where the inspector is a last-seen snapshot's", () => {
+    const { all } = parts();
+    const linkAt = vi.fn();
+    handleShellMessage({ type: 'link-at', x: 4, y: 5 }, all);
+    handleShellMessage({ type: 'link-at', x: 4, y: 5 }, { ...all, linkAt });
+    expect(linkAt).toHaveBeenCalledOnce();
+    expect(linkAt).toHaveBeenCalledWith(4, 5);
+  });
 });

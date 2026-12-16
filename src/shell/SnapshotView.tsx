@@ -4,7 +4,7 @@ import { deviceOf, type FrameModel } from './board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 import { restingScreens } from './restingScreens.ts';
 import { boardClock } from './slowClock.ts';
-import { type Down, pagePoint, shouldReplay } from './snapshotPress.ts';
+import { type Down, pagePoint, shouldFollow, shouldReplay } from './snapshotPress.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { lastSeenLabel, showsSnapshot } from './snapshots.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
@@ -104,9 +104,16 @@ function useReplayedPress(id: string) {
       if (!start || !frame) return;
       const up = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
       const takesPointer = getComputedStyle(frame).pointerEvents !== 'none';
-      if (!shouldReplay({ down: start, up, button: e.button, ctrlKey: e.ctrlKey, takesPointer })) return;
       const at = pagePoint(up, frame.getBoundingClientRect(), { width: frame.clientWidth, height: frame.clientHeight });
-      if (at) snapshotWindows.press(id, at.x, at.y);
+      if (!at) return;
+      if (shouldReplay({ down: start, up, button: e.button, ctrlKey: e.ctrlKey, takesPointer })) {
+        snapshotWindows.press(id, at.x, at.y);
+        return;
+      }
+      // In Interact the frame takes no pointer, so the click is the board's: it asks for the link under it.
+      const modified = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+      const click = { down: start, up, button: e.button, modified, trusted: e.nativeEvent.isTrusted };
+      if (!takesPointer && shouldFollow(click)) snapshotWindows.followLink(id, at.x, at.y);
     },
     [id],
   );
