@@ -20,7 +20,7 @@ import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
 import { refuseWritesIn } from './ownFile.ts';
-import { pageSuggester } from './pageSuggestions.ts';
+import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
@@ -342,11 +342,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
-  const pages = pageSuggester({
+  const named = {
     project: () => detectProject(opts.project),
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
     fetchApp: appFetcher(SITEMAP_MAX),
-  });
+  };
+  const pages = pageSuggester(named);
   const mcp = mcpEndpoint({
     stores,
     snapshots,
@@ -355,6 +356,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     token,
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
+    routes: routeKnowledge(named),
     drafts,
     claude,
     person,

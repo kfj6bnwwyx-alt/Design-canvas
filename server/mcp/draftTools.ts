@@ -5,8 +5,10 @@ import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
+import type { RouteReport } from '../detect/routes.ts';
 import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
+import { judgeRoute, whyNotRoute } from '../routeVerdict.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
 import { draftSource } from './draftSource.ts';
 import { catchAllNote } from './pageCheck.ts';
@@ -20,6 +22,8 @@ export interface DraftOptions {
   addScreen: (r: ScreenRequest) => Promise<Refusable>;
   /** Whether the app answers every path, so that serving the built page proves nothing. */
   catchAll: () => Promise<boolean>;
+  /** The pages the project's sitemap, route files and router name, for an app that answers every path. */
+  routes?: () => Promise<RouteReport>;
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
   promote: (slug: string, page: string) => Promise<string | null>;
   setStatus: (status: AgentStatus | null) => void;
@@ -137,7 +141,7 @@ function registerDraftScreen(server: McpServer, options: DraftOptions) {
   );
 }
 
-function registerPromoteDraft(server: McpServer, { promote, catchAll, setStatus, run }: DraftOptions) {
+function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, setStatus, run }: DraftOptions) {
   server.registerTool(
     'promote_draft',
     {
@@ -145,8 +149,11 @@ function registerPromoteDraft(server: McpServer, { promote, catchAll, setStatus,
       description:
         "Once a draft's page is built in source and served by the app, put the real page where the draft was: its " +
         'screens keep their place and name, its comment threads move to the new page, and the draft file is removed. ' +
-        'An app that answers every path (a single-page app) serves any page, so the reply then carries a note saying ' +
-        'to check the page with screenshot_page.',
+        'An app that answers every path (a single-page app) serves any page, so the page is checked against the ' +
+        "routes the project names (its sitemap, route files and router). If those were read and don't include the " +
+        'page, nothing is swapped and the reply names the close ones: fix the path, or pass force: true when the page ' +
+        "is real and those routes don't show it. When the routes couldn't be read, or one with a param could match, " +
+        'it swaps and the reply carries a note saying to check the page with screenshot_page.',
       inputSchema: {
         draft: z
           .string()
@@ -154,16 +161,33 @@ function registerPromoteDraft(server: McpServer, { promote, catchAll, setStatus,
           .max(2048)
           .describe('The draft\'s page, as list_screens shows it: "/__canvas-draft/checkout".'),
         page: pageToLoad(run).describe('The built page: "/checkout".'),
+        force: z
+          .boolean()
+          .optional()
+          .describe(
+            "Swap even though the project's routes don't include the page. Only when the page really is there and those routes don't show it (a route made in a way they can't read); not to get past a typo.",
+          ),
       },
     },
-    async ({ draft, page }) => {
+    async ({ draft, page, force }) => {
       const slug = draftSlug(draft);
       if (!slug) return error(`${draft} isn't a draft. Drafts are on pages under /__canvas-draft/.`);
       if (draftSlug(page)) return error(`${page} is a draft. Give the page you built in the app.`);
+      const spa = await catchAll();
+      const verdict =
+        spa && routes
+          ? judgeRoute(page, await routes().catch(() => ({ paths: [], dynamic: false, read: false })))
+          : null;
+      if (verdict?.kind === 'missing' && !force) return error(whyNotRoute(page, verdict.near));
       const why = await promote(slug, page);
       if (why) return error(why);
       setStatus({ text: `Swapped the draft for ${page}`, page });
-      return text({ ok: true, page, ...((await catchAll()) && { note: catchAllNote(`${page} exists`) }) });
+      // A page the project's routes name needs no check; any other the app answers for may be nothing.
+      return text({
+        ok: true,
+        page,
+        ...(spa && verdict?.kind !== 'known' && { note: catchAllNote(`${page} exists`) }),
+      });
     },
   );
 }

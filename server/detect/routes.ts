@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { asRecord, readJson } from './files.ts';
-import { hasRouter, routerPagePaths } from './routerPages.ts';
+import { hasRouter, routerRoutes } from './routerPages.ts';
 import { walk } from './walkFiles.ts';
 
 // The pages a project's route files make, for the frameworks whose routes are files (SPEC.md "Adding pages"). Only
@@ -78,23 +78,60 @@ export function kindsOf(has: (name: string) => boolean): RouteKind[] {
   return kinds;
 }
 
-/** The static pages the project's route files make and its client-side router names in code, sorted. */
-export async function routeFilePaths(root: string): Promise<string[]> {
-  const pkg = await readJson(path.join(root, 'package.json'));
-  const deps = {
-    ...asRecord(pkg?.dependencies),
-    ...asRecord(pkg?.devDependencies),
-  };
+/** What a project's routes say: its static pages, and whether some route may match more than they list. */
+export interface RouteReport {
+  /** The static pages, sorted. */
+  paths: string[];
+  /** A route with a dynamic part (`[id]`, a param, a splat), so an address not in `paths` may still be a page. */
+  dynamic: boolean;
+  /** Whether the routes could be read: some were found, and none were left unread for want of room. */
+  read: boolean;
+}
+
+/** Whether a file is a page whose address has a dynamic part, which `routeOf` leaves out. */
+const isDynamicPage = (kind: RouteKind, parts: string[]) =>
+  LAYOUTS[kind].file(parts[parts.length - 1]) !== null && parts.some((part) => /[[\]]/.test(part));
+
+interface FileRoutes {
+  paths: string[];
+  dynamic: boolean;
+  /** Some route files were found and the search didn't run out of room. */
+  read: boolean;
+}
+
+/** The pages the project's route files make, for the frameworks it has. */
+async function fileRoutes(root: string, has: (name: string) => boolean): Promise<FileRoutes> {
   const budget = { left: LIMITS.entries };
   const routes = new Set<string>();
-  for (const kind of kindsOf((name) => name in deps)) {
+  let dynamic = false;
+  for (const kind of kindsOf(has)) {
     for (const dir of LAYOUTS[kind].dirs) {
       for (const parts of await walk(path.join(root, dir), budget)) {
         const route = routeOf(kind, parts);
         if (route) routes.add(route);
+        dynamic ||= !route && isDynamicPage(kind, parts);
       }
     }
   }
-  if (hasRouter((name) => name in deps)) for (const page of await routerPagePaths(root)) routes.add(page);
-  return [...routes].sort().slice(0, LIMITS.routes);
+  return { paths: [...routes], dynamic, read: (routes.size > 0 || dynamic) && budget.left > 0 };
+}
+
+/** The routes the project's files and its client-side router make. Only text and names are read, nothing is run. */
+export async function routeReport(root: string): Promise<RouteReport> {
+  const pkg = await readJson(path.join(root, 'package.json'));
+  const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
+  const has = (name: string) => name in deps;
+  const files = await fileRoutes(root, has);
+  const router = hasRouter(has) ? await routerRoutes(root) : { paths: [], dynamic: false, read: false };
+  const paths = [...new Set([...files.paths, ...router.paths])].sort();
+  return {
+    paths: paths.slice(0, LIMITS.routes),
+    dynamic: files.dynamic || router.dynamic,
+    read: (files.read || router.read) && paths.length <= LIMITS.routes,
+  };
+}
+
+/** The static pages the project's route files make and its client-side router names in code, sorted. */
+export async function routeFilePaths(root: string): Promise<string[]> {
+  return (await routeReport(root)).paths;
 }

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hasBase, routerMode, routesInSource } from './routerSource.ts';
-import { pagesOf } from './routeTree.ts';
+import { hasDynamicRoute, pagesOf } from './routeTree.ts';
 import { walk } from './walkFiles.ts';
 
 // The pages a client-side router makes (React Router, Vue Router), for the apps whose routes are written in code
@@ -45,11 +45,28 @@ async function sources(root: string): Promise<string[]> {
   return texts;
 }
 
-/** The static pages a project's router makes, as paths on the app: `/orders`, or `/#/orders` for a hash router. */
-export async function routerPagePaths(root: string): Promise<string[]> {
+/** What a client-side router's source says: its static pages, and whether some route may match more than they list. */
+export interface RouterRoutes {
+  /** The static pages, as paths on the app: `/orders`, or `/#/orders` for a hash router. */
+  paths: string[];
+  /** A route with a param, a splat or a computed path, so an address not in `paths` may still be a page. */
+  dynamic: boolean;
+  /** Whether the routes could be read at all: not with a base path, both kinds of router, or no route found. */
+  read: boolean;
+}
+
+/** The routes a project's client-side router has, read as text. */
+export async function routerRoutes(root: string): Promise<RouterRoutes> {
   const texts = await sources(root);
   const mode = routerMode(texts);
-  if (mode === 'mixed' || texts.some(hasBase)) return [];
-  const pages = pagesOf(texts.flatMap(routesInSource));
-  return mode === 'hash' ? pages.filter((p) => p !== '/').map((p) => `/#${p}`) : pages;
+  if (mode === 'mixed' || texts.some(hasBase)) return { paths: [], dynamic: false, read: false };
+  const nodes = texts.flatMap(routesInSource);
+  const pages = pagesOf(nodes);
+  const paths = mode === 'hash' ? pages.filter((p) => p !== '/').map((p) => `/#${p}`) : pages;
+  return { paths, dynamic: hasDynamicRoute(nodes), read: paths.length > 0 };
+}
+
+/** The static pages a project's router makes, as paths on the app: `/orders`, or `/#/orders` for a hash router. */
+export async function routerPagePaths(root: string): Promise<string[]> {
+  return (await routerRoutes(root)).paths;
 }

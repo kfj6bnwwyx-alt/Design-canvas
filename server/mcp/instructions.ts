@@ -95,7 +95,9 @@ someone has signed off as ready: true; treat their design as settled, and ask be
 draft_screen with a whole HTML page instead of changing source. It's a screen on the board at /__canvas-draft/<name>,
 kept in .canvas/drafts/<name>.html; list_screens gives the file. An edit or thread whose page is under /__canvas-draft/
 belongs in that file, not in source: apply CSS values there, since a framework class in "to" may not exist in it. When
-the user wants a draft built for real, build the page in source as usual, then call promote_draft.
+the user wants a draft built for real, build the page in source as usual, then call promote_draft. On a single-page app
+it checks the page against the project's routes and refuses one they don't include, naming the close ones: fix the
+path, and pass force: true only for a page that is really there and that those routes can't show.
 
 To draw an option or a redraw of one element of a page without sending the page (a live app page is far too large to
 send), call draft_screen with from_page (the page), selector (the one element, as the canvas names it) and
