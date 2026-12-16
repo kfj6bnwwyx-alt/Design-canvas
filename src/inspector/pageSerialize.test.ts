@@ -86,7 +86,7 @@ describe('serializePage', () => {
     it('keeps the border box it had, with box-sizing, so padding and border are not counted twice', () => {
       document.body.innerHTML =
         '<div data-canvas-private style="padding:9px;border:1px solid red">Words</div>' +
-        '<span data-canvas-private style="display:inline">inline</span><div data-canvas-private><svg width="30" height="20"></svg><img src="/x.png" width="10" height="10"></div>';
+        '<span data-canvas-private style="display:inline">inline</span><div data-canvas-private><svg width="30" height="20"></svg><img src="/x.png" width="10" height="10" style="display:inline"></div>';
       const rect = (w: number, h: number) =>
         ({ width: w, height: h, top: 0, left: 0, right: w, bottom: h, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
       const sizes: Record<string, DOMRect> = {
@@ -100,10 +100,14 @@ describe('serializePage', () => {
       });
       const out = html();
       vi.restoreAllMocks();
-      expect(out).toMatch(/box-sizing:border-box!important;min-width:278px!important;min-height:122px!important/);
+      expect(out).toMatch(
+        /box-sizing:border-box!important;width:278px!important;height:122px!important;overflow:hidden!important/,
+      );
       expect(out).toMatch(/<svg[^>]*width:30px!important;height:20px!important/);
       expect(out).toMatch(/<img[^>]*box-sizing:border-box!important;width:10px!important;height:10px!important/);
-      expect(out.match(/<span[^>]*>/)?.[0]).not.toContain('min-width');
+      // An img with no src is laid out as inline text, so a picture is an inline block that clips what would widen it.
+      expect(out).toMatch(/<img[^>]*overflow:hidden!important;display:inline-block!important/);
+      expect(out.match(/<span[^>]*>/)?.[0]).not.toContain('width:');
     });
 
     it('keeps an ordinary link of the page, and a style of an unmarked element, as they are', () => {
