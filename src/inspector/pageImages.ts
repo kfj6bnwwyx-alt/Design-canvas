@@ -1,11 +1,17 @@
 // The pictures a last-seen snapshot carries in itself (SPEC.md, "Last-seen snapshots"). The app's own images are gone
-// while it's down, which is when a snapshot is shown, so as many as fit go in as data: the ones in view first, then down
-// the page, each within its own limit and all within the snapshot's. The rest stay links and come back with the app.
+// while it's down, which is when a snapshot is shown, and a snapshot's page is sandboxed with an origin of its own, which
+// some browsers refuse every request from, so every picture goes in as data. The room is shared out (imageShares.ts):
+// each gets a share before any a large one. A picture over its allowance is drawn again smaller, at the size it is shown
+// (imageShrink.ts, remembered by `ImageMemory`). Only one that can't be read (another site's, without CORS) or can't be
+// made to fit stays a link, which comes back with the app.
 // Each address is fetched once a page (`rememberedImages`), and a canvas too big to keep is written out again only when
 // its size changes. A canvas that reads back exactly as an empty one (WebGL without `preserveDrawingBuffer`) is left
 // out, not kept as a blank picture.
 
+import { imageAllowances } from '../shared/imageShares.ts';
 import { MAX_SNAPSHOT_IMAGE, MAX_SNAPSHOT_IMAGES } from '../shared/snapshots.ts';
+import { ImageMemory } from './imageMemory.ts';
+import { shrinkPicture } from './imageShrink.ts';
 
 interface ImageBudget {
   total: number;
@@ -127,28 +133,90 @@ function asDataUrl(blob: Blob): Promise<string> {
 
 const pageImages = rememberedImages(fetchImage);
 
-/** The pictures on the page that fit, as data, by element. */
+/** How a smaller copy is made: of this picture, within this many characters, while `may` says so. */
+type Shrink = (el: HTMLImageElement | HTMLCanvasElement, max: number, may: () => boolean) => Promise<string | null>;
+
+const memory = new ImageMemory();
+
+/** The address and shown size a copy is remembered by. */
+function shrinkKey(el: Element): string | null {
+  if (!(el instanceof HTMLImageElement)) return null;
+  const r = el.getBoundingClientRect();
+  return `${el.currentSrc || el.src}|${Math.round(r.width)}x${Math.round(r.height)}`;
+}
+
+/** `shrink`, each picture at its shown size made once. */
+export function rememberedShrinks(shrink: Shrink = shrinkPicture, kept: ImageMemory = memory): Shrink {
+  return async (el, max, may) => {
+    const key = shrinkKey(el);
+    const known = key === null ? undefined : kept.get(key, max);
+    if (known !== undefined) return known;
+    const data = await shrink(el, max, may);
+    if (key !== null && may()) kept.set(key, data, max);
+    return data;
+  };
+}
+
+export interface InlineOptions {
+  shrink?: Shrink;
+  /** Whether work may go on: not while the page is in use or arriving. When it says no, what is done is all there is. */
+  may?: () => boolean;
+}
+
+interface Candidate {
+  el: HTMLImageElement | HTMLCanvasElement;
+  /** What it is as it stands, if it was had in the room of one picture. */
+  data: string | null;
+}
+
+/** A picture as it stands, where it can be had; null for one that can't be read at all or is blank. */
+async function candidate(el: Element, read: ReadImage, each: number): Promise<Candidate | null> {
+  if (el instanceof HTMLCanvasElement) {
+    const data = el.width && el.height ? canvasData(el, each) : null;
+    return data ? { el, data } : null;
+  }
+  const url = el instanceof HTMLImageElement ? addressOf(el) : null;
+  return url ? { el: el as HTMLImageElement, data: await read(url, each) } : null;
+}
+
+/** Each picture on the page, in the order they matter. */
+async function candidates(doc: Document, read: ReadImage, each: number): Promise<Candidate[]> {
+  const viewport = doc.defaultView?.innerHeight ?? 1000;
+  const found: Candidate[] = [];
+  for (const el of viewOrder([...doc.querySelectorAll('img, canvas')], viewport)) {
+    const c = await candidate(el, read, each);
+    if (c) found.push(c);
+  }
+  return found;
+}
+
+/** The picture as data within `allowance`, as it stands or drawn smaller. */
+async function fitted(c: Candidate, allowance: number, shrink: Shrink, may: () => boolean): Promise<string | null> {
+  if (c.data && c.data.length <= allowance) return c.data;
+  return shrink(c.el, allowance, may);
+}
+
+/** The pictures on the page that can be carried, as data, by element. */
 export async function inlineImages(
   doc: Document,
   read: ReadImage = pageImages,
   budget: ImageBudget = DEFAULT_BUDGET,
+  o: InlineOptions = {},
 ): Promise<Map<Element, string>> {
+  const shrink = o.shrink ?? rememberedShrinks();
+  const may = o.may ?? (() => true);
   const out = new Map<Element, string>();
-  let left = budget.total;
-  const viewport = doc.defaultView?.innerHeight ?? 1000;
-  const pictures = viewOrder([...doc.querySelectorAll('img, canvas')], viewport);
-  for (const el of pictures) {
-    if (left <= 0) break;
-    const max = Math.min(budget.each, left);
-    const data = el instanceof HTMLCanvasElement ? canvasData(el, max) : await imageData(el, read, max);
-    if (!data || data.length > max) continue;
-    out.set(el, data);
-    left -= data.length;
+  const found = await candidates(doc, read, budget.each);
+  const allowances = imageAllowances(
+    found.map((c) => c.data?.length ?? budget.each),
+    budget.total,
+    budget.each,
+  );
+  for (const [i, c] of found.entries()) {
+    if (!may()) break;
+    if (allowances[i] <= 0) continue;
+    const data = await fitted(c, allowances[i], shrink, may);
+    if (data && data.length <= allowances[i]) out.set(c.el, data);
   }
   return out;
-}
-
-function imageData(el: Element, read: ReadImage, max: number): Promise<string | null> {
-  const url = el instanceof HTMLImageElement ? addressOf(el) : null;
-  return url ? read(url, max) : Promise.resolve(null);
 }

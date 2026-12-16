@@ -14,7 +14,10 @@ import { expect, type Page, test } from '@playwright/test';
 const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 const SITE = 5272 + W;
 const CANVAS = 4572 + 4 * W;
-const SCREENS = 9;
+const SCREENS = 10;
+/** The screen showing /edit, and the one showing a page that takes a while to arrive. */
+const EDIT = 8;
+const ARRIVE = 9;
 const LIVE_LIMIT = 6;
 const REST_AFTER = 2000;
 
@@ -23,7 +26,18 @@ const body = (title: string, rest = '') =>
   `<!doctype html><html><head><title>${title}</title><style>body{margin:0}h1{font-size:20px;margin:0}.tall{height:1000px}</style></head>
 <body><h1 class="title">${title}</h1><p id="note">${rest}</p><div class="tall"></div></body></html>`;
 
+/** A page that takes two and a half seconds to arrive from frames, and has a loop that never ends. */
+const ARRIVING = `<!doctype html><title>Arriving</title><style>.tall{height:1000px}</style><h1>Arriving</h1>
+<p id="count">0</p><p id="loop">0</p><div class="tall"></div><script>
+const begin = performance.now(), count = document.getElementById('count');
+const step = (now) => { const d = Math.min(1, (now - begin) / 2400); count.textContent = String(Math.round(d * 100)); if (d < 1) requestAnimationFrame(step); else count.dataset.done = '1'; };
+requestAnimationFrame(step);
+let n = 0; const loop = () => { document.getElementById('loop').textContent = String(++n); requestAnimationFrame(loop); };
+requestAnimationFrame(loop);
+</script>`;
+
 const pages: Record<string, string> = {
+  '/arrive': ARRIVING,
   '/': body('Resting fixture'),
   '/edit': body('Edit target'),
 };
@@ -62,7 +76,7 @@ test.beforeAll(async () => {
   const frames = Array.from({ length: SCREENS }, (_, i) => ({
     id: id(i),
     // The last one is another page, so an edit to it belongs to it alone.
-    path: i === SCREENS - 1 ? '/edit' : '/',
+    path: i === EDIT ? '/edit' : i === ARRIVE ? '/arrive' : '/',
     device: 'Mobile',
     x: (i % 3) * 500,
     y: Math.floor(i / 3) * 1100,
@@ -103,7 +117,7 @@ async function openBoard(p: Page) {
   await expect(live(p, 0)).toHaveCount(1);
   // Off the screens, so nothing is in use.
   await p.mouse.move(5, 450);
-  await expect.poll(() => snapshotPages(p), { timeout: 30_000 }).toEqual(['/', '/edit']);
+  await expect.poll(() => snapshotPages(p), { timeout: 30_000 }).toEqual(['/', '/arrive', '/edit']);
 }
 
 /**
@@ -161,6 +175,16 @@ test('screens nobody is using come to rest, beyond the six most recently used, a
   expect(JSON.stringify(saved)).not.toMatch(/rest(ing)?"/i);
 });
 
+test('a screen rests only once its page has arrived, so what it shows as a snapshot is complete', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE_LIMIT, { timeout: 30_000 });
+  const shot = snapshot(page, ARRIVE).locator('iframe').contentFrame();
+  await expect(shot.locator('h1')).toHaveText('Arriving');
+  await expect(shot.locator('#count')).toHaveText('100');
+  await expect(shot.locator('#count')).toHaveAttribute('data-done', '1');
+});
+
 test('hovering a resting screen brings its live page back, with no change to its size', async ({ page }) => {
   test.setTimeout(90_000);
   await openBoard(page);
@@ -209,20 +233,18 @@ test('an element picked on a resting screen stays selected once its live page is
 test('an edit to a resting screen is applied once it is live, and verifies', async ({ page }) => {
   test.setTimeout(120_000);
   await openBoard(page);
-  const target = device(page, SCREENS - 1);
+  const target = device(page, EDIT);
   await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
-  const shot = snapshot(page, SCREENS - 1);
+  const shot = snapshot(page, EDIT);
   await expect(shot).toHaveClass(/is-reading/, { timeout: 20_000 });
-  await clickHeading(page, SCREENS - 1);
-  await expect(snapshot(page, SCREENS - 1)).toHaveCount(0, { timeout: 20_000 });
+  await clickHeading(page, EDIT);
+  await expect(snapshot(page, EDIT)).toHaveCount(0, { timeout: 20_000 });
   await expect(page.locator('fieldset.sel-fields')).toHaveJSProperty('disabled', false);
 
   const size = page.locator('.field[title="font-size"] input');
   await size.click();
   await size.press('Shift+ArrowUp');
-  const h1 = live(page, SCREENS - 1)
-    .contentFrame()
-    .locator('h1');
+  const h1 = live(page, EDIT).contentFrame().locator('h1');
   await expect(h1).toHaveCSS('font-size', '30px');
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
 
@@ -235,7 +257,7 @@ test('an edit to a resting screen is applied once it is live, and verifies', asy
     .callTool({ name: 'get_pending_edits', arguments: {} })
     .then((r) => JSON.parse((r.content as { text: string }[])[0].text).edits);
   // Claude applies it (a stylesheet stands in for the source change); the canvas measures the live page and says so.
-  await live(page, SCREENS - 1)
+  await live(page, EDIT)
     .contentFrame()
     .locator('head')
     .evaluate((head) => {

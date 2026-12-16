@@ -29,6 +29,12 @@ export const LOOP_MS = 1000;
 export const LOOP_FRAMES = 30;
 /** At most this many frames kept; past it, the oldest is let run, so a page asking without end can't grow the set. */
 export const MAX_KEPT = 300;
+/**
+ * The most one frame counts for in how long the page's frames have run (`ranFor`): a frame that comes long after the
+ * one before it (the screen wasn't drawn, the machine was busy or asleep) is one frame of a page that is arriving, not
+ * all the time that passed.
+ */
+export const FRAME_CAP_MS = 100;
 
 /**
  * What the inspector hears of the page's frames, to tell a change from outside a loop from one the loop made
@@ -73,6 +79,9 @@ export class FrameHold {
   private readonly inner = new SafeSet<number>();
   /** The chain whose callback is running now, if any. */
   private running: Asked | null = null;
+  /** The time of the last frame the browser delivered to the page, and how long the page's frames have run, by `FRAME_CAP_MS`. */
+  private lastFrame: number | null = null;
+  private ran = 0;
   private told = false;
   /** Told when something starts or stops being held. */
   onChange: (held: boolean) => void = nothing;
@@ -95,6 +104,23 @@ export class FrameHold {
   /** Whether any frame the page asked for is being kept. */
   get held(): boolean {
     return this.kept.size > 0;
+  }
+
+  /**
+   * How long the page's frames have been running, from the frames the browser delivered, each counted for the time
+   * since the one before it but no more than `FRAME_CAP_MS`: a screen the browser doesn't draw (out of view, loading), a
+   * busy machine or a sleeping one gets few frames, so the time that passed is not the time the page has had to arrive.
+   * Null before the first.
+   */
+  ranFor(): number | null {
+    return this.lastFrame === null ? null : this.ran;
+  }
+
+  /** A callback is being run for the frame at `time`: the first of a frame counts for the time since the last. */
+  private counted(time: number): void {
+    if (this.lastFrame === null) this.ran = 0;
+    else if (time !== this.lastFrame) this.ran += Math.min(Math.max(time - this.lastFrame, 0), FRAME_CAP_MS);
+    this.lastFrame = time;
   }
 
   /** The page's `requestAnimationFrame`, given a function. */
@@ -179,6 +205,7 @@ export class FrameHold {
 
   /** Run a callback as the browser would, as part of its chain: frames it asks for carry the chain on. */
   private run(asked: Asked, time: number): void {
+    this.counted(time);
     this.running = asked;
     try {
       callWith(asked.cb, undefined, [time]);

@@ -351,3 +351,34 @@ test('a pin follows its element when the page changes after standing still', asy
   expect({ x: after.x, y: after.y }).toEqual({ x: before.x, y: before.y });
   await clearComments(page);
 });
+
+/** The opacity each of `selector` shows now, as the browser works it out (a transition's middle included). */
+const shown = (page: Page, selector: string) =>
+  screen(page, 0)
+    .locator(selector)
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+
+/** A board of one screen showing a page still arriving (fixtures/vite-react/arrive.html), with nobody using it. */
+async function openArrivingPage(page: Page) {
+  const board = { version: 2, frames: [{ id: 'f_arrive', path: '/arrive.html', device: 'Laptop', x: 0, y: 0 }] };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('#title')).toBeVisible();
+  await leaveTheScreen(page);
+}
+
+test('a page still arriving finishes arriving before its loops are held, and what never ends is then held', async ({
+  page,
+}) => {
+  test.slow();
+  await openArrivingPage(page);
+  const frame = screen(page, 0);
+  // A count run from frames for two and a half seconds, staggered reveals a script triggers, and a delayed animation.
+  await expect(frame.locator('#count')).toHaveAttribute('data-done', '1', { timeout: 15_000 });
+  await expect(frame.locator('#count')).toHaveText('100');
+  await expect.poll(() => shown(page, '.reveal'), { timeout: 10_000 }).toEqual(Array(6).fill('1'));
+  await expect.poll(() => shown(page, '#slide'), { timeout: 10_000 }).toEqual(['1']);
+  // What never ends is held all the same, and says so.
+  await expect.poll(() => drawing(page), { timeout: 15_000 }).toBe(false);
+  await expect(held(page)).toBeVisible();
+});
