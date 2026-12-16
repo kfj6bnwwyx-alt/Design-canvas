@@ -123,7 +123,13 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
         {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
         {board.saveTrouble && <TroubleNotice text={board.saveTrouble} />}
         {board.mergedNotice && <TroubleNotice text={board.mergedNotice.text} dismiss={board.mergedNotice.dismiss} />}
-        {board.keptNotice && <TroubleNotice text={board.keptNotice.text} dismiss={board.keptNotice.dismiss} />}
+        {board.keptNotice && (
+          <TroubleNotice
+            text={board.keptNotice.text}
+            dismiss={board.keptNotice.dismiss}
+            action={board.keptNotice.merge ? { label: 'Merge both sides', run: board.keptNotice.merge } : undefined}
+          />
+        )}
         {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
         {board.trouble.text && !board.openDoc && (
           <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />

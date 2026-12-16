@@ -174,6 +174,20 @@ export function boardRoutes(o: RouteOptions): Route[] {
       api('board/saved'),
       savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }, o.events),
     ),
+    at(
+      api('board/merge-sides'),
+      // A tab's choice on a board file left with merge markers: the other tabs follow it as they would a pull.
+      (_req, res) =>
+        o.savedBoard.mergeSides().then(
+          (savedAt) => {
+            if (savedAt === null) return json(res, { error: "The board file isn't a merge of two boards." }, 409);
+            o.events.send('board-changed', { savedAt });
+            json(res, { savedAt });
+          },
+          (err: Error) => json(res, { error: err.message }, 500),
+        ),
+      'POST',
+    ),
     at(api('fits'), fitsRoute(o.fits)),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
     { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },

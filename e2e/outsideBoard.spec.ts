@@ -190,3 +190,44 @@ test('a file left with merge markers is kept aside before the next save replaces
     await fs.rm(kept, { force: true });
   }
 });
+
+test('a file left with the two sides of a merge is put together from the notice, and the marked file is kept', async ({
+  page,
+  context,
+}) => {
+  const kept = `${FILE}.unreadable`;
+  try {
+    await open(page);
+    const other = await context.newPage();
+    await open(other);
+    await page.keyboard.press('f');
+    await expect(page.locator('.device')).toHaveCount(2);
+    await savedScreens(page, 2);
+
+    // What `git merge` leaves when each side added a screen: the whole file between the markers, here.
+    const saved = (await (await page.request.get(API)).json()) as { frames: { id: string; x: number }[] };
+    const { savedAt: _stamp, savedBy: _by, ...board } = saved as typeof saved & { savedAt?: number; savedBy?: string };
+    const withScreen = (id: string) => ({
+      ...board,
+      frames: [...board.frames, { ...board.frames[0], id, x: board.frames[0].x + 3000 }],
+    });
+    const side = (id: string) => `${JSON.stringify(withScreen(id), null, 2)}\n`;
+    const marked = `<<<<<<< HEAD\n${side('ours-screen')}=======\n${side('theirs-screen')}>>>>>>> branch\n`;
+    await fs.writeFile(FILE, marked);
+
+    const notice = page.getByRole('alert').filter({ hasText: 'git merge with conflicts' });
+    await expect(notice).toBeVisible();
+    await expect(page.locator('.device')).toHaveCount(2);
+    await notice.getByRole('button', { name: 'Merge both sides' }).click();
+
+    // Both tabs have both sides' screens, the project's board holds them, and the marked file is kept.
+    for (const p of [page, other]) await expect(p.locator('.device')).toHaveCount(4);
+    await savedScreens(page, 4);
+    const now = (await (await page.request.get(API)).json()) as { frames: { id: string }[] };
+    expect(now.frames.map((f) => f.id)).toEqual(expect.arrayContaining(['ours-screen', 'theirs-screen']));
+    expect(await fs.readFile(kept, 'utf8')).toBe(marked);
+    await expect(notice).toBeHidden();
+  } finally {
+    await fs.rm(kept, { force: true });
+  }
+});
