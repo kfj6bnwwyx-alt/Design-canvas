@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
 import { TokenValue } from './TokenFields.tsx';
+import { TokenPointer } from './TokenPointer.tsx';
+import { TokenScope } from './TokenScope.tsx';
 import { followsNote, groupRows, omittedNotice, searchRows } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
@@ -12,10 +14,27 @@ type Props = Pick<TokensApi, 'rows' | 'omitted' | 'loaded' | 'refresh' | 'set' |
  */
 export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Props) {
   const [query, setQuery] = useState('');
+  const [going, setGoing] = useState<string | null>(null);
+  const list = useRef<HTMLElement>(null);
+  // To the row of the token another points at: the search is cleared if it hides it, then its field takes the focus.
+  useEffect(() => {
+    if (going === null) return;
+    const item = Array.from(list.current?.querySelectorAll<HTMLElement>('li[data-token]') ?? []).find(
+      (li) => li.dataset.token === going,
+    );
+    item?.scrollIntoView({ block: 'nearest' });
+    item?.querySelector<HTMLElement>('input, button:not(.token-reset)')?.focus();
+    if (item) setGoing(null);
+  }, [going]);
+  const goTo = (name: string) => {
+    setQuery('');
+    setGoing(name);
+  };
+  const names = new Set(rows.map((r) => r.name));
   const found = searchRows(rows, query);
   const groups = groupRows(found);
   return (
-    <section className="tokens" aria-label="Design tokens">
+    <section className="tokens" aria-label="Design tokens" ref={list}>
       <header className="tokens-head">
         <h3>Tokens {rows.length > 0 && <span className="count">{rows.length}</span>}</h3>
         <button
@@ -39,7 +58,9 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Prop
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <p className="tokens-note">One value for each token: it shows in every screen and every theme.</p>
+          <p className="tokens-note">
+            A change shows in every screen. A token a theme sets again is edited for the theme that is showing.
+          </p>
         </>
       )}
       {omitted > 0 && <p className="tokens-note tokens-omitted">{omittedNotice(omitted)}</p>}
@@ -51,10 +72,11 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Prop
           <h4 className="tokens-group">{g.label}</h4>
           <ul className="token-list">
             {g.rows.map((row) => (
-              <li key={row.name} className={row.edited ? 'is-edited' : undefined}>
+              <li key={row.name} className={row.edited ? 'is-edited' : undefined} data-token={row.name}>
                 <span className="token-name" title={row.name}>
                   {row.name}
                 </span>
+                <TokenScope row={row} />
                 <TokenValue row={row} onChange={(value) => set(row.name, value)} />
                 <button
                   type="button"
@@ -66,10 +88,20 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Prop
                 >
                   <ResetIcon />
                 </button>
-                {row.follows && !row.edited && (
-                  <span className="token-follows" title={followsNote(row.follows)}>
-                    {row.follows}
-                  </span>
+                {row.pointsAt ? (
+                  <TokenPointer
+                    row={{ ...row, pointsAt: row.pointsAt }}
+                    listed={names.has(row.pointsAt)}
+                    onChange={(value) => set(row.name, value)}
+                    onGo={goTo}
+                  />
+                ) : (
+                  row.follows &&
+                  !row.edited && (
+                    <span className="token-follows" title={followsNote(row.follows)}>
+                      {row.follows}
+                    </span>
+                  )
                 )}
               </li>
             ))}

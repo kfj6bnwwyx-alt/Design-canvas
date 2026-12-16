@@ -3,7 +3,7 @@ import type { StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { changeKey, isTokenTracked, type TrackedEdit } from './edits.ts';
-import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+import { tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 
 /** Which screens show which edits, and telling those screens to preview or drop them. */
 export function editPreviews(frames: FrameModel[], inspectors: Inspectors) {
@@ -17,8 +17,12 @@ export function editPreviews(frames: FrameModel[], inspectors: Inspectors) {
   // Only the edit's own group: another group's screens may preview the same element (same selector) themselves.
   const resetIn = (t: TrackedEdit) => {
     const name = tokenNameOf(t);
+    const theme = tokenScopeOf(t);
     // A token is the same in every screen, variants too.
-    if (name !== null) for (const f of frames) inspectors.send(f.id, { type: 'set-token', name, value: null });
+    if (name !== null) {
+      for (const f of frames)
+        inspectors.send(f.id, { type: 'set-token', name, value: null, ...(theme && { selector: theme }) });
+    }
     if (!t.edit.element) return;
     const { selector, text, html } = t.edit.element;
     for (const f of frames) {
@@ -30,7 +34,10 @@ export function editPreviews(frames: FrameModel[], inspectors: Inspectors) {
   const previewToken = (frameId: string, t: TrackedEdit) => {
     const name = tokenNameOf(t);
     const value = tokenValueOf(t);
-    if (name !== null && value !== undefined) inspectors.send(frameId, { type: 'set-token', name, value });
+    const selector = tokenScopeOf(t);
+    if (name !== null && value !== undefined) {
+      inspectors.send(frameId, { type: 'set-token', name, value, ...(selector && { selector }) });
+    }
   };
 
   const previewIn = (frameId: string, t: TrackedEdit) => {

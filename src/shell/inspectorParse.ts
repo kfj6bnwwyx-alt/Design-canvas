@@ -6,7 +6,7 @@ import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
-import { isTokenName, isTokenValue, MAX_TOKENS } from '../shared/tokens.ts';
+import { isMediaList, isThemeSelector, isTokenName, isTokenValue, MAX_THEMES, MAX_TOKENS } from '../shared/tokens.ts';
 
 type Check = (v: unknown) => boolean;
 
@@ -62,6 +62,7 @@ const snapshot = shape({
   similar: num,
   tokens: optional(someProps(isTokenName)),
 });
+const themeDeclaration = shape({ selector: isThemeSelector, declared: isTokenValue, applies: bool });
 const liveToken = shape({
   name: isTokenName,
   // What the shell makes an edit of, so it is held to what an edit may carry.
@@ -69,6 +70,8 @@ const liveToken = shape({
   declared: optional(isTokenValue),
   color: optional(isTokenValue),
   triplet: optional((v) => v === 'hsl' || v === 'rgb' || v === 'oklch' || v === 'oklab'),
+  themes: optional((v) => Array.isArray(v) && v.length <= MAX_THEMES && v.every(themeDeclaration)),
+  media: optional(isMediaList),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 

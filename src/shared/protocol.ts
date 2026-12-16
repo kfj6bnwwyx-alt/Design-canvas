@@ -337,10 +337,14 @@ export type ShellMessage =
   /**
    * Show a design token (a custom property on the page's root) with another value, through a stylesheet the canvas owns
    * in the page; `value: null` takes it away. Throwaway, like previews, and the same in every screen (SPEC.md "Tokens").
+   * With a `selector` it is the value of a theme's declaration (`.dark`) and shows only while the page's root matches it.
    */
-  | { type: 'set-token'; name: string; value: string | null }
-  /** Read the tokens the page declares on its root, answered with `tokens-read`. */
-  | { type: 'read-tokens'; requestId: string }
+  | { type: 'set-token'; name: string; value: string | null; selector?: string }
+  /**
+   * Read the tokens the page declares on its root, answered with `tokens-read`. `scopes` are the selectors of themes the
+   * board has token edits in, whose declarations are read whether or not the root matches them.
+   */
+  | { type: 'read-tokens'; requestId: string; scopes?: string[] }
   /** Look at whether the page's stylesheets changed, answered with `styles-changed`. */
   | { type: 'check-styles'; requestId: string }
   /** Ask what some utility classes do to a property on this page (at most `MAX_PROBE`), answered with `classes-probed`. */

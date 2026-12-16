@@ -73,8 +73,18 @@ export interface RejectedVersion {
 export interface TokenTarget {
   /** The custom property, e.g. `--brand`. */
   name: string;
+  /**
+   * The selector of the theme rule whose declaration this changes (`.dark`, `[data-theme="dark"]`), when the page also
+   * declares the token under one that was in force; absent for the base declaration, on the root.
+   */
+  selector?: string;
   /** The project files whose rules declare it (relative paths), when the canvas could tell: where to change it. */
   declaredIn?: string[];
+  /**
+   * The conditions of the media queries (`(min-width: 768px)`) under which the page declares the token again, with
+   * another value at those widths. For Claude to know: the change is to the declaration it names, never to those.
+   */
+  media?: string[];
   /**
    * What the page computed the token to when the edit began, where the change's `from` is the declaration's own text
    * (`var(--blue-500)`): the value that was on screen, for telling the two apart.

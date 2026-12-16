@@ -73,6 +73,30 @@ describe('isEdit for a token', () => {
     expect(isEdit({ ...token, token: { name: '--brand' } })).toBe(true);
   });
 
+  it('takes the selector of the theme whose declaration it changes, and no other kind of text', () => {
+    for (const selector of ['.dark', ':root.dark', '[data-theme="dark"]', 'html[data-theme=dark]']) {
+      expect(isEdit({ ...token, token: { name: '--brand', selector } }), selector).toBe(true);
+    }
+    for (const selector of ['', '.a { x: y }', '.a;', '/* x */', 'a\\b', `.${'a'.repeat(120)}`, 4]) {
+      expect(isEdit({ ...token, token: { name: '--brand', selector } }), String(selector)).toBe(false);
+    }
+  });
+
+  it('takes the media queries the page also declares the token under, as plain text', () => {
+    const media = ['(min-width: 5000px)', 'print'];
+    expect(isEdit({ ...token, token: { name: '--brand', media } })).toBe(true);
+    for (const bad of [
+      ['.a { x: y }'],
+      [''],
+      'print',
+      [4],
+      Array.from({ length: 5 }, () => 'print'),
+      ['a'.repeat(121)],
+    ]) {
+      expect(isEdit({ ...token, token: { name: '--brand', media: bad } }), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it('takes the declared text as its from, and the computed value beside it', () => {
     const declared = {
       ...token,

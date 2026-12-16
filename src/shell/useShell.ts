@@ -56,6 +56,7 @@ import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { usePointing } from './usePointing.ts';
 import { useBoardProposals } from './useProposals.ts';
+import { useRefreshOnTheme } from './useRefreshOnTheme.ts';
 import { useResting } from './useResting.ts';
 import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
@@ -146,6 +147,7 @@ export function useShell(): ShellView {
     ui.themeChoice,
     !ui.allMotion,
   );
+  useRefreshOnTheme(editing.tokens.refresh, ui.themeChoice);
   const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
   useDeviceWindows(inspectors, board?.frames);
   const sendSettings = (frameId: string) => {
