@@ -78,7 +78,8 @@ test('a second script is started with the app, named in the notice, and stops wh
   await ready(request);
   await page.goto(`http://localhost:${PORT}/__canvas/`);
 
-  const notice = page.locator('.app-down');
+  // The project is in the temporary folder, which has a notice of its own: this is the one about the app.
+  const notice = page.locator('.app-down').filter({ hasText: 'npm run dev' });
   await expect(notice).toContainText("isn't running");
   await expect(notice).toContainText('npm run api');
   await expect(notice).toContainText('node api.mjs');
