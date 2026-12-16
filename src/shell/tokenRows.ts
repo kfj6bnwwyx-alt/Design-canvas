@@ -7,7 +7,9 @@ import type { TripletFn } from '../shared/tripletColors.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
-import { tokenNameOf, tokenValueOf } from './tokenEdits.ts';
+import { tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
+import { alsoIn, declaredInForce, scopeOf } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
 
 export type TokenGroup = 'colors' | 'sizes' | 'other';
@@ -46,6 +48,14 @@ export interface TokenRow {
   edited: boolean;
   /** What the page declares it as, when that refers to something else (`var(--brand)`): the value is that one's, not its own. */
   follows?: string;
+  /** The theme whose declaration the row shows and an edit changes (`.dark`), when one is in force in the screens. */
+  scope?: string;
+  /** Themes that declare the token too and aren't in force now: another value, edited by showing the theme. */
+  alsoIn?: string[];
+  /** The media queries the page declares the token again under: it has another value at those widths. */
+  media?: string[];
+  /** The token it points at, when its declaration (or its edit) is exactly `var(--that)`: the value is that one's. */
+  pointsAt?: string;
   /** The colour to paint where the value isn't one a colour well reads: a name the browser knows, or a triplet a page wraps. */
   look?: string;
   /** For a triplet, the function it is written for: a pick is written back as three numbers for it. */
@@ -67,27 +77,40 @@ export const followed = (declared: string | undefined): string | undefined =>
 
 /** How the field says that typing a value writes a literal over a reference. */
 export const followsNote = (follows: string): string =>
-  `Declared as ${follows}. A value typed here is written as a literal in its place.`;
+  `Declared as ${follows}. A value typed here is written as a literal in its place; type another token’s name to point at it instead.`;
+
+/** What an edit of a token asks: the value the page had on screen and the one it is changed to. */
+function changeOf(t: TrackedEdit): { from: string; to: string } | null {
+  const to = tokenValueOf(t);
+  // What the page had on screen, which is not `from` when `from` is the declaration's own text.
+  const from = t.edit.token?.computed ?? t.edit.changes[0]?.from ?? to;
+  return to !== undefined && from !== undefined ? { from, to } : null;
+}
 
 /**
- * The page's tokens with the board's edits laid over, in the order the page declares them. A token that is edited but
- * the page no longer reports (its screens are away, or Claude has changed the source and renamed it) is still listed,
- * from its edit, so it can be reset.
+ * The page's tokens with the board's edits laid over, in the order the page declares them. A row shows the declaration
+ * in force in the screens, a theme's while it applies, and the edit of that declaration; an edit of another is in the
+ * list but not on the row. A token that is edited but the page no longer reports (its screens are away, or Claude has
+ * changed the source and renamed it) is still listed, from its edit, so it can be reset. A token that points at another
+ * shows that one's value, edited or not.
  */
 export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdit[]): TokenRow[] {
-  const changed = new Map<string, { from: string; to: string }>();
-  for (const t of edits) {
-    const name = tokenNameOf(t);
-    const to = tokenValueOf(t);
-    // What the page had on screen, which is not `from` when `from` is the declaration's own text.
-    const from = t.edit.token?.computed ?? t.edit.changes[0]?.from ?? to;
-    if (name !== null && to !== undefined && from !== undefined) changed.set(name, { from, to });
-  }
+  const texts = tokenTexts(live, edits);
   const tokens = new Map(live.map((t) => [t.name, t]));
-  const rows = live.map(({ name, value, declared }): TokenRow => {
-    const edit = changed.get(name);
-    const shown = edit?.to ?? value;
-    const follows = followed(declared);
+  const editOf = (name: string, scope: string | undefined) => {
+    const t = tokenEdit(edits, name, scope);
+    return t && changeOf(t);
+  };
+  // What each token holds of its own: an edit's literal over the page's value. A reference's value comes from its target.
+  const values = new Map(live.map((t) => [t.name, t.value]));
+  for (const t of live) {
+    const edit = editOf(t.name, scopeOf(t));
+    if (edit && !pointsAt(edit.to)) values.set(t.name, edit.to);
+  }
+  const rowFor = (name: string, value: string, declared: string | undefined, edit: ReturnType<typeof editOf>) => {
+    const target = pointsAt(texts.get(name));
+    const shown = (target && resolvedValue(name, texts, values)) || edit?.to || value;
+    const follows = edit ? (target ? edit.to : undefined) : followed(declared);
     const paint = lookOf(tokens.get(name), shown);
     return {
       name,
@@ -97,13 +120,59 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       ...paint,
       edited: !!edit,
       ...(follows && { follows }),
+      ...(target && { pointsAt: target }),
+    } satisfies TokenRow;
+  };
+  const rows = live.map((t): TokenRow => {
+    const scope = scopeOf(t);
+    const also = alsoIn(t);
+    return {
+      ...rowFor(t.name, t.value, declaredInForce(t), editOf(t.name, scope)),
+      ...(scope && { scope }),
+      ...(t.media?.length && { media: t.media }),
+      ...(also.length && { alsoIn: also }),
     };
   });
   const listed = new Set(live.map((t) => t.name));
-  for (const [name, { from, to }] of changed) {
-    if (!listed.has(name)) rows.push({ name, value: to, original: from, group: groupOf(to), edited: true });
+  for (const t of edits) {
+    const name = tokenNameOf(t);
+    const edit = changeOf(t);
+    if (name === null || !edit || listed.has(name)) continue;
+    listed.add(name);
+    rows.push({
+      ...rowFor(name, edit.from, undefined, editOf(name, tokenScopeOf(t))),
+      ...(tokenScopeOf(t) && { scope: tokenScopeOf(t) }),
+    });
   }
   return rows;
+}
+
+/** What a row says about the widths at which the page gives the token another value, and what that means for a change. */
+export function widthsNote(row: Pick<TokenRow, 'media'>): { text: string; title: string } | null {
+  if (!row.media?.length) return null;
+  const when = row.media.join(', ');
+  return {
+    text: `Another value at some widths: ${when}`,
+    title: `The page declares this token again under ${when}. A change here is for the base declaration only; the other value stays as it is.`,
+  };
+}
+
+/** What a row says about the themes that set its token: the one whose value it shows, or the ones that set it too, with what that means for a change. */
+export function scopeNote(row: Pick<TokenRow, 'scope' | 'alsoIn'>): { text: string; title: string } | null {
+  if (row.scope) {
+    return {
+      text: `In ${row.scope}`,
+      title: `The page is in ${row.scope}, so this is the token’s value there. A change edits that declaration only.`,
+    };
+  }
+  if (row.alsoIn?.length) {
+    const themes = row.alsoIn.join(', ');
+    return {
+      text: `Also set in ${themes}`,
+      title: `${themes} gives this token another value. A change here edits the base declaration; show that theme (Theme menu) to edit its own.`,
+    };
+  }
+  return null;
 }
 
 /** The rows whose name or value has every word of the query in it, ignoring case and the dashes a name starts with. */

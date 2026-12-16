@@ -78,8 +78,9 @@ export function applyChange(
  */
 export function applyToken({ latest, frames, inspectors, changeEdits, context }: EditWork, change: TokenChange) {
   changeEdits((list) => recordToken(list, change, context));
-  const shown = tokenEdit(latest.current, change.name) ? change.to : null;
-  for (const f of frames) inspectors.send(f.id, { type: 'set-token', name: change.name, value: shown });
+  const shown = tokenEdit(latest.current, change.name, change.selector) ? change.to : null;
+  const selector = change.selector ? { selector: change.selector } : {};
+  for (const f of frames) inspectors.send(f.id, { type: 'set-token', name: change.name, value: shown, ...selector });
 }
 
 /** Discard an element's edits; its previews (and their mirrors) go everywhere. */

@@ -9,7 +9,8 @@ import { writeTriplet } from './tripletColors.ts';
 
 interface FieldProps {
   row: TokenRow;
-  onChange: (value: string) => void;
+  /** Takes the value; gives the reason it can't be a token's, for the field to show, or nothing. */
+  onChange: (value: string) => string | null | undefined;
 }
 
 /** A field's tooltip: the whole value, which a narrow field may cut off, and that typing over a reference writes a literal. */
@@ -93,10 +94,9 @@ export function TokenText({ row, onChange }: FieldProps) {
     if (draft === null) return;
     const next = draft.trim();
     if (next === row.value) return drop();
-    const why = tokenValueProblem(next);
+    const why = tokenValueProblem(next) ?? onChange(next);
     if (why) return setProblem(why);
     drop();
-    onChange(next);
   };
   const reason = `${row.name}-problem`;
   return (

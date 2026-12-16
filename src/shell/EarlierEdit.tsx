@@ -26,7 +26,7 @@ export function EarlierEdit({ edit: e, stale, now, onResend, onWithdraw }: Props
   return (
     <li>
       <div className="edit-head">
-        <span className="edit-earlier-target" title={e.token ? e.token.name : e.element.selector}>
+        <span className="edit-earlier-target" title={e.token ? editName(e) : e.element.selector}>
           {editName(e)}
         </span>
         <button

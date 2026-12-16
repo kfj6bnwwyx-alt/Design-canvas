@@ -91,7 +91,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       picker.report();
       break;
     case 'set-token':
-      parts.tokens?.preview.set(msg.name, msg.value);
+      parts.tokens?.preview.set(msg.name, msg.value, msg.selector);
       picker.report();
       break;
     case 'read-tokens':
@@ -101,7 +101,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
         const { read } = parts.tokens;
         let omitted = 0;
         const tokensOf = () => {
-          const report = read(document);
+          const report = read(document, undefined, msg.scopes);
           omitted = report.omitted;
           return report.tokens;
         };

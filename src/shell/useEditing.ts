@@ -10,7 +10,7 @@ import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
 import { styleChanges } from './styleChanges.ts';
-import { tokenEdits, tokenNameOf } from './tokenEdits.ts';
+import { themesEdited, tokenEdits } from './tokenEdits.ts';
 import { noScreenCanCheck } from './tokenVerify.ts';
 import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
@@ -95,7 +95,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
   });
-  const reads = useTokenReads(inspectors, frames);
+  const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const onMeasured = useVerification({
     shadowed,
@@ -133,7 +133,7 @@ export function useEditing({
     verified: new Set(
       tokenEdits(edits.edits)
         .filter((t) => isVerified(t, sentEdits.sent))
-        .map((t) => tokenNameOf(t) ?? ''),
+        .map((t) => t.elementId),
     ),
     stateKey: tokenEdits(edits.edits)
       .map((t) => `${t.edit.id}:${sendState(t, sentEdits.sent[t.edit.id])}`)

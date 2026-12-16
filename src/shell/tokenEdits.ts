@@ -3,13 +3,15 @@
 // version to be chosen, or dropped when one is. Its one change has the token's name as its `prop` and its values as
 // `from` and `to`, the same CSS text everywhere, so the list, undo, saving and sending treat it as any other edit.
 
-import { isTokenName, tokenElementId } from '../shared/tokens.ts';
+import { isThemeSelector, isTokenName, tokenElementId } from '../shared/tokens.ts';
 import { changeKey, type EditContext, isTokenTracked, type TrackedEdit } from './edits.ts';
 import { sameTokenValueExactly } from './tokenValues.ts';
 
 /** A token going from the value the page has to another. */
 export interface TokenChange {
   name: string;
+  /** The theme whose declaration it is (`.dark`), when the page declares the token under one that was in force: another edit of the same token. */
+  selector?: string;
   /** What Claude is told it was: the declaration's own text where the page could say (`var(--blue-500)`), else the computed value. */
   from: string;
   /** What the page computed it to when the edit began, when that is not `from`: the value that was on screen. */
@@ -17,6 +19,8 @@ export interface TokenChange {
   to: string;
   /** The project files that declare it, when known: where Claude changes it. */
   declaredIn?: string[];
+  /** The media queries the page declares the token again under (another value at those widths), for Claude to know. */
+  media?: string[];
   /**
    * Start from `from` even if the token has an edit: the page now declares what the last edit asked for (it was
    * verified), so that edit's `from` is no longer what is in source.
@@ -28,13 +32,21 @@ export interface TokenChange {
 export const sameText = (a: string, b: string): boolean =>
   a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
 
-/** The edit on this token, if there is one. */
-export function tokenEdit(edits: readonly TrackedEdit[], name: string): TrackedEdit | undefined {
-  return edits.find((t) => t.elementId === tokenElementId(name));
+/** The edit on this declaration of the token, the base one or a theme's, if there is one. */
+export function tokenEdit(edits: readonly TrackedEdit[], name: string, selector?: string): TrackedEdit | undefined {
+  return edits.find((t) => t.elementId === tokenElementId(name, selector));
 }
+
+/** The selectors of the themes the board has token edits in, each once: what a screen is asked to read whether or not its page is in the theme. */
+export const themesEdited = (edits: readonly TrackedEdit[]): string[] => [
+  ...new Set(edits.flatMap((t) => tokenScopeOf(t) ?? [])),
+];
 
 /** The token a tracked edit is about, or null for an element's. */
 export const tokenNameOf = (t: TrackedEdit): string | null => t.edit.token?.name ?? null;
+
+/** The theme whose declaration a tracked token edit changes, or undefined for the base declaration (and for an element's edit). */
+export const tokenScopeOf = (t: TrackedEdit): string | undefined => t.edit.token?.selector;
 
 /** The value a token edit shows in the screens. */
 export function tokenValueOf(t: TrackedEdit): string | undefined {
@@ -60,10 +72,11 @@ function startOf(existing: TrackedEdit | undefined, change: TokenChange): { from
  * drops the edit. A name that isn't a token changes nothing.
  */
 export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: EditContext): TrackedEdit[] {
-  const { name, to, declaredIn } = change;
-  if (!isTokenName(name)) return edits;
-  const elementId = tokenElementId(name);
-  const existing = tokenEdit(edits, name);
+  const { name, to, declaredIn, selector } = change;
+  if (!isTokenName(name) || (selector !== undefined && !isThemeSelector(selector))) return edits;
+  const elementId = tokenElementId(name, selector);
+  const existing = tokenEdit(edits, name, selector);
+  const widths = change.media ?? existing?.edit.token?.media;
   const { from, computed } = startOf(existing, change);
   if (sameTokenValueExactly(from, to) || (computed !== undefined && sameTokenValueExactly(computed, to))) {
     return edits.filter((t) => t !== existing);
@@ -79,7 +92,9 @@ export function recordToken(edits: TrackedEdit[], change: TokenChange, ctx: Edit
       css: ctx.css,
       token: {
         name,
+        ...(selector ? { selector } : {}),
         ...(files?.length ? { declaredIn: files } : {}),
+        ...(widths?.length ? { media: widths } : {}),
         ...(computed !== undefined && !sameText(computed, from) ? { computed } : {}),
       },
       changes: [{ prop: name, from, to }],

@@ -44,7 +44,7 @@ function tokenAgrees(
   return (
     t.frameId === '' &&
     t.group === '' &&
-    t.elementId === tokenElementId(name) &&
+    t.elementId === tokenElementId(name, edit.token?.selector) &&
     Object.keys(values).length === 1 &&
     pair?.from === change.from &&
     pair.to === change.to
@@ -52,7 +52,7 @@ function tokenAgrees(
 }
 
 function parseSaved(t: unknown): TrackedEdit | null {
-  if (!isObject(t) || !str(t.frameId, 64) || !str(t.elementId, 200) || !str(t.group, 64)) return null;
+  if (!isObject(t) || !str(t.frameId, 64) || !str(t.elementId, 260) || !str(t.group, 64)) return null;
   if (!isEdit(t.edit) || !isObject(t.values)) return null;
   if (t.edit.thread !== undefined && !isId(t.edit.thread)) return null;
   const values = parsePairs(t.values);

@@ -86,6 +86,25 @@ describe('a token edit and what an element’s context says', () => {
     expect(out.tokens).toEqual({ '--color-brand': '#1f6feb' });
   });
 
+  it('names the theme whose declaration it is and gives no base text, which isn’t that declaration’s', () => {
+    const themed = { ...token, token: { ...token.token, selector: '.dark' } } as Edit;
+    expect(editContext(themed, project as never).token).toEqual({
+      name: '--color-brand',
+      selector: '.dark',
+      declaredIn: ['src/app.css'],
+      declaredAs: null,
+      computed: null,
+    });
+  });
+
+  it('passes on the media queries the page declares the token again under, which are not what changed', () => {
+    const widths = { ...token, token: { ...token.token, media: ['(min-width: 5000px)'] } } as Edit;
+    expect(editContext(widths, project as never).token).toMatchObject({
+      name: '--color-brand',
+      media: ['(min-width: 5000px)'],
+    });
+  });
+
   it('falls back on the project’s files when the edit lists none', () => {
     const bare = { ...token, token: { name: '--color-brand' } } as Edit;
     expect(editContext(bare, project as never).token).toMatchObject({ declaredIn: ['src/theme.css'], computed: null });

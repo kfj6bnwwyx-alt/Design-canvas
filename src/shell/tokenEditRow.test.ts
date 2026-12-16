@@ -12,14 +12,14 @@ const [tracked] = recordToken(
   ctx(),
 );
 
-function row(uncheckable = false) {
+function row(uncheckable = false, shown = tracked) {
   const on = { onSelect: vi.fn(), onRemove: vi.fn(), onOpenThread: vi.fn(), onResend: vi.fn(), onWithdraw: vi.fn() };
   const view = render(
     createElement(
       'ul',
       null,
       createElement(EditRow, {
-        tracked,
+        tracked: shown,
         selected: false,
         sent: undefined,
         stale: false,
@@ -50,6 +50,13 @@ describe('the edits list for a token edit', () => {
     expect(target.title).toBe('Declared in tokens.css');
     target.click();
     expect(on.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('names a theme’s declaration of the token by the theme, so it is no second copy of the base one', () => {
+    const [themed] = recordToken([], { name: '--brand', selector: '.dark', from: '#58a6ff', to: '#ff0000' }, ctx());
+    const { host } = row(false, themed);
+    expect(host.querySelector('.edit-name')?.textContent).toBe('--brand in .dark');
+    expect((host.querySelector('.edit-target') as HTMLButtonElement).title).toBe('The declaration under .dark');
   });
 
   it('says why it waits only when told no screen can check it', () => {

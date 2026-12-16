@@ -15,6 +15,10 @@ import { samePage } from '../src/shared/paths.ts';
 import { appendOwnFile, canvasFile, readOwnTail } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
+/** What the activity log calls a token edit: the token, and the theme whose declaration it changes. */
+const tokenLabel = (token: NonNullable<Edit['token']>): string =>
+  token.selector ? `${token.name} in ${token.selector}` : token.name;
+
 const KEEP = 500;
 /** On start, only the tail is read; past this size the file is rotated to activity.old.jsonl. */
 const TAIL_BYTES = 512 * 1024;
@@ -64,7 +68,7 @@ export class ActivityLog {
       edit: edit.id,
       page: edit.element?.page ?? '',
       selector: edit.element?.selector ?? '',
-      text: edit.element ? edit.element.text : edit.token.name,
+      text: edit.element ? edit.element.text : tokenLabel(edit.token),
       ...(edit.variant && { variant: edit.variant }),
       changes: edit.changes.map((c) => `${c.prop} ${c.from} → ${c.to}`).join('; '),
       ...(detail && { detail }),

@@ -91,14 +91,20 @@ interface EditRowProps {
 
 /** An edit by name: a token's own, else its element's text, else its tag and first class (names.ts, as the Design header gives it). */
 export const editName = (e: Edit): string =>
-  e.token ? e.token.name : elementLabel(e.element.text, tagOf(e.element.html), e.element.classes);
+  e.token
+    ? e.token.selector
+      ? `${e.token.name} in ${e.token.selector}`
+      : e.token.name
+    : elementLabel(e.element.text, tagOf(e.element.html), e.element.classes);
 
 /** What the name's tooltip says: where to find the element in the source, or where the token is declared. */
 const editWhere = (e: Edit): string =>
   e.token
-    ? e.token.declaredIn?.length
-      ? `Declared in ${e.token.declaredIn.join(', ')}`
-      : 'A design token'
+    ? e.token.selector
+      ? `The declaration under ${e.token.selector}`
+      : e.token.declaredIn?.length
+        ? `Declared in ${e.token.declaredIn.join(', ')}`
+        : 'A design token'
     : e.element.selector;
 
 function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, agent: string): string {

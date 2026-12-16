@@ -487,3 +487,207 @@ test('at 520px the panel body is one scroll area that reaches the last token, an
   ]);
   expect(send && activity && send.y + send.height <= activity.y).toBe(true);
 });
+
+/** Writes `value` over the token's declaration in refs.css, as the source change Claude would make. */
+function declareRef(_html: HTMLElement, [name, value]: string[]) {
+  const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/refs.css'));
+  const rules = Array.from(sheet?.cssRules ?? []).filter((r): r is CSSStyleRule => r instanceof CSSStyleRule);
+  rules.find((r) => r.selectorText === ':root')?.style.setProperty(name, value);
+}
+
+/** The board with the Tokens page's screen and the page of tokens that follow tokens, nothing chosen. */
+async function openRefs(page: Page) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/refs.html' }] } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(screen(page, 1).locator('.ref-note')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row(page, '--ref-b')).toBeVisible();
+}
+
+test('a token that points at another says so, goes to it, and takes a reference typed in place of a value', async ({
+  page,
+}) => {
+  await openRefs(page);
+  const b = row(page, '--ref-b');
+  await expect(b.locator('.token-follows')).toHaveText('var(--ref-a)');
+  // The way to the token it points at: its row is shown and its field has the focus.
+  await b.getByRole('button', { name: 'Edit --ref-a' }).click();
+  await expect(row(page, '--ref-a').locator('input[type="color"]')).toBeFocused();
+
+  // A reference to a token the page doesn't have, and one that comes back round to this token, are refused with a reason.
+  const typed = b.getByRole('textbox', { name: '--ref-b points at' });
+  await typed.fill('--nope');
+  await typed.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveText('No token is called --nope.');
+  await typed.fill('var(--ref-c)');
+  await typed.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveText(
+    '--ref-c follows --ref-b, so that would go round in a circle.',
+  );
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+
+  // Another token's name is a reference to it: shown at once, and sent as a reference over the old one.
+  await typed.fill('--ref-d');
+  await typed.press('Enter');
+  await expect(page.locator('.token-problem')).toHaveCount(0);
+  await expect.poll(() => tokenIn(page, 1, '--ref-b')).toBe('#123456');
+  await expect(b.locator('.token-follows')).toHaveText('var(--ref-d)');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([{ prop: '--ref-b', from: 'var(--ref-a)', to: 'var(--ref-d)' }]);
+
+  // Claude writes the reference: the page declares it, computes the same, and the edit is verified.
+  for (const i of [0, 1]) await screen(page, i).locator('html').evaluate(declareRef, ['--ref-b', 'var(--ref-d)']);
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+});
+
+test('a literal that happens to equal the token it was to point at does not verify the edit', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openRefs(page);
+  const typed = row(page, '--ref-b').getByRole('textbox', { name: '--ref-b points at' });
+  await typed.fill('var(--ref-d)');
+  await typed.press('Enter');
+  const edit = await sendOne(page);
+  for (const i of [0, 1]) await screen(page, i).locator('html').evaluate(declareRef, ['--ref-b', '#123456']);
+  await applied(page, edit.id);
+  // Never verified, though the page computes the value asked for: it ends as failed, with the reference that was wanted.
+  // The page is reloaded at the end of the check and then declares what its source does, which is what the message names.
+  await expect(page.locator('.edit-state')).toContainText('Failed: --ref-b: wanted var(--ref-d), declared as', {
+    timeout: 25_000,
+  });
+});
+
+const chooseTheme = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: /^(Theme|App default|Dark|Light)$/ }).click();
+  await page.getByRole('menuitemradio', { name }).click();
+};
+
+/** What a screen's page declares a theme's rule as: the text of `selector`'s custom property in tokens.css. */
+const declaredUnder = (page: Page, i: number, selector: string, name: string) =>
+  screen(page, i)
+    .locator('html')
+    .evaluate(
+      (_el, [sel, n]) => {
+        const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/tokens.css'));
+        const rule = Array.from(sheet?.cssRules ?? []).find((r) => r instanceof CSSStyleRule && r.selectorText === sel);
+        return (rule as CSSStyleRule | undefined)?.style.getPropertyValue(n).trim();
+      },
+      [selector, name],
+    );
+
+const setDeclaredUnder = (page: Page, i: number, selector: string, name: string, value: string) =>
+  screen(page, i)
+    .locator('html')
+    .evaluate(
+      (_el, [sel, n, v]) => {
+        const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/tokens.css'));
+        const rule = Array.from(sheet?.cssRules ?? []).find((r) => r instanceof CSSStyleRule && r.selectorText === sel);
+        (rule as CSSStyleRule).style.setProperty(n, v);
+      },
+      [selector, name, value],
+    );
+
+test('with a theme showing, a token the theme sets again is edited for that theme, shown only where it applies, and sent with its selector', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await chooseTheme(page, 'Dark');
+  for (const i of [0, 1]) await expect(screen(page, i).locator('html')).toHaveClass(/\bdark\b/);
+  // The panel says which value it edits, and shows the dark one.
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#58a6ff');
+  await setBrand(page, '#ff0000');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  // Back on the light theme the page's own value shows: the dark edit never reached it.
+  await chooseTheme(page, 'App default');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#1f6feb');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#1f6feb');
+  // A value for the light theme is a second edit of the same token, and the dark one is where it was.
+  await setBrand(page, '#00ff00');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+  await chooseTheme(page, 'Dark');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#ff0000');
+
+  await page.getByRole('button', { name: /^Send 2 edits to Claude$/ }).click();
+  const { edits } = await pendingFromClaude();
+  expect(edits.map((e: { token: unknown; changes: unknown }) => [e.token, e.changes])).toEqual(
+    expect.arrayContaining([
+      [
+        { name: '--brand', selector: '.dark', declaredIn: ['tokens.css'] },
+        [{ prop: '--brand', from: '#58a6ff', to: '#ff0000' }],
+      ],
+      [{ name: '--brand', declaredIn: ['tokens.css'] }, [{ prop: '--brand', from: '#1f6feb', to: '#00ff00' }]],
+    ]),
+  );
+});
+
+test('a theme’s edit is checked against that theme’s rule, whatever theme the screens show, and undo keeps the two edits apart', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTwoSizes(page);
+  await chooseTheme(page, 'Dark');
+  // The row is the dark rule's once the panel has read the page in the theme.
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await setBrand(page, '#ff0000');
+  await chooseTheme(page, 'App default');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await page.getByRole('heading', { name: /^Tokens/ }).click();
+  await setBrand(page, '#00ff00');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // The light edit is undone and the dark one stays: it still shows in a screen forced dark.
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#1f6feb');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  const edit = await sendOne(page);
+  expect(edit.token.selector).toBe('.dark');
+  // Claude changes the `.dark` rule; the screens are on the light theme, so a read of what they show could not tell.
+  for (const i of [0, 1, 2, 3]) await setDeclaredUnder(page, i, '.dark', '--brand', '#ff0000');
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+  expect(await declaredUnder(page, 0, '.dark', '--brand')).toBe('#ff0000');
+});
+
+test('a base value is not forced over a theme that sets the token itself: the page’s own value shows in that theme', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await setBrand(page, '#00ff00');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
+  await chooseTheme(page, 'Dark');
+  // The base edit is for where the base declaration is in force; the dark rule's own value is.
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#58a6ff');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#58a6ff');
+  await expect(row(page, '--brand')).not.toHaveClass(/is-edited/);
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await chooseTheme(page, 'App default');
+  for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
+});
+
+test('a token the page declares again for some widths says so, is edited for its base declaration, and tells Claude of the other', async ({
+  page,
+}) => {
+  await openRefs(page);
+  await expect(row(page, '--ref-a').locator('.token-widths')).toHaveText(
+    'Another value at some widths: (min-width: 5000px)',
+  );
+  await expect(row(page, '--ref-d').locator('.token-widths')).toHaveCount(0);
+  // The value shown is the one these screens have, and a change is made to that one.
+  await expect(row(page, '--ref-a').locator('.color-value')).toHaveText('#ff8800');
+  await row(page, '--ref-a').locator('input[type="color"]').fill('#112233');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--ref-a')).toBe('#112233');
+  const edit = await sendOne(page);
+  expect(edit.token).toMatchObject({ name: '--ref-a', media: ['(min-width: 5000px)'] });
+  expect(edit.token.selector).toBeUndefined();
+  expect(edit.changes).toEqual([{ prop: '--ref-a', from: '#ff8800', to: '#112233' }]);
+});

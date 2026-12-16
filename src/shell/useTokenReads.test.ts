@@ -30,6 +30,27 @@ describe('useTokenReads', () => {
     expect(result.current.learned).toBeGreaterThan(before);
   });
 
+  it('asks for the themes the board has edits in, and for none when it has none', async () => {
+    const send = vi.fn();
+    const sending = { send } as unknown as Inspectors;
+    let scopes: string[] = [];
+    const { result, rerender } = renderHook(() => useTokenReads(sending, [frame], scopes));
+    await act(async () => {
+      void result.current.read('a');
+    });
+    expect(send).toHaveBeenLastCalledWith('a', { type: 'read-tokens', requestId: expect.any(String) });
+    scopes = ['.dark'];
+    rerender();
+    await act(async () => {
+      void result.current.read('a');
+    });
+    expect(send).toHaveBeenLastCalledWith('a', {
+      type: 'read-tokens',
+      requestId: expect.any(String),
+      scopes: ['.dark'],
+    });
+  });
+
   it('still takes a real answer, with its tokens, after a silent one', async () => {
     const { result } = renderHook(() => useTokenReads(inspectors, [frame]));
     await act(async () => {
