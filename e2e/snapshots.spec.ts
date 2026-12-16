@@ -685,7 +685,12 @@ test('with the app down, a link clicked in Interact on a snapshot goes to that p
   // The app is back: the live page of the screen is at the page the link went to.
   await startSite();
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 30_000 });
-  await expect(screen.locator('> iframe').contentFrame().getByText(/Shadow content: \d+ open orders/)).toBeVisible({
+  await expect(
+    screen
+      .locator('> iframe')
+      .contentFrame()
+      .getByText(/Shadow content: \d+ open orders/),
+  ).toBeVisible({
     timeout: 30_000,
   });
 });
