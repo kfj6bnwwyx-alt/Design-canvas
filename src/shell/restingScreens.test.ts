@@ -172,3 +172,33 @@ describe('what needs a live page', () => {
       expect(needsLivePage(msg), msg.type).toBe(false);
   });
 });
+
+describe('code changed under live screens', () => {
+  it('is noted when a live page that was not used loads again, not for a first load, a wake or a page someone used', () => {
+    let now = 1000;
+    const r = new RestingScreens(() => now);
+    r.pageLoaded('a');
+    expect(r.staleSince()).toBeNull();
+    r.rest(['b']);
+    r.wake('b', true);
+    r.pageLoaded('b');
+    expect(r.staleSince()).toBeNull();
+    r.touched('a');
+    now = 2000;
+    r.pageLoaded('a');
+    expect(r.staleSince()).toBeNull();
+    now = 3000;
+    r.pageLoaded('a');
+    expect(r.staleSince()).toBe(3000);
+  });
+
+  it('does not count a wake only for a new snapshot as use of the screen', () => {
+    let now = 5000;
+    const r = new RestingScreens(() => now);
+    r.rest(['a']);
+    now = 7000;
+    r.wake('a', true);
+    expect(r.state('a')).toBe('waking');
+    expect(r.wokeAt('a')).toBeNull();
+  });
+});

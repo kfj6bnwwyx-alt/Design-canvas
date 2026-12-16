@@ -21,6 +21,7 @@ function facts(frames: FrameModel[], over: Partial<Facts> = {}): Facts {
     needsPage: new Set(),
     lastUsed: new Map(),
     resting: () => false,
+    waking: () => false,
     touched: () => false,
     loadedAt: () => null,
     wokeAt: () => null,
@@ -39,6 +40,7 @@ describe('a screen as the plan takes it', () => {
         needsPage: new Set(['a']),
         lastUsed: new Map([['a', 500]]),
         resting: () => true,
+        waking: () => true,
         touched: () => true,
         loadedAt: () => 100,
         snapshotAt: () => 300,
@@ -47,6 +49,7 @@ describe('a screen as the plan takes it', () => {
     expect(c).toEqual({
       id: 'a',
       resting: true,
+      waking: true,
       using: true,
       lastUsed: 500,
       needsPage: true,
