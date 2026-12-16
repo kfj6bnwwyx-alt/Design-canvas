@@ -1,9 +1,12 @@
-import { useState } from 'react';
-import { type ActivityEvent, describeEvent } from '../shared/activity.ts';
+import { useId, useState } from 'react';
+import { describeEvent } from '../shared/activity.ts';
 import { samePage } from '../shared/paths.ts';
+import { Grabber } from './Grabber.tsx';
+import type { ActivityViewApi } from './useActivityView.ts';
 
 interface Props {
-  events: ActivityEvent[];
+  /** Open or collapsed, what is listed, what is new and what was cleared. */
+  view: ActivityViewApi;
   /** The earlier events couldn't be loaded, so the list may be missing some. */
   failed?: boolean;
   /** The active screen's page, for "This page". */
@@ -13,18 +16,41 @@ interface Props {
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The activity log, newest first: who sent, applied, verified, failed or withdrew each edit. */
-export function ActivityList({ events, failed, page }: Props) {
-  const [open, setOpen] = useState(false);
+export function ActivityList({ view, failed, page }: Props) {
+  const { open, setOpen, shown: events, unseen, isCleared } = view;
   const [onlyPage, setOnlyPage] = useState(false);
+  const bodyId = useId();
   const shown = (onlyPage ? events.filter((e) => samePage(e.page, page)) : events).slice().reverse();
+  const news = !open && unseen > 0;
   return (
-    <section className="activity">
-      <button type="button" className="activity-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span>Activity</span>
-        {events.length > 0 && <span className="count">{events.length}</span>}
-      </button>
-      {open && (
-        <>
+    <section className={`activity${open ? ' is-open' : ''}`}>
+      {open && <Grabber kind="activity" label="Resize the activity list" />}
+      <div className="activity-head">
+        <button
+          type="button"
+          className="activity-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          aria-label={news ? `Activity, ${unseen} new` : 'Activity'}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="activity-chevron" aria-hidden="true" />
+          <span>Activity</span>
+          {news && <span className="activity-new">{unseen}</span>}
+        </button>
+        {open && events.length > 0 && (
+          <button
+            type="button"
+            className="link-btn activity-clear"
+            onClick={view.clear}
+            title="Hide what's listed here"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <div className="activity-collapse" id={bodyId} inert={!open}>
+        <div className="activity-inner">
           <div className="scope" role="radiogroup" aria-label="Activity on">
             <button
               type="button"
@@ -50,6 +76,14 @@ export function ActivityList({ events, failed, page }: Props) {
               Couldn't load the earlier activity. Trying again.
             </p>
           )}
+          {isCleared && (
+            <p className="activity-cleared">
+              <span>Earlier activity is hidden.</span>
+              <button type="button" className="link-btn" onClick={view.showEarlier}>
+                Show earlier
+              </button>
+            </p>
+          )}
           {shown.length ? (
             <ol className="activity-list">
               {shown.map((e) => (
@@ -71,10 +105,14 @@ export function ActivityList({ events, failed, page }: Props) {
               ))}
             </ol>
           ) : (
-            !failed && <p className="hint activity-empty">Nothing yet: sending an edit starts the log.</p>
+            !failed && (
+              <p className="hint activity-empty">
+                {isCleared ? 'Nothing since you cleared it.' : 'Nothing yet: sending an edit starts the log.'}
+              </p>
+            )
           )}
-        </>
-      )}
+        </div>
+      </div>
     </section>
   );
 }
