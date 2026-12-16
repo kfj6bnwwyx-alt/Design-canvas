@@ -6,6 +6,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
+import { crlf, mixedEnds } from './corpus.ts';
 import { applyFixes } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
 import { editorSchema } from './schema.ts';
@@ -226,31 +227,85 @@ describe('blocks that read as they do only after the block before them', () => {
   });
 });
 
-/** One document read, checked untouched, edited and written: what's wrong with it, if anything. */
-function oneDocument(r: Random): string | null {
-  const blocks = Array.from({ length: 2 + Math.floor(r.rnd() * 5) }, () => r.pick(POOL));
-  const body = `${blocks.map((b, i) => (i ? r.pick(['\n\n', '\n\n', '\n\n\n', '\n']) : '') + b).join('')}\n`;
-  const read = readDoc(body, schema);
-  if (!read) return null;
+type Ends = 'lf' | 'crlf' | 'mixed';
+
+/** The text with the line endings of the kind: all LF, all CR LF, or each one either. */
+const withEnds = (md: string, ends: Ends, r: Random): string =>
+  ends === 'crlf' ? crlf(md) : ends === 'mixed' ? mixedEnds(md, r.rnd) : md;
+
+/** A fault in the line endings of what's written: with all CR LF in, no LF alone; always, no CR alone. */
+function endsFault(out: string, ends: Ends): string | null {
+  if (/\r(?!\n)/.test(out)) return 'a carriage return alone';
+  return ends === 'crlf' && /(?<!\r)\n/.test(out) ? 'a line ending that is not CR LF' : null;
+}
+
+/** A document read and edited by `rng`, then written: the edit and its result, or why it can't be. */
+interface Edited {
+  items: Item[];
+  doc: PmNode;
+  written: ReturnType<typeof writeDocument>;
+}
+
+function editedWith(read: NonNullable<ReturnType<typeof readDoc>>, rng: Random): Edited {
   const sources = sourcesOf(read.doc, read);
-  if (writeDocument(read.doc, sources).markdown !== body) return `untouched ${JSON.stringify(body)}`;
   const items = edit(
-    r,
+    rng,
     read.doc.content.content.map((node, i) => ({ node, kept: read.sources[i]?.text ?? null })),
   );
   const doc = read.doc.copy(Fragment.from(items.map((x) => x.node)));
-  let written: ReturnType<typeof writeDocument>;
+  return { items, doc, written: writeDocument(doc, sources) };
+}
+
+/** One document read, checked untouched, edited and written: what's wrong with it, if anything. */
+function oneDocument(r: Random, ends: Ends = 'lf'): string | null {
+  const blocks = Array.from({ length: 2 + Math.floor(r.rnd() * 5) }, () => r.pick(POOL));
+  const plain = `${blocks.map((b, i) => (i ? r.pick(['\n\n', '\n\n', '\n\n\n', '\n']) : '') + b).join('')}\n`;
+  const body = withEnds(plain, ends, r);
+  const read = readDoc(body, schema);
+  // A text the editor doesn't take (too complex) is no fault, unless it takes the same text with LF endings.
+  if (!read) return readDoc(plain, schema) ? `not read ${JSON.stringify(body)}` : null;
+  if (writeDocument(read.doc, sourcesOf(read.doc, read)).markdown !== body) return `untouched ${JSON.stringify(body)}`;
+  // With other endings the same edit is made again on the text with LF ones, to see it written alike.
+  const seed = ends === 'lf' ? 0 : Math.floor(r.rnd() * 1e9) + 1;
+  let out: Edited;
   try {
-    written = writeDocument(doc, sources);
+    out = editedWith(read, seed ? seeded(seed) : r);
   } catch {
-    return `unsaved ${JSON.stringify(body)} ${JSON.stringify(items.map((x) => x.kept ?? x.node.toString()))}`;
+    return `unsaved ${JSON.stringify(body)}`;
   }
+  const { items, doc, written } = out;
   // What the editor shows after taking off what couldn't be written.
   const shown = applyFixes(new Transform(doc), written.fixes);
   const meant = items.map((x, i) => ({ ...x, node: shown.doc.child(i) }));
-  const why = fault(written.markdown, meant);
+  const why = fault(written.markdown, meant) ?? endsFault(written.markdown, ends) ?? alike(plain, seed, written, ends);
   return why && `${why}\n  body=${JSON.stringify(body)}\n  out=${JSON.stringify(written.markdown)}`;
 }
+
+/** Whether the same edit of the text with LF endings is written as this one is, seen with LF ones. Null if so. */
+function alike(plain: string, seed: number, written: { markdown: string }, ends: Ends): string | null {
+  if (!seed) return null;
+  const read = readDoc(plain, schema);
+  const lf = read ? editedWith(read, seeded(seed)).written.markdown : null;
+  const seen = written.markdown.replace(/\r\n/g, '\n');
+  if (lf !== seen) return `with ${ends} endings it is written otherwise than with LF: ${JSON.stringify(lf)}`;
+  return ends === 'crlf' && written.markdown !== (lf ?? '').replace(/\n/g, '\r\n') ? 'not all CR LF' : null;
+}
+
+describe('documents with Windows or mixed line endings, edited block by block', () => {
+  it.each([
+    [3, 'crlf'],
+    [5, 'mixed'],
+    [9, 'mixed'],
+  ] as const)('are written as the LF ones are, the untouched blocks as they were (seed %i, %s)', (seed, ends) => {
+    const r = seeded(seed + 40);
+    const faults: string[] = [];
+    for (let k = 0; k < 2000; k++) {
+      const why = oneDocument(r, ends);
+      if (why) faults.push(why);
+    }
+    expect(faults.slice(0, 5)).toEqual([]);
+  });
+});
 
 describe('documents edited block by block', () => {
   it.each([3, 5, 9])(

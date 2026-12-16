@@ -6,6 +6,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { type MdBlock, parseMarkdown } from '../../shared/markdown.ts';
+import { crlf, lfOnly, mixedEnds } from './corpus.ts';
 import { applyFixes, fixNames } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
 import { editorSchema } from './schema.ts';
@@ -699,5 +700,71 @@ describe('the last resort for blocks that can’t be kept apart', () => {
     expect(back.childCount).toBe(4);
     for (let i = 0; i < 4; i++) expect(meaning(back.child(i))).toBe(meaning(shown.child(i)));
     expect(written.markdown).toContain('> quote\n\nEnd changed.\n');
+  });
+});
+
+describe('a document with Windows or mixed line endings', () => {
+  const swap = (n: PmNode[]) => [n[1], n[0], ...n.slice(2)] as PmNode[];
+  const BODIES = [
+    'Intro\n\nSecond *em* para\nwrapped.\n\n- a\n- b\n\n> quote\n> two\n\n```\ncode\n```\n',
+    '# Heading\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n    indented\n\n<div>\nhtml\n</div>\n',
+    'A\n\n```\nunclosed',
+    '- a\n- b\n\nmiddle\n\n- c\n- d\n',
+  ];
+  const draw = (seed: number) => {
+    let s = seed;
+    return () => {
+      s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
+      return s / 0x7fffffff;
+    };
+  };
+  const EDITS: [string, (n: PmNode[]) => PmNode[]][] = [
+    ['nothing', (n) => n],
+    ['a paragraph added', (n) => [...n, para('new para')]],
+    ['two blocks swapped', swap],
+    ['the first block deleted', (n) => n.slice(1)],
+    [
+      'the first block typed into',
+      (n) => [n[0]?.type.name === 'paragraph' ? para('typed') : (n[0] as PmNode), ...n.slice(1)],
+    ],
+  ];
+
+  it.each(BODIES)('is read as no more than the text says: no carriage return in the editor (%#)', (body) => {
+    for (const text of [crlf(body), mixedEnds(body, draw(3))]) {
+      const r = read(text);
+      expect(JSON.stringify(r.doc.toJSON())).not.toContain('\\r');
+      expect(r.sources.every((s) => !s.text.includes('\r') && !s.lead.includes('\r'))).toBe(true);
+    }
+  });
+
+  it.each(BODIES)('is written back byte for byte when nothing changed (%#)', (body) => {
+    for (const text of [crlf(body), mixedEnds(body, draw(5)), mixedEnds(body, draw(8))]) {
+      expect(edited(text, (n) => n)).toBe(text);
+    }
+  });
+
+  it.each(BODIES.flatMap((b) => EDITS.map(([name, edit]) => [name, b, edit] as const)))(
+    'writes what changed with its line endings, and the rest as it was: %s (%#)',
+    (_name, body, edit) => {
+      const plain = edited(body, edit) ?? '';
+      expect(edited(crlf(body), edit)).toBe(crlf(plain));
+      // Mixed: unchanged blocks keep each line's own ending; seen as LF, it is what the LF text gives.
+      const mixed = mixedEnds(body, draw(11));
+      expect(lfOnly(edited(mixed, edit) ?? '')).toBe(plain);
+    },
+  );
+
+  it('uses the ending most lines have for a block that is written afresh', () => {
+    const mostly = 'one\r\n\r\ntwo\r\nlines\n\nthree\r\n';
+    const out = edited(mostly, (n) => [...n.slice(0, 1), para('a\nb'), ...n.slice(2)]) ?? '';
+    expect(out.startsWith('one\r\n\r\n')).toBe(true);
+    expect(out.endsWith('three\r\n')).toBe(true);
+    const fewer = 'one\n\ntwo\r\nlines\n\nthree\n';
+    expect(edited(fewer, (n) => [...n.slice(0, 1), para('x'), ...n.slice(2)])).toBe('one\n\nx\n\nthree\n');
+  });
+
+  it('is not read when a line ends in a carriage return alone', () => {
+    expect(readDoc('one\rtwo\r\n', schema)).toBeNull();
+    expect(readDoc('one\r\ntwo\r', schema)).toBeNull();
   });
 });

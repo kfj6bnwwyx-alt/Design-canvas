@@ -273,6 +273,57 @@ test('a file renamed by hand in the folder takes its card along, and a file that
   await expect(card).toHaveAttribute('data-doc', 'by-a-shell');
 });
 
+test('a document with Windows line endings opens formatted, and what is typed in it keeps them, every line it had too', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const windows =
+    '---\r\ntitle: Windows\r\n---\r\n\r\n# Head\r\n\r\nFirst\r\nsecond line.\r\n\r\n- a\r\n- b\r\n\r\nLast para.\r\n';
+  // Two lines end with LF alone, among CR LF: they're kept as they are in a block nobody changes.
+  const mixed = 'One\r\n\r\nTwo\nlines\r\n\r\nThree\r\n';
+  await fs.writeFile(`${DOCS}/windows.md`, windows);
+  await fs.writeFile(`${DOCS}/mixed.md`, mixed);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: 'Place Windows on the board' }).click();
+  await page.getByRole('button', { name: 'Place mixed on the board' }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card[data-doc="windows"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  // Formatted, with no note about line endings.
+  await expect(richText(page).locator('h1')).toHaveText('Head');
+  await expect(reader.locator('.doc-editor-notice')).toHaveCount(0);
+  // Opened and left alone, the file is as it was.
+  await page.waitForTimeout(800);
+  expect(await fs.readFile(`${DOCS}/windows.md`, 'utf8')).toBe(windows);
+
+  await richText(page).getByText('Last para.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/windows.md`, 'utf8')).toBe(windows.replace('Last para.', 'Last para. More'));
+  // Source shows it as lines, and typing there keeps the endings too.
+  const source = await sourceText(page);
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('X');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/windows.md`, 'utf8')).toBe(
+    windows.replace('Last para.\r\n', 'Last para. More\r\nX'),
+  );
+  await page.keyboard.press('Escape');
+
+  await expect(reader).toHaveCount(0);
+  await page.locator('.doc-card[data-doc="mixed"]').dblclick();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  await richText(page).getByText('One', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await expect(page.getByRole('dialog').locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/mixed.md`, 'utf8')).toBe(mixed.replace('One', 'One!'));
+});
+
 test('typing in a document removed elsewhere stays on screen and can be saved as a new one', async ({ page }) => {
   await open(page);
   const slug = await writeDoc(page, 'Draft plan', 'Kept');
