@@ -319,7 +319,7 @@ export type ShellMessage =
   /** The board is being panned or zoomed by a wheel just now: a wheel that comes onto this screen carries that on. */
   | { type: 'board-wheel' }
   /**
-   * A scroll that began in this screen goes on with the pointer off it (the board's own wheel events, in the page's px):
+   * A scroll that began in this screen goes on with the pointer off it (the board's own wheel events, as they came):
    * the page scrolls the box that was scrolling, as the browser does for a scroll container. Not for the inspector
    * that only reads.
    */

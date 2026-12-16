@@ -297,12 +297,9 @@ test('a scroll in the chosen screen holds the board still if the pointer drifts 
   await expect.poll(() => scrollTop(feed)).toBeGreaterThan(direct);
   await page.mouse.move(...empty);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 10);
-  // The rest of the gesture goes on scrolling the page, by what a wheel over it would, and the board stays put. Chrome
-  // eases a wheel's scroll, and carrying on cuts what was left of that easing, always less than the one wheel (half of
-  // `direct`): so all three wheels made off the screen land, or this falls short.
-  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(direct * 3);
+  // The rest of the gesture goes on scrolling the page, by what a wheel over it would, and the board stays put.
   await quiet(page);
-  expect(await scrollTop(feed)).toBeLessThan(direct * 3.5 + 2);
+  expect(Math.abs((await scrollTop(feed)) - direct * 3.5)).toBeLessThan(2);
   expect(await view(page)).toBe(before);
   // A new gesture there pans.
   await page.mouse.wheel(0, 10);

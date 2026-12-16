@@ -36,10 +36,11 @@ export interface BoardWheel {
   kept: (frameId: string, iframe: Element | undefined, now: number) => void;
   /**
    * Carry on a scroll a screen kept after the pointer left it: a wheel the board held still for it (`'hold'`) goes to that
-   * screen, bounded like what a screen forwards and scaled by the board's zoom to the page's own px. False when no
+   * screen, bounded like what a screen forwards and as it came: a browser scrolls a scaled screen's page by a wheel's own
+   * px, whatever the zoom, so a step made off the screen moves it as one made over it. False when no
    * screen keeps the gesture, or for a zoom.
    */
-  forward: (wheel: Wheel, now: number, zoom: number) => boolean;
+  forward: (wheel: Wheel, now: number) => boolean;
   /** Who takes what `forward` sends. */
   scrollingWith: (send: (frameId: string, wheel: Wheel) => void) => void;
   /** The board was moved by a wheel: on its own page, or forwarded by screen `from`. */
@@ -97,11 +98,11 @@ export function createBoardWheel(pointerOn: (iframe: Element | undefined) => boo
       latch.claim('item', now);
       keeper = frameId;
     },
-    forward: (wheel, now, zoom) => {
+    forward: (wheel, now) => {
       if (wheel.zoom || keeper === null || !heldBy(now)) return false;
       const bounded = budget(keeper).take(wheel, now);
       if (!bounded) return false;
-      scrollWith(keeper, { dx: bounded.dx / zoom, dy: bounded.dy / zoom, zoom: false });
+      scrollWith(keeper, { dx: bounded.dx, dy: bounded.dy, zoom: false });
       return true;
     },
     scrollingWith: (send) => {
