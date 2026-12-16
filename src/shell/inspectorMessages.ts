@@ -134,14 +134,13 @@ const owed = new Map<string, string>();
  * app is back. Where there's no snapshot of that page the screen stays and says so.
  */
 function snapshotLinkClicked(frameId: string, frame: FrameModel, url: string, ctx: MessageContext): void {
-  const iframe = ctx.inspectors.iframe(frameId);
   const width = deviceOf(frame).width;
   const move = linkMove(url, {
     appOrigin: ctx.origins?.app ?? null,
     current: frame.path,
     appDown: !snapshotStore.isAppUp(),
     interacting: ctx.interacting,
-    pointerOn: !!iframe && (ctx.pointer ?? screenPointer).isOver(iframe),
+    asked: snapshotWindows.takeAsk(frameId),
     has: (path) => !!snapshotStore.frame(path, width).snapshot,
   });
   if (move.kind === 'missing') ctx.say(noSnapshotNote(move.path));

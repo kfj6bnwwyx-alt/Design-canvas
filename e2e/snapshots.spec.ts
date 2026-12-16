@@ -152,6 +152,26 @@ async function shoot(page: import('@playwright/test').Page, name: string) {
   if (process.env.CANVAS_SHOTS) await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, `${name}.png`) });
 }
 
+/**
+ * A click on a link in a snapshot, where the person's pointer is: Playwright's own click on an element in a frame the
+ * board has zoomed mis-aims (it adds the frame's offset and leaves out its scale), so the point is worked out here.
+ */
+async function clickLink(
+  page: import('@playwright/test').Page,
+  screen: import('@playwright/test').Locator,
+  link: import('@playwright/test').Locator,
+) {
+  const inside = await link.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const box = await screen.locator('.device-snapshot iframe').evaluate((f) => {
+    const r = f.getBoundingClientRect();
+    return { left: r.left, top: r.top, scale: r.width / (f as HTMLIFrameElement).clientWidth };
+  });
+  await page.mouse.click(box.left + inside.x * box.scale, box.top + inside.y * box.scale);
+}
+
 const listed = async (request: import('@playwright/test').APIRequestContext) =>
   (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as {
     id: string;
@@ -648,24 +668,24 @@ test('with the app down, a link clicked in Interact on a snapshot goes to that p
   const frame = shot.locator('iframe').contentFrame();
 
   // A link to another site does nothing.
-  await frame.locator('#out').click();
+  await clickLink(page, screen, frame.locator('#out'));
   await expect(frame.locator('h1')).toHaveText('Links page');
   await expect(page.getByText(/^No snapshot of/)).toHaveCount(0);
   // A page of the app with no snapshot: the screen stays, and says so.
-  await frame.locator('#nowhere').click();
+  await clickLink(page, screen, frame.locator('#nowhere'));
   await expect(page.getByText('No snapshot of /not-seen yet. The app is down.')).toBeVisible();
   await shoot(page, 'link-no-snapshot');
   await expect(frame.locator('h1')).toHaveText('Links page');
-  // A page with one: the screen shows it, at the same width.
-  await frame.locator('#to-shadow').click();
+  // A page with one: the screen shows it, at the same width (whatever count an earlier flow left in the page's snapshot).
+  await clickLink(page, screen, frame.locator('#to-shadow'));
   const there = screen.locator('.device-snapshot iframe').contentFrame();
-  await expect(there.getByText('Shadow content: 12 open orders')).toBeVisible({ timeout: 20_000 });
+  await expect(there.getByText(/Shadow content: \d+ open orders/)).toBeVisible({ timeout: 20_000 });
   await shoot(page, 'link-followed-in-snapshot');
 
   // The app is back: the live page of the screen is at the page the link went to.
   await startSite();
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 30_000 });
-  await expect(screen.locator('> iframe').contentFrame().getByText('Shadow content: 12 open orders')).toBeVisible({
+  await expect(screen.locator('> iframe').contentFrame().getByText(/Shadow content: \d+ open orders/)).toBeVisible({
     timeout: 30_000,
   });
 });

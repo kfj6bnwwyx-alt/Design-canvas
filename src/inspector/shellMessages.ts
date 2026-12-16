@@ -43,6 +43,8 @@ export interface InspectorParts {
   wheel?: WheelFocus;
   /** Whether a press the board says the page never heard is done here: a last-seen snapshot's inspector only. */
   replayPresses?: boolean;
+  /** Tells the board of the link at a point of a last-seen snapshot (`link-at`); that inspector only. */
+  linkAt?: (x: number, y: number) => void;
 }
 
 /** Answer a request to describe an element: its snapshot, or null when there is none. */
@@ -124,6 +126,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'press-at':
       if (parts.replayPresses) picker.pressAt(msg.x, msg.y);
+      break;
+    case 'link-at':
+      parts.linkAt?.(msg.x, msg.y);
       break;
     case 'describe-at':
       answerDescribe(parts, msg.requestId, picker.pointAt(msg.x, msg.y));

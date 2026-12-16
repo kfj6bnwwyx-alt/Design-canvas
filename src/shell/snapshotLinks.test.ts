@@ -6,7 +6,7 @@ const facts = (over: Partial<LinkFacts> = {}): LinkFacts => ({
   current: '/',
   appDown: true,
   interacting: true,
-  pointerOn: true,
+  asked: true,
   has: (p) => p === '/about',
   ...over,
 });
@@ -35,9 +35,9 @@ describe('a link clicked in a snapshot', () => {
     expect(linkMove('http://localhost:4501/#section', facts())).toEqual({ kind: 'stay' });
   });
 
-  it('does nothing outside Interact, without the pointer on the screen, or with the app up', () => {
+  it('does nothing outside Interact, with no click asked for, or with the app up', () => {
     expect(linkMove('http://localhost:4501/about', facts({ interacting: false })).kind).toBe('stay');
-    expect(linkMove('http://localhost:4501/about', facts({ pointerOn: false })).kind).toBe('stay');
+    expect(linkMove('http://localhost:4501/about', facts({ asked: false })).kind).toBe('stay');
     expect(linkMove('http://localhost:4501/about', facts({ appDown: false })).kind).toBe('stay');
     expect(linkMove('http://localhost:4501/about', facts({ appOrigin: null })).kind).toBe('stay');
   });

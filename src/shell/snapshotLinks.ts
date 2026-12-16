@@ -1,7 +1,7 @@
 // A link clicked in a screen's last-seen snapshot while the app is down (SPEC.md, "Last-seen snapshots"): the screen
 // goes to that page's snapshot at its own width, if there is one. What a snapshot says is untrusted, so the click must
-// be the person's (the inspector sends only trusted clicks, and the board takes it only while its own pointer events
-// have the pointer on that screen, in Interact, as the right-click menu is taken), and the address is judged here: of
+// be the person's (the board saw the click itself, in Interact, on that screen, and asked the inspector for the link
+// under it: an answer nobody asked for is not taken), and the address is judged here: of
 // the app, by `pagePath`, never another site. Plain functions; the screen is moved in inspectorMessages.ts.
 
 import { samePage } from '../shared/paths.ts';
@@ -25,14 +25,14 @@ export interface LinkFacts {
   appDown: boolean;
   /** The Interact tool is on. */
   interacting: boolean;
-  /** The board's own pointer events have the pointer on the screen. */
-  pointerOn: boolean;
+  /** The board asked this snapshot for the link under a click of the person's (`link-at`), and this is its answer. */
+  asked: boolean;
   /** Whether there is a snapshot of this page at the screen's width. */
   has: (path: string) => boolean;
 }
 
 export function linkMove(url: string, f: LinkFacts): LinkMove {
-  if (!f.interacting || !f.pointerOn || !f.appDown || !f.appOrigin) return { kind: 'stay' };
+  if (!f.interacting || !f.asked || !f.appDown || !f.appOrigin) return { kind: 'stay' };
   const path = pagePath(url, f.appOrigin);
   if (!path || samePage(path, f.current)) return { kind: 'stay' };
   return f.has(path) ? { kind: 'go', path } : { kind: 'missing', path };
