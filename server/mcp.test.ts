@@ -71,6 +71,7 @@ describe('the canvas MCP server', () => {
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'add_heading',
       'add_note',
       'add_screen',
       'add_screens',

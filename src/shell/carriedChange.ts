@@ -4,7 +4,7 @@
 // so this tab's own change to that thing is no longer a step: steps the carrying made alike are one.
 
 import type { Board, Connector } from './board.ts';
-import { docsOf } from './boardChanges.ts';
+import { docsOf, headingsOf } from './boardChanges.ts';
 import type { History } from './history.ts';
 
 interface Item {
@@ -41,6 +41,7 @@ interface Deltas {
   frames: Delta<Board['frames'][number]>;
   notes: Delta<Board['notes'][number]>;
   docs: Delta<NonNullable<Board['docs']>[number]>;
+  headings: Delta<NonNullable<Board['headings']>[number]>;
   connectors: Delta<Board['connectors'][number]>;
 }
 
@@ -52,6 +53,7 @@ function carriedTo(b: Board, d: Deltas): Board {
   const docs = applied(docsOf(b), d.docs);
   const frames = applied(b.frames, d.frames);
   const notes = applied(b.notes, d.notes);
+  const headings = applied(headingsOf(b), d.headings);
   const there = new Set([...frames, ...notes, ...docs].map((t) => t.id));
   return {
     ...b,
@@ -60,6 +62,7 @@ function carriedTo(b: Board, d: Deltas): Board {
     // A step from before this tab added a thing doesn't have it, so a line the other tab drew to it has no end there.
     connectors: applied(b.connectors, d.connectors).filter((c) => endHolds(c.from, there) && endHolds(c.to, there)),
     ...((b.docs || docs.length > 0) && { docs }),
+    ...((b.headings || headings.length > 0) && { headings }),
   };
 }
 
@@ -93,6 +96,7 @@ export const withChangeCarried =
       frames: deltaOf(before.frames, after.frames),
       notes: deltaOf(before.notes, after.notes),
       docs: deltaOf(docsOf(before), docsOf(after)),
+      headings: deltaOf(headingsOf(before), headingsOf(after)),
       connectors: deltaOf(before.connectors, after.connectors),
     };
     const carry = (s: S): S => ({ ...s, board: carriedTo(s.board, d) });

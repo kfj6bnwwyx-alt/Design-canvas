@@ -3,10 +3,11 @@ import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { connectorRoute } from './connectorRoute.ts';
 import { connectorLine } from './connectors.ts';
+import { headingBox } from './headings.ts';
 import { DOC_HEIGHT } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
-/** What's selected on the canvas: an element inside a screen, a screen, a note, a document's card or a line. */
+/** What's selected on the canvas: an element inside a screen, a screen, a note, a heading, a document's card or a line. */
 export type Selection =
   | {
       kind: 'element';
@@ -60,6 +61,11 @@ function noteBox(id: string, board: Board): Box | null {
   return n ? { x: n.x, y: n.y, ...NOTE_SIZE } : null;
 }
 
+function headingSelectionBox(id: string, board: Board): Box | null {
+  const h = board.headings?.find((x) => x.id === id);
+  return h ? headingBox(h) : null;
+}
+
 function docBox(id: string, board: Board): Box | null {
   const d = board.docs?.find((x) => x.id === id);
   return d ? { x: d.x, y: d.y, width: d.width, height: DOC_HEIGHT } : null;
@@ -77,6 +83,8 @@ export function selectionBox(selection: Selection | null, board: Board, sizes: S
       return connectorBox(selection.id, board, sizes);
     case 'note':
       return noteBox(selection.id, board);
+    case 'heading':
+      return headingSelectionBox(selection.id, board);
     default:
       return docBox(selection.id, board);
   }
@@ -87,6 +95,7 @@ export function stillDrawn(selection: Selection | null, drawn: Board, sizes: Rec
   if (!selection || selection.kind === 'element') return true;
   if (selection.kind === 'note') return drawn.notes.some((n) => n.id === selection.id);
   if (selection.kind === 'doc') return !!drawn.docs?.some((d) => d.id === selection.id);
+  if (selection.kind === 'heading') return !!drawn.headings?.some((h) => h.id === selection.id);
   if (selection.kind !== 'connector') return true;
   const line = drawn.connectors.find((c) => c.id === selection.id);
   return !!line && !!connectorLine(drawn, line, sizes, {});

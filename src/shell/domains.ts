@@ -83,6 +83,7 @@ export interface BoardDomain
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
+      | 'updateHeading'
       | 'updateDoc'
       | 'updateConnector'
       | 'updateFrame'
@@ -298,6 +299,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,
+    updateHeading: boards.updateHeading,
     updateDoc: boards.updateDoc,
     updateConnector: boards.updateConnector,
     updateFrame: boards.updateFrame,

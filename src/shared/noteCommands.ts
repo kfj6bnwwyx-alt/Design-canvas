@@ -16,10 +16,11 @@ export type NoteSide = (typeof NOTE_SIDES)[number];
  * What a note is put beside: a screen (by its page, as in list_screens), another note (by the id get_board_notes gives)
  * or a document's card (by its slug). The note lands there, or in the nearest free space to it.
  */
-export type NoteNear =
-  | { page: string; device?: string; side?: NoteSide }
-  | { note: string; side?: NoteSide }
-  | { doc: string; side?: NoteSide };
+export type Near<Side extends string> =
+  | { page: string; device?: string; side?: Side }
+  | { note: string; side?: Side }
+  | { doc: string; side?: Side };
+export type NoteNear = Near<NoteSide>;
 
 export interface AddNoteRequest {
   /** Bold text is marked **like this**, as get_board_notes gives it. */
@@ -38,15 +39,18 @@ export const NEAR_AND_POINT = 'Give either near (beside something) or point (a s
 const MAX_ID = 64;
 const MAX_DEVICE = 64;
 
-const sideOf = (v: unknown): { side?: NoteSide } | null => {
+const sideOf = <Side extends string>(v: unknown, sides: readonly Side[]): { side?: Side } | null => {
   if (v === undefined) return {};
-  return NOTE_SIDES.includes(v as NoteSide) ? { side: v as NoteSide } : null;
+  return sides.includes(v as Side) ? { side: v as Side } : null;
 };
 
 /** What the request is beside, from untrusted JSON, or null when it names nothing the board could have. */
-export function parseNear(v: unknown): NoteNear | null {
+export const parseNear = (v: unknown): NoteNear | null => parseNearBy(v, NOTE_SIDES);
+
+/** The same for a request with its own sides (a heading may go to the left of a thing, or above it). */
+export function parseNearBy<Side extends string>(v: unknown, sides: readonly Side[]): Near<Side> | null {
   if (!isObject(v)) return null;
-  const side = sideOf(v.side);
+  const side = sideOf(v.side, sides);
   if (!side) return null;
   if (typeof v.note === 'string') return v.note && v.note.length <= MAX_ID ? { note: v.note, ...side } : null;
   if (v.doc !== undefined) return isDocSlug(v.doc) ? { doc: v.doc, ...side } : null;
