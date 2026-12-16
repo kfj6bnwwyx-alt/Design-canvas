@@ -127,6 +127,12 @@ export const NoteIcon = () => (
   </Icon>
 );
 
+export const HeadingIcon = () => (
+  <Icon>
+    <path d="M4 3.5v9M12 3.5v9M4 8h8" />
+  </Icon>
+);
+
 export const DocIcon = () => (
   <Icon>
     <path d="M4 2.5h5.5L12 5v8.5H4z" />

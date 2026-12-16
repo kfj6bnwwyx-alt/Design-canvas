@@ -8,6 +8,7 @@ import {
   DOC_WIDTH,
   type Doc,
   type FrameModel,
+  type Heading,
   MAX_VARIANT_NAME,
   type Note,
   newId,
@@ -17,6 +18,7 @@ import {
 import { placeFrame } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
 import type { Size } from './camera.ts';
+import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize } from './headings.ts';
 import type { Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
@@ -29,6 +31,31 @@ export const withFrameChanged = (b: Board, id: string, edit: (frame: FrameModel)
 export const withNotePatched = (b: Board, id: string, patch: Partial<Note>): Board => ({
   ...b,
   notes: b.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+});
+
+/** The headings: a board saved before there were any has none. */
+export const headingsOf = (b: Board): Heading[] => b.headings ?? [];
+
+export const withHeadingPatched = (b: Board, id: string, patch: Partial<Heading>): Board => ({
+  ...b,
+  headings: headingsOf(b).map((h) => (h.id === id ? { ...h, ...patch } : h)),
+});
+
+export const withHeading = (b: Board, heading: Heading): Board => ({ ...b, headings: [...headingsOf(b), heading] });
+
+/** A heading at x, y: its top left, or with `align: 'right'` its top right. */
+export const newHeading = (
+  x: number,
+  y: number,
+  more: { text?: string; sub?: string; size?: HeadingSize; align?: HeadingAlign } = {},
+): Heading => ({
+  id: newId('h'),
+  x,
+  y,
+  text: more.text ?? '',
+  ...(more.sub && { sub: more.sub }),
+  size: more.size ?? DEFAULT_HEADING_SIZE,
+  ...(more.align === 'right' && { align: 'right' as const }),
 });
 
 /** The documents' cards: a board saved before there were any has none. */
@@ -139,6 +166,7 @@ export function withoutItem(b: Board, id: string): Board {
     frames: b.frames.filter((f) => f.id !== id),
     notes: b.notes.filter((n) => n.id !== id),
     ...(b.docs && { docs: b.docs.filter((d) => d.id !== id) }),
+    ...(b.headings && { headings: b.headings.filter((h) => h.id !== id) }),
     connectors: b.connectors.filter((c) => c.id !== id && !attachedTo(c.from, gone) && !attachedTo(c.to, gone)),
   };
 }

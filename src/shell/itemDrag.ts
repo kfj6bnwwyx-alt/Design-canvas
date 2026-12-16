@@ -4,7 +4,7 @@
 // Each drag has a key of its own, so two pointers can drag two things at once; undo or Esc mid-drag cancels them all.
 
 import type { Board, CanvasItem } from './board.ts';
-import { withDocPatched, withNotePatched } from './boardChanges.ts';
+import { withDocPatched, withHeadingPatched, withNotePatched } from './boardChanges.ts';
 import type { Size } from './camera.ts';
 import { withFrameMoved } from './sizeSets.ts';
 
@@ -36,6 +36,7 @@ export function movedOnBoard(b: Board, { item, x, y, alone }: Moving): Board {
   if (item.kind === 'frame') return withFrameMoved(b, item.id, { x, y }, alone);
   if (item.kind === 'note') return withNotePatched(b, item.id, { x, y });
   if (item.kind === 'doc') return withDocPatched(b, item.id, { x, y });
+  if (item.kind === 'heading') return withHeadingPatched(b, item.id, { x, y });
   // A connector has no position of its own: its ends move, by their handles or with what they're attached to.
   return b;
 }
@@ -68,6 +69,7 @@ export function movedBetween(from: Board, to: Board): Record<string, Point> {
   compare(from.frames, to.frames);
   compare(from.notes, to.notes);
   compare(from.docs, to.docs);
+  compare(from.headings, to.headings);
   return out;
 }
 

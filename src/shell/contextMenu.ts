@@ -7,7 +7,7 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { showsPage } from './addPages.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
-import { FULL_BOARD, FULL_NOTES } from './duplicates.ts';
+import { FULL_BOARD, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
 import { type Selection, selectionBox } from './selection.ts';
 import { inSizeSet } from './sizeSets.ts';
 import type { View } from './viewport.ts';
@@ -203,6 +203,30 @@ export const noteEntries = (act: CardMenuActions): MenuEntry[] => [
   { kind: 'item', label: 'Delete', keys: '⌫', danger: true, run: act.remove },
 ];
 
+/** A heading's menu: a note's, but with no Hide from AI: a heading labels, and Claude reads it. */
+export const headingEntries = (act: Omit<CardMenuActions, 'hiddenFromAI' | 'setHiddenFromAI'>): MenuEntry[] => [
+  { kind: 'item', label: 'Edit text', run: act.open },
+  {
+    kind: 'item',
+    label: 'Duplicate',
+    keys: '⌘D',
+    disabled: !act.duplicate,
+    ...(!act.duplicate && { hint: act.whyNotDuplicated ?? FULL_HEADINGS }),
+    run: () => act.duplicate?.(),
+  },
+  { kind: 'item', label: 'Copy', keys: '⌘C', run: () => act.copy?.() },
+  {
+    kind: 'item',
+    label: 'Paste',
+    keys: '⌘V',
+    disabled: !!act.whyNotPasted,
+    ...(act.whyNotPasted && { hint: act.whyNotPasted }),
+    run: () => act.paste?.(),
+  },
+  SEPARATOR,
+  { kind: 'item', label: 'Delete', keys: '⌫', danger: true, run: act.remove },
+];
+
 /** A document card's menu. It has no Duplicate: a board shows each document once (duplicates.ts). */
 export const docEntries = (act: CardMenuActions): MenuEntry[] => [
   { kind: 'item', label: 'Open', keys: '↵', run: act.open },
@@ -229,13 +253,14 @@ export interface BoardPaste {
 
 /** The empty board's menu: the toolbar's adding, pasting what was copied, and seeing everything. */
 export const boardEntries = (
-  run: (action: 'add-frame' | 'add-draft' | 'add-note' | 'add-doc' | 'zoom-fit') => void,
+  run: (action: 'add-frame' | 'add-draft' | 'add-note' | 'add-heading' | 'add-doc' | 'zoom-fit') => void,
   paste: BoardPaste,
 ) =>
   [
     { kind: 'item', label: 'Add screen', keys: 'F', run: () => run('add-frame') },
     { kind: 'item', label: 'Add draft', keys: 'D', run: () => run('add-draft') },
     { kind: 'item', label: 'Add note', keys: 'N', run: () => run('add-note') },
+    { kind: 'item', label: 'Add heading', keys: '⇧H', run: () => run('add-heading') },
     { kind: 'item', label: 'Add doc', keys: '⇧N', run: () => run('add-doc') },
     SEPARATOR,
     {
@@ -346,7 +371,7 @@ export function menuTarget(target: EventTarget | null, stage: Element): CanvasIt
   const item = target.closest('[data-canvas-item], [data-canvas-edge]');
   const [kind, id] =
     (item?.getAttribute('data-canvas-item') ?? item?.getAttribute('data-canvas-edge'))?.split(':') ?? [];
-  if ((kind === 'frame' || kind === 'note' || kind === 'doc') && id) return { kind, id };
+  if ((kind === 'frame' || kind === 'note' || kind === 'doc' || kind === 'heading') && id) return { kind, id };
   const world = stage.querySelector(':scope > .world');
   return target === stage || target === world ? null : undefined;
 }

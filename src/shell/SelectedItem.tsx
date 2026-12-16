@@ -10,6 +10,7 @@ import { whyNotDuplicated } from './duplicates.ts';
 import { endsInfo, onWholeScreen } from './endNames.ts';
 import { FirstMoves } from './FirstMoves.tsx';
 import { FramePanel } from './FramePanel.tsx';
+import { HeadingPanel } from './HeadingPanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
@@ -192,6 +193,7 @@ export interface SelectedItemProps {
       | 'labelFocus'
       | 'lineRects'
       | 'updateNote'
+      | 'updateHeading'
       | 'updateConnector'
       | 'updateDoc'
       | 'docs'
@@ -233,6 +235,20 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
         onEdit={() => board.setEditingNote(note.id)}
         onDuplicate={orWhy(whyNotDuplicated(items, { kind: 'note', id: note.id }, board.sizes), () =>
           board.duplicate({ kind: 'note', id: note.id }),
+        )}
+        onDelete={board.deleteSelected}
+      />
+    );
+  }
+  const heading = selected?.kind === 'heading' ? items.headings?.find((h) => h.id === selected.id) : undefined;
+  if (heading) {
+    return (
+      <HeadingPanel
+        heading={heading}
+        onChange={(patch) => board.updateHeading(heading.id, patch)}
+        onEdit={() => board.setEditingNote(heading.id)}
+        onDuplicate={orWhy(whyNotDuplicated(items, { kind: 'heading', id: heading.id }, board.sizes), () =>
+          board.duplicate({ kind: 'heading', id: heading.id }),
         )}
         onDelete={board.deleteSelected}
       />

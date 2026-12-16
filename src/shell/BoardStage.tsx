@@ -25,6 +25,7 @@ export interface BoardStageProps {
     | 'setFrameHeight'
     | 'fitFrame'
     | 'updateNote'
+    | 'updateHeading'
     | 'updateDoc'
     | 'docs'
     | 'setOpenDoc'
@@ -79,6 +80,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       marker={<AgentMarker status={claude.status} board={ready.board} sizes={board.sizes} rects={comments.pinRects} />}
       onEditNote={board.setEditingNote}
       onNoteChange={board.updateNote}
+      onHeadingChange={board.updateHeading}
       docs={board.docs}
       onOpenDoc={(id) => board.setOpenDoc({ id, edit: false })}
       onDocChange={board.updateDoc}

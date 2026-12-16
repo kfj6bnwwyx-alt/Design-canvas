@@ -46,6 +46,7 @@ import { useDraftChanges } from './useDraftChanges.ts';
 import { useEditing } from './useEditing.ts';
 import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
+import { useHeadingCommands } from './useHeadingCommands.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
 import { useLeftPages } from './useLeftPages.ts';
@@ -252,6 +253,11 @@ export function useShell(): ShellView {
   useNoteCommands({
     boards,
     view: () => ({ center: camera.worldCenter(), view: camera.safeView() }),
+    checkpoint: history.claudeCheckpoint,
+  });
+  useHeadingCommands({
+    boards,
+    view: () => ({ center: camera.worldCenter() }),
     checkpoint: history.claudeCheckpoint,
   });
   useScreenCommands({

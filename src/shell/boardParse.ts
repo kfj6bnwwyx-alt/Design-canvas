@@ -16,12 +16,14 @@ import {
   DOC_WIDTH,
   type Doc,
   type FrameModel,
+  type Heading,
   MAX_FRAME_NAME,
   MAX_LINE_LABEL,
   MAX_VARIANT_NAME,
   type Note,
   SIDES,
 } from './board.ts';
+import { DEFAULT_HEADING_SIZE, isHeadingSize, MAX_HEADING_SUB, MAX_HEADING_TEXT, oneLine } from './headings.ts';
 import { parseRuns } from './notes.ts';
 import { deviceByName } from './viewport.ts';
 
@@ -43,6 +45,8 @@ export const MAX_NOTES = 500;
 const MAX_CONNECTORS = 1000;
 /** The most document cards a board keeps: a saved board with more drops the rest as it's read. */
 export const MAX_BOARD_DOCS = 200;
+/** The most headings a board keeps. */
+export const MAX_HEADINGS = 200;
 
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -119,6 +123,23 @@ function parseDocCard(d: unknown, ids: Ids, slugs: Map<string, Doc>): Doc | null
   return card;
 }
 
+/** A heading with no text says nothing and is dropped; a size that isn't one of the three is the middle one. */
+function parseHeading(h: unknown, ids: Ids): Heading | null {
+  if (!isObject(h) || !coord(h.x) || !coord(h.y)) return null;
+  const label = oneLine(h.text, MAX_HEADING_TEXT);
+  if (!label || !ids.take(h.id)) return null;
+  const sub = oneLine(h.sub, MAX_HEADING_SUB);
+  return {
+    id: h.id,
+    x: h.x,
+    y: h.y,
+    text: label,
+    ...(sub && { sub }),
+    size: isHeadingSize(h.size) ? h.size : DEFAULT_HEADING_SIZE,
+    ...(h.align === 'right' && { align: 'right' as const }),
+  };
+}
+
 /** Sticky notes were replaced by notes; a saved one keeps its place and text. */
 function parseSticky(s: unknown, ids: Ids): Note | null {
   if (!isObject(s) || !coord(s.x) || !coord(s.y) || typeof s.text !== 'string' || !ids.take(s.id)) return null;
@@ -177,7 +198,9 @@ export function parseBoard(data: unknown): Board | null {
   // Ids so far are the things a line can attach to.
   const things = new Set(ids.seen);
   const connectors = readUpTo(listOf(data.connectors), MAX_CONNECTORS, (c) => parseConnector(c, things, ids));
-  return { frames, notes, ...(docs.length && { docs }), connectors };
+  // Headings are read last: no line ends on one, so a line to an id that is a heading's reads as to nothing.
+  const headings = readUpTo(listOf(data.headings), MAX_HEADINGS, (h) => parseHeading(h, ids));
+  return { frames, notes, ...(docs.length && { docs }), ...(headings.length && { headings }), connectors };
 }
 
 /** The board as saved: what's compared to tell whether it changed, and what's sent to the server. */

@@ -288,17 +288,17 @@ export function snapshotsOn(board: unknown): Set<string> | null {
 }
 
 /**
- * Nothing in a snapshot may run or fetch on its own: no script at all, not even the inspector's (`script-src 'none'`),
- * and a sandbox with no flags, so it's an origin of its own that can't navigate anything. Its look may come from the
+ * Nothing in a snapshot may run or fetch on its own: no script at all, but the inspector's where there is one, by its
+ * hash (`script-src 'none'` otherwise), and a sandbox that gives it an origin of its own that can't navigate anything. Its look may come from the
  * app's origin, as a draft's does, where pictures too big to inline still are, and from Google Fonts, which only sees
  * which fonts are asked for. Another site's stylesheets are inlined as the snapshot is taken (`remoteSheets`). Its links are taken out when it's
  * served, so a click goes nowhere.
  */
-export const snapshotCsp = (appOrigin: string, inspector?: string) =>
+export const snapshotCsp = (appOrigin: string, inspectorHash?: string) =>
   [
     "default-src 'none'",
-    // Only the inspector that reads, by its whole address: no inline script, and no other file of the drafts' origin.
-    `script-src ${inspector ?? "'none'"}`,
+    // Only the inspector that reads, in the page itself and by its hash: no other inline script, no nonce, no address.
+    `script-src ${inspectorHash ?? "'none'"}`,
     `style-src 'unsafe-inline' ${appOrigin} https://fonts.googleapis.com`,
     `font-src data: ${appOrigin} https://fonts.gstatic.com`,
     `img-src data: ${appOrigin}`,
@@ -307,7 +307,7 @@ export const snapshotCsp = (appOrigin: string, inspector?: string) =>
     "form-action 'none'",
     "base-uri 'none'",
     // Scripts only for the inspector: the origin stays one of its own, so nothing it runs reaches the canvas or the app.
-    inspector ? 'sandbox allow-scripts' : 'sandbox',
+    inspectorHash ? 'sandbox allow-scripts' : 'sandbox',
   ].join('; ');
 
 const NOT_KEPT = (why: string) =>
@@ -317,12 +317,16 @@ async function snapshotToShow(
   files: SnapshotFiles,
   url: string,
   inspector?: SnapshotInspector,
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number; body: string; inspected?: boolean }> {
   const id = snapshotId(url);
   try {
     const body = id && (await files.read(id));
-    if (body)
-      return { status: 200, body: (inspector && inspectableSnapshot(body, inspector)) || disarmedSnapshot(body) };
+    if (body) {
+      const inspectable = inspector && inspectableSnapshot(body, inspector);
+      return inspectable
+        ? { status: 200, body: inspectable, inspected: true }
+        : { status: 200, body: disarmedSnapshot(body) };
+    }
   } catch (err) {
     if (!(err instanceof OwnFileTooLarge)) throw err;
     return { status: 413, body: NOT_KEPT('This snapshot is too large to show.') };
@@ -346,12 +350,12 @@ export async function serveSnapshot(
   appOrigin: string,
   inspector?: SnapshotInspector,
 ): Promise<void> {
-  const { status, body } = await snapshotToShow(files, url, inspector);
+  const { status, body, inspected } = await snapshotToShow(files, url, inspector);
   res
     .writeHead(status, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': snapshotCsp(appOrigin, inspector?.script),
+      'content-security-policy': snapshotCsp(appOrigin, inspected ? inspector?.script.hash : undefined),
       'x-content-type-options': 'nosniff',
       'x-dns-prefetch-control': 'off',
       'referrer-policy': 'no-referrer',
