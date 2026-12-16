@@ -285,15 +285,20 @@ test('a scroll in the chosen screen holds the board still if the pointer drifts 
   const empty = await emptyBoard(page);
   const feed = await overFeed(page);
   const before = await view(page);
+  // What two wheels over the page scroll it by, read in a gesture of their own, once both have landed.
+  await page.mouse.wheel(0, 10);
+  await page.mouse.wheel(0, 10);
+  await quiet(page);
+  const direct = await scrollTop(feed);
+  expect(direct).toBeGreaterThan(0);
   // One gesture with no pause as long as the quiet window: a pause that long would end it.
   await page.mouse.wheel(0, 10);
   await page.mouse.wheel(0, 10);
-  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(0);
-  const direct = await scrollTop(feed);
+  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(direct);
   await page.mouse.move(...empty);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 10);
   // The rest of the gesture goes on scrolling the page, by what a wheel over it would, and the board stays put.
-  await expect.poll(async () => Math.abs((await scrollTop(feed)) - direct * 2.5)).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await scrollTop(feed)) - direct * 3.5)).toBeLessThan(2);
   expect(await view(page)).toBe(before);
   // A new gesture there pans.
   await quiet(page);
