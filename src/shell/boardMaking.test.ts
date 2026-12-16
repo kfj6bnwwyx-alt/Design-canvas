@@ -64,6 +64,6 @@ describe('arrangedBoard', () => {
     const out = arrangedBoard(b, sizes, { by: 'page' }, track);
     expect(out.frames.map((f) => f.id).sort()).toEqual(['a', 'b']);
     expect(out.notes).toBe(b.notes);
-    expect(track).toHaveBeenCalledWith(out.frames, expect.anything());
+    expect(track).toHaveBeenCalledWith(out.frames, expect.anything(), { riders: [], at: {} });
   });
 });

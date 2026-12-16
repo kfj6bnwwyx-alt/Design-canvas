@@ -3,6 +3,7 @@
 // view. The rule for that floor is written per zoom (zoomStyle.ts, `headingRules`); this module holds the sizes, the
 // limits and what is read back from a saved board.
 
+import { lineEm } from './headingMeasure.ts';
 import type { Box } from './viewport.ts';
 
 export const HEADING_SIZES = ['s', 'm', 'l'] as const;
@@ -48,8 +49,7 @@ export const subFont = (size: HeadingSize, z: number): number =>
 export const oneLine = (v: unknown, max: number): string =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
-/** Bold type is about this many of its sizes across a letter on average, and a line this many tall: a box is estimated. */
-const LETTER = 0.58;
+/** A line is this many of its sizes tall. */
 const LINE = 1.15;
 
 interface Placed {
@@ -61,11 +61,11 @@ interface Placed {
   align?: HeadingAlign;
 }
 
-/** The box a heading takes on the board at the size it has there (not the floor's), for finding room by it. */
+/** The box a heading takes on the board at the size it has there (not the floor's), for finding room by it: its text measured. */
 export function headingBox(h: Placed): Box {
   const { font } = HEADING_SPEC[h.size];
   const sub = font * SUB_RATIO;
-  const width = Math.max(h.text.length * font * LETTER, (h.sub?.length ?? 0) * sub * 0.5, font);
+  const width = Math.max(lineEm(h.text) * font, lineEm(h.sub ?? '', 'sub') * sub, font);
   const height = font * LINE + (h.sub ? sub * 1.35 : 0);
   return { x: h.align === 'right' ? h.x - width : h.x, y: h.y, width, height };
 }

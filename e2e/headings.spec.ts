@@ -214,3 +214,137 @@ test('fitting a board of many screens keeps every right-aligned large heading in
     expect(h.right, `${h.text} runs under the panel`).toBeGreaterThanOrEqual(-1);
   }
 });
+
+test('the Headings switch hides headings and keeps the setting, and adding one shows them again', async ({ page }) => {
+  await open(page);
+  await addHeading(page, 'Main site');
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  const switchFor = (name: string) => page.getByRole('menuitemcheckbox', { name, exact: true });
+  await page.getByRole('button', { name: 'Show or hide' }).click();
+  await switchFor('Headings').click();
+  await expect(heading(page)).toHaveCount(0);
+  await expect(switchFor('Headings')).toHaveAttribute('aria-checked', 'false');
+  await expect(switchFor('Notes')).toHaveAttribute('aria-checked', 'true');
+
+  // A way of looking, kept per browser: the board still has the heading.
+  await page.reload();
+  await expect(page.locator('.device').first()).toBeVisible();
+  await expect(heading(page)).toHaveCount(0);
+  const saved = (await (await page.request.get('/__canvas/api/board/saved')).json()) as { headings?: unknown[] };
+  expect(saved.headings?.length).toBe(1);
+
+  await addFromMenu(page, 'Heading');
+  await expect(heading(page)).toHaveCount(2);
+});
+
+interface SavedBoard {
+  frames: { id: string; x: number; y: number }[];
+  headings?: { id: string; x: number; y: number }[];
+}
+const savedBoard = async (page: Page) =>
+  (await (await page.request.get('/__canvas/api/board/saved')).json()) as SavedBoard;
+const placeIn = (b: SavedBoard, id: string) => {
+  const { x, y } = [...b.frames, ...(b.headings ?? [])].find((thing) => thing.id === id) ?? { x: Number.NaN, y: 0 };
+  return { x, y };
+};
+
+test('Tidy up carries a row name and a section title with the screens they name, in one step of undo', async ({
+  page,
+  request,
+}) => {
+  // Five screens in a ragged line, which Tidy up wraps into a row of four and a row of one.
+  const frames = Array.from({ length: 5 }, (_, i) => ({
+    id: `t${i}`,
+    path: '/',
+    device: 'Laptop',
+    x: i * 1400,
+    y: i * 40,
+  }));
+  const headings = [
+    { id: 'row', x: -80, y: 0, text: 'Main site', size: 'm', align: 'right' },
+    { id: 'title', x: 4 * 1400, y: 4 * 40 - 300, text: 'Later', size: 'l' },
+    { id: 'alone', x: 20000, y: 20000, text: 'Parked', size: 's' },
+  ];
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes: [], connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(3);
+  const before = await savedBoard(page);
+
+  await page.getByRole('button', { name: 'Tidy up screens' }).click();
+  await expect.poll(async () => placeIn(await savedBoard(page), 't4').x).toBe(0);
+  const after = await savedBoard(page);
+  const last = placeIn(after, 't4');
+  expect(last.y).toBeGreaterThan(placeIn(after, 't0').y);
+  // The title is over the screen it named, the row name left of its row, and the one naming nothing stayed.
+  expect(placeIn(after, 'title')).toEqual({ x: 0, y: last.y - 300 });
+  expect(placeIn(after, 'row')).toEqual({ x: -80, y: placeIn(after, 't0').y });
+  expect(placeIn(after, 'alone')).toEqual({ x: 20000, y: 20000 });
+  // Drawn there too.
+  const drawnAt = await heading(page)
+    .filter({ hasText: 'Later' })
+    .evaluate((el) => ({
+      x: Number.parseFloat((el as HTMLElement).style.left),
+      y: Number.parseFloat((el as HTMLElement).style.top),
+    }));
+  expect(drawnAt).toEqual({ x: 0, y: last.y - 300 });
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => placeIn(await savedBoard(page), 'title')).toEqual(placeIn(before, 'title'));
+  expect(placeIn(await savedBoard(page), 't4')).toEqual(placeIn(before, 't4'));
+});
+
+test('arrange_screens carries the name of a page’s row with it', async ({ page, request }) => {
+  const frames = [
+    { id: 'pa', path: '/a', device: 'Laptop', x: 0, y: 0 },
+    { id: 'pb', path: '/b', device: 'Laptop', x: 600, y: 2600 },
+  ];
+  const headings = [{ id: 'bname', x: 520, y: 2600, text: 'Page B', size: 'm', align: 'right' }];
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes: [], connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(1);
+  const claude = await connectClaude();
+  const r = await claude.callTool({ name: 'arrange_screens', arguments: { by: 'page', pages: ['/a', '/b'] } });
+  expect(r.isError).toBeFalsy();
+  await claude.close();
+  await expect.poll(async () => placeIn(await savedBoard(page), 'pb').x).toBe(0);
+  await expect
+    .poll(async () => {
+      const b = await savedBoard(page);
+      const pb = placeIn(b, 'pb');
+      return [placeIn(b, 'bname').x - pb.x, placeIn(b, 'bname').y - pb.y];
+    })
+    .toEqual([-80, 0]);
+});
+
+test('far out, the later of two headings that would run into each other gives way, and comes back nearer in', async ({
+  page,
+  request,
+}) => {
+  const frames = [{ id: 'y0', path: '/', device: 'Laptop', x: 0, y: 400 }];
+  const headings = [
+    { id: 'first', x: 0, y: 0, text: 'Marketing', size: 'm' },
+    { id: 'second', x: 900, y: 0, text: 'Pricing', size: 'm' },
+  ];
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes: [], connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(2);
+  const shown = (text: string) =>
+    heading(page)
+      .filter({ hasText: text })
+      .evaluate((el) => getComputedStyle(el).visibility);
+  await expect.poll(() => shown('Pricing')).toBe('visible');
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+-');
+  await expect(page.locator('.zoom-menu .menu-select')).toHaveText('1%');
+  await expect.poll(() => shown('Pricing')).toBe('hidden');
+  expect(await shown('Marketing')).toBe('visible');
+  // Nearer in there is room for both again.
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+=');
+  await expect.poll(() => shown('Pricing')).toBe('visible');
+});
