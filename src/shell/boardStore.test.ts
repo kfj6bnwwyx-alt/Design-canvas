@@ -12,7 +12,12 @@ describe('the names the server kept for document cards', () => {
 describe('what the server kept hidden from a tab that missed a save', () => {
   it('reads it from a save’s answer as untrusted', () => {
     const kept = { hidden: ['d1', 4], docs: [{ id: 'd2' }], notes: 'no' };
-    expect(parseKept({ savedAt: 1, kept })).toEqual({ hidden: ['d1'], docs: [{ id: 'd2' }], notes: [] });
+    expect(parseKept({ savedAt: 1, kept })).toEqual({
+      hidden: ['d1'],
+      docs: [{ id: 'd2' }],
+      notes: [],
+      connectors: [],
+    });
     expect(parseKept({ savedAt: 1 })).toBeNull();
   });
 });
