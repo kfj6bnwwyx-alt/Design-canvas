@@ -6,7 +6,16 @@
 
 import { MAX_SNAPSHOT_ELEMENTS, SCROLL_MARK } from '../shared/snapshots.ts';
 import { fieldState, metaContent, secretMeta, secretName, stateBlob, typedText } from './pagePrivacy.ts';
-import { loadedAttribute, MASKED, MASKED_RULE, markedPrivate, maskText, wordsAttribute } from './pagePrivate.ts';
+import {
+  addressAttribute,
+  loadedAttribute,
+  MASKED,
+  MASKED_RULE,
+  markedPrivate,
+  maskText,
+  withoutStyleUrls,
+  wordsAttribute,
+} from './pagePrivate.ts';
 import { adoptedStyles, type CssAssets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
 import type { SharedImages } from './sharedImages.ts';
 
@@ -237,23 +246,24 @@ function attributeList(w: Writer, el: Element, marked = false): [string, string]
 function hide(el: Element, list: Map<string, string>, marked: boolean): void {
   for (const [name, value] of list) {
     if (wordsAttribute(name)) list.set(name, maskText(value));
-    else if (loadedAttribute(name)) list.delete(name);
+    else if (loadedAttribute(name) || addressAttribute(name, value)) list.delete(name);
+    else if (name.toLowerCase() === 'style') list.set(name, withoutStyleUrls(value));
   }
   if (marked) list.set(MASKED, '');
-  if (el.localName === 'image') {
-    list.delete('href');
-    list.delete('xlink:href');
-  }
   if (marked || el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg') keepBox(el, list);
 }
 
-/** The box the element had, as a minimum for a block and as the size of a picture, which is left out. */
+/**
+ * The box the element had: its border box, as a minimum for a block and as the size of a picture or svg, which is left
+ * out. `box-sizing` goes with it, or a padding and a border would be counted twice; an inline element has no box to keep.
+ */
 function keepBox(el: Element, list: Map<string, string>): void {
   const { width, height } = el.getBoundingClientRect();
   if (!width && !height) return;
-  const picture = el.localName === 'img' || el.localName === 'canvas';
-  const css = picture ? `width:${width}px;height:${height}px` : `min-width:${width}px;min-height:${height}px`;
-  addStyle(list, css);
+  if (el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline') return;
+  const sized = el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg';
+  const [w, h] = sized ? ['width', 'height'] : ['min-width', 'min-height'];
+  addStyle(list, `box-sizing:border-box!important;${w}:${width}px!important;${h}:${height}px!important`);
 }
 
 function addStyle(list: Map<string, string>, css: string): void {

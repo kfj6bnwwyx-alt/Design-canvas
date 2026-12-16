@@ -2,7 +2,10 @@
 // `data-canvas-private`, and the marks session recorders already use, is written with its text replaced by blocks of the
 // same length, the text in its attributes the same, and its pictures and backgrounds left out, its size kept. All that is
 // under it, in its open shadow roots too. Pictures and backgrounds are never fetched for it either (pageImages.ts,
-// pageBackgrounds.ts), so nothing of it is in the snapshot or asked for.
+// pageBackgrounds.ts), so nothing of it is in the snapshot or asked for. Nor is an address of it: no link, svg picture
+// or url in its inline style (an address can say who or what).
+
+import { mapCssUrls, RawCss } from './cssUrls.ts';
 
 /** The marks, as selectors: the canvas's own, then those of session recorders (PostHog, FullStory, Hotjar, Sentry, rrweb, LogRocket's `data-private`). */
 export const PRIVATE_MARKS = [
@@ -68,6 +71,16 @@ const WORDS = new Set([
 export const wordsAttribute = (name: string): boolean => WORDS.has(name.toLowerCase());
 
 /** Attributes that name a picture or other thing to load. */
-const LOADED = new Set(['src', 'srcset', 'sizes', 'poster', 'data', 'background', 'loading']);
+const LOADED = new Set(['src', 'srcset', 'sizes', 'poster', 'data', 'background', 'loading', 'srcdoc']);
+
+/** Attributes that hold an address, which can say who or what a thing is: a link, an svg picture or `<use>` of another file. */
+const ADDRESSES = new Set(['href', 'xlink:href', 'action', 'formaction', 'cite', 'ping', 'longdesc', 'manifest']);
+
+/** An address under a mark, kept only when it points inside the page itself (`#local`). */
+export const addressAttribute = (name: string, value: string): boolean =>
+  ADDRESSES.has(name.toLowerCase()) && !value.trim().startsWith('#');
+
+/** A style with each `url()` as `none`, so nothing is asked for and no address is left (a `mask-image`, a `content`). */
+export const withoutStyleUrls = (style: string): string => mapCssUrls(style, () => new RawCss('none'));
 
 export const loadedAttribute = (name: string): boolean => LOADED.has(name.toLowerCase());

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Overrides } from './overrides.ts';
 import { serializePage } from './pageSerialize.ts';
 import { SharedImages } from './sharedImages.ts';
@@ -67,6 +67,50 @@ describe('serializePage', () => {
       expect(html().includes('data-canvas-masked-style')).toBe(true);
       document.body.innerHTML = '<p>Nothing private</p>';
       expect(html()).not.toContain('data-canvas-masked');
+    });
+
+    it('names no address: not an svg picture, a use of another file, a link, nor a url in an inline style', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private><a href="/customers/jane-doe?tab=billing">Open</a>' +
+        '<svg width="20" height="20"><image href="/secret-a.png"/><image xlink:href="/secret-b.png"/>' +
+        '<use href="/sprite.svg#jane"/><use href="#local"/><filter><feImage href="/secret-c.png"/></filter></svg>' +
+        '<ul style="list-style-image:url(/secret-d.png);mask-image:url(/secret-e.svg);color:red">' +
+        '<li style="border-image:url(/secret-f.png) 30;content:url(/secret-g.png)">x</li></ul>' +
+        '<iframe srcdoc="<p>Jane Doe</p>" src="/secret-h"></iframe></div>';
+      const out = html();
+      expect(out).not.toMatch(/customers|jane|secret-|sprite|srcdoc|url\(/i);
+      expect(out).toContain('href="#local"');
+      expect(out).toContain('color:red');
+    });
+
+    it('keeps the border box it had, with box-sizing, so padding and border are not counted twice', () => {
+      document.body.innerHTML =
+        '<div data-canvas-private style="padding:9px;border:1px solid red">Words</div>' +
+        '<span data-canvas-private style="display:inline">inline</span><div data-canvas-private><svg width="30" height="20"></svg><img src="/x.png" width="10" height="10"></div>';
+      const rect = (w: number, h: number) =>
+        ({ width: w, height: h, top: 0, left: 0, right: w, bottom: h, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      const sizes: Record<string, DOMRect> = {
+        DIV: rect(278, 122),
+        SVG: rect(30, 20),
+        IMG: rect(10, 10),
+        SPAN: rect(40, 16),
+      };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return sizes[this.tagName.toUpperCase()] ?? rect(0, 0);
+      });
+      const out = html();
+      vi.restoreAllMocks();
+      expect(out).toMatch(/box-sizing:border-box!important;min-width:278px!important;min-height:122px!important/);
+      expect(out).toMatch(/<svg[^>]*width:30px!important;height:20px!important/);
+      expect(out).toMatch(/<img[^>]*box-sizing:border-box!important;width:10px!important;height:10px!important/);
+      expect(out.match(/<span[^>]*>/)?.[0]).not.toContain('min-width');
+    });
+
+    it('keeps an ordinary link of the page, and a style of an unmarked element, as they are', () => {
+      document.body.innerHTML = '<a href="/pricing">Pricing</a><i style="list-style-image:url(/ok.png)"></i>';
+      const out = html();
+      expect(out).toContain('/pricing');
+      expect(out).toContain('/ok.png');
     });
 
     it('applies in an open shadow root, whether the host or a node in it is marked', () => {
