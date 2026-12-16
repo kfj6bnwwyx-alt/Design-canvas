@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boardClipboard, type Clip } from './boardClipboard.ts';
-import { CLIP_TYPE, clipPayload, OTHER_PROJECT } from './clipTransfer.ts';
+import { clipHtml, clipPayload, OTHER_PROJECT } from './clipTransfer.ts';
 import { menuCopy, menuPaste, readSystemClip, writeSystemClip } from './systemClipboard.ts';
 
 const note: Clip = {
@@ -8,7 +8,7 @@ const note: Clip = {
   note: { id: 'n1', x: 0, y: 0, runs: [{ text: 'hello' }] } as never,
   height: 80,
 };
-const WEB = `web ${CLIP_TYPE}`;
+const HTML = 'text/html';
 
 function fakeClipboard(held: string | null, failRead = false) {
   const written: Record<string, Blob>[] = [];
@@ -25,7 +25,7 @@ function fakeClipboard(held: string | null, failRead = false) {
       },
       read: async () => {
         if (failRead) throw new DOMException('no', 'NotAllowedError');
-        return held === null ? [] : [{ types: [WEB], getType: async () => new Blob([held]) }];
+        return held === null ? [] : [{ types: [HTML], getType: async () => new Blob([clipHtml(held, 'words')]) }];
       },
     },
   });
@@ -49,7 +49,7 @@ describe('the menu and the system clipboard', () => {
   it('writes our format beside plain text', async () => {
     const written = fakeClipboard(null);
     expect(await writeSystemClip(note, 'p1')).toBe(true);
-    expect(Object.keys(written[0] ?? {})).toEqual(['text/plain', WEB]);
+    expect(Object.keys(written[0] ?? {})).toEqual(['text/plain', HTML]);
   });
 
   it('says nothing when the browser refuses the write or has no clipboard', async () => {

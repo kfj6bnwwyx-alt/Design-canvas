@@ -6,10 +6,9 @@
 
 import type { CanvasItem } from './board.ts';
 import { boardClipboard, type Clip, NOTHING_COPIED } from './boardClipboard.ts';
-import { CLIP_TYPE, type ClipRead, clipPayload, readClipPayload } from './clipTransfer.ts';
+import { type ClipRead, clipFromHtml, clipHtml, clipPayload, readClipPayload } from './clipTransfer.ts';
 
-/** Chrome keeps a page's own clipboard formats under this name, the same data a `copy` event's `setData` writes. */
-const WEB_TYPE = `web ${CLIP_TYPE}`;
+const HTML = 'text/html';
 
 const blob = (type: string, text: string) => new Blob([text], { type });
 
@@ -17,7 +16,10 @@ const blob = (type: string, text: string) => new Blob([text], { type });
 export async function writeSystemClip(clip: Clip, project: string | null): Promise<boolean> {
   try {
     const { json, text } = clipPayload(clip, project);
-    const item = new ClipboardItem({ 'text/plain': blob('text/plain', text), [WEB_TYPE]: blob(WEB_TYPE, json) });
+    const item = new ClipboardItem({
+      'text/plain': blob('text/plain', text),
+      [HTML]: blob(HTML, clipHtml(json, text)),
+    });
     await navigator.clipboard.write([item]);
     return true;
   } catch {
@@ -29,8 +31,9 @@ export async function writeSystemClip(clip: Clip, project: string | null): Promi
 export async function readSystemClip(project: string | null): Promise<ClipRead> {
   try {
     for (const item of await navigator.clipboard.read()) {
-      if (!item.types.includes(WEB_TYPE)) continue;
-      return readClipPayload(await (await item.getType(WEB_TYPE)).text(), project);
+      if (!item.types.includes(HTML)) continue;
+      const json = clipFromHtml(await (await item.getType(HTML)).text());
+      if (json) return readClipPayload(json, project);
     }
   } catch {
     // Refused, or no clipboard API: the tab's own memory it is.

@@ -35,6 +35,40 @@ export function clipText(clip: Clip): string {
   return clip.kind === 'note' ? noteText(clip.note) : headingText(clip.heading);
 }
 
+/**
+ * Chrome keeps a custom format written by a `copy` event apart from one the clipboard API writes, and the plain text is
+ * the only part both see; so the copy also rides in a `text/html` part, which both sides read: a span saying the same words,
+ * with the copy in a data attribute. Pasted as rich text elsewhere it is only those words. Never in the plain text.
+ */
+const HTML_ATTRIBUTE = 'data-canvas-clip';
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function toBase64(text: string): string {
+  let binary = '';
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(data: string): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+/** The `text/html` part of a copy: `text` as a span carrying `json`. */
+export const clipHtml = (json: string, text: string): string =>
+  `<span ${HTML_ATTRIBUTE}="${toBase64(json)}">${escapeHtml(text)}</span>`;
+
+/** The copy a `text/html` part carries, as untrusted text for `readClipPayload`; '' when it carries none. */
+export function clipFromHtml(html: string): string {
+  const found = new RegExp(`${HTML_ATTRIBUTE}="([A-Za-z0-9+/=]{1,${MAX_JSON * 2}})"`).exec(html);
+  return (found && fromBase64(found[1])) || '';
+}
+
 /** What a copy puts on the system clipboard: our format and plain text. `project` is the canvas's mark of the project. */
 export function clipPayload(clip: Clip, project: string | null): { json: string; text: string } {
   const body =
