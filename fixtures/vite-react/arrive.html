@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: a page arriving</title>
+    <style>
+      body { margin: 0; font: 16px system-ui; }
+      /* A reveal of the kind a portfolio site uses: faded and lifted until a script marks it in view, then a
+         transition, each one a little later than the one before it. */
+      .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.9s, transform 0.9s; transition-delay: calc(var(--i) * 0.45s); }
+      .reveal.is-in { opacity: 1; transform: none; }
+      /* An entrance made of a finite animation with a long delay. */
+      .slide { opacity: 0; animation: slide-in 1.2s 1.6s forwards; }
+      @keyframes slide-in { to { opacity: 1; } }
+      /* Endless motion, which is still held. */
+      #spinner { width: 20px; height: 20px; background: #333; animation: spin 2s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .tall { height: 1200px; }
+    </style>
+  </head>
+  <body>
+    <!-- What a page does as it arrives, so a screen nobody is using must let it finish before it holds or pictures
+         anything (e2e/frames.spec.ts, e2e/snapshots.spec.ts, e2e/resting.spec.ts):
+         - six blocks revealed by an IntersectionObserver, with staggered transition delays out to almost three seconds,
+         - a count driven by requestAnimationFrame for two seconds, the way a counter or an entrance sequence is,
+         - a block that fades in from an animation with a delay,
+         - a spinner and a loop of frames that never end. -->
+    <h1 id="title">Arriving</h1>
+    <p id="count">0</p>
+    <div id="spinner"></div>
+    <p id="loop">0</p>
+    <p class="slide" id="slide">Slides in</p>
+    <div id="reveals"></div>
+    <div class="tall"></div>
+    <script>
+      const host = document.getElementById('reveals');
+      for (let i = 0; i < 6; i++) {
+        const el = document.createElement('p');
+        el.className = 'reveal';
+        el.style.setProperty('--i', String(i + 1));
+        el.textContent = `Block ${i + 1}`;
+        host.append(el);
+      }
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target.classList.add('is-in');
+            io.unobserve(entry.target);
+          }
+        },
+        { threshold: 0.1 },
+      );
+      for (const el of host.children) io.observe(el);
+
+      // An entrance run from frames: two seconds long, and then finished.
+      const count = document.getElementById('count');
+      const begin = performance.now();
+      const step = (now) => {
+        const done = Math.min(1, (now - begin) / 2400);
+        count.textContent = String(Math.round(done * 100));
+        if (done < 1) requestAnimationFrame(step);
+        else count.dataset.done = '1';
+      };
+      requestAnimationFrame(step);
+
+      // A loop that never ends.
+      window.frameCount = 0;
+      const loop = () => {
+        window.frameCount++;
+        document.getElementById('loop').textContent = String(window.frameCount);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>

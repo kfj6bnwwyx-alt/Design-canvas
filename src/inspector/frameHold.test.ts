@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FrameHold, LOOP_FRAMES, LOOP_MS, MAX_KEPT } from './frameHold.ts';
+import { FRAME_CAP_MS, FrameHold, LOOP_FRAMES, LOOP_MS, MAX_KEPT } from './frameHold.ts';
 
 /** The browser's own animation frames, run by hand with a clock: ids count up, as Chrome's do. */
 function browserFrames() {
@@ -65,6 +65,35 @@ function run(browser: ReturnType<typeof browserFrames>, frames: number) {
 }
 
 describe('FrameHold', () => {
+  it('says how long the page’s frames have been running, from the frames delivered: null before the first', () => {
+    const { browser, hold } = setUp();
+    startLoop(hold);
+    browser.wait(5000);
+    expect(hold.ranFor()).toBeNull();
+    browser.frame();
+    expect(hold.ranFor()).toBe(0);
+    run(browser, 10);
+    expect(hold.ranFor()).toBe(160);
+  });
+
+  it('counts a frame that comes long after the last for no more than FRAME_CAP_MS: time the screen was not drawn is not time to arrive', () => {
+    const { browser, hold } = setUp();
+    startLoop(hold);
+    browser.frame();
+    browser.frame(60_000);
+    browser.frame(3_600_000);
+    expect(hold.ranFor()).toBe(2 * FRAME_CAP_MS);
+  });
+
+  it('counts a frame once however many callbacks it runs', () => {
+    const { browser, hold } = setUp();
+    startLoop(hold);
+    startLoop(hold);
+    browser.frame();
+    run(browser, 4);
+    expect(hold.ranFor()).toBe(64);
+  });
+
   it('passes frames straight through while not held', () => {
     const { browser, hold } = setUp();
     const cb = vi.fn();
