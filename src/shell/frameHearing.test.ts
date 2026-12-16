@@ -50,4 +50,21 @@ describe('FrameHearing', () => {
     expect(silent).toHaveBeenCalledWith('f1');
     vi.useRealTimers();
   });
+
+  it("takes an inspector that is late as that load's, so the next load still has to answer", () => {
+    vi.useFakeTimers();
+    const silent = vi.fn();
+    const hearing = new FrameHearing();
+    hearing.onSilent(silent);
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).toHaveBeenCalledTimes(1);
+    // The page was only slow: its `ready` comes after the wait ran out.
+    hearing.heard('f1');
+    // Then it goes to a PDF: nothing answers this load.
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
 });
