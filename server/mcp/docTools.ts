@@ -64,8 +64,9 @@ function writeBySlug(o: DocOptions, slug: string, body: string, ifUpdatedAt?: st
   return o.docs.writeChecked(slug, body, (before) => {
     if (o.hidden().has(slug)) return HIDDEN(slug);
     if (ifUpdatedAt === undefined || before?.updatedAt === ifUpdatedAt) return null;
-    const why = before ? `${slug} has changed since ${ifUpdatedAt}` : `There's no document called ${slug}`;
-    return `${why}, so it wasn't written. Read it again with read_doc and work from what it says now.`;
+    // A missing document is told in the words for a hidden one, so the two can't be told apart.
+    if (!before) return HIDDEN(slug);
+    return `${slug} has changed since ${ifUpdatedAt}, so it wasn't written. Read it again with read_doc and work from what it says now.`;
   });
 }
 
@@ -215,6 +216,7 @@ function registerRenameDoc(server: McpServer, o: DocOptions) {
       if (!isDocSlug(slug) || o.hidden().has(slug)) return error(HIDDEN(slug));
       if (!docSlug(title)) return error('Give a title with some letters or digits in it.');
       try {
+        if (!(await o.docs.read(slug))) return error(HIDDEN(slug));
         const doc = await o.docs.rename(slug, title);
         o.setStatus({ text: `Renamed ${doc.title}` });
         const file = `.canvas/docs/${doc.slug}.md`;
