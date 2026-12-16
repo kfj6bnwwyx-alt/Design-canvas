@@ -294,7 +294,8 @@ test('a scroll in the chosen screen holds the board still if the pointer drifts 
   // One gesture with no pause as long as the quiet window: a pause that long would end it.
   await page.mouse.wheel(0, 10);
   await page.mouse.wheel(0, 10);
-  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(direct);
+  // Both have landed before the pointer goes: a step still landing as the board's first one comes can be lost.
+  await expect.poll(() => scrollTop(feed), { intervals: [5] }).toBe(direct * 2);
   await page.mouse.move(...empty);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 10);
   // The rest of the gesture goes on scrolling the page, by what a wheel over it would, and the board stays put.
