@@ -216,3 +216,32 @@ test('a run of Claude commands lands in one tab, so a line can end on the note j
   expect(counts.sort()).toEqual([4, 4]);
   await claude.close();
 });
+
+test('a card for a document Claude made shows in every open tab without a reload, and is not offered as unplaced', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  const { claude, call } = await asClaude();
+
+  const made = await call('write_doc', { title: 'Seen by both', text: 'One card, two tabs.' });
+  expect(made.created).toBe(true);
+  for (const tab of [page, other]) {
+    await expect(tab.locator(`.doc-card[data-doc="${made.slug}"]`)).toHaveCount(1);
+  }
+  await expect.poll(async () => (await saved(page)).docs?.length).toBe(1);
+
+  // Neither tab lists it under Not on the board, though the board never reloaded.
+  for (const tab of [page, other]) {
+    await tab.keyboard.press('o');
+    await expect(tab.getByRole('complementary', { name: /outline/i }).or(tab.locator('.outline'))).toBeVisible();
+    // Files left by other runs may be listed there: this document's own file must not be.
+    await expect(
+      tab.getByRole('region', { name: 'Documents not on the board' }).getByText(`${made.slug}.md`),
+    ).toHaveCount(0);
+    await tab.keyboard.press('o');
+  }
+  await claude.close();
+});
