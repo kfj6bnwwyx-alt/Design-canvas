@@ -324,6 +324,36 @@ test('a document with Windows line endings opens formatted, and what is typed in
   expect(await fs.readFile(`${DOCS}/mixed.md`, 'utf8')).toBe(mixed.replace('One', 'One!'));
 });
 
+test('an address typed in the formatted text becomes a link after a space, and undo leaves it as text', async ({
+  page,
+}) => {
+  await open(page);
+  await writeDoc(page, 'Links', 'Intro');
+  await page.locator('.doc-card[data-doc="links"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await richText(page).getByText('Intro').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' see https://example.com/a');
+  // Not while it is still being typed.
+  await expect(richText(page).locator('a')).toHaveCount(0);
+  await page.keyboard.type(' ');
+  const link = richText(page).locator('a');
+  await expect(link).toHaveText('https://example.com/a');
+  await expect(link).toHaveAttribute('href', 'https://example.com/a');
+
+  // Undo takes off the link, and nothing else; typing on leaves the address as text.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(link).toHaveCount(0);
+  await expect(richText(page)).toContainText('Intro see https://example.com/a');
+  await page.keyboard.type('and www.example.org ');
+  await expect(richText(page).locator('a')).toHaveText('www.example.org');
+  await expect(richText(page).locator('a')).toHaveAttribute('href', 'http://www.example.org/');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  // Markdown can't say an address in text without it reading as a link, so the file has it as one.
+  await expect(await sourceText(page)).toHaveValue(/<https:\/\/example\.com\/a>/);
+});
+
 test('typing in a document removed elsewhere stays on screen and can be saved as a new one', async ({ page }) => {
   await open(page);
   const slug = await writeDoc(page, 'Draft plan', 'Kept');

@@ -83,7 +83,18 @@ const PASTE_HTML = [
   '<a href="javascript:alert(1)">bad</a> <a href="mailto:a@b.c">m</a>',
   '<h2>h</h2><hr>',
 ];
-const TYPED = ['a', ' ', '*', '_', '@', '.', '`', '~', '|', '#', '-', '1', '>', '[', ']', 'x@y.com', 'www.', '<'];
+// Addresses are typed whole and finished by a space or Enter later (`autoLink.ts`), as one is pasted.
+const ADDRESSES = [
+  'https://e.com/a_b',
+  'www.x.org/q?a=1.',
+  'http://e.com/(a)',
+  'https://e.com/x*y*',
+  'see https://e.com/a,',
+];
+const TYPED = [
+  ...['a', ' ', '*', '_', '@', '.', '`', '~', '|', '#', '-', '1', '>', '[', ']', 'x@y.com', 'www.', '<'],
+  ...[' ', ' ', ' ', ...ADDRESSES],
+];
 const RULES = ['- ', '1. ', '> ', '```', '---', '# ', '[ ] ', '**b** ', '*i* ', '`c` ', '~~s~~ '];
 const KEYS = [
   'Enter',
