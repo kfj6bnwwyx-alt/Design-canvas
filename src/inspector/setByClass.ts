@@ -1,11 +1,13 @@
 // Which class of an element set a value the panel shows: the winning declaration among the page's rules the element
 // matches, when its selector ends in one class of the element's own (`.p-3`, or `.card .title`), not two (`.btn.primary`)
-// and not a tag with one (`button.primary`). Reading only. What it can get wrong: `!important` and `@layer` order are
-// not weighed (as usedTokens.ts), and an inline style that sets the value hides every rule, as it does there.
+// and not a tag with one (`button.primary`). Reading only. The winner is the cascade's (cascade.ts): `!important`, then
+// `@layer` order, then weight and order; an inline style that sets the value hides every rule but an `!important` one,
+// and an inline `!important` hides them all.
 
 import type { StyleProp } from '../shared/protocol.ts';
-import { matchingStyles } from './matchingStyles.ts';
-import { compareWeight, splitList } from './specificity.ts';
+import { type Standing, winnerOf } from './cascade.ts';
+import { type Matched, matchingStyles } from './matchingStyles.ts';
+import { splitList } from './specificity.ts';
 import { sourcesOf } from './tokenSources.ts';
 
 /** The class a selector part ends in, alone: `.p-3` or `main .p-3`, but not `.a.b`, `div.a` or `.a:hover`. */
@@ -25,14 +27,30 @@ function endingClasses(el: Element, selectorList: string): string[] {
   return found;
 }
 
-/** Whether this block declares the prop, itself or by a shorthand. */
-const declares = (style: CSSStyleDeclaration, prop: StyleProp) =>
-  sourcesOf(prop).some((source) => style.getPropertyValue(source).trim() !== '');
+/** How this block declares the prop, itself or by a shorthand: `'important'`, `'normal'`, or null when it doesn't. */
+function declared(style: CSSStyleDeclaration, prop: StyleProp): 'important' | 'normal' | null {
+  const source = sourcesOf(prop).find((s) => style.getPropertyValue(s).trim() !== '');
+  if (source === undefined) return null;
+  return style.getPropertyPriority(source) === 'important' ? 'important' : 'normal';
+}
 
-/** Whether the element's own inline style sets the prop, which no rule then does. */
-function inline(el: Element, prop: StyleProp): boolean {
+/** How the element's own inline style sets the prop: normal hides every normal rule, important hides every rule. */
+function inline(el: Element, prop: StyleProp): 'important' | 'normal' | null {
   const style = (el as HTMLElement).style;
-  return !!style && declares(style, prop);
+  return style ? declared(style, prop) : null;
+}
+
+type Declared = Matched & Standing;
+
+/** The declarations of the prop in these rules that can still win over the element's own inline style. */
+function contenders(rules: (Matched & { order: number })[], prop: StyleProp, own: 'important' | 'normal' | null) {
+  const found: Declared[] = [];
+  if (own === 'important') return found;
+  for (const r of rules) {
+    const how = declared(r.style, prop);
+    if (how && (own === null || how === 'important')) found.push({ ...r, important: how === 'important' });
+  }
+  return found;
 }
 
 /** For each of these props, the class whose rule set it: at most one a prop, and none where nothing says. */
@@ -44,19 +62,8 @@ export function classesSetting(
   const rules = matchingStyles(el, maxRules).map((m, order) => ({ ...m, order }));
   const out: Partial<Record<StyleProp, string>> = {};
   for (const prop of props) {
-    if (inline(el, prop)) continue;
-    // The rule the cascade takes: the heavier selector, and of two the same weight the one declared later.
-    const winner = rules
-      .filter((r) => r.selector !== undefined && declares(r.style, prop))
-      .reduce<(typeof rules)[number] | null>(
-        (top, r) =>
-          !top ||
-          compareWeight(r.weight, top.weight) > 0 ||
-          (!compareWeight(r.weight, top.weight) && r.order > top.order)
-            ? r
-            : top,
-        null,
-      );
+    // The rule the cascade takes, `!important` and layers weighed; a `:host` rule takes part but names no class.
+    const winner = winnerOf(contenders(rules, prop, inline(el, prop)));
     const cls = winner?.selector === undefined ? undefined : endingClasses(el, winner.selector)[0];
     if (cls) out[prop] = cls;
   }

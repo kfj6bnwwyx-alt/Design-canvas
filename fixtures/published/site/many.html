@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A page with more elements than the map holds</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+      main { padding: 16px; }
+      #grid { display: flex; flex-wrap: wrap; gap: 1px; margin-top: 8px; }
+      #grid i { width: 6px; height: 6px; background: #cbd5e0; }
+    </style>
+  </head>
+  <body>
+    <!-- For the published board's pictures (e2e/publish.spec.ts): 2,100 elements of its own, more than a picture's map
+         keeps, and an icon whose shapes can still be pointed at. -->
+    <main>
+      <svg id="many-icon" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+        <circle id="many-dot" cx="24" cy="24" r="16" fill="#2b6cb0" />
+      </svg>
+      <div id="grid"></div>
+    </main>
+    <script>
+      const grid = document.getElementById('grid');
+      for (let i = 0; i < 2100; i++) grid.append(document.createElement('i'));
+    </script>
+  </body>
+</html>

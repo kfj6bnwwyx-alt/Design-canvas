@@ -2,13 +2,25 @@
 // only: nothing in the page changes. Used to say which token a value comes from (usedTokens.ts).
 
 import { isOwnSheet } from './embedShield.ts';
+import {
+  importLayerName,
+  type LayerAt,
+  LayerOrder,
+  layerBlockName,
+  layerStatementNames,
+  UNLAYERED,
+} from './layerOrder.ts';
 import { hostSelector, nestedSelector } from './nestedSelector.ts';
 import { matchedWeight, type Weight } from './specificity.ts';
 
-/** A matching rule's declarations, and the weight of the selector that matched. */
+/** A matching rule's declarations, the weight of the selector that matched, and its layer. */
 export interface Matched {
   style: CSSStyleDeclaration;
   weight: Weight;
+  /** The cascade layer it is in, as cascade.ts weighs it: empty when unlayered. */
+  layer: readonly number[];
+  /** A shadow root's `:host` rule, styling the host from inside. */
+  host?: boolean;
   /** The rule's selector as written (a nested rule's made whole), for naming the class that set a value; none for a `:host` rule. */
   selector?: string;
 }
@@ -20,6 +32,8 @@ interface Walk {
   /** Rules still to look at: a huge sheet is read as far as this and no further. */
   left: number;
   found: Matched[];
+  /** The order of the layers met so far, in this tree's scope. */
+  layers: LayerOrder;
 }
 
 /** A `:host` rule loses to every rule from the page around the host, whatever the selectors weigh. */
@@ -78,74 +92,101 @@ function opensUp(rule: Grouping, view: Window | null): boolean {
 }
 
 /** The rules nested in a style rule whose full selector is `parent`: a nested rule, or the bare declarations of a nested `@media`. */
-function walkNested(rules: CSSRuleList | undefined, parent: string, w: Walk): void {
+function walkNested(rules: CSSRuleList | undefined, parent: string, w: Walk, layer: LayerAt): void {
   for (let i = 0; rules && i < rules.length && w.left > 0; i++) {
     const rule = rules[i] as CSSRule;
     w.left--;
     if ('selectorText' in rule) {
       const { selectorText, style, cssRules } = rule as CSSStyleRule;
       const selector = nestedSelector(parent, String(selectorText));
-      if (matches(w.el, selector)) w.found.push({ style, weight: matchedWeight(w.el, selector), selector });
-      walkNested(cssRules, selector, w);
+      if (matches(w.el, selector))
+        w.found.push({ style, weight: matchedWeight(w.el, selector), selector, layer: layer.order });
+      walkNested(cssRules, selector, w, layer);
     } else if ('style' in rule) {
       // Declarations written straight in a nested group are the parent's own.
-      if (matches(w.el, parent))
-        w.found.push({ style: (rule as CSSStyleRule).style, weight: matchedWeight(w.el, parent), selector: parent });
+      if (matches(w.el, parent)) {
+        const { style } = rule as CSSStyleRule;
+        w.found.push({ style, weight: matchedWeight(w.el, parent), selector: parent, layer: layer.order });
+      }
     } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
-      walkNested((rule as Grouping).cssRules, parent, w);
+      walkNested((rule as Grouping).cssRules, parent, w, inLayer(rule, w, layer));
     }
   }
+}
+
+/** The layer a grouping rule's rules are in: a layer block's own, inside the one the walk is in; any other's, that one. */
+function inLayer(rule: CSSRule, w: Walk, layer: LayerAt): LayerAt {
+  const name = layerBlockName(rule as never);
+  return name === null ? layer : w.layers.enter(layer, name);
 }
 
 /** What a style rule gives the element: its own declarations when its selector reaches it (or, in a shadow root, its `:host`), and its nested rules'. */
-function noteStyleRule(rule: CSSStyleRule, w: Walk, host: boolean): void {
+function noteStyleRule(rule: CSSStyleRule, w: Walk, host: boolean, layer: LayerAt): void {
   const { selectorText, style, cssRules } = rule;
   if (host) {
     const selector = hostSelector(String(selectorText));
-    if (selector && matches(w.el, selector)) w.found.push({ style, weight: HOST_WEIGHT });
+    if (selector && matches(w.el, selector)) w.found.push({ style, weight: HOST_WEIGHT, layer: layer.order, host });
     return;
   }
-  if (matches(w.el, String(selectorText)))
-    w.found.push({ style, weight: matchedWeight(w.el, String(selectorText)), selector: String(selectorText) });
-  if (cssRules?.length) walkNested(cssRules, String(selectorText), w);
+  const selector = String(selectorText);
+  if (matches(w.el, selector))
+    w.found.push({ style, weight: matchedWeight(w.el, selector), selector, layer: layer.order });
+  if (cssRules?.length) walkNested(cssRules, selector, w, layer);
 }
 
-function walkRules(rules: CSSRuleList, w: Walk, host = false): void {
+/** An `@import`'s sheet, in the layer it names inside the one the walk is in. */
+function walkImport(rule: CSSImportRule, w: Walk, host: boolean, layer: LayerAt): void {
+  const name = importLayerName(rule as never);
+  walkSheet(rule.styleSheet as CSSStyleSheet, w, host, name === null ? layer : w.layers.enter(layer, name));
+}
+
+function walkRule(rule: CSSRule, w: Walk, host: boolean, layer: LayerAt): void {
+  if ('selectorText' in rule) {
+    noteStyleRule(rule as CSSStyleRule, w, host, layer);
+    return;
+  }
+  if ('styleSheet' in rule && rule.styleSheet) {
+    walkImport(rule as CSSImportRule, w, host, layer);
+    return;
+  }
+  const statement = layerStatementNames(rule as never);
+  // `@layer a, b;` gives its layers their places, and holds no rules.
+  if (statement) for (const name of statement) w.layers.enter(layer, name);
+  else if ('cssRules' in rule && opensUp(rule as Grouping, w.view))
+    walkRules((rule as Grouping).cssRules, w, host, inLayer(rule, w, layer));
+}
+
+function walkRules(rules: CSSRuleList, w: Walk, host: boolean, layer: LayerAt): void {
   for (let i = 0; i < rules.length && w.left > 0; i++) {
-    const rule = rules[i] as CSSRule;
     w.left--;
-    if ('selectorText' in rule) {
-      noteStyleRule(rule as CSSStyleRule, w, host);
-    } else if ('styleSheet' in rule && rule.styleSheet) {
-      walkSheet(rule.styleSheet as CSSStyleSheet, w, host);
-    } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
-      walkRules((rule as Grouping).cssRules, w, host);
-    }
+    walkRule(rules[i] as CSSRule, w, host, layer);
   }
 }
 
-function walkSheet(sheet: CSSStyleSheet, w: Walk, host = false): void {
+function walkSheet(sheet: CSSStyleSheet, w: Walk, host = false, layer: LayerAt = UNLAYERED): void {
   if (sheet.disabled || !matchesMedia(w.view, sheet.media?.mediaText ?? '')) return;
   try {
-    walkRules(sheet.cssRules, w, host);
+    walkRules(sheet.cssRules, w, host, layer);
   } catch {
     // Not readable (another origin's without CORS, or still loading): passed over.
   }
 }
 
 /**
- * The style declarations (with their selectors' weights) of the rules in the page's readable stylesheets that `el` matches, in the order declared,
+ * The style declarations (with their selectors' weights and layers) of the rules in the page's readable stylesheets that `el` matches, in the order declared,
  * looking at no more than `maxRules` rules. A rule in a layer, an `@supports` that holds, a container query, or a
  * `@media` that matches now counts, and so does a rule nested in another (its selector is the browser's own reading of `&`). An
  * element that hosts an open shadow root also gets the `:host` rules of that root that name the host alone.
  */
 export function matchingStyles(el: Element, maxRules: number): Matched[] {
-  const walk: Walk = { el, view: el.ownerDocument.defaultView, left: maxRules, found: [] };
+  const walk: Walk = { el, view: el.ownerDocument.defaultView, left: maxRules, found: [], layers: new LayerOrder() };
   for (const sheet of sheetsFor(el)) {
     if (walk.left <= 0) break;
     walkSheet(sheet, walk);
   }
-  // A shadow host is styled from inside by its own `:host` rules, which lose to the page around it.
+  // A shadow host is styled from inside by its own `:host` rules, which lose to the page around it for normal
+  // declarations (cascade.ts); their layers are the shadow root's own.
+  walk.layers = new LayerOrder();
   for (const sheet of hostSheets(el)) {
     if (walk.left <= 0) break;
     walkSheet(sheet, walk, true);

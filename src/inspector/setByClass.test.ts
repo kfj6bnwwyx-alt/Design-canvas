@@ -60,4 +60,35 @@ describe('the class that set a value', () => {
     expect(setBy(document.querySelector('p') as Element)).toEqual({ opacity: 'b' });
     expect(el).toBeTruthy();
   });
+
+  it('names the class behind each side of the padding and margin, by the shorthand or the side’s own', () => {
+    const el = page(
+      '.p-4 { padding: 16px } .pt-1 { padding-top: 4px } .mx-2 { margin-left: 8px; margin-right: 8px }',
+      '<p class="p-4 pt-1 mx-2"></p>',
+    );
+    expect(setBy(el)).toEqual({
+      'padding-top': 'pt-1',
+      'padding-right': 'p-4',
+      'padding-bottom': 'p-4',
+      'padding-left': 'p-4',
+      'margin-right': 'mx-2',
+      'margin-left': 'mx-2',
+    });
+  });
+
+  it('names the class whose `!important` rule wins over a heavier one, and over the element’s own normal inline style', () => {
+    const el = page(
+      '.imp { color: red !important } .card .heavy { color: blue } .pad { padding: 4px !important }',
+      '<div class="card"><p class="imp heavy pad" style="padding: 9px; opacity: 0.5"></p></div>',
+    );
+    const p = document.querySelector('p') as Element;
+    expect(el).toBeTruthy();
+    expect(setBy(p)).toMatchObject({ color: 'imp', 'padding-top': 'pad', 'padding-left': 'pad' });
+    expect(setBy(p).opacity).toBeUndefined();
+  });
+
+  it('names none when the inline style is `!important`', () => {
+    const el = page('.imp { color: red !important }', '<p class="imp" style="color: blue !important"></p>');
+    expect(setBy(el)).toEqual({});
+  });
 });

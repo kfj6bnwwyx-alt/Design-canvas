@@ -120,6 +120,14 @@ describe('usedTokens, from a page’s rules', () => {
     expect(used(el(), { holds: () => false })).toEqual({});
   });
 
+  it('tries an `!important` declaration first, as the cascade takes it over a heavier normal one', () => {
+    page(
+      '.card { color: var(--wins) !important } div.card.on { color: var(--heavier) }',
+      '<div class="card on"></div>',
+    );
+    expect(used(el())).toEqual({ color: '--wins' });
+  });
+
   it('does not report a token whose property the element does not have', () => {
     page('.card { color: var(--missing) }', '<div class="card"></div>');
     expect(used(el(), { defined: () => false })).toEqual({});

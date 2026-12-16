@@ -34,6 +34,18 @@ const MAX_LABEL = 500;
 const MAX_SIDE = 100_000;
 const MAX_SIMILAR = 1_000_000;
 
+/** The box figure's sides, whose names come after the panel's rows': a busy element keeps its rows' names first. */
+export const BOX_PROPS = [
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+] as const satisfies readonly StyleProp[];
+
 /** The props whose design token or class the map names, the panel's own, in the order names are kept when there's no room for all. */
 export const NAME_PROPS = [
   'font-size',
@@ -49,6 +61,7 @@ export const NAME_PROPS = [
   'align-items',
   'justify-content',
   'gap',
+  ...BOX_PROPS,
 ] as const satisfies readonly StyleProp[];
 /** Of one element: the tokens and classes that set its values, together, so a busy element can't make the map big. */
 export const MAX_NAMES = 12;

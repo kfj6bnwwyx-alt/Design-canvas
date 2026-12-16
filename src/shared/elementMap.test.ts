@@ -197,13 +197,29 @@ describe('the names behind an element’s values', () => {
       map([
         {
           ...base,
-          tokens: { color: '--ink', 'padding-top': '--pad' },
-          setBy: { 'font-size': 'text-lg', color: 'ink' },
+          tokens: { color: '--ink', width: '--wide', 'padding-top': '--pad' },
+          setBy: { 'font-size': 'text-lg', color: 'ink', height: 'h-8', 'margin-left': 'ml-2' },
         },
       ]),
     );
-    expect(read?.[0].tokens).toEqual({ color: '--ink' });
-    expect(read?.[0].setBy).toEqual({ 'font-size': 'text-lg', color: 'ink' });
+    expect(read?.[0].tokens).toEqual({ color: '--ink', 'padding-top': '--pad' });
+    expect(read?.[0].setBy).toEqual({ 'font-size': 'text-lg', color: 'ink', 'margin-left': 'ml-2' });
+  });
+
+  it('names the box figure’s sides only in the room the panel’s own props leave', () => {
+    const panel = ['font-size', 'line-height', 'font-weight', 'text-align', 'color', 'background-color'];
+    const tokens = Object.fromEntries(panel.map((p) => [p, '--t']));
+    const setBy = {
+      ...Object.fromEntries(panel.slice(0, 5).map((p) => [p, 'c'])),
+      'padding-top': 'p-4',
+      'padding-right': 'p-4',
+      'margin-top': 'm-2',
+    };
+    const read = parseElementMap(map([{ ...base, tokens, setBy }]))?.[0];
+    expect(read?.setBy).toEqual({
+      ...Object.fromEntries(panel.slice(0, 5).map((p) => [p, 'c'])),
+      'padding-top': 'p-4',
+    });
   });
 
   it('leaves out names that are too long, are not a token or a class, or are the wrong kind of thing', () => {
