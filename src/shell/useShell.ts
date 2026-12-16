@@ -226,7 +226,16 @@ export function useShell(): ShellView {
     rewriteHistory: history.rewrite,
     renameCards: boards.renameDocCards,
   });
-  const onProposalDescribed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions });
+  const onProposalDescribed = useBoardProposals({
+    frames,
+    names,
+    active,
+    inspectors,
+    boards,
+    edits,
+    actions,
+    tell: trouble.say,
+  });
   const pointing = usePointing(inspectors, status.connected);
   const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.claudeCheckpoint });
   const onDescribed = (msg: Described) => {

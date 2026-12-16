@@ -42,6 +42,9 @@ describe('pageName', () => {
   it('reads a path as a name', () => {
     expect(pageName('/')).toBe('Home');
     expect(pageName('/orders/')).toBe('Orders');
+    expect(pageName('/#/orders')).toBe('Orders');
+    expect(pageName('/#/')).toBe('Home');
+    expect(pageName('/docs#intro')).toBe('Docs');
     expect(pageName('/team-members')).toBe('Team members');
     expect(pageName('/shop/big_sale.html?x=1')).toBe('Big sale');
     expect(pageName('/caf%C3%A9')).toBe('Café');

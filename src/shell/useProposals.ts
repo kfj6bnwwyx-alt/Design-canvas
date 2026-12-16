@@ -4,9 +4,11 @@ import { isPath, samePage } from '../shared/paths.ts';
 import { type Proposal, parseProposal, parseScreenRequest, type ScreenRequest } from '../shared/proposal.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
+import { addEnd, twinNotice } from './addEnds.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
+import { firstAddresses } from './firstAddresses.ts';
 import { answerWith, existingScreen, optionSource, scopeOf, sourceFrame } from './proposals.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -43,6 +45,8 @@ interface Options {
   /** Show the page again, for a page that's just been built. */
   reload: (frame: FrameModel) => void;
   rename: (frame: FrameModel, name: string) => void;
+  /** Say something to the person, over the board. */
+  tell: (text: string) => void;
   /** Record a change Claude suggested for `thread` (suggest_edits) on the element in `frameId`, linked to it. */
   suggest: (
     frameId: string,
@@ -106,7 +110,7 @@ function useProposals(opts: Options): (msg: Described) => void {
   };
 
   /** Add the screen, or show the one that's already there; what was done is told to the tool that asked. */
-  const addScreen = (r: ScreenRequest): ShellOutcome => {
+  const addScreen = async (r: ScreenRequest): Promise<ShellOutcome> => {
     const o = latest.current;
     if (!isPath(r.page)) return { error: `${r.page} is not a page path.` };
     const source = optionSource(r.optionOf, o.frames);
@@ -120,12 +124,24 @@ function useProposals(opts: Options): (msg: Described) => void {
     const frame = o.addScreen(r.page, device, r.name, source?.id);
     if (!frame) return { error: "The canvas couldn't add that screen." };
     o.reveal(frame, withOptions(o.frames, source));
-    return {};
+    return await endOfAdd(frame, r.page);
+  };
+
+  /** Once the new screen's page has said where it is: if that isn't where it was asked to be, say where, and to the person too when another screen is there. */
+  const endOfAdd = async (frame: FrameModel, asked: string): Promise<ShellOutcome> => {
+    await firstAddresses.settled(frame.id);
+    const o = latest.current;
+    const nameOf = (f: FrameModel) => o.names.find((n) => n.frameId === f.id)?.name ?? f.device;
+    const end = addEnd(o.frames, frame.id, asked, nameOf);
+    if (!end) return {};
+    const notice = twinNotice(nameOf(frame), asked, end);
+    if (notice) o.tell(notice);
+    return { movedTo: end };
   };
 
   useClaimedEvent('add-screen', (data) => {
     const r = parseScreenRequest(data);
-    if (r) answerWith(data, Promise.resolve(addScreen(r)));
+    if (r) answerWith(data, addScreen(r));
     else answerWith(data, Promise.resolve({ error: 'That is not a page of the app.' }));
   });
 
@@ -155,13 +171,14 @@ interface BoardProposals {
   boards: Pick<BoardApi, 'addScreen' | 'addVariant' | 'updateFrame'>;
   edits: Pick<EditsApi, 'change' | 'fork' | 'groupOf' | 'propose'>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reveal' | 'swapPage'>;
+  tell: (text: string) => void;
 }
 
 /**
  * Variants Claude proposes over MCP (propose_variant) appear beside their screen; edits it suggests for a thread
  * (suggest_edits) preview as unsent edits.
  */
-export function useBoardProposals({ frames, names, active, inspectors, boards, edits, actions }: BoardProposals) {
+export function useBoardProposals({ frames, names, active, inspectors, boards, edits, actions, tell }: BoardProposals) {
   return useProposals({
     frames,
     names,
@@ -173,6 +190,7 @@ export function useBoardProposals({ frames, names, active, inspectors, boards, e
     swapPage: actions.swapPage,
     reload: (frame) => actions.navigate(frame.id, frame.path),
     rename: (frame, name) => boards.updateFrame(frame.id, { name }),
+    tell,
     tagOption: (frame, optionOf) => boards.updateFrame(frame.id, { optionOf }),
     fork: edits.fork,
     propose: edits.propose,
