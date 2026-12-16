@@ -3,19 +3,19 @@
 // `var(--name)` tried on the element computes to what the property computes to now.
 //
 // What this can get wrong: the browser's agreement is about the value, not the declaration, so when several tokens
-// compute to the same value (`--card: var(--surface)`) more than one holds. Those are told apart by the weight of the
-// selector that matched, then by the order declared; `@layer` order and `!important` in a rule are not weighed, so a
-// rule that wins only by a layer or an `!important` can be passed over for another that holds. And a winning literal
-// that happens to equal a token's value (`#feffee` beside `--surface: #feffee`) still names that token if any rule
+// compute to the same value (`--card: var(--surface)`) more than one holds. Those are told apart as the cascade does
+// (cascade.ts): `!important`, then `@layer` order, then the weight of the selector that matched, then the order
+// declared. And a winning literal that happens to equal a token's value (`#feffee` beside `--surface: #feffee`) still names that token if any rule
 // that reaches the element uses it. Claude reads the source, which is what settles it (docs/gaps.md).
 
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
+import { compareStanding, type Standing } from './cascade.ts';
 import { fontParts } from './fontShorthand.ts';
 import { HeldValues } from './heldValues.ts';
 import { hostSheets, type Matched, matchingStyles, sheetsFor } from './matchingStyles.ts';
 import { valueHolds } from './probe.ts';
-import { compareWeight, type Weight } from './specificity.ts';
+import type { Weight } from './specificity.ts';
 import { partsFor, sourcesOf } from './tokenSources.ts';
 
 /** The most rules one element's walk looks at, as a read of the tokens' own is bounded. */
@@ -56,27 +56,25 @@ const pageEnv: Env = {
 };
 
 /** A declaration, or the part of a shorthand's value that lands in the prop, that is one token: for which prop, the token's name, and the value as written. */
-interface Candidate {
+interface Candidate extends Standing {
   prop: StyleProp;
   name: string;
   value: string;
   /** Written inline, as the prop's own declaration, with `!important`, as a preview is: nothing outranks it. */
   sure?: boolean;
-  /** The weight of the selector that matched, and where the declaration came in the page: what breaks a tie. */
-  weight: Weight;
-  order: number;
 }
 
 const INLINE: Weight = [Number.MAX_SAFE_INTEGER, 0, 0];
 
 /** The declarations in a block whose whole value is one token, for each prop they can set. */
-function candidatesIn({ style, weight }: Matched, order: number): Candidate[] {
+function candidatesIn({ style, weight, layer, host }: Matched, order: number): Candidate[] {
   const found: Candidate[] = [];
   for (const prop of STYLE_PROPS) {
     for (const source of sourcesOf(prop)) {
+      const important = style.getPropertyPriority(source) === 'important';
       for (const part of partsFor(prop, source, style.getPropertyValue(source))) {
         const use = tokenUse(part, true);
-        if (use) found.push({ prop, name: use.name, value: use.value, weight, order });
+        if (use) found.push({ prop, name: use.name, value: use.value, weight, layer, host, important, order });
       }
     }
   }
@@ -167,13 +165,14 @@ function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
     const use = tokenUse(parts[0] ?? '', true);
     if (!use) return 'plain';
     const sure = source === prop && parts.length === 1 && style.getPropertyPriority(source) === 'important';
-    return { prop, name: use.name, value: use.value, weight: INLINE, order: 0, sure };
+    const important = style.getPropertyPriority(source) === 'important';
+    return { prop, name: use.name, value: use.value, weight: INLINE, layer: [], important, order: 0, sure };
   }
   return null;
 }
 
-/** The candidate a cascade would take: the heavier selector, and of two the same weight the one declared later. */
-const outranks = (a: Candidate, b: Candidate): number => compareWeight(b.weight, a.weight) || b.order - a.order;
+/** Strongest first, as the cascade would take them (cascade.ts). */
+const outranks = (a: Standing, b: Standing): number => compareStanding(b, a);
 
 /** The first candidate, strongest first, that the page confirms is what the prop is now. */
 function confirmed(el: Element, prop: StyleProp, from: Candidate[], env: Env): string | undefined {
@@ -222,8 +221,9 @@ export function fontTokenOf(el: Element, env: Env = pageEnv): string | undefined
   };
   // An inline `font` beats every rule's, a token or not.
   if (own) return wholeToken(own);
-  const blocks = matchingStyles(el, env.maxRules).map((m, order) => ({ m, order }));
-  blocks.sort((a, b) => compareWeight(b.m.weight, a.m.weight) || b.order - a.order);
-  const first = blocks.find(({ m }) => m.style.getPropertyValue('font'));
-  return first ? wholeToken(first.m.style.getPropertyValue('font')) : undefined;
+  const blocks = matchingStyles(el, env.maxRules)
+    .filter((m) => m.style.getPropertyValue('font'))
+    .map((m, order) => ({ ...m, order, important: m.style.getPropertyPriority('font') === 'important' }));
+  const first = blocks.sort(outranks)[0];
+  return first ? wholeToken(first.style.getPropertyValue('font')) : undefined;
 }

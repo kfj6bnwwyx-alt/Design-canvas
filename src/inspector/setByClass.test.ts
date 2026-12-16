@@ -75,4 +75,20 @@ describe('the class that set a value', () => {
       'margin-left': 'mx-2',
     });
   });
+
+  it('names the class whose `!important` rule wins over a heavier one, and over the element’s own normal inline style', () => {
+    const el = page(
+      '.imp { color: red !important } .card .heavy { color: blue } .pad { padding: 4px !important }',
+      '<div class="card"><p class="imp heavy pad" style="padding: 9px; opacity: 0.5"></p></div>',
+    );
+    const p = document.querySelector('p') as Element;
+    expect(el).toBeTruthy();
+    expect(setBy(p)).toMatchObject({ color: 'imp', 'padding-top': 'pad', 'padding-left': 'pad' });
+    expect(setBy(p).opacity).toBeUndefined();
+  });
+
+  it('names none when the inline style is `!important`', () => {
+    const el = page('.imp { color: red !important }', '<p class="imp" style="color: blue !important"></p>');
+    expect(setBy(el)).toEqual({});
+  });
 });

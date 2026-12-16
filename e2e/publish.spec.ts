@@ -329,6 +329,28 @@ test('a picture’s box figure names the class behind its padding and margin', a
   await expect(page.locator('.ep-padding > .ep-side.is-top')).toHaveAttribute('title', 'padding-top: 16 · .p-4');
 });
 
+test('a picture’s panel names the class the cascade takes, `!important` and layers weighed', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const pick = async (selector: string) => {
+    const at = await pointInPicture(page, 'f_cascade', selector);
+    await page.mouse.click(at.x, at.y);
+  };
+  const from = (label: string) => page.locator('.ep-row', { hasText: label }).first().locator('.ep-from');
+  // An unlayered `.plain` over the heavier `.holder .lay` in a layer.
+  await pick('#unlayered');
+  await expect(page.locator('.ep-row', { hasText: 'Colour' })).toContainText('#006400');
+  await expect(from('Colour')).toHaveText('.plain');
+  // `.imp { font-size: 20px !important }` over the heavier `.holder .big`.
+  await pick('#important');
+  await expect(page.locator('.ep-row', { hasText: 'Size' }).first()).toContainText('20px');
+  await expect(from('Size')).toHaveText('.imp');
+  // Of two `!important` rules, the one in the earlier layer, `low`.
+  await pick('#reversed');
+  await expect(page.locator('.ep-row', { hasText: 'Opacity' })).toContainText('50%');
+  await expect(from('Opacity')).toHaveText('.lo');
+});
+
 test('a picture’s icon is inspected by its shapes, and a click between them gives the svg', async ({ page }) => {
   await openBoard(page, 'pictures');
   await useTool(page, 'Inspect');
