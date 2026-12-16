@@ -196,8 +196,10 @@ test('the menu opens from the keyboard, is moved through with arrows, and closes
   await expect(menu(page, 'Screen')).toBeVisible();
   await expect(item(page, 'Duplicate')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  // Paste is greyed out until something is copied, and arrow keys step over it.
+  // Paste stays on with nothing copied in this tab: another tab's copy is on the system clipboard, which is read only on its click.
   await expect(item(page, 'Copy')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(item(page, 'Paste')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(item(page, 'Duplicate as variant')).toBeFocused();
   // Into a submenu and back out.
@@ -257,10 +259,12 @@ test('⌘C and ⌘V copy a screen and paste it, the menus paste, and a note is c
   if (!stage) throw new Error('no stage');
   const empty = { x: stage.x + 20, y: stage.y + stage.height - 120 };
 
-  // Nothing is copied yet, so there is nothing to paste.
+  // Nothing is copied yet, so there is nothing to paste: the menu's Paste is on (the clipboard is read when it's clicked)
+  // and says so.
   await page.mouse.click(empty.x, empty.y, { button: 'right' });
-  await expect(item(page, 'Paste')).toBeDisabled();
-  await page.keyboard.press('Escape');
+  await item(page, 'Paste').click();
+  await expect(page.locator('.app-down')).toContainText('Nothing is copied');
+  await expect(page.locator('.device')).toHaveCount(1);
   await page.keyboard.press('ControlOrMeta+v');
   await expect(page.locator('.device')).toHaveCount(1);
 

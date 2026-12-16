@@ -52,6 +52,7 @@ import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useLayers } from './useLayers.ts';
 import { useLeftPages } from './useLeftPages.ts';
 import { useLineCommands } from './useLineCommands.ts';
+import { useMenuClipboard } from './useMenuClipboard.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
@@ -182,6 +183,7 @@ export function useShell(): ShellView {
     project: () => config.projectKey ?? null,
     behindDialog,
   });
+  const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
   const claude = useAskClaude(setPanelView, actions.reloadPage);
   useDraftChanges(actions.reloadPage);
   const verifying = useMemo(
@@ -425,7 +427,7 @@ export function useShell(): ShellView {
         renameDoc,
         trouble,
         boards,
-        actions,
+        actions: menuActions,
         inspectors,
         ui,
         docs,

@@ -98,3 +98,47 @@ test("a note from another project is pasted, and the keys stay a field's", async
   await pasteOf(page, { 'application/x-canvas-clip': note });
   await expect(page.locator('.note')).toHaveCount(1);
 });
+
+// The right-click menu's Copy and Paste go through the system clipboard as the keys do. Reading it can raise the
+// browser's prompt, so Paste reads it only when clicked; where the browser refuses, the tab's own memory is used and
+// nothing is said.
+
+const menuItem = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+
+test('a note copied from the menu is pasted from the menu in another tab', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await noteWith(page, 'From the menu');
+  await page.locator('.note').click({ button: 'right' });
+  await menuItem(page, 'Copy').click();
+
+  const other = await context.newPage();
+  await open(other);
+  await other.bringToFront();
+  await expect(other.locator('.note')).toHaveCount(1);
+  // This tab copied nothing itself: Paste is on, reads the clipboard when clicked, and pastes what the other tab copied.
+  await other.locator('.note').click({ button: 'right' });
+  await menuItem(other, 'Paste').click();
+  await expect(other.locator('.note')).toHaveCount(2);
+  await expect(other.locator('.note p').nth(1)).toHaveText('From the menu');
+});
+
+test('with the clipboard refused, the menu copies and pastes in its own tab and says nothing', async ({ page }) => {
+  await open(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        write: () => Promise.reject(new DOMException('no', 'NotAllowedError')),
+        read: () => Promise.reject(new DOMException('no', 'NotAllowedError')),
+      },
+    });
+  });
+  await page.reload();
+  await noteWith(page, 'Kept in the tab');
+  await page.locator('.note').click({ button: 'right' });
+  await menuItem(page, 'Copy').click();
+  await page.locator('.note').click({ button: 'right' });
+  await menuItem(page, 'Paste').click();
+  await expect(page.locator('.note')).toHaveCount(2);
+  await expect(page.locator('.app-down')).toHaveCount(0);
+});
