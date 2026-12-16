@@ -93,3 +93,11 @@ describe('a screen as the plan takes it', () => {
     expect(candidates(facts(list)).map((c) => c.id)).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('a screen whose page changed in another screen', () => {
+  it('carries when, so it is woken to take a new snapshot', () => {
+    const f = frame('a');
+    expect(candidate(f, facts([f], { staleSince: () => 77 })).staleSince).toBe(77);
+    expect(candidate(f, facts([f])).staleSince).toBeUndefined();
+  });
+});

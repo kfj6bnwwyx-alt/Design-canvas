@@ -18,6 +18,7 @@ import { catchAllNote, whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
+import { redirectNote, seenNote } from './shotNotes.ts';
 import { splitSetsNote } from './splitSets.ts';
 
 /** Said where the board is read and no canvas tab has reported it. */
@@ -223,7 +224,7 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
 }
 
 /** Claude's own presence: saying what it's doing, and seeing what it did. */
-function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }: BoardOptions) {
+function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen, run }: BoardOptions) {
   server.registerTool(
     'set_status',
     {
@@ -259,27 +260,53 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, run }
       description:
         'A picture of a page of the app at a device size, so you can check how your work looks before telling the ' +
         "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
-        'it, and it has no login, so a page behind one shows what a logged-out visitor gets. It changes nothing in ' +
-        'the project, but shows "Looking at the page" as your status on the canvas.',
+        'it, and it has no login, so a page behind one shows what a logged-out visitor gets (the answer says so when ' +
+        "the picture ended at another address). With as_seen, it is instead a picture of the screen's last-seen snapshot, " +
+        "which the user's own browser took of the page signed in: a saved copy, drawn with no scripts and no network, " +
+        'so no cookie or password leaves their browser; the answer says when it was taken. as_seen needs the canvas to keep ' +
+        'snapshots (not a deployed site, --no-app or a draft). It changes nothing in the project, but shows "Looking at ' +
+        'the page" as your status on the canvas.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
         full_page: z.boolean().optional().describe('The whole scrolling page instead of the first screenful.'),
+        as_seen: z
+          .boolean()
+          .optional()
+          .describe(
+            "The screen's last-seen snapshot (a saved copy from the user's own, signed-in browser) instead of loading the page. For a page behind a login.",
+          ),
       },
       // It sets the status line, so what the canvas shows changes; nothing else does.
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ page, device, full_page }) => {
+    async ({ page, device, full_page, as_seen }) => {
       if (!screenshot) return error('Screenshots are not available.');
       setStatus({ text: 'Looking at the page', page });
       try {
-        const png = await screenshot(page, device, !!full_page);
-        return { content: [{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' }] };
+        if (as_seen) return await savedPicture(seen, page, device, !!full_page);
+        const { png, endedAt } = await screenshot(page, device, !!full_page);
+        return pictureReply(png, redirectNote(page, endedAt ?? null));
       } catch (err) {
         return error((err as Error).message);
       }
     },
   );
+}
+
+const pictureReply = (png: Buffer, note: string | null) => ({
+  content: [
+    { type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' },
+    ...(note ? [{ type: 'text' as const, text: note }] : []),
+  ],
+});
+
+/** `as_seen`: the screen's saved snapshot as a picture, with when it was taken. */
+async function savedPicture(seen: BoardOptions['seen'], page: string, device: string | undefined, fullPage: boolean) {
+  if (!seen) return error('A saved copy is not available here.');
+  const shown = await seen(page, device, fullPage);
+  if (typeof shown === 'string') return error(shown);
+  return pictureReply(shown.png, seenNote(page, shown.takenAt, shown.width, shown.wanted));
 }
 
 /** What people left on the board, and the names they copy from it. */
@@ -400,10 +427,20 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
 type BoardOptions = Required<
   Omit<
     McpOptions,
-    'screenshot' | 'activity' | 'comments' | 'suggest' | 'drafts' | 'docs' | 'approvals' | 'pictures' | 'who' | 'routes'
+    | 'screenshot'
+    | 'seen'
+    | 'activity'
+    | 'comments'
+    | 'suggest'
+    | 'drafts'
+    | 'docs'
+    | 'approvals'
+    | 'pictures'
+    | 'who'
+    | 'routes'
   >
 > &
-  Pick<McpOptions, 'screenshot'> & {
+  Pick<McpOptions, 'screenshot' | 'seen'> & {
     /** It's a run the canvas started. */
     run: boolean;
   };

@@ -112,6 +112,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   ready: { url, title: str },
   navigated: { url, title: str },
   'page-links': { links: listOf(str) },
+  'link-clicked': { url },
   'draft-text': { path: listOf((v) => Number.isInteger(v) && (v as number) >= 0), text: str, html: str },
   'text-editing': { active: bool },
   selected: {

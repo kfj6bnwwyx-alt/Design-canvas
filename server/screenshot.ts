@@ -31,6 +31,8 @@ interface Capture {
   elements?: unknown;
   /** What the page's address answered with, such as 200 or 404; missing when the browser didn't say. */
   status?: number;
+  /** Where the page ended, after any redirects: the address of the picture. */
+  url?: string;
 }
 
 export interface CaptureOptions {
@@ -179,14 +181,42 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   const elements = collect
     ? await page.evaluate(collectScript(collect, clip ?? viewport)).catch(() => undefined)
     : undefined;
-  return { png, found, elements, status: answer?.status() };
+  return { png, found, elements, status: answer?.status(), url: page.url() };
 }
 
-/** A PNG of `url` at this size, in a browser opened for it alone. */
-export async function takeScreenshot(url: string, size: Size, fullPage: boolean): Promise<Buffer> {
+/** A PNG of `url` at this size, in a browser opened for it alone, and where the page ended. */
+export async function takeScreenshot(
+  url: string,
+  size: Size,
+  fullPage: boolean,
+): Promise<{ png: Buffer; endedAt: string | undefined }> {
   const browser = await launchScreenBrowser();
   try {
-    return (await browser.capture(url, size, { fullPage })).png;
+    const { png, url: endedAt } = await browser.capture(url, size, { fullPage });
+    return { png, endedAt };
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * A PNG of a saved page (a last-seen snapshot), drawn as a copy and nothing more: scripts off, the network refused (the
+ * page is its own markup, with its pictures and fonts inside it), so it can't fetch or run anything whatever it says.
+ * The page is set into a blank document of this size, not loaded from an address.
+ */
+export async function takeSavedPicture(html: string, size: Size, fullPage: boolean): Promise<Buffer> {
+  const { chromium } = await import('playwright-core').catch(() => {
+    throw new Error(NO_BROWSER);
+  });
+  const browser = await chromium.launch(BROWSER).catch(() => {
+    throw new Error(NO_BROWSER);
+  });
+  try {
+    const context = await browser.newContext({ viewport: size, javaScriptEnabled: false, offline: true });
+    await context.route('**/*', (route) => route.abort());
+    const page = await context.newPage();
+    await page.setContent(html, { waitUntil: 'load' });
+    return await page.screenshot({ fullPage });
   } finally {
     await browser.close();
   }

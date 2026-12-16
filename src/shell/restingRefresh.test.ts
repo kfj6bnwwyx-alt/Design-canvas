@@ -28,3 +28,8 @@ it('waits while someone drags or pans, and in a tab nobody sees', () => {
 it('does nothing before the code changes', () => {
   expect(screensToRefresh([rested('a')], null, calm)).toEqual([]);
 });
+
+it('waits while the app is down: a page woken then would only show its error', () => {
+  expect(screensToRefresh([rested('a')], 200, { ...calm, appUp: () => false })).toEqual([]);
+  expect(screensToRefresh([rested('a')], 200, { ...calm, appUp: () => true })).toEqual(['a']);
+});

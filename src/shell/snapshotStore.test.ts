@@ -66,6 +66,31 @@ describe('SnapshotStore', () => {
     expect(state.puts).toBe(0);
   });
 
+  it('knows when the app came back after being down, which no live screen has to tell it', () => {
+    const { fetchFn } = fakeServer();
+    let now = 100_000;
+    const store = new SnapshotStore(fetchFn, () => now, 0);
+    expect(store.cameBackAt()).toBeNull();
+    store.setAppUp(true);
+    expect(store.cameBackAt()).toBeNull();
+    store.setAppUp(false);
+    expect(store.isAppUp()).toBe(false);
+    now = 130_000;
+    store.setAppUp(true);
+    expect(store.isAppUp()).toBe(true);
+    expect(store.cameBackAt()).toBe(130_000);
+  });
+
+  it('marks a page whose snapshot differs from its last at the same width, for the screens resting at others', async () => {
+    const { fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 0);
+    await ready(store, []);
+    store.save('f1', page, origins.app, origins, 1280);
+    expect(store.changes.at('/a')).toBeNull();
+    store.save('f1', { ...page, html: '<p>b</p>' }, origins.app, origins, 1280);
+    expect(store.changes.at('/a')).toBe(100_000);
+  });
+
   it('tells its screens to keep them again once the app is back, without their page reloading', async () => {
     const { state, fetchFn } = fakeServer();
     let now = 100_000;

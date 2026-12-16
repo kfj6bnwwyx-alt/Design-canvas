@@ -167,6 +167,15 @@ describe('which resting screens take a new snapshot', () => {
     expect(planRefresh([rested('w1', { waking: true }), rested('w2', { waking: true }), ...many], NOW)).toEqual([]);
   });
 
+  it('wakes a screen whose own page changed in another screen of the board, with no change of code anywhere', () => {
+    const cands = [
+      rested('same-page', { snapshotAt: NOW - 100, staleSince: NOW }),
+      rested('other-page', { snapshotAt: NOW - 100 }),
+      rested('already-new', { snapshotAt: NOW + 5, staleSince: NOW }),
+    ];
+    expect(planRefresh(cands, null)).toEqual(['same-page']);
+  });
+
   it('leaves alone a live screen, one being used and one with no snapshot', () => {
     const cands = [
       screen('live', { snapshotAt: NOW - 5 }),

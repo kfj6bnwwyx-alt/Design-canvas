@@ -7,6 +7,7 @@
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
+import { SnapshotChanges } from './snapshotChanges.ts';
 import { snapshotDelay } from './snapshotDelay.ts';
 import { LIVE_GRACE, parseSnapshotList, SAVE_GAP, saveWait } from './snapshots.ts';
 
@@ -73,6 +74,8 @@ export class SnapshotStore {
   /** Screens told to keep snapshots, and how to tell them to stop. */
   private readonly keeping = new Map<string, (msg: ShellMessage) => void>();
   private appUp: boolean | null = null;
+  /** Snapshots that differ from the last of their page and width: a page changed with no reload (snapshotChanges.ts). */
+  readonly changes: SnapshotChanges;
   private upAt: number | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly views = new Map<string, FrameSnapshot>();
@@ -86,7 +89,9 @@ export class SnapshotStore {
     private readonly fetchFn: Fetch = (...args) => fetch(...args),
     private readonly now: () => number = Date.now,
     private readonly hold = HOLD,
-  ) {}
+  ) {
+    this.changes = new SnapshotChanges(now);
+  }
 
   /** Read the list from the server, once. */
   load(): Promise<void> {
@@ -197,6 +202,7 @@ export class SnapshotStore {
   ): void {
     const page = origins && from === origins.app ? pagePath(msg.url, from) : null;
     if (!this.on || !page || !width || this.appUp === false || !this.keeping.has(frameId)) return;
+    this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
     const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY, ...status });
     this.next.set(frameId, {
@@ -307,6 +313,23 @@ export class SnapshotStore {
     this.poll = null;
   }
 
+  /** When the app last came back after being down, or null: what a snapshot older than that stood for may have changed. */
+  cameBackAt(): number | null {
+    return this.upAt;
+  }
+
+  /** Called once, the next time the app comes back after being down. */
+  whenBack(fn: () => void): void {
+    this.back.push(fn);
+  }
+
+  private back: Array<() => void> = [];
+
+  /** Whether the app answers, as far as is known (not known counts as up). */
+  isAppUp(): boolean {
+    return this.appUp !== false;
+  }
+
   setAppUp(up: boolean): void {
     if (up === this.appUp) return;
     if (!up) {
@@ -317,6 +340,7 @@ export class SnapshotStore {
     if (up && this.appUp === false) {
       this.tellKeeping('keep-snapshots');
       this.upAt = this.now();
+      for (const fn of this.back.splice(0)) fn();
       // Once the grace is over, screens whose live page hasn't come yet go back to it.
       if (this.grace) clearTimeout(this.grace);
       this.grace = setTimeout(() => this.changed(), LIVE_GRACE + 100);

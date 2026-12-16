@@ -31,6 +31,7 @@ const FROM_SNAPSHOT: ReadonlySet<Type> = new Set<Type>([
   'pressed',
   'keyed',
   'escaped',
+  'link-clicked',
 ]);
 
 /**

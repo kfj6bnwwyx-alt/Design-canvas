@@ -29,6 +29,18 @@ describe('PageSnapshots', () => {
     expect(send.mock.calls[0][0].html).toContain('Good app');
   });
 
+  it('takes the page again when asked, though it looks as it did, once the usual spacing allows', async () => {
+    const { send, snaps } = await run('<h1>Good app</h1>');
+    expect(send).toHaveBeenCalledTimes(1);
+    // Nothing changed, so by itself nothing more is sent.
+    await vi.advanceTimersByTimeAsync(EVERY * 2);
+    expect(send).toHaveBeenCalledTimes(1);
+    snaps.again();
+    await vi.advanceTimersByTimeAsync(EVERY + 5000);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].html).toBe(send.mock.calls[0][0].html);
+  });
+
   it('writes the page out when the browser has a moment to spare, not in the middle of its work', async () => {
     const idle: (() => void)[] = [];
     vi.stubGlobal('requestIdleCallback', (fn: () => void) => idle.push(fn));
