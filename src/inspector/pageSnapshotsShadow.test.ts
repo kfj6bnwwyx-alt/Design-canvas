@@ -15,7 +15,12 @@ describe('PageSnapshots of a page drawn in shadow roots', () => {
     const app = document.querySelector('my-app') as HTMLElement;
     app.attachShadow({ mode: 'open' }).innerHTML = '<h1>Loading…</h1>';
     const send = vi.fn();
-    new PageSnapshots(send, () => false, {}).start();
+    new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+    ).start();
     await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
     expect(send).toHaveBeenCalledTimes(1);
     (app.shadowRoot?.querySelector('h1') as HTMLElement).textContent = 'Your 12 orders';

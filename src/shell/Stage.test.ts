@@ -56,6 +56,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   runWorking: false,
   onEditNote: () => {},
   onNoteChange: () => {},
+  onHeadingChange: () => {},
   docs: { bySlug: {}, loaded: false },
   onOpenDoc: () => {},
   onDocChange: () => {},

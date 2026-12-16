@@ -1,12 +1,12 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DRAFT_BASE } from '../../src/shared/drafts.ts';
-import { SNAPSHOT_BASE, SNAPSHOT_INSPECTOR } from '../../src/shared/snapshots.ts';
+import { SNAPSHOT_BASE } from '../../src/shared/snapshots.ts';
 import { type DraftFiles, serveDraft, serveNoApp } from '../drafts.ts';
 import { BASE, json, localHost, safely } from '../http.ts';
 import { EARLY_PATH, INSPECTOR_PATH } from '../inject.ts';
 import type { TargetProxy } from '../proxy.ts';
-import type { SnapshotInspector } from '../snapshotPage.ts';
+import type { ReaderScript, SnapshotInspector } from '../snapshotPage.ts';
 import { type SnapshotFiles, serveSnapshot } from '../snapshots.ts';
 
 /** On this machine only: the canvas has no sign-in, and it can run things. */
@@ -39,11 +39,19 @@ export function shellServer(routes: http.RequestListener, dev = false): http.Ser
   return server;
 }
 
-/** Where a snapshot loads the inspector that reads from, and the board that may switch it on: on this request's host. */
-function readerOf(req: http.IncomingMessage, shellPort: number): SnapshotInspector {
+/** The board that may switch a snapshot's inspector on: the canvas's, on the host this request came in on. */
+function readerOf(req: http.IncomingMessage, shellPort: number, script: ReaderScript): SnapshotInspector {
   const host = (req.headers.host ?? LOOPBACK).replace(/:\d+$/, '');
-  const own = req.headers.host ?? `${LOOPBACK}`;
-  return { script: `http://${own}${SNAPSHOT_INSPECTOR}`, board: `http://${host}:${shellPort}` };
+  return { script, board: `http://${host}:${shellPort}` };
+}
+
+async function inspectorFor(
+  req: http.IncomingMessage,
+  shellPort: number,
+  read?: () => Promise<ReaderScript | null>,
+): Promise<SnapshotInspector | undefined> {
+  const script = read && (await read());
+  return script ? readerOf(req, shellPort, script) : undefined;
 }
 
 /** A port on the host this request came in on, so a page on `localhost` stays on `localhost`. */
@@ -142,8 +150,8 @@ interface DraftServerOptions {
   /** Last-seen snapshots of screens, served here with nothing in them able to run. */
   snapshots?: SnapshotFiles;
   inspector: (res: http.ServerResponse) => Promise<void>;
-  /** The inspector that only reads, which a snapshot loads to be inspected (`SNAPSHOT_INSPECTOR`). */
-  snapshotInspector?: (res: http.ServerResponse) => Promise<void>;
+  /** The inspector that only reads, which a snapshot carries in itself to be inspected; null where it can't be one. */
+  snapshotReader?: () => Promise<ReaderScript | null>;
   appPort: () => number;
   shellPort: () => number;
 }
@@ -156,7 +164,7 @@ export function draftServer({
   drafts,
   snapshots,
   inspector,
-  snapshotInspector,
+  snapshotReader,
   appPort,
   shellPort,
 }: DraftServerOptions): http.Server {
@@ -167,9 +175,10 @@ export function draftServer({
       const appOrigin = originOn(req, appPort());
       if (url.split('?')[0] === INSPECTOR_PATH) return inspector(res);
       if (url.startsWith(DRAFT_BASE)) return serveDraft(drafts, url, res, appOrigin, shellPort());
-      if (snapshotInspector && url.split('?')[0] === SNAPSHOT_INSPECTOR) return snapshotInspector(res);
       if (snapshots && url.startsWith(SNAPSHOT_BASE))
-        return serveSnapshot(snapshots, url, res, appOrigin, snapshotInspector && readerOf(req, shellPort()));
+        return inspectorFor(req, shellPort(), snapshotReader).then((reader) =>
+          serveSnapshot(snapshots, url, res, appOrigin, reader),
+        );
       return moved(res, appOrigin + url);
     }),
   );

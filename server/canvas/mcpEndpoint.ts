@@ -94,6 +94,7 @@ export function mcpEndpoint({
       drawLine: claude.drawLine,
       removeLine: claude.removeLine,
       addNote: claude.addNote,
+      addHeading: claude.addHeading,
       pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
       catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
       routes,

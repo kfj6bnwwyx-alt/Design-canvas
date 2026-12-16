@@ -300,7 +300,7 @@ async function buildServers(parts: Parts) {
     drafts,
     snapshots,
     inspector,
-    snapshotInspector: reader,
+    snapshotReader: reader,
     appPort,
     shellPort: parts.shellPort,
   });

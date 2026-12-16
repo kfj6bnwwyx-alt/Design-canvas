@@ -10,6 +10,7 @@ import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
 import type { EditStore } from '../edits.ts';
 import { type AddReport, addedScreen, addVerdict, record } from './addVerdict.ts';
+import { registerHeadingTools } from './headingTools.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
 import { registerNoteTools } from './noteTools.ts';
@@ -288,7 +289,8 @@ function registerReadingTools(server: McpServer, store: EditStore, { names, boar
     {
       title: 'Read the notes, documents and lines on the board',
       description:
-        'The notes people left on the canvas (bold **marked**; "over" is the screen one is laid on), the documents ' +
+        'The notes people left on the canvas (bold **marked**; "over" is the screen one is laid on), the headings ' +
+        'labelling its rows and regions (add_heading), the documents ' +
         'on it by slug and title (read one with read_doc), and the lines connecting notes, documents and screens, ' +
         'with their labels. An end with "element" starts from, or points at, that element of the screen\'s page: a ' +
         'line from a button to a screen says the button leads there. Read-only. Needs a canvas tab to have been open since the canvas started.',
@@ -300,6 +302,7 @@ function registerReadingTools(server: McpServer, store: EditStore, { names, boar
       if (!board)
         return text({
           notes: [],
+          headings: [],
           docs: [],
           lines: [],
           note: NO_TAB,
@@ -391,6 +394,7 @@ export function registerBoardTools(server: McpServer, store: EditStore, options:
   registerVariantTool(server, options);
   registerLineTools(server, options);
   registerNoteTools(server, options);
+  registerHeadingTools(server, options);
 }
 
 type BoardOptions = Required<

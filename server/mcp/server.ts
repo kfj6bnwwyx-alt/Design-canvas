@@ -3,6 +3,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../../src/shared/boardNotes.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
+import type { AddHeadingRequest } from '../../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../../src/shared/lineCommands.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
 import type { AddNoteRequest } from '../../src/shared/noteCommands.ts';
@@ -46,6 +47,8 @@ export interface McpOptions {
   removeLine?: (r: RemoveLineRequest) => Promise<Refusable>;
   /** Put a note on the open canvas's board; says the note's id, or why it couldn't. */
   addNote?: (r: AddNoteRequest) => Promise<Refusable>;
+  /** Put a heading on the open canvas's board; says the heading's id, or why it couldn't. */
+  addHeading?: (r: AddHeadingRequest) => Promise<Refusable>;
   /** Whether the app answers for a page. */
   pageExists?: (page: string) => Promise<boolean>;
   /** Whether the app answers every path with a success (a single-page app), so `pageExists` can't tell a missing page. */
@@ -86,6 +89,7 @@ export function createMcpServer(
     drawLine = async () => 'Drawing lines is not available.',
     removeLine = async () => 'Removing lines is not available.',
     addNote = async () => 'Adding notes is not available.',
+    addHeading = async () => 'Adding headings is not available.',
     pageExists = async () => true,
     catchAll = async () => false,
     routes,
@@ -117,6 +121,7 @@ export function createMcpServer(
     drawLine,
     removeLine,
     addNote,
+    addHeading,
     pageExists,
     catchAll,
     setStatus,
