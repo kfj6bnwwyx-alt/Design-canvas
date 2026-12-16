@@ -1,7 +1,9 @@
+import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { classesSetting } from './setByClass.ts';
 import { stableClassNames } from './stateClasses.ts';
-import { usedTokens } from './usedTokens.ts';
+import { MAX_RULES, usedTokens } from './usedTokens.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
@@ -16,6 +18,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
   for (const prop of STYLE_PROPS) styles[prop] = prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
   const r = el.getBoundingClientRect();
   const used = tokens ? usedTokens(el) : {};
+  const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
   return {
     id,
     tag: el.tagName.toLowerCase(),
@@ -32,6 +35,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     ...(tokens && { rootFontSize: rootFontSize() }),
     similar: similarCount(el),
     ...(Object.keys(used).length > 0 && { tokens: used }),
+    ...(Object.keys(setBy).length > 0 && { setBy }),
     ...paintOf(el, cs),
   };
 }

@@ -303,6 +303,19 @@ async function pointInPicture(page: Page, screen: string, selector: string, at =
   };
 }
 
+test('a picture’s panel names the token and the class behind a value, beside it', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const at = await pointInPicture(page, 'f_tagged', '#cta');
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.ep-label')).toHaveText('button.cta');
+  // `.cta { background: var(--brand); font-size: 18px }` in the fixture's own CSS.
+  const fill = page.locator('.ep-row', { hasText: 'Fill' }).first();
+  await expect(fill).toContainText('#276749');
+  await expect(fill.locator('.ep-from')).toHaveText('--brand · .cta');
+  await expect(page.locator('.ep-row', { hasText: 'Size' }).first().locator('.ep-from')).toHaveText('.cta');
+});
+
 test('a picture’s icon is inspected by its shapes, and a click between them gives the svg', async ({ page }) => {
   await openBoard(page, 'pictures');
   await useTool(page, 'Inspect');

@@ -4,10 +4,12 @@
 // dist/inspector-capture.js, strict code run by `eval`, so even its name stays out of the page. It changes nothing on
 // the page, and is run after the picture all the same.
 
-import { forMap, MAX_ELEMENT_BYTES, MAX_ELEMENTS } from '../shared/elementMap.ts';
+import { boundedNames, forMap, MAX_ELEMENT_BYTES, MAX_ELEMENTS, NAME_PROPS } from '../shared/elementMap.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { mostProminent } from './prominent.ts';
+import { classesSetting } from './setByClass.ts';
 import { snapshot } from './snapshot.ts';
+import { MAX_RULES, usedTokens } from './usedTokens.ts';
 
 /** Nothing to see in these, or in anything in them. */
 const SKIP = new Set(['head', 'script', 'style', 'noscript', 'template', 'meta', 'link', 'title', 'base']);
@@ -97,6 +99,12 @@ export function chosen<T extends { area: number; shape: boolean }>(found: T[], l
   return found.filter((f) => keep.has(f));
 }
 
+/** Past this share of the byte limit, elements go without their names, which are what the limit gives up first. */
+const NAMES_UNTIL = 0.8;
+
+/** The tokens and classes behind an element's values, bounded as the viewer will read them. */
+const namesOf = (el: Element) => boundedNames(usedTokens(el), classesSetting(el, NAME_PROPS, MAX_RULES));
+
 /**
  * The elements on the top `width` × `height` of the page, with boxes from the page's top left, as the picture is
  * taken, and the shapes inside its svgs when there is room (4 px each way at least; `chosen`). Past the map's limits it keeps the ones with the most of themselves on the picture, in document order, so the
@@ -109,7 +117,8 @@ export function collect(width: number, height: number): ElementSnapshot[] {
   const out: ElementSnapshot[] = [];
   let bytes = 2;
   for (const { el } of chosen(onThePicture(picture, shift), MAX_ELEMENTS)) {
-    const element = forMap(snapshot(el, `e${out.length + 1}`, []), shift);
+    const names = bytes < MAX_ELEMENT_BYTES * NAMES_UNTIL ? namesOf(el) : {};
+    const element = forMap({ ...snapshot(el, `e${out.length + 1}`, []), ...names }, shift);
     bytes += JSON.stringify(element).length + 1;
     if (bytes > MAX_ELEMENT_BYTES) break;
     out.push(element);

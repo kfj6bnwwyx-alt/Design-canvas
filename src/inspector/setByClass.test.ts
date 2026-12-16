@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { NAME_PROPS } from '../shared/elementMap.ts';
+import { classesSetting } from './setByClass.ts';
+
+function page(css: string, body: string): Element {
+  document.head.innerHTML = `<style>${css}</style>`;
+  document.body.innerHTML = body;
+  return document.body.firstElementChild as Element;
+}
+const setBy = (el: Element) => classesSetting(el, NAME_PROPS, 20_000);
+
+beforeEach(() => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+});
+
+describe('the class that set a value', () => {
+  it('is the element’s own class whose rule declares it, for the prop and for a shorthand holding it', () => {
+    const el = page(
+      '.pill { border-radius: 9999px } .text-lg { font-size: 18px } .flex { display: flex; gap: 8px }',
+      '<a class="pill text-lg flex"></a>',
+    );
+    expect(setBy(el)).toEqual({ 'border-radius': 'pill', 'font-size': 'text-lg', display: 'flex', gap: 'flex' });
+  });
+
+  it('takes the stronger selector, and of two alike the later rule', () => {
+    const later = page('.a { color: red } .b { color: blue }', '<p class="a b"></p>');
+    expect(setBy(later).color).toBe('b');
+    const stronger = page('.a { color: red } p.b { color: blue }', '<p class="a b"></p>');
+    // `p.b` is the strongest, but ends in a tag and a class, not in a class alone: no class is named.
+    expect(setBy(stronger).color).toBeUndefined();
+    const heavier = page('.a.c { color: red } .b { color: blue }', '<p class="a b c"></p>');
+    expect(setBy(heavier).color).toBeUndefined();
+  });
+
+  it('reads a class at the end of a descendant selector, and an escaped one from a utility framework', () => {
+    const el = page(
+      '.card .title { font-weight: 700 } .md\\:p-3 { opacity: 0.5 }',
+      '<div class="card"><h2 class="title md:p-3"></h2></div>',
+    );
+    const title = document.querySelector('h2') as Element;
+    expect(el).toBeTruthy();
+    expect(setBy(title)).toEqual({ 'font-weight': 'title', opacity: 'md:p-3' });
+  });
+
+  it('names none when the element’s inline style sets it, or the rule names the element another way', () => {
+    const el = page(
+      '.a { color: red } #x { text-align: center } div { display: grid }',
+      '<p id="x" class="a" style="color: blue"></p>',
+    );
+    expect(setBy(el)).toEqual({});
+  });
+
+  it('names no class the element doesn’t have, or a pseudo-class', () => {
+    const el = page(
+      '.a:hover { color: red } .gone p { color: blue } .b { opacity: 1 }',
+      '<div class="gone"><p class="b"></p></div>',
+    );
+    expect(setBy(document.querySelector('p') as Element)).toEqual({ opacity: 'b' });
+    expect(el).toBeTruthy();
+  });
+});

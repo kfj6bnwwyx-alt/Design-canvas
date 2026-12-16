@@ -4,7 +4,7 @@
 // `parseElementMap`. Both ends go by the limits here.
 
 import { isObject } from './guards.ts';
-import { type ElementSnapshot, type Rect, STYLE_PROPS } from './protocol.ts';
+import { type ElementSnapshot, type Rect, STYLE_PROPS, type StyleProp } from './protocol.ts';
 import { clip } from './text.ts';
 
 export const ELEMENT_MAP_VERSION = 1;
@@ -33,6 +33,53 @@ const MAX_ANCESTORS = 200;
 const MAX_LABEL = 500;
 const MAX_SIDE = 100_000;
 const MAX_SIMILAR = 1_000_000;
+
+/** The props whose design token or class the map names, the panel's own, in the order names are kept when there's no room for all. */
+export const NAME_PROPS = [
+  'font-size',
+  'line-height',
+  'font-weight',
+  'text-align',
+  'color',
+  'background-color',
+  'border-radius',
+  'opacity',
+  'display',
+  'flex-direction',
+  'align-items',
+  'justify-content',
+  'gap',
+] as const satisfies readonly StyleProp[];
+/** Of one element: the tokens and classes that set its values, together, so a busy element can't make the map big. */
+export const MAX_NAMES = 12;
+export const MAX_NAME = 80;
+
+export type Names = Partial<Record<StyleProp, string>>;
+
+const isToken = (v: unknown): v is string => text(v, MAX_NAME) && /^--[^\s]+$/.test(v);
+const isClass = (v: unknown): v is string => text(v, MAX_NAME) && /^[^\s.]\S*$/.test(v);
+
+/** The tokens and classes of an element from untrusted data: only the panel's props, short names, 12 in all. */
+export function boundedNames(tokens: unknown, setBy: unknown): { tokens?: Names; setBy?: Names } {
+  const kept: { tokens: Names; setBy: Names } = { tokens: {}, setBy: {} };
+  let count = 0;
+  for (const prop of NAME_PROPS) {
+    const token = isObject(tokens) ? tokens[prop] : undefined;
+    const cls = isObject(setBy) ? setBy[prop] : undefined;
+    if (count < MAX_NAMES && isToken(token)) {
+      kept.tokens[prop] = token;
+      count++;
+    }
+    if (count < MAX_NAMES && isClass(cls)) {
+      kept.setBy[prop] = cls;
+      count++;
+    }
+  }
+  return {
+    ...(Object.keys(kept.tokens).length > 0 && { tokens: kept.tokens }),
+    ...(Object.keys(kept.setBy).length > 0 && { setBy: kept.setBy }),
+  };
+}
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -102,6 +149,7 @@ function parseElement(v: unknown): ElementSnapshot | null {
   const paint = parsePaint(v.paint);
   return forMap({
     ...(paint && { paint }),
+    ...boundedNames(v.tokens, v.setBy),
     id: v.id as string,
     tag: v.tag as string,
     selector: v.selector as string,

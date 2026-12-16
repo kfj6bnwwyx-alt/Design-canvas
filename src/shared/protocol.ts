@@ -102,6 +102,11 @@ export interface ElementSnapshot {
    * preview is an inline style, so a token chosen for a field is named here too.
    */
   tokens?: Partial<Record<StyleProp, string>>;
+  /**
+   * For each prop the panel shows whose value comes from a rule that ends in a single class of the element's own
+   * (`.p-3`, `.card .title`), that class's name, without the dot (`src/inspector/setByClass.ts`).
+   */
+  setBy?: Partial<Record<StyleProp, string>>;
   /** The computed `fill` and `stroke` of a shape inside an `svg` (a path, rect, circle...), which the style props leave out. */
   paint?: { fill: string; stroke: string };
 }

@@ -9,6 +9,8 @@ import { matchedWeight, type Weight } from './specificity.ts';
 export interface Matched {
   style: CSSStyleDeclaration;
   weight: Weight;
+  /** The rule's selector as written (a nested rule's made whole), for naming the class that set a value; none for a `:host` rule. */
+  selector?: string;
 }
 
 /** What a walk has left to look at and what it has found. */
@@ -83,12 +85,12 @@ function walkNested(rules: CSSRuleList | undefined, parent: string, w: Walk): vo
     if ('selectorText' in rule) {
       const { selectorText, style, cssRules } = rule as CSSStyleRule;
       const selector = nestedSelector(parent, String(selectorText));
-      if (matches(w.el, selector)) w.found.push({ style, weight: matchedWeight(w.el, selector) });
+      if (matches(w.el, selector)) w.found.push({ style, weight: matchedWeight(w.el, selector), selector });
       walkNested(cssRules, selector, w);
     } else if ('style' in rule) {
       // Declarations written straight in a nested group are the parent's own.
       if (matches(w.el, parent))
-        w.found.push({ style: (rule as CSSStyleRule).style, weight: matchedWeight(w.el, parent) });
+        w.found.push({ style: (rule as CSSStyleRule).style, weight: matchedWeight(w.el, parent), selector: parent });
     } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
       walkNested((rule as Grouping).cssRules, parent, w);
     }
@@ -103,7 +105,8 @@ function noteStyleRule(rule: CSSStyleRule, w: Walk, host: boolean): void {
     if (selector && matches(w.el, selector)) w.found.push({ style, weight: HOST_WEIGHT });
     return;
   }
-  if (matches(w.el, String(selectorText))) w.found.push({ style, weight: matchedWeight(w.el, String(selectorText)) });
+  if (matches(w.el, String(selectorText)))
+    w.found.push({ style, weight: matchedWeight(w.el, String(selectorText)), selector: String(selectorText) });
   if (cssRules?.length) walkNested(cssRules, String(selectorText), w);
 }
 

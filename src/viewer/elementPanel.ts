@@ -1,7 +1,9 @@
 // What the panel shows for an inspected element, as text: nothing on a published board can be changed. Colours read
 // as the shell's panel reads them. A published board carries no project scale, so a value is shown as the page computed
-// it and the element's own classes are listed, rather than naming the class or token behind each value.
+// it, with the design token and the class that set it beside it when the page said (`tokens`, `setBy`), and the
+// element's own classes listed.
 
+import { boundedNames } from '../shared/elementMap.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
 import { deviceOf, type FrameModel } from '../shell/board.ts';
@@ -16,6 +18,8 @@ export interface PanelRow {
   /** The CSS property, for a tooltip. */
   prop: StyleProp | 'fill' | 'stroke';
   value: string;
+  /** What set the value: the design token (`--space-4`) and the class (`.p-3`) it comes from, when the page says. */
+  from?: string;
   /** A colour to show beside it, readable by CSS; absent when it isn't a colour or can't be read. */
   swatch?: string;
 }
@@ -67,6 +71,22 @@ export function swatchOf(value: string): string | undefined {
 const keyword = (prop: StyleProp, value: string): string => optionsOf(prop)[value] ?? value;
 
 const row = (label: string, prop: StyleProp, value: string): PanelRow => ({ label, prop, value });
+
+/** `--accent · .btn`: what set each prop's value, as untrusted text a page's inspector sent, kept short. */
+function namesBy(el: ElementSnapshot): Partial<Record<StyleProp, string>> {
+  const { tokens, setBy } = boundedNames(el.tokens, el.setBy);
+  const out: Partial<Record<StyleProp, string>> = {};
+  for (const prop of Object.keys({ ...tokens, ...setBy }) as StyleProp[]) {
+    const names = [tokens?.[prop], setBy?.[prop] && `.${setBy[prop]}`].filter(Boolean);
+    out[prop] = names.join(' · ');
+  }
+  return out;
+}
+
+/** The rows with what set each one's value beside it. */
+function named(rows: PanelRow[], by: Partial<Record<StyleProp, string>>): PanelRow[] {
+  return rows.map((r) => (r.prop in by ? { ...r, from: by[r.prop as StyleProp] } : r));
+}
 const colorRow = (label: string, prop: PanelRow['prop'], value: string): PanelRow => {
   const swatch = isTransparent(value) ? undefined : swatchOf(value);
   return { label, prop, value: colorText(value), ...(swatch && { swatch }) };
@@ -126,6 +146,7 @@ const firstClass = (classes: string) => classes.split(/\s+/).find(Boolean);
 
 /** Everything the panel shows for an element on a screen of this device. */
 export function elementPanel(el: ElementSnapshot, page: string, device: string): ElementPanel {
+  const by = namesBy(el);
   const first = firstClass(el.classes);
   const label = el.tag + (first ? `.${first}` : '');
   return {
@@ -139,9 +160,9 @@ export function elementPanel(el: ElementSnapshot, page: string, device: string):
       width: String(Math.round(el.rect.width)),
       height: String(Math.round(el.rect.height)),
     },
-    type: typeRows(el),
-    fill: fillRows(el),
-    layout: layoutRows(el),
+    type: named(typeRows(el), by),
+    fill: named(fillRows(el), by),
+    layout: named(layoutRows(el), by),
     classes: el.classes.split(/\s+/).filter(Boolean),
     selector: el.selector,
   };
