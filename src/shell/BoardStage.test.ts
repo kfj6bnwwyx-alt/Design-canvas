@@ -58,6 +58,7 @@ const props = (): BoardStageProps => ({
     setFrameHeight: () => {},
     fitFrame: () => {},
     updateNote: () => {},
+    updateHeading: () => {},
     updateDoc: () => {},
     docs: { bySlug: {}, loaded: true, save: async () => null },
     setOpenDoc: () => {},

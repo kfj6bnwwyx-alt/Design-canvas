@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type ReaderScript, readerScript } from './snapshotPage.ts';
 import { disarmedSnapshot, SnapshotFiles, serveSnapshot, snapshotCsp, snapshotKey, snapshotsOn } from './snapshots.ts';
 
 let root: string;
@@ -242,9 +243,10 @@ describe('snapshotCsp', () => {
     expect(directive(csp, 'script-src')).toBe("script-src 'none'");
   });
 
-  it('allows the inspector that reads by its whole address, in a sandbox that gives the page an origin of its own', () => {
-    const csp = snapshotCsp('http://localhost:4401', 'http://localhost:4430/__canvas-snapshot-inspector.js');
-    expect(directive(csp, 'script-src')).toBe('script-src http://localhost:4430/__canvas-snapshot-inspector.js');
+  it('allows the inspector that reads by its hash alone, in a sandbox that gives the page an origin of its own', () => {
+    const csp = snapshotCsp('http://localhost:4401', "'sha256-abc='");
+    expect(directive(csp, 'script-src')).toBe("script-src 'sha256-abc='");
+    expect(csp).not.toMatch(/unsafe-inline'? *;? *$|nonce|script-src[^;]*unsafe/);
     expect(csp.split('; ')).toContain('sandbox allow-scripts');
     expect(csp).not.toContain('allow-same-origin');
   });
@@ -321,10 +323,8 @@ describe('serveSnapshot', () => {
   });
 
   it('serves a snapshot to a board that can inspect it with the inspector as its one script', async () => {
-    const inspector = {
-      script: 'http://localhost:4430/__canvas-snapshot-inspector.js',
-      board: 'http://localhost:4410',
-    };
+    const script = readerScript('window.__r=1;') as ReaderScript;
+    const inspector = { script, board: 'http://localhost:4410' };
     const reading = http.createServer(
       (req, res) => void serveSnapshot(files, req.url ?? '/', res, 'http://localhost:4401', inspector),
     );
@@ -332,11 +332,14 @@ describe('serveSnapshot', () => {
     try {
       const { id } = await files.write(upload('<p onclick="x()">hi</p><script>1</script>'));
       const res = await fetch(`http://127.0.0.1:${(reading.address() as AddressInfo).port}/__canvas-snapshot/${id}`);
-      expect(res.headers.get('content-security-policy')).toBe(snapshotCsp('http://localhost:4401', inspector.script));
+      expect(res.headers.get('content-security-policy')).toBe(
+        snapshotCsp('http://localhost:4401', inspector.script.hash),
+      );
       const body = await res.text();
-      expect(body.match(/<script[^>]*>/g)).toEqual([
-        `<script src="${inspector.script}" data-canvas-board="${inspector.board}" defer="" data-canvas-snapshot="">`,
+      expect(body.match(/<script[^>]*>[^<]*<\/script>/g)).toEqual([
+        `<script data-canvas-board="${inspector.board}" data-canvas-snapshot="">${script.code}</script>`,
       ]);
+      expect(res.headers.get('content-security-policy')).toContain(`script-src ${script.hash};`);
       expect(body).not.toContain('onclick');
     } finally {
       await new Promise<void>((resolve) => reading.close(() => resolve()));

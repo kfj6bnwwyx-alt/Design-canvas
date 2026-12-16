@@ -35,6 +35,14 @@ export interface BoardDoc {
   over?: { screen: string; page: string };
 }
 
+/** A heading: a label for a row or region, by what it says and the screen it's laid over, when it is. */
+export interface BoardHeading {
+  id: string;
+  text: string;
+  sub?: string;
+  over?: { screen: string; page: string };
+}
+
 interface BoardLine {
   id: string;
   from: BoardEnd;
@@ -46,6 +54,8 @@ interface BoardLine {
 export interface BoardNotes {
   notes: BoardNote[];
   docs: BoardDoc[];
+  /** Absent from what an older canvas posted. */
+  headings?: BoardHeading[];
   lines: BoardLine[];
 }
 
@@ -81,6 +91,7 @@ export function parseBoardNotes(data: unknown): BoardNotes {
   return {
     notes: parsed(d.notes, 500, parseNote),
     docs: parsed(d.docs, 200, parseDoc),
+    headings: parsed(d.headings, 200, parseHeading),
     lines: parsed(d.lines, 1000, parseLine),
   };
 }
@@ -97,6 +108,12 @@ function parseOver(v: unknown): { over?: { screen: string; page: string } } {
 function parseNote(n: unknown): BoardNote | null {
   if (!isObject(n) || typeof n.id !== 'string' || typeof n.text !== 'string') return null;
   return { id: short(n.id, 64), text: short(n.text, 20_000), ...parseOver(n.over) };
+}
+
+function parseHeading(h: unknown): BoardHeading | null {
+  if (!isObject(h) || typeof h.id !== 'string' || typeof h.text !== 'string' || !h.text) return null;
+  const sub = short(h.sub, 120);
+  return { id: short(h.id, 64), text: short(h.text, 80), ...(sub && { sub }), ...parseOver(h.over) };
 }
 
 function parseDoc(d: unknown): BoardDoc | null {

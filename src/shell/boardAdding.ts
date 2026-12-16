@@ -8,6 +8,7 @@ import { cardHeights } from './cardHeights.ts';
 import { duplicateBox } from './duplicateBox.ts';
 import { itemOf } from './duplicates.ts';
 import { noteBox } from './freeSpace.ts';
+import { headingBox } from './headings.ts';
 import { holdKeys } from './keyHold.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
@@ -30,6 +31,7 @@ export interface AddingOptions {
     | 'addConnector'
     | 'addDoc'
     | 'addDuplicate'
+    | 'addHeadingNear'
     | 'addFrame'
     | 'addNoteNear'
     | 'addPaste'
@@ -79,6 +81,8 @@ export interface AddingActions {
   /** Copy a screen as a variant (with its page's edits, see useEdits.fork) and bring it into view. */
   duplicateAsVariant: (frameId: string) => void;
   addNote: () => void;
+  /** A new heading in the middle of the view, selected and open for writing. */
+  addHeading: () => void;
   /** A new document's file, and its card where a new note would go, selected and open for writing. */
   addDoc: () => Promise<void>;
   /** A line the Connector tool just drew: selected, ready to style or delete, with the tool put down. */
@@ -174,13 +178,17 @@ function copyAdding(opts: AddingOptions, view: AddingView): Pick<AddingActions, 
       if (!copy) return;
       selectItem(itemOf(copy));
       if (copy.kind === 'frame') view.showAdded([copy.frame], []);
+      else if (copy.kind === 'heading') view.bringIntoView(headingBox(copy.heading));
       else view.bringIntoView(noteBox(copy.note, clip.kind === 'note' ? clip.height : NOTE_SIZE.height));
     },
   };
 }
 
 /** Notes, documents and lines: the cards and lines that aren't screens. */
-function cardAdding(opts: AddingOptions, view: AddingView): Pick<AddingActions, 'addNote' | 'addDoc' | 'addConnector'> {
+function cardAdding(
+  opts: AddingOptions,
+  view: AddingView,
+): Pick<AddingActions, 'addNote' | 'addHeading' | 'addDoc' | 'addConnector'> {
   const { boards, camera, selection } = opts;
   const { selectItem } = selection;
   return {
@@ -197,6 +205,14 @@ function cardAdding(opts: AddingOptions, view: AddingView): Pick<AddingActions, 
       selectItem({ kind: 'note', id: note.id });
       opts.setEditingNote(note.id);
       view.bringIntoView(noteBox(note, NOTE_SIZE.height));
+    },
+    addHeading: () => {
+      const c = camera.worldCenter();
+      const heading = boards.addHeadingNear(c.x, c.y);
+      if (!heading) return;
+      selectItem({ kind: 'heading', id: heading.id });
+      opts.setEditingNote(heading.id);
+      view.bringIntoView(headingBox(heading));
     },
     addDoc: async () => {
       // Typing a title can start before the server has made the file: until its field has focus, keys aren't shortcuts.

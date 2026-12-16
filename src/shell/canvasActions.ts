@@ -23,6 +23,7 @@ export interface ActionContext {
     | 'addDraft'
     | 'addFrame'
     | 'addNote'
+    | 'addHeading'
     | 'copySelected'
     | 'deleteSelected'
     | 'duplicateSelected'
@@ -124,6 +125,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return actions.addDraft();
     case 'add-note':
       return actions.addNote();
+    case 'add-heading':
+      return actions.addHeading();
     case 'add-doc':
       return actions.addDoc();
     case 'delete':

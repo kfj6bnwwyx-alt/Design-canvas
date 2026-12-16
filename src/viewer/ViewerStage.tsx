@@ -16,6 +16,7 @@ import type { PictureView } from './usePictureTool.ts';
 import { useViewerPan } from './useViewerPan.ts';
 import { ViewerConnectors } from './ViewerConnectors.tsx';
 import { ViewerDoc } from './ViewerDoc.tsx';
+import { ViewerHeading } from './ViewerHeading.tsx';
 import { ViewerNote } from './ViewerNote.tsx';
 import type { ViewerTool } from './viewerState.ts';
 import '../shell/Stage.css';
@@ -104,6 +105,9 @@ export function ViewerStage(props: Props) {
           );
         })}
         <ViewerConnectors board={board} heights={heights} ends={published.ends} pinRects={props.pinRects} z={view.z} />
+        {(board.headings ?? []).map((h) => (
+          <ViewerHeading key={h.id} heading={h} />
+        ))}
         {board.notes.map((n) => (
           <ViewerNote key={n.id} note={n} onHeight={onHeight} />
         ))}

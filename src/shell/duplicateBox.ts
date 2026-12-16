@@ -5,6 +5,7 @@ import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import type { Duplicate } from './duplicates.ts';
 import { noteBox } from './freeSpace.ts';
+import { headingBox } from './headings.ts';
 import type { Heights } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
@@ -16,6 +17,7 @@ export function duplicateBox(
   sizes: Record<string, Size>,
   heights: Heights,
 ): Box {
+  if (copy.kind === 'heading') return headingBox(copy.heading);
   if (copy.kind === 'note') return noteBox(copy.note, heights[item.id] ?? NOTE_SIZE.height);
   const source = board?.frames.find((f) => f.id === item.id) ?? copy.frame;
   const size = sizeOf(source, sizes);

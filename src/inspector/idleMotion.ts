@@ -2,17 +2,20 @@
 // page has loaded and settled, its animation frames (frameHold.ts). Held only while the shell allows it, let go the
 // moment the screen is in use, and whether anything is held now is reported, for the mark on the screen's name bar.
 
+import { framesMayHold, loadedAt } from './arrival.ts';
 import { attempt } from './attempt.ts';
 import type { FrameControl } from './frameWrap.ts';
 
-/** How long after the page's load event before its frames are held: a page drawing itself in gets to finish. */
-const SETTLE_MS = 1500;
-
-/** Whether the page loaded at least `SETTLE_MS` ago. */
-export function pageSettled(): boolean {
+/**
+ * Whether the page has had `ARRIVE_CAP` after its load event (arrival.ts) before its frames are held: a page drawing
+ * itself in from frames, a counter or an entrance sequence, gets to finish, and only then is what still runs a loop.
+ */
+export function pageSettled(frames?: Pick<FrameControl, 'ranFor'> | null): boolean {
   if (document.readyState !== 'complete') return false;
-  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  return !nav || (nav.loadEventEnd > 0 && performance.now() - nav.loadEventEnd >= SETTLE_MS);
+  const at = loadedAt();
+  return at === null
+    ? false
+    : framesMayHold(true, performance.now() - at, frames ? (frames.ranFor?.() ?? null) : undefined);
 }
 
 interface CssHold {

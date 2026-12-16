@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { canvasData, emptyCanvasData, inlineImages, rememberedImages, viewOrder } from './pageImages.ts';
+import { ImageMemory } from './imageMemory.ts';
+import {
+  canvasData,
+  emptyCanvasData,
+  inlineImages,
+  rememberedImages,
+  rememberedShrinks,
+  viewOrder,
+} from './pageImages.ts';
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -29,22 +37,84 @@ it('puts what is in view first, then the rest in document order', () => {
   expect(viewOrder([below, inView, further], 800)).toEqual([inView, below, further]);
 });
 
-it('inlines what fits within each limit and the total, leaving the rest as links', async () => {
+const dataOf = (n: number) => `data:image/png;base64,${'A'.repeat(n - 22)}`;
+
+function readSizes(sizes: Record<string, number>) {
+  return vi.fn(async (url: string, max: number) => {
+    const name = url.split('/').pop()?.split('.')[0] ?? '';
+    return name in sizes && sizes[name] <= max ? dataOf(sizes[name]) : null;
+  });
+}
+
+it('carries what fits as it is and draws a smaller copy of what does not', async () => {
   document.body.innerHTML = '';
   const a = loaded('http://app/a.png', 0);
   const big = loaded('http://app/big.png', 10);
   const b = loaded('http://app/b.png', 20);
-  const c = loaded('http://app/c.png', 30);
-  const sizes: Record<string, number> = { a: 40, big: 500, b: 40, c: 40 };
-  const read = vi.fn(async (url: string, max: number) => {
-    const name = url.split('/').pop()?.split('.')[0] ?? '';
-    const data = `data:image/png;base64,${'A'.repeat(sizes[name])}`;
-    return data.length <= max ? data : null;
+  const shrink = vi.fn(async (_el: unknown, max: number) => dataOf(max - 5));
+  const images = await inlineImages(document, readSizes({ a: 40, b: 40 }), { total: 300, each: 100 }, { shrink });
+  expect(images.get(a)).toBe(dataOf(40));
+  expect(images.get(b)).toBe(dataOf(40));
+  expect(images.get(big)).toBe(dataOf(95)); // within its allowance of 100, the most one may take
+  expect(shrink).toHaveBeenCalledTimes(1);
+});
+
+it('gives every picture a share, so none takes the room of the rest', async () => {
+  document.body.innerHTML = '';
+  const els = Array.from({ length: 22 }, (_, i) => loaded(`http://app/p${i}.png`, i * 10));
+  const shrink = vi.fn(async (_el: unknown, max: number) => dataOf(max));
+  const images = await inlineImages(document, readSizes({}), { total: 220_000, each: 100_000 }, { shrink });
+  expect(images.size).toBe(22);
+  for (const el of els) expect(images.get(el)?.length).toBeLessThanOrEqual(10_000);
+  expect([...images.values()].reduce((n, d) => n + d.length, 0)).toBeLessThanOrEqual(220_000);
+});
+
+it('leaves a picture a link where no smaller copy can be made', async () => {
+  document.body.innerHTML = '';
+  const tainted = loaded('http://elsewhere/t.png', 0);
+  const shrink = vi.fn(async () => null);
+  const images = await inlineImages(document, readSizes({}), { total: 1000, each: 500 }, { shrink });
+  expect(images.has(tainted)).toBe(false);
+});
+
+it('draws nothing more once the page is in use', async () => {
+  document.body.innerHTML = '';
+  loaded('http://app/a.png', 0);
+  loaded('http://app/b.png', 10);
+  let calls = 0;
+  const shrink = vi.fn(async (_el: unknown, max: number) => {
+    calls++;
+    return dataOf(max);
   });
-  const images = await inlineImages(document, read, { total: 150, each: 100 });
-  expect([...images.keys()]).toEqual([a, b]);
-  expect(images.has(big)).toBe(false);
-  expect(images.has(c)).toBe(false); // the total ran out
+  const may = () => calls < 1;
+  const images = await inlineImages(document, readSizes({}), { total: 20_000, each: 10_000 }, { shrink, may });
+  expect(shrink).toHaveBeenCalledTimes(1);
+  expect(images.size).toBe(1);
+});
+
+describe('rememberedShrinks', () => {
+  it('makes a copy once for an address and shown size, and again for another size', async () => {
+    document.body.innerHTML = '';
+    const img = loaded('http://app/a.png', 0);
+    const raw = vi.fn(async () => dataOf(50));
+    const shrink = rememberedShrinks(raw, new ImageMemory());
+    await shrink(img, 100, () => true);
+    await shrink(img, 100, () => true);
+    expect(raw).toHaveBeenCalledTimes(1);
+    vi.spyOn(img, 'getBoundingClientRect').mockReturnValue({ width: 99, height: 10 } as DOMRect);
+    await shrink(img, 100, () => true);
+    expect(raw).toHaveBeenCalledTimes(2);
+  });
+
+  it('remembers nothing made after the page came into use', async () => {
+    document.body.innerHTML = '';
+    const img = loaded('http://app/a.png', 0);
+    const raw = vi.fn(async () => dataOf(50));
+    const shrink = rememberedShrinks(raw, new ImageMemory());
+    await shrink(img, 100, () => false);
+    await shrink(img, 100, () => true);
+    expect(raw).toHaveBeenCalledTimes(2);
+  });
 });
 
 it('passes over images that never loaded, or that are data already', async () => {

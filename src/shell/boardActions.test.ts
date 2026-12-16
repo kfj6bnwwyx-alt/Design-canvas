@@ -102,6 +102,7 @@ const adding = (board: Board | null) => {
       })),
       addFrame: vi.fn(() => made),
       addNoteNear: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
+      addHeadingNear: vi.fn(() => ({ id: 'h', x: 0, y: 0, text: 'Heading', size: 'm' as const })),
       addDoc: vi.fn(() => ({ id: 'd', x: 0, y: 0, slug: 'untitled', width: 360 })),
       addScreen: vi.fn(() => made),
       addScreens: vi.fn((): FrameModel[] => []),
