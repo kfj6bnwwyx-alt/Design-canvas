@@ -3,6 +3,7 @@ import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
+import { classAnswers } from './classAnswers.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
@@ -19,6 +20,7 @@ import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
+import { styleChanges } from './styleChanges.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
@@ -312,6 +314,13 @@ export function handleInspectorMessage(
       break;
     case 'described':
       ctx.onDescribed(msg);
+      break;
+    case 'classes-probed':
+      classAnswers.answered(frameId, msg);
+      break;
+    case 'styles-changed':
+      styleChanges.set(frameId, msg.count);
+      if (msg.requestId) styleChanges.answered(msg.requestId);
       break;
     case 'comment-at':
       commentClicked(frameId, msg, ctx);

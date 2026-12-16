@@ -26,16 +26,26 @@ export function readColors(scope: SassScope): Part {
   const map = themed(scope, unread);
   const colors: Record<string, string> = {};
   const set = new Set<string>();
+  const asked: string[] = [];
   for (const name of new Set([...COLOR_NAMES, ...map.keys()])) {
     const entry = map.get(name);
     const result = entry === undefined ? scope.colorOf(name) : scope.colorEntry(entry, 'theme-colors');
     if (!result.ok) {
-      if (result.blame) unread.push(`$${result.blame}`);
+      if (result.blame) {
+        unread.push(`$${result.blame}`);
+        asked.push(name);
+      }
     } else if (changed(scope, name, result.value)) {
       colors[name] = result.value;
       set.add(COLOR_NAMES.includes(name) ? `$${name}` : '$theme-colors');
     }
   }
   const theme = Object.keys(colors).length ? { colors } : {};
-  return { ...NOTHING, theme, set: [...set], unread: [...new Set(unread)] };
+  return {
+    ...NOTHING,
+    theme,
+    set: [...set],
+    unread: [...new Set(unread)],
+    ask: asked.length ? { colors: asked } : undefined,
+  };
 }

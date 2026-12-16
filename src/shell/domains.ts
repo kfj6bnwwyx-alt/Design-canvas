@@ -218,8 +218,12 @@ export interface ShellDomains {
   claude: ClaudeDomain;
 }
 
-export function configDomain(config: ShellConfig, blocked: BlockedNotice[]): ConfigDomain {
-  const { target, project, context, safe, review, notice } = config;
+/** What the canvas learned of the project, with what it read from the live page added to the detection notes. */
+export function configDomain(config: ShellConfig, blocked: BlockedNotice[], probeNotes: string[] = []): ConfigDomain {
+  const { target, context, safe, review, notice } = config;
+  const project = probeNotes.length
+    ? { ...config.project, notes: [...config.project.notes, ...probeNotes] }
+    : config.project;
   return { target, project, context, safe, review, notice, blocked };
 }
 

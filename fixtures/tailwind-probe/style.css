@@ -1,0 +1,21 @@
+/* Hand-written stand-ins for what the plugin and Tailwind 4 give index.html. */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f6f7f9;
+  color: #1f2328;
+}
+.p-8 {
+  padding: 32px;
+}
+.p-4 {
+  padding: 16px;
+}
+/* A plugin utility that is no colour: a background image. */
+.bg-noise {
+  background-image: linear-gradient(45deg, #eee 25%, #ddd 25%, #ddd 50%, #eee 50%);
+}
+/* A plugin utility that is one. */
+.bg-sand {
+  background-color: rgb(200, 190, 170);
+}

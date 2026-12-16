@@ -377,7 +377,7 @@ export function useShell(): ShellView {
     help: ui.help,
     closeHelp: () => ui.setHelp(false),
     domains: {
-      config: configDomain(config, blocked),
+      config: configDomain(config, blocked, editing.probeNotes),
       view: viewDomain({
         frame: { viewport, toolbar, camera },
         ui,

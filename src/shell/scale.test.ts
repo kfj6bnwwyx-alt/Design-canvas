@@ -4,7 +4,7 @@ import type { Scope } from './edits.ts';
 import { scaleFor } from './scale.ts';
 import { bootstrapScale, bootstrapScaleFor } from './scaleBootstrap.ts';
 import { px, rawCss, stepOnLadder, stepOnScale } from './scaleCore.ts';
-import { tailwindScale } from './scaleTailwind.ts';
+import { colorGuesses, tailwindScale } from './scaleTailwind.ts';
 import { DEVICES } from './viewport.ts';
 
 const scope = (name: string): Scope => {
@@ -386,6 +386,59 @@ describe('tailwindScale with a palette read in whole', () => {
     expect(unread.current('background-color', 'bg-noise', null)).toBe('bg-noise');
     expect(unread.current('background-color', 'bg-daisy', null)).toBe('bg-daisy');
     expect(unread.current('background-color', 'bg-gradient-to-r bg-cover', null)).toBeNull();
+  });
+});
+
+describe('tailwindScale where the live page was asked about a colour name', () => {
+  const theme = { version: 4 as const, colors: ['primary'] };
+  const asked = (answers: Record<string, boolean>) => tailwindScale(theme, new Map(Object.entries(answers)));
+
+  it('takes what the page says: a name that sets no colour is no colour, one that does is', () => {
+    const scale = asked({ 'bg-noise': false, 'bg-sand': true, 'text-hero': false });
+    expect(scale.current('background-color', 'bg-noise', null)).toBeNull();
+    expect(scale.current('background-color', 'bg-noise bg-sand', null)).toBe('bg-sand');
+    expect(scale.current('color', 'text-hero', null)).toBeNull();
+  });
+
+  it('keeps today’s reading for a name it was not asked about', () => {
+    const scale = asked({ 'bg-noise': false });
+    expect(scale.current('background-color', 'bg-daisy', null)).toBe('bg-daisy');
+    expect(tailwindScale(theme).current('background-color', 'bg-noise', null)).toBe('bg-noise');
+  });
+
+  it('asks about a name only as the prefix it was asked as', () => {
+    const scale = asked({ 'bg-noise': false });
+    expect(scale.current('color', 'text-noise', null)).toBe('text-noise');
+  });
+
+  it('never lets the page overrule the theme’s palette or Tailwind’s own colours', () => {
+    const scale = asked({ 'bg-primary': false, 'bg-red-500': false, 'bg-white': false });
+    expect(scale.current('background-color', 'bg-primary', null)).toBe('bg-primary');
+    expect(scale.current('background-color', 'bg-red-500', null)).toBe('bg-red-500');
+    expect(scale.current('background-color', 'bg-white', null)).toBe('bg-white');
+  });
+
+  it('is not asked where the palette is known to be whole', () => {
+    expect(colorGuesses({ version: 4, paletteRead: true }, 'bg-noise')).toEqual([]);
+    const whole = tailwindScale({ version: 4, paletteRead: true }, new Map([['bg-noise', true]]));
+    expect(whole.current('background-color', 'bg-noise', null)).toBeNull();
+  });
+});
+
+describe('colorGuesses', () => {
+  const theme = { version: 4 as const, colors: ['primary'] };
+
+  it('names the bg and text classes whose colour-ness is a guess', () => {
+    expect(colorGuesses(theme, 'p-4 bg-noise text-hero hover:bg-sand/50 md:bg-noise')).toEqual([
+      { cls: 'bg-noise', prop: 'background-color' },
+      { cls: 'text-hero', prop: 'color' },
+      { cls: 'bg-sand', prop: 'background-color' },
+    ]);
+  });
+
+  it('leaves out what the theme, Tailwind or its other utilities already tell', () => {
+    const classes = 'bg-primary bg-red-500 bg-white text-lg bg-cover text-center bg-[#fff] bg-(--x) text-balance';
+    expect(colorGuesses(theme, classes)).toEqual([]);
   });
 });
 

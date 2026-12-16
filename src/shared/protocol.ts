@@ -3,6 +3,7 @@
 // window.postMessage; every message carries CHANNEL so unrelated messages from
 // the app are ignored.
 
+import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
 import type { LiveToken } from './tokens.ts';
@@ -168,6 +169,17 @@ export type InspectorMessage =
    */
   | { type: 'tokens-read'; requestId: string; tokens: LiveToken[]; omitted?: number }
   /**
+   * How many times the page's own stylesheets have changed (a `<style>` or stylesheet `<link>` added, removed or
+   * changed, `adoptedStyleSheets` replaced): sent when it changes, and as the answer to `check-styles`, which carries
+   * its `requestId`.
+   */
+  | { type: 'styles-changed'; count: number; requestId?: string }
+  /**
+   * The answer to `probe-classes`: for each class asked, what the property came to on a box of the inspector's own
+   * wearing it, or null when the class did nothing on this page; `viewport` is the page's window width in px.
+   */
+  | { type: 'classes-probed'; requestId: string; viewport: number; answers: ProbeAnswer[] }
+  /**
    * A click in Comment mode, at page client `x`/`y`: on `element`, or on the
    * page itself (null: the body, or nothing in particular).
    */
@@ -309,7 +321,11 @@ export type ShellMessage =
    */
   | { type: 'set-token'; name: string; value: string | null }
   /** Read the tokens the page declares on its root, answered with `tokens-read`. */
-  | { type: 'read-tokens'; requestId: string };
+  | { type: 'read-tokens'; requestId: string }
+  /** Look at whether the page's stylesheets changed, answered with `styles-changed`. */
+  | { type: 'check-styles'; requestId: string }
+  /** Ask what some utility classes do to a property on this page (at most `MAX_PROBE`), answered with `classes-probed`. */
+  | { type: 'probe-classes'; requestId: string; asks: ProbeAsk[] };
 
 type Envelope<M> = M & { channel: typeof CHANNEL };
 

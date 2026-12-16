@@ -1,0 +1,3 @@
+/* A plugin can add utilities named like colours, which the canvas can't read: `bg-noise` and `bg-sand` look alike. */
+@import "tailwindcss";
+@plugin "./plugin.js";

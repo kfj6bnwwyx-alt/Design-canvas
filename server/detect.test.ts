@@ -195,8 +195,10 @@ describe('detectProject', () => {
       'src/theme.scss': '$spacer: $base * 2;\n$h1-font-size: calc(2rem + 1vw);',
     });
     const info = await detectProject(dir);
-    expect(info.bootstrap).toBeUndefined();
+    // Nothing of its own to use, but the live page can be asked for what it couldn't read.
+    expect(info.bootstrap).toEqual({ unread: { spacers: true, fontSizes: [1] } });
     expect(info.notes.join(' ')).toMatch(/can't read \$spacer, \$h1-font-size.*default/);
+    expect(info.notes.join(' ')).toMatch(/asks the live page/);
   });
 
   it('keeps the default scale, and says so, for a Bootstrap project that sets nothing', async () => {

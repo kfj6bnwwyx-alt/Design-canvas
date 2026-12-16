@@ -1,4 +1,4 @@
-import type { BootstrapRadii, BootstrapTheme } from '../../src/shared/project.ts';
+import type { BootstrapRadii, BootstrapTheme, BootstrapUnread } from '../../src/shared/project.ts';
 import { inPx, type Outcome } from './sassExpr.ts';
 import type { SassMap } from './sassMap.ts';
 import type { SassScope } from './sassScope.ts';
@@ -10,6 +10,8 @@ export interface Part {
   theme: BootstrapTheme;
   set: string[];
   unread: string[];
+  /** What the live page can be asked: the part of `unread` that is a value the canvas names a class for. */
+  ask?: BootstrapUnread;
 }
 
 export const NOTHING: Part = { theme: {}, set: [], unread: [] };
@@ -55,7 +57,7 @@ export function readSpacers(scope: SassScope): Part {
   const list = values?.ok ? dense(values.value) : null;
   if (list) return { theme: { spacers: list }, set, unread: [] };
   const blame = values && !values.ok && values.blame ? values.blame : 'spacers';
-  return { theme: {}, set: [], unread: [`$${blame}`] };
+  return { theme: {}, set: [], unread: [`$${blame}`], ask: { spacers: true } };
 }
 
 const FONT_NAMES = [
@@ -75,20 +77,23 @@ const FS_DEFAULT = [40, 32, 28, 24, 20, 16];
 export function readFontSizes(scope: SassScope): Part {
   if (!FONT_NAMES.some((n) => scope.isSet(n))) return NOTHING;
   const map = scope.map('font-sizes');
-  if (!map) return { ...NOTHING, unread: ['$font-sizes'] };
+  if (!map) return { ...NOTHING, unread: ['$font-sizes'], ask: { fontSizes: [1, 2, 3, 4, 5, 6] } };
   const unread = new Set<string>();
+  const asked: number[] = [];
   const sizes = FS_DEFAULT.map((fallback, i) => {
     const text = map.get(String(i + 1));
     if (text === undefined) return fallback;
     const px = pixels(scope.entry(text, 'font-sizes'), 'font-sizes');
     if (px.ok) return px.value;
     unread.add(`$${px.blame ?? 'font-sizes'}`);
+    asked.push(i + 1);
     return fallback;
   });
   const differs = sizes.some((n, i) => n !== FS_DEFAULT[i]);
+  const ask = asked.length ? { fontSizes: asked } : undefined;
   return differs
-    ? { theme: { fontSizes: sizes }, set: setOf(scope, FONT_NAMES), unread: [...unread] }
-    : { ...NOTHING, unread: [...unread] };
+    ? { theme: { fontSizes: sizes }, set: setOf(scope, FONT_NAMES), unread: [...unread], ask }
+    : { ...NOTHING, unread: [...unread], ask };
 }
 
 const RADIUS_VARIABLES: Record<keyof BootstrapRadii, string> = {
@@ -105,13 +110,18 @@ export function readRadii(scope: SassScope): Part {
   const radii: BootstrapRadii = {};
   const set: string[] = [];
   const unread: string[] = [];
+  const asked: Array<keyof BootstrapRadii> = [];
   for (const [size, name] of Object.entries(RADIUS_VARIABLES) as [keyof BootstrapRadii, string][]) {
     if (!scope.isSet(name)) continue;
     const px = pixels(scope.length(name), name);
     if (px.ok) {
       radii[size] = px.value;
       set.push(`$${name}`);
-    } else unread.push(`$${px.blame ?? name}`);
+    } else {
+      unread.push(`$${px.blame ?? name}`);
+      asked.push(size);
+    }
   }
-  return { theme: Object.keys(radii).length ? { radii } : {}, set, unread };
+  const ask = asked.length ? { radii: asked } : undefined;
+  return { theme: Object.keys(radii).length ? { radii } : {}, set, unread, ask };
 }

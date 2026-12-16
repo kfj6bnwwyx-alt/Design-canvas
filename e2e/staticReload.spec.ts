@@ -67,6 +67,34 @@ test('says the page was reloaded and still shows the old value when the source d
   await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
 });
 
+test('does not reload a page that swapped a stylesheet, and says it took an update and still shows this', async ({
+  page,
+}) => {
+  await sendPaddingChange(page);
+  // A hot update of a stylesheet says no new hello: the page swaps a style now and again, with the source unchanged.
+  await screen(page)
+    .locator('body')
+    .evaluate(() => {
+      const hot = document.createElement('style');
+      document.head.append(hot);
+      let n = 0;
+      setInterval(() => {
+        hot.textContent = `/* update ${++n} */`;
+      }, 250);
+    });
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText(
+    'Failed: padding-top: wanted 14px, got 12px (the page took a stylesheet update after the apply and still shows this)',
+    { timeout: 30_000 },
+  );
+  // Nothing was reloaded: the page still has the style it swapped.
+  const swapped = await screen(page)
+    .locator('head style')
+    .evaluateAll((styles) => styles.some((style) => /update/.test(style.textContent ?? '')));
+  expect(swapped).toBe(true);
+  await expect(header(page)).toHaveCSS('padding-top', '14px');
+});
+
 test('leaves a screen being used in Interact as it is, and says the page did not reload', async ({ page }) => {
   await sendPaddingChange(page);
   await page.getByRole('radio', { name: 'Interact' }).click();

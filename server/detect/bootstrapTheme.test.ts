@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBootstrapTheme } from './bootstrapTheme.ts';
+import { readBootstrap, readBootstrapTheme } from './bootstrapTheme.ts';
 
 describe('readBootstrapTheme', () => {
   it('reads $spacer in rem or px into the spacers', () => {
@@ -165,5 +165,37 @@ describe('readBootstrapTheme', () => {
       spacers: [0, 5, 10, 20, 30, 60],
       colors: { primary: '#7b2cbf' },
     });
+  });
+});
+
+describe('readBootstrap: what the live page can be asked', () => {
+  it('names the variables it could not read, and only those', () => {
+    expect(readBootstrap('$spacer: $base * 2;').ask).toEqual({ spacers: true });
+    expect(readBootstrap('$spacers: (0: 0, 1: 1vw);').ask).toEqual({ spacers: true });
+    expect(readBootstrap('$spacer: 1rem;').ask).toEqual({});
+    expect(readBootstrap('').ask).toEqual({});
+  });
+
+  it('names the fs numbers whose size is not a plain length', () => {
+    const sass = '$font-sizes: (1: 3rem, 2: calc(1rem + 1vw), 4: $nowhere);';
+    expect(readBootstrap(sass).ask).toEqual({ fontSizes: [2, 4] });
+    expect(readBootstrap('$h1-font-size: calc(2rem + 1vw);').ask).toEqual({ fontSizes: [1] });
+  });
+
+  it('names the corners and theme colours it could not read', () => {
+    expect(readBootstrap('$border-radius: foo(1);\n$border-radius-lg: .5rem;').ask).toEqual({ radii: ['base'] });
+    expect(readBootstrap('$primary: darken(#0d6efd, 5%);').ask).toEqual({ colors: ['primary'] });
+    expect(
+      readBootstrap('$brand: mix(red, blue);\n$theme-colors: map-merge($theme-colors, (brand: $brand));').ask,
+    ).toEqual({
+      colors: ['brand'],
+    });
+  });
+
+  it('is the same reading readBootstrapTheme gives, with the ask beside it', () => {
+    const sass = '$spacer: $x;\n$primary: #123456;';
+    const { ask, ...read } = readBootstrap(sass);
+    expect(ask).toEqual({ spacers: true });
+    expect(read).toEqual(readBootstrapTheme(sass));
   });
 });
