@@ -27,6 +27,10 @@ export function outsideAction({ board, savedAt, base, unsaved, savedBy, me }: Fa
   return unsaved ? 'ask' : 'adopt';
 }
 
+/** Whether this tab has changes the project's board doesn't hold: its board differs from what was saved, or a save is on its way. */
+export const hasUnsaved = (mine: string, saved: string | null, queued: string | null): boolean =>
+  mine !== saved || queued !== saved;
+
 /** The stamp in a `board-changed` event, or null. */
 export function changedStamp(data: unknown): number | null {
   const savedAt = (data as { savedAt?: unknown } | null)?.savedAt;

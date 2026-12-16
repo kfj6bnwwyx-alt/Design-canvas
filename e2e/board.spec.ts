@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, connectClaude, dragTo, open, screen, view } from './helpers.ts';
+import {
+  clearBoardBeforeEach,
+  clearComments,
+  connectClaude,
+  dragTo,
+  open,
+  renameScreen,
+  screen,
+  view,
+} from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -539,9 +548,14 @@ test('a toolbar menu closes on a press on a screen’s name, on a note, and insi
   }
 });
 
-test('a tab that missed another tab’s save asks before it saves over it', async ({ page, context, request }) => {
+test('a tab that missed another tab’s save asks before it saves over it, when both changed the same thing', async ({
+  page,
+  context,
+  request,
+}) => {
   const api = '/__canvas/api/board/saved';
   const saved = async () => (await request.get(api)).json();
+  const nameOf = async () => (await saved())?.frames?.[0]?.name;
   // The first tab's events are cut, as when its connection dropped meanwhile: other tabs' saves are announced to the
   // open ones (`board-changed`), and a tab that doesn't hear one still finds out at its next save.
   await page.route('**/__canvas/api/events*', (route) => route.abort());
@@ -549,39 +563,72 @@ test('a tab that missed another tab’s save asks before it saves over it', asyn
   await page.keyboard.press('f');
   await expect.poll(async () => (await saved())?.frames?.length).toBe(2);
 
-  // A second tab opens that board and adds a note; the first tab doesn't hear of it.
+  // A second tab opens that board and names the first screen; the first tab doesn't hear of it.
+  const other = await context.newPage();
+  await open(other);
+  await renameScreen(other, 'Theirs');
+  await expect.poll(nameOf).toBe('Theirs');
+
+  // The first tab names the same screen: the two clash, and its change is held back, and it says so.
+  await renameScreen(page, 'Mine');
+  const notice = page.getByRole('alert').filter({ hasText: 'saved somewhere else' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('1 thing changed in both');
+  expect(await nameOf()).toBe('Theirs');
+
+  // Keep mine saves this tab's board over the other's.
+  await notice.getByRole('button', { name: 'Keep mine' }).click();
+  await expect.poll(nameOf).toBe('Mine');
+  await expect(notice).toBeHidden();
+
+  // Reload drops what this tab changed and opens what the project holds: the name the other tab gives now, which
+  // Keep mine had left out.
+  await open(other);
+  await renameScreen(other, 'Again');
+  await expect.poll(nameOf).toBe('Again');
+  await page.bringToFront();
+  await renameScreen(page, 'Third');
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Reload' }).click();
+  await expect(page.locator('.device-label .device-name').first()).toHaveText('Again');
+  await expect(notice).toBeHidden();
+});
+
+test('a tab that missed another tab’s save merges it in when they changed different things', async ({
+  page,
+  context,
+  request,
+}) => {
+  const api = '/__canvas/api/board/saved';
+  const saved = async () => (await request.get(api)).json();
+  await page.route('**/__canvas/api/events*', (route) => route.abort());
+  await open(page);
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved())?.frames?.length).toBe(2);
+
   const other = await context.newPage();
   await open(other);
   await other.keyboard.press('n');
   await other.keyboard.press('Escape');
   await expect.poll(async () => (await saved())?.notes?.length).toBe(1);
 
-  // The first tab's change is held back, and it says so.
+  // This tab adds a screen without having heard of the note: its save is held back, merged, and sent again.
   await page.keyboard.press('f');
-  await expect(page.locator('.device')).toHaveCount(3);
-  const notice = page.getByRole('alert').filter({ hasText: 'saved somewhere else' });
-  await expect(notice).toBeVisible();
-  expect((await saved()).frames).toHaveLength(2);
-
-  // Keep mine saves this tab's board over the other's.
-  await notice.getByRole('button', { name: 'Keep mine' }).click();
-  await expect.poll(async () => (await saved())?.frames?.length).toBe(3);
-  await expect(notice).toBeHidden();
-
-  // Reload drops what this tab changed and opens what the project holds: the note the other tab adds now, which
-  // Keep mine had left out.
-  await open(other);
-  await expect(other.locator('.device')).toHaveCount(3);
-  await other.keyboard.press('n');
-  await other.keyboard.press('Escape');
-  await expect.poll(async () => (await saved())?.notes?.length).toBe(1);
-  await page.bringToFront();
-  await page.keyboard.press('f');
-  await expect(notice).toBeVisible();
-  await notice.getByRole('button', { name: 'Reload' }).click();
   await expect(page.locator('.device')).toHaveCount(3);
   await expect(page.locator('.note')).toHaveCount(1);
-  await expect(notice).toBeHidden();
+  await expect.poll(async () => (await saved())?.frames?.length).toBe(3);
+  expect((await saved()).notes).toHaveLength(1);
+  const added = page.getByRole('alert').filter({ hasText: 'were added to this board' });
+  await expect(added).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toBeHidden();
+  await added.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(added).toBeHidden();
+
+  // Undo takes back this tab's screen only; the other tab's note stays.
+  await page.locator('.stage').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.note')).toHaveCount(1);
 });
 
 test('a board that keeps failing to save says so, and says no more once a save lands', async ({ page, request }) => {

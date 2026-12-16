@@ -7,18 +7,18 @@ import type { Board, Connector } from './board.ts';
 import { docsOf } from './boardChanges.ts';
 import type { History } from './history.ts';
 
-interface Item {
+export interface Item {
   id: string;
 }
 
 /** How a list of things on the board differs from its earlier self. */
-interface Delta<T extends Item> {
+export interface Delta<T extends Item> {
   added: T[];
   removed: Set<string>;
   changed: Map<string, T>;
 }
 
-function deltaOf<T extends Item>(before: readonly T[], after: readonly T[]): Delta<T> {
+export function deltaOf<T extends Item>(before: readonly T[], after: readonly T[]): Delta<T> {
   const was = new Map(before.map((t) => [t.id, t]));
   const now = new Set(after.map((t) => t.id));
   const changed = new Map<string, T>();
