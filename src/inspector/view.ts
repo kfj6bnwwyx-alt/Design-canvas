@@ -33,15 +33,23 @@ const boards = boardOrigins(tag?.getAttribute(BOARD_ATTRIBUTE), location.href);
 const snapshotPage = !!tag?.hasAttribute(SNAPSHOT_ATTRIBUTE);
 
 if (window.parent !== window && boards && !window.__canvasInspector) {
-  waitForWelcome(
-    (origin) => isBoardOrigin(origin, boards),
-    (boardOrigin) => {
-      // The full inspector, injected by a local canvas, got there first.
-      if (window.__canvasInspector) return;
-      window.__canvasInspector = true;
-      start(boardOrigin);
-    },
+  // As a `defer`red tag would: a snapshot carries this script in its own text, which runs before the page is parsed.
+  afterParsing(() =>
+    waitForWelcome(
+      (origin) => isBoardOrigin(origin, boards),
+      (boardOrigin) => {
+        // The full inspector, injected by a local canvas, got there first.
+        if (window.__canvasInspector) return;
+        window.__canvasInspector = true;
+        start(boardOrigin);
+      },
+    ),
   );
+}
+
+function afterParsing(fn: () => void): void {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true });
+  else fn();
 }
 
 function start(boardOrigin: string): void {

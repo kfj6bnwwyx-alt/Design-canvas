@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import { isFile } from './detect/files.ts';
 import { BASE, fail } from './http.ts';
+import { type ReaderScript, readerScript } from './snapshotPage.ts';
 
 // In dev this file runs from server/, built it runs from dist/server/.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -29,13 +30,13 @@ export async function shellAssets(dev: boolean) {
         shell: await devShell(),
         inspector: devScript('src/inspector/index.ts'),
         early: devScript('src/inspector/early.ts'),
-        reader: devScript('src/inspector/view.ts'),
+        reader: devReader('src/inspector/view.ts'),
       }
     : {
         shell: staticShell(path.join(REPO, 'dist/shell')),
         inspector: staticInspector(path.join(REPO, 'dist/inspector.js')),
         early: staticInspector(path.join(REPO, 'dist/inspector-early.js')),
-        reader: staticInspector(path.join(REPO, 'dist/inspector-view.js')),
+        reader: staticReader(path.join(REPO, 'dist/inspector-view.js')),
       };
 }
 
@@ -82,19 +83,37 @@ function staticShell(dir: string): Connect.NextHandleFunction {
 const devScript =
   (entry: string) =>
   async (res: http.ServerResponse): Promise<void> => {
-    const { build } = await import('esbuild');
-    const result = await build({
-      entryPoints: [path.join(REPO, entry)],
-      bundle: true,
-      format: 'iife',
-      target: 'es2020',
-      write: false,
-      sourcemap: 'inline',
-      // The inspector's timers are the browser's own, which the frame hold doesn't hear as the page's.
-      inject: entry.endsWith('early.ts') ? [] : [path.join(REPO, 'src/inspector/ownTimers.ts')],
-    });
-    sendScript(res, result.outputFiles[0].contents);
+    sendScript(res, await buildScript(entry));
   };
+
+async function buildScript(entry: string): Promise<Uint8Array> {
+  const { build } = await import('esbuild');
+  const result = await build({
+    entryPoints: [path.join(REPO, entry)],
+    bundle: true,
+    format: 'iife',
+    target: 'es2020',
+    write: false,
+    sourcemap: 'inline',
+    // The inspector's timers are the browser's own, which the frame hold doesn't hear as the page's.
+    inject: entry.endsWith('early.ts') ? [] : [path.join(REPO, 'src/inspector/ownTimers.ts')],
+  });
+  return result.outputFiles[0].contents;
+}
+
+/** The inspector that reads, built afresh each time in dev, as an inline script. */
+const devReader = (entry: string) => async (): Promise<ReaderScript | null> =>
+  readerScript(new TextDecoder().decode(await buildScript(entry)));
+
+/** The inspector that reads from its built file, made an inline script and hashed once for each version of the file. */
+function staticReader(file: string): () => Promise<ReaderScript | null> {
+  let made: { stamp: number; script: ReaderScript | null } | null = null;
+  return async () => {
+    const stamp = (await fs.stat(file)).mtimeMs;
+    if (made?.stamp !== stamp) made = { stamp, script: readerScript(await fs.readFile(file, 'utf8')) };
+    return made.script;
+  };
+}
 
 function staticInspector(file: string) {
   return async (res: http.ServerResponse) => sendScript(res, await fs.readFile(file));

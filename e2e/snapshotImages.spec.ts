@@ -178,3 +178,18 @@ test('a snapshot of a page of large pictures carries all of them, drawn smaller,
   // Nothing was asked for from the snapshot: no picture.
   expect(refused.filter((u) => /\.png/.test(u))).toEqual([]);
 });
+
+test('with every request from a snapshot refused, an element in it is still picked', async ({ page }) => {
+  test.setTimeout(60_000);
+  const refused = await refuseSnapshotRequests(page);
+  await page.goto('/__canvas/');
+  const shot = page.locator('.device-snapshot').first();
+  await expect(shot).toBeVisible({ timeout: 30_000 });
+  // The inspector is in the page: the board hands the pointer to it, and a press on an element picks it.
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 20_000 });
+  await shot.locator('iframe').contentFrame().locator('h1').click();
+  await expect(page.locator('.sel-name')).toContainText('h1');
+  await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
+  // It asked for no script of its own.
+  expect(refused.filter((u) => /inspector|\.js(\?|$)/.test(u))).toEqual([]);
+});
