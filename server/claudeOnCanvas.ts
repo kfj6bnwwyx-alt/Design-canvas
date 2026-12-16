@@ -6,12 +6,13 @@ import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts
 import type { AddNoteRequest } from '../src/shared/noteCommands.ts';
 import type { ShellOutcome } from '../src/shared/outcome.ts';
 import { samePage } from '../src/shared/paths.ts';
-import { MAX_SCREENS, type Proposal, type ScreenRequest } from '../src/shared/proposal.ts';
+import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
 import type { DocCardQueue } from './docCardQueue.ts';
 import { DocPlacements } from './docPlacements.ts';
 import type { EventStream } from './events.ts';
+import { whyBoardFull } from './mcp/boardFull.ts';
 import { ShellOutcomes } from './shellOutcomes.ts';
 
 /** Why it wasn't even tried; or else what the canvas said came of it, null if it never said. */
@@ -102,9 +103,8 @@ export class ClaudeOnCanvas {
   /** A screen Claude asks for goes on the open canvas's board. */
   readonly addScreen = async (r: ScreenRequest): Promise<Refusable> => {
     if (!this.events.listeners) return NOT_OPEN;
-    if (this.screens.length >= MAX_SCREENS) {
-      return `The board already has ${MAX_SCREENS} screens; remove some first with remove_screen.`;
-    }
+    const full = whyBoardFull(this.screens, r);
+    if (full) return full;
     // The canvas says whether it added the screen or already had it.
     const said = await this.ask('add-screen', r);
     if (said?.error) return said.error;

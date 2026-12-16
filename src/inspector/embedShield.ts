@@ -5,6 +5,7 @@
 // taken away again: nothing in the page's tree or state changes, and a snapshot of the page leaves it out.
 
 import { attempt } from './attempt.ts';
+import type { FrameReplay } from './frameReplay.ts';
 import { nextFrame } from './frames.ts';
 import { finishShieldTransitions } from './frameTransitions.ts';
 import { openRootsIn, WeakRoots, watchOpenRoots } from './openRoots.ts';
@@ -59,6 +60,11 @@ export class EmbedShield {
     this.shielded = on;
     this.refresh();
     if (was && !on) this.nudgeForTwoFrames();
+  }
+
+  /** Whether the frames take no pointer now: the screen isn't chosen. */
+  isOn(): boolean {
+    return this.shielded;
   }
 
   /** Puts the sheets back where the page has dropped them (a page that sets its own `adoptedStyleSheets`). */
@@ -210,14 +216,24 @@ export function refreshOnPointer(
 }
 
 /** The board's choice of this screen, passed on to `wheel`, with the frames shielded while it isn't chosen. */
-export function shieldUntilChosen(wheel: WheelFocus, shield: EmbedShield = new EmbedShield()): WheelFocus {
+export function shieldUntilChosen(
+  wheel: WheelFocus,
+  shield: EmbedShield = new EmbedShield(),
+  /** Passes the press that chose the screen on into a frame of the page's own it landed on (frameReplay.ts). */
+  replay?: FrameReplay,
+): WheelFocus {
   shield.set(true);
   refreshOnPointer(shield);
   return {
     setFocus: (focused) => {
+      const wasShielded = shield.isOn();
       shield.set(!focused);
       wheel.setFocus(focused);
+      if (!replay) return;
+      if (focused && wasShielded) replay.chosen();
+      else replay.forget();
     },
     boardWheel: () => wheel.boardWheel(),
+    scrollOn: (w) => wheel.scrollOn(w),
   };
 }

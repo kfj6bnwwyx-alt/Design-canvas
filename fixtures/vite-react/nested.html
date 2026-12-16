@@ -25,6 +25,10 @@
     <button id="menu-button" type="button" aria-haspopup="menu" aria-expanded="true" aria-controls="menu" hidden>Menu</button>
     <div id="menu" hidden>One</div>
     <div id="component"></div>
+    <!-- With ?plainmenu a box the page places over itself opens on the button and closes on Esc, with no mark of being a
+         menu; with ?plainstuck the box opens the same and ignores Esc. -->
+    <button id="plain-toggle" type="button" hidden>Options</button>
+    <div id="plain" style="display: none; position: fixed; top: 20px; right: 20px; width: 220px; height: 120px; z-index: 10; background: #fff; border: 1px solid #333">Options</div>
     <div class="tall"></div>
     <script>
       const feed = document.querySelector('.feed');
@@ -49,6 +53,19 @@
         dialog.style.cssText = 'position:fixed;inset:auto 0 0 auto;margin:0';
         dialog.textContent = 'Hello';
         root.append(dialog);
+      }
+      if (location.search.includes('plain')) {
+        const toggle = document.getElementById('plain-toggle');
+        const plain = document.getElementById('plain');
+        toggle.hidden = false;
+        toggle.addEventListener('click', () => {
+          plain.style.display = plain.style.display === 'none' ? 'block' : 'none';
+        });
+        if (location.search.includes('plainmenu')) {
+          document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') plain.style.display = 'none';
+          });
+        }
       }
       if (location.search.includes('pd')) document.addEventListener('mousedown', (e) => e.preventDefault());
     </script>

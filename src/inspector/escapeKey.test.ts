@@ -293,3 +293,71 @@ describe('Escape in a frame of the page’s own', () => {
     expect(escaped()).toBe(0);
   });
 });
+
+describe('Escape that closes a menu which marks nothing of itself', () => {
+  /** A box the page placed over itself, shown by a click and hidden by Escape if it listens for it. */
+  const aMenu = (closesOnEscape: boolean) => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="menu" style="position: fixed; display: none">menu</div>');
+    const menu = document.getElementById('menu') as HTMLElement;
+    if (closesOnEscape) {
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') menu.style.display = 'none';
+      });
+    }
+    return menu;
+  };
+  /** There is no layout in happy-dom to hit-test: a box shows when it isn't `display: none`. */
+  const listen = () => {
+    stop();
+    sent = [];
+    stop = hearEscape(
+      (m) => sent.push(m),
+      () => mode,
+      window,
+      (e) => !forged.has(e),
+      (el) => getComputedStyle(el).display !== 'none',
+    );
+  };
+  const frames = () => new Promise((r) => setTimeout(r, 200));
+  const click = () => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  const show = async (menu: HTMLElement) => {
+    click();
+    menu.style.display = 'block';
+    await settled();
+  };
+
+  beforeEach(listen);
+
+  it('is the page’s when the box closed on it: the screen is not let go of', async () => {
+    await show(aMenu(true));
+    press();
+    await frames();
+    expect(escaped()).toBe(0);
+  });
+
+  it('lets go, a frame later, when the box ignored it', async () => {
+    await show(aMenu(false));
+    press();
+    await settled();
+    expect(escaped()).toBe(0);
+    await frames();
+    expect(escaped()).toBe(1);
+  });
+
+  it('lets go at once when nothing was opened', async () => {
+    click();
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+  });
+
+  it('lets go at once when the box was opened before the last press', async () => {
+    const menu = aMenu(true);
+    await show(menu);
+    click();
+    await settled();
+    press();
+    await settled();
+    expect(escaped()).toBe(1);
+  });
+});

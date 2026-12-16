@@ -130,6 +130,9 @@ export function useScreenFocus(
     told.current = focused;
     boardWheel.focus(focused, (id) => inspectors.send(id, { type: 'board-wheel' }));
   }, [focused, inspectors]);
+  useEffect(() => {
+    boardWheel.scrollingWith((id, wheel) => inspectors.send(id, { type: 'scroll-on', wheel }));
+  }, [inspectors]);
 
   return (frameId: string) => {
     if (frameId === focused) inspectors.send(frameId, { type: 'set-focus', focused: true });

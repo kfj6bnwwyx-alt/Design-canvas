@@ -158,6 +158,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
     case 'board-wheel':
       parts.wheel?.boardWheel();
       break;
+    case 'scroll-on':
+      parts.wheel?.scrollOn(msg.wheel);
+      break;
     case 'keep-snapshots':
       parts.snapshots?.start(msg.delay);
       break;

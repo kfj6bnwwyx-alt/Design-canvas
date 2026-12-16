@@ -78,7 +78,7 @@ function shownPart(el: Element, win: LayerEnv['win']) {
 
 const scopeOf = (el: Element): Document | ShadowRoot => {
   const root = el.getRootNode();
-  return root instanceof ShadowRoot ? root : document;
+  return root instanceof ShadowRoot ? root : el.ownerDocument;
 };
 
 /** Whether `inner` is `layer` or in it, in the flat tree: through shadow roots, and from a slot's content to its slot. */
@@ -111,7 +111,8 @@ function takesPointer(el: Element, part: { left: number; top: number; width: num
   return hits.length >= HITS;
 }
 
-function showing(el: Element, env: LayerEnv): boolean {
+/** Whether the element is shown over the page and takes the pointer: rendered, with a real area in the window. */
+export function showing(el: Element, env: LayerEnv): boolean {
   if (!rendered(el)) return false;
   const part = shownPart(el, env.win);
   return !!part && takesPointer(el, part, env);

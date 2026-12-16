@@ -19,6 +19,9 @@ export function useStagePan(
   const drag = useRef<{ x: number; y: number; moved: number; pan: boolean } | null>(null);
   const [panning, setPanning] = useState(false);
 
+  const zoom = useRef(view.z);
+  zoom.current = view.z;
+
   // Native listener: React's onWheel is passive and can't stop the browser zooming.
   useEffect(() => {
     const el = viewport.current;
@@ -31,7 +34,11 @@ export function useStagePan(
       const route = boardWheel.onBoard(e.target, w, now);
       if (route === 'item') return;
       e.preventDefault();
-      if (route === 'hold') return;
+      if (route === 'hold') {
+        // A scroll a screen kept goes on in it, though the pointer has left it.
+        boardWheel.forward(w, now, zoom.current);
+        return;
+      }
       const r = el.getBoundingClientRect();
       setView((v) => applyWheel(v, w, e.clientX - r.left, e.clientY - r.top));
       boardWheel.moved(now);

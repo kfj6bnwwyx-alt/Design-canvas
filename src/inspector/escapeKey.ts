@@ -6,11 +6,14 @@
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { attempt } from './attempt.ts';
 import { popupOpen } from './expandedPopup.ts';
+import { OpenedSince, type PageWindow } from './openedSince.ts';
 import { openRootsIn } from './openRoots.ts';
 import { watchOwnFrames } from './ownFrames.ts';
 
 // A button that says it opened a menu, listbox or the like (`aria-haspopup`, `aria-expanded`) is a layer open too: Esc
 // closes the menu, and by the time the handlers have run it is gone, so it is looked for before them.
+/** The most time a page's menu has to close on the key before the screen is let go of anyway, in ms. */
+const LATEST_MS = 120;
 const LAYERS = 'dialog[open], [aria-modal="true"]';
 const MENU_BUTTONS = '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]';
 
@@ -56,27 +59,60 @@ export function hearEscape(
   mode: () => InspectMode,
   win: Window = window,
   trusted: (e: Event) => boolean = (e) => e.isTrusted,
+  /** Whether a box the page opened is showing over it, taking the pointer (the default hit-tests the page). */
+  showingOver?: (el: Element) => boolean,
 ): () => void {
-  const waiting = new Set<Event>();
+  const waiting = new Map<Event, Element[]>();
+  /** What a page of ours is told of the key just after the page's handlers and a frame: `use` once, in time. */
+  const afterFrame = (w: Window, use: () => void) => {
+    let done = false;
+    const once = () => {
+      if (!done) use();
+      done = true;
+    };
+    attempt(() => w.requestAnimationFrame(() => w.setTimeout(once)), undefined);
+    w.setTimeout(once, LATEST_MS);
+  };
   const layered = (doc: Document) => layerOpen(doc) || layerOpen(win.document);
   const listenIn = (w: Window): (() => void) => {
+    const opened = new OpenedSince(w as PageWindow, showingOver);
+    const visible = (el: Element) => attempt(() => opened.stillShowing(el), false);
     const settle = (e: KeyboardEvent) => {
+      const open = waiting.get(e);
       if (!waiting.delete(e) || e.defaultPrevented || layered(w.document)) return;
-      send({ type: 'escaped' });
+      if (!open?.length) return send({ type: 'escaped' });
+      // Something the page had open, and no mark of it: if it closed on this key, the key was the page's.
+      afterFrame(w, () => {
+        if (open.some(visible)) send({ type: 'escaped' });
+      });
     };
     const capture = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || !trusted(e) || mode() !== 'interact') return;
       if (typesInto(e.composedPath()[0] ?? e.target) || layered(w.document)) return;
-      waiting.add(e);
+      waiting.set(
+        e,
+        attempt(() => opened.candidates(), []),
+      );
       // After the whole dispatch too: a part of the page may stop it before it bubbles up to `settle`.
       setTimeout(() => settle(e));
     };
+    // What the page opens from a press or a key on is what Esc may then close: watched from the first one in Interact.
+    const input = (e: Event) => {
+      if (!trusted(e) || mode() !== 'interact' || (e instanceof KeyboardEvent && e.key === 'Escape')) return;
+      opened.arm();
+      opened.reset();
+    };
     w.addEventListener('keydown', capture, true);
     w.addEventListener('keydown', settle);
+    w.addEventListener('keydown', input, true);
+    w.addEventListener('pointerdown', input, true);
     return () =>
       attempt(() => {
+        opened.stop();
         w.removeEventListener('keydown', capture, true);
         w.removeEventListener('keydown', settle);
+        w.removeEventListener('keydown', input, true);
+        w.removeEventListener('pointerdown', input, true);
       }, undefined);
   };
   const stopOwn = listenIn(win);

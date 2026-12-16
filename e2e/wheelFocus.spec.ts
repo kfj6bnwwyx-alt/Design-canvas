@@ -288,11 +288,13 @@ test('a scroll in the chosen screen holds the board still if the pointer drifts 
   // One gesture with no pause as long as the quiet window: a pause that long would end it.
   await page.mouse.wheel(0, 10);
   await page.mouse.wheel(0, 10);
+  await expect.poll(() => scrollTop(feed)).toBeGreaterThan(0);
+  const direct = await scrollTop(feed);
   await page.mouse.move(...empty);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 10);
-  await page.waitForTimeout(100);
+  // The rest of the gesture goes on scrolling the page, by what a wheel over it would, and the board stays put.
+  await expect.poll(async () => Math.abs((await scrollTop(feed)) - direct * 2.5)).toBeLessThan(2);
   expect(await view(page)).toBe(before);
-  expect(await scrollTop(feed)).toBeGreaterThan(0);
   // A new gesture there pans.
   await quiet(page);
   await page.mouse.wheel(0, 10);
@@ -556,6 +558,38 @@ test.describe('a page with a frame of its own', () => {
     await wheelScrollsInner(page);
   });
 
+  test('in Interact the click that chooses the screen reaches an element of the page’s own frame', async ({ page }) => {
+    await openNested(page);
+    await page.keyboard.press('i');
+    await quiet(page);
+    const box = await frameIn(page, INNER).boundingBox();
+    if (!box) throw new Error('no frame');
+    // The frame's field is at its top left, inside its 2px border.
+    await page.mouse.click(box.x + 2 + 20, box.y + 2 + 10);
+    await expect(frameIn(page, INNER).contentFrame().locator('#f')).toBeFocused();
+    await wheelScrollsFeed(page);
+  });
+
+  test('in Interact the click that chooses the screen does not reach a frame from another site, the next does', async ({
+    page,
+  }) => {
+    await openNested(page);
+    await page.keyboard.press('i');
+    await quiet(page);
+    const clicks = () =>
+      frameIn(page, OTHER)
+        .contentFrame()
+        .locator('body')
+        .evaluate((b) => Number(b.dataset.clicks ?? 0));
+    const box = await frameIn(page, OTHER).boundingBox();
+    if (!box) throw new Error('no frame');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await wheelScrollsFeed(page);
+    expect(await clicks()).toBe(0);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect.poll(clicks).toBe(1);
+  });
+
   test('in Interact Esc in the page’s own frame lets go too, unless the frame’s page has a use for it', async ({
     page,
   }) => {
@@ -646,6 +680,36 @@ test.describe('a page with a frame of its own', () => {
     await page.keyboard.press('Escape');
     await quiet(page);
     await wheelScrollsFeed(page);
+  });
+
+  test('in Interact Esc that closes a plain menu of the page’s is the page’s, and with none open lets go', async ({
+    page,
+  }) => {
+    await openNested(page, '?plainmenu');
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('#plain-toggle').click();
+    await expect(screen(page, 0).locator('#plain')).toBeVisible();
+    await wheelScrollsFeed(page);
+    // The menu has no mark of being open, and closes on the key: Esc was its, and the screen stays chosen.
+    await page.keyboard.press('Escape');
+    await expect(screen(page, 0).locator('#plain')).toBeHidden();
+    await quiet(page);
+    await wheelScrollsFeed(page);
+    // With nothing open Esc lets go as it always did.
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelPans(page);
+  });
+
+  test('in Interact Esc lets go past a plain box of the page’s that did not close on it', async ({ page }) => {
+    await openNested(page, '?plainstuck');
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('#plain-toggle').click();
+    await expect(screen(page, 0).locator('#plain')).toBeVisible();
+    await wheelScrollsFeed(page);
+    await page.keyboard.press('Escape');
+    await quiet(page);
+    await wheelPans(page);
   });
 
   test('in Interact Esc is the page’s while a dialog is open in a component’s shadow root', async ({ page }) => {
