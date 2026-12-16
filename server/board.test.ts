@@ -362,7 +362,7 @@ describe('BoardFile', () => {
     const board = path.join(root, '.canvas', 'board.json');
     await heardIn(path.dirname(board));
     await fs.writeFile(board, '<<<<<<< HEAD\n{');
-    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable' }]), { timeout: 20_000 });
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: false }]), { timeout: 20_000 });
     await fs.writeFile(board, '<<<<<<< HEAD\n{\n');
     // Heard when the watcher gets to it, which on a busy machine is not within any fixed time.
     await vi.waitFor(() => expect(said).toHaveLength(2), { timeout: 20_000 });
@@ -380,6 +380,52 @@ describe('BoardFile', () => {
     const kept = await fs.readFile(path.join(root, '.canvas', 'board.json.unreadable'), 'utf8');
     expect(kept).toContain('<<<<<<<');
     expect(file.notice).toContain('board.json.unreadable');
+    await cleanUp(root);
+  });
+});
+
+describe('BoardFile: a file left with the two sides of a merge', () => {
+  const frame = (id: string, x: number) => ({ id, path: '/', device: 'Laptop', x, y: 0 });
+  const board = (frames: ReturnType<typeof frame>[]) => ({ version: 2, frames, notes: [], connectors: [] });
+  const text = (b: object) => `${JSON.stringify(b, null, 2)}\n`;
+  const marked = `<<<<<<< HEAD\n${text(board([frame('a', 0), frame('ours', 5)]))}=======\n${text(
+    board([frame('a', 0), frame('theirs', 9)]),
+  )}>>>>>>> branch\n`;
+  const file = (root: string) => path.join(root, '.canvas', 'board.json');
+
+  it('says a merge of two boards can be put together, and puts them together from the last board it had', async () => {
+    const root = await tempDir();
+    const saved = new BoardFile(root);
+    await saved.load();
+    await saved.set(board([frame('a', 0)]));
+    const said: unknown[] = [];
+    saved.onSaid((s) => said.push(s));
+    const stop = saved.watch(() => {}, 20);
+    await heardIn(path.dirname(file(root)));
+    await fs.writeFile(file(root), marked);
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: true }]), { timeout: 20_000 });
+    stop();
+
+    const before = (saved.get() as { savedAt: number }).savedAt;
+    const at = await saved.mergeSides();
+    expect(at).toBeGreaterThan(before);
+    const now = JSON.parse(await fs.readFile(file(root), 'utf8'));
+    expect(now.frames.map((f: { id: string }) => f.id)).toEqual(['a', 'theirs', 'ours']);
+    // The marked file was kept aside first, as for any save.
+    expect(await fs.readFile(path.join(root, '.canvas', 'board.json.unreadable'), 'utf8')).toBe(marked);
+    await cleanUp(root);
+  }, 60_000);
+
+  it('does nothing for a file that is not a merge of two boards', async () => {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, '.canvas'));
+    const saved = new BoardFile(root);
+    await saved.load();
+    await saved.set(board([frame('a', 0)]));
+    expect(await saved.mergeSides()).toBeNull();
+    await fs.writeFile(file(root), '<<<<<<< HEAD\n{"version":2}\n=======\nnot json\n>>>>>>> b\n');
+    expect(await saved.mergeSides()).toBeNull();
+    expect(await fs.readFile(file(root), 'utf8')).toContain('<<<<<<<');
     await cleanUp(root);
   });
 });

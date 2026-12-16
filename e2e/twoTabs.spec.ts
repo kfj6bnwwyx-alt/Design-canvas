@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, connectClaude, open } from './helpers.ts';
+import { clearBoardBeforeEach, connectClaude, open, renameScreen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -108,7 +108,29 @@ test('a tab that follows the other tab’s save keeps its own undo, which leaves
   await expect(other.locator('.device')).toHaveCount(2);
 });
 
-test('a tab with changes of its own is asked, not overwritten, by the other tab saving', async ({ page, context }) => {
+test('a tab with changes of its own is asked, not overwritten, by the other tab saving, when they clash', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  await other.route(`**${API}`, (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await renameScreen(other, 'Unsent');
+
+  await renameScreen(page, 'Saved');
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  const notice = other.getByRole('alert').filter({ hasText: 'saved somewhere else' });
+  await expect(notice).toBeVisible();
+  await expect(other.locator('.device')).toHaveCount(1);
+  await expect(other.locator('.device-label .device-name').first()).toHaveText('Unsent');
+});
+
+test('a tab with changes of its own takes the other tab’s save in with them, when they differ', async ({
+  page,
+  context,
+}) => {
   await open(page);
   const other = await context.newPage();
   await open(other);
@@ -119,9 +141,15 @@ test('a tab with changes of its own is asked, not overwritten, by the other tab 
   await page.keyboard.press('f');
   await page.keyboard.press('f');
   await expect(page.locator('.device')).toHaveCount(3);
-  const notice = other.getByRole('alert').filter({ hasText: 'saved somewhere else' });
-  await expect(notice).toBeVisible();
-  await expect(other.locator('.device')).toHaveCount(2);
+  // Three screens from the other tab's save and one of its own: nothing is asked.
+  await expect(other.locator('.device')).toHaveCount(4);
+  await expect(other.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toBeHidden();
+  await expect(other.getByRole('alert').filter({ hasText: 'were added to this board' })).toBeVisible();
+
+  // Undo in this tab takes back its own screen only.
+  await other.locator('.stage').click({ position: { x: 5, y: 5 } });
+  await other.keyboard.press('ControlOrMeta+z');
+  await expect(other.locator('.device')).toHaveCount(3);
 });
 
 test('a tab coming back into view is not asked over its own save that lands while it looks', async ({ page }) => {

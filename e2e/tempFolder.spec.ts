@@ -1,0 +1,71 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { open } from './helpers.ts';
+
+// A board kept in the system's temporary folder can be lost when the system clears it, and the canvas says so.
+
+const PORT = 4476;
+const BASE = `http://localhost:${PORT}/__canvas/`;
+const notice = (page: Page) => page.getByRole('alert').filter({ hasText: 'temporary folder' });
+
+let canvas: ChildProcess | undefined;
+let project: string;
+let said = '';
+
+test.beforeEach(async () => {
+  project = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-tempnote-')));
+});
+test.afterEach(async () => {
+  canvas?.kill('SIGKILL');
+  canvas = undefined;
+  await fs.rm(project, { recursive: true, force: true });
+});
+
+test('a project in the temporary folder says so once in the terminal and on the board, until dismissed', async ({
+  page,
+  request,
+}) => {
+  canvas = spawn(
+    'node',
+    [
+      path.resolve('bin/canvas.js'),
+      '--no-app',
+      '--port',
+      String(PORT),
+      '--app-port',
+      String(PORT + 1),
+      '--draft-port',
+      String(PORT + 2),
+      '--project',
+      project,
+    ],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  canvas.stdout?.on('data', (d) => {
+    said += String(d);
+  });
+  await expect
+    .poll(() =>
+      request.get(`${BASE}api/config`).then(
+        (r) => r.ok(),
+        () => false,
+      ),
+    )
+    .toBe(true);
+  await expect.poll(() => said).toContain('temporary folder');
+  expect(said.match(/temporary folder/g)).toHaveLength(1);
+  expect(said.split('\n').find((l) => l.includes('temporary folder'))).not.toContain(project);
+
+  await page.goto(BASE);
+  await expect(notice(page)).toBeVisible();
+  await notice(page).getByRole('button', { name: 'Dismiss' }).click();
+  await expect(notice(page)).toBeHidden();
+});
+
+test('a project anywhere else says nothing of it', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('alert').filter({ hasText: 'temporary folder' })).toHaveCount(0);
+});

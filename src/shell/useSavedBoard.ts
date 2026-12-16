@@ -5,6 +5,7 @@ import { boardText } from './boardParse.ts';
 import { holdBoard, openBoard, releaseHeldBoard, saveBoard } from './boardStore.ts';
 import type { Adopted } from './outsideBoard.ts';
 import { saveNotice } from './saveNotice.ts';
+import { useBoardMerge } from './useBoardMerge.ts';
 import { useLatest } from './useLatest.ts';
 import { useOutsideBoard } from './useOutsideBoard.ts';
 import { useSaveRetry } from './useSaveRetry.ts';
@@ -23,6 +24,16 @@ export interface SaveConflict {
   reload: () => void;
   /** Save this tab's board over the project's. */
   keepMine: () => void;
+  /** Merge the two, this tab's value winning where they clash; null when they can't be merged. */
+  keepBoth: (() => void) | null;
+  /** How many things were changed in both. */
+  things: number;
+}
+
+/** What to tell the person once the other side's changes were merged into this tab's board, and how to dismiss it. */
+export interface MergedNotice {
+  text: string;
+  dismiss: () => void;
 }
 
 /**
@@ -39,11 +50,10 @@ export function useSavedBoard(
   SaveConflict | null,
   Adopted | null,
   string | null,
+  MergedNotice | null,
 ] {
   const [board, setBoard] = useState<Board | null>(null);
   const [fixed, setFixed] = useState<ServerFixed | null>(null);
-  // The project's board is newer than the one this tab loaded: saving waits for the person's choice.
-  const [conflicted, setConflicted] = useState(false);
   // The person chose to keep this tab's board: the next save goes over the project's.
   const keeping = useRef(false);
   // What the project's .canvas/board.json holds, as far as we know: unchanged boards aren't written,
@@ -54,17 +64,25 @@ export function useSavedBoard(
   const sending = useRef<Promise<void>>(Promise.resolve());
   // The server's stamp on the project's board, which a held change is on top of.
   const base = useRef<number | null>(null);
+  // The project's board at that stamp: what this tab's changes and another's are merged from.
+  const baseBoard = useRef<Board | null>(null);
   const latest = useLatest(board);
   const { due, streak, failed, landed } = useSaveRetry();
+  const merging = useBoardMerge({ latest, base, baseBoard, savedText, queuedText, setBoard });
+  // The project's board is newer than the one this tab loaded, and the two clash: saving waits for the person's choice.
+  const conflicted = merging.asked !== null;
+  // `send` must stay the same function across renders, or the save's pause would start over with each one.
+  const mergingNow = useLatest(merging);
 
   useEffect(() => {
     if (!target) return;
     let current = true;
     // Another board: the last one's failed saves aren't this one's.
     landed();
-    openBoard(target, project).then(({ board: opened, held, base: stamp }) => {
+    openBoard(target, project).then(({ board: opened, held, base: stamp, saved }) => {
       if (!current) return;
       base.current = stamp;
+      baseBoard.current = saved;
       savedText.current = held ? null : boardText(opened);
       queuedText.current = savedText.current;
       setBoard(opened);
@@ -81,29 +99,37 @@ export function useSavedBoard(
     setFixed((last) => ({ fix, n: (last?.n ?? 0) + 1 }));
   }, []);
 
+  /** A save landed: the project now holds what was sent, on the server's stamp. */
+  const landedAs = useCallback(
+    (to: string, sent: Board, text: string, stamp: number, fix: BoardFix | null) => {
+      landed();
+      mergingNow.current.landed();
+      keeping.current = false;
+      base.current = stamp;
+      baseBoard.current = fix ? fix(sent) : sent;
+      savedText.current = text;
+      if (latest.current && boardText(latest.current) === text) releaseHeldBoard(to, project);
+    },
+    [latest, project, landed, mergingNow],
+  );
+
   /** Send one board, and keep track of what the project now holds. */
   const send = useCallback(
     async (to: string, sent: Board, text: string) => {
       const { stamp, fix, conflict, held } = await saveBoard(to, project, sent, base.current, keeping.current);
       if (fix) adopt(fix);
       if (conflict !== null) {
-        // The server answered: the person chooses, so it's no longer a save that keeps failing.
-        setConflicted(true);
+        // The server answered: another board is newer. Merged, or the person chooses; either way it's no longer a
+        // save that keeps failing.
+        await mergingNow.current.refused();
         landed();
       }
-      if (stamp === null) {
-        // Didn't land: pagehide holds this one, and it's sent again after a wait (or sooner, with the next change).
-        if (queuedText.current === text) queuedText.current = savedText.current;
-        if (conflict === null) failed(held);
-        return;
-      }
-      landed();
-      keeping.current = false;
-      base.current = stamp;
-      savedText.current = text;
-      if (latest.current && boardText(latest.current) === text) releaseHeldBoard(to, project);
+      if (stamp !== null) return landedAs(to, sent, text, stamp, fix);
+      // Didn't land: pagehide holds this one, and it's sent again after a wait (or sooner, with the next change).
+      if (queuedText.current === text) queuedText.current = savedText.current;
+      if (conflict === null) failed(held);
     },
-    [adopt, latest, project, failed, landed],
+    [adopt, project, failed, landed, mergingNow, landedAs],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `due` only asks the effect to run again, for a save that failed
@@ -131,16 +157,19 @@ export function useSavedBoard(
     return () => window.removeEventListener('pagehide', flush);
   }, [target, latest, project]);
 
-  // A pull or an edit by hand: taken when nothing here is unsaved, else the same choice as a newer save.
-  const adopted = useOutsideBoard({
+  // A pull or an edit by hand: taken when nothing here is unsaved, else merged in, or the same choice as a newer save.
+  useOutsideBoard({
     target,
     project,
     latest,
     base,
     savedText,
     queuedText,
+    baseBoard,
     setBoard,
-    ask: useCallback(() => setConflicted(true), []),
+    adopt: merging.adopt,
+    merge: merging.merge,
+    ask: merging.ask,
   });
 
   const conflict = conflicted
@@ -151,12 +180,17 @@ export function useSavedBoard(
         },
         keepMine: () => {
           keeping.current = true;
-          setConflicted(false);
+          merging.clearAsked();
         },
+        keepBoth: merging.asked?.canMerge ? () => void merging.keepBoth() : null,
+        things: merging.asked?.things ?? 0,
       }
     : null;
   // Asked only while saves are failing: whether this board still differs from the project's, with nobody to choose.
   const waiting = () => !conflicted && !!board && boardText(board) !== savedText.current;
   const notice = streak.failures ? saveNotice(streak.failures, streak.held, waiting()) : null;
-  return [board, setBoard, fixed, conflict, adopted, notice];
+  const added = merging.added
+    ? { text: "Another tab's changes were added to this board.", dismiss: merging.dismissAdded }
+    : null;
+  return [board, setBoard, fixed, conflict, merging.adopted, notice, added];
 }

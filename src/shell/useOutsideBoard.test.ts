@@ -41,6 +41,9 @@ describe('useOutsideBoard', () => {
       queuedText: { current: null },
       setBoard: (b: Board) => taken.push(b),
       ask: () => {},
+      baseBoard: { current: null },
+      adopt: () => {},
+      merge: () => false,
     };
     const hook = renderHook(() => useOutsideBoard(tracked));
     hearing.handler?.({ savedAt: 2 });
@@ -66,6 +69,9 @@ describe('useOutsideBoard', () => {
       queuedText: { current: null },
       setBoard: (b: Board) => taken.push(b),
       ask: () => {},
+      baseBoard: { current: null },
+      adopt: () => {},
+      merge: () => false,
     };
     const hook = renderHook(() => useOutsideBoard(tracked));
     hearing.handler?.({ savedAt: 2, savedBy: 'p_me' });
@@ -86,6 +92,9 @@ describe('useOutsideBoard', () => {
       queuedText: { current: null as string | null },
       setBoard: (b: Board) => taken.push(b),
       ask: () => {},
+      baseBoard: { current: null },
+      adopt: () => {},
+      merge: () => false,
     };
     const hook = renderHook(() => useOutsideBoard(tracked));
     document.dispatchEvent(new Event('visibilitychange'));
@@ -113,6 +122,9 @@ describe('useOutsideBoard', () => {
       queuedText: { current: 'before' as string | null },
       setBoard: (b: Board) => taken.push(b),
       ask: asked,
+      baseBoard: { current: null },
+      adopt: () => {},
+      merge: () => false,
     };
     const hook = renderHook(() => useOutsideBoard(tracked));
     document.dispatchEvent(new Event('visibilitychange'));
@@ -127,6 +139,7 @@ describe('useOutsideBoard', () => {
 
   it("says which board another tab's save replaced, and nothing for a change from outside", async () => {
     const mine = defaultBoard('http://localhost:3000');
+    const adopt = vi.fn();
     const tracked = {
       target: 'x',
       project: null,
@@ -136,6 +149,9 @@ describe('useOutsideBoard', () => {
       queuedText: { current: boardText(mine) },
       setBoard: () => {},
       ask: () => {},
+      baseBoard: { current: null },
+      adopt,
+      merge: () => false,
     };
     const hook = renderHook(() => useOutsideBoard(tracked));
     const theirs = { ...mine, notes: [] };
@@ -144,13 +160,13 @@ describe('useOutsideBoard', () => {
       answers.pending[0]?.({ board: theirs, savedAt: 2 });
       await settle();
     });
-    expect(hook.result.current?.carriedFrom).toBe(mine);
+    expect(adopt).toHaveBeenLastCalledWith(theirs, mine);
     await act(async () => {
       hearing.handler?.({ savedAt: 3 });
       answers.pending[1]?.({ board: theirs, savedAt: 3 });
       await settle();
     });
-    expect(hook.result.current?.carriedFrom).toBeNull();
+    expect(adopt).toHaveBeenLastCalledWith(theirs, null);
     hook.unmount();
   });
 });

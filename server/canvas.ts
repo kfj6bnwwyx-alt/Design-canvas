@@ -19,6 +19,7 @@ import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
+import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
 import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
@@ -28,6 +29,7 @@ import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
+import { isInTempFolder, tempFolderNote } from './tempFolder.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
@@ -85,6 +87,8 @@ interface CanvasConfig {
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
   notice: string | null;
+  /** More to tell on opening, each a line the person can dismiss: another canvas on this project, a folder the system clears. */
+  notices: string[];
   /**
    * Which project this is (`projectKey`): every project's canvas runs on the same port by default, so they share an
    * origin and its browser storage, and what a tab keeps there is kept under this.
@@ -103,6 +107,8 @@ export interface CanvasServer extends http.Server {
   tidiedDrafts: string[];
   /** The project folder when nothing is saved there (protectedRoot.ts), for the command line to say so. */
   keepsNothingIn?: string;
+  /** What the board is told on opening beyond its one notice (`CanvasConfig.notices`), for the command line to say too. */
+  notices: string[];
 }
 
 /** Where the project's `.canvas/` goes. */
@@ -157,6 +163,7 @@ function firstConfig(
     review,
     person,
     notice: null,
+    notices: [],
   };
 }
 
@@ -331,6 +338,21 @@ async function buildServers(parts: Parts) {
 }
 
 /**
+ * Other canvases already open on this project are told, then this one leaves its own entry for the ones that start
+ * later (otherCanvas.ts). Nothing is refused: they only share a board file, and the person decides what to close. The
+ * entry goes with this canvas, however it ends.
+ */
+async function meetOthers({ root, config, keepsNothing }: Project, server: http.Server, port: number): Promise<void> {
+  if (keepsNothing) return;
+  if (isInTempFolder(root)) config.notices.push(tempFolderNote);
+  const others = await otherCanvases(root, config.project, process.pid).catch(() => []);
+  if (others.length) config.notices.push(otherCanvasNote(others));
+  const stop = await announce(root, { pid: process.pid, port, startedAt: Date.now() });
+  server.on('close', stop);
+  process.once('exit', stop);
+}
+
+/**
  * Three servers, three origins. The canvas's (`port`) serves the shell UI, its
  * API, events and MCP. The app's (`appPort`) serves the target app through the
  * proxy, plus the inspector script it injects, and nothing else of the canvas:
@@ -391,11 +413,18 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   config.appPort = ports.appPort;
   config.draftPort = ports.draftPort;
   proxy.shellPort = shellPort;
+  await meetOthers(project, server, shellPort);
   server.on('close', () => {
     stores.stopWatching();
     stopDraftWatch();
     closeOthers(app, draftsServer, stopStarted);
     if (keepsNothing) refuseWritesIn(root, false);
   });
-  return Object.assign(server, { app, draftsServer, tidiedDrafts, ...(keepsNothing && { keepsNothingIn: root }) });
+  return Object.assign(server, {
+    app,
+    draftsServer,
+    tidiedDrafts,
+    notices: config.notices,
+    ...(keepsNothing && { keepsNothingIn: root }),
+  });
 }
