@@ -98,6 +98,7 @@ export interface BoardDomain
       BoardActionsApi,
       | 'renameFrame'
       | 'fitFrame'
+      | 'reloadFrame'
       | 'addConnector'
       | 'resizeFrame'
       | 'navigate'
@@ -316,6 +317,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     fullHeight: boards.fullHeight,
     renameFrame: actions.renameFrame,
     fitFrame: actions.fitFrame,
+    reloadFrame: actions.reloadFrame,
     addConnector: actions.addConnector,
     resizeFrame: actions.resizeFrame,
     navigate: actions.navigate,

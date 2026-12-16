@@ -14,6 +14,22 @@ export class FrameHearing {
   private lapsed = new Set<string>();
   private waiting = new Map<string, ReturnType<typeof setTimeout>>();
   private silent: (frameId: string) => void = () => {};
+  private readonly listeners = new Set<() => void>();
+
+  /** Told whenever a screen goes deaf or is heard again, for what shows it (`DeafMark`). */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** The screen's last load gave up waiting for an inspector and none has answered since: its page isn't answering. */
+  isDeaf(frameId: string): boolean {
+    return this.lapsed.has(frameId);
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener();
+  }
 
   onSilent(listener: (frameId: string) => void): void {
     this.silent = listener;
@@ -29,7 +45,10 @@ export class FrameHearing {
       return;
     }
     // Late, after the wait ran out: it answers that load, and says nothing of the next.
-    if (this.lapsed.delete(frameId)) return;
+    if (this.lapsed.delete(frameId)) {
+      this.changed();
+      return;
+    }
     this.answered.add(frameId);
   }
 
@@ -47,7 +66,7 @@ export class FrameHearing {
 
   /** The screen's iframe loaded a document. */
   loaded(frameId: string): void {
-    this.lapsed.delete(frameId);
+    if (this.lapsed.delete(frameId)) this.changed();
     if (this.answered.delete(frameId)) return;
     clearTimeout(this.waiting.get(frameId));
     this.waiting.set(
@@ -55,6 +74,7 @@ export class FrameHearing {
       setTimeout(() => {
         this.waiting.delete(frameId);
         this.lapsed.add(frameId);
+        this.changed();
         this.silent(frameId);
       }, HEAR_WITHIN_MS),
     );

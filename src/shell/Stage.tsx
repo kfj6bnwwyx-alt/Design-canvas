@@ -82,6 +82,7 @@ interface Props {
   onFrameHeight: (id: string, height: number) => void;
   /** Double-clicking the bottom edge: make the screen as tall as its page. */
   onFitFrame: (id: string) => void;
+  onReloadFrame: (id: string) => void;
   /** Pick this screen out of the options it's among. */
   onPick: (id: string) => void;
   /** Drawn on the board, over everything on it. */
@@ -252,6 +253,7 @@ export function Stage(props: Props) {
     onRename: props.onRenameFrame,
     onHeightPointerDown: dragHeight,
     onFit: props.onFitFrame,
+    onReload: props.onReloadFrame,
     onPick: props.onPick,
   });
   // A card tells how tall it is drawn: kept for the lines that end on it.
