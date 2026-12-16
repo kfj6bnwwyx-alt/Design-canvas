@@ -219,8 +219,13 @@ export class PageSnapshots {
     return true;
   }
 
-  /** Up for `RECOVER` since the outage, and the page looks like its last good one, with nothing broken about it. */
+  /**
+   * Back from an outage: a page that makes requests of its own is good once one of them has been answered since the app
+   * came back and none has failed since (`RequestWatch`); one that makes none, once it has been up for `RECOVER`
+   * and looks like its last good one, with nothing broken about it.
+   */
   private recovered(): boolean {
+    if (this.requests.madeSince(this.keptSince)) return this.requests.recoveredSince(this.keptSince) && !this.broken();
     if (!this.goodShape || Date.now() - this.keptSince < RECOVER) return false;
     const shape = pageShape(document, this.options.skip);
     return looksLike(shape, this.goodShape) && !brokenPage(document, this.options.skip, shape);

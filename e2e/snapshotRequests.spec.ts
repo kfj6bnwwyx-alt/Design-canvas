@@ -6,13 +6,14 @@ import path from 'node:path';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 
 // A page whose own data requests failed (SPEC.md, "Last-seen snapshots") isn't written over its good snapshot, whatever
-// its banner says, though the dev server is up. A canvas of its own, in front of a small site this file serves.
+// its banner says, though the dev server is up; and after the app has been down, a page whose own requests are answered
+// again is kept at once, not a minute later. A canvas of its own, in front of a small site this file serves.
 
 // One canvas and site per worker, so `--workers 5 --repeat-each 5` runs the repeats side by side.
 const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 const SITE_PORT = 5364 + W;
 const CANVAS = 4664 + 4 * W;
-/** A minute and a little between one snapshot and the next (`EVERY`), so a banner would be sent in it. */
+/** A minute and a little between one snapshot and the next (`EVERY`). */
 const INTERVAL = 63_000;
 
 /** Shows what `/api/items` answers, or a banner when it can't; `?api=` is the address its page asks. */
@@ -145,5 +146,31 @@ test('a page whose API goes down, though the app is up, never replaces its good 
   const kept = await snapshotTexts();
   expect(kept).not.toContain('Could not load orders');
   expect(kept).toContain('Orders: 3');
+  items = 3;
+});
+
+test('after the app has been down, a page whose own requests are answered again is kept at once', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  items = 5;
+  const live = await openBoard(page, request, '/');
+  await expect.poll(snapshotTexts, { timeout: 60_000, intervals: [1000] }).toContain('Orders: 5');
+  const good = Date.now();
+  // The next is due, so what comes next waits only for the page to be still, not for the minute.
+  await page.waitForTimeout(good + INTERVAL + 6000 - Date.now());
+  await stopSite();
+  await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
+  // The page shows an error at once, as it does when its server goes, and its request fails.
+  await live.locator('#out').evaluate((el) => {
+    el.textContent = 'Could not load orders';
+  });
+  items = 6;
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
+  await expect(live.locator('#out')).toHaveText('Orders: 6', { timeout: 15_000 });
+  // Not the minute (`RECOVER`) a page that makes no requests waits: it answers, so it is taken.
+  await expect.poll(snapshotTexts, { timeout: 30_000, intervals: [1000] }).toContain('Orders: 6');
   items = 3;
 });

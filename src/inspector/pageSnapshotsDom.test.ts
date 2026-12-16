@@ -477,3 +477,65 @@ describe('PageSnapshots of a page whose requests fail after its good snapshot', 
     expect(send.mock.calls[1][0].status).toBe(200);
   });
 });
+
+describe('PageSnapshots after an outage, for a page that makes requests', () => {
+  const answered = (at: number, name = `${location.origin}/api/orders`): RequestEntry => ({
+    name,
+    initiatorType: 'fetch',
+    responseStatus: 200,
+    duration: 9,
+    endedAt: at,
+  });
+
+  async function outage(requests: RequestWatch) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    history.replaceState(null, '', '/shop');
+    document.body.innerHTML = '<h1 id="s">Good app</h1>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+      requests,
+    );
+    snaps.start(JITTER);
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    expect(send).toHaveBeenCalledTimes(1);
+    // Most of the minute between snapshots, so the next is due soon after the app is back: well before `RECOVER`.
+    await vi.advanceTimersByTimeAsync(EVERY - 5000);
+    snaps.stop();
+    (document.getElementById('s') as HTMLElement).textContent = 'Something went wrong';
+    await vi.advanceTimersByTimeAsync(100);
+    snaps.start();
+    return send;
+  }
+
+  const later = async (text: string) => {
+    (document.getElementById('s') as HTMLElement).textContent = text;
+    await vi.advanceTimersByTimeAsync(JITTER + QUIET + 10_000);
+  };
+
+  it('is good again once a request of its own is answered after the app is back, not a minute on', async () => {
+    const requests = new RequestWatch(location.origin);
+    const send = await outage(requests);
+    requests.note(answered(Date.now() + 500));
+    await later('Orders: 4');
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JITTER + QUIET + 10_000).toBeLessThan(RECOVER);
+  });
+
+  it('is not good while a request it made since the app came back has failed', async () => {
+    const requests = new RequestWatch(location.origin);
+    const send = await outage(requests);
+    requests.note({ ...answered(Date.now() + 500), responseStatus: 500 });
+    await later('Could not load orders');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes by its shape, as before, when it makes no request', async () => {
+    const send = await outage(new RequestWatch(location.origin));
+    await later('Orders: 4');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
