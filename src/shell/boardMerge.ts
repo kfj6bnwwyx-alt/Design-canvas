@@ -7,9 +7,9 @@ import { type Delta, deltaOf, type Item } from './carriedChange.ts';
 
 /**
  * The lists of things a board holds, by the name of each in `Board`. A new kind of item is merged by adding its name
- * here (a headings list beside `notes` is one more entry): a list a board doesn't have yet counts as empty.
+ * here: a list a board doesn't have yet counts as empty, and one all three boards lack stays absent.
  */
-export const COLLECTIONS = ['frames', 'notes', 'docs', 'connectors'] as const;
+export const COLLECTIONS = ['frames', 'notes', 'docs', 'headings', 'connectors'] as const;
 type Collection = (typeof COLLECTIONS)[number];
 
 /** Something both sides changed differently: a whole thing (no `field`) when one removed it and the other changed it. */

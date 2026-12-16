@@ -13,6 +13,7 @@ const line = (id: string, from: string, to: string) => ({
   dash: false,
 });
 const boardOf = (parts: Partial<Board>): Board => ({ frames: [], notes: [], connectors: [], ...parts });
+const heading = (id: string, text = id, x = 0) => ({ id, x, y: 0, text, size: 'm' as const });
 const ids = (list: { id: string }[]) => list.map((i) => i.id);
 
 describe('mergeBoards', () => {
@@ -108,5 +109,28 @@ describe('mergeBoards', () => {
 
   it('leaves docs absent when none of the three had any', () => {
     expect('docs' in mergeBoards(base, base, base).board).toBe(false);
+  });
+
+  it('merges headings by id and by field, like the other things on the board', () => {
+    const b = boardOf({ ...base, headings: [heading('h1'), heading('h2'), heading('h3')] });
+    const mine = boardOf({ ...b, headings: [heading('h1', 'Home', 5), heading('h2'), heading('h4')] });
+    const theirs = boardOf({ ...b, headings: [heading('h1', 'Start', 0), heading('h2', 'Two'), heading('h3')] });
+    const out = mergeBoards(b, mine, theirs);
+    expect(out.clashes).toEqual([{ collection: 'headings', id: 'h1', field: 'text' }]);
+    expect(out.board.headings).toEqual([heading('h1', 'Start', 5), heading('h2', 'Two'), heading('h4')]);
+  });
+
+  it('keeps a heading one side added, and keeps one the other changed after this side removed it', () => {
+    const b = boardOf({ ...base, headings: [heading('h1')] });
+    const mine = boardOf({ ...b, headings: [] });
+    const theirs = boardOf({ ...b, headings: [heading('h1', 'Renamed'), heading('h2')] });
+    const out = mergeBoards(b, mine, theirs);
+    expect(out.board.headings).toEqual([heading('h1', 'Renamed'), heading('h2')]);
+    expect(out.clashes).toEqual([{ collection: 'headings', id: 'h1' }]);
+    expect(mergeBoards(b, mine, theirs, { keepMine: true }).board.headings).toEqual([heading('h2')]);
+  });
+
+  it('leaves headings absent when none of the three had any', () => {
+    expect('headings' in mergeBoards(base, base, base).board).toBe(false);
   });
 });

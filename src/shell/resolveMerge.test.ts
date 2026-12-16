@@ -22,6 +22,12 @@ describe('resolveMerge', () => {
     expect(r.kind === 'merged' && r.board.frames[0].x).toBe(5);
   });
 
+  it('merges a heading one tab added into a board another tab changed', () => {
+    const headed = { ...base, headings: [{ id: 'h', x: 0, y: 0, text: 'Flow', size: 'm' as const }] };
+    const r = resolveMerge(base, headed, moved(9));
+    expect(r.kind === 'merged' && [r.board.headings?.length, r.board.frames[0].x]).toEqual([1, 9]);
+  });
+
   it('asks with nothing to merge from when the starting board is not known', () => {
     expect(resolveMerge(null, moved(5), noted)).toEqual({ kind: 'ask', things: 0, canMerge: false });
   });
