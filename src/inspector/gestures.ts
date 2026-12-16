@@ -2,6 +2,7 @@ import { type Action, keyBelongsToTarget, matchShortcut, PAGE_ACTIONS, runsOnRep
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { shieldUntilChosen } from './embedShield.ts';
 import { hearEscape } from './escapeKey.ts';
+import { FrameReplay } from './frameReplay.ts';
 import { PageWheel, type WheelFocus } from './wheel.ts';
 
 type Send = (msg: InspectorMessage) => void;
@@ -41,7 +42,10 @@ export function forwardCanvasGestures(
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) endGestures();
   });
-  return shieldUntilChosen(wheel);
+  // The press that chooses the screen lands on the page, not on a frame of its own under the pointer: pass it on there.
+  const replay = new FrameReplay(document, () => mode() === 'interact');
+  window.addEventListener('pointerdown', (e) => e.isTrusted && replay.noted(e), CAPTURE);
+  return shieldUntilChosen(wheel, undefined, replay);
 }
 
 /** Middle-button drags pan the canvas. Returns how to end one in flight. */

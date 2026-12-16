@@ -15,6 +15,7 @@ export function hearChosen(wheel: WheelFocus): { wheel: WheelFocus; chosen: () =
         wheel.setFocus(focused);
       },
       boardWheel: () => wheel.boardWheel(),
+      scrollOn: (w) => wheel.scrollOn(w),
     },
     chosen: () => chosen,
   };

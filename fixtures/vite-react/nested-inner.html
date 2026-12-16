@@ -8,5 +8,11 @@
        same site, another origin), as an API docs or Storybook frame in development is (e2e/wheelFocus.spec.ts). -->
   <body style="margin: 0">
     <div style="height: 3000px; background: linear-gradient(#8ff, #88f)">another port</div>
+    <!-- Counts the clicks it gets, for the one that chooses the screen (nothing can pass it on into another origin). -->
+    <script>
+      document.addEventListener('click', () => {
+        document.body.dataset.clicks = String(Number(document.body.dataset.clicks || 0) + 1);
+      });
+    </script>
   </body>
 </html>

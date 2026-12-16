@@ -68,3 +68,7 @@ export function parseScreenRequest(data: unknown): ScreenRequest | null {
 
 /** The most screens a board holds. */
 export const MAX_SCREENS = 50;
+
+/** What Claude is told when a screen can't be added because the board holds the most it can. */
+export const boardFullWhy = (held: number): string =>
+  `The board holds ${held} screens, the most it can; remove_screen makes room.`;

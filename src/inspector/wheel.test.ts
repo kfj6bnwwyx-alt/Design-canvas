@@ -187,3 +187,52 @@ describe('what the board is told', () => {
     expect(sent.filter((m) => m.type === 'keyed')).toEqual([{ type: 'keyed' }, { type: 'keyed' }]);
   });
 });
+
+describe('the rest of a scroll the board carries on', () => {
+  beforeEach(() => install(true));
+
+  it('scrolls the box that was scrolling, at once, and keeps the wheel while it moves', () => {
+    spin($('row'));
+    const scrollBy = vi.fn();
+    Object.defineProperty($('list'), 'scrollBy', { value: scrollBy, configurable: true });
+    sent = [];
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: false });
+    expect(scrollBy).toHaveBeenCalledWith({ left: 0, top: 30, behavior: 'instant' });
+  });
+
+  it('keeps the wheel only when the box moved, and says nothing at its end', () => {
+    spin($('row'));
+    sent = [];
+    // A box that doesn't move under scrollBy is at its end.
+    Object.defineProperty($('list'), 'scrollBy', { value: () => {}, configurable: true });
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: false });
+    expect(sent).toEqual([]);
+    Object.defineProperty($('list'), 'scrollBy', {
+      value: () => metrics($('list'), { scrollTop: 30 }),
+      configurable: true,
+    });
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: false });
+    expect(sent).toEqual([{ type: 'wheel-kept' }]);
+  });
+
+  it('does nothing when no scroll began here, for a zoom, or for a box taken off the page', () => {
+    const scrollBy = vi.fn();
+    Object.defineProperty($('list'), 'scrollBy', { value: scrollBy, configurable: true });
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: false });
+    spin($('row'));
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: true });
+    $('list').remove();
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: false });
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('follows a new gesture to the box it scrolls, not the old one', () => {
+    metrics($('list'), { scrollTop: 0, scrollHeight: 600, clientHeight: 200 });
+    spin($('row'));
+    const first = vi.fn();
+    Object.defineProperty($('list'), 'scrollBy', { value: first, configurable: true });
+    spin($('plain'), { deltaY: 40 }, WHEEL_QUIET_MS + 1);
+    wheel.scrollOn({ dx: 0, dy: 30, zoom: false });
+    expect(first).not.toHaveBeenCalled();
+  });
+});

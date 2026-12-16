@@ -1,7 +1,14 @@
 import type { NamedThing } from '../shared/names.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { isPath, samePage } from '../shared/paths.ts';
-import { type Proposal, parseProposal, parseScreenRequest, type ScreenRequest } from '../shared/proposal.ts';
+import {
+  boardFullWhy,
+  MAX_SCREENS,
+  type Proposal,
+  parseProposal,
+  parseScreenRequest,
+  type ScreenRequest,
+} from '../shared/proposal.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
 import { addEnd, twinNotice } from './addEnds.ts';
@@ -121,6 +128,7 @@ function useProposals(opts: Options): (msg: Described) => void {
       showAgain(shown, r, source);
       return { existed: true };
     }
+    if (o.frames.length >= MAX_SCREENS) return { error: boardFullWhy(o.frames.length) };
     const frame = o.addScreen(r.page, device, r.name, source?.id);
     if (!frame) return { error: "The canvas couldn't add that screen." };
     o.reveal(frame, withOptions(o.frames, source));

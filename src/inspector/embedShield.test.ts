@@ -433,7 +433,7 @@ describe('shieldUntilChosen', () => {
   it('shields the frames until the board chooses the screen, and again once it lets go, passing the choice on', () => {
     const heard: boolean[] = [];
     const wheel = shieldUntilChosen(
-      { setFocus: (f) => heard.push(f), boardWheel: () => {} },
+      { setFocus: (f) => heard.push(f), boardWheel: () => {}, scrollOn: () => {} },
       new EmbedShield(document, now),
     );
     expect(rule()).toMatch(/iframe/);
