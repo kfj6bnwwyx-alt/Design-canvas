@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useRef, useState } from 'react';
+import { fieldKey } from './fieldKeys.ts';
 import {
   type Named,
   parseField,
@@ -14,6 +15,7 @@ import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
 import { SEARCH_FROM } from './sizeTokens.ts';
 import { fromToken, tokenEntry } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';
+import { useFieldToken } from './useFieldToken.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
 
@@ -52,6 +54,15 @@ const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean;
     .filter(Boolean)
     .join(' ');
 
+/** The value as the field reads it: a bare number, or with its unit when the field always shows it. */
+function shownValue(parsed: ReturnType<typeof parseField>, withUnit: boolean | undefined, fieldUnit: string): string {
+  if (!parsed) return '';
+  return withUnit ? `${parsed.n}${parsed.unit}` : showField(parsed, fieldUnit);
+}
+
+/** What the arrows do on a value from a token with others of its family. */
+const stepHint = (family: string): string => `↑ ↓ go through the ${family} tokens; Alt + ↑ steps the value`;
+
 /**
  * A length or number: type and press Enter, use ↑/↓ (Shift = ×10), or drag the
  * label sideways to scrub. A typed unit is kept (`50%`, `1.5rem`).
@@ -77,11 +88,12 @@ export function NumberField({
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const tokens = useFieldToken(choices, token, value, onChange);
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
   const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
   const word = parsed && wordFor(parsed, fieldUnit, named);
-  const shown = word || (parsed ? (withUnit ? `${parsed.n}${parsed.unit}` : showField(parsed, fieldUnit)) : '');
+  const shown = word || shownValue(parsed, withUnit, fieldUnit);
   const [draft, setDraft] = useState<string | null>(null);
   // A typed draft is dropped when the value changes underneath it.
   const [draftFor, setDraftFor] = useState(value);
@@ -93,6 +105,7 @@ export function NumberField({
   const start = () => sent.start(() => stepStartNamed(value, fallback, named));
 
   const send = (css: string, n: number) => {
+    tokens.forget();
     sent.remember(n);
     onChange(css);
   };
@@ -110,7 +123,7 @@ export function NumberField({
     if (entry !== undefined) {
       // A token of the page is the value; any other name is no more than an entry the field can't read.
       setDraft(null);
-      if (entry !== null && entry !== token) onChange(`var(${entry})`);
+      if (entry !== null && entry !== token) tokens.give(entry);
       return;
     }
     const atWord = typedWord(draft, named);
@@ -121,23 +134,27 @@ export function NumberField({
     }
   };
 
+  const openMenu = () =>
+    button.current && setSpot(sizeMenuSpot(button.current, choices.length + 1, choices.length > SEARCH_FROM));
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' && e.altKey && button.current) {
-      e.preventDefault();
-      return setSpot(sizeMenuSpot(button.current, choices.length + 1, choices.length > SEARCH_FROM));
-    }
-    if (e.key === 'Enter') return commit();
-    if (e.key === 'Escape') return setDraft(null);
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const key = fieldKey(e);
+    if (key === 'commit') return commit();
+    if (key === 'cancel') return setDraft(null);
+    if (key === null) return;
     e.preventDefault();
-    const dir = e.key === 'ArrowUp' ? 1 : -1;
-    stepTo(stepBy(start(), dir * (e.shiftKey ? 10 : 1)));
+    if (key === 'menu') return openMenu();
+    // Along the token's family unless Alt is held; a token with no family goes on as a plain value.
+    if (!key.alt && tokens.along(key.arrow)) return;
+    stepTo(stepBy(start(), key.arrow * (key.shift ? 10 : 1)));
   };
 
   return (
     <label
       className={fieldClasses({ changed, warn, disabled, token })}
-      title={[title, token && fromToken(token), warn].filter(Boolean).join('\n')}
+      title={[title, token && fromToken(token), tokens.family && stepHint(tokens.family), warn]
+        .filter(Boolean)
+        .join('\n')}
     >
       <span className="field-label" {...scrubbing}>
         {label}
@@ -164,7 +181,7 @@ export function NumberField({
         setSpot={setSpot}
         input={input}
         button={button}
-        onPick={(picked) => onChange(`var(${picked})`)}
+        onPick={tokens.give}
         onNone={() => onChange(value)}
       />
     </label>
