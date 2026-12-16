@@ -37,6 +37,7 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('f', 'KeyF'))).toBe('add-frame');
     expect(matchShortcut(key('n', 'KeyN'))).toBe('add-note');
     expect(matchShortcut(key('N', 'KeyN', { shiftKey: true }))).toBe('add-doc');
+    expect(matchShortcut(key('H', 'KeyH', { shiftKey: true }))).toBe('add-heading');
     expect(matchShortcut(key('l', 'KeyL'))).toBe('tool-connect');
     expect(matchShortcut(key('o', 'KeyO'))).toBe('toggle-outline');
     expect(matchShortcut(key('o', 'KeyO', { metaKey: true }))).toBeNull();

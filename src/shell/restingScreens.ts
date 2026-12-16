@@ -79,16 +79,16 @@ export class RestingScreens {
     if (off) for (const id of [...this.states.keys()]) this.wake(id);
   }
 
-  /** Put these screens to rest, unless resting is off. Those already resting or waking are left as they are. */
-  rest(frameIds: readonly string[]): void {
-    if (this.off) return;
-    let changed = false;
-    for (const id of frameIds) {
-      if (this.states.has(id)) continue;
-      this.states.set(id, 'resting');
-      changed = true;
-    }
-    if (changed) this.publish();
+  /**
+   * Put these screens to rest, unless resting is off. Those already resting or waking are left as they are. Returns the
+   * screens that now have no live page, which is all anyone may take as gone: a screen left live is still there.
+   */
+  rest(frameIds: readonly string[]): string[] {
+    if (this.off) return [];
+    const rested = frameIds.filter((id) => !this.states.has(id));
+    for (const id of rested) this.states.set(id, 'resting');
+    if (rested.length > 0) this.publish();
+    return rested;
   }
 
   /** Bring a resting screen back: its live page loads, under the snapshot. */

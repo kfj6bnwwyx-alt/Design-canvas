@@ -6,6 +6,7 @@ const SAVING: Action[] = [
   'add-frame',
   'add-draft',
   'add-note',
+  'add-heading',
   'add-doc',
   'undo',
   'redo',

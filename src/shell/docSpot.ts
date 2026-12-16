@@ -4,6 +4,7 @@
 import { samePage } from '../shared/paths.ts';
 import { type Board, DOC_WIDTH, FRAME_GAP, type FrameModel, frameLabel, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Point } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
 
@@ -35,6 +36,7 @@ function boxesOf(board: Board, sizes: Record<string, Size>): Box[] {
     }),
     ...board.notes.map((n) => ({ x: n.x, y: n.y, ...NOTE_SIZE })),
     ...(board.docs ?? []).map((d) => ({ x: d.x, y: d.y, width: d.width, height: DOC_HEIGHT })),
+    ...(board.headings ?? []).map(headingBox),
   ];
 }
 

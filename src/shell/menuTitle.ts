@@ -15,6 +15,10 @@ const screenTitle = (frame: FrameModel): string => {
 export function menuTitle(item: CanvasItem, board: Board, docs: OutlineDocs = {}): string | null {
   if (item.kind === 'connector') return board.connectors.some((c) => c.id === item.id) ? 'Line' : null;
   if (item.kind === 'note') return board.notes.some((n) => n.id === item.id) ? 'Note' : null;
+  if (item.kind === 'heading') {
+    const heading = board.headings?.find((h) => h.id === item.id);
+    return heading ? `Heading · ${heading.text}` : null;
+  }
   if (item.kind === 'frame') {
     const frame = board.frames.find((f) => f.id === item.id);
     return frame ? screenTitle(frame) : null;

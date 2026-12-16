@@ -1,4 +1,4 @@
-// Duplicating a screen or a note: a copy placed at the nearest free place by the original: to its right, else below it,
+// Duplicating a screen, a note or a heading: a copy placed at the nearest free place by the original: to its right, else below it,
 // else the nearer way round what's in the way, and never over anything.
 //
 // A document card isn't duplicated: a board shows each document once (`parseDocCard` drops a second card for the same
@@ -6,20 +6,34 @@
 // itself rather than to its place on the board.
 
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, type CanvasItem, type FrameModel, NOTE_SIZE, type Note, newId, sizeOf } from './board.ts';
-import { MAX_COORD, MAX_NOTES } from './boardParse.ts';
+import {
+  type Board,
+  type CanvasItem,
+  type FrameModel,
+  type Heading,
+  NOTE_SIZE,
+  type Note,
+  newId,
+  sizeOf,
+} from './board.ts';
+import { MAX_COORD, MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
 import type { Size } from './camera.ts';
 import { freeAt, type NearRequest, nearestFree } from './freeSpace.ts';
+import { headingBox } from './headings.ts';
 import type { Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
 
 /** What a duplicate adds to the board. */
-export type Duplicate = { kind: 'frame'; frame: FrameModel } | { kind: 'note'; note: Note };
+export type Duplicate =
+  | { kind: 'frame'; frame: FrameModel }
+  | { kind: 'note'; note: Note }
+  | { kind: 'heading'; heading: Heading };
 
 /** Why nothing more can be added: a board holds as many screens as a saved one keeps (`parseBoard`). */
 export const FULL_BOARD = `The board holds at most ${MAX_SCREENS} screens`;
 export const FULL_NOTES = `The board holds at most ${MAX_NOTES} notes`;
+export const FULL_HEADINGS = `The board holds at most ${MAX_HEADINGS} headings`;
 /** Why nothing more goes to the right of it: the board ends there, as far as a saved one can be read. */
 export const NO_ROOM = 'No room by it: the board ends there';
 
@@ -27,7 +41,7 @@ export const NO_ROOM = 'No room by it: the board ends there';
 export const fitsAt = (x: number, width: number): boolean => x + width <= MAX_COORD;
 
 /** Whether this kind of thing can be duplicated. */
-const canDuplicate = (kind: CanvasItem['kind']): boolean => kind === 'frame' || kind === 'note';
+const canDuplicate = (kind: CanvasItem['kind']): boolean => kind === 'frame' || kind === 'note' || kind === 'heading';
 
 interface Point {
   x: number;
@@ -90,36 +104,61 @@ export function noteCopy(b: Board, note: Note, sizes: Sizes, heights: Heights, a
   };
 }
 
+/** A copy of a heading, as it reads, beside it: its point is where its box is wanted (`at`, a paste's). */
+export function headingCopy(b: Board, h: Heading, sizes: Sizes, heights: Heights, at?: Point): Heading | null {
+  const box = headingBox(h);
+  const spot = placed(b, sizes, heights, { from: box, width: box.width, height: box.height, above: 0 }, at);
+  if (!fitsAt(spot.x, box.width) || !fitsAt(spot.y, box.height)) return null;
+  const { id: _id, ...rest } = h;
+  return { ...rest, id: newId('h'), x: spot.x + (h.x - box.x), y: spot.y };
+}
+
 /**
  * A copy of `item` beside it, or null for what isn't duplicated or isn't on the board, or when a saved board couldn't
  * keep it: past its caps, or with no room to its right (a copy is never stacked at the edge).
  */
 export function duplicateOf(b: Board, item: CanvasItem, sizes: Sizes, heights: Heights = {}): Duplicate | null {
-  if (item.kind === 'frame') {
-    const frame = b.frames.length < MAX_SCREENS ? b.frames.find((f) => f.id === item.id) : undefined;
-    const copy = frame && frameCopy(b, frame, sizes, heights);
-    return copy ? { kind: 'frame', frame: copy } : null;
-  }
-  if (item.kind === 'note') {
-    const note = b.notes.length < MAX_NOTES ? b.notes.find((n) => n.id === item.id) : undefined;
-    const copy = note && noteCopy(b, note, sizes, heights);
-    return copy ? { kind: 'note', note: copy } : null;
-  }
-  return null;
+  if (item.kind === 'frame') return duplicateFrame(b, item.id, sizes, heights);
+  if (item.kind === 'note') return duplicateNote(b, item.id, sizes, heights);
+  return item.kind === 'heading' ? duplicateHeading(b, item.id, sizes, heights) : null;
+}
+
+function duplicateFrame(b: Board, id: string, sizes: Sizes, heights: Heights): Duplicate | null {
+  const frame = b.frames.length < MAX_SCREENS ? b.frames.find((f) => f.id === id) : undefined;
+  const copy = frame && frameCopy(b, frame, sizes, heights);
+  return copy ? { kind: 'frame', frame: copy } : null;
+}
+
+function duplicateNote(b: Board, id: string, sizes: Sizes, heights: Heights): Duplicate | null {
+  const note = b.notes.length < MAX_NOTES ? b.notes.find((n) => n.id === id) : undefined;
+  const copy = note && noteCopy(b, note, sizes, heights);
+  return copy ? { kind: 'note', note: copy } : null;
+}
+
+function duplicateHeading(b: Board, id: string, sizes: Sizes, heights: Heights): Duplicate | null {
+  const heading = (b.headings?.length ?? 0) < MAX_HEADINGS ? b.headings?.find((h) => h.id === id) : undefined;
+  const copy = heading && headingCopy(b, heading, sizes, heights);
+  return copy ? { kind: 'heading', heading: copy } : null;
 }
 
 /** Why `item` can't be duplicated now, to show on the greyed-out control; null when it can. */
 export function whyNotDuplicated(b: Board, item: CanvasItem, sizes: Sizes, heights: Heights = {}): string | null {
   if (item.kind === 'frame' && b.frames.length >= MAX_SCREENS) return FULL_BOARD;
   if (item.kind === 'note' && b.notes.length >= MAX_NOTES) return FULL_NOTES;
+  if (item.kind === 'heading' && (b.headings?.length ?? 0) >= MAX_HEADINGS) return FULL_HEADINGS;
   if (!canDuplicate(item.kind)) return "Documents and lines aren't duplicated";
   return duplicateOf(b, item, sizes, heights) ? null : NO_ROOM;
 }
 
 /** The board with a duplicate on it. */
-export const withDuplicate = (b: Board, d: Duplicate): Board =>
-  d.kind === 'frame' ? { ...b, frames: [...b.frames, d.frame] } : { ...b, notes: [...b.notes, d.note] };
+export function withDuplicate(b: Board, d: Duplicate): Board {
+  if (d.kind === 'frame') return { ...b, frames: [...b.frames, d.frame] };
+  if (d.kind === 'heading') return { ...b, headings: [...(b.headings ?? []), d.heading] };
+  return { ...b, notes: [...b.notes, d.note] };
+}
 
 /** The duplicate as something to select. */
-export const itemOf = (d: Duplicate): CanvasItem =>
-  d.kind === 'frame' ? { kind: 'frame', id: d.frame.id } : { kind: 'note', id: d.note.id };
+export function itemOf(d: Duplicate): CanvasItem {
+  if (d.kind === 'frame') return { kind: 'frame', id: d.frame.id };
+  return d.kind === 'heading' ? { kind: 'heading', id: d.heading.id } : { kind: 'note', id: d.note.id };
+}

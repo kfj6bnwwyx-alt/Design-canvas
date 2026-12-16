@@ -5,6 +5,7 @@ import { ContextMenu } from './ContextMenu.tsx';
 import {
   boardEntries,
   docEntries,
+  headingEntries,
   lineEntries,
   type MenuEntry,
   menuFits,
@@ -35,6 +36,7 @@ export interface BoardMenuProps {
     | 'fitFrame'
     | 'updateFrame'
     | 'updateNote'
+    | 'updateHeading'
     | 'updateDoc'
     | 'setEditingNote'
     | 'setOpenDoc'
@@ -120,6 +122,19 @@ function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: num
         })
       : null;
   }
+  if (item.kind === 'heading') {
+    const heading = items.headings?.find((h) => h.id === item.id);
+    return heading
+      ? headingEntries({
+          open: () => board.setEditingNote(heading.id),
+          ...duplicateOrWhy(whyNotDuplicated(items, item, board.sizes), () => board.duplicate(item)),
+          copy: () => board.copy(item),
+          paste: () => board.paste(),
+          whyNotPasted: whyNotPasted(items, boardClipboard.get(), board.sizes),
+          remove: () => board.deleteItem(item),
+        })
+      : null;
+  }
   const doc = items.docs?.find((d) => d.id === item.id);
   return doc
     ? docEntries({
@@ -136,6 +151,7 @@ const LABELS: Record<CanvasItem['kind'], string> = {
   frame: 'Screen',
   note: 'Note',
   doc: 'Document',
+  heading: 'Heading',
   connector: 'Line',
 };
 

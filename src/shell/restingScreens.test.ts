@@ -69,6 +69,17 @@ describe('resting screens', () => {
     expect(r.state('a')).toBeUndefined();
   });
 
+  it('says which screens it put to rest, none of those left live', () => {
+    const r = new RestingScreens();
+    expect(r.rest(['a', 'b'])).toEqual(['a', 'b']);
+    // Already resting: not newly gone.
+    expect(r.rest(['a', 'c'])).toEqual(['c']);
+    r.setOff(true);
+    // Kept live, the plan's choice changes nothing, so nothing is gone.
+    expect(r.rest(['d'])).toEqual([]);
+    expect(r.showsSnapshot('d')).toBe(false);
+  });
+
   it('puts nothing to rest while turned off, and brings back what was resting', () => {
     const r = new RestingScreens();
     r.rest(['a']);

@@ -249,15 +249,28 @@ function pictureState(w: Writer, el: Element, list: Map<string, string>): void {
   const data = w.o.images?.get(el);
   if (!data) {
     if (el.localName === 'canvas') list.set('alt', '');
+    // A picture left as a link loads at once: a snapshot is looked at whole, and a lazy one waits for a scroll.
+    else list.delete('loading');
     return;
   }
   list.set('src', data);
   list.delete('srcset');
   list.delete('sizes');
   list.delete('loading');
+  if (el instanceof HTMLImageElement) keepSize(el, list);
   if (el.localName === 'canvas') {
     const { width, height } = el.getBoundingClientRect();
     const style = list.get('style') ?? '';
     list.set('style', `${style}${style && !style.trim().endsWith(';') ? ';' : ''}width:${width}px;height:${height}px`);
   }
+}
+
+/**
+ * A picture carried as data may be a smaller copy, or a 1x one of a `srcset`: with neither width nor height of its own
+ * it takes the size the page's picture had (its natural one, which already counts the density), not the copy's.
+ */
+function keepSize(img: HTMLImageElement, list: Map<string, string>): void {
+  if (list.has('width') || list.has('height') || !img.naturalWidth || !img.naturalHeight) return;
+  list.set('width', String(img.naturalWidth));
+  list.set('height', String(img.naturalHeight));
 }
