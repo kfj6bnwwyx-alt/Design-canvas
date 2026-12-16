@@ -102,6 +102,8 @@ export interface ElementSnapshot {
    * preview is an inline style, so a token chosen for a field is named here too.
    */
   tokens?: Partial<Record<StyleProp, string>>;
+  /** The token that is the element's whole `font` (`font: var(--font-body)`): no longhand field can be given it, but the type comes from it. */
+  fontToken?: string;
 }
 
 export type InspectorMessage =

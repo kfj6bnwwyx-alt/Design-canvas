@@ -4,7 +4,7 @@ import type { Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
 import type { CssScale } from './scaleCore.ts';
-import { replacesToken } from './tokenField.ts';
+import { partOfFont, replacesToken } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
 import { overriddenWarning } from './variantOverride.ts';
 
@@ -155,7 +155,8 @@ export function SelectionPanel({
     el,
     changed,
     onChange,
-    warn: (prop: StyleProp) => warningFor(prop, replaced, offScale, overridden),
+    warn: (prop: StyleProp) =>
+      partOfFont(prop, changed.has(prop), el.fontToken) ?? warningFor(prop, replaced, offScale, overridden),
     colors: tokens.colors,
     sizes: tokens.sizes,
     opacities: tokens.opacities,

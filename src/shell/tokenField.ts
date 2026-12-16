@@ -31,3 +31,16 @@ export const replacesLabel = (name: string): string => `Replaces the token ${nam
 /** The field's warning for it: sent as it is typed, never blocked. */
 export const replacesToken = (name: string): string =>
   `${replacesLabel(name)}: sent as a plain value. Choose a token to keep using one.`;
+
+/** The Text group's title where the type comes from one token, as `font: var(--font-body)` does. */
+export const fontTitle = (name: string): string =>
+  `The type comes from ${name}, as a whole font. A size, line height or weight can't be written into it: changing one sends a plain value that replaces part of the token.`;
+
+/** The fields of the whole `font` shorthand a token can stand for. */
+const FONT_FIELDS = new Set(['font-size', 'line-height', 'font-weight']);
+
+/** The warning on a field of a type that is one whole `font` token, once it has been changed; nothing for any other field. */
+export function partOfFont(prop: string, changed: boolean, token: string | undefined): string | undefined {
+  if (!token || !changed || !FONT_FIELDS.has(prop)) return undefined;
+  return `Replaces part of the token ${token}: it sets the whole font. Sent as a plain value; edit the token to change them together.`;
+}

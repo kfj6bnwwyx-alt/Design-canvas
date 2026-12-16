@@ -7,6 +7,7 @@ import { LinkIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
 import { ColorField, type FieldProps, SelectField, ToggleField } from './StyleFields.tsx';
 import { optionsOf, sizeApplies } from './styleProps.ts';
+import { fontTitle } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';
 
 interface GroupProps extends FieldProps {
@@ -145,7 +146,9 @@ export function TextGroup(props: GroupProps) {
   const fontSize = Number.parseFloat(props.el.styles['font-size']) || 16;
   return (
     <div className="group">
-      <h3>Text</h3>
+      <h3 title={props.el.fontToken && fontTitle(props.el.fontToken)}>
+        Text{props.el.fontToken && <code className="font-token"> {props.el.fontToken}</code>}
+      </h3>
       <div className="row three">
         <Length {...props} prop="font-size" label="Size" />
         <Length

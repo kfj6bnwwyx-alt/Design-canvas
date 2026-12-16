@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { snapshot } from './snapshot.ts';
 import { usedTokens } from './usedTokens.ts';
 
-vi.mock('./usedTokens.ts', () => ({ usedTokens: vi.fn(() => ({ color: '--a' })) }));
+vi.mock('./usedTokens.ts', () => ({
+  usedTokens: vi.fn(() => ({ color: '--a' })),
+  fontTokenOf: vi.fn(() => undefined),
+}));
 
 beforeEach(() => {
   document.body.innerHTML = '<p class="x">hi</p>';
