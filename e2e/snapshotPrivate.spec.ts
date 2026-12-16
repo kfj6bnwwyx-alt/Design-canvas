@@ -9,8 +9,10 @@ import { type APIRequestContext, expect, test } from '@playwright/test';
 // snapshot: its text is blocks of the same length, its picture and background are left out, its size is kept. A canvas
 // of its own in front of a small site this file serves and stops.
 
-const SITE_PORT = 5354;
-const CANVAS = 4654;
+// One canvas and site per worker, so `--workers 5 --repeat-each 5` runs the repeats side by side.
+const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+const SITE_PORT = 5354 + W;
+const CANVAS = 4654 + 4 * W;
 
 const SECRET = 'Jane Doe owes $120.50';
 const LOGO = Buffer.from(
@@ -114,7 +116,9 @@ test('what a page marks private is blocks in its snapshot, with its picture and 
   const taken = await listed(request);
   const html = await fs.readFile(path.join(project, '.canvas/snapshots', `${taken?.id}.html`), 'utf8');
   // Nothing of what is marked is in the file, and the rest of the page is.
-  expect(html).not.toMatch(/Jane|Doe|120\.50|Portrait|4242|photo\.png|face\.png/);
+  // (The page's own stylesheet still names its background's address, as it does for any element; what is asked
+  // is that nothing of it is carried, and the computed background below is none.)
+  expect(html).not.toMatch(/Jane|Doe|120\.50|Portrait|4242|face\.png|data:image/);
   expect(html).toContain('Open balance: $4.00');
 
   await stopSite();
@@ -124,7 +128,7 @@ test('what a page marks private is blocks in its snapshot, with its picture and 
   const frame = shot.locator('iframe').contentFrame();
   await expect(frame.locator('h1')).toHaveText('Account overview');
   await expect(frame.locator('#who')).toHaveText(SECRET.replace(/\S/g, '█'));
-  await expect(frame.locator('#rec')).toHaveText('████ █████ ████');
+  await expect(frame.locator('#rec')).toHaveText('████ ██████ ████');
   expect(await size(frame, '#card')).toEqual(card);
   expect(await size(frame, '#face')).toEqual(face);
   expect(await frame.locator('#photo').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');

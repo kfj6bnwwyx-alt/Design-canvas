@@ -10,8 +10,10 @@ import { expect, type Page, test } from '@playwright/test';
 // again; not while the board is being dragged or panned. A canvas of its own, in front of a site this file serves, with
 // a board of ten screens: six of one page, which stay live, and four of pages of their own, which rest.
 
-const SITE = 5344;
-const CANVAS = 4644;
+// One canvas and site per worker, so `--workers 5 --repeat-each 5` runs the repeats side by side.
+const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+const SITE = 5344 + W;
+const CANVAS = 4644 + 4 * W;
 const SCREENS = 10;
 const LIVE = 6;
 const REST_AFTER = 2000;

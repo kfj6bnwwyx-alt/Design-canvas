@@ -10,9 +10,11 @@ import { type APIRequestContext, expect, type Page, test } from '@playwright/tes
 // and its CSS background images are carried in the snapshot, so nothing is asked for and the text is still in the face.
 // A face the page never used is left out.
 
-const SITE_PORT = 5334;
-const CDN_PORT = 5335;
-const CANVAS = 4634;
+// One canvas and two sites per worker, so `--workers 5 --repeat-each 5` runs the repeats side by side.
+const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+const SITE_PORT = 5334 + 2 * W;
+const CDN_PORT = SITE_PORT + 1;
+const CANVAS = 4634 + 4 * W;
 const DRAFTS = `http://localhost:${CANVAS + 2}`;
 
 /** A 672-byte TrueType font whose letters are not the browser's: "AAA" is another width in it. */
