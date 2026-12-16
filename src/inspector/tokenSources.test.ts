@@ -67,3 +67,17 @@ describe('partsFor', () => {
     expect(partsFor('color', 'color', '')).toEqual([]);
   });
 });
+
+describe('partsFor a font shorthand', () => {
+  const font = '600 var(--size)/var(--lh) var(--family)';
+  it('gives each longhand the part that stands in its place', () => {
+    expect(partsFor('font-size', 'font', font)).toEqual(['var(--size)']);
+    expect(partsFor('line-height', 'font', font)).toEqual(['var(--lh)']);
+    expect(partsFor('font-weight', 'font', font)).toEqual([]);
+    expect(partsFor('font-weight', 'font', 'var(--w) 1rem serif')).toEqual(['var(--w)']);
+  });
+  it('gives no longhand a token that is the whole font', () => {
+    for (const prop of ['font-size', 'line-height', 'font-weight'] as const)
+      expect(partsFor(prop, 'font', 'var(--font-body)')).toEqual([]);
+  });
+});

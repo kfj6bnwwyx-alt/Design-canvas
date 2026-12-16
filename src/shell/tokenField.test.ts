@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fromToken, replacesLabel, replacesToken, tokenEntry, tokenTitle, typedChoice } from './tokenField.ts';
+import {
+  fromToken,
+  partOfFont,
+  replacesLabel,
+  replacesToken,
+  tokenEntry,
+  tokenTitle,
+  typedChoice,
+} from './tokenField.ts';
 
 describe('typedChoice', () => {
   const names = ['--card-pad', '--gap'];
@@ -47,5 +55,17 @@ describe('what a field says of a token', () => {
   it('warns of a literal that takes a token’s place, in its own words', () => {
     expect(replacesLabel('--surface')).toBe('Replaces the token --surface');
     expect(replacesToken('--surface')).toMatch(/^Replaces the token --surface/);
+  });
+});
+
+describe('partOfFont', () => {
+  it('warns on a changed field of a type that is one whole font token', () => {
+    expect(partOfFont('font-size', true, '--font-body')).toContain('Replaces part of the token --font-body');
+    expect(partOfFont('line-height', true, '--font-body')).toBeDefined();
+  });
+  it('says nothing for an unchanged field, another prop, or no token', () => {
+    expect(partOfFont('font-size', false, '--font-body')).toBeUndefined();
+    expect(partOfFont('padding-top', true, '--font-body')).toBeUndefined();
+    expect(partOfFont('font-size', true, undefined)).toBeUndefined();
   });
 });

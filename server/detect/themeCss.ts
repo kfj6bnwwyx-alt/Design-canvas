@@ -7,14 +7,39 @@ import type { TailwindTheme } from '../../src/shared/project.ts';
 export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
   const out: Omit<TailwindTheme, 'version'> = {};
   for (const body of themeBodies(stripComments(css))) {
-    for (const [, name, value] of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);?/g)) {
-      const px = toPx(value.trim());
-      if (/^leading-[\w-]+$/.test(name)) addName(out, 'leadings', name.slice(8));
-      if (px !== null) addToTheme(out, name, px);
-      else if (isColorName(name)) addName(out, 'colors', name.slice(6));
+    for (const [, name, value] of body.matchAll(/--([\w-]+|spacing-\*)\s*:\s*([^;]+);?/g)) {
+      readDeclaration(out, name, value.trim());
     }
   }
   return out;
+}
+
+/** One declaration of a theme: a spacing name's own record, a line-height name, and the lengths and colours it sets. */
+function readDeclaration(out: Omit<TailwindTheme, 'version'>, name: string, value: string): void {
+  if (name.startsWith('spacing-') && addSpacingToken(out, name.slice(8), value)) return;
+  const px = toPx(value);
+  if (/^leading-[\w-]+$/.test(name)) addName(out, 'leadings', name.slice(8));
+  if (px !== null) addToTheme(out, name, px);
+  else if (isColorName(name)) addName(out, 'colors', name.slice(6));
+}
+
+/**
+ * A `--spacing-*` declaration as a name of its own: kept whatever its value, taken away by `initial` (`--spacing-*:
+ * initial` resets them all). True for a reset, which has no more to read. A name that isn't a class part is left to
+ * the scale to write in the arbitrary form.
+ */
+function addSpacingToken(out: Omit<TailwindTheme, 'version'>, name: string, value: string): boolean {
+  if (value === 'initial' || value === 'unset') {
+    const gone = (list: string[] | undefined) => (name === '*' ? [] : (list ?? []).filter((n) => n !== name));
+    out.spacingTokens = gone(out.spacingTokens);
+    if (name === '*') delete out.spacingNames;
+    else if (out.spacingNames) delete out.spacingNames[name];
+    return true;
+  }
+  if (name === '*' || !/^[\w-]+$/.test(name)) return false;
+  const names = out.spacingTokens ?? [];
+  if (names.length < MAX_COLORS && !names.includes(name)) out.spacingTokens = [...names, name];
+  return false;
 }
 
 /** `--color-brand-500` names a colour, whatever its value (`#f00`, `oklch()`, `var()`). */

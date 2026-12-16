@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useId, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
+import { fieldKey } from './fieldKeys.ts';
 import {
   type Named,
   parseField,
@@ -9,7 +10,12 @@ import {
   typedWord,
   wordFor,
 } from './fieldValue.ts';
+import type { MenuSpot } from './menuSpot.ts';
+import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
+import { SEARCH_FROM } from './sizeTokens.ts';
 import { fromToken, tokenEntry } from './tokenField.ts';
+import type { TokenChoice } from './tokenRows.ts';
+import { useFieldToken } from './useFieldToken.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
 
@@ -39,7 +45,7 @@ interface Props {
   /** The token the value comes from: the field is marked, and says so in its tooltip and to a screen reader. */
   token?: string;
   /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
-  choices?: readonly string[];
+  choices?: readonly TokenChoice[];
 }
 
 /** The field's classes: what has changed, a warning on it, being off, and a token its value comes from. */
@@ -48,21 +54,14 @@ const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean;
     .filter(Boolean)
     .join(' ');
 
-/** Whether what is being typed could be a token's name: only then is the field given its suggestions. */
-const suggesting = (draft: string | null, names: readonly string[]) =>
-  names.length > 0 && draft !== null && draft.trimStart().startsWith('-');
-
-/** The page's tokens a field takes, as suggestions for typing one. */
-function Suggestions({ id, names }: { id: string; names: readonly string[] }) {
-  if (!names.length) return null;
-  return (
-    <datalist id={id}>
-      {names.map((n) => (
-        <option key={n} value={n} />
-      ))}
-    </datalist>
-  );
+/** The value as the field reads it: a bare number, or with its unit when the field always shows it. */
+function shownValue(parsed: ReturnType<typeof parseField>, withUnit: boolean | undefined, fieldUnit: string): string {
+  if (!parsed) return '';
+  return withUnit ? `${parsed.n}${parsed.unit}` : showField(parsed, fieldUnit);
 }
+
+/** What the arrows do on a value from a token with others of its family. */
+const stepHint = (family: string): string => `↑ ↓ go through the ${family} tokens; Alt + ↑ steps the value`;
 
 /**
  * A length or number: type and press Enter, use ↑/↓ (Shift = ×10), or drag the
@@ -85,12 +84,16 @@ export function NumberField({
   token,
   choices = [],
 }: Props) {
-  const listId = useId();
+  const names = choices.map((c) => c.name);
+  const input = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const tokens = useFieldToken(choices, token, value, onChange);
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
   const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
   const word = parsed && wordFor(parsed, fieldUnit, named);
-  const shown = word || (parsed ? (withUnit ? `${parsed.n}${parsed.unit}` : showField(parsed, fieldUnit)) : '');
+  const shown = word || shownValue(parsed, withUnit, fieldUnit);
   const [draft, setDraft] = useState<string | null>(null);
   // A typed draft is dropped when the value changes underneath it.
   const [draftFor, setDraftFor] = useState(value);
@@ -102,6 +105,7 @@ export function NumberField({
   const start = () => sent.start(() => stepStartNamed(value, fallback, named));
 
   const send = (css: string, n: number) => {
+    tokens.forget();
     sent.remember(n);
     onChange(css);
   };
@@ -115,11 +119,11 @@ export function NumberField({
 
   const commit = () => {
     if (draft === null) return;
-    const entry = tokenEntry(draft, choices);
+    const entry = tokenEntry(draft, names);
     if (entry !== undefined) {
       // A token of the page is the value; any other name is no more than an entry the field can't read.
       setDraft(null);
-      if (entry !== null && entry !== token) onChange(`var(${entry})`);
+      if (entry !== null && entry !== token) tokens.give(entry);
       return;
     }
     const atWord = typedWord(draft, named);
@@ -130,19 +134,27 @@ export function NumberField({
     }
   };
 
+  const openMenu = () =>
+    button.current && setSpot(sizeMenuSpot(button.current, choices.length + 1, choices.length > SEARCH_FROM));
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') return commit();
-    if (e.key === 'Escape') return setDraft(null);
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const key = fieldKey(e);
+    if (key === 'commit') return commit();
+    if (key === 'cancel') return setDraft(null);
+    if (key === null) return;
     e.preventDefault();
-    const dir = e.key === 'ArrowUp' ? 1 : -1;
-    stepTo(stepBy(start(), dir * (e.shiftKey ? 10 : 1)));
+    if (key === 'menu') return openMenu();
+    // Along the token's family unless Alt is held; a token with no family goes on as a plain value.
+    if (!key.alt && tokens.along(key.arrow)) return;
+    stepTo(stepBy(start(), key.arrow * (key.shift ? 10 : 1)));
   };
 
   return (
     <label
       className={fieldClasses({ changed, warn, disabled, token })}
-      title={[title, token && fromToken(token), warn].filter(Boolean).join('\n')}
+      title={[title, tokens.family && stepHint(tokens.family), token && fromToken(token), warn]
+        .filter(Boolean)
+        .join('\n')}
     >
       <span className="field-label" {...scrubbing}>
         {label}
@@ -151,8 +163,7 @@ export function NumberField({
         type="text"
         aria-label={name}
         aria-description={token && fromToken(token)}
-        // Suggested only while a token's name is being typed: a field at rest is a plain text box, with no arrow over its value.
-        list={suggesting(draft, choices) ? listId : undefined}
+        ref={input}
         inputMode="decimal"
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
@@ -162,7 +173,17 @@ export function NumberField({
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
-      <Suggestions id={listId} names={choices} />
+      <SizeTokenMenu
+        label={name ?? title ?? label}
+        options={choices}
+        current={token}
+        spot={spot}
+        setSpot={setSpot}
+        input={input}
+        button={button}
+        onPick={tokens.give}
+        onNone={() => onChange(value)}
+      />
     </label>
   );
 }

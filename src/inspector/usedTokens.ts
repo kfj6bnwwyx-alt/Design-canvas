@@ -11,6 +11,7 @@
 
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
+import { fontParts } from './fontShorthand.ts';
 import { HeldValues } from './heldValues.ts';
 import { hostSheets, type Matched, matchingStyles, sheetsFor } from './matchingStyles.ts';
 import { valueHolds } from './probe.ts';
@@ -30,6 +31,8 @@ export interface Env {
   defined: (el: Element, name: string) => boolean;
   /** Whether the token's value on the element is one `prop` takes (a `16px` is no colour, `8px 16px` no padding). */
   fits: (el: Element, prop: StyleProp, name: string) => boolean;
+  /** Whether the token's value on the element is one `font` takes (a `16px` is no font). */
+  fitsFont?: (el: Element, name: string) => boolean;
   maxRules: number;
 }
 
@@ -48,6 +51,7 @@ const pageEnv: Env = {
   holds: (el, prop, value) => held.holds(el, prop, value),
   defined: (el, name) => getComputedStyle(el).getPropertyValue(name).trim() !== '',
   fits: (el, prop, name) => CSS.supports(prop, getComputedStyle(el).getPropertyValue(name).trim()),
+  fitsFont: (el, name) => CSS.supports('font', getComputedStyle(el).getPropertyValue(name).trim()),
   maxRules: MAX_RULES,
 };
 
@@ -205,4 +209,21 @@ export function usedTokens(el: Element, env: Env = pageEnv): Partial<Record<Styl
     if (name) used[prop] = name;
   }
   return used;
+}
+
+/** The token that is the element's whole `font` (`font: var(--font-body)`), which no one longhand can be written from. */
+export function fontTokenOf(el: Element, env: Env = pageEnv): string | undefined {
+  const own = (el as HTMLElement).style?.getPropertyValue('font');
+  const wholeToken = (value: string) => {
+    const parts = fontParts(value);
+    const use = parts.whole ? tokenUse(parts.whole, true) : null;
+    const ok = use && env.defined(el, use.name) && (env.fitsFont?.(el, use.name) ?? true);
+    return ok ? use.name : undefined;
+  };
+  // An inline `font` beats every rule's, a token or not.
+  if (own) return wholeToken(own);
+  const blocks = matchingStyles(el, env.maxRules).map((m, order) => ({ m, order }));
+  blocks.sort((a, b) => compareWeight(b.m.weight, a.m.weight) || b.order - a.order);
+  const first = blocks.find(({ m }) => m.style.getPropertyValue('font'));
+  return first ? wholeToken(first.m.style.getPropertyValue('font')) : undefined;
 }

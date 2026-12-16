@@ -3,7 +3,7 @@ import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/pro
 import { clip } from '../shared/text.ts';
 import { classesSetting } from './setByClass.ts';
 import { stableClassNames } from './stateClasses.ts';
-import { MAX_RULES, usedTokens } from './usedTokens.ts';
+import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
@@ -19,6 +19,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
   const r = el.getBoundingClientRect();
   const used = tokens ? usedTokens(el) : {};
   const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
+  const fontToken = tokens ? fontTokenOf(el) : undefined;
   return {
     id,
     tag: el.tagName.toLowerCase(),
@@ -37,6 +38,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     ...(Object.keys(used).length > 0 && { tokens: used }),
     ...(Object.keys(setBy).length > 0 && { setBy }),
     ...paintOf(el, cs),
+    ...(fontToken && { fontToken }),
   };
 }
 

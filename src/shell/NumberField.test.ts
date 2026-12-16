@@ -62,7 +62,10 @@ const type = (input: HTMLInputElement, text: string) =>
   });
 
 describe('NumberField with the page’s tokens', () => {
-  const choices = ['--card-pad', '--gap'];
+  const choices = [
+    { name: '--card-pad', value: '16px' },
+    { name: '--gap', value: '0.5rem' },
+  ];
 
   it('is marked where the value comes from a token, and says which in its tooltip and to a screen reader', () => {
     const { input, view } = field('16px', { token: '--card-pad', choices, title: 'padding-top' });
@@ -73,19 +76,50 @@ describe('NumberField with the page’s tokens', () => {
     expect(field('16px').view.host.querySelector('.has-token')).toBeNull();
   });
 
-  it('offers the page’s size tokens as suggestions for typing', () => {
-    const { input, view } = field('16px', { choices });
-    const list = view.host.querySelector('datalist');
-    // At rest it is a plain text box: a list would put an arrow over a value a few characters wide.
-    expect(input.getAttribute('list')).toBeNull();
-    type(input, '12');
-    expect(input.getAttribute('list')).toBeNull();
-    type(input, '--');
-    expect(input.getAttribute('list')).toBe(list?.id);
-    expect([...(list?.querySelectorAll('option') ?? [])].map((o) => o.value)).toEqual(choices);
-    const none = field('16px');
-    type(none.input, '--');
-    expect(none.input.getAttribute('list')).toBeNull();
+  it('lists the page’s size tokens in a menu, smallest first, opened from the field with Alt + ↓', () => {
+    const { input, view, onChange } = field('16px', { choices, token: '--card-pad' });
+    expect(view.host.querySelector('datalist')).toBeNull();
+    expect(view.host.querySelector('[role="menu"]')).toBeNull();
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+    });
+    const rows = [...view.host.querySelectorAll('[role="menuitemradio"] .token-name')].map((n) => n.textContent);
+    expect(rows).toEqual(['--gap', '--card-pad']);
+    expect(view.host.querySelector('[aria-checked="true"]')?.textContent).toContain('--card-pad');
+    const gap = view.host.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[0];
+    act(() => gap.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('var(--gap)');
+    expect(view.host.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('goes back to the plain value with No token, offered only while the field has a token', () => {
+    const open = (el: HTMLInputElement) =>
+      act(() => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+      });
+    const a = field('16px', { choices, token: '--card-pad' });
+    open(a.input);
+    const none = [...a.view.host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (r) => r.textContent === 'No token',
+    );
+    act(() => none?.click());
+    expect(a.onChange).toHaveBeenCalledExactlyOnceWith('16px');
+    const b = field('16px', { choices });
+    open(b.input);
+    expect(b.view.host.textContent).not.toContain('No token');
+  });
+
+  it('has a search field once there are more than eight tokens', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ name: `--s-${i}`, value: `${i + 1}px` }));
+    const { input, view } = field('1px', { choices: many });
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+    });
+    const search = view.host.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(search).not.toBeNull();
+    type(search as HTMLInputElement, '--s-3');
+    expect(view.host.querySelectorAll('[role="menuitemradio"]').length).toBe(1);
   });
 
   it('gives the field the token that was typed, by name or as a var(), on Enter', () => {
@@ -115,5 +149,52 @@ describe('NumberField with the page’s tokens', () => {
     type(input, '20');
     press(input, 'Enter');
     expect(onChange).toHaveBeenCalledExactlyOnceWith('20px');
+  });
+});
+
+describe('NumberField arrows through a token family', () => {
+  const choices = [
+    { name: '--space-2', value: '8px' },
+    { name: '--space-3', value: '12px' },
+    { name: '--space-4', value: '16px' },
+    { name: '--radius', value: '4px' },
+  ];
+  const withAlt = (input: HTMLInputElement, key: string) =>
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true }));
+    });
+
+  it('goes to the next larger or smaller token, and stops at the family’s end', () => {
+    const { input, onChange } = field('12px', { choices, token: '--space-3' });
+    press(input, 'ArrowUp');
+    press(input, 'ArrowDown');
+    expect(onChange.mock.calls).toEqual([['var(--space-4)'], ['var(--space-2)']]);
+    const end = field('16px', { choices, token: '--space-4' });
+    press(end.input, 'ArrowUp');
+    expect(end.onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps going from a token it was just given, before the page names it', () => {
+    const { input, onChange } = field('8px', { choices });
+    type(input, '--space-2');
+    press(input, 'Enter');
+    expect(onChange).toHaveBeenLastCalledWith('var(--space-2)');
+  });
+
+  it('steps the value as before with Alt, with no token, or with a token that has no family', () => {
+    const alt = field('12px', { choices, token: '--space-3' });
+    withAlt(alt.input, 'ArrowUp');
+    expect(alt.onChange).toHaveBeenCalledExactlyOnceWith('13px');
+    const none = field('12px', { choices });
+    press(none.input, 'ArrowUp');
+    expect(none.onChange).toHaveBeenCalledExactlyOnceWith('13px');
+    const lone = field('4px', { choices, token: '--radius' });
+    press(lone.input, 'ArrowUp');
+    expect(lone.onChange).toHaveBeenCalledExactlyOnceWith('5px');
+  });
+
+  it('says so in the title', () => {
+    const { view } = field('12px', { choices, token: '--space-3', title: 'padding-top' });
+    expect(view.host.querySelector('label')?.title).toContain('go through the --space tokens');
   });
 });

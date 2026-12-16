@@ -4,7 +4,7 @@ import type { Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
 import type { CssScale } from './scaleCore.ts';
-import { replacesToken } from './tokenField.ts';
+import { partOfFont, replacesToken } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
 import { overriddenWarning } from './variantOverride.ts';
 
@@ -56,9 +56,6 @@ function warningFor(
   if (shadow) return overriddenWarning(shadow);
   return offScale.has(prop) ? OFF_SCALE : undefined;
 }
-
-/** The names a number field is offered, kept while the page's tokens are the same. */
-const sizeNames = (tokens: TokenChoices): string[] => tokens.sizes.map((t) => t.name);
 
 interface HeadProps {
   el: ElementSnapshot;
@@ -158,9 +155,11 @@ export function SelectionPanel({
     el,
     changed,
     onChange,
-    warn: (prop: StyleProp) => warningFor(prop, replaced, offScale, overridden),
+    warn: (prop: StyleProp) =>
+      partOfFont(prop, changed.has(prop), el.fontToken) ?? warningFor(prop, replaced, offScale, overridden),
     colors: tokens.colors,
-    sizes: sizeNames(tokens),
+    sizes: tokens.sizes,
+    opacities: tokens.opacities,
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
   };
   return (

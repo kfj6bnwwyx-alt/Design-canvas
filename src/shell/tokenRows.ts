@@ -237,6 +237,16 @@ export interface TokenChoice {
 export interface TokenChoices {
   colors: TokenChoice[];
   sizes: TokenChoice[];
+  /** The tokens an opacity field takes, each with its value as a percent. */
+  opacities: TokenChoice[];
+}
+
+/** An opacity token's value as a percent (`0.5` and `50%` are `50%`), or null for anything else, or a number outside 0 to 1. */
+export function opacityPercent(value: string): string | null {
+  const m = /^(\d*\.?\d+)(%?)$/.exec(value.trim());
+  if (!m) return null;
+  const n = m[2] ? Number.parseFloat(m[1]) : Number.parseFloat(m[1]) * 100;
+  return n >= 0 && n <= 100 ? `${Math.round(n * 100) / 100}%` : null;
 }
 
 /** The page's tokens sorted for the fields that take one: a colour field, and a number field. */
@@ -245,6 +255,10 @@ export function choicesOf(rows: readonly TokenRow[]): TokenChoices {
   return {
     colors: rows.filter((r) => r.group === 'colors').map(choose),
     sizes: rows.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
+    opacities: rows.flatMap((r) => {
+      const percent = r.group === 'sizes' ? opacityPercent(r.value) : null;
+      return percent ? [{ name: r.name, value: percent }] : [];
+    }),
   };
 }
 

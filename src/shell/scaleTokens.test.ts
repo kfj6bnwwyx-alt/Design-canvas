@@ -91,3 +91,38 @@ describe('a token in Tailwind 3', () => {
     expect(tw.describe('background-color', 'var(--color-brand)', null)).toBe('bg-[var(--color-brand)]');
   });
 });
+
+describe('an opacity token', () => {
+  it('is opacity-(--name) in Tailwind 4, the bracket form in 3, and var() with no framework', () => {
+    expect(tailwindScale({ version: 4 }).describe('opacity', 'var(--fade)', null)).toBe('opacity-(--fade)');
+    expect(tailwindScale({ version: 3 }).describe('opacity', 'var(--fade)', null)).toBe('opacity-[var(--fade)]');
+    expect(rawCss.describe('opacity', 'var(--fade)', null)).toBe('var(--fade)');
+    expect(bootstrapScale.describe('opacity', 'var(--fade)', null)).toBe('var(--fade)');
+    expect(tailwindScale({ version: 4 }).onScale('opacity', 'var(--fade)')).toBe(true);
+  });
+});
+
+describe('a theme spacing token in Tailwind 4', () => {
+  const tw = tailwindScale({ version: 4, spacingTokens: ['gutter', 'my_gap'], spacingNames: { wide: 75 } });
+
+  it('is the class the theme names it by, whatever its value, on every spacing utility', () => {
+    expect(tw.describe('padding-top', 'var(--spacing-gutter)', null)).toBe('pt-gutter');
+    expect(tw.describe('margin-left', 'var(--spacing-gutter)', null)).toBe('ml-gutter');
+    expect(tw.describe('gap', 'var(--spacing-gutter)', null)).toBe('gap-gutter');
+    expect(tw.describe('width', 'var(--spacing-gutter)', null)).toBe('w-gutter');
+    expect(tw.describe('padding-top', 'var(--spacing-wide)', null)).toBe('pt-wide');
+  });
+
+  it('is -m*-name for a negated margin', () => {
+    expect(tw.describe('margin-top', 'calc(var(--spacing-gutter) * -1)', null)).toBe('-mt-gutter');
+    expect(tw.describe('padding-top', 'calc(var(--spacing-gutter) * -1)', null)).not.toBe('-pt-gutter');
+  });
+
+  it('keeps the arbitrary form for a name the theme does not declare, one that is no class part, and Tailwind 3', () => {
+    expect(tw.describe('padding-top', 'var(--spacing-unread)', null)).toBe('pt-(--spacing-unread)');
+    expect(tw.describe('padding-top', 'var(--spacing-my_gap)', null)).toBe('pt-(--spacing-my\\_gap)');
+    expect(tailwindScale({ version: 3 }).describe('padding-top', 'var(--spacing-gutter)', null)).toBe(
+      'pt-[var(--spacing-gutter)]',
+    );
+  });
+});

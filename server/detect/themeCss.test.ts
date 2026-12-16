@@ -47,6 +47,20 @@ describe('parseThemeCss', () => {
     ).toEqual({
       spacing: 5,
       spacingNames: { gutter: 40, card: 24 },
+      spacingTokens: ['gutter', 'card', 'x'],
+    });
+  });
+
+  it('reads every named spacing step whatever its value, and drops one the theme resets', () => {
+    expect(parseThemeCss('@theme { --spacing-a: calc(var(--spacing) * 6); --spacing-b: var(--x); }')).toEqual({
+      spacingTokens: ['a', 'b'],
+    });
+    expect(parseThemeCss('@theme { --spacing-a: 4px; --spacing-b: 2px; --spacing-a: initial; }')).toEqual({
+      spacingNames: { b: 2 },
+      spacingTokens: ['b'],
+    });
+    expect(parseThemeCss('@theme { --spacing-*: initial; --spacing-only: calc(1px * 3); }')).toEqual({
+      spacingTokens: ['only'],
     });
   });
 

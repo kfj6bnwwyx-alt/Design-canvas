@@ -35,7 +35,7 @@ function panel(readOnly: boolean, over: Record<string, unknown> = {}) {
     changed: new Set<string>(),
     offScale: new Set<string>(),
     replaced: new Map<string, string>(),
-    tokens: { colors: [], sizes: [] },
+    tokens: { colors: [], sizes: [], opacities: [] },
     scope: null,
     device: 'Desktop',
     onScopeChange: vi.fn(),
@@ -81,7 +81,7 @@ describe('SelectionPanel with design tokens', () => {
   const fill = (host: HTMLElement) => host.querySelector('label.color') as HTMLElement;
 
   it('names the token a colour comes from in place of its value, and keeps both in the tooltip', () => {
-    const { host, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [] } });
+    const { host, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [], opacities: [] } });
     expect(fill(host).querySelector('.color-value')?.textContent).toBe('--surface');
     expect(fill(host).classList.contains('has-token')).toBe(true);
     expect(fill(host).title).toBe('background-color: 16px, from --surface');
@@ -91,7 +91,7 @@ describe('SelectionPanel with design tokens', () => {
   });
 
   it('marks a number field whose value comes from a token', () => {
-    const { host, unmount } = panel(false, { el: withTokens, tokens: { colors: [], sizes: [] } });
+    const { host, unmount } = panel(false, { el: withTokens, tokens: { colors: [], sizes: [], opacities: [] } });
     const marked = [...host.querySelectorAll('.field.has-token')].filter((f) => !f.classList.contains('color'));
     expect(marked).toHaveLength(1);
     expect(marked[0].querySelector('input')?.getAttribute('aria-label')).toMatch(/padding/i);
@@ -106,7 +106,7 @@ describe('SelectionPanel with design tokens', () => {
   });
 
   it('lists the colour tokens from a button, ticks the current one, and gives the field the one picked', () => {
-    const { host, props, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [] } });
+    const { host, props, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [], opacities: [] } });
     const button = fill(host).querySelector('.token-pick') as HTMLButtonElement;
     act(() => button.click());
     const rows = [...host.querySelectorAll<HTMLElement>('.token-choices [role="menuitemradio"]')];
@@ -119,7 +119,7 @@ describe('SelectionPanel with design tokens', () => {
   });
 
   it('does not send the token a field already has', () => {
-    const { host, props, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [] } });
+    const { host, props, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [], opacities: [] } });
     act(() => (fill(host).querySelector('.token-pick') as HTMLButtonElement).click());
     act(() => host.querySelector<HTMLElement>('.token-choices [role="menuitemradio"]')?.click());
     expect(props.onChange).not.toHaveBeenCalled();
@@ -149,9 +149,11 @@ describe('SelectionPanel with design tokens', () => {
     unmount();
   });
 
-  it('offers the size tokens by name to a number field', () => {
-    const { host, unmount } = panel(false, { tokens: { colors: [], sizes: [{ name: '--card-pad', value: '16px' }] } });
-    expect(host.querySelector('datalist option')?.getAttribute('value')).toBe('--card-pad');
+  it('gives a number field a token button when the page has size tokens', () => {
+    const { host, unmount } = panel(false, {
+      tokens: { colors: [], sizes: [{ name: '--card-pad', value: '16px' }], opacities: [] },
+    });
+    expect(host.querySelector('.size-token-btn')).not.toBeNull();
     unmount();
   });
 });
