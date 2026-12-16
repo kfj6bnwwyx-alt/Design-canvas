@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
@@ -124,7 +123,10 @@ test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: `http://localhost:${CANVAS}` });
 
 test.beforeAll(async () => {
-  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-snapshots-'));
+  // Not in the system's temporary folder, whose notice would lie over the page these flows click in.
+  const projects = path.resolve('node_modules/.canvas-e2e');
+  await fs.mkdir(projects, { recursive: true });
+  project = await fs.mkdtemp(path.join(projects, 'snapshots-'));
   await fs.writeFile(path.join(project, 'package.json'), '{}');
   leakServer = http.createServer((req, res) => {
     leaks.push(req.url ?? '');
@@ -197,7 +199,6 @@ test('a board opened with the app down shows each screen as last seen, and goes 
   await expect(shot.locator('#logo')).toHaveAttribute('src', /^data:image\/png;base64,/);
   // The script that made #made didn't run again: one paragraph, not two.
   await expect(shot.locator('p#made')).toHaveCount(1);
-  // (the project is in the temporary folder, which has a notice of its own: this is the one about the app)
   await expect(page.locator('.app-down').filter({ hasText: "isn't running" })).toBeVisible();
 
   await startSite();
