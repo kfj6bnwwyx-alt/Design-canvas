@@ -41,7 +41,8 @@ interface Drag {
   to: number;
 }
 
-const GRIP = 14;
+/** How thick a grip is drawn, to fit between the toolbar and the table; it takes a press a little outside itself. */
+const GRIP = 7;
 
 function useRedraw(editor: Editor) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);

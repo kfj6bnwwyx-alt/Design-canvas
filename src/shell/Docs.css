@@ -443,7 +443,7 @@
 
 .table-grip {
   position: absolute;
-  width: 14px;
+  width: 7px;
   border-radius: 3px;
   background: var(--line);
   cursor: grab;
@@ -453,7 +453,13 @@
 
 .table-grip-col {
   width: auto;
-  height: 14px;
+  height: 7px;
+}
+
+.table-grip::before {
+  position: absolute;
+  inset: -3px;
+  content: "";
 }
 
 .table-grip:hover,
