@@ -201,6 +201,23 @@ export class PageSnapshots {
     this.changed();
   }
 
+  /**
+   * Take one at once and send it, for a board that asked for it (`snapshot-now`, from `screenshot_page` with `as_seen`):
+   * nothing waits for the page to be still or for the spacing between two, and it is sent though the page looks as it
+   * did. It still isn't taken of a page that is kept from it (not kept, broken, in use, still arriving): then nothing is
+   * sent, and the board falls back to the one it has.
+   */
+  now(): void {
+    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.inUse()) return;
+    if (!this.arrived() || this.broken()) return;
+    this.taking = true;
+    this.take(true)
+      .catch(() => {})
+      .finally(() => {
+        this.taking = false;
+      });
+  }
+
   /** The page's own nodes changed, not the canvas's. */
   private mutated = (records: MutationRecord[]): void => {
     this.shadows?.added(records);
@@ -285,7 +302,7 @@ export class PageSnapshots {
   /** Pictures are drawn smaller only while the screen is left alone and its page has arrived. */
   private mayEncode = (): boolean => !this.inUse() && this.arrived();
 
-  private async take(): Promise<void> {
+  private async take(asked = false): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
     this.clock = { ...this.clock, dirty: false, takenAt: Date.now() };
     const forced = this.forced;
@@ -312,15 +329,15 @@ export class PageSnapshots {
       return serializePage(document, { ...base, assets, shared, remoteSheet: fonts?.remote });
     };
     const html = snapshotHtml(withinLimit(rich, () => serializePage(document, base)));
-    this.deliver(html, scrollY, forced);
+    this.deliver(html, scrollY, forced || asked, asked);
   }
 
   /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
-  private deliver(html: string, scrollY: number, forced = false): void {
+  private deliver(html: string, scrollY: number, forced = false, asked = false): void {
     const hash = pageHash(html);
     const failing = this.requests.failing();
     if (failing) {
-      if (hash === this.lastFailing) return;
+      if (hash === this.lastFailing && !asked) return;
       this.lastFailing = hash;
     } else {
       this.lastFailing = null;
@@ -332,6 +349,7 @@ export class PageSnapshots {
       this.sentGood = true;
     }
     // What its own load got, so the server judges it by this load, not a later one in another screen.
-    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status: this.statusToSend() });
+    const status = this.statusToSend();
+    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status, ...(asked && { fresh: true }) });
   }
 }

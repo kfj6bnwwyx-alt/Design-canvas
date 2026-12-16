@@ -159,6 +159,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     html: (v) => str(v) && (v as string).length <= MAX_SNAPSHOT,
     scrollY: num,
     status: optional(nullOr(httpStatus)),
+    fresh: optional(bool),
   },
 };
 

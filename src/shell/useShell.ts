@@ -64,6 +64,7 @@ import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { behindDialog, useShortcuts } from './useShortcuts.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
+import { useSnapshotRequests } from './useSnapshotRequests.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
@@ -267,6 +268,7 @@ export function useShell(): ShellView {
     pointing.onDescribed(msg);
     onLineDescribed(msg);
   };
+  useSnapshotRequests({ boards, connected: status.connected });
   useNoteCommands({
     boards,
     view: () => ({ center: camera.worldCenter(), view: camera.safeView() }),

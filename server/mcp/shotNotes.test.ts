@@ -30,6 +30,15 @@ describe('a saved copy', () => {
   it('says it is one, and when', () => {
     expect(seenNote('/a', Date.UTC(2026, 0, 2, 3, 4, 5), 1280, 1280)).toMatch(/saved copy.*2026-01-02T03:04:05/);
   });
+  it('says it was taken just now when a live screen gave a fresh one', () => {
+    const at = Date.UTC(2026, 0, 2, 3, 4, 5);
+    expect(seenNote('/a', at, 1280, 1280, { fresh: true, now: at + 900 })).toMatch(/just now.*2026-01-02T03:04:05/);
+  });
+  it('says how old the kept one is when none could be had fresh', () => {
+    const at = Date.UTC(2026, 0, 2, 3, 4, 5);
+    expect(seenNote('/a', at, 1280, 1280, { now: at + 80_000 })).toMatch(/80 s ago.*no live screen/);
+    expect(seenNote('/a', at, 1280, 1280, { now: at + 10 * 60_000 })).toMatch(/10 minutes ago/);
+  });
   it('says when the width is not the screen’s', () => {
     expect(seenNote('/a', 0, 1024, 1280)).toMatch(/1024px.*1280px/);
   });

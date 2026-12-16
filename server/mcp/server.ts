@@ -73,7 +73,7 @@ export interface McpOptions {
     page: string,
     device: string | undefined,
     fullPage: boolean,
-  ) => Promise<{ png: Buffer; takenAt: number; width: number; wanted: number } | string>;
+  ) => Promise<{ png: Buffer; takenAt: number; width: number; wanted: number; fresh?: boolean } | string>;
   activity?: ActivityLog;
   comments?: CommentStore;
   /** Screens that aren't in the app yet. */
