@@ -5,9 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startCanvas } from '../canvas.ts';
+import { readerScript } from '../snapshotPage.ts';
 
 // The built scripts aren't there in a worktree nobody has built: a unit test serves a stand-in for them.
-vi.mock('../shellFiles.ts', () => {
+const STAND_IN = '/* stand-in */';
+vi.mock('../shellFiles.ts', async () => {
+  const { readerScript } = await import('../snapshotPage.ts');
   const script = async (res: http.ServerResponse) => {
     res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
     res.end('/* stand-in */');
@@ -17,7 +20,7 @@ vi.mock('../shellFiles.ts', () => {
       shell: (_req: http.IncomingMessage, res: http.ServerResponse) => void res.writeHead(404).end(),
       inspector: script,
       early: script,
-      reader: script,
+      reader: async () => readerScript('/* stand-in */'),
     }),
   };
 });
@@ -76,18 +79,20 @@ describe('the snapshot routes', () => {
     const list = await (await canvas.ask('snapshots')).json();
     expect(list.snapshots).toEqual([expect.objectContaining({ id, page: '/shop', width: 1280 })]);
     const served = await fetch(`${canvas.drafts}/__canvas-snapshot/${id}`);
-    // The one script allowed is the inspector that reads, by its whole address, and nothing inline.
+    // The one script allowed is the inspector that reads, in the page and by its hash alone: no address, no nonce.
     const policy = served.headers.get('content-security-policy') ?? '';
-    expect(policy).toContain(`script-src ${canvas.drafts}/__canvas-snapshot-inspector.js;`);
-    expect(policy).not.toMatch(/script-src[^;]*unsafe/);
+    expect(policy).toContain(`script-src ${readerScript(STAND_IN)?.hash};`);
+    expect(policy).not.toMatch(/script-src[^;]*(unsafe|nonce|http)/);
     const body = await served.text();
     expect(body).toContain('<p>Shop</p>');
     expect(body).not.toContain('onerror');
     expect(body.match(/<script[^>]*>/g)).toHaveLength(1);
     expect(body).toContain('data-canvas-board="http://localhost:');
-    const script = await fetch(`${canvas.drafts}/__canvas-snapshot-inspector.js`);
-    expect(script.status).toBe(200);
-    expect(script.headers.get('content-type')).toContain('javascript');
+    expect(body).toContain(`>${STAND_IN}</script>`);
+    // Nothing asks for it any more.
+    expect((await fetch(`${canvas.drafts}/__canvas-snapshot-inspector.js`, { redirect: 'manual' })).status).not.toBe(
+      200,
+    );
   });
 
   it('refuses a snapshot from another origin, or one that reads wrong', async () => {

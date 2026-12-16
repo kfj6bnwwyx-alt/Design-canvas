@@ -1,6 +1,13 @@
-import { type BoardDoc, type BoardEnd, type BoardNote, type BoardNotes, MAX_END_TEXT } from '../shared/boardNotes.ts';
+import {
+  type BoardDoc,
+  type BoardEnd,
+  type BoardHeading,
+  type BoardNote,
+  type BoardNotes,
+  MAX_END_TEXT,
+} from '../shared/boardNotes.ts';
 import type { NamedThing } from '../shared/names.ts';
-import { type Board, type ConnectorEnd, type Doc, NOTE_SIZE, type Note, sizeOf } from './board.ts';
+import { type Board, type ConnectorEnd, type Doc, type Heading, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { isAttached } from './connectors.ts';
 import { markedText } from './notes.ts';
@@ -32,6 +39,11 @@ function screensOf(board: Board, names: NamedThing[], sizes: Record<string, Size
 const noteOf = (n: Note, under: (c: Point) => Screen | null): BoardNote => {
   const over = under(centerOf({ x: n.x, y: n.y, ...NOTE_SIZE, angle: 0 }));
   return { id: n.id, text: markedText(n.runs), ...(over && { over }) };
+};
+
+const headingOf = (h: Heading, under: (c: Point) => Screen | null): BoardHeading => {
+  const over = under({ x: h.x, y: h.y });
+  return { id: h.id, text: h.text, ...(h.sub && { sub: h.sub }), ...(over && { over }) };
 };
 
 const docOf = (d: Doc, title: string, under: (c: Point) => Screen | null): BoardDoc => {
@@ -71,6 +83,7 @@ export function boardNotes(
   const touchesHidden = (e: ConnectorEnd) => isAttached(e) && hidden.has(e.item);
   return {
     notes: board.notes.filter((n) => !n.hiddenFromAI).map((n) => noteOf(n, under)),
+    headings: (board.headings ?? []).map((h) => headingOf(h, under)),
     docs: docs.filter(docShown).map((d) => docOf(d, titles[d.slug] || d.slug, under)),
     lines: board.connectors
       .filter((c) => !touchesHidden(c.from) && !touchesHidden(c.to))

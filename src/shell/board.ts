@@ -4,6 +4,7 @@
 import type { ElementRef } from '../shared/elementRef.ts';
 import { isPath } from '../shared/paths.ts';
 import type { Size } from './camera.ts';
+import type { HeadingAlign, HeadingSize } from './headings.ts';
 import type { NoteRun } from './notes.ts';
 import { DEFAULT_DEVICE, type Device, deviceByName } from './viewport.ts';
 
@@ -82,6 +83,24 @@ export interface Doc {
   hiddenFromAI?: boolean;
 }
 
+/**
+ * A large label for a region of the board, such as a row of screens: one line of text, and an optional smaller one. It
+ * keeps a floor on its size on screen (headings.ts). Not a card: no box, no tilt, never hidden from Claude, and no
+ * line ends on it.
+ */
+export interface Heading {
+  id: string;
+  /** Its top left, or its top right with `align: 'right'`. */
+  x: number;
+  y: number;
+  text: string;
+  /** A smaller second line. */
+  sub?: string;
+  size: HeadingSize;
+  /** `right`: the text ends at x and grows leftward, away from the row it's left of. */
+  align?: HeadingAlign;
+}
+
 export const DOC_WIDTH = { min: 240, default: 360, max: 720 };
 export const clampDocWidth = (width: number): number =>
   Math.round(Math.min(DOC_WIDTH.max, Math.max(DOC_WIDTH.min, width)));
@@ -124,10 +143,12 @@ export interface Board {
   notes: Note[];
   /** Absent on a board saved before there were documents. */
   docs?: Doc[];
+  /** Absent on a board saved before there were headings, and on one with none. */
+  headings?: Heading[];
   connectors: Connector[];
 }
 
-export type CanvasItem = { kind: 'frame' | 'note' | 'doc' | 'connector'; id: string };
+export type CanvasItem = { kind: 'frame' | 'note' | 'doc' | 'heading' | 'connector'; id: string };
 
 export const FRAME_GAP = 80;
 export const NOTE_SIZE = { width: 240, height: 120 };

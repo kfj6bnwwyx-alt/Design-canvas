@@ -1,5 +1,6 @@
 import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
+import type { AddHeadingRequest } from '../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { AddNoteRequest } from '../src/shared/noteCommands.ts';
@@ -143,6 +144,12 @@ export class ClaudeOnCanvas {
   readonly addNote = async (r: AddNoteRequest): Promise<Refusable> => {
     if (!this.events.listeners) return NOT_OPEN;
     return this.ask('add-note', r);
+  };
+
+  /** A heading Claude adds goes on the open canvas's board, in free space. */
+  readonly addHeading = async (r: AddHeadingRequest): Promise<Refusable> => {
+    if (!this.events.listeners) return NOT_OPEN;
+    return this.ask('add-heading', r);
   };
 
   /** Lay the board's screens out to be looked at. */

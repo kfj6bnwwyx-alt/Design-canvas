@@ -8,7 +8,7 @@ describe('parseBoardNotes', () => {
       docs: [{ id: 'd', slug: 'brief', title: 'The brief', over: { screen: 'Home', page: '/' } }],
       lines: [{ id: 'l', from: { doc: 'brief', side: 'left' }, to: { screen: 'Home', page: '/' }, arrow: 'end' }],
     };
-    expect(parseBoardNotes(sent)).toEqual(sent);
+    expect(parseBoardNotes(sent)).toEqual({ ...sent, headings: [] });
   });
 
   it("drops what isn't one, and names a document by its slug when it has no title", () => {
@@ -48,7 +48,7 @@ describe('parseBoardNotes', () => {
   });
 
   it('reads a board sent before there were documents', () => {
-    expect(parseBoardNotes({ notes: [], lines: [] })).toEqual({ notes: [], docs: [], lines: [] });
-    expect(parseBoardNotes(null)).toEqual({ notes: [], docs: [], lines: [] });
+    expect(parseBoardNotes({ notes: [], lines: [] })).toEqual({ notes: [], docs: [], headings: [], lines: [] });
+    expect(parseBoardNotes(null)).toEqual({ notes: [], docs: [], headings: [], lines: [] });
   });
 });

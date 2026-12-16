@@ -6,7 +6,7 @@ import { type Board, type CanvasItem, deviceOf, type FrameModel, frameLabel } fr
 import { markedText } from './notes.ts';
 import type { Selection } from './selection.ts';
 
-export type OutlineKind = 'screen' | 'draft' | 'doc' | 'note';
+export type OutlineKind = 'screen' | 'draft' | 'doc' | 'note' | 'heading';
 
 export interface OutlineEntry {
   kind: OutlineKind;
@@ -24,6 +24,7 @@ export const KIND_NAMES: Record<OutlineKind, string> = {
   draft: 'Draft',
   doc: 'Document',
   note: 'Note',
+  heading: 'Heading',
 };
 
 /** Things whose tops are within this of the row's first one are in the same row: screens in a row can differ a little. */
@@ -78,6 +79,11 @@ export function outlineOf(board: Board, docs: OutlineDocs = {}): OutlineEntry[] 
       entry: { kind: 'note' as const, id: n.id, label: noteLabel(markedText(n.runs)) },
       x: n.x,
       y: n.y,
+    })),
+    ...(board.headings ?? []).map((h) => ({
+      entry: { kind: 'heading' as const, id: h.id, label: clip(h.text), ...(h.sub && { detail: clip(h.sub) }) },
+      x: h.x,
+      y: h.y,
     })),
     ...(board.docs ?? []).map((d) => {
       const info = docs[d.slug];

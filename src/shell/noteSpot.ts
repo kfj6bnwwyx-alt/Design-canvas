@@ -3,6 +3,7 @@
 
 import { type Board, NOTE_SIZE, type Note } from './board.ts';
 import { boxesOverlap, noteBox } from './freeSpace.ts';
+import { headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import type { Box } from './viewport.ts';
 
@@ -52,6 +53,7 @@ export function freeNoteSpot(
   const taken = [
     ...board.notes.map((n) => noteBox(n, heights[n.id] ?? NOTE_SIZE.height)),
     ...(board.docs ?? []).map((d) => ({ x: d.x, y: d.y, width: d.width, height: heights[d.id] ?? DOC_HEIGHT })),
+    ...(board.headings ?? []).map(headingBox),
   ];
   const boxAt = (at: { x: number; y: number }) =>
     noteBox({ id: '', x: at.x, y: at.y, runs: [] } as Note, NOTE_SIZE.height);

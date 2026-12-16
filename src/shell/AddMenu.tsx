@@ -3,7 +3,7 @@ import type { Action } from '../shared/input.ts';
 import { AddPagesForm } from './AddPagesForm.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
-import { DocIcon, DraftIcon, NoteIcon, PagesIcon, PlusIcon } from './icons.tsx';
+import { DocIcon, DraftIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon } from './icons.tsx';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -11,6 +11,13 @@ import { useOutsideClose } from './useOutsideClose.ts';
 const ADDS: { action: Action; label: string; keys: string; title: string; Icon: typeof DocIcon }[] = [
   { action: 'add-draft', label: 'Draft', keys: 'D', title: "A screen that isn't in the app yet", Icon: DraftIcon },
   { action: 'add-note', label: 'Note', keys: 'N', title: 'A note on the board', Icon: NoteIcon },
+  {
+    action: 'add-heading',
+    label: 'Heading',
+    keys: '⇧H',
+    title: 'A large label for a row or region, readable when the board is zoomed out',
+    Icon: HeadingIcon,
+  },
   { action: 'add-doc', label: 'Doc', keys: '⇧N', title: 'A page of Markdown kept in .canvas/docs/', Icon: DocIcon },
 ];
 
@@ -48,7 +55,7 @@ export function AddMenu({ frames, device, onAddScreens, run }: Props) {
         aria-haspopup="menu"
         aria-expanded={open !== 'closed'}
         aria-label="Add more"
-        title="Add several pages, a draft, a note or a doc"
+        title="Add several pages, a draft, a note, a heading or a doc"
       >
         <PlusIcon />
       </button>

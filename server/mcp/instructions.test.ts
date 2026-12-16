@@ -46,6 +46,7 @@ describe('the instructions', () => {
       'draft_screen',
       'promote_draft',
       'add_note',
+      'add_heading',
       'draw_line',
       'write_doc',
       'suggest_edits',

@@ -89,9 +89,9 @@ function look(o: Options, lastUsed: Map<string, number>): void {
   noteUse(facts, lastUsed, now);
   const plan = planResting(candidates(facts), now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
-  restingScreens.rest(plan.rest);
-  // Their pages are gone: nothing is to be applied to or measured in them until they load again.
-  for (const id of plan.rest) o.pageLeaving(id);
+  // Their pages are gone: nothing is to be applied to or measured in them until they load again. A screen the plan
+  // chose but that stays live (Keep every screen live) has its page, and so is still heard.
+  for (const id of restingScreens.rest(plan.rest)) o.pageLeaving(id);
 }
 
 /**
