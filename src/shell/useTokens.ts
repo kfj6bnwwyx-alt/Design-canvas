@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveToken } from '../shared/tokens.ts';
 import { tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
+import { ReadPacer } from './readPacer.ts';
 import { type TokenChange, tokenEdit, tokenValueOf } from './tokenEdits.ts';
 import { tokenTexts, typedValue } from './tokenRefs.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
@@ -27,6 +28,8 @@ interface Options {
   verified: ReadonlySet<string>;
   /** Changes whenever a token edit's state changes (its status, being in the source), so the page is read again. */
   stateKey: string;
+  /** Ask a screen to say, or stop saying, when its page's root changes its class or attributes (`follow-root`). */
+  followRoot?: (frameId: string, on: boolean) => void;
 }
 
 export interface TokensApi {
@@ -42,6 +45,10 @@ export interface TokensApi {
   set: (name: string, value: string) => string | null;
   /** Take a token back to what the page has. */
   reset: (name: string) => void;
+  /** The panel shows from now until the returned function is called: the screens read tell it when their root changes. */
+  follow: () => () => void;
+  /** A screen said its page's root changed: read again, paced, while the panel follows. */
+  rootChanged: () => void;
 }
 
 /**
@@ -59,12 +66,29 @@ export function useTokens({
   discard,
   verified,
   stateKey,
+  followRoot = () => {},
 }: Options): TokensApi {
   const [live, setLive] = useState<LiveToken[] | null>(null);
   const [again, setAgain] = useState(0);
   // The state the screens were read in: a read older than the edits' last change shows the page as it was.
   const [readAt, setReadAt] = useState<string | null>(null);
   const ids = screensToRead(frames, connected).join(',');
+  const [following, setFollowing] = useState(0);
+  const followingNow = useRef(0);
+  followingNow.current = following;
+  const pacer = useRef<ReadPacer | null>(null);
+  pacer.current ??= new ReadPacer(() => setAgain((n) => n + 1));
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `followRoot` only sends
+  useEffect(() => {
+    if (!following || !ids) return;
+    const list = ids.split(',');
+    for (const id of list) followRoot(id, true);
+    return () => {
+      for (const id of list) followRoot(id, false);
+      pacer.current?.cancel();
+    };
+  }, [following, ids]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `read` reads what it needs through the bridge
   useEffect(() => {
@@ -121,5 +145,12 @@ export function useTokens({
       return null;
     },
     reset: (name) => discard(tokenElementId(name, rows.find((r) => r.name === name)?.scope)),
+    follow: () => {
+      setFollowing((n) => n + 1);
+      return () => setFollowing((n) => n - 1);
+    },
+    rootChanged: () => {
+      if (followingNow.current) pacer.current?.poke();
+    },
   };
 }

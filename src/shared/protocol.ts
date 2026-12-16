@@ -185,6 +185,11 @@ export type InspectorMessage =
    */
   | { type: 'tokens-read'; requestId: string; tokens: LiveToken[]; omitted?: number }
   /**
+   * The page's root changed its class or attributes by itself (a script toggling `.dark`), so its tokens may be in
+   * another theme: sent while the board follows the root (`follow-root`), at most once every quarter second.
+   */
+  | { type: 'root-changed' }
+  /**
    * How many times the page's own stylesheets have changed (a `<style>` or stylesheet `<link>` added, removed or
    * changed, `adoptedStyleSheets` replaced): sent when it changes, and as the answer to `check-styles`, which carries
    * its `requestId`.
@@ -353,6 +358,8 @@ export type ShellMessage =
    * board has token edits in, whose declarations are read whether or not the root matches them.
    */
   | { type: 'read-tokens'; requestId: string; scopes?: string[] }
+  /** Tell the board, or stop telling it, when the page's root changes its class or attributes (`root-changed`): while the Tokens panel shows. */
+  | { type: 'follow-root'; on: boolean }
   /** Look at whether the page's stylesheets changed, answered with `styles-changed`. */
   | { type: 'check-styles'; requestId: string }
   /** Ask what some utility classes do to a property on this page (at most `MAX_PROBE`), answered with `classes-probed`. */

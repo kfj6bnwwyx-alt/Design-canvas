@@ -359,6 +359,7 @@ export function useShell(): ShellView {
       setSpaceHeld: ui.setSpaceHeld,
       onMeasured: editing.onMeasured,
       onTokensRead: editing.onTokensRead,
+      onRootChanged: editing.tokens.rootChanged,
       onDescribed,
       openMenu: menu.openMenu,
       say: trouble.say,

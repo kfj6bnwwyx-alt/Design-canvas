@@ -6,14 +6,17 @@ import { TokenScope } from './TokenScope.tsx';
 import { followsNote, groupRows, omittedNotice, searchRows } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
-type Props = Pick<TokensApi, 'rows' | 'omitted' | 'loaded' | 'refresh' | 'set' | 'reset'>;
+type Props = Pick<TokensApi, 'rows' | 'omitted' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'>;
 
 /**
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
  * root, as a colour, a size or text, with a search. A change shows in every screen at once and is kept as an edit.
  */
-export function TokensPanel({ rows, omitted, loaded, refresh, set, reset }: Props) {
+export function TokensPanel({ rows, omitted, loaded, refresh, set, reset, follow }: Props) {
   const [query, setQuery] = useState('');
+  // While the list shows, a page that changes its own theme is read again (`follow-root`).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: following starts with the panel and ends with it
+  useEffect(() => follow(), []);
   const [going, setGoing] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   // To the row of the token another points at: the search is cleared if it hides it, then its field takes the focus.

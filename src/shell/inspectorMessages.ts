@@ -63,6 +63,8 @@ export interface MessageContext {
   run: (action: Action) => void;
   onMeasured: (msg: Message<'measured'>) => void;
   onTokensRead: (msg: Message<'tokens-read'>) => void;
+  /** A screen's page changed its root's class or attributes by itself, while the Tokens panel follows it. */
+  onRootChanged: () => void;
   onDescribed: (msg: Message<'described'>) => void;
   openMenu: (at: MenuAt) => void;
   /** A line over the board. */
@@ -396,6 +398,9 @@ export function handleInspectorMessage(
       break;
     case 'tokens-read':
       ctx.onTokensRead(msg);
+      break;
+    case 'root-changed':
+      ctx.onRootChanged();
       break;
     case 'described':
       ctx.onDescribed(msg);

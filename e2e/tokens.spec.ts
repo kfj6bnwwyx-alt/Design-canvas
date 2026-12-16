@@ -686,6 +686,31 @@ test('a token a theme the page declares sets again says so before any edit is ma
   await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
 });
 
+test('a theme the page puts on by itself is read again without a refresh, in the theme’s value and back', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#1f6feb');
+  // The page's own script, not the Theme menu, puts the root in its dark theme.
+  for (const i of [0, 1, 2, 3])
+    await screen(page, i)
+      .locator('html')
+      .evaluate((el) => el.classList.add('dark'));
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#58a6ff');
+  // A change now is the dark rule's.
+  await setBrand(page, '#ff0000');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  for (const i of [0, 1, 2, 3])
+    await screen(page, i)
+      .locator('html')
+      .evaluate((el) => el.classList.remove('dark'));
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#1f6feb');
+  const edit = await sendOne(page);
+  expect(edit.token.selector).toBe('.dark');
+});
+
 test('a token the page declares again for some widths says so, is edited for its base declaration, and tells Claude of the other', async ({
   page,
 }) => {
