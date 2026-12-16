@@ -365,6 +365,18 @@ test('a picture’s icon is inspected by its shapes, and a click between them gi
   await expect(page.locator('.ep-label')).toHaveText('svg');
 });
 
+test('a picture of a page with more elements than the map holds still has its icon’s shapes', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  const map = await page.evaluate(() => fetch('shots/f_many.json').then((r) => r.json()));
+  // 2,100 elements of the page's own and the svg's circle: the map is full, and the circle is in it.
+  expect(map.elements).toHaveLength(2000);
+  await useTool(page, 'Inspect');
+  const dot = await pointInPicture(page, 'f_many', '#many-dot');
+  await page.mouse.click(dot.x, dot.y);
+  await expect(page.locator('.ep-label')).toHaveText('circle');
+  await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#2b6cb0');
+});
+
 test('an element thread’s pin sits on its element', async ({ page }) => {
   await openBoard(page, 'board');
   const pin = page.locator('.comment-pin[data-thread=t_button]');
@@ -502,9 +514,9 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // The heading above the first row, nine screens, the note and the two documents; the first row is read left to
+  // The heading above the first row, ten screens, the note and the two documents; the first row is read left to
   // right, then the one below.
-  await expect(options).toHaveCount(13);
+  await expect(options).toHaveCount(14);
   await expect(options.first()).toHaveAccessibleName(/^Heading, Published headings/);
   await expect(options.nth(1)).toHaveAccessibleName(/^Draft, Home draft/);
   await expect(options.nth(7)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);

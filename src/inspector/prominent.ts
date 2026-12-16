@@ -14,3 +14,24 @@ export function mostProminent<T extends { area: number }>(items: T[], limit: num
     .slice(0, limit);
   return ranked.sort((a, b) => a.order - b.order).map((r) => r.item);
 }
+
+/**
+ * What goes in the map when the page's svgs have shapes (`shape`): the ordinary elements first, the most prominent of
+ * them past the limit, but with `reserve` places (or as many as there are shapes, if fewer) kept back for shapes, so a
+ * page with more elements than the map holds can still have its icons pointed at; then the shapes, the largest first,
+ * into the room left. A page that fits keeps everything. All in document order.
+ */
+export function withShapes<T extends { area: number; shape: boolean }>(
+  found: T[],
+  limit: number,
+  reserve: number,
+): T[] {
+  if (found.length <= limit) return found;
+  const shapes = found.filter((f) => f.shape);
+  const ordinary = mostProminent(
+    found.filter((f) => !f.shape),
+    limit - Math.min(reserve, shapes.length),
+  );
+  const keep = new Set<T>([...ordinary, ...mostProminent(shapes, limit - ordinary.length)]);
+  return found.filter((f) => keep.has(f));
+}
