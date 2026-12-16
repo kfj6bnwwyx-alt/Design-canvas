@@ -16,6 +16,7 @@ import type { Ready } from './ready.ts';
 import { selectionBox } from './selection.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
+import { useDismissable } from './useDismissed.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 import type { View } from './viewport.ts';
 
@@ -101,7 +102,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: A
 
 interface BoardOverlaysProps {
   ready: Ready;
-  config: Pick<ConfigDomain, 'target' | 'notice'>;
+  config: Pick<ConfigDomain, 'target' | 'notice' | 'notices'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
   board: PinsProps['board'] &
     Pick<BoardDomain, 'saveConflict' | 'saveTrouble' | 'mergedNotice' | 'keptNotice' | 'trouble' | 'openDoc'>;
@@ -113,6 +114,7 @@ interface BoardOverlaysProps {
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
 export function BoardOverlays({ ready, config, view, board, selection, comments, claude }: BoardOverlaysProps) {
   const camera = useView(view.store);
+  const told = useDismissable(config.notices);
   return (
     <>
       <AgentStatusLine status={claude.status} />
@@ -126,6 +128,9 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
         {board.trouble.text && !board.openDoc && (
           <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
         )}
+        {told.map((n) => (
+          <TroubleNotice key={n.text} text={n.text} dismiss={n.dismiss} />
+        ))}
         {config.notice && (
           <div className="app-down" role="status">
             <span>{config.notice}</span>

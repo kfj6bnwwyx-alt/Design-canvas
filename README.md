@@ -58,7 +58,7 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 | Option | Does |
 |---|---|
 | `--target`, `-t` | The running dev server or site to show. Can also be given without the flag: `canvas http://localhost:5173` |
-| `--project` | The app's source folder, read for its framework and CSS scale, and where `.canvas/` goes. Default: the current folder, but never a home folder or a filesystem root (the folder of the nearest `package.json` is the one that counts): started in one without `--project`, the canvas saves nothing, says so on the board and in the terminal, and still works for the session |
+| `--project` | The app's source folder, read for its framework and CSS scale, and where `.canvas/` goes. Default: the current folder, but never a home folder or a filesystem root (the folder of the nearest `package.json` is the one that counts): started in one without `--project`, the canvas saves nothing, says so on the board and in the terminal, and still works for the session. Another canvas already open on the project is told too, with its address, and the new one starts anyway |
 | `--port`, `-p` | The canvas's port. Default: 4400 |
 | `--app-port` | The port the proxied app is served on. Default: the canvas's + 1 |
 | `--draft-port` | The port draft screens are served on. Default: the app's + 1 |

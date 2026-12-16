@@ -149,6 +149,7 @@ const draftPortArg = values['draft-port'] === undefined ? undefined : Number(val
 let draftPort = draftPortArg ?? appPort + 1;
 let tidiedDrafts: string[] = [];
 let keepsNothingIn: string | undefined;
+let notices: string[] = [];
 try {
   const server = await startCanvas({
     target: targetUrl.href,
@@ -171,6 +172,7 @@ try {
   draftPort = (server.draftsServer.address() as AddressInfo).port;
   tidiedDrafts = server.tidiedDrafts;
   keepsNothingIn = server.keepsNothingIn;
+  notices = server.notices;
 } catch (err) {
   const e = err as NodeJS.ErrnoException & { appPort?: boolean; draftPort?: boolean };
   const inUse = e.appPort
@@ -199,3 +201,4 @@ if (tidiedDrafts.length)
     `  Set aside ${tidiedDrafts.length} draft${tidiedDrafts.length === 1 ? '' : 's'} unchanged for 14 days and on no screen, in .canvas/drafts/.removed/: ${tidiedDrafts.join(', ')}\n\n`,
   );
 if (keepsNothingIn) process.stdout.write(`  ${protectedRootNote(keepsNothingIn)}\n\n`);
+for (const note of notices) process.stdout.write(`  ${note}\n\n`);
