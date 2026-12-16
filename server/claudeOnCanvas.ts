@@ -30,6 +30,9 @@ const NOT_OPEN = 'The canvas is not open in a browser, so there is no board to c
 const BOARD_SETTLE = 1500;
 const BOARD_POLL = 50;
 
+/** How long a picture waits for a live screen's fresh snapshot before it takes the kept one: the screen's own bound is 3 s. */
+export const FRESH_SNAPSHOT_WAIT = 4000;
+
 export class ClaudeOnCanvas {
   // The shell's current names for screens and elements, for resolve_name.
   private currentNames: NamedThing[] = [];
@@ -70,8 +73,8 @@ export class ClaudeOnCanvas {
   }
 
   /** Send a request to the open canvas, and wait for what came of it. */
-  private ask(event: string, request: object): Promise<ShellOutcome | null> {
-    const { requestId, outcome } = this.outcomes.start();
+  private ask(event: string, request: object, patience?: number): Promise<ShellOutcome | null> {
+    const { requestId, outcome } = this.outcomes.start(patience);
     this.events.send(event, { ...request, requestId });
     return outcome;
   }
@@ -144,6 +147,17 @@ export class ClaudeOnCanvas {
   readonly addNote = async (r: AddNoteRequest): Promise<Refusable> => {
     if (!this.events.listeners) return NOT_OPEN;
     return this.ask('add-note', r);
+  };
+
+  /**
+   * Ask a live screen of `page` at `width` to take a snapshot now, so a picture of what it last saw is a moment old and
+   * not up to a minute and a half. True when one was kept; false when there is no open canvas, no live screen to ask, or
+   * it was slow (a bound shorter than the other requests': the picture is waited for).
+   */
+  readonly freshSnapshot = async (page: string, width: number): Promise<boolean> => {
+    if (!this.events.listeners) return false;
+    const said = await this.ask('snapshot-now', { page, width }, FRESH_SNAPSHOT_WAIT);
+    return !!said && !said.error;
   };
 
   /** A heading Claude adds goes on the open canvas's board, in free space. */

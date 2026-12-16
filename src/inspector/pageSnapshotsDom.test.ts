@@ -41,6 +41,32 @@ describe('PageSnapshots', () => {
     expect(send.mock.calls[1][0].html).toBe(send.mock.calls[0][0].html);
   });
 
+  it('takes one at once when the board asks, marked fresh, though one was just sent and nothing changed', async () => {
+    const { send, snaps } = await run('<h1>Good app</h1>');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].fresh).toBeUndefined();
+    snaps.now();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].fresh).toBe(true);
+  });
+
+  it('sends nothing for a board that asked while the screen is in use', async () => {
+    vi.useFakeTimers({ now: 0 });
+    document.body.innerHTML = '<h1>Good app</h1>';
+    const send = vi.fn();
+    const snaps = new PageSnapshots(
+      send,
+      () => true,
+      {},
+      () => true,
+    );
+    snaps.start();
+    snaps.now();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('writes the page out when the browser has a moment to spare, not in the middle of its work', async () => {
     const idle: (() => void)[] = [];
     vi.stubGlobal('requestIdleCallback', (fn: () => void) => idle.push(fn));

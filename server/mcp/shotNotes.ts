@@ -27,10 +27,30 @@ export function redirectNote(asked: string, ended: string | null): string | null
 }
 
 /** What a saved copy's answer says: it is a copy, from when, and at what width if that isn't the screen's. */
-export function seenNote(page: string, takenAt: number, taken: number, wanted: number): string {
+export function seenNote(
+  page: string,
+  takenAt: number,
+  taken: number,
+  wanted: number,
+  seen: { fresh?: boolean; now?: number } = {},
+): string {
   const when = new Date(takenAt).toISOString();
   const width = taken === wanted ? '' : ` It was taken at ${taken}px wide; none is kept at ${wanted}px.`;
-  return `This is a saved copy of ${page} as the user's browser last showed it (taken ${when}), not the page now.${width}`;
+  if (seen.fresh)
+    return `This is a saved copy of ${page} as the user's browser showed it just now (taken ${when}).${width}`;
+  const age =
+    seen.now === undefined ? '' : `, ${ago(seen.now - takenAt)} ago, since no live screen could give a fresh one`;
+  return `This is a saved copy of ${page} as the user's browser last showed it (taken ${when}${age}), not the page now.${width}`;
+}
+
+/** How long ago, in the words a person would use: seconds up to two minutes, then minutes, hours, days. */
+function ago(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 120) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 120) return `${m} minutes`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} hours` : `${Math.round(h / 24)} days`;
 }
 
 /** Why there is no saved copy to picture for `page`, or null when there may be one. */

@@ -52,6 +52,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   onRenameFrame: () => {},
   onFrameHeight: () => {},
   onFitFrame: () => {},
+  onReloadFrame: () => {},
   onPick: () => {},
   runWorking: false,
   onEditNote: () => {},

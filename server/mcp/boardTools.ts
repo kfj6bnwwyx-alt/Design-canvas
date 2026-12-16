@@ -306,7 +306,10 @@ async function savedPicture(seen: BoardOptions['seen'], page: string, device: st
   if (!seen) return error('A saved copy is not available here.');
   const shown = await seen(page, device, fullPage);
   if (typeof shown === 'string') return error(shown);
-  return pictureReply(shown.png, seenNote(page, shown.takenAt, shown.width, shown.wanted));
+  return pictureReply(
+    shown.png,
+    seenNote(page, shown.takenAt, shown.width, shown.wanted, { fresh: shown.fresh, now: Date.now() }),
+  );
 }
 
 /** What people left on the board, and the names they copy from it. */

@@ -18,6 +18,8 @@ const APP = '/__canvas/api/app';
  * sees the app is down (it asks every `POLL`); a snapshot taken then is dropped if the app went down while it was held.
  */
 const HOLD = 5000;
+/** How long a screen asked for a snapshot now is given to send it, and the server to keep it (`takeNow`). */
+const ASK_WAIT = 3000;
 /** How often to ask whether the app is up, while snapshots are kept or there's one that could be shown. */
 const POLL = 2000;
 
@@ -205,14 +207,51 @@ export class SnapshotStore {
     this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
     const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY, ...status });
-    this.next.set(frameId, {
+    const pending: Pending = {
       body,
       downs: this.downs,
       load: this.loads.get(frameId) ?? 0,
       life: this.lives.get(frameId) ?? 0,
       ownStatus: typeof msg.status === 'number',
-    });
+    };
+    const asked = msg.fresh ? this.asked.get(frameId) : undefined;
+    if (asked) {
+      // Asked for, so sent at once: Claude is waiting, and the hold is for the usual ones that nobody asked for.
+      this.asked.delete(frameId);
+      void this.sendAsked(frameId, pending, asked);
+      return;
+    }
+    this.next.set(frameId, pending);
     this.pump(frameId);
+  }
+
+  /** Screens asked for a snapshot now (`takeNow`), each waiting for it to be kept. */
+  private readonly asked = new Map<string, (kept: boolean) => void>();
+
+  /**
+   * Ask a screen's live page for a snapshot now and say whether it was kept, within `wait`: false for a screen that isn't
+   * keeping them (not the app's page, the app down, a board that keeps none) or whose page declines or is slow.
+   */
+  takeNow(frameId: string, wait = ASK_WAIT): Promise<boolean> {
+    const send = this.keeping.get(frameId);
+    if (!this.on || this.appUp === false || !send) return Promise.resolve(false);
+    this.asked.get(frameId)?.(false);
+    return new Promise<boolean>((resolve) => {
+      const done = (kept: boolean) => {
+        clearTimeout(timer);
+        if (this.asked.get(frameId) === done) this.asked.delete(frameId);
+        resolve(kept);
+      };
+      const timer = setTimeout(() => done(false), wait);
+      this.asked.set(frameId, done);
+      send({ type: 'snapshot-now' });
+    });
+  }
+
+  private async sendAsked(frameId: string, pending: Pending, done: (kept: boolean) => void): Promise<void> {
+    const kept = (await this.confirmed(frameId, pending)) && (await this.put(pending.body));
+    if (kept) this.lastSaved.set(frameId, this.now());
+    done(kept);
   }
 
   /**
@@ -265,6 +304,13 @@ export class SnapshotStore {
 
   /** Send a held snapshot on, unless anything changed while it was held (`steady`) or the server says the app is down. */
   private async release(frameId: string, pending: Pending): Promise<boolean> {
+    if (!(await this.confirmed(frameId, pending))) return false;
+    void this.put(pending.body);
+    return true;
+  }
+
+  /** Whether it may go: nothing changed since it was taken, and the server says the app is up. */
+  private async confirmed(frameId: string, pending: Pending): Promise<boolean> {
     const steady = () => this.steady(frameId, pending);
     if (!steady()) return false;
     const up = await this.fetchFn(APP)
@@ -272,13 +318,12 @@ export class SnapshotStore {
       .then((status: { up?: unknown }) => status?.up === true)
       .catch(() => false);
     if (!up) this.setAppUp(false);
-    if (!up || !steady()) return false;
-    this.put(pending.body);
-    return true;
+    return up && steady();
   }
 
-  private put(body: string): void {
-    this.fetchFn(LIST, {
+  /** Keep it on the server; whether it was kept. */
+  private put(body: string): Promise<boolean> {
+    return this.fetchFn(LIST, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body,
@@ -286,12 +331,13 @@ export class SnapshotStore {
       .then((res) => (res.ok ? res.json() : null))
       .then((body: unknown) => {
         const [info] = parseSnapshotList({ snapshots: [body] }).snapshots;
-        if (!info) return;
+        if (!info) return false;
         this.keep(info);
         this.changed();
         this.watchApp();
+        return true;
       })
-      .catch(() => {});
+      .catch(() => false);
   }
 
   /** Whether the app answers, as the server says. Only while someone is looking and there's something to show. */
