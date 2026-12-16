@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-tailwind-probe",
+  "private": true,
+  "description": "Looks like a Tailwind 4 project to detection whose palette is not known whole (theme.css loads a plugin): the canvas asks the page whether a name is a colour. Tailwind isn't installed: style.css hand-writes the few utilities the page uses.",
+  "devDependencies": {
+    "tailwindcss": "^4.1.0"
+  }
+}

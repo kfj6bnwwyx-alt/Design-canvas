@@ -53,6 +53,26 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5180 --port 4418 --app-port 4428 --draft-port 4438 --project fixtures/bootstrap-html',
       url: 'http://localhost:4418/__canvas/',
     },
+    // A Bootstrap 5 project whose Sass can't be read, and a Tailwind 4 one whose palette isn't known whole: the canvas
+    // asks the page (e2e/classProbes.spec.ts).
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5192 fixtures/bootstrap-probe',
+      url: 'http://localhost:5192',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5192 --port 4470 --app-port 4471 --draft-port 4472 --project fixtures/bootstrap-probe',
+      url: 'http://localhost:4470/__canvas/',
+    },
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5193 fixtures/tailwind-probe',
+      url: 'http://localhost:5193',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5193 --port 4473 --app-port 4474 --draft-port 4475 --project fixtures/tailwind-probe',
+      url: 'http://localhost:4473/__canvas/',
+    },
     // Nothing running yet: the flow in e2e/devserver.spec.ts starts this fixture's dev script from the canvas.
     {
       command:

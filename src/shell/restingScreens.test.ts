@@ -157,6 +157,7 @@ describe('what needs a live page', () => {
       { type: 'describe', requestId: 'd1', selector: 'h1' },
       { type: 'describe-at', requestId: 'd2', x: 1, y: 2 },
       { type: 'working' },
+      { type: 'probe-classes' },
     ] as unknown as Parameters<typeof needsLivePage>[0][])
       expect(needsLivePage(msg), msg.type).toBe(true);
   });

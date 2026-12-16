@@ -1,6 +1,7 @@
 // The inspector runs inside the page, beside whatever else the page runs, so anything it sends could be forged: a page
 // can post a message with the canvas's channel on it. Nothing past the shell's boundary should have to wonder.
 
+import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
@@ -138,6 +139,12 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     requestId: str,
     tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),
     omitted: optional((v) => Number.isInteger(v) && (v as number) >= 0),
+  },
+  'styles-changed': { count: (v) => Number.isInteger(v) && (v as number) >= 0, requestId: optional(str) },
+  'classes-probed': {
+    requestId: str,
+    viewport: num,
+    answers: (v) => Array.isArray(v) && v.length <= MAX_PROBE && v.every(isProbeAnswer),
   },
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },

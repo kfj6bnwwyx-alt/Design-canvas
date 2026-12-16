@@ -1,3 +1,4 @@
+import type { ProbeAsk } from '../shared/classProbe.ts';
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
@@ -85,6 +86,8 @@ const RADII_V4: Record<string, number> = {
 /** Every opacity Tailwind names, by fives: in percent, the field's unit. */
 const OPACITY_PERCENTS = ladderRun(0, 100, 5);
 
+const NOT_ASKED: ReadonlyMap<string, boolean> = new Map();
+
 /** A project's Tailwind, with its theme laid over the defaults. */
 interface Tailwind {
   unit: number;
@@ -105,13 +108,15 @@ interface Tailwind {
   colorsReplaced: boolean;
   /** `rounded-full` is a class: Tailwind's own, or one the config that replaced the radii kept. */
   fullRadius: boolean;
+  /** What the live page said of a class (`bg-noise`): whether it sets a colour. Only names nothing else tells are asked. */
+  probed: ReadonlyMap<string, boolean>;
 }
 
 /** A named table: Tailwind's own with the project's over it, or the project's alone where its config replaced them. */
 const tableOf = (own: Record<string, number> | undefined, defaults: Record<string, number>, replaced: boolean) =>
   replaced ? { ...own } : { ...defaults, ...own };
 
-function themed(theme: TailwindTheme): Tailwind {
+function themed(theme: TailwindTheme, probed: ReadonlyMap<string, boolean> = NOT_ASKED): Tailwind {
   const replaced = new Set(theme.replaces);
   const v4 = theme.version === 4;
   const radii = tableOf(theme.radius, v4 ? RADII_V4 : RADII_V3, replaced.has('radius'));
@@ -128,6 +133,7 @@ function themed(theme: TailwindTheme): Tailwind {
     spacingReplaced: replaced.has('spacing'),
     colorsReplaced: replaced.has('colors'),
     fullRadius: !replaced.has('radius') || Object.hasOwn(radii, 'full'),
+    probed,
   };
 }
 
@@ -295,7 +301,8 @@ const OTHER_UTILITIES = new Set(
 );
 
 /** Whether what follows `bg-` or `text-` is a colour. */
-function isColor({ colors, sizes, v4, paletteRead, colorsReplaced }: Tailwind, v: string): boolean {
+function isColor(tw: Tailwind, v: string, prefix: string): boolean {
+  const { colors, sizes, v4, paletteRead, colorsReplaced } = tw;
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
@@ -306,7 +313,31 @@ function isColor({ colors, sizes, v4, paletteRead, colorsReplaced }: Tailwind, v
   if (KEYWORD_COLORS.has(name)) return true;
   if (paletteRead) return isDefaultColor(name, v4);
   if (Object.hasOwn(sizes, name)) return false;
+  // A name no theme the canvas read names, which the live page was asked about: what it says beats the guess below.
+  const answered = isDefaultColor(name, v4) ? undefined : tw.probed.get(`${prefix}-${name}`);
+  if (answered !== undefined) return answered;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
+}
+
+/**
+ * The classes among `classes` whose colour-ness is only a guess: a `bg-*` or `text-*` name that the theme doesn't name,
+ * that isn't one of Tailwind's own colours or sizes or another of its utilities, in a project whose palette isn't known
+ * to be whole (`paletteRead`). Those are what the live page is asked about (`bg-noise`: is it a colour?).
+ */
+export function colorGuesses(theme: TailwindTheme, classes: string): ProbeAsk[] {
+  const tw = themed(theme);
+  if (tw.paletteRead) return [];
+  const asks = new Map<string, ProbeAsk>();
+  for (const { base } of tokens(classes)) {
+    const m = /^(bg|text)-([^/]+)/.exec(base);
+    const name = m?.[2];
+    if (!m || !name || !COLOR_NAME.test(name) || tw.colors.has(name) || KEYWORD_COLORS.has(name)) continue;
+    if (isDefaultColor(name, tw.v4) || Object.hasOwn(tw.sizes, name) || OTHER_UTILITIES.has(name.split('-')[0]))
+      continue;
+    const cls = `${m[1]}-${name}`;
+    asks.set(cls, { cls, prop: m[1] === 'bg' ? 'background-color' : 'color' });
+  }
+  return [...asks.values()];
 }
 
 /** Whether what follows a prefix is a value of this kind: `text-` and `bg-` have several uses. */
@@ -321,7 +352,7 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
     case 'opacity':
       return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
     case 'color':
-      return isColor(tw, v);
+      return isColor(tw, v, PROPS[prop].tw[0]);
     default:
       return true;
   }
@@ -405,7 +436,7 @@ function describeClass(
 ): string {
   const variant = variantFor(tw, scope);
   const keeping = {
-    isColor: (name: string) => isColor(tw, name),
+    isColor: (name: string) => isColor(tw, name, PROPS[prop].tw[0]),
     modifier: (alpha: number) => alphaModifier(tw, alpha),
   };
   const kept = was && PROPS[prop].kind === 'color' && keptName(keeping, PROPS[prop].tw[0], variant, value, was);
@@ -431,8 +462,8 @@ function classAppliesAt(tw: Tailwind, cls: string, width: number): boolean {
   return range !== null && appliesAt(range, width);
 }
 
-export function tailwindScale(theme: TailwindTheme): CssScale {
-  const tw = themed(theme);
+export function tailwindScale(theme: TailwindTheme, probed?: ReadonlyMap<string, boolean>): CssScale {
+  const tw = themed(theme, probed);
   return {
     css: 'tailwind',
     describe: (prop, value, scope, was) => describeClass(tw, prop, value, scope, was),

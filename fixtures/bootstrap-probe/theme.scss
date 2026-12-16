@@ -1,0 +1,17 @@
+// Values the canvas reads as text can't be worked out here: a function stands in for each. The live page is asked for
+// the class that stands for the value (`p-3`, `text-brand`, `text-primary`), and answers from style.css.
+$spacers: map-merge(
+  $spacers,
+  (
+    3: round(1.375rem),
+  )
+);
+$primary: darken(#0d6efd, 10%);
+$theme-colors: map-merge(
+  $theme-colors,
+  (
+    "brand": mix(red, blue),
+  )
+);
+
+@import "bootstrap/scss/bootstrap";

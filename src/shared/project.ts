@@ -42,6 +42,23 @@ export interface BootstrapTheme {
   fontSizes?: number[];
   /** The corners `rounded-*` set, in px, for what the project changes: `$border-radius` and its sizes. */
   radii?: BootstrapRadii;
+  /**
+   * What the Sass sets but the reader couldn't work out: the canvas asks the live page for these (the class that
+   * stands for each), and Bootstrap's defaults stand in until it answers or where it has no screen to ask.
+   */
+  unread?: BootstrapUnread;
+}
+
+/** Which of a Bootstrap project's values couldn't be read from its Sass (`blame` in `server/detect/sassScope.ts`). */
+export interface BootstrapUnread {
+  /** `$spacer` or `$spacers`: `p-0` to `p-5`. */
+  spacers?: true;
+  /** The `fs-*` numbers (1 to 6) whose size couldn't be read. */
+  fontSizes?: number[];
+  /** The corners whose variable couldn't be read. */
+  radii?: Array<keyof BootstrapRadii>;
+  /** The theme colours, by name, that couldn't be read: `text-brand`. */
+  colors?: string[];
 }
 
 /** `rounded-1` is `sm`, `rounded` and `rounded-2` are `base`, `rounded-3` is `lg`, then `xl`, `xxl` and `pill`. */

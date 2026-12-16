@@ -6,7 +6,15 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
-import { afterReload, type Finding, failureReason, loadsOf, type Pages, toReload } from './reloadForCheck.ts';
+import {
+  afterReload,
+  type Finding,
+  failureReason,
+  loadsOf,
+  type Pages,
+  type Seen,
+  toReload,
+} from './reloadForCheck.ts';
 import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
@@ -111,6 +119,7 @@ interface Settled {
   found: Finding[];
   reloaded: string[];
   kept: string[];
+  updated: string[];
 }
 
 /**
@@ -129,15 +138,17 @@ async function problemsOnceSettled(
         checks.map((c) => c.frameId),
         pages,
       )
-    : new Map<string, number>();
+    : new Map<string, Seen>();
   const until = Date.now() + VERIFY_FOR;
   const first = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
-  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [] };
-  const { reload, kept } = toReload(first, since, pages);
-  if (!reload.length) return { found: first, reloaded: [], kept };
+  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [], updated: [] };
+  // An adopted sheet replaced is announced by nothing: the screens are asked to look before one is taken to have had no update.
+  await pages.refresh?.([...new Set(first.map((f) => f.frameId))]);
+  const { reload, kept, updated } = toReload(first, since, pages);
+  if (!reload.length) return { found: first, reloaded: [], kept, updated };
   for (const frameId of reload) pages.reload(frameId);
   const again = await lookUntil(t, checks, probe, latest, afterReload(reload, since, pages));
-  return again && { found: again, reloaded: reload, kept };
+  return again && { found: again, reloaded: reload, kept, updated };
 }
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
@@ -203,7 +214,11 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     const unique = [...new Set(settled.found.map((f) => f.problem))];
     if (!unique.length) return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
     latest.current.restorePreview(t);
-    const outcome = { reloaded: settled.reloaded.length > 0, kept: settled.kept.length > 0 };
+    const outcome = {
+      reloaded: settled.reloaded.length > 0,
+      kept: settled.kept.length > 0,
+      updated: settled.updated.length > 0,
+    };
     await latest.current.setStatus(t.edit.id, 'failed', failureReason(unique, outcome));
   };
 
