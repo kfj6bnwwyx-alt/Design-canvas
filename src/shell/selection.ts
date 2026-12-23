@@ -3,6 +3,7 @@ import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { connectorRoute } from './connectorRoute.ts';
 import { connectorLine } from './connectors.ts';
+import { gapsOverScreens } from './headingStand.ts';
 import { headingBox, headingBoxAt } from './headings.ts';
 import { DOC_HEIGHT } from './shapes.ts';
 import { type Box, LABEL_SPACE } from './viewport.ts';
@@ -64,7 +65,7 @@ function noteBox(id: string, board: Board): Box | null {
 function headingSelectionBox(id: string, board: Board, z?: number): Box | null {
   const h = board.headings?.find((x) => x.id === id);
   if (!h) return null;
-  return z === undefined ? headingBox(h) : headingBoxAt(h, z);
+  return z === undefined ? headingBox(h) : headingBoxAt(h, z, gapsOverScreens([h], board.frames)[h.id]);
 }
 
 function docBox(id: string, board: Board): Box | null {

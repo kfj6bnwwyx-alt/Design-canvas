@@ -348,3 +348,53 @@ test('far out, the later of two headings that would run into each other gives wa
   for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+=');
   await expect.poll(() => shown('Pricing')).toBe('visible');
 });
+
+test('far out, a heading over a screen grows upward and leaves the screen’s name clear', async ({ page, request }) => {
+  // Put close over the screens' names, as by hand, and where add_heading puts one above a screen.
+  const frames = [
+    { id: 'a0', path: '/', device: 'Laptop', x: 0, y: 400 },
+    { id: 'a1', path: '/', device: 'Laptop', x: 1800, y: 400 },
+  ];
+  const headings = [
+    { id: 'snug', x: 0, y: 292, text: 'Marketing', size: 'm' },
+    { id: 'over', x: 1800, y: 210, text: 'Pricing', size: 'm', sub: 'Plans' },
+  ];
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes: [], connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(2);
+  const label = (i: number) => page.locator('.device-label').nth(i);
+  await expect(label(1)).toBeVisible();
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  const zoom = page.locator('.zoom-menu .menu-select');
+
+  // At its own size a heading is where it was put: its top left is its point.
+  await page.keyboard.press('Shift+0');
+  await expect(zoom).toHaveText('100%');
+  const corner = (i: number) =>
+    heading(page)
+      .nth(i)
+      .evaluate((el) => {
+        const drawn = el.getBoundingClientRect();
+        const world = el.parentElement?.getBoundingClientRect();
+        return [drawn.x - (world?.x ?? 0), drawn.y - (world?.y ?? 0)];
+      });
+  for (const [i, h] of headings.entries()) {
+    const [x, y] = await corner(i);
+    expect(x).toBeCloseTo(h.x, 0);
+    expect(y).toBeCloseTo(h.y, 0);
+  }
+
+  // 10% is further out than the 12% this was seen at: a heading's type is at its floor and far taller than its own.
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+-');
+  await expect(zoom).toHaveText('1%');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ControlOrMeta+=');
+  await expect(zoom).toHaveText('10%');
+  for (const i of [0, 1]) {
+    const [title, name] = [await heading(page).nth(i).boundingBox(), await label(i).boundingBox()];
+    if (!title || !name) throw new Error('not drawn');
+    expect(title.height).toBeGreaterThan(20);
+    expect(title.y + title.height).toBeLessThanOrEqual(name.y);
+  }
+});

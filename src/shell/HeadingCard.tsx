@@ -1,5 +1,6 @@
 import { memo, type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { Heading } from './board.ts';
+import { standVars } from './headingStand.ts';
 import { MAX_HEADING_TEXT, oneLine } from './headings.ts';
 import { dragStyle, useDragPlace } from './useItemDragView.ts';
 import './Headings.css';
@@ -19,6 +20,8 @@ interface Props {
   events: HeadingEvents;
   /** Its rank among the headings that give way far out (headingYield.ts), if it is one. */
   yieldRank?: number;
+  /** How far over a screen it stands, if it does (headingStand.ts). */
+  gap?: number;
 }
 
 /** The class a heading's size and side give it. */
@@ -26,7 +29,7 @@ export const headingClass = (h: Pick<Heading, 'size' | 'align'>, more = ''): str
   `heading heading-${h.size}${h.align === 'right' ? ' is-right' : ''}${more}`;
 
 /** A heading on the canvas: type with no box, moved by its text, written in place with a double-click. */
-export const HeadingCard = memo(function HeadingCard({ heading, selected, editing, events, yieldRank }: Props) {
+export const HeadingCard = memo(function HeadingCard({ heading, selected, editing, events, yieldRank, gap }: Props) {
   const dragged = dragStyle(useDragPlace(heading.id), heading.x, heading.y);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
@@ -34,7 +37,7 @@ export const HeadingCard = memo(function HeadingCard({ heading, selected, editin
       data-canvas-item={`heading:${heading.id}`}
       className={headingClass(heading, selected ? ' is-selected' : '')}
       data-yield={yieldRank}
-      style={{ left: heading.x, top: heading.y, ...dragged }}
+      style={{ left: heading.x, top: heading.y, ...standVars(heading, gap), ...dragged }}
       onPointerDown={(e) => events.onPointerDown(e, heading)}
       onDoubleClick={() => events.onEdit(heading.id)}
     >
