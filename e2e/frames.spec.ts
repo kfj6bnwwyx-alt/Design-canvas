@@ -485,9 +485,12 @@ test('a pin follows its element when the page changes after standing still', asy
     (el as HTMLElement).style.marginLeft = '120px';
   });
   await expect.poll(async () => (await offset()).buttonX).toBeGreaterThan(before.buttonX + 10);
-  await page.waitForTimeout(500);
-  const after = await offset();
-  expect({ x: after.x, y: after.y }).toEqual({ x: before.x, y: before.y });
+  await button.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const place = async () => {
+    const { x, y } = await offset();
+    return { x, y };
+  };
+  await expect.poll(place).toEqual({ x: before.x, y: before.y });
   await clearComments(page);
 });
 
