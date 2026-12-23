@@ -5,20 +5,24 @@
 // that formatting is taken off, the fewest marks first, until the block reads back; the editor takes it off too and
 // says so. Text with no formatting always reads back, so every block can be written.
 
-import type { MarkType, Node as PmNode, Schema } from '@tiptap/pm/model';
+import { Fragment, type MarkType, type Node as PmNode, type Schema } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
-import { parseMarkdown } from '../../shared/markdown.ts';
+import { parseForEditor } from '../../shared/markdown.ts';
 import { applyFixes, type Fix, type Removal, type Replace } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
-import { fitHtml, htmlText } from './htmlFit.ts';
-import { STYLE, type Style } from './inline.ts';
+import { opensBlock, STYLE, type Style } from './inline.ts';
 import { marksLeftOff } from './leftOff.ts';
 import { isBlank, meaning } from './meaning.ts';
+import { fitPieces, textFix } from './pieceFit.ts';
+import { asText, holds, isPiece, standIns } from './pieces.ts';
 import { type Around, blockMarkdown, listMarker } from './toMd.ts';
 
-/** The block this Markdown reads as, alone, or null if it reads as anything else. */
-export function readBlock(md: string, schema: Schema): PmNode | null {
-  const back = parseMarkdown(md);
+/**
+ * The block this Markdown reads as, alone, or null if it reads as anything else. `defs`: the definitions its references
+ * need (`standIns`).
+ */
+export function readBlock(md: string, schema: Schema, defs = ''): PmNode | null {
+  const back = parseForEditor(`${defs}${md}`);
   const json = back.length === 1 && back[0] ? strictJson(back[0]) : null;
   if (!json) return null;
   try {
@@ -34,6 +38,7 @@ const STYLES: Style[] = [
   ...DELIMITERS,
   ...DELIMITERS.map((d) => ({ ...d, split: true })),
   ...DELIMITERS.map((d) => ({ ...d, split: true, links: true })),
+  ...DELIMITERS.map((d) => ({ ...d, short: true })),
   ...DELIMITERS.map((d) => ({ ...d, loose: true })),
   ...DELIMITERS.map((d) => ({ ...d, split: true, loose: true })),
   ...DELIMITERS.map((d) => ({ ...d, split: true, links: true, loose: true })),
@@ -41,22 +46,13 @@ const STYLES: Style[] = [
 
 const EMPHASIS = ['bold', 'italic', 'strike'];
 
-const holds = (node: PmNode, test: (child: PmNode) => boolean) => {
-  let found = false;
-  node.descendants((child) => {
-    found ||= test(child);
-    return !found;
-  });
-  return found;
-};
-
 const hasEmphasis = (node: PmNode) => holds(node, (child) => child.marks.some((m) => EMPHASIS.includes(m.type.name)));
 
-/** The ways of writing to try for a block: with raw HTML in it, each again with that kept from opening a block. */
+/** The ways of writing to try for a block: with a piece that could open a block, each again with that kept from it. */
 function stylesFor(node: PmNode): Style[] {
   const styles = hasEmphasis(node) ? STYLES : [STYLE];
-  const html = holds(node, (child) => child.type.name === 'mdHtml');
-  return html ? [...styles, ...styles.map((s) => ({ ...s, guarded: true }))] : styles;
+  const opens = holds(node, (child) => isPiece(child) && opensBlock(child));
+  return opens ? [...styles, ...styles.map((s) => ({ ...s, guarded: true }))] : styles;
 }
 
 /** A way of writing a block that reads back: the Markdown, and the formatting it leaves off punctuation. */
@@ -77,7 +73,7 @@ function without(node: PmNode, removals: Removal[]): PmNode {
  * ways of writing that leave it off, and then the block without it must be exactly what's read), or not at all.
  */
 function readsAs(md: string, node: PmNode, loose: boolean): Writing | null {
-  const back = readBlock(md, node.type.schema);
+  const back = readBlock(md, node.type.schema, standIns(node));
   if (!back) return null;
   if (meaning(back) === meaning(node)) return { md, left: [] };
   if (!loose || meaning(back, true) !== meaning(node, true)) return null;
@@ -133,11 +129,16 @@ export function writeBlock(node: PmNode, around: Around): Fresh {
 /** A changed block written formatted, with as little taken off as it takes; the last resort if even that fails. */
 function formatted(node: PmNode, around: Around): Fresh {
   const cells = oneLineCells(node);
-  const html = fitHtml(cells.node);
-  const lines = { node: html.node, fixes: [...cells.fixes, ...html.fixes] };
+  const fitted = fitPieces(cells.node);
+  const lines = { node: fitted.node, fixes: [...cells.fixes, ...fitted.fixes] };
   const writing = firstThatReadsBack(lines.node, around);
   if (writing) {
     return { md: writing.md, node: without(lines.node, writing.left), fixes: [...lines.fixes, ...writing.left] };
+  }
+  const loose = looseFromPieces(lines.node);
+  if (loose) {
+    const fresh = formatted(loose.node, around);
+    return { ...fresh, fixes: [...lines.fixes, ...loose.fixes, ...fresh.fixes] };
   }
   try {
     const fresh = withoutMarks(lines.node, around);
@@ -145,6 +146,54 @@ function formatted(node: PmNode, around: Around): Fresh {
   } catch {
     return flatOrFault(node, around);
   }
+}
+
+/** Whether a text block reads back on its own with no formatting at all. */
+function readsPlain(text: PmNode, cell: boolean): boolean {
+  const bare: PmNode[] = [];
+  text.forEach((child) => {
+    bare.push(child.mark([]));
+  });
+  return firstThatReadsBack(alone(text.type.create(text.attrs, bare), cell), NONE) !== null;
+}
+
+/** The text block with some of its pieces kept as written made text: those at these places in it. */
+function withText(text: PmNode, places: number[]): PmNode {
+  const kids: PmNode[] = [];
+  text.forEach((child, offset) => {
+    kids.push(places.includes(offset) ? asText(child) : child);
+  });
+  return text.copy(Fragment.from(kids));
+}
+
+/** The pieces of a text block that keep it from reading back whatever is taken off it: one if that's enough, else all. */
+function clashing(text: PmNode, cell: boolean): { piece: PmNode; offset: number }[] {
+  const all: { piece: PmNode; offset: number }[] = [];
+  text.forEach((piece, offset) => {
+    if (isPiece(piece)) all.push({ piece, offset });
+  });
+  if (!all.length || readsPlain(text, cell)) return [];
+  const one = all.findLast(({ offset }) => readsPlain(withText(text, [offset]), cell));
+  return one ? [one] : all;
+}
+
+/**
+ * The block with the pieces kept as written that can't be in one line together made text, as `[a`b]` and `[c`d]` can't:
+ * between the two it would be code. Null when that isn't what keeps it from reading back.
+ */
+function looseFromPieces(node: PmNode): { node: PmNode; fixes: Replace[] } | null {
+  if (!holds(node, isPiece)) return null;
+  const { schema } = node.type;
+  const doc = schema.node('doc', null, [node]);
+  const fixes: Replace[] = [];
+  doc.descendants((text, pos, parent) => {
+    if (!text.isTextblock) return true;
+    for (const { piece, offset } of clashing(text, !!parent?.type.spec.tableRole))
+      fixes.push(textFix(piece, pos + 1 + offset, 'piece'));
+    return false;
+  });
+  fixes.reverse();
+  return fixes.length ? { node: applyFixes(new Transform(doc), fixes).doc.firstChild as PmNode, fixes } : null;
 }
 
 /** Whether a block holds Markdown kept as written inside it, which the schema doesn't allow and can't be written. */
@@ -157,7 +206,10 @@ function flatOrFault(node: PmNode, around: Around): Fresh {
   return flat;
 }
 
-/** A block's text as one plain paragraph: each text block's, a line break between, code's lines as lines, HTML as text. */
+/**
+ * A block's text as one plain paragraph: each text block's, a line break between, code's lines as lines, and its
+ * pieces kept as written as text.
+ */
 function plainParagraph(node: PmNode): PmNode {
   const { schema } = node.type;
   const inline: PmNode[] = [];
@@ -171,7 +223,7 @@ function plainParagraph(node: PmNode): PmNode {
       });
     } else {
       block.forEach((child) => {
-        inline.push(child.type.name === 'mdHtml' ? htmlText(child) : child.mark([]));
+        inline.push(isPiece(child) ? asText(child) : child.mark([]));
       });
     }
   };
@@ -371,7 +423,7 @@ function markedChars(text: PmNode): string[] {
 
 /** Where, in a text block's content, what its usual writing reads back as first differs from it: 0 if unknown. */
 function failureAt(text: PmNode, cell: boolean): number {
-  const back = readBlock(blockMarkdown(alone(text, cell), NONE), text.type.schema);
+  const back = readBlock(blockMarkdown(alone(text, cell), NONE), text.type.schema, standIns(text));
   let read: PmNode | null = null;
   back?.descendants((node) => {
     read ??= node.isTextblock ? node : null;

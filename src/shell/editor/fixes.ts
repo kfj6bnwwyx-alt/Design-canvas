@@ -17,10 +17,14 @@ export interface Replace {
   from: number;
   to: number;
   node: PmNode;
-  /** A whole block made plain text, the last resort (`flattened` in `fresh.ts`). With neither this nor `html`, a cell. */
+  /** A whole block made plain text, the last resort (`flattened` in `fresh.ts`). With none of these, a cell. */
   flat?: boolean;
-  /** Raw HTML made text, where Markdown can't hold it (`htmlFit.ts`). */
+  /** Raw HTML made text in a table cell, where a `|` in it can't be held (`pieceFit.ts`). */
   html?: boolean;
+  /** Another piece kept as written made text, where Markdown can't hold it. */
+  piece?: boolean;
+  /** A space put after a reference, which would otherwise be read with what follows it. */
+  apart?: boolean;
 }
 
 export type Fix = Removal | Replace;
@@ -42,11 +46,13 @@ export function applyFixes<T extends Transform>(tr: T, fixes: Fix[]): T {
   return tr;
 }
 
-/** What was taken off or changed, once each: mark names, `cell` for a cell made one line, `flat`, `html`. */
+/** What was taken off or changed, once each: mark names, `cell` for a cell made one line, `flat`, `html`, `piece`, `apart`. */
 export const fixNames = (fixes: Fix[]): string[] => [...new Set(fixes.map(fixName))];
 
-/** What a fix changes: a mark's name, `flat`, `html`, or `cell`. */
+const REPLACED = ['flat', 'html', 'piece', 'apart'] as const;
+
+/** What a fix changes: a mark's name, or why something was replaced: one of `REPLACED`, or `cell`. */
 export function fixName(fix: Fix): string {
   if (isRemoval(fix)) return fix.mark;
-  return fix.flat ? 'flat' : fix.html ? 'html' : 'cell';
+  return REPLACED.find((why) => fix[why]) ?? 'cell';
 }

@@ -2,7 +2,16 @@
 // turned into an HTML string: whoever shows the tree builds elements from it, so nothing in a document can become
 // markup. Raw HTML in the source is kept as text, and a link or image only carries an address that is safe to follow.
 
-import type { FootnoteDefinition, Link, Nodes, PhrasingContent, Root, RootContent } from 'mdast';
+import type {
+  FootnoteDefinition,
+  ImageReference,
+  Link,
+  LinkReference,
+  Nodes,
+  PhrasingContent,
+  Root,
+  RootContent,
+} from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
@@ -24,7 +33,15 @@ export type MdInline =
   | { t: 'image'; src: string; alt: string }
   /** A footnote's marker: note number `n`, the `k`th time it's cited. Only `parseDocument` makes one. */
   | { t: 'note'; id: string; n: number; k: number }
+  /** A piece of a line the editor keeps as written (`pieceKind`). Only `parseForEditor` and the spans have one. */
+  | { t: 'piece'; kind: PieceKind; md: string; def: string }
   | { t: 'br' };
+
+/**
+ * What a piece of a line kept as written is: raw HTML, a footnote's marker, a reference (`[a][ref]`, `[ref][]`), one of
+ * a single part (`[ref]`), or a link or image with a title.
+ */
+export type PieceKind = 'html' | 'note' | 'ref' | 'short' | 'titled';
 
 /** A footnote at the foot of a document: its number, how many times it's cited, and what it says. */
 export interface MdNote {
@@ -68,6 +85,8 @@ interface Ctx {
   nodes: number;
   defs: Map<string, string>;
   doc?: DocState;
+  /** The text the nodes were read from, when it's read for the editor, which keeps some pieces of a line as written. */
+  source?: string;
 }
 
 /** Counts one more node; false once the document has used its share. */
@@ -111,6 +130,7 @@ const plainOf = (nodes: MdInline[]): string =>
     .map((n) => {
       if (n.t === 'text' || n.t === 'code') return n.text;
       if (n.t === 'image') return n.alt;
+      if (n.t === 'piece') return n.md;
       if (n.t === 'br') return ' ';
       return n.t === 'note' ? '' : plainOf(n.children);
     })
@@ -215,7 +235,49 @@ function cite(ctx: Ctx, id: string, label: string): MdInline[] {
   return [{ t: 'note', id, n: seen.n, k: seen.refs }];
 }
 
+const kindOfReference = (node: LinkReference | ImageReference) => (node.referenceType === 'shortcut' ? 'short' : 'ref');
+
+/**
+ * Which piece of a line a node is held as in the editor, exactly as written, as its tree has no place for all it says:
+ * null for what it shows formatted, for one over two lines (which can't go where a line can't end), and for a titled
+ * link or image whose address isn't one it may keep (`safeHref`).
+ */
+export function pieceKind(node: Nodes): PieceKind | null {
+  if (node.position?.start.line !== node.position?.end.line) return null;
+  switch (node.type) {
+    case 'footnoteReference':
+      return 'note';
+    case 'linkReference':
+    case 'imageReference':
+      return kindOfReference(node);
+    case 'link':
+    case 'image':
+      return node.title && safeHref(node.url) !== null ? 'titled' : null;
+    default:
+      return null;
+  }
+}
+
+/** A definition of the label a reference uses, so the reference reads as one away from its document. */
+function standInFor(node: PhrasingContent): string {
+  if (node.type === 'footnoteReference') return `[^${node.identifier}]: x`;
+  return 'identifier' in node ? `[${node.identifier}]: x` : '';
+}
+
+/** The node as a piece kept as written, if it's read for the editor and is one. */
+function piece(node: PhrasingContent, ctx: Ctx): MdInline | null {
+  const kind = ctx.source === undefined ? null : pieceKind(node);
+  if (!kind || !node.position) return null;
+  const md = ctx.source?.slice(node.position.start.offset, node.position.end.offset) ?? '';
+  return { t: 'piece', kind, md, def: standInFor(node) };
+}
+
 function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
+  const kept = piece(node, ctx);
+  return kept ? [kept] : shownInline(node, ctx, depth);
+}
+
+function shownInline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
   switch (node.type) {
     case 'text':
       return [text(node.value)];
@@ -891,6 +953,12 @@ function parseParts(lines: string[], end: number): { parts: Part[]; covered: num
   return { parts, covered: last ? last.from + last.lines : 0 };
 }
 
+/** The definitions anywhere in a node, each on a line of its own as if it stood alone. */
+export function definitionsIn(node: Nodes): string[] {
+  const links = [...collectDefs(node, new Map())].map(([id, url]) => `[${id}]: <${url.replace(/[\\<>&]/g, '\\$&')}>`);
+  return [...links, ...[...footnotesOf(node, new Set())].map((id) => `[^${id}]: x`)];
+}
+
 /** Said before the part of a document there wasn't time to read, so it isn't taken for broken Markdown. */
 export const REST_NOTE = 'The rest is shown without formatting: it is too long or complex to read in time.';
 
@@ -899,19 +967,38 @@ export const REST_NOTE = 'The rest is shown without formatting: it is too long o
  * or hostile file can't stall the board. It never throws: if the parser fails anyway, or the text can't be bounded, it
  * is shown as written.
  */
-export const parseMarkdown = (source: string, budget = PARSE_BUDGET): MdBlock[] => parseWith(source, budget, false);
+export const parseMarkdown = (source: string, budget = PARSE_BUDGET): MdBlock[] =>
+  parseWith(source, budget, (parts) => blocksOfTree(wholeOf(parts)));
 
 /**
  * A document as it is shown: `parseMarkdown`, with what depends on the whole of it. Headings have ids, and a link to
  * one (`[text](#id)`) is kept. The editor reads blocks one at a time, so it uses `parseMarkdown`.
  */
-export const parseDocument = (source: string, budget = PARSE_BUDGET): MdBlock[] => parseWith(source, budget, true);
+export const parseDocument = (source: string, budget = PARSE_BUDGET): MdBlock[] =>
+  parseWith(source, budget, (parts) => blocksOfTree(wholeOf(parts), true));
 
-function parseWith(source: string, budget: number, shown: boolean): MdBlock[] {
+/** Markdown as the document editor reads it: `parseMarkdown`, with the pieces of a line it keeps as written. */
+export const parseForEditor = (source: string, budget = PARSE_BUDGET): MdBlock[] =>
+  parseWith(source, budget, heldBlocks);
+
+const wholeOf = (parts: Part[]): Root => ({ type: 'root', children: parts.flatMap((p) => p.nodes) });
+
+/** The text a part's nodes were read from, as their places count it: the parser drops a byte-order mark it starts with. */
+const readFrom = (part: Part): string => part.text.replace(/^\uFEFF/, '');
+
+function heldBlocks(parts: Part[]): MdBlock[] {
+  const ctx: Ctx = { nodes: 0, defs: collectDefs(wholeOf(parts), new Map()) };
+  return parts.flatMap((part) => {
+    ctx.source = readFrom(part);
+    return blocksOf(part.nodes, ctx, 0);
+  });
+}
+
+function parseWith(source: string, budget: number, read: (parts: Part[]) => MdBlock[]): MdBlock[] {
   const lines = sourceLines(source);
   try {
     const { parts, covered } = parseParts(lines, performance.now() + budget);
-    const blocks = blocksOfTree({ type: 'root', children: parts.flatMap((p) => p.nodes) }, shown);
+    const blocks = read(parts);
     const rest = lines.slice(covered).join('\n');
     if (!rest.trim()) return blocks;
     const note: MdBlock = { t: 'paragraph', children: [{ t: 'em', children: [text(REST_NOTE)] }] };
@@ -929,7 +1016,7 @@ export interface MdSpan {
   from: number;
   to: number;
   node: RootContent;
-  /** What `parseMarkdown` makes of it: none for a definition, one block otherwise. */
+  /** What `parseForEditor` makes of it: none for a definition, one block otherwise. */
   blocks: MdBlock[];
 }
 
@@ -947,6 +1034,7 @@ const lineStarts = (lines: string[]): number[] => {
 function partSpans(part: Part, lines: string[], starts: number[], ctx: Ctx): MdSpan[] | null {
   if (part.text !== lines.slice(part.from, part.from + part.lines).join('\n')) return null;
   const base = starts[part.from] ?? 0;
+  ctx.source = readFrom(part);
   const spans: MdSpan[] = [];
   for (const node of part.nodes) {
     const at = node.position;
@@ -997,7 +1085,7 @@ function spansOf(source: string, budget: number): MdSpan[] | null {
     const { parts, covered } = parseParts(lines, performance.now() + budget);
     if (lines.slice(covered).join('\n').trim()) return null;
     const ctx: Ctx = { nodes: 0, defs: new Map() };
-    collectDefs({ type: 'root', children: parts.flatMap((p) => p.nodes) }, ctx.defs);
+    collectDefs(wholeOf(parts), ctx.defs);
     const starts = lineStarts(lines);
     const spans: MdSpan[] = [];
     for (const part of parts) {

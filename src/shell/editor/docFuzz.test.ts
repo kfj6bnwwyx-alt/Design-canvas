@@ -6,9 +6,10 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
-import { anyEnds, cr, crlf, mixedEnds } from './corpus.ts';
+import { anyEnds, cr, crlf, mixedEnds, REFS } from './corpus.ts';
 import { applyFixes } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
+import { readDefined } from './readDefined.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, readDoc, sourcesOf, writeBlock, writeDocument } from './sourceDoc.ts';
 
@@ -147,10 +148,24 @@ const POOL = [
   'One<br>\n<b>two</b> *<i>three</i>*',
   '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | <!-- c --> |',
   '# <small>Small</small> heading',
+  '* one[^1]\n* two [text][ref], [ref][] and [ref]\n* ![i][ref] *[ref]*',
+  '[ref] starts[^1][^1] and ends [^1]',
+  '> see [a](https://e.com "t")[^1]\n>\n> - ![b](https://e.com/b.png \'t\')',
+  '| h[^1] | [a\\|b][ref] |\n| - | - |\n| [ref] | [c](https://e.com "p\\|q") |',
+  '## [ref]: heading[^1]',
+  '- [ ] [ref] task\n- [x] [^1]',
+  '[x] box\n\n[x]: https://e.com/x',
+  '> [inner]: https://e.com/i\n\nUses [inner] too',
 ];
 const para = (s: string) => schema.node('paragraph', null, [schema.text(s)]);
-const html = (s: string) => schema.node('mdHtml', { html: s });
+const html = (s: string) => schema.node('mdPiece', { md: s });
 const item = (s: string) => schema.node('listItem', null, [para(s)]);
+const piecesPara = () =>
+  schema.node('paragraph', null, [
+    schema.node('mdPiece', { md: '[x]', kind: 'short', def: '[x]: x' }),
+    schema.text(' y'),
+    schema.node('mdPiece', { md: '[c](https://e.com "t")', kind: 'titled' }),
+  ]);
 const FRESH: (() => PmNode)[] = [
   () => para('fresh para'),
   () => para('- not a list'),
@@ -169,6 +184,14 @@ const FRESH: (() => PmNode)[] = [
   () => schema.node('horizontalRule'),
   () => schema.node('paragraph', null, [html('<div>'), schema.text('html first')]),
   () => schema.node('paragraph', null, [html('<br>')]),
+  () =>
+    schema.node(
+      'paragraph',
+      null,
+      [REFS[0], REFS[1]].map((attrs) => schema.node('mdPiece', attrs)),
+    ),
+  () => schema.node('paragraph', null, [schema.node('mdPiece', REFS[0]), schema.text(': x')]),
+  () => schema.node('bulletList', null, [item('a'), schema.node('listItem', null, [piecesPara()])]),
   () => schema.node('paragraph'),
   () => schema.node('paragraph', null, [schema.text('npm', [markOf('bold'), markOf('code')]), schema.text('を実行')]),
 ];
@@ -177,6 +200,20 @@ const FRESH: (() => PmNode)[] = [
 interface Item {
   node: PmNode;
   kept: string | null;
+}
+
+/** The block with something typed at a place in one of its text blocks, or as it was if it has none. */
+function typedIn(r: Random, was: Item): Item {
+  const spots: number[] = [];
+  const doc = schema.node('doc', null, [was.node]);
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    for (let i = 0; i <= node.content.size; i++) spots.push(pos + 1 + i);
+    return false;
+  });
+  if (!spots.length) return was;
+  const tr = new Transform(doc).insert(r.pick(spots), schema.text(r.pick(['X', '(x)', ': ', '[', '!'])));
+  return { node: tr.doc.child(0), kept: null };
 }
 
 function edit(r: Random, items: Item[]): Item[] {
@@ -189,10 +226,7 @@ function edit(r: Random, items: Item[]): Item[] {
     else if (op === 'ins') out.splice(Math.floor(r.rnd() * (out.length + 1)), 0, { node: r.pick(FRESH)(), kept: null });
     else if (op === 'dup') out.splice(i, 0, { ...(out[i] as Item) });
     else if (op === 'shuffle') out.sort(() => r.rnd() - 0.5);
-    else if (op === 'edit' && out[i]?.node.isTextblock && out[i]?.node.type.name !== 'mdKept') {
-      const node = out[i].node;
-      out[i] = { node: node.copy(node.content.append(Fragment.from(schema.text('X')))), kept: null };
-    }
+    else if (op === 'edit' && out[i] && out[i].node.type.name !== 'mdKept') out[i] = typedIn(r, out[i]);
   }
   return out;
 }
@@ -200,7 +234,10 @@ function edit(r: Random, items: Item[]): Item[] {
 /** Why a written document isn't what was meant, or null. */
 function fault(out: string, meant: Item[]): string | null {
   if (!parseMarkdownSpans(out)) return 'its blocks overlap, or it can’t be read';
-  const back = readDoc(out, schema);
+  const back = readDefined(
+    out,
+    meant.map((x) => x.node),
+  );
   if (!back) return 'not read';
   const blocks = back.sources.map((s, i) => ({ text: s.text, node: back.doc.child(i) }));
   const got = blocks.filter((b) => b.text !== SEPARATOR);

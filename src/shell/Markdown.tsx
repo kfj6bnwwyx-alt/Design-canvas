@@ -59,6 +59,9 @@ function Inline({ node }: { node: MdInline }): ReactNode {
       );
     case 'image':
       return <Picture src={node.src} alt={node.alt} />;
+    // Only what the editor reads has one (`parseForEditor`), and nothing here draws that.
+    case 'piece':
+      return node.md;
     case 'br':
       return <br />;
     case 'note':

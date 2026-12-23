@@ -5,6 +5,7 @@
 import type { Mark, Node as PmNode } from '@tiptap/pm/model';
 import { safeHref } from '../../shared/markdown.ts';
 import { altText, codeSpan, destination, escapeText, type TextPlace, writable } from './escape.ts';
+import { isCheckbox, isPiece, isShort, pieceText } from './pieces.ts';
 
 /** A piece of inline content with the marks around it, code aside: code is how a piece is written, not a wrapper. */
 interface Piece {
@@ -26,13 +27,13 @@ const runLength = (pieces: Piece[], from: number, mark: Mark): number => {
 /**
  * The mark to open at `i`: of those not open yet, the one that covers the longest run, links first on a tie. Split:
  * the outermost, around this piece alone, so each piece has its own delimiters (links still cover their whole run).
+ * Short: the one that covers the shortest run.
  */
 function nextMark(
   pieces: Piece[],
   i: number,
   open: readonly Mark[],
-  split: boolean,
-  links: boolean,
+  { split, links, short }: Style,
 ): { mark: Mark; length: number } | null {
   let best: { mark: Mark; length: number } | null = null;
   const marks = [...(pieces[i]?.marks ?? [])]
@@ -41,7 +42,7 @@ function nextMark(
   for (const mark of marks) {
     const run = runLength(pieces, i, mark);
     const length = split && (links || mark.type.name !== 'link') ? 1 : run;
-    if (!best || length > best.length) best = { mark, length };
+    if (!best || (short ? length < best.length : length > best.length)) best = { mark, length };
     if (split) break;
   }
   return best;
@@ -55,6 +56,8 @@ export interface Style {
   split?: boolean;
   /** With `split`, each piece in a link of its own too: `[**a.**](u)[b](u)`, where `[**a.**b](u)` can't close. */
   links?: boolean;
+  /** The mark around the shortest run outermost: `~~*on.*~~*e*`, where neither `*~~on.~~e*` nor `*~~on.~~*` closes. */
+  short?: boolean;
   /**
    * Punctuation at either end of emphasised text left out of the emphasis: `**Note:**text` can't be written, as `**`
    * after a colon and before a letter doesn't close, but `**Note**:text` can. Tried last (`sourceDoc.ts`).
@@ -62,7 +65,8 @@ export interface Style {
   loose?: boolean;
   /**
    * A space, as an entity, before raw HTML that starts a line, where `<div>` would open a block of HTML and not be a
-   * piece of the text. A space there shows nothing.
+   * piece of the text, and before a reference `[x]` there, which would be an item's checkbox. A space there shows
+   * nothing.
    */
   guarded?: boolean;
 }
@@ -74,13 +78,16 @@ interface Ctx {
   style: Style;
 }
 
+/** Whether a piece kept as written could be read as something else where a line starts (`Style.guarded`). */
+export const opensBlock = (piece: PmNode): boolean => piece.attrs.kind === 'html' || isCheckbox(piece);
+
 function leaf(node: PmNode, lineStart: boolean, ctx: Ctx): string {
   if (node.type.name === 'hardBreak') return ctx.place === 'flow' ? '\\\n' : ' ';
   if (node.type.name === 'mdImage') {
     const src = safeHref(String(node.attrs.src ?? ''));
     return src ? `![${altText(String(node.attrs.alt ?? ''))}](${inPlace(destination(src), ctx.place)})` : '';
   }
-  if (node.type.name === 'mdHtml') return `${lineStart && ctx.style.guarded ? '&#32;' : ''}${node.attrs.html}`;
+  if (isPiece(node)) return `${lineStart && ctx.style.guarded && opensBlock(node) ? '&#32;' : ''}${pieceText(node)}`;
   const text = node.text ?? '';
   if (node.marks.some((m) => m.type.name === 'code')) return codeSpan(text, ctx.place);
   return escapeText(text, lineStart, ctx.place, !node.marks.some((m) => m.type.name === 'link'));
@@ -137,12 +144,23 @@ const endsLine = (out: string, lineStart: boolean) => (lineStart && /^[ \t\n]*$/
  */
 const atLineStart = (text: string) => text.replace(/^[ \t\n]+/, '');
 
+/**
+ * What's written after a reference of one part, with a character that would carry it on escaped: `[ref](x)` is a link,
+ * and `[ref]: x` where a block starts defines it.
+ */
+function afterShort(out: string, before: Piece | undefined, text: string, blockStart: boolean): string {
+  if (!before || !isPiece(before.node) || !isShort(before.node) || !out.endsWith(pieceText(before.node))) return text;
+  const defines = blockStart && text.startsWith(':') && out === pieceText(before.node);
+  return defines || text.startsWith('(') ? `\\${text}` : text;
+}
+
 function render(pieces: Piece[], open: readonly Mark[], lineStart: boolean, ctx: Ctx): string {
   let out = '';
   let i = 0;
   while (i < pieces.length) {
     const atStart = endsLine(out, lineStart);
-    const next = nextMark(pieces, i, open, !!ctx.style.split, !!ctx.style.links);
+    const next = nextMark(pieces, i, open, ctx.style);
+    const before = pieces[i - 1];
     let text: string;
     if (next) {
       const run = pieces.slice(i, i + next.length);
@@ -152,7 +170,7 @@ function render(pieces: Piece[], open: readonly Mark[], lineStart: boolean, ctx:
       text = leaf(pieces[i]?.node as PmNode, atStart, ctx);
       i++;
     }
-    out = join(out, atStart ? atLineStart(text) : text);
+    out = join(out, atStart ? atLineStart(text) : afterShort(out, before, text, lineStart && ctx.place === 'flow'));
   }
   return out;
 }

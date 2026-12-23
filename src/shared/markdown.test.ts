@@ -48,7 +48,7 @@ const inlineWords = (nodes: MdInline[]): string =>
       if (n.t === 'text' || n.t === 'code') return n.text;
       if (n.t === 'image') return n.alt;
       if (n.t === 'br') return ' ';
-      return n.t === 'note' ? '' : inlineWords(n.children);
+      return n.t === 'note' || n.t === 'piece' ? '' : inlineWords(n.children);
     })
     .join('');
 
@@ -354,7 +354,7 @@ describe('parseMarkdownSpans: the blocks with where each is in the source', () =
     const source = `See [the site][s].\n\n${filler}\n\n[s]: https://example.com/s\n`;
     const [first] = parseMarkdownSpans(source) ?? [];
     expect(first?.blocks[0]).toMatchObject({
-      children: [{ t: 'text' }, { t: 'link', href: 'https://example.com/s' }, { t: 'text' }],
+      children: [{ t: 'text' }, { t: 'piece', md: '[the site][s]', kind: 'ref' }, { t: 'text' }],
     });
   });
 

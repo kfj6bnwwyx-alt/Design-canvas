@@ -63,6 +63,22 @@ export const CORPUS: Record<string, string> = {
     '## Steps\n\n1. **Cart**: the person reviews items.\n2. **Pay**: card or wallet.\n   - Errors show inline.\n3. **Done**\n\n## Open questions\n\n- [ ] Guest checkout?\n- [x] Saved cards\n\n| Step | Screen |\n| --- | --- |\n| Cart | `/cart` |\n',
 };
 
+/** Pieces of a line kept as written that could be dragged anywhere: some a table cell can't hold, some that would clash. */
+export const REFS: Record<string, string>[] = [
+  { md: '[^1]', kind: 'note', def: '[^1]: x' },
+  { md: '[ref]', kind: 'short', def: '[ref]: x' },
+  { md: '[text][ref]', kind: 'ref', def: '[ref]: x' },
+  { md: '[ref][]', kind: 'ref', def: '[ref]: x' },
+  { md: '![i][ref]', kind: 'ref', def: '[ref]: x' },
+  { md: '![ref]', kind: 'short', def: '[ref]: x' },
+  { md: '[x]', kind: 'short', def: '[x]: x' },
+  { md: '[a|b][ref]', kind: 'ref', def: '[ref]: x' },
+  { md: '[a`b][ref]', kind: 'ref', def: '[ref]: x' },
+  { md: '[*a **b* `c`](https://e.com "t")', kind: 'titled' },
+  { md: '[a](<https://e.com/(x>  \'a "t"\' )', kind: 'titled' },
+  { md: '![i](https://e.com/i.png "a | b")', kind: 'titled' },
+];
+
 /** A text with every line ending as CR LF. */
 export const crlf = (md: string): string => md.replace(/\r?\n/g, '\r\n');
 
