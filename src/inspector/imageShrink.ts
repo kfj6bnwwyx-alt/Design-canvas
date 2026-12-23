@@ -1,5 +1,5 @@
 // A smaller copy of a picture that is already loaded on the page, for a snapshot to carry when the picture as it is
-// won't fit (pageImages.ts): drawn to a canvas at the size it is shown, never above its own, and written out as WebP,
+// won't fit (pageImages.ts): drawn to a canvas at the size it is shown, at the density of the screen the board is on, never above its own, and written out as WebP,
 // or as JPEG (PNG where there is transparency) where the browser doesn't give WebP, with quality and then size stepped
 // down until it fits. A picture whose pixels can't be read (another site's, without CORS, which taints the canvas) gives
 // nothing, and stays a link.
@@ -29,6 +29,20 @@ export function drawSize(natural: Size, shown: Size): Size | null {
   };
 }
 
+/** The most a picture is drawn at for each pixel it is shown at: past it nobody sees the difference, and it costs. */
+const MOST_DENSITY = 3;
+
+/** How many of the screen's pixels there are to one of the page's, as pictures are drawn for it. */
+export const drawDensity = (ratio: number): number =>
+  Number.isFinite(ratio) ? Math.min(MOST_DENSITY, Math.max(1, ratio)) : 1;
+
+/** What a picture is drawn at for a screen of this density, and how much of that is the size it is shown at. */
+export function denseSize(natural: Size, shown: Size, density: number): { size: Size; plain: number } | null {
+  const size = drawSize(natural, { width: shown.width * density, height: shown.height * density });
+  const plain = drawSize(natural, shown);
+  return size && plain ? { size, plain: Math.min(1, plain.width / size.width) } : null;
+}
+
 export interface Try {
   /** Of the size `drawSize` gave. */
   scale: number;
@@ -44,6 +58,15 @@ export function nextTry(tries: number, last: Try, length: number, max: number, s
   const scale = Math.min(last.scale, last.scale * Math.sqrt(max / length) * 0.92);
   if (Math.min(size.width, size.height) * scale < LEAST_SIDE) return null;
   return { scale, quality: QUALITIES[tries] };
+}
+
+/**
+ * What to try after the first try at the screen's density (`plain` is the size shown, of that): the size the room takes,
+ * or, where that is under the size shown, the size shown at full quality, as it would be drawn for a plain screen.
+ */
+export function afterDense(length: number, max: number, plain: number, size: Size): Try | null {
+  const next = nextTry(1, FIRST_TRY, length, max, size);
+  return next && next.scale >= plain ? next : { scale: plain, quality: QUALITIES[0] };
 }
 
 /** The first try. */
@@ -116,10 +139,12 @@ async function drawn(
  * to fit even small. `may` is asked before each try, so nothing is encoded for a page that has come into use.
  */
 export async function shrinkPicture(el: Source, max: number, may: () => boolean): Promise<string | null> {
-  const size = drawSize(naturalOf(el), shownOf(el));
-  if (!size) return null;
+  const dense = denseSize(naturalOf(el), shownOf(el), drawDensity(window.devicePixelRatio));
+  if (!dense) return null;
+  const { size, plain } = dense;
   let attempt: Try | null = FIRST_TRY;
-  for (let tries = 1; attempt && may(); tries++) {
+  // One more than the tries at a plain screen's size: the first, at the density.
+  for (let tries = plain < 1 ? 0 : 1; attempt && may(); tries++) {
     let data: string;
     try {
       const d = await drawn(el, size, attempt.scale);
@@ -131,7 +156,7 @@ export async function shrinkPicture(el: Source, max: number, may: () => boolean)
       return null; // A tainted canvas.
     }
     if (data.length <= max) return data;
-    attempt = nextTry(tries, attempt, data.length, max, size);
+    attempt = tries === 0 ? afterDense(data.length, max, plain, size) : nextTry(tries, attempt, data.length, max, size);
   }
   return null;
 }

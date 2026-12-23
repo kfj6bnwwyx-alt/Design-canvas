@@ -56,6 +56,11 @@ requestAnimationFrame(loop);
 /** A page of links: to another page of the app that has a snapshot, to one that has none, and to another site. */
 const LINKS = `<!doctype html><title>Links</title><h1>Links page</h1>
 <p><a id="to-shadow" href="/shadow">Shadow</a> <a id="nowhere" href="/not-seen">Nowhere</a> <a id="out" href="https://example.com/x">Out</a></p>`;
+/** A single-page app someone stays in: its button takes it to its orders, in the page, where there is a field. */
+const STAY = `<!doctype html><title>Stay</title><h1>Home</h1><button id="go">Orders</button><script>
+document.getElementById('go').onclick = () => { history.pushState(null, '', '/stay/orders');
+  document.body.innerHTML = '<h1>Your orders</h1><input id="note">'; };
+</script>`;
 /** A not-found page someone designed, served as the 404 it is. */
 const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
 
@@ -65,6 +70,8 @@ const files: Record<string, [string, string | Buffer]> = {
   '/dialog': ['text/html; charset=utf-8', DIALOG],
   '/arrive': ['text/html; charset=utf-8', ARRIVING],
   '/links': ['text/html; charset=utf-8', LINKS],
+  '/stay': ['text/html; charset=utf-8', STAY],
+  '/stay/orders': ['text/html; charset=utf-8', STAY],
   '/login': ['text/html; charset=utf-8', '<!doctype html><title>Login</title><h1>Please sign in</h1>'],
   '/style.css': ['text/css', '.title { color: rgb(200, 0, 0); }'],
   '/logo.png': ['image/png', PNG],
@@ -682,6 +689,19 @@ test('with the app down, a link clicked in Interact on a snapshot goes to that p
   await expect(there.getByText(/Shadow content: \d+ open orders/)).toBeVisible({ timeout: 20_000 });
   await shoot(page, 'link-followed-in-snapshot');
 
+  // Back, on the screen's name bar: the page the link was on, and no further back. No step of undo's.
+  const back = screen.getByRole('button', { name: 'Back' });
+  await expect(back).toHaveAttribute('title', 'Back to /links');
+  await expect(page.locator('[data-canvas-item="frame:k1"]').getByRole('button', { name: 'Back' })).toHaveCount(0);
+  await back.click();
+  await expect(frame.locator('h1')).toHaveText('Links page', { timeout: 20_000 });
+  await expect(back).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(frame.locator('h1')).toHaveText('Links page');
+  await clickLink(page, screen, frame.locator('#to-shadow'));
+  await expect(there.getByText(/Shadow content: \d+ open orders/)).toBeVisible({ timeout: 20_000 });
+  await expect(back).toBeVisible();
+
   // The app is back: the live page of the screen is at the page the link went to.
   await startSite();
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 30_000 });
@@ -693,6 +713,53 @@ test('with the app down, a link clicked in Interact on a snapshot goes to that p
   ).toBeVisible({
     timeout: 30_000,
   });
+  // And there is no way back any more: the live page has its own.
+  await expect(back).toHaveCount(0);
+});
+
+test('a page reached and stayed on in Interact is kept while it is left still, and shows once the app stops', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  if (!site) await startSite();
+  const frames = [{ id: 's0', path: '/stay', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  const screen = page.locator('[data-canvas-item="frame:s0"]');
+  const live = screen.locator('> iframe').contentFrame();
+  await expect(live.locator('h1')).toHaveText('Home');
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  const pressIn = async (selector: string) => {
+    const at = await live.locator(selector).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const box = await screen.locator('> iframe').evaluate((f) => {
+      const r = f.getBoundingClientRect();
+      return { left: r.left, top: r.top, scale: r.width / (f as HTMLIFrameElement).clientWidth };
+    });
+    await page.mouse.click(box.left + at.x * box.scale, box.top + at.y * box.scale);
+  };
+  await pressIn('#go');
+  await expect(live.locator('h1')).toHaveText('Your orders');
+  // A note half written, the pointer over the page and the focus in it from here on: it never stops being in use.
+  await pressIn('#note');
+  await page.keyboard.type('Call Ann');
+  await expect(live.locator('#note')).toHaveValue('Call Ann');
+  await expect
+    .poll(async () => (await listed(request)).map((s) => s.page), { timeout: 60_000, intervals: [1000] })
+    .toContain('/stay/orders');
+  const kept = (await listed(request)).find((s) => s.page === '/stay/orders');
+  const html = await fs.readFile(path.join(project, '.canvas/snapshots', `${kept?.id}.html`), 'utf8');
+  expect(html).not.toContain('Call Ann');
+
+  await stopSite();
+  const seen = screen.locator('.device-snapshot iframe').contentFrame();
+  await expect(seen.locator('h1')).toHaveText('Your orders', { timeout: 30_000 });
+  await expect(seen.locator('#note')).toHaveValue('');
+  await shoot(page, 'route-kept-in-interact');
+  await startSite();
 });
 
 test('screenshot_page as_seen pictures the saved snapshot with no network, and a page behind a login says as_seen exists', async ({

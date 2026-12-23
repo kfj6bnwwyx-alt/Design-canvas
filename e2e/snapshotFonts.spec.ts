@@ -36,16 +36,26 @@ const PAGE = `<!doctype html><html><head><title>Fonts</title>
 #ref { font-family: monospace; }
 .hero { width: 40px; height: 40px; margin: 8px; background: url('/bg/hero.png') center / cover; }
 .hero::before { content: ''; display: block; width: 10px; height: 10px; background-image: url('/bg/hero.png'); }
+#pics { display: flex; gap: 24px; margin: 24px; }
+#pics > * { width: 80px; height: 80px; }
+#mask { background: seagreen; mask: url('/bg/mask.svg') center / contain no-repeat; }
+#border { box-sizing: border-box; border: 16px solid transparent; border-image: url('/bg/border.svg') 10 / 16px round; }
+#list { list-style-image: url('/bg/dot.svg'); font-size: 24px; }
+#badge::before { content: url('/bg/badge.svg'); }
 </style>
 <link rel="stylesheet" href="http://localhost:${CDN_PORT}/linked.css"></head>
 <body><h1>Fonts and backgrounds</h1>
 <span id="own" class="t">AAA</span> <span id="imp" class="t">AAA</span> <span id="lnk" class="t">AAA</span>
 <span id="ref" class="t">AAA</span>
 <div id="hero" class="hero"></div><div id="inline" class="hero" style="background: url(/bg/hero.png)"></div>
+<div id="pics"><div id="mask"></div><div id="border"></div><ul id="list"><li>One</li></ul><div id="badge"></div></div>
 </body></html>`;
 
 const face = (family: string) =>
   `@font-face { font-family: '${family}'; src: url('http://localhost:${CDN_PORT}/f/${family.split(' ')[0].toLowerCase()}.ttf') format('truetype'); }`;
+
+/** A star, in place of each picture a stylesheet shows other than as a background. */
+const STAR = `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30"><path fill="crimson" d="M15 1l4 9 10 1-8 7 3 10-9-6-9 6 3-10-8-7 10-1z"/></svg>`;
 
 const sites: http.Server[] = [];
 let canvas: ChildProcess;
@@ -63,6 +73,7 @@ async function startSites(): Promise<void> {
     const { pathname } = new URL(req.url ?? '/', 'http://x');
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
     if (pathname.startsWith('/f/')) return res.writeHead(200, { 'content-type': 'font/ttf' }).end(font);
+    if (pathname.endsWith('.svg')) return res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(STAR);
     if (pathname === '/bg/hero.png') return res.writeHead(200, { 'content-type': 'image/png' }).end(PIXEL);
     res.writeHead(404).end();
   });
@@ -144,7 +155,7 @@ const widths = (frame: ReturnType<ReturnType<Page['locator']>['contentFrame']>) 
     .locator('.t')
     .evaluateAll((els) => Object.fromEntries(els.map((el) => [el.id, el.getBoundingClientRect().width])));
 
-test('a snapshot carries the fonts a page uses and its background images, where it may ask for nothing', async ({
+test('a snapshot carries the fonts a page uses and its CSS pictures, where it may ask for nothing', async ({
   page,
   request,
 }) => {
@@ -166,7 +177,7 @@ test('a snapshot carries the fonts a page uses and its background images, where 
   // The three faces in use are in it as data, the one never used is not, and nothing is left to ask for.
   expect(html.match(/font-family:"?(Own|Imported|Linked) Face/g)).toHaveLength(3);
   expect(html.match(/src:url\("data:font\//g)).toHaveLength(3);
-  expect(html).not.toMatch(/Never Used|\.ttf|@import|imported\.css|linked\.css|hero\.png/);
+  expect(html).not.toMatch(/Never Used|\.ttf|@import|imported\.css|linked\.css|hero\.png|\/bg\//);
   expect(Buffer.byteLength(html)).toBeLessThan(4_000_000);
 
   await stopSites();
@@ -184,5 +195,21 @@ test('a snapshot carries the fonts a page uses and its background images, where 
   for (const image of backgrounds) expect(image).toContain('data:image/png');
   const pseudo = await frame.locator('#hero').evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
   expect(pseudo).toContain('data:image/png');
-  expect(refused.filter((u) => /\.(ttf|woff2?|png|css)(\?|$)/.test(u))).toEqual([]);
+  // Its mask, border, list and content pictures too, each in its place and each as data.
+  const pictures = await frame.locator('#pics').evaluate((pics) => {
+    const of = (id: string, prop: string, pseudo?: string) =>
+      getComputedStyle(pics.querySelector(id) as Element, pseudo).getPropertyValue(prop);
+    return [
+      of('#mask', 'mask-image'),
+      of('#border', 'border-image-source'),
+      of('#list', 'list-style-image'),
+      of('#badge', 'content', '::before'),
+    ];
+  });
+  for (const image of pictures) expect(image).toContain('data:image/svg+xml');
+  // The badge takes the room its picture has, which one that didn't come would not.
+  expect(await frame.locator('#badge').evaluate((el) => el.scrollHeight)).toBeGreaterThanOrEqual(30);
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, 'css-pictures.png') });
+  expect(refused.filter((u) => /\.(ttf|woff2?|png|svg|css)(\?|$)/.test(u))).toEqual([]);
 });

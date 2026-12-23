@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
-import { markedPrivate, maskText, underPrivate, wordsAttribute } from './pagePrivate.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { leaveOut, leavingOut, markedPrivate, maskText, underPrivate, wordsAttribute } from './pagePrivate.ts';
 
 const html = (markup: string) => {
   document.body.innerHTML = markup;
@@ -47,4 +47,26 @@ it('masks text to blocks of the same length and keeps its spaces', () => {
 it('knows the attributes that hold words', () => {
   expect(['title', 'ALT', 'aria-label', 'value', 'placeholder'].every(wordsAttribute)).toBe(true);
   expect(wordsAttribute('class')).toBe(false);
+});
+
+describe('what the project leaves out', () => {
+  afterEach(() => void leaveOut([]));
+
+  it('takes what its selectors match as marked, until it is given others', () => {
+    const el = html('<div class="card"><p class="name">Jane</p><i id="x">x</i></div>');
+    const name = el.querySelector('.name') as Element;
+    expect(markedPrivate(name)).toBe(false);
+    expect(leaveOut(['.card > .name', '#nowhere'])).toBe(true);
+    expect(markedPrivate(name)).toBe(true);
+    expect(underPrivate(el.querySelector('#x') as Element)).toBe(false);
+    expect(leaveOut(['.card > .name', '#nowhere'])).toBe(false);
+    expect(leaveOut([])).toBe(true);
+    expect(markedPrivate(name)).toBe(false);
+  });
+
+  it('never says it leaves out a selector the browser refuses, and goes on with the others', () => {
+    leaveOut(['..bad', '.name']);
+    expect(leavingOut()).toEqual(['.name']);
+    expect(markedPrivate(html('<p class="name">Jane</p>'))).toBe(true);
+  });
 });

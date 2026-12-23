@@ -23,6 +23,7 @@ import { EventStream } from './events.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
 import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
+import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
@@ -275,6 +276,7 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
     on: !proxy.keepsCookies && !opts.noApp,
     appUp: () => devServer.status().then((s) => s.up),
     pageStatus: (page) => proxy.pages.of(page),
+    privateSetting: () => readPrivateSetting(root),
   });
 }
 
@@ -375,6 +377,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
+  // What the project leaves out of them, changed by hand: every tab asks again, and tells its screens.
+  const stopPrivateWatch = watchPrivateSetting(root, () => events.send('private-setting', {}));
   const named = {
     project: () => detectProject(opts.project),
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
@@ -422,6 +426,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   server.on('close', () => {
     stores.stopWatching();
     stopDraftWatch();
+    stopPrivateWatch();
     closeOthers(app, draftsServer, stopStarted);
     if (keepsNothing) refuseWritesIn(root, false);
   });
