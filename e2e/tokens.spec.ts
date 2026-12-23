@@ -894,3 +894,21 @@ test('the row follows a class a script puts on the body, and each body rule is c
   await bodyClass(page, true);
   await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
 });
+
+// `:root.dark` outweighs the later `.contrast`, and the unlayered `body` the layered `body.night`.
+test('two themes, and two body rules, that match at once show and edit the one the cascade takes', async ({ page }) => {
+  await openPage(page, '/cascade.html', '.cascade-note');
+  const value = (name: string) => row(page, name).locator('input[type="color"]');
+  await expect(value('--mood')).toHaveValue('#00aa00');
+  await expect(row(page, '--mood').locator('.token-scope')).toHaveText('In :root.dark');
+  await expect(value('--floor')).toHaveValue('#0000aa');
+  await expect(row(page, '--floor').locator('.token-scope')).toHaveText('On body');
+  await value('--mood').fill('#ff8800');
+  await value('--floor').fill('#00ffff');
+  const note = screen(page, 1).locator('.cascade-note');
+  await expect(note).toHaveCSS('color', 'rgb(255, 136, 0)');
+  await expect(note).toHaveCSS('background-color', 'rgb(0, 255, 255)');
+  await page.getByRole('button', { name: /^Send 2 edits to Claude$/ }).click();
+  const { edits } = await pendingFromClaude();
+  expect(edits.map((e: { token: { selector?: string } }) => e.token.selector).sort()).toEqual([':root.dark', 'body']);
+});

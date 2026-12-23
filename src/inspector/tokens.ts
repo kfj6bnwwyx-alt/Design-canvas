@@ -11,15 +11,15 @@ import {
   type LiveToken,
   MAX_TOKEN_VALUE,
   MAX_TOKENS,
-  type ThemeDeclaration,
 } from '../shared/tokens.ts';
 import { isTriplet } from '../shared/tripletColors.ts';
-import { bodyWinner } from './bodyTokens.ts';
+import { matchesBody } from './bodyTokens.ts';
 import { resolveColor, tripletUses } from './colorTokens.ts';
 import { PreviewSheet } from './previewSheet.ts';
+import { winnerOn } from './tokenCascade.ts';
 import { mediaDeclarations } from './tokenMedia.ts';
 import { sheetsOf } from './tokenSheets.ts';
-import { bodySelectorsDeclaring, matchesRoot, selectorsDeclaring, themeDeclarations } from './tokenThemes.ts';
+import { type Cascade, matchesRoot, type Rivals, readCascade, rivalsOf } from './tokenThemes.ts';
 import { unreadableHosts } from './unreadableSheets.ts';
 
 /** Tailwind's own working variables, not something to design with. */
@@ -103,8 +103,10 @@ export interface TokenReport {
  * What the page declares, on its root or (where the body matches its rule now) on its body, each with the text of the
  * root's declaration, if it has one: a body's token is read from the body, and listed after the root's.
  */
-function namesOf(doc: Document, themes: ReadonlyMap<string, ThemeDeclaration[]>): [string, string, boolean][] {
+function namesOf(doc: Document, { themes, base }: Cascade): [string, string, boolean][] {
   const declared = declaredTokens(doc);
+  // The text the cascade takes, where it says (`@layer`, `!important`, weight), over the last one written.
+  for (const [name, text] of base) if (declared.has(name)) declared.set(name, text);
   const onBody = (name: string) => !!themes.get(name)?.some((t) => t.body && t.applies);
   const names = [...declared.keys(), ...[...themes.keys()].filter((n) => !declared.has(n) && onBody(n))];
   return names.map((name) => [name, declared.get(name) ?? '', onBody(name)]);
@@ -126,9 +128,10 @@ export function readTokenReport(
   const computed = view.getComputedStyle(doc.documentElement);
   const ofBody = doc.body ? view.getComputedStyle(doc.body) : computed;
   const found: LiveToken[] = [];
-  const themes = themeDeclarations(doc, scopes);
+  const cascade = readCascade(doc, scopes);
+  const { themes } = cascade;
   const widths = mediaDeclarations(doc);
-  for (const [name, text, onBody] of namesOf(doc, themes)) {
+  for (const [name, text, onBody] of namesOf(doc, cascade)) {
     if (!isTokenName(name) || INTERNAL.test(name)) continue;
     // Where the body declares it, the body's value is what the page's content uses.
     const value = (onBody ? ofBody : computed).getPropertyValue(name).trim();
@@ -175,10 +178,8 @@ interface Shown {
   value: string;
   /** The theme or body rule it is shown for: only while the root or body matches it. Null for the base declaration. */
   selector: string | null;
-  /** For a base value: the selectors of the page's rules that declare the token again, under which the root's value is not the one in force. */
-  covers: string[];
-  /** For a theme's or body rule's value: the body rules that declare the token, of which the strongest matching wins on the body. */
-  bodies: string[];
+  /** The page's rules that declare the token, on the root and on the body: which of them is in force says whether this value shows. */
+  rivals: Rivals;
 }
 
 /**
@@ -213,14 +214,7 @@ export class TokenPreview {
     let took = true;
     if (value === null) this.shown.delete(key);
     else if (this.sheet.accepts(name, value.trim())) {
-      const base = selector === undefined;
-      this.shown.set(key, {
-        name,
-        value: value.trim(),
-        selector: selector ?? null,
-        covers: base ? selectorsDeclaring(this.doc, name) : [],
-        bodies: base ? [] : bodySelectorsDeclaring(this.doc, name),
-      });
+      this.shown.set(key, { name, value: value.trim(), selector: selector ?? null, rivals: rivalsOf(this.doc, name) });
     } else took = false;
     this.refresh();
     return took;
@@ -241,30 +235,38 @@ export class TokenPreview {
     this.refresh();
   }
 
-  /** What each token shows as on the root: a theme's value in force, else a base value no rule of the page's covers. */
+  /** What each token shows as on the root: a theme's value while it is in force there, else a base value while the base is. */
   private onRoot(): Map<string, string> {
     const force = new Map<string, string>();
-    for (const t of this.shown.values()) {
-      if (t.selector === null && !t.covers.some((c) => matchesRoot(this.doc, c))) force.set(t.name, t.value);
-    }
-    for (const t of this.shown.values()) {
-      if (t.selector !== null && matchesRoot(this.doc, t.selector)) force.set(t.name, t.value);
+    const shown = [...this.shown.values()];
+    for (const t of [...shown.filter((v) => v.selector === null), ...shown.filter((v) => v.selector !== null)]) {
+      if (this.isInForceOnRoot(t)) force.set(t.name, t.value);
     }
     return force;
+  }
+
+  private isInForceOnRoot({ selector, rivals }: Shown): boolean {
+    const root = this.doc.documentElement;
+    const winner = winnerOn(root, rivals.root, (p) => matchesRoot(this.doc, p.selector));
+    if (selector === null) return !winner || winner.base;
+    return matchesRoot(this.doc, selector) && (!winner || winner.selector === selector);
   }
 
   /** What each token shows as on the body: the value for the body's rule in force, when there is one shown. */
   private onBody(): Map<string, string> {
     const force = new Map<string, string>();
+    const { body } = this.doc;
     for (const t of this.shown.values()) {
-      if (t.selector !== null && bodyWinner(this.doc, t.bodies) === t.selector) force.set(t.name, t.value);
+      if (t.selector === null || !body) continue;
+      const winner = winnerOn(body, t.rivals.body, (p) => matchesBody(this.doc, p.selector));
+      if (winner?.selector === t.selector) force.set(t.name, t.value);
     }
     return force;
   }
 
   /** Looks at the root's and body's attributes while a value that a theme or body rule could change is shown, and not otherwise. */
   private watch(): void {
-    const needed = [...this.shown.values()].some((t) => t.selector !== null || t.covers.length > 0);
+    const needed = [...this.shown.values()].some((t) => t.selector !== null || t.rivals.root.some((p) => !p.base));
     if (!needed) {
       this.watching?.disconnect();
       this.watching = null;
