@@ -111,7 +111,7 @@ describe('readTokens', () => {
   it('gives each token with what the page computes it to, without Tailwind’s own variables', () => {
     page(':root { --brand: #123456; --gap: 4px; --tw-ring: 0 } .dark { --brand: #ffffff }');
     expect(readTokens(document)).toEqual([
-      { name: '--brand', value: '#123456' },
+      { name: '--brand', value: '#123456', themes: [{ selector: '.dark', declared: '#ffffff', applies: false }] },
       { name: '--gap', value: '4px' },
     ]);
   });

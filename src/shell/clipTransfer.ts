@@ -35,19 +35,59 @@ export function clipText(clip: Clip): string {
   return clip.kind === 'note' ? noteText(clip.note) : headingText(clip.heading);
 }
 
-/** What a copy puts on the system clipboard: our format and plain text. `project` is the canvas's mark of the project. */
-export function clipPayload(clip: Clip, project: string | null): { json: string; text: string } {
+/**
+ * Chrome keeps a custom format written by a `copy` event apart from one the clipboard API writes, and the plain text is
+ * the only part both see; so the copy also rides in a `text/html` part, which both sides read: a span saying the same words,
+ * with the copy in a data attribute. Pasted as rich text elsewhere it is only those words. Never in the plain text.
+ */
+const HTML_ATTRIBUTE = 'data-canvas-clip';
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function toBase64(text: string): string {
+  let binary = '';
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(data: string): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+/** The `text/html` part of a copy: `text` as a span carrying `json`. */
+export const clipHtml = (json: string, text: string): string =>
+  `<span ${HTML_ATTRIBUTE}="${toBase64(json)}">${escapeHtml(text)}</span>`;
+
+/** The copy a `text/html` part carries, as untrusted text for `readClipPayload`; '' when it carries none. */
+export function clipFromHtml(html: string): string {
+  const found = new RegExp(`${HTML_ATTRIBUTE}="([A-Za-z0-9+/=]{1,${MAX_JSON * 2}})"`).exec(html);
+  return (found && fromBase64(found[1])) || '';
+}
+
+/**
+ * What a copy puts on the system clipboard: our format and plain text. `project` is the canvas's mark of the project, and
+ * `at` when the copy was made, so a paste can tell it is older than one that never reached the clipboard.
+ */
+export function clipPayload(clip: Clip, project: string | null, at = Date.now()): { json: string; text: string } {
   const body =
     clip.kind === 'frame'
       ? { kind: 'frame', frame: clip.frame, size: clip.size }
       : clip.kind === 'note'
         ? { kind: 'note', note: clip.note, height: clip.height }
         : { kind: 'heading', heading: clip.heading };
-  return { json: JSON.stringify({ canvas: 'clip', version: VERSION, project, ...body }), text: clipText(clip) };
+  return { json: JSON.stringify({ canvas: 'clip', version: VERSION, project, at, ...body }), text: clipText(clip) };
 }
 
-/** What a paste found: a clip to paste, or a reason one that is ours can't be, or nothing of ours. */
-export type ClipRead = { clip: Clip } | { refused: string } | null;
+/**
+ * What a paste found: a clip to paste, or a reason one that is ours can't be, or nothing of ours. `at` is when it was
+ * copied, 0 if it doesn't say.
+ */
+export type ClipRead = (({ clip: Clip } | { refused: string }) & { at: number }) | null;
 
 function readBody(data: Record<string, unknown>): Clip | null {
   if (data.kind === 'frame') {
@@ -83,5 +123,6 @@ export function readClipPayload(json: string, project: string | null): ClipRead 
   const clip = readBody(data);
   if (!clip) return null;
   const mine = typeof data.project === 'string' && data.project === project;
-  return clip.kind === 'frame' && !mine ? { refused: OTHER_PROJECT } : { clip };
+  const at = typeof data.at === 'number' && Number.isFinite(data.at) ? data.at : 0;
+  return clip.kind === 'frame' && !mine ? { refused: OTHER_PROJECT, at } : { clip, at };
 }

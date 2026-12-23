@@ -10,10 +10,13 @@ import {
   MAX_THEMES,
   type ThemeDeclaration,
 } from '../shared/tokens.ts';
+import { couldNameRoot } from './rootSelector.ts';
 import { sheetsOf } from './tokenSheets.ts';
 
 /** The most rules one look at the page's themes goes through. */
 const MAX_RULES = 20_000;
+/** The most selectors one look asks the page about, whether anything but the root has them: a theme the root isn't in is told within this. */
+const MAX_THEME_LOOKS = 32;
 
 /** Whether the document's root is what a rule's selector names now; a selector the browser refuses doesn't match. */
 export function matchesRoot(doc: Document, selector: string): boolean {
@@ -66,11 +69,40 @@ function eachThemeRule(doc: Document, visit: (rule: ThemeRule) => void): void {
   }
 }
 
-/** What each token is declared as under the selectors that apply to the root now, and under `scopes` whether they apply or not, in the order the rules come. */
+/**
+ * Whether a selector the root doesn't match now could be a theme of the page: one that could name the root by itself,
+ * and that nothing in the body matches (a component's own class, `.card`, is on elements there). Asked of `matches()`
+ * and `querySelector()` only, and at most `MAX_THEME_LOOKS` selectors a look, each once.
+ */
+function themeJudge(doc: Document): (selector: string) => boolean {
+  const judged = new Map<string, boolean>();
+  return (selector) => {
+    const known = judged.get(selector);
+    if (known !== undefined) return known;
+    if (judged.size >= MAX_THEME_LOOKS) return false;
+    const theme = couldNameRoot(selector) && !inBody(doc, selector);
+    judged.set(selector, theme);
+    return theme;
+  };
+}
+
+function inBody(doc: Document, selector: string): boolean {
+  try {
+    return !!doc.body && (doc.body.matches(selector) || !!doc.body.querySelector(selector));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * What each token is declared as under the selectors that apply to the root now, under the other selectors that could
+ * be the page's themes (`themeJudge`), and under `scopes` whether they apply or not, in the order the rules come.
+ */
 export function themeDeclarations(doc: Document, scopes: readonly string[] = []): Map<string, ThemeDeclaration[]> {
   const found = new Map<string, ThemeDeclaration[]>();
+  const isTheme = themeJudge(doc);
   eachThemeRule(doc, ({ selector, applies, declares }) => {
-    if (!applies && !scopes.includes(selector)) return;
+    if (!declares.length || (!applies && !scopes.includes(selector) && !isTheme(selector))) return;
     for (const [name, declared] of declares) {
       const list = found.get(name) ?? [];
       const at = list.findIndex((t) => t.selector === selector);

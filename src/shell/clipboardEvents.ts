@@ -6,7 +6,7 @@
 import { isTyping } from '../shared/input.ts';
 import type { CanvasItem } from './board.ts';
 import { boardClipboard, type Clip, canCopy } from './boardClipboard.ts';
-import { CLIP_TYPE, clipPayload, readClipPayload } from './clipTransfer.ts';
+import { CLIP_TYPE, clipFromHtml, clipHtml, clipPayload, readClipPayload } from './clipTransfer.ts';
 
 export interface ClipboardBoard {
   /** The thing chosen on the board, if one is. */
@@ -40,20 +40,24 @@ export function onCopy(e: ClipboardEvent, board: ClipboardBoard): void {
   const { json, text } = clipPayload(clip, board.project());
   e.clipboardData.setData(CLIP_TYPE, json);
   e.clipboardData.setData('text/plain', text);
+  e.clipboardData.setData('text/html', clipHtml(json, text));
   e.preventDefault();
 }
 
 /** What a paste puts in the board's clipboard first: what the system clipboard carries of ours, or nothing. */
 function pasted(e: ClipboardEvent, board: ClipboardBoard): Clip | string | null {
-  const read = readClipPayload(e.clipboardData?.getData(CLIP_TYPE) ?? '', board.project());
-  if (!read) return null;
+  const data = e.clipboardData;
+  // Our own part if the browser gave it, else the copy carried in the html part (a menu copy writes only that).
+  const json = data?.getData(CLIP_TYPE) || clipFromHtml(data?.getData('text/html') ?? '');
+  const read = readClipPayload(json, board.project());
+  if (!read || boardClipboard.outdates(read.at)) return null;
   return 'refused' in read ? read.refused : read.clip;
 }
 
 /**
  * Paste. A copy of ours on the system clipboard is pasted, from another tab or before a reload; a screen copied in another
- * project's canvas is refused with a line. With anything else there (ordinary text), it does what it always did: pastes
- * what this tab copied, if it did.
+ * project's canvas is refused with a line. With anything else there (ordinary text), or a copy older than one the menu
+ * couldn't write there, it does what it always did: pastes what this tab copied, if it did.
  */
 export function onPaste(e: ClipboardEvent, board: ClipboardBoard): void {
   if (!boardsOwn(e, board, false)) return;

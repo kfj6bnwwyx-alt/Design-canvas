@@ -1118,6 +1118,44 @@
   white-space: nowrap;
 }
 
+/* A literal token's way to point at another: an arrow in the reset button's column, on the name's line. */
+.token-list > li:has(.token-link) .token-name {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.token-link {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.token-link-btn {
+  width: 20px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--small);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.token-list > li:hover .token-link-btn,
+.token-list > li:focus-within .token-link-btn,
+.token-link-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.token-link-btn:hover,
+.token-link-btn[aria-expanded="true"] {
+  color: var(--text);
+}
+
 /* A token that points at another: the reference (a way to its row), and a field to point it elsewhere. */
 .token-points {
   /* As wide as the value's field above it, clear of the reset button's column. */
@@ -1181,6 +1219,10 @@
   font-size: var(--small);
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.link-choices .token-problem {
+  margin: 0 8px 4px;
 }
 
 /* The Design panel with nothing chosen: the tips, the tokens and the edits scroll as one, and the Send button stays at its foot

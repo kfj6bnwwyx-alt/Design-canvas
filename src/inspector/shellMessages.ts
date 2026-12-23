@@ -13,6 +13,7 @@ import type { ElementRegistry } from './registry.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { StyleChanges } from './styleChanges.ts';
 import type { ThemeOverride } from './theme.ts';
+import type { ThemeFollow } from './themeFollow.ts';
 import type { readTokenReport, TokenPreview } from './tokens.ts';
 import type { WheelFocus } from './wheel.ts';
 import type { WindowUnits } from './windowUnits.ts';
@@ -28,6 +29,8 @@ export interface InspectorParts {
   theme: Pick<ThemeOverride, 'set'>;
   /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
   tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokenReport };
+  /** Telling the board when the page changes its own theme; the inspector that only reads has none. */
+  themeFollow?: Pick<ThemeFollow, 'follow'>;
   /** Whether the page's stylesheets changed; the inspector that only reads has none. */
   styles?: Pick<StyleChanges, 'check'>;
   pins: Pick<PinTracker, 'track'>;
@@ -109,6 +112,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
         };
         replyWhenStyled(document, tokensOf, (tokens) => send({ type: 'tokens-read', requestId, tokens, omitted }));
       }
+      break;
+    case 'follow-root':
+      parts.themeFollow?.follow(msg.on);
       break;
     case 'check-styles':
       if (parts.styles) send({ type: 'styles-changed', count: parts.styles.check(), requestId: msg.requestId });

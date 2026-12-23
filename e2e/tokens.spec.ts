@@ -674,6 +674,86 @@ test('a base value is not forced over a theme that sets the token itself: the pa
   for (const i of [0, 1, 2, 3]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#00ff00');
 });
 
+test('a token a theme the page declares sets again says so before any edit is made in that theme', async ({ page }) => {
+  await openTwoSizes(page);
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await expect(row(page, '--card-radius').locator('.token-scope')).toHaveCount(0);
+  // Shown, the theme is the one the row edits; back on the default it is told again.
+  await chooseTheme(page, 'Dark');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await chooseTheme(page, 'App default');
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+});
+
+test('a theme the page puts on by itself is read again without a refresh, in the theme’s value and back', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#1f6feb');
+  // The page's own script, not the Theme menu, puts the root in its dark theme.
+  for (const i of [0, 1, 2, 3])
+    await screen(page, i)
+      .locator('html')
+      .evaluate((el) => el.classList.add('dark'));
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('In .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#58a6ff');
+  // A change now is the dark rule's.
+  await setBrand(page, '#ff0000');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--brand')).toBe('#ff0000');
+  for (const i of [0, 1, 2, 3])
+    await screen(page, i)
+      .locator('html')
+      .evaluate((el) => el.classList.remove('dark'));
+  await expect(row(page, '--brand').locator('.token-scope')).toHaveText('Also set in .dark');
+  await expect(row(page, '--brand').locator('.color-value')).toHaveText('#1f6feb');
+  const edit = await sendOne(page);
+  expect(edit.token.selector).toBe('.dark');
+});
+
+test('a literal colour or size points at another token, from the list or by name, and a name that can’t be is refused', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  const danger = row(page, '--danger');
+  await danger.hover();
+  await danger.getByRole('button', { name: 'Point --danger at a token' }).click();
+  const menu = page.getByRole('menu', { name: 'Point --danger at' });
+  // Colours only, never the token itself.
+  await expect(menu.getByRole('menuitem', { name: '--brand' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: '--card-radius' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: '--danger' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: '--brand' }).click();
+  await expect(menu).toHaveCount(0);
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--danger')).toBe('#1f6feb');
+  await expect(danger.locator('.token-follows')).toHaveText('var(--brand)');
+
+  // A size, by name: one the page doesn't have, and one that would come back round, are refused with the reason.
+  const radius = row(page, '--card-radius');
+  await radius.hover();
+  await radius.getByRole('button', { name: 'Point --card-radius at a token' }).click();
+  const typed = page.getByRole('textbox', { name: 'Token for --card-radius to point at' });
+  await typed.fill('16px');
+  await typed.press('Enter');
+  await expect(page.getByRole('menu').locator('.token-problem')).toHaveText('Type a token’s name, as --name.');
+  await typed.fill('--nope');
+  await typed.press('Enter');
+  await expect(page.getByRole('menu').locator('.token-problem')).toHaveText('No token is called --nope.');
+  await typed.fill('--card-pad');
+  await typed.press('Enter');
+  for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--card-radius')).toBe('16px');
+
+  const brand = row(page, '--brand');
+  await brand.hover();
+  await brand.getByRole('button', { name: 'Point --brand at a token' }).click();
+  await page.getByRole('textbox', { name: 'Token for --brand to point at' }).fill('var(--danger)');
+  await page.getByRole('textbox', { name: 'Token for --brand to point at' }).press('Enter');
+  await expect(page.getByRole('menu').locator('.token-problem')).toHaveText(
+    '--danger follows --brand, so that would go round in a circle.',
+  );
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+});
+
 test('a token the page declares again for some widths says so, is edited for its base declaration, and tells Claude of the other', async ({
   page,
 }) => {

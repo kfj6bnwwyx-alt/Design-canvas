@@ -52,7 +52,8 @@ describe('onCopy', () => {
     expect(calls.copy).toBe(1);
     expect(e.preventDefault).toHaveBeenCalled();
     expect(store['text/plain']).toBe('Hello');
-    expect(store[CLIP_TYPE]).toBe(clipPayload(noteClip, 'proj').json);
+    const { at } = JSON.parse(store[CLIP_TYPE] ?? '{}');
+    expect(store[CLIP_TYPE]).toBe(clipPayload(noteClip, 'proj', at).json);
   });
 
   it('leaves a copy with nothing chosen, or the text of a field, to the browser', () => {

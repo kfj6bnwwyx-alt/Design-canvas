@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel, Heading, Note } from './board.ts';
 import type { Clip } from './boardClipboard.ts';
-import { clipPayload, clipText, OTHER_PROJECT, readClipPayload } from './clipTransfer.ts';
+import { clipFromHtml, clipHtml, clipPayload, clipText, OTHER_PROJECT, readClipPayload } from './clipTransfer.ts';
 
 const frame: FrameModel = { id: 'f_a', path: '/orders', device: 'Laptop', x: 10, y: 20, name: 'Orders' };
 const note: Note = { id: 'n_a', x: 0, y: 0, runs: [{ text: 'Check ' }, { text: 'this', bold: true }] };
@@ -26,14 +26,14 @@ describe('clipPayload and readClipPayload', () => {
       expect(read).toMatchObject({ clip: { kind: clip.kind } });
     }
     const { json } = clipPayload(clips[0], 'abc123');
-    expect(readClipPayload(json, 'abc123')).toEqual({ clip: clips[0] });
+    expect(readClipPayload(json, 'abc123')).toEqual({ clip: clips[0], at: expect.any(Number) });
   });
 
   it("pastes another project's note but not its screen, and says why", () => {
     expect(readClipPayload(clipPayload(clips[1], 'abc123').json, 'other')).toMatchObject({ clip: { kind: 'note' } });
     expect(readClipPayload(clipPayload(clips[2], 'abc123').json, 'other')).toMatchObject({ clip: { kind: 'heading' } });
-    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, 'other')).toEqual({ refused: OTHER_PROJECT });
-    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, null)).toEqual({ refused: OTHER_PROJECT });
+    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, 'other')).toMatchObject({ refused: OTHER_PROJECT });
+    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, null)).toMatchObject({ refused: OTHER_PROJECT });
   });
 
   it('carries no path of the machine', () => {
@@ -62,5 +62,19 @@ describe('clipPayload and readClipPayload', () => {
 
   it('refuses text too long to be a copy', () => {
     expect(readClipPayload(` ${'x'.repeat(300_000)}`, 'p')).toBeNull();
+  });
+});
+
+describe('the html part of a copy', () => {
+  it('carries the copy through and back, with other words around it, and never in the words', () => {
+    const json = JSON.stringify({ canvas: 'clip', text: 'é “quoted” <b>' });
+    const html = clipHtml(json, 'a <b> & "c"');
+    expect(html).not.toContain('<b>');
+    expect(clipFromHtml(`<meta charset="utf-8">${html}`)).toBe(json);
+  });
+  it('finds nothing in html that carries no copy or a broken one', () => {
+    expect(clipFromHtml('<p>hello</p>')).toBe('');
+    expect(clipFromHtml('<span data-canvas-clip="%%%">x</span>')).toBe('');
+    expect(clipFromHtml('<span data-canvas-clip="/w==">x</span>')).toBe('');
   });
 });
