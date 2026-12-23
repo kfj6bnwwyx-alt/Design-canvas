@@ -652,32 +652,25 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
     await openBoard(page, board);
     return page.evaluate((path) => fetch(path).then((r) => r.text()), `/${board}/${file}`);
   };
-  const padding = async (board: 'pictures' | 'unsent') => {
+  /** A computed style of the screen's element with these classes, from the map's table of styles. */
+  const style = async (board: 'pictures' | 'unsent', classes: string, prop: string) => {
     const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.styles[map.elements.find((e: { classes: string }) => e.classes === 'cta').styles]['padding-top'];
+    return map.styles[map.elements.find((e: { classes: string }) => e.classes === classes).styles][prop];
   };
-  expect(await padding('pictures')).toBe('14px');
-  expect(await padding('unsent')).toBe('40px');
+  expect(await style('pictures', 'cta', 'padding-top')).toBe('14px');
+  expect(await style('unsent', 'cta', 'padding-top')).toBe('40px');
   expect(await read('unsent', 'drafts/home.html')).toContain('padding-top: 33px !important');
   expect(await read('board', 'drafts/home.html')).not.toContain('padding-top: 33px');
 
   // A design token's edit is on the picture and the draft, and on neither of the plain board's.
-  const background = async (board: 'pictures' | 'unsent') => {
-    const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.elements.find((e: { classes: string }) => e.classes === 'cta').styles['background-color'];
-  };
-  expect(await background('pictures')).toBe('rgb(39, 103, 73)');
-  expect(await background('unsent')).toBe('rgb(128, 0, 128)');
+  expect(await style('pictures', 'cta', 'background-color')).toBe('rgb(39, 103, 73)');
+  expect(await style('unsent', 'cta', 'background-color')).toBe('rgb(128, 0, 128)');
   expect(await read('unsent', 'drafts/home.html')).toContain(':root { --brand: #800080 !important; }');
   expect(await read('board', 'drafts/home.html')).not.toContain('--brand: #800080');
 
   // An edit inside a web component's shadow root is on the picture too.
-  const price = async (board: 'pictures' | 'unsent') => {
-    const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.styles[map.elements.find((e: { classes: string }) => e.classes === 'price').styles]['padding-top'];
-  };
-  expect(await price('pictures')).toBe('2px');
-  expect(await price('unsent')).toBe('27px');
+  expect(await style('pictures', 'price', 'padding-top')).toBe('2px');
+  expect(await style('unsent', 'price', 'padding-top')).toBe('27px');
 });
 
 test('a comment on something a picture doesn’t show says it isn’t placed, and can still be read', async ({ page }) => {
