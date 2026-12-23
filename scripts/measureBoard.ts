@@ -1,7 +1,7 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--rest] [--close] [--window] [--cards 40] [--port 4490]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--select] [--rest] [--close] [--window] [--cards 40] [--port 4490]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
@@ -10,11 +10,12 @@
 // changes nothing, every that many milliseconds (as Next's dev client pings its server, `on-demand-entries-client`),
 // `--poll` a poll at that period written the usual way, `fetch` then `setTimeout(() => poll(), ms)` with a new closure
 // each round, showing what it got. `--hover` rests the pointer on a screen, which draws
-// the hover box there. `--rest` lets screens nobody is using rest as their snapshots (after waiting for them to), where
+// the hover box there; `--select` picks an element in one, which keeps it in use wherever the pointer is (in a real
+// window the machine's own pointer, elsewhere, can take the hover away). `--rest` lets screens nobody is using rest as their snapshots (after waiting for them to), where
 // without it every screen is kept live (the View menu's *Keep every screen live*); the report says how many rest and
 // how much memory every Chrome process holds (resident size, which counts pages the processes share more than once, and on macOS the footprint, which doesn't).
 // `--close` zooms in on the first screen once the board has settled, as someone working on it would, so most of the others
-// are out of view. `--window` opens the board in a real window, which draws with the graphics card.
+// are out of view. `--window` opens the board in a real window.
 // `--cards` is how many cards each page has, three elements each: 40 is a light page, 1000 a heavy one.
 // Run `npm run build` first: it measures what's in dist/.
 
@@ -53,6 +54,7 @@ interface Options {
   ping: number;
   poll: number;
   hover: boolean;
+  select: boolean;
   rest: boolean;
   close: boolean;
   window: boolean;
@@ -72,6 +74,7 @@ function options(): Options {
       ping: { type: 'string', default: '0' },
       poll: { type: 'string', default: '0' },
       hover: { type: 'boolean', default: false },
+      select: { type: 'boolean', default: false },
       rest: { type: 'boolean', default: false },
       close: { type: 'boolean', default: false },
       window: { type: 'boolean', default: false },
@@ -88,6 +91,7 @@ function options(): Options {
     ping: Number(values.ping),
     poll: Number(values.poll),
     hover: values.hover,
+    select: values.select,
     rest: values.rest,
     close: values.close,
     window: values.window,
@@ -282,6 +286,31 @@ function frameCounts(page: Page): Promise<number[]> {
   );
 }
 
+/** Pick an element in the screen at the middle of the board, once its inspector is there to hear it. */
+async function selectInScreen(page: Page): Promise<void> {
+  for (let tries = 0; tries < 20 && (await page.locator('.sel-name').count()) === 0; tries++) {
+    await page.mouse.click(700, 450);
+    await page.waitForTimeout(500);
+  }
+  if ((await page.locator('.sel-name').count()) === 0) throw new Error('Nothing in the screen could be selected.');
+}
+
+/** What draws the board, by the name WebGL gives it, and how many frames a second the window gets. */
+function drawnBy(page: Page): Promise<{ renderer: string; fps: number }> {
+  return page.evaluate(async () => {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const renderer = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'none';
+    let frames = 0;
+    const until = performance.now() + 1000;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      frames++;
+    }
+    return { renderer, fps: frames };
+  });
+}
+
 async function measure(browser: Browser, opts: Options) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   // Without --rest every screen is kept live, as the View menu would have it.
@@ -289,6 +318,7 @@ async function measure(browser: Browser, opts: Options) {
   await page.goto(`http://localhost:${opts.port}/__canvas/${opts.rest ? `?rest-after=${REST_AFTER_MS}` : ''}`);
   await page.waitForSelector('.device iframe');
   if (opts.hover) await page.mouse.move(700, 450);
+  if (opts.select) await selectInScreen(page);
   // A screen rests once its page's snapshot has been taken, which takes a few seconds.
   const resting = opts.rest ? await waitForResting(page, opts.screens) : 0;
   if (opts.close) await goClose(page);
@@ -314,6 +344,8 @@ async function measure(browser: Browser, opts: Options) {
     ping: opts.ping,
     poll: opts.poll,
     hover: opts.hover,
+    select: opts.select,
+    ...(await drawnBy(page)),
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
     memoryMB: after.memoryMB,
     footprintMB: after.footprintMB,
