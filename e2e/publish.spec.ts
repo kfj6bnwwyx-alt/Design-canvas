@@ -480,18 +480,18 @@ test('a document shows on the board rendered, opens whole over it, and Escape cl
 test('a long document shows formatted to its end on a page too slow to read it in time', async ({ page }) => {
   // The brief, made long as the board is fetched. The board is under a sub-path, which its worker is loaded from.
   await page.route('**/board/board.json', async (route) => {
-    const response = await route.fetch();
-    const board = await response.json();
+    const board = JSON.parse(await fs.readFile(path.join(PUBLISHED_FOLDER, 'board/board.json'), 'utf8'));
     const sections = Array.from(
       { length: 400 },
       (_, i) => `## Part ${i}\n\n- **Item** ${i} with \`code\` &copy; and _more_`,
     );
     for (const doc of Object.values(board.docs) as { title: string; text: string }[])
-      if (doc.title === 'The fixture brief') doc.text = `${sections.join('\n\n')}\n\n## The end\n\nDone **here**.`;
-    await route.fulfill({ response, json: board });
+      if (doc.title === 'The fixture brief')
+        doc.text = `---\ntitle: ${doc.title}\n---\n\n${sections.join('\n\n')}\n\n## The end\n\nDone **here**.`;
+    await route.fulfill({ json: board });
   });
   await openBoard(page, 'board');
-  await expect(page.locator('[data-doc-id=d_brief] .doc-card-title')).toBeVisible();
+  await expect(page.locator('[data-doc-id=d_brief] .doc-card-title')).toHaveText('The fixture brief');
   await spendClock(page);
   const worker = page.waitForEvent('worker');
   const reader = await openDoc(page, 'd_brief', 'The fixture brief');
