@@ -369,6 +369,8 @@ export type ShellMessage =
       delay?: number;
       /** The project's selectors to leave out, beside what the page marks private itself (privateSelectors.ts). */
       leaveOut?: string[];
+      /** Draw the pictures for the board zoomed to this (restingSharpen.ts); not said, they're drawn for 100%. */
+      zoom?: number;
     }
   /** The app is down: take no more of this page until told to keep them again. */
   | { type: 'stop-snapshots' }

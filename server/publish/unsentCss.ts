@@ -102,9 +102,13 @@ function tokenRules(edits: TrackedEdit[]): Rule[] {
 
 /** The stylesheets for this screen's edits, in the order they were made; the changes with no safe rule are left out. */
 export function unsentStyle(edits: TrackedEdit[], frame: FrameModel): UnsentStyle {
-  const shown = editsFor(edits, frame);
-  const tokens = tokenRules(shown);
-  const rules = shown.filter((t) => !isToken(t)).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
+  return styleOf(editsFor(edits, frame));
+}
+
+/** The stylesheets for exactly these edits (screenshot_page chooses its own: waitingEdits.ts). */
+export function styleOf(edits: TrackedEdit[]): UnsentStyle {
+  const tokens = tokenRules(edits);
+  const rules = edits.filter((t) => !isToken(t)).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
   const kept = [...tokens, ...rules.filter((r): r is Rule => r !== null)];
   const inside = kept.filter((r) => r.hosts.length > 0);
   const css = kept.filter((r) => !r.hosts.length).map((r) => r.text);

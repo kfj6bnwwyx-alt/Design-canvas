@@ -116,3 +116,13 @@ describe('pickStands', () => {
     expect(pickStands(then, { ...then, draft: {} }, 'inspect')).toBe(false);
   });
 });
+
+describe('a picture whose file says elements were left out', () => {
+  it('is known once read, and one with all of them is not', async () => {
+    const file = (omitted?: number) => ({ version: ELEMENT_MAP_VERSION, elements: [], ...(omitted && { omitted }) });
+    const loader = new MapLoader(async (url) => file(url === 'cut' ? 3 : undefined));
+    expect(loader.cut('a')).toBe(false);
+    await Promise.all([loader.load('a', 'cut'), loader.load('b', 'whole')]);
+    expect([loader.cut('a'), loader.cut('b')]).toEqual([true, false]);
+  });
+});

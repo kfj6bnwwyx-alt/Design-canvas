@@ -54,7 +54,11 @@ it('lays the page out in the device’s window, takes the screen’s size, and r
   const browser: ScreenBrowser = {
     async capture(_url, viewport, options) {
       asked.push({ viewport, options });
-      return { png: Buffer.from('png'), found: [], elements: [element('e1'), { id: 'e2' }, element('e1')] };
+      return {
+        png: Buffer.from('png'),
+        found: [],
+        elements: { elements: [element('e1'), { id: 'e2' }, element('e1')], omitted: 3 },
+      };
     },
     close: async () => {},
   };
@@ -71,6 +75,7 @@ it('lays the page out in the device’s window, takes the screen’s size, and r
   ]);
   const result = results.get('f_a');
   expect(result?.ok && result.elements?.map((e) => e.id)).toEqual(['e1']);
+  expect(result?.ok && result.omitted).toBe(3);
 });
 
 it('takes the picture all the same when its elements can’t be read', async () => {
@@ -82,8 +87,8 @@ it('takes the picture all the same when its elements can’t be read', async () 
   const results = await captureAll(browser, [{ ...job, find: [] }], { collect: 'bundle' });
   expect(results.get('f_a')).toMatchObject({ ok: true });
   expect(results.get('f_a')).not.toHaveProperty('elements');
-  expect(keptElements([])).toBeUndefined();
-  expect(keptElements(undefined)).toBeUndefined();
+  expect(keptElements({ elements: [] })).toEqual({});
+  expect(keptElements(undefined)).toEqual({});
 });
 
 it('takes no picture of a page that answers with an error', async () => {

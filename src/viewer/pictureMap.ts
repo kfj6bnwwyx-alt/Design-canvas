@@ -2,7 +2,7 @@
 // The file is untrusted: it goes through `parseElementMap`, and one that is missing, unreadable or empty leaves the
 // picture as it was, a picture with nothing recorded to inspect.
 
-import { firstChildOf, parentOf, parseElementMap } from '../shared/elementMap.ts';
+import { firstChildOf, mapOmitted, parentOf, parseElementMap } from '../shared/elementMap.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 
 export type MapState = 'idle' | 'loading' | 'ready' | 'missing';
@@ -20,6 +20,8 @@ async function fetchJson(url: string): Promise<unknown> {
 interface Entry {
   state: MapState;
   elements: ElementSnapshot[] | null;
+  /** The file says it has no room for some of what was on the picture. */
+  cut?: boolean;
   pending: Promise<ElementSnapshot[] | null> | null;
 }
 
@@ -39,6 +41,11 @@ export class MapLoader {
     return this.entries.get(screen)?.elements ?? null;
   }
 
+  /** Whether the screen's file left elements out; false until it's read. */
+  cut(screen: string): boolean {
+    return !!this.entries.get(screen)?.cut;
+  }
+
   /** Reads the screen's file the first time; every later ask gets that answer. Null when there's nothing to inspect. */
   load(screen: string, url: string | undefined): Promise<ElementSnapshot[] | null> {
     const had = this.entries.get(screen);
@@ -53,7 +60,10 @@ export class MapLoader {
 
   private async fetch(entry: Entry, url: string): Promise<ElementSnapshot[] | null> {
     const parsed = await this.read(url).then(
-      (data) => parseElementMap(data),
+      (data) => {
+        entry.cut = mapOmitted(data) > 0;
+        return parseElementMap(data);
+      },
       () => null,
     );
     entry.elements = parsed?.length ? parsed : null;

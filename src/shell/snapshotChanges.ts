@@ -36,6 +36,11 @@ export class SnapshotChanges {
     if (marked === undefined || this.now() - marked >= this.gap) this.marks.set(page_, this.now());
   }
 
+  /** The next one sent for `page` at `width` is compared with nothing: it was drawn differently on purpose. */
+  forget(page: string, width: number): void {
+    this.last.delete(`${width}\n${pageKey(page)}`);
+  }
+
   /** When the page's snapshot last changed in some screen, or null. */
   at(page: string): number | null {
     return this.marks.get(pageKey(page)) ?? null;

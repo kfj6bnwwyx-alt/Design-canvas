@@ -160,3 +160,15 @@ describe('what set each value', () => {
     expect(elementPanel(el, '/', 'Mobile').box.from.padding).toBe('top .pt-1, right and left .px-6');
   });
 });
+
+describe('a picture whose map was cut', () => {
+  it('says so beside when it was recorded', () => {
+    const sources = {
+      a: { kind: 'image' as const, file: 'a.png', capturedAt: '2026-01-02T03:04:05Z', width: 1, height: 1 },
+    };
+    const picked = { screen: 'a', from: 'picture' as const };
+    expect(pictureNote(picked, sources, () => false)).not.toContain('weren’t recorded');
+    expect(pictureNote(picked, sources, () => true)).toContain('Some small elements on this page weren’t recorded');
+    expect(pictureNote(picked, sources, () => true)).not.toContain('..');
+  });
+});

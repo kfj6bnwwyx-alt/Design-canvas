@@ -1,4 +1,5 @@
-import { ELEMENT_MAP_VERSION, parseElementMap } from '../../src/shared/elementMap.ts';
+import { ELEMENT_MAP_VERSION, mapOmitted, parseElementMap } from '../../src/shared/elementMap.ts';
+import { isObject } from '../../src/shared/guards.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import type { FoundRect, ScreenBrowser, ShadowStyle, Size } from '../screenshot.ts';
 
@@ -25,6 +26,8 @@ export type CaptureResult =
       found: Record<string, FoundRect | null>;
       /** What was on the picture, to inspect it by; missing when it couldn't be recorded. */
       elements?: ElementSnapshot[];
+      /** How many elements on the picture there was no room to record. */
+      omitted?: number;
     }
   | { ok: false; why: string };
 
@@ -37,10 +40,13 @@ export interface CaptureSettings {
 /** The first line of an error, as Playwright's run on for many. */
 const firstLine = (err: unknown) => String((err as Error).message ?? err).split('\n')[0];
 
-/** The elements the page reported, checked as the viewer will check them; none when there are none to keep. */
-export function keptElements(reported: unknown): ElementSnapshot[] | undefined {
-  const elements = parseElementMap({ version: ELEMENT_MAP_VERSION, elements: reported });
-  return elements?.length ? elements : undefined;
+/** What the page reported, checked as the viewer will check it; nothing when there are no elements to keep. */
+export function keptElements(reported: unknown): { elements?: ElementSnapshot[]; omitted?: number } {
+  const data = isObject(reported) ? reported : {};
+  const elements = parseElementMap({ version: ELEMENT_MAP_VERSION, elements: data.elements });
+  if (!elements?.length) return {};
+  const omitted = mapOmitted(data);
+  return { elements, ...(omitted && { omitted }) };
 }
 
 async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSettings): Promise<CaptureResult> {
@@ -54,13 +60,13 @@ async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSet
     });
     // A picture of an error page would pass for the screen: say the page isn't there instead.
     if (status !== undefined && status >= 400) return { ok: false, why: `the page answered ${status}` };
-    const kept = s.collect ? keptElements(elements) : undefined;
+    const kept = s.collect ? keptElements(elements) : {};
     return {
       ok: true,
       png,
       capturedAt: (s.now ?? (() => new Date().toISOString()))(),
       found: Object.fromEntries(job.find.map((f, i) => [f.thread, found[i] ?? null])),
-      ...(kept && { elements: kept }),
+      ...kept,
     };
   } catch (err) {
     return { ok: false, why: firstLine(err) };

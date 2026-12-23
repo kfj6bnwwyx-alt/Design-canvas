@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
+import { withStyle } from './publish/draftStyle.ts';
 
 const LOAD_TIMEOUT = 20_000;
 
@@ -27,6 +28,13 @@ export interface FoundRect {
 export interface ShadowStyle {
   hosts: string[];
   css: string;
+}
+
+/** The edits a picture wears, and the selectors to look for them by. */
+export interface Wear {
+  css: string;
+  shadow: ShadowStyle[];
+  find: string[];
 }
 
 interface Capture {
@@ -174,7 +182,7 @@ async function settle(page: Page, requests: () => number, height: number): Promi
 
 /**
  * Open a browser for pictures. Each picture is taken in a page of its own with no cookies, so a page behind a login
- * shows what a logged-out visitor gets, and it shows what's in source: previews waiting in the canvas aren't in it.
+ * shows what a logged-out visitor gets, and it shows what's in source unless it's given a stylesheet to wear.
  */
 export async function launchScreenBrowser(): Promise<ScreenBrowser> {
   // Loaded on first use: most sessions never take one, and the canvas runs without it.
@@ -225,22 +233,31 @@ export async function takeScreenshot(
   url: string,
   size: Size,
   fullPage: boolean,
-): Promise<{ png: Buffer; endedAt: string | undefined }> {
+  wear?: Wear,
+): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number }> {
   const browser = await launchScreenBrowser();
   try {
-    const { png, url: endedAt } = await browser.capture(url, size, { fullPage });
-    return { png, endedAt };
+    const { png, url: endedAt, found } = await browser.capture(url, size, { fullPage, ...wear });
+    return { png, endedAt, notFound: missing(found) };
   } finally {
     await browser.close();
   }
 }
+
+/** How many of the elements looked for had no place on the picture. */
+const missing = (found: (FoundRect | null)[]) => found.filter((f) => !f).length;
 
 /**
  * A PNG of a saved page (a last-seen snapshot), drawn as a copy and nothing more: scripts off, the network refused (the
  * page is its own markup, with its pictures and fonts inside it), so it can't fetch or run anything whatever it says.
  * The page is set into a blank document of this size, not loaded from an address.
  */
-export async function takeSavedPicture(html: string, size: Size, fullPage: boolean): Promise<Buffer> {
+export async function takeSavedPicture(
+  html: string,
+  size: Size,
+  fullPage: boolean,
+  wear?: Wear,
+): Promise<{ png: Buffer; notFound: number }> {
   const { chromium } = await import('playwright-core').catch(() => {
     throw new Error(NO_BROWSER);
   });
@@ -251,8 +268,11 @@ export async function takeSavedPicture(html: string, size: Size, fullPage: boole
     const context = await browser.newContext({ viewport: size, javaScriptEnabled: false, offline: true });
     await context.route('**/*', (route) => route.abort());
     const page = await context.newPage();
-    await page.setContent(html, { waitUntil: 'load' });
-    return await page.screenshot({ fullPage });
+    // Put in the markup: `addStyleTag` never returns in a page with scripts off.
+    await page.setContent(wear?.css ? withStyle(html, wear.css) : html, { waitUntil: 'load' });
+    if (wear?.shadow.length) await page.evaluate(wearShadow, wear.shadow);
+    const found = wear?.find.length ? await page.evaluate(findRects, wear.find) : [];
+    return { png: await page.screenshot({ fullPage }), notFound: missing(found) };
   } finally {
     await browser.close();
   }

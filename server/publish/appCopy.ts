@@ -50,6 +50,9 @@ const addressOf = (placed: Placed, from: From): string =>
 
 const mb = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
 
+/** A picture of a set, got from the app and checked, not yet on the board (setCopy.ts). */
+export type Picture = { url: string } & ({ placed: Placed } | { path: string; name: string; bytes: Uint8Array });
+
 export interface AppCopy {
   /** The files to write, by path in the board's folder. */
   files: Map<string, Uint8Array>;
@@ -131,6 +134,55 @@ export class AppCopier {
     const placed = await this.place(url, want, depth);
     if (placed && 'data' in placed && !this.roomInline(url, placed.data)) return null;
     return placed && addressOf(placed, from);
+  }
+
+  /** The app's file that a set's candidate names; null when it's none of the app's, or nothing can be copied. */
+  appFile(value: string): string | null {
+    const origin = this.reach.ok ? this.reach.origin : 'http://app.invalid';
+    const url = appUrl(value, origin, undefined);
+    if (url && (!this.reach.ok || this.down)) this.missed++;
+    return url && this.reach.ok && !this.down ? url : null;
+  }
+
+  /** The picture at `url`, without putting it on the board; null, and said why, when it can't be copied. */
+  async picture(url: string): Promise<Picture | null> {
+    const known = this.placed.get(`image:${url}`);
+    if (known) {
+      const placed = await known;
+      return placed && { url, placed };
+    }
+    const path = new URL(url).pathname;
+    const got = await this.get(url, 'image');
+    if ('why' in got) return this.skip(path, got.why);
+    const kind = classify(got.type, 'image');
+    if ('why' in kind) return this.skip(path, kind.why);
+    if (kind.kind !== 'svg') return { url, path, name: nameFor(url, kind.ext), bytes: got.bytes };
+    const placed = this.inlineSvg(path, got.bytes);
+    return placed && { url, placed };
+  }
+
+  /** Whether the board has room for all of these together. */
+  fits(pictures: Picture[]): boolean {
+    const added = new Map(pictures.flatMap((p) => ('bytes' in p ? [[p.name, p.bytes.length] as const] : [])));
+    for (const name of added.keys()) if (this.files.has(`${APP_FOLDER}/${name}`)) added.delete(name);
+    const bytes = [...added.values()].reduce((sum, n) => sum + n, this.bytes);
+    return this.files.size + added.size <= APP_LIMITS.files && bytes <= APP_LIMITS.bytes;
+  }
+
+  /** Put a picture on the board and give the address a draft names it by, or null if there's no room. */
+  take(picture: Picture): string | null {
+    let placed: Place;
+    if ('placed' in picture) placed = picture.placed;
+    else if (this.files.has(`${APP_FOLDER}/${picture.name}`)) placed = { name: picture.name };
+    else placed = this.keep(picture.path, picture.name, picture.bytes);
+    if (!placed || ('data' in placed && !this.roomInline(picture.url, placed.data))) return null;
+    this.placed.set(`image:${picture.url}`, Promise.resolve(placed));
+    return addressOf(placed, 'draft');
+  }
+
+  /** A set of sizes was cut down to one of them. */
+  cut(path: string): void {
+    this.note(`${path}: only the largest that fits of its sizes was copied, to stay within the board’s limits.`);
   }
 
   /** A data address is written each time it's named, so what they add up to is bounded too. */

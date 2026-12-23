@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mostProminent, withShapes } from './prominent.ts';
+import { mostProminent, takeOrder, withShapes } from './prominent.ts';
 
 const el = (name: string, area: number) => ({ name, area });
 
@@ -52,5 +52,17 @@ describe('withShapes', () => {
     expect(withShapes(found, 10, 3).filter((f) => !f.shape)).toHaveLength(9);
     const roomy = [...ordinary(3), shape('a', 16), shape('b', 9), shape('c', 25)];
     expect(withShapes(roomy, 5, 1).map((f) => f.name)).toEqual(['e0', 'e1', 'e2', 'a', 'c']);
+  });
+});
+
+describe('takeOrder', () => {
+  it('takes the shapes kept room for first, then the largest elements, then the other shapes', () => {
+    const items = [
+      { name: 'a', area: 10, shape: false },
+      { name: 's1', area: 1, shape: true },
+      { name: 's2', area: 3, shape: true },
+      { name: 'b', area: 90, shape: false },
+    ];
+    expect(takeOrder(items, 1).map((i) => i.name)).toEqual(['s2', 'b', 'a', 's1']);
   });
 });

@@ -204,6 +204,20 @@ test('an element picked in a second screen has the first let go of its own, and 
   expect(await since('f_draft')).toBe(1);
 });
 
+test('a draft’s srcset and <source> pictures are copied with it', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  const draft = await frameOf(page, 'f_draft');
+  const natural = (selector: string) =>
+    draft
+      .locator(selector)
+      .evaluate((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth);
+  // Every candidate was copied, so the browser has one to show at this screen's density, and the source's is shown.
+  await expect.poll(() => natural('.app-sizes')).toBeGreaterThan(0);
+  await expect.poll(() => natural('.app-source')).toBe(12);
+  const srcset = await draft.locator('.app-sizes').getAttribute('srcset');
+  expect(srcset).toMatch(/^\.\.\/app\/[0-9a-f]{16}\.png 1x, \.\.\/app\/[0-9a-f]{16}\.png 2x$/);
+});
+
 test('a draft that links the app’s stylesheet and logo is styled with --target, and plain without it', async ({
   page,
 }) => {
@@ -234,7 +248,7 @@ test('a draft that links the app’s stylesheet and logo is styled with --target
 
   const folder = path.join(PUBLISHED_FOLDER, 'pictures');
   const copies = await fs.readdir(path.join(folder, 'app'));
-  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.css', '.css', '.png']);
+  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.css', '.css', '.png', '.png', '.png']);
   const draft = await fs.readFile(path.join(folder, 'drafts/home.html'), 'utf8');
   expect(draft).not.toContain('/app.css');
   expect(draft).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);
@@ -378,13 +392,17 @@ test('a picture’s icon is inspected by its shapes, and a click between them gi
 test('a picture of a page with more elements than the map holds still has its icon’s shapes', async ({ page }) => {
   await openBoard(page, 'pictures');
   const map = await page.evaluate(() => fetch('shots/f_many.json').then((r) => r.json()));
-  // 2,100 elements of the page's own and the svg's circle: the map is full, and the circle is in it.
-  expect(map.elements).toHaveLength(2000);
+  // 5,100 elements of the page's own and the svg's circle: more than the map has room for, and it says how many
+  // were left out. The circle is in it.
+  expect(map.elements.length).toBeGreaterThan(2000);
+  expect(map.omitted).toBeGreaterThan(0);
   await useTool(page, 'Inspect');
   const dot = await pointInPicture(page, 'f_many', '#many-dot');
   await page.mouse.click(dot.x, dot.y);
   await expect(page.locator('.ep-label')).toHaveText('circle');
   await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#2b6cb0');
+  // The panel says the picture hasn't everything.
+  await expect(page.locator('.ep-saved')).toContainText('Some small elements on this page weren’t recorded');
 });
 
 test('an element thread’s pin sits on its element', async ({ page }) => {
@@ -636,7 +654,7 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   };
   const padding = async (board: 'pictures' | 'unsent') => {
     const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.elements.find((e: { classes: string }) => e.classes === 'cta').styles['padding-top'];
+    return map.styles[map.elements.find((e: { classes: string }) => e.classes === 'cta').styles]['padding-top'];
   };
   expect(await padding('pictures')).toBe('14px');
   expect(await padding('unsent')).toBe('40px');
@@ -656,7 +674,7 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   // An edit inside a web component's shadow root is on the picture too.
   const price = async (board: 'pictures' | 'unsent') => {
     const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.elements.find((e: { classes: string }) => e.classes === 'price').styles['padding-top'];
+    return map.styles[map.elements.find((e: { classes: string }) => e.classes === 'price').styles]['padding-top'];
   };
   expect(await price('pictures')).toBe('2px');
   expect(await price('unsent')).toBe('27px');
