@@ -173,12 +173,19 @@ test('a frame of the page’s own is held with its page, and what starts in it m
   await expect.poll(spinRate).toBe(1);
   await expect(held(page)).toBeHidden();
 
-  // Loaded again while nobody uses the screen, it arrives, and is held once it has.
+  // Loaded again while nobody uses the screen, it arrives, and is held once it has. `reload()` returns before the old
+  // document has gone, and what is asked of that one is lost with it, so the new one's load is waited for.
   await leaveTheScreen(page);
   await expect.poll(moving, { timeout: 5000 }).toBe(false);
   await screen(page, 0)
     .locator('#own')
-    .evaluate((el: HTMLIFrameElement) => el.contentWindow?.location.reload());
+    .evaluate(
+      (el: HTMLIFrameElement) =>
+        new Promise<void>((loaded) => {
+          el.addEventListener('load', () => loaded(), { once: true });
+          el.contentWindow?.location.reload();
+        }),
+    );
   await expect.poll(moving).toBe(true);
   await expect.poll(moving, { timeout: 20_000 }).toBe(false);
   expect([await strangersIn(body), await strangersIn(written)]).toEqual([[], []]);
