@@ -6,6 +6,7 @@
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
+import type { Likeness } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
 export const CHANNEL = 'canvas';
@@ -97,6 +98,8 @@ export interface ElementSnapshot {
   rootFontSize?: number;
   /** Elements on the page with the same tag and classes, this one included: >1 suggests a shared component. */
   similar: number;
+  /** What an element like it looks like, for finding them in every screen (*Show similar*): the selection's snapshot only. */
+  likeness?: Likeness;
   /**
    * For each prop whose value comes from one custom property (`background: var(--surface)`), that property's name:
    * a declaration that is whole one `var()` which the page confirmed (`src/inspector/usedTokens.ts`). A canvas
@@ -226,6 +229,12 @@ export type InspectorMessage =
    * board does. Taken only from the screen whose iframe has focus.
    */
   | { type: 'escaped' }
+  /**
+   * The answer to `show-similar`: how many elements like the one described show here, less the one selected here, and
+   * whether a cap stopped the count. Sent again when it changes; `settled` once the page has arrived, before which there
+   * may be more to come.
+   */
+  | { type: 'similar-found'; requestId: string; count: number; capped: boolean; settled: boolean }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
   /** The page as it shows now, written out with no scripts, for the screen's last-seen snapshot (pageSnapshots.ts). */
@@ -316,6 +325,11 @@ export type ShellMessage =
    * screen has nothing selected and the pointer is elsewhere. On until told otherwise. Throwaway, like previews.
    */
   | { type: 'set-motion'; hold: boolean }
+  /**
+   * Outline every element like the one described, and count them (answered with `similar-found`); null takes the
+   * outlines off. What's sent is a description, not a selector, so a screen of any page can answer. Throwaway.
+   */
+  | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness } | null }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**

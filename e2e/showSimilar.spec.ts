@@ -1,0 +1,240 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { connectClaude, inspectorStarted, screen } from './helpers.ts';
+
+// Show similar (SPEC.md, "Show similar"): with an element selected, everything like it is outlined in every screen and
+// counted per screen, a resting screen is woken to be counted, and an edit sent says how many there are.
+
+const toggle = (p: Page) => p.getByRole('switch', { name: /Show similar/ });
+const rows = (p: Page) => p.locator('.similar-screens li');
+const total = (p: Page) => p.locator('.similar-total');
+const shots = process.env.CANVAS_SHOTS;
+
+test.describe('across two pages', () => {
+  const frame = (id: string, at: string, x: number) => ({ id, path: at, device: 'Tablet', x, y: 0 });
+  /** How many outlines a screen shows, as its inspector says (they are in a closed shadow root). */
+  const outlined = (p: Page, i: number) => screen(p, i).locator('canvas-inspector-overlay');
+
+  test.beforeEach(async ({ page, request }) => {
+    await request.post('/__canvas/api/board/saved', {
+      data: {
+        version: 2,
+        frames: [frame('f_one', '/similar.html', 0), frame('f_two', '/similar-more.html', 900)],
+        notes: [],
+        connectors: [],
+      },
+    });
+    await page.goto('/__canvas/');
+    for (const i of [0, 1]) await inspectorStarted(page, i);
+    await screen(page, 0).locator('.card h2').first().hover();
+    // The card itself, by its padding.
+    await screen(page, 0)
+      .locator('.card')
+      .first()
+      .click({ position: { x: 6, y: 6 } });
+    await expect(page.locator('.sel-name')).toHaveText('article.card');
+  });
+
+  test.afterEach(async ({ request }) => {
+    await request.post('/__canvas/api/edits/withdraw', { data: {} });
+    await request.delete('/__canvas/api/board/saved');
+  });
+
+  test('outlines what is like the selection in both screens, less the odd ones, and counts it', async ({ page }) => {
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'false');
+    await toggle(page).click();
+    // Two others here (the open one is one of them, the odd one isn't), two there (the promo isn't).
+    await expect(outlined(page, 0)).toHaveAttribute('data-similar', '2');
+    await expect(outlined(page, 1)).toHaveAttribute('data-similar', '2');
+    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page).nth(0)).toContainText('/similar.html');
+    await expect(rows(page).nth(0).locator('.similar-count')).toHaveText('2');
+    await expect(rows(page).nth(1).locator('.similar-count')).toHaveText('2');
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    if (shots) {
+      await page.screenshot({ path: path.join(shots, 'outlines-two-screens.png') });
+      await page.locator('.selection').screenshot({ path: path.join(shots, 'counts-in-the-panel.png') });
+    }
+
+    // The page itself is as it was: nothing is written to its elements.
+    expect(
+      await screen(page, 1)
+        .locator('.card')
+        .first()
+        .evaluate((el) => el.outerHTML),
+    ).not.toMatch(/style|data-/);
+
+    // A card added by the page is outlined and counted too.
+    await screen(page, 1)
+      .locator('.cards')
+      .evaluate((el) => el.append((el.firstElementChild as Element).cloneNode(true)));
+    await expect(outlined(page, 1)).toHaveAttribute('data-similar', '3');
+    await expect(total(page)).toHaveText('5 on 2 screens');
+
+    await toggle(page).click();
+    for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
+    await expect(rows(page)).toHaveCount(0);
+  });
+
+  test('goes when something else is selected', async ({ page }) => {
+    await toggle(page).click();
+    await expect(outlined(page, 1)).toHaveAttribute('data-similar', '2');
+    await screen(page, 0).locator('.card h2').first().click();
+    await expect(page.locator('.sel-name')).toHaveText('h2');
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'false');
+    for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
+  });
+
+  test('an edit sent says how many there are, and Claude reads it', async ({ page }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    // Whole: while a page is still arriving the edit would say "at least".
+    await expect(page.locator('.similar-status')).toHaveCount(0);
+    const size = page.locator('.field[title="font-size"] input');
+    await size.click();
+    await size.press('Shift+ArrowUp');
+    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+    const [edit] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+    // The one edited is counted with them: five on two screens.
+    expect(edit.similar).toEqual({ count: 5, screens: 2 });
+
+    const claude = await connectClaude();
+    const read = await claude.readResource({ uri: `canvas://edits/${edit.id}/context` });
+    await claude.close();
+    expect(JSON.parse((read.contents[0] as { text: string }).text)).toMatchObject({
+      similarOnBoard: { count: 5, screens: 2 },
+      sharedComponentLikely: true,
+    });
+    await page.getByRole('button', { name: 'Discard edit' }).click();
+  });
+});
+
+test.describe('with screens at rest', () => {
+  // A canvas of its own, in front of a site this file serves: six screens of one page, which stay live, and four of
+  // pages of their own, which rest.
+  const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+  const SITE = 5250 + W;
+  const CANVAS = 4696 + 4 * W;
+  const SCREENS = 10;
+  const LIVE = 6;
+  const REST_AFTER = 2000;
+
+  const card = (title: string) => `<article class="card"><h2>${title}</h2><p>Text</p></article>`;
+  const body = (cards: number) =>
+    `<!doctype html><title>Cards</title><style>body{margin:0}.card{padding:20px}.tall{height:1000px}</style>
+${Array.from({ length: cards }, (_, i) => card(`Card ${i}`)).join('')}<article class="card">Odd</article><div class="tall"></div>`;
+
+  let site: http.Server;
+  let canvas: ChildProcess;
+  let project: string;
+  /** How long a page of its own takes to answer, so loads overlap if they are let. */
+  let slow = 0;
+  let inFlight = 0;
+  let mostInFlight = 0;
+
+  const id = (i: number) => `f_similar${i}`;
+  const device = (p: Page, i: number) => p.locator(`[data-canvas-item="frame:${id(i)}"]`);
+  const live = (p: Page, i: number) => device(p, i).locator('> iframe');
+  const resting = (p: Page) => p.locator('.device.is-resting');
+
+  test.use({ baseURL: `http://localhost:${CANVAS}` });
+
+  test.beforeAll(async () => {
+    project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-similar-'));
+    await fs.writeFile(path.join(project, 'package.json'), '{}');
+    await fs.mkdir(path.join(project, '.canvas'));
+    const frames = Array.from({ length: SCREENS }, (_, i) => ({
+      id: id(i),
+      path: i < LIVE ? '/' : `/p${i}`,
+      device: 'Mobile',
+      x: (i % 5) * 500,
+      y: Math.floor(i / 5) * 1300,
+    }));
+    const board = { version: 2, frames, notes: [], connectors: [] };
+    await fs.writeFile(path.join(project, '.canvas', 'board.json'), JSON.stringify(board));
+    site = http.createServer((req, res) => {
+      const { pathname } = new URL(req.url ?? '/', 'http://x');
+      const html = { 'content-type': 'text/html; charset=utf-8' };
+      if (pathname === '/') return res.writeHead(200, html).end(body(3));
+      if (!/^\/p\d$/.test(pathname)) return res.writeHead(404).end();
+      mostInFlight = Math.max(mostInFlight, ++inFlight);
+      setTimeout(() => {
+        inFlight--;
+        res.writeHead(200, html).end(body(2));
+      }, slow);
+    });
+    await new Promise<void>((resolve) => site.listen(SITE, '127.0.0.1', resolve));
+    const args = ['bin/canvas.js', '--target', `http://localhost:${SITE}`, '--port', String(CANVAS)];
+    args.push('--app-port', String(CANVAS + 1), '--draft-port', String(CANVAS + 2), '--project', project);
+    canvas = spawn('node', args, { stdio: 'ignore' });
+    const up = () =>
+      fetch(`http://localhost:${CANVAS}/__canvas/`).then(
+        (r) => r.ok,
+        () => false,
+      );
+    await expect.poll(up, { timeout: 20_000 }).toBe(true);
+  });
+
+  test.afterAll(async () => {
+    canvas?.kill();
+    site?.closeAllConnections();
+    site?.close();
+    await fs.rm(project, { recursive: true, force: true });
+  });
+
+  test('wakes them two at a time to be counted, says it is still counting, and lets them rest again', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    slow = 0;
+    await page.goto(`/__canvas/?rest-after=${REST_AFTER}`);
+    await expect(live(page, 0)).toHaveCount(1);
+    await page.mouse.move(5, 450);
+    await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
+
+    slow = 1500;
+    mostInFlight = 0;
+    const box = await device(page, 0).boundingBox();
+    if (!box) throw new Error('the first screen is not on the board');
+    // The first card, by its padding: the board is zoomed out, so the point goes through the screen's own scale.
+    await page.mouse.click(box.x + (8 * box.width) / 390, box.y + (8 * box.width) / 390);
+    await expect(page.locator('.sel-name')).toHaveText('article.card');
+    await toggle(page).click();
+    await expect(page.locator('.similar-status')).toContainText('Still counting');
+    await expect(rows(page).nth(LIVE).locator('.similar-count')).toHaveText('…');
+    if (shots) {
+      await rows(page).last().scrollIntoViewIfNeeded();
+      await page.locator('.selection').screenshot({ path: path.join(shots, 'still-counting.png') });
+    }
+
+    // Two others on the first screen, three on each of the five that show its page, two on each of the four that rested.
+    await expect(total(page)).toHaveText('25 on 10 screens', { timeout: 60_000 });
+    await expect(page.locator('.similar-status')).toHaveCount(0);
+    await expect(rows(page).nth(LIVE).locator('.similar-count')).toHaveText('2');
+    expect(mostInFlight).toBeLessThanOrEqual(2);
+    expect(mostInFlight).toBeGreaterThan(0);
+
+    // Counted, they rest again, and the count stands.
+    await page.mouse.move(5, 450);
+    await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
+    await expect(total(page)).toHaveText('25 on 10 screens');
+    // What stands in for them is outlined as they were.
+    const shown = device(page, LIVE).locator('.device-snapshot iframe').contentFrame();
+    await expect(shown.locator('canvas-inspector-overlay')).toHaveAttribute('data-similar', '2');
+
+    // The edit counts each page once: three on the page shown six times, two on each of the others.
+    const size = page.locator('.field[title="font-size"] input');
+    await size.click();
+    await size.press('Shift+ArrowUp');
+    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+    const [edit] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+    expect(edit.similar).toEqual({ count: 11, screens: 10 });
+    await page.getByRole('button', { name: 'Discard edit' }).click();
+  });
+});

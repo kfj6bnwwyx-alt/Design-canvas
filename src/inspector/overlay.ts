@@ -13,6 +13,8 @@ export class Overlay {
   private readonly padding: HTMLElement;
   private readonly tag: HTMLElement;
   private readonly working: HTMLElement;
+  /** Holds a box per element like the selection, made as they're needed. */
+  private readonly similar: HTMLElement;
 
   constructor() {
     this.host = document.createElement('canvas-inspector-overlay');
@@ -21,6 +23,7 @@ export class Overlay {
     root.innerHTML = `<style>
       div { position: fixed; box-sizing: border-box; pointer-events: none; display: none; }
       .hover { outline: 1px dashed #4f8cff; background: rgba(79,140,255,.08); }
+      .similar div { outline: 2px solid #a05cf0; background: rgba(160,92,240,.1); }
       .selected { outline: 2px solid #4f8cff; }
       .margin { border-style: solid; border-color: rgba(246,165,80,.35); }
       .padding { border-style: solid; border-color: rgba(120,200,120,.4); }
@@ -37,7 +40,7 @@ export class Overlay {
       }
     </style>
     <div class="margin"></div><div class="padding"></div>
-    <div class="working"></div><div class="hover"></div><div class="selected"></div><div class="tag"></div>`;
+    <section class="similar"></section><div class="working"></div><div class="hover"></div><div class="selected"></div><div class="tag"></div>`;
     const q = (c: string) => root.querySelector(`.${c}`) as HTMLElement;
     this.hover = q('hover');
     this.selected = q('selected');
@@ -45,12 +48,29 @@ export class Overlay {
     this.padding = q('padding');
     this.tag = q('tag');
     this.working = q('working');
+    this.similar = q('similar');
   }
 
   /** The element Claude is working on, saying whether its mark moved. `data-working` is how a flow can tell, past the closed shadow root. */
   drawWorking(rect: DOMRect | null): boolean {
     if (!place(this.working, rect)) return false;
     this.host.toggleAttribute('data-working', this.working.style.display === 'block');
+    return true;
+  }
+
+  /**
+   * Outline these boxes and no others, saying whether any moved. `data-similar` on the host is how many, for a flow to
+   * tell past the closed shadow root.
+   */
+  drawSimilar(rects: DOMRect[]): boolean {
+    const boxes = this.similar.children;
+    while (boxes.length < rects.length) this.similar.append(document.createElement('div'));
+    let moved = false;
+    for (let i = 0; i < boxes.length; i++) if (place(boxes[i] as HTMLElement, rects[i] ?? null)) moved = true;
+    const shown = String(rects.length || '');
+    if (shown === (this.host.getAttribute('data-similar') ?? '')) return moved;
+    if (shown) this.host.setAttribute('data-similar', shown);
+    else this.host.removeAttribute('data-similar');
     return true;
   }
 

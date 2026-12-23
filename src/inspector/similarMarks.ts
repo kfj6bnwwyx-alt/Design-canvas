@@ -1,0 +1,169 @@
+// Show similar in a page (SPEC.md, "Show similar"): finds the elements like the one the board describes, keeps an
+// outline on each as the page moves, and tells the board how many there are. What counts as alike is
+// src/shared/similar.ts; this reads the page for it. Nothing is written to the page: the outlines are the overlay's.
+
+import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
+import {
+  hasClassesOf,
+  isLike,
+  type Likeness,
+  type Look,
+  likenessOf,
+  MAX_CLASS,
+  MAX_CLASSES,
+  MAX_LOOKED,
+  MAX_MATCHES,
+  MAX_SHAPE,
+} from '../shared/similar.ts';
+import { pageArrived } from './arrival.ts';
+import { openRootsIn } from './openRoots.ts';
+import { stableClassNames } from './stateClasses.ts';
+
+/** How deep an element's shape goes. */
+const SHAPE_DEPTH = 2;
+/** How many children of one element its shape is read from. */
+const SHAPE_CHILDREN = 40;
+/** How many siblings are compared for the classes that come and go. */
+const MAX_SIBLINGS = 200;
+/** How many open shadow roots are looked in, beside the page itself. */
+const MAX_ROOTS = 300;
+/** The page changing, or still arriving, has it counted again after this, or ten times what the last count took. */
+const RECOUNT_MS = 300;
+const COST_FACTOR = 10;
+
+/** Not part of how an element looks: a last-seen snapshot leaves some of them out, and the page would then differ from it. */
+const UNSEEN = new Set(['script', 'style', 'link', 'meta', 'template', 'noscript']);
+const counts = (el: Element): boolean => !UNSEEN.has(el.localName) && !el.localName.startsWith('canvas-inspector');
+
+/**
+ * The kinds of an element's children, in order: `h2,p,ul(li)`. A run of the same kind is written once, so a list of
+ * three is shaped like a list of ten. A drawing (`svg`) is one kind whatever is in it.
+ */
+export function shapeOf(el: Element, depth = SHAPE_DEPTH): string {
+  const kinds: string[] = [];
+  for (const child of [...el.children].slice(0, SHAPE_CHILDREN)) {
+    if (!counts(child)) continue;
+    const within = depth > 1 && child.localName !== 'svg' ? shapeOf(child, depth - 1) : '';
+    const kind = child.localName + (within && `(${within})`);
+    if (kinds.at(-1) !== kind) kinds.push(kind);
+  }
+  return kinds.join(',').slice(0, MAX_SHAPE);
+}
+
+const classesOf = (el: Element): string[] =>
+  [...new Set(stableClassNames(el.getAttribute('class') ?? '').map((c) => c.slice(0, MAX_CLASS)))].slice(
+    0,
+    MAX_CLASSES,
+  );
+
+const lookOf = (el: Element): Look => ({ tag: el.localName, classes: classesOf(el), shape: shapeOf(el) });
+
+/** How the selected element is described to the other screens. */
+export function describeLikeness(el: Element): Likeness {
+  const siblings = [...(el.parentNode?.children ?? [])]
+    .filter((s) => s !== el && s.localName === el.localName)
+    .slice(0, MAX_SIBLINGS);
+  return likenessOf(lookOf(el), siblings.map(lookOf));
+}
+
+/** Whether an element takes up any room: one in a closed menu is no part of what the person sees, and has no outline. */
+function showing(el: Element): boolean {
+  const { width, height } = el.getBoundingClientRect();
+  return width > 0 || height > 0;
+}
+
+export interface Found {
+  els: Element[];
+  /** A cap was met, so there may be more. */
+  capped: boolean;
+}
+
+/** The elements showing on the page that are like the one described, less `except`, in the page and its open shadow roots. */
+export function findSimilar(like: Likeness, except: Element | null, shown = showing, looked = MAX_LOOKED): Found {
+  const els: Element[] = [];
+  let left = looked;
+  for (const root of [document, ...openRootsIn(document, MAX_ROOTS)]) {
+    for (const el of root.querySelectorAll(CSS.escape(like.tag))) {
+      if (left-- <= 0) return { els, capped: true };
+      if (el === except || !hasClassesOf(like, classesOf(el)) || !isLike(like, lookOf(el)) || !shown(el)) continue;
+      if (els.length >= MAX_MATCHES) return { els, capped: true };
+      els.push(el);
+    }
+  }
+  return { els, capped: false };
+}
+
+type Ask = NonNullable<Extract<ShellMessage, { type: 'show-similar' }>['ask']>;
+
+export class SimilarMarks {
+  private ask: Ask | null = null;
+  private els: Element[] = [];
+  private told = '';
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private cost = 0;
+
+  constructor(
+    private readonly send: (msg: InspectorMessage) => void,
+    /** Draw an outline over each, and none elsewhere: whether anything changed. */
+    private readonly draw: (rects: DOMRect[]) => boolean,
+    /** What's selected here, which isn't one of those like it. */
+    private readonly selected: () => Element | null,
+    private readonly arrived: () => boolean = pageArrived,
+    private readonly find: typeof findSimilar = findSimilar,
+  ) {}
+
+  /** Outline and count what is like this, or (null) nothing any more. */
+  set(ask: Ask | null): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.ask = ask;
+    this.told = '';
+    this.els = [];
+    if (ask) this.look(ask);
+    else this.draw([]);
+  }
+
+  get active(): boolean {
+    return this.ask !== null;
+  }
+
+  /** Per frame of the redraw loop: says whether any outline moved. */
+  update(): boolean {
+    if (!this.ask) return false;
+    return this.draw(this.els.filter((el) => el.isConnected).map((el) => el.getBoundingClientRect()));
+  }
+
+  /** The page changed: there may be more of them, or fewer. */
+  pageChanged(): void {
+    if (this.ask) this.lookLater(this.ask);
+  }
+
+  private lookLater(ask: Ask): void {
+    this.timer ??= setTimeout(
+      () => {
+        this.timer = undefined;
+        this.look(ask);
+      },
+      Math.max(RECOUNT_MS, this.cost * COST_FACTOR),
+    );
+  }
+
+  private look(ask: Ask): void {
+    const began = performance.now();
+    const { els, capped } = this.find(ask.likeness, this.selected());
+    this.cost = performance.now() - began;
+    this.els = els;
+    this.update();
+    // A page still arriving may have more to draw: what it has so far is told as that, and it's counted again.
+    const settled = this.arrived();
+    if (!settled) this.lookLater(ask);
+    this.tell({ type: 'similar-found', requestId: ask.requestId, count: els.length, capped, settled });
+  }
+
+  private tell(msg: InspectorMessage): void {
+    const said = JSON.stringify(msg);
+    if (said === this.told) return;
+    this.told = said;
+    this.send(msg);
+  }
+}

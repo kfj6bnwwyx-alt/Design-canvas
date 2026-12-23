@@ -22,7 +22,7 @@ import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
 
 interface ElementProps {
-  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal'>;
+  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar'>;
   edits: Pick<
     EditsDomain,
     | 'scale'
@@ -69,6 +69,7 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
         if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);
       }}
       readOnly={!!elementSel.snapshot}
+      similar={selection.similar}
     />
   );
 }

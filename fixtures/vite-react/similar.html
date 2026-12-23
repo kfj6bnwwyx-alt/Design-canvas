@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: cards alike</title>
+    <link rel="stylesheet" href="/similar.css" />
+  </head>
+  <body>
+    <!-- Three cards of one kind, one of them open (a class only it has), and an odd one: the same class on something
+         built differently, which isn't one of them (e2e/showSimilar.spec.ts). Two more are on similar-more.html. -->
+    <main class="cards">
+      <article class="card"><h2>Orders</h2><p>12 new</p><a href="/similar-more.html">See all</a></article>
+      <article class="card is-open"><h2>Returns</h2><p>3 waiting</p><a href="/similar-more.html">See all</a></article>
+      <article class="card"><h2>Refunds</h2><p>None</p><a href="/similar-more.html">See all</a></article>
+      <article class="card" id="odd"><blockquote>Odd one out</blockquote></article>
+    </main>
+  </body>
+</html>

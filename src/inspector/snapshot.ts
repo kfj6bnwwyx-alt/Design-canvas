@@ -2,6 +2,7 @@ import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
 import { classesSetting } from './setByClass.ts';
+import { describeLikeness } from './similarMarks.ts';
 import { stableClassNames } from './stateClasses.ts';
 import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 
@@ -9,7 +10,7 @@ const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
 
 /**
- * `tokens: true` names the token each value comes from, which costs a walk of the page's rules and probes: only the
+ * `tokens: true` names the token each value comes from and describes what is like the element (`likeness`), which costs a walk of the page's rules and probes: only the
  * selection's snapshot, which the panel shows, asks (it also carries the root's font size, for the edits' `rem`). A describe, a pin or a picture's map of every element doesn't.
  */
 export function snapshot(el: Element, id: string, overridden: StyleProp[], tokens = false): ElementSnapshot {
@@ -35,6 +36,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     overridden,
     ...(tokens && { rootFontSize: rootFontSize() }),
     similar: similarCount(el),
+    ...(tokens && { likeness: describeLikeness(el) }),
     ...(Object.keys(used).length > 0 && { tokens: used }),
     ...(Object.keys(setBy).length > 0 && { setBy }),
     ...paintOf(el, cs),

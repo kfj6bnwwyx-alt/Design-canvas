@@ -4,7 +4,7 @@ import type { Size } from './camera.ts';
 import { codeChanges } from './codeChanges.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
-import { planResting } from './resting.ts';
+import { type Candidate, planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
 import { restTimes } from './restingFacts.ts';
 import { editShows, screensNeedingPage } from './restingNeeds.ts';
@@ -13,6 +13,8 @@ import { restingScreens } from './restingScreens.ts';
 import { screenHover } from './screenHover.ts';
 import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
+import { similarCounts } from './similarCounts.ts';
+import { screensToCount } from './similarWaking.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
 import { VerifiedClock } from './verifiedClock.ts';
@@ -39,6 +41,8 @@ interface Options {
   commentOn: string | null;
   /** Every screen stays live (the View menu). */
   keepLive: boolean;
+  /** What Show similar knows has changed (its version): a screen at rest may be next to be woken and counted. */
+  counting: number;
   /** Ask a live screen's page for a new snapshot even if it looks as it did. */
   snapshotAgain: (frameId: string) => void;
   /** A screen's live page has gone: it isn't connected any more. */
@@ -114,6 +118,28 @@ function staleSince(now: number): number | null {
   return times.length ? Math.max(...times) : null;
 }
 
+/** Those facts, with a screen woken to be counted (Show similar) needing its page until it has said its count. */
+function keepingCounted(facts: Facts, now: number): Facts {
+  const held = facts.frames.filter((f) => similarCounts.holds(f.id, now)).map((f) => f.id);
+  return held.length ? { ...facts, needsPage: new Set([...facts.needsPage, ...held]) } : facts;
+}
+
+/**
+ * Wake the screens at rest whose page has something to tell: its count for Show similar, or a new snapshot. A couple at
+ * a time either way, so not both in one look: the next sees what this one woke.
+ */
+function wakeToTell(cands: Candidate[], now: number): void {
+  const count = screensToCount(cands, similarCounts, calm);
+  for (const id of count) {
+    similarCounts.woke(id, now);
+    restingScreens.wake(id, true);
+  }
+  if (count.length > 0) return;
+  const refresh = screensToRefresh(cands, staleSince(now), calm);
+  if (refresh.length > 0) codeChanges.woke(now);
+  for (const id of refresh) restingScreens.wake(id, true);
+}
+
 /** One look at the board: who has been using what, then who rests and who wakes. */
 function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): void {
   const now = Date.now();
@@ -124,14 +150,12 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
     // Verified: a snapshot taken from now on shows the source's value, and lets the screen rest.
     for (const f of o.frames) if (editShows(t, f) && !restingScreens.showsSnapshot(f.id)) o.snapshotAgain(f.id);
   }
-  const facts = factsOf(o, lastUsed, clock);
+  const facts = keepingCounted(factsOf(o, lastUsed, clock), now);
   noteUse(facts, lastUsed, now);
   const cands = candidates(facts);
   const plan = planResting(cands, now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
-  const refresh = screensToRefresh(cands, staleSince(now), calm);
-  if (refresh.length > 0) codeChanges.woke(now);
-  for (const id of refresh) restingScreens.wake(id, true);
+  wakeToTell(cands, now);
   // Their pages are gone: nothing is to be applied to or measured in them until they load again. A screen the plan
   // chose but that stays live (Keep every screen live) has its page, and so is still heard.
   for (const id of restingScreens.rest(plan.rest)) o.pageLeaving(id);
@@ -165,5 +189,15 @@ export function useResting(opts: Options): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a look reads the latest options through a ref
   useEffect(() => {
     look(latest.current, lastUsed.current, clock.current);
-  }, [opts.selection, opts.edits, opts.sent, opts.working, opts.layered, opts.commentOn, opts.frames, opts.keepLive]);
+  }, [
+    opts.selection,
+    opts.edits,
+    opts.sent,
+    opts.working,
+    opts.layered,
+    opts.commentOn,
+    opts.frames,
+    opts.keepLive,
+    opts.counting,
+  ]);
 }

@@ -5,6 +5,7 @@ import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
+import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import {
   isMediaList,
@@ -70,6 +71,7 @@ const snapshot = shape({
   overridden: listOf(styleProp),
   rootFontSize: optional(num),
   similar: num,
+  likeness: optional(isLikeness),
   tokens: optional(someProps(isTokenName)),
 });
 const themeDeclaration = shape({ selector: isThemeSelector, declared: isTokenValue, applies: bool });
@@ -172,6 +174,12 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
+  'similar-found': {
+    requestId: str,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
+    capped: bool,
+    settled: bool,
+  },
   'motion-held': { held: bool },
   'page-snapshot': {
     url,
