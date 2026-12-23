@@ -115,9 +115,9 @@ describe('two blocks kept as written that become neighbours', () => {
 
   it.each([
     [
-      '- see <kbd>Ctrl</kbd>\n- two\n\nSome text between.\n\n- press <kbd>Esc</kbd>\n',
-      '- see <kbd>Ctrl</kbd>\n- two',
-      '- press <kbd>Esc</kbd>',
+      '- see [Ctrl](https://e.com "t")\n- two\n\nSome text between.\n\n- press [Esc](https://e.com "t")\n',
+      '- see [Ctrl](https://e.com "t")\n- two',
+      '- press [Esc](https://e.com "t")',
     ],
     [
       '- [docs](https://e.com "title")\n\nbetween\n\n- [more](https://e.com "t")\n',
@@ -138,7 +138,7 @@ describe('two blocks kept as written that become neighbours', () => {
 });
 
 describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
-  const SEPARATED = '- see <kbd>A</kbd>\n\n<!-- -->\n\n- see <kbd>B</kbd>\n';
+  const SEPARATED = '- see [A](https://e.com "t")\n\n<!-- -->\n\n- see [B](https://e.com "t")\n';
 
   it('is space between blocks in the editor, not a block of its own', () => {
     const r = read(SEPARATED);
@@ -154,17 +154,17 @@ describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
 
   it('goes when a block between them keeps them apart', () => {
     const out = edited(SEPARATED, (n) => [n[0], para('Between.'), n[1]] as PmNode[]);
-    expect(out).toBe('- see <kbd>A</kbd>\n\nBetween.\n\n- see <kbd>B</kbd>\n');
+    expect(out).toBe('- see [A](https://e.com "t")\n\nBetween.\n\n- see [B](https://e.com "t")\n');
   });
 
   it('goes when one of them changed and they no longer run together', () => {
     const out = edited(SEPARATED, (n) => [para('Now a paragraph.'), n[1]] as PmNode[]);
-    expect(out).toBe('Now a paragraph.\n\n- see <kbd>B</kbd>\n');
+    expect(out).toBe('Now a paragraph.\n\n- see [B](https://e.com "t")\n');
   });
 
   it('goes with the block it came after, when that one is deleted', () => {
     const out = edited(`Intro.\n\n${SEPARATED}`, (n) => [n[0], n[2]] as PmNode[]);
-    expect(out).toBe('Intro.\n\n- see <kbd>B</kbd>\n');
+    expect(out).toBe('Intro.\n\n- see [B](https://e.com "t")\n');
   });
 
   it('does not pile up when a block is put between them and taken out again, three times', () => {

@@ -17,8 +17,10 @@ export interface Replace {
   from: number;
   to: number;
   node: PmNode;
-  /** A whole block made plain text, the last resort (`flattened` in `fresh.ts`); otherwise a table cell. */
+  /** A whole block made plain text, the last resort (`flattened` in `fresh.ts`). With neither this nor `html`, a cell. */
   flat?: boolean;
+  /** Raw HTML made text, where Markdown can't hold it (`htmlFit.ts`). */
+  html?: boolean;
 }
 
 export type Fix = Removal | Replace;
@@ -40,8 +42,11 @@ export function applyFixes<T extends Transform>(tr: T, fixes: Fix[]): T {
   return tr;
 }
 
-/** What was taken off or changed, once each: mark names, `cell` for a cell made one line, `flat` for plain text. */
+/** What was taken off or changed, once each: mark names, `cell` for a cell made one line, `flat`, `html`. */
 export const fixNames = (fixes: Fix[]): string[] => [...new Set(fixes.map(fixName))];
 
-/** What a fix changes: a mark's name, `cell`, or `flat`. */
-export const fixName = (fix: Fix): string => (isRemoval(fix) ? fix.mark : fix.flat ? 'flat' : 'cell');
+/** What a fix changes: a mark's name, `flat`, `html`, or `cell`. */
+export function fixName(fix: Fix): string {
+  if (isRemoval(fix)) return fix.mark;
+  return fix.flat ? 'flat' : fix.html ? 'html' : 'cell';
+}

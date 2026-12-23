@@ -143,8 +143,13 @@ const POOL = [
   '![img](https://e.com/i.png)',
   '- see <kbd>Ctrl</kbd>',
   '- [docs](https://e.com "title")',
+  '* a <kbd>K</kbd>\n* b<br>c\n* <i>d</i>',
+  'One<br>\n<b>two</b> *<i>three</i>*',
+  '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | <!-- c --> |',
+  '# <small>Small</small> heading',
 ];
 const para = (s: string) => schema.node('paragraph', null, [schema.text(s)]);
+const html = (s: string) => schema.node('mdHtml', { html: s });
 const item = (s: string) => schema.node('listItem', null, [para(s)]);
 const FRESH: (() => PmNode)[] = [
   () => para('fresh para'),
@@ -162,6 +167,8 @@ const FRESH: (() => PmNode)[] = [
   () => schema.node('heading', { level: 2 }, [schema.text('fresh heading')]),
   () => schema.node('blockquote', null, [para('fresh quote')]),
   () => schema.node('horizontalRule'),
+  () => schema.node('paragraph', null, [html('<div>'), schema.text('html first')]),
+  () => schema.node('paragraph', null, [html('<br>')]),
   () => schema.node('paragraph'),
   () => schema.node('paragraph', null, [schema.text('npm', [markOf('bold'), markOf('code')]), schema.text('を実行')]),
 ];

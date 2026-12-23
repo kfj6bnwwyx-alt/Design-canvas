@@ -10,6 +10,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { parseMarkdown } from '../../shared/markdown.ts';
 import { applyFixes, type Fix, type Removal, type Replace } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
+import { fitHtml, htmlText } from './htmlFit.ts';
 import { STYLE, type Style } from './inline.ts';
 import { marksLeftOff } from './leftOff.ts';
 import { isBlank, meaning } from './meaning.ts';
@@ -40,14 +41,23 @@ const STYLES: Style[] = [
 
 const EMPHASIS = ['bold', 'italic', 'strike'];
 
-const hasEmphasis = (node: PmNode) => {
+const holds = (node: PmNode, test: (child: PmNode) => boolean) => {
   let found = false;
   node.descendants((child) => {
-    found ||= child.marks.some((m) => EMPHASIS.includes(m.type.name));
+    found ||= test(child);
     return !found;
   });
   return found;
 };
+
+const hasEmphasis = (node: PmNode) => holds(node, (child) => child.marks.some((m) => EMPHASIS.includes(m.type.name)));
+
+/** The ways of writing to try for a block: with raw HTML in it, each again with that kept from opening a block. */
+function stylesFor(node: PmNode): Style[] {
+  const styles = hasEmphasis(node) ? STYLES : [STYLE];
+  const html = holds(node, (child) => child.type.name === 'mdHtml');
+  return html ? [...styles, ...styles.map((s) => ({ ...s, guarded: true }))] : styles;
+}
 
 /** A way of writing a block that reads back: the Markdown, and the formatting it leaves off punctuation. */
 interface Writing {
@@ -78,7 +88,7 @@ function readsAs(md: string, node: PmNode, loose: boolean): Writing | null {
 /** The first way of writing the block that reads back as it, or null. */
 function firstThatReadsBack(node: PmNode, around: Around): Writing | null {
   const tried = new Set<string>();
-  for (const style of hasEmphasis(node) ? STYLES : [STYLE]) {
+  for (const style of stylesFor(node)) {
     const md = blockMarkdown(node, { ...around, style });
     if (tried.has(md)) continue;
     tried.add(md);
@@ -122,7 +132,9 @@ export function writeBlock(node: PmNode, around: Around): Fresh {
 
 /** A changed block written formatted, with as little taken off as it takes; the last resort if even that fails. */
 function formatted(node: PmNode, around: Around): Fresh {
-  const lines = oneLineCells(node);
+  const cells = oneLineCells(node);
+  const html = fitHtml(cells.node);
+  const lines = { node: html.node, fixes: [...cells.fixes, ...html.fixes] };
   const writing = firstThatReadsBack(lines.node, around);
   if (writing) {
     return { md: writing.md, node: without(lines.node, writing.left), fixes: [...lines.fixes, ...writing.left] };
@@ -136,14 +148,7 @@ function formatted(node: PmNode, around: Around): Fresh {
 }
 
 /** Whether a block holds Markdown kept as written inside it, which the schema doesn't allow and can't be written. */
-function holdsKept(node: PmNode): boolean {
-  let found = false;
-  node.descendants((child) => {
-    found ||= child.type.name === 'mdKept';
-    return !found;
-  });
-  return found;
-}
+const holdsKept = (node: PmNode): boolean => holds(node, (child) => child.type.name === 'mdKept');
 
 /** The block as plain text (`flattened`), or an error: plain text always reads back, so it's a fault. */
 function flatOrFault(node: PmNode, around: Around): Fresh {
@@ -152,7 +157,7 @@ function flatOrFault(node: PmNode, around: Around): Fresh {
   return flat;
 }
 
-/** A block's text as one plain paragraph: each text block's, a line break between, code's lines as lines. */
+/** A block's text as one plain paragraph: each text block's, a line break between, code's lines as lines, HTML as text. */
 function plainParagraph(node: PmNode): PmNode {
   const { schema } = node.type;
   const inline: PmNode[] = [];
@@ -166,7 +171,7 @@ function plainParagraph(node: PmNode): PmNode {
       });
     } else {
       block.forEach((child) => {
-        inline.push(child.mark([]));
+        inline.push(child.type.name === 'mdHtml' ? htmlText(child) : child.mark([]));
       });
     }
   };

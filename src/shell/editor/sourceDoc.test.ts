@@ -83,7 +83,6 @@ describe('what the editor keeps as written', () => {
 
   it.each([
     ['html', 1],
-    ['inlineHtml', 1],
     ['script', 2],
     ['footnotes', 2],
     ['references', 3],
@@ -102,7 +101,6 @@ describe('what the editor keeps as written', () => {
       (n) =>
         ![
           'html',
-          'inlineHtml',
           'script',
           'footnotes',
           'references',

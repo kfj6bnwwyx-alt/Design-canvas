@@ -50,6 +50,9 @@ const POOL = [
   'Uses [ref] here.\n\n[ref]: https://e.com/r',
   '- see <kbd>Ctrl</kbd>',
   '<https://auto.link> and www.x.com',
+  '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
+  'Text <!-- a note --> and **bold <i>x</i>** end',
+  '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | c |',
   '2020. a year',
   'snake_case_word and 2*3*4',
 ];
@@ -76,6 +79,18 @@ const CHARS = [
   'を',
   ':',
   '.',
+];
+/** Raw HTML that could be dragged anywhere: some opens a block at a line's start, some can't be in a table cell. */
+const HTML = [
+  '<br>',
+  '<div>',
+  '</p>',
+  '<!-- -->',
+  '<!-- a -->',
+  '<a title="p|q">',
+  '<b>',
+  '<script>',
+  '<a href="`*[">',
 ];
 const MARKS = ['bold', 'italic', 'strike', 'code', 'link'];
 const markOf = (name: string) =>
@@ -117,7 +132,7 @@ function step(r: Random, state: EditorState): EditorState | null {
   if (!spots.length) return null;
   const at = r.pick(spots);
   const caret = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at)));
-  const kind = r.pick(['type', 'type', 'mark', 'command', 'command', 'command', 'break', 'delete', 'move']);
+  const kind = r.pick(['type', 'type', 'mark', 'command', 'command', 'command', 'break', 'delete', 'move', 'html']);
   let next: EditorState | null = null;
   const run = (tr: Transaction) => {
     next = caret.apply(tr);
@@ -125,6 +140,7 @@ function step(r: Random, state: EditorState): EditorState | null {
   try {
     if (kind === 'type') run(caret.tr.insertText(r.pick(CHARS)));
     else if (kind === 'break') run(caret.tr.replaceSelectionWith(schema.nodes.hardBreak.create()));
+    else if (kind === 'html') run(caret.tr.replaceSelectionWith(schema.nodes.mdHtml.create({ html: r.pick(HTML) })));
     else if (kind === 'mark') {
       const end = Math.min(at + 1 + Math.floor(r.rnd() * 6), caret.doc.resolve(at).end());
       if (end > at) run(caret.tr.addMark(at, end, markOf(r.pick(MARKS))));
@@ -173,7 +189,10 @@ function fault(md: string, shown: PmNode, sources: Sources): string | null {
   const want: Shown[] = [];
   shown.forEach((node) => {
     const kept = (sources.byNode.get(node) ?? sources.byContent.get(JSON.stringify(node.toJSON())))?.text ?? null;
-    if (kept !== null || !isBlank(node)) want.push({ node, kept });
+    // Typed into, a kept block is its Markdown, which can say several blocks (a blank line came into it).
+    if (kept === null && node.type.name === 'mdKept') {
+      for (const { text } of readDoc(node.textContent, schema)?.sources ?? []) want.push({ node, kept: text });
+    } else if (kept !== null || !isBlank(node)) want.push({ node, kept });
   });
   if (got.length !== want.length) return `${got.length} blocks, not ${want.length}`;
   for (const [j, w] of want.entries()) {

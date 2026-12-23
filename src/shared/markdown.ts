@@ -16,7 +16,8 @@ export const MAX_DEPTH = 20;
 export const MAX_NODES = 20_000;
 
 export type MdInline =
-  | { t: 'text'; text: string }
+  /** `html`: raw HTML as it was written, shown as the characters it is; the document editor tells it from text. */
+  | { t: 'text'; text: string; html?: true }
   | { t: 'code'; text: string }
   | { t: 'em' | 'strong' | 'del'; children: MdInline[] }
   | { t: 'link'; href: string; children: MdInline[] }
@@ -238,9 +239,11 @@ function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
       return pictured(ctx.defs.get(node.identifier), node.alt, ctx);
     case 'footnoteReference':
       return cite(ctx, node.identifier, node.label ?? node.identifier);
-    // Raw HTML, and anything else with source text, is shown as the characters it was written with.
+    // Raw HTML is shown as the characters it was written with.
+    case 'html':
+      return [{ t: 'text', text: node.value, html: true }];
     default:
-      return 'value' in node ? [text(String(node.value))] : [];
+      return [];
   }
 }
 

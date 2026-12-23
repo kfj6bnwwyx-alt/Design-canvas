@@ -432,6 +432,16 @@
   font: 12.5px / 1.5 var(--mono);
 }
 
+/* Raw HTML in a line of text: its characters, one piece that isn't typed into. */
+.doc-reader-rich .md-html {
+  padding: 0 3px;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font: 0.85em var(--mono);
+  cursor: default;
+}
+
 /* Grips to drag the caret's row and column in a table, and the line showing where they land. The layer takes no
    pointer: only the grips do. */
 .table-grips {
