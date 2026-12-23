@@ -149,13 +149,20 @@ export function reopenPage({ latest, previews, changeEdits }: EditWork, page: st
 
 const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.values, t.notChosen]);
 
-/** Go back to a list from before (undo): what differs loses its previews, and the list's own come back. */
-export function restoreList({ latest, previews, changeEdits }: EditWork, to: TrackedEdit[]) {
+/**
+ * Make another list the current one (undo, or another browser's changes): what differs loses its previews, and the
+ * list's own come back, less those `skip` leaves out.
+ */
+export function restoreList(
+  { latest, previews, changeEdits }: EditWork,
+  to: TrackedEdit[],
+  skip: IsInSource = () => false,
+) {
   const before = new Set(latest.current.map(shownAs));
   const after = new Set(to.map(shownAs));
   for (const t of latest.current) if (!after.has(shownAs(t))) previews.resetIn(t);
   changeEdits(() => to);
-  for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen) previews.restorePreview(t);
+  for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen && !skip(t)) previews.restorePreview(t);
 }
 
 export function resetEverything({ frames, inspectors, latest, previews, changeEdits }: EditWork) {

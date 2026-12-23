@@ -171,6 +171,8 @@ function firstConfig(
 const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas) => ({
   claude: runs.state(),
   edits: stores.edits.list(),
+  // A tab whose connection dropped may have missed a save: it looks if this isn't the one it last had.
+  'tracked-edits': { revision: stores.trackedEdits.revision() },
   comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
   agent: claude.status(),
   // Cards for documents Claude wrote while no board was open.

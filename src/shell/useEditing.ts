@@ -3,7 +3,7 @@ import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { isVerified, sendState } from './editSending.ts';
+import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { pageLoads } from './pageLoads.ts';
 import { scaleFor } from './scale.ts';
@@ -87,7 +87,11 @@ export function useEditing({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` stands for what the page said
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
-  const edits = useEdits(board, inspectors, scale, project.framework, target, (t) => isVerified(t, sentEdits.sent));
+  const edits = useEdits(board, inspectors, scale, project.framework, target, {
+    verified: (t) => isVerified(t, sentEdits.sent),
+    inSource: (t) => isInSource(t, sentEdits.sent),
+    isSent: (id) => id in sentEdits.sent,
+  });
   const sending = useEditSending({
     frames,
     edits,

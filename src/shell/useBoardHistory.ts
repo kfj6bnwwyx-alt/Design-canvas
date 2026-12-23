@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { withChangeCarried } from './carriedChange.ts';
+import { withEditsCarried } from './carriedEdits.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { startedAt } from './outsideBoard.ts';
@@ -18,7 +19,7 @@ import { type UndoApi, useUndo } from './useUndo.ts';
 interface Options {
   boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> &
     Partial<Pick<BoardApi, 'serverFixed' | 'placementMoved' | 'outsideAdopted'>>;
-  edits: Pick<EditsApi, 'edits' | 'restore'>;
+  edits: Pick<EditsApi, 'edits' | 'restore'> & Partial<Pick<EditsApi, 'carried'>>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
   layers: Layers;
@@ -84,6 +85,12 @@ export function useBoardHistory({
       adopted.carriedFrom ? withChangeCarried(adopted.carriedFrom, adopted.board) : startedAt(adopted.board),
     );
   }, [adopted]);
+  // Another browser's changes to the edits, the same way: in every step, and no step of their own.
+  const carried = edits.carried;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each list taken
+  useEffect(() => {
+    if (carried) history.reshape(withEditsCarried(carried));
+  }, [carried]);
   // Screens laid out again for their pages' heights are where they are in every step, not a step of their own.
   const placed = boards.placementMoved;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each time they are moved

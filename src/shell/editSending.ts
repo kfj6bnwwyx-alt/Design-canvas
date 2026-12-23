@@ -29,6 +29,10 @@ export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
 export const isVerified = (t: TrackedEdit, sent: Record<string, Edit>): boolean =>
   sendState(t, sent[t.edit.id]) === 'verified';
 
+/** Whether the source has what the edit asks for, checked or about to be: its preview stays off, or it would hide the result. */
+export const isInSource = (t: TrackedEdit, sent: Record<string, Edit>): boolean =>
+  ['applied', 'verified'].includes(sendState(t, sent[t.edit.id]));
+
 /** Edits that need (re)sending: never sent, changed since, or failed; never a version not chosen or not yet picked. */
 export function needsSending(
   edits: TrackedEdit[],
