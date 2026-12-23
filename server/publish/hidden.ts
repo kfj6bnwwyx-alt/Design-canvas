@@ -5,6 +5,7 @@
 import { plural } from '../../src/shared/text.ts';
 import type { Board, ConnectorEnd } from '../../src/shell/board.ts';
 import { isAttached } from '../../src/shell/connectors.ts';
+import { isHiddenThread } from '../comments/forClaude.ts';
 import type { ProjectBoard } from './read.ts';
 
 /** What was left out. */
@@ -39,7 +40,10 @@ export function withoutHidden(project: ProjectBoard): { project: ProjectBoard; l
   const { board, left } = withoutHiddenItems(project.board);
   const kept = new Set((board.docs ?? []).map((d) => d.slug));
   const docs = new Map([...project.docs].filter(([slug]) => kept.has(slug)));
-  return { project: { ...project, board, docs }, left };
+  // What was said about a hidden document goes with it.
+  const gone = new Set((project.board.docs ?? []).filter((d) => !kept.has(d.slug)).map((d) => d.slug));
+  const threads = project.threads.filter((t) => !isHiddenThread(t, gone));
+  return { project: { ...project, board, docs, threads }, left };
 }
 
 /** One line for the summary. */

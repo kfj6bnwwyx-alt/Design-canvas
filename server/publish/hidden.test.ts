@@ -54,6 +54,16 @@ describe('withoutHidden', () => {
   });
 });
 
+describe('comments on a hidden document', () => {
+  it('leave with it, and those on a shown one stay', () => {
+    const on = (slug: string) => ({ id: `t_${slug}`, anchor: { kind: 'doc' as const, slug } });
+    const hidden = board.docs?.find((d) => d.hiddenFromAI)?.slug ?? '';
+    const open = board.docs?.find((d) => !d.hiddenFromAI && d.slug !== hidden)?.slug ?? '';
+    const project = { board, docs: new Map(), threads: [on(hidden), on(open)] } as never;
+    expect(withoutHidden(project).project.threads.map((t) => t.id)).toEqual([`t_${open}`]);
+  });
+});
+
 describe('describeLeftOut', () => {
   it('says what went, or that nothing did', () => {
     expect(describeLeftOut({ notes: 1, docs: 2, lines: 0 })).toBe(

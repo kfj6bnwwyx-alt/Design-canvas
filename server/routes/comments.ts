@@ -1,10 +1,14 @@
 import type http from 'node:http';
 import { type CommentAnchor, parseAnchor, type Thread } from '../../src/shared/comment.ts';
+import { isHiddenThread } from '../comments/forClaude.ts';
+import { docsHiddenFromAI } from '../documents.ts';
 import { json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, type Handler, onBody, type Route } from './route.ts';
 
 type Body = Record<string, unknown>;
+
+const HIDDEN_FROM_CLAUDE = 'This document is hidden from Claude, so it can’t be asked about it.';
 type Comments = RouteOptions['comments'];
 type Change = (id: string, body: Body) => Promise<Thread | string>;
 type AnchoredChange = (anchor: CommentAnchor, body: Body) => Promise<Thread | string>;
@@ -56,7 +60,7 @@ function commentChanges(comments: Comments) {
  * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
  * store's revision, plus the one it touched.
  */
-export function commentRoutes({ comments, person }: RouteOptions): Route[] {
+export function commentRoutes({ comments, person, savedBoard }: RouteOptions): Route[] {
   const { answer, changing, withAnchor } = commentChanges(comments);
 
   return [
@@ -90,7 +94,12 @@ export function commentRoutes({ comments, person }: RouteOptions): Route[] {
     ),
     at(
       api('comments/ask'),
-      changing((id, body) => comments.ask(id, body.asking !== false, person)),
+      changing((id, body) => {
+        const thread = comments.get(id);
+        const hidden = thread && isHiddenThread(thread, docsHiddenFromAI(savedBoard.get()));
+        if (hidden && body.asking !== false) return Promise.resolve(HIDDEN_FROM_CLAUDE);
+        return comments.ask(id, body.asking !== false, person);
+      }),
       'POST',
     ),
   ];

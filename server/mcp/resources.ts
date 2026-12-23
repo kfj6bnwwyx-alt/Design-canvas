@@ -15,7 +15,7 @@ export function registerResources(
   server: McpServer,
   store: EditStore,
   context: () => Promise<ProjectContext>,
-  activity: ActivityLog | undefined,
+  activity: Pick<ActivityLog, 'recent'> | undefined,
   pictures?: Pick<EditPictures, 'get'>,
 ) {
   registerGuides(server);
@@ -42,7 +42,7 @@ function registerGuides(server: McpServer) {
   }
 }
 
-function registerActivity(server: McpServer, activity: ActivityLog) {
+function registerActivity(server: McpServer, activity: Pick<ActivityLog, 'recent'>) {
   server.registerResource(
     'activity',
     'canvas://activity',

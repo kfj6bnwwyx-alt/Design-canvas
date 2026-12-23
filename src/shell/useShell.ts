@@ -200,6 +200,7 @@ export function useShell(): ShellView {
   const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, frames);
   const commentFlow = useCommentFlow({
     frames: board?.frames,
+    docs: board?.docs,
     connectors: board?.connectors,
     sizes,
     connected: snapshots.pinnable,

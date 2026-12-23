@@ -18,6 +18,7 @@ import { ConversationFile } from './conversation.ts';
 import type { RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
+import { RUN_QUERY } from './runQuery.ts';
 import {
   ended,
   fromReply,
@@ -70,6 +71,7 @@ export class ClaudeRuns {
   private seq = 0;
   /** Hears the key of a keyed request once no run is working on it. */
   private ended: (key: string) => void = () => {};
+  private runEnded: () => void = () => {};
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
@@ -168,6 +170,11 @@ export class ClaudeRuns {
       .catch(warnIfFailed('saving the conversation'));
   }
 
+  /** Hear when a run is over, however it ended. */
+  onRunEnded(hear: () => void): void {
+    this.runEnded = hear;
+  }
+
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
   ask(request: AskRequest, once?: string): string | null {
     if (this.unavailable) return this.unavailable;
@@ -199,7 +206,8 @@ export class ClaudeRuns {
     this.current = this.agent.start(
       {
         root: this.o.root,
-        mcpUrl: this.o.mcpUrl(),
+        // Claude says it's a run in a header; another agent can only be given it in the address.
+        mcpUrl: this.agent.id === 'claude' ? this.o.mcpUrl() : `${this.o.mcpUrl()}?${RUN_QUERY}`,
         token: this.o.token,
         sessionId: resume,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
@@ -247,6 +255,7 @@ export class ClaudeRuns {
 
   private finish(id: string, status: TurnStatus, detail: string) {
     this.current = null;
+    this.runEnded();
     const key = this.queue.finished(id);
     if (key) this.ended(key);
     this.approvals.endRun('The run ended.');

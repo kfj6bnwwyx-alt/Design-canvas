@@ -8,25 +8,27 @@ import { samePage } from '../../src/shared/paths.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
-import type { CommentStore } from '../comments.ts';
+import type { ClaudeComments } from '../comments/forClaude.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
 /** Who wrote a message. It's only "you" if the canvas saw Claude write it: a file can say whatever it likes of itself. */
-function whoSaid(m: CommentMessage, store: Pick<CommentStore, 'wroteHere'>): string {
+function whoSaid(m: CommentMessage, store: Pick<ClaudeComments, 'wroteHere'>): string {
   if (!store.wroteHere(m.id)) return `${m.author.name} (from the saved file)`;
   return m.author.kind === 'claude' ? 'you' : m.author.name;
 }
 
 /** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
-export function threadForClaude(t: Thread, store: Pick<CommentStore, 'wroteHere'>) {
+export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHere'>) {
   const a = t.anchor;
   const anchor =
     a.kind === 'element'
       ? { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html }
       : a.kind === 'screen'
         ? { kind: a.kind, page: a.page }
-        : { kind: a.kind, x: a.x, y: a.y };
+        : a.kind === 'doc'
+          ? { kind: a.kind, document: a.slug }
+          : { kind: a.kind, x: a.x, y: a.y };
   return {
     id: t.id,
     where: describeAnchor(a),
@@ -42,7 +44,7 @@ export function threadForClaude(t: Thread, store: Pick<CommentStore, 'wroteHere'
 /** What the comment tools share: the threads, how to preview edits, the status line and who is writing. */
 interface CommentToolsContext {
   server: McpServer;
-  comments: CommentStore;
+  comments: ClaudeComments;
   suggest: (s: Suggestion) => Promise<Refusable>;
   setStatus: (status: AgentStatus | null) => void;
   who: () => Actor;
@@ -51,7 +53,7 @@ interface CommentToolsContext {
 /** list_comments, reply_to_comment, resolve_comment and suggest_edits. */
 export function registerCommentTools(
   server: McpServer,
-  comments: CommentStore,
+  comments: ClaudeComments,
   suggest: (s: Suggestion) => Promise<Refusable>,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
@@ -63,7 +65,7 @@ export function registerCommentTools(
   registerSuggestEdits(ctx);
 }
 
-const threadOutcome = (comments: CommentStore) => (result: Thread | string) =>
+const threadOutcome = (comments: ClaudeComments) => (result: Thread | string) =>
   typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
 
 function registerListComments({ server, comments }: CommentToolsContext) {
@@ -73,7 +75,7 @@ function registerListComments({ server, comments }: CommentToolsContext) {
       title: 'List comment threads',
       description:
         'Comment threads people left in the canvas: where each is pinned (element selector, text and html on a page, ' +
-        'a spot on a screen, or on the canvas), whether it is waiting for your answer, and the messages.',
+        'a spot on a screen, a whole document (read it with read_doc), or on the canvas), whether it is waiting for your answer, and the messages.',
       inputSchema: {
         status: z.enum(['open', 'resolved', 'all']).default('open').describe('Which threads (default: open).'),
         page: z.string().max(2048).optional().describe('Only threads on this page, e.g. "/orders".'),
@@ -85,7 +87,7 @@ function registerListComments({ server, comments }: CommentToolsContext) {
       const threads = comments
         .list()
         .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
-        .filter((t) => !page || (t.anchor.kind !== 'canvas' && samePage(t.anchor.page, page)))
+        .filter((t) => !page || ('page' in t.anchor && samePage(t.anchor.page, page)))
         .filter((t) => !waiting || awaitingClaude(t));
       return text({ note: COMMENTS_NOTE, threads: threads.map((t) => threadForClaude(t, comments)) });
     },

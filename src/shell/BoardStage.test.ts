@@ -68,7 +68,7 @@ const props = (): BoardStageProps => ({
     updateConnector: () => {},
   },
   selection: { canvasSel: null, selected: null, clearSelection: () => {}, selectItem: () => {} },
-  comments: { closeFloating: () => {}, pinRects, placeComment: () => {} },
+  comments: { closeFloating: () => {}, pinRects, threads: [], placeComment: () => {} },
   claude: {
     status: null,
     pickOption: async () => {},

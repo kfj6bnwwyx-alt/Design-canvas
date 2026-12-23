@@ -42,18 +42,20 @@ interface PinsProps {
     | 'cancelDraft'
   >;
   showing: boolean;
+  showingDocs: boolean;
   camera: View;
 }
 
-function Pins({ board, comments, showing, camera, ...props }: PinsProps) {
+function Pins({ board, comments, showing, showingDocs, camera, ...props }: PinsProps) {
   // Pins follow the screen they're on while it's dragged.
-  const { frames } = useShownBoard(props.drawn);
+  const { frames, docs } = useShownBoard(props.drawn);
   const sizes = useShownSizes(board.sizes);
   return (
     <CommentPins
       threads={showing ? comments.threads : []}
       names={comments.names}
       frames={frames}
+      docs={(showingDocs && docs) || []}
       sizes={sizes}
       connected={comments.pinnable}
       rects={comments.pinRects}
@@ -143,7 +145,14 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
           </div>
         )}
       </div>
-      <Pins drawn={ready.board} board={board} comments={comments} showing={view.layers.comments} camera={camera} />
+      <Pins
+        drawn={ready.board}
+        board={board}
+        comments={comments}
+        showing={view.layers.comments}
+        showingDocs={view.layers.docs}
+        camera={camera}
+      />
       <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>
   );

@@ -3,6 +3,7 @@
 // .canvas/comments.json so it's shared through git with the code.
 
 import type { Actor } from './activity.ts';
+import { isDocSlug } from './docs.ts';
 import { parseElementRef } from './elementRef.ts';
 import { isObject, str } from './guards.ts';
 import { isId } from './ids.ts';
@@ -17,12 +18,13 @@ export interface Offset {
 /**
  * What a thread is pinned to. An element is found again like an edit's
  * (selector, then text and HTML); a screen spot is any screen showing `page`;
- * a canvas spot is a point on the board, in world px.
+ * a canvas spot is a point on the board, in world px; a document is its card, by the file's slug, wherever it sits.
  */
 export type CommentAnchor =
   | { kind: 'element'; page: string; selector: string; text: string; html: string; offset: Offset }
   | { kind: 'screen'; page: string; offset: Offset }
-  | { kind: 'canvas'; x: number; y: number };
+  | { kind: 'canvas'; x: number; y: number }
+  | { kind: 'doc'; slug: string };
 
 export interface CommentMessage {
   id: string;
@@ -72,8 +74,8 @@ const ACTOR_KINDS: readonly Actor['kind'][] = ['person', 'claude', 'canvas'];
 const unit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
 
-/** The page a thread is on (canvas spots are on none). */
-export const pageOf = (a: CommentAnchor): string | null => (a.kind === 'canvas' ? null : a.page);
+/** The page a thread is on (canvas spots and documents are on none). */
+export const pageOf = (a: CommentAnchor): string | null => ('page' in a ? a.page : null);
 
 /** A comment body as stored: trimmed, and only when there's something to say. */
 export function cleanBody(v: unknown): string | null {
@@ -87,6 +89,7 @@ export function parseAnchor(v: unknown): CommentAnchor | null {
   if (!isObject(v)) return null;
   const offset = isObject(v.offset) && unit(v.offset.x) && unit(v.offset.y) ? { x: v.offset.x, y: v.offset.y } : null;
   if (v.kind === 'canvas') return coord(v.x) && coord(v.y) ? { kind: 'canvas', x: v.x, y: v.y } : null;
+  if (v.kind === 'doc') return isDocSlug(v.slug) ? { kind: 'doc', slug: v.slug } : null;
   if (!isPath(v.page) || !offset) return null;
   if (v.kind === 'screen') return { kind: 'screen', page: v.page, offset };
   const element = v.kind === 'element' ? parseElementRef(v) : null;
@@ -161,6 +164,7 @@ export function sortThreads(threads: Thread[]): Thread[] {
 /** Where a thread is, in a few words: the element's text, or the page. */
 export function describeAnchor(a: CommentAnchor): string {
   if (a.kind === 'canvas') return 'On the canvas';
+  if (a.kind === 'doc') return `Document · ${a.slug}`;
   if (a.kind === 'screen') return a.page;
   const text = a.text.replace(/\s+/g, ' ').trim();
   return text ? `“${text.length > 40 ? `${text.slice(0, 39)}…` : text}” · ${a.page}` : `${a.selector} · ${a.page}`;

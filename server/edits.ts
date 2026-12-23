@@ -3,6 +3,7 @@ import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
+import { EditTakes } from './editTakes.ts';
 import {
   canvasFile,
   isFileError,
@@ -31,6 +32,8 @@ const FILE_NOTE =
 export class EditStore {
   private readonly edits = new Map<string, Edit>();
   private writing: Promise<void> = Promise.resolve();
+  /** Who is applying which of them (editTakes.ts). */
+  readonly takes = new EditTakes();
 
   constructor(
     /** The project folder to write `.canvas/edits.json` in; null to keep edits in memory only. */
@@ -72,6 +75,8 @@ export class EditStore {
       const { reason: _r, note: _n, ...rest } = e;
       const sent: Edit = { ...rest, status: 'pending', sentAt: Date.now() };
       this.edits.set(e.id, sent);
+      // Sent again, it's for whoever asks next.
+      this.takes.release(e.id);
       this.onEvent('sent', sent, who);
     }
     this.changed();
@@ -88,6 +93,7 @@ export class EditStore {
     if (status === 'applied' && detail) next.note = detail;
     if (status === 'pending') delete next.note;
     this.edits.set(id, next);
+    this.takes.release(id);
     if (status !== 'pending') this.onEvent(status, next, who, detail);
     this.changed();
     return next;
@@ -99,6 +105,7 @@ export class EditStore {
       const e = this.edits.get(id);
       if (!e) continue;
       this.edits.delete(id);
+      this.takes.release(id);
       this.onEvent('withdrawn', e, who);
     }
     this.changed();
