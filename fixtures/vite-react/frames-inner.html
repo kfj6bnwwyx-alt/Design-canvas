@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: moving frames inside</title>
+  </head>
+  <body>
+    <!-- A still page with moving frames of its own in it: one that redraws itself every frame, served by the app, and one
+         written into the page, inside a component's shadow root, with a CSS animation that never ends
+         (e2e/frames.spec.ts). -->
+    <h1 id="title">Moving frames inside</h1>
+    <iframe id="own" title="Own" src="/frames-late.html" width="600" height="300"></iframe>
+    <div id="component"></div>
+    <script>
+      const spin =
+        '<style>@keyframes spin { to { transform: rotate(360deg) } } div { width: 40px; height: 40px; background: #4f8cff; animation: spin 2s linear infinite }</style><div></div>';
+      const frame = document.createElement('iframe');
+      frame.title = 'Written in';
+      frame.srcdoc = spin;
+      document.getElementById('component').attachShadow({ mode: 'open' }).append(frame);
+    </script>
+  </body>
+</html>

@@ -15,6 +15,7 @@ import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { lateMoves } from './lateMoves.ts';
+import { pageModules } from './pageModules.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
@@ -369,6 +370,15 @@ function stylesChanged(frameId: string, msg: Message<'styles-changed'>): void {
   if (msg.requestId) styleChanges.answered(msg.requestId);
 }
 
+/** The modules a page has loaded: only the app's own pages are made from the project's code. */
+function noteModules(
+  msg: Extract<InspectorMessage, { type: 'modules-loaded' }>,
+  from: string,
+  origins: FrameOrigins | null,
+) {
+  if (origins && from === origins.app) pageModules.note(pagePath(msg.url, from), msg.modules);
+}
+
 /**
  * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
  * scripts can post anything the inspector can, so what changes saved things is checked against it.
@@ -483,6 +493,9 @@ export function handleInspectorMessage(
       break;
     case 'link-clicked':
       if (frame && from === SNAPSHOT_FROM) snapshotLinkClicked(frameId, frame, msg.url, ctx);
+      break;
+    case 'modules-loaded':
+      noteModules(msg, from, ctx.origins);
       break;
     case 'page-snapshot':
       snapshotStore.save(frameId, msg, from, ctx.origins, frame ? deviceOf(frame).width : null);

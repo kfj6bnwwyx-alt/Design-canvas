@@ -5,6 +5,7 @@ import type { Size } from './camera.ts';
 import { codeChanges } from './codeChanges.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
+import { pageModules } from './pageModules.ts';
 import { type Candidate, planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
 import { restTimes } from './restingFacts.ts';
@@ -51,6 +52,12 @@ interface Options {
   pageLeaving: (frameId: string) => void;
 }
 
+/** The latest of some times, those that are known; null when none is. */
+function latest(times: (number | null)[]): number | null {
+  const known = times.filter((t) => t !== null);
+  return known.length ? Math.max(...known) : null;
+}
+
 /** The screens someone is using now: selected in, the pointer resting on, clicked into or pointed at in Interact, or a comment on. */
 function inUse(o: Options): Set<string> {
   const using = new Set<string>();
@@ -86,7 +93,7 @@ function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock
     touched: (id) => restingScreens.isTouched(id),
     loadedAt: (id) => restingScreens.loadedAt(id),
     wokeAt: (id) => restingScreens.wokeAt(id),
-    staleSince: (f) => snapshotStore.changes.at(f.path),
+    staleSince: (f) => latest([snapshotStore.changes.at(f.path), codeAt(f.path)]),
     snapshotAt: (path, width) => snapshotStore.frame(path, width).snapshot?.takenAt ?? null,
   };
 }
@@ -109,15 +116,13 @@ const calm = {
   appUp: () => snapshotStore.isAppUp(),
 };
 
-/**
- * When the app's code may have changed under the snapshots: its files changing, a live screen reloaded by the dev server,
- * or the app coming back.
- */
-function staleSince(now: number): number | null {
-  const times = [codeChanges.settled(now), restingScreens.staleSince(), snapshotStore.cameBackAt()].filter(
-    (t): t is number => t !== null,
-  );
-  return times.length ? Math.max(...times) : null;
+/** When a project's file changed that may show in `path`, once its files have been still for a while (pageModules.ts). */
+const codeAt = (path: string): number | null =>
+  codeChanges.settledIn(Date.now(), (files) => pageModules.mayShow(files, path));
+
+/** When the app's code may have changed under every snapshot: a live screen reloaded by the dev server, or the app coming back. */
+function staleSince(): number | null {
+  return latest([restingScreens.staleSince(), snapshotStore.cameBackAt()]);
 }
 
 /** Those facts, with a screen woken to be counted (Show similar) needing its page until it has said its count. */
@@ -137,7 +142,7 @@ function wakeToTell(cands: Candidate[], now: number, o: Options): void {
     restingScreens.wake(id, true);
   }
   if (count.length > 0) return;
-  const refresh = screensToRefresh(cands, staleSince(now), calm);
+  const refresh = screensToRefresh(cands, staleSince(), calm);
   if (refresh.length > 0) codeChanges.woke(now);
   for (const id of refresh) restingScreens.wake(id, true);
   if (refresh.length === 0) for (const id of toSharpen(cands, now, o)) restingScreens.wake(id, true);

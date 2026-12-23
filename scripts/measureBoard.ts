@@ -1,7 +1,7 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--select] [--rest] [--close] [--window] [--cards 40] [--text 0] [--port 4490]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--select] [--rest] [--close] [--window] [--trace] [--cards 40] [--text 0] [--port 4490]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
@@ -16,6 +16,8 @@
 // how much memory every Chrome process holds (resident size, which counts pages the processes share more than once, and on macOS the footprint, which doesn't).
 // `--close` zooms in on the first screen once the board has settled, as someone working on it would, so most of the others
 // are out of view. `--window` opens the board in a real window.
+// `--trace` takes a Chrome performance trace after the CPU has been measured, and says which threads used it, and on what
+// (boardTrace.ts).
 // `--cards` is how many cards each page has, three elements each: 40 is a light page, 1000 a heavy one. `--text` adds that
 // many kilobytes of hidden text, so the page's saved copy is that much larger (the report says its size, `savedPageKB`).
 // Run `npm run build` first: it measures what's in dist/.
@@ -28,6 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Browser, Page } from 'playwright-core';
+import { takeTrace, threadCosts } from './boardTrace.ts';
 
 const DEFAULT_CANVAS_PORT = 4490;
 const COLUMNS = 6;
@@ -45,6 +48,7 @@ const LIVE_LIMIT = 6;
 const REST_AFTER_MS = 2000;
 /** Time for every screen to load, arrive (its loops are held only 5 s after its load) and stand still before measuring. */
 const SETTLE_MS = 10_000;
+const TRACE_SECONDS = 5;
 
 interface Options {
   screens: number;
@@ -59,6 +63,7 @@ interface Options {
   rest: boolean;
   close: boolean;
   window: boolean;
+  trace: boolean;
   cards: number;
   /** Kilobytes of hidden text on each page, on top of the cards. */
   text: number;
@@ -81,6 +86,7 @@ function options(): Options {
       rest: { type: 'boolean', default: false },
       close: { type: 'boolean', default: false },
       window: { type: 'boolean', default: false },
+      trace: { type: 'boolean', default: false },
       cards: { type: 'string', default: '40' },
       text: { type: 'string', default: '0' },
       port: { type: 'string', default: String(DEFAULT_CANVAS_PORT) },
@@ -99,6 +105,7 @@ function options(): Options {
     rest: values.rest,
     close: values.close,
     window: values.window,
+    trace: values.trace,
     cards: Number(values.cards),
     text: Number(values.text),
     port: Number(values.port),
@@ -342,6 +349,7 @@ async function measure(browser: Browser, opts: Options) {
   const after = await chromeUse(browser);
   const used = after.cpu - before.cpu;
   const counts = await frameCounts(page);
+  const traced = opts.trace ? threadCosts(await takeTrace(browser, TRACE_SECONDS), TRACE_SECONDS) : null;
   return {
     screens: await page.locator('.device').count(),
     livePages: await page.locator('.device > iframe').count(),
@@ -363,6 +371,7 @@ async function measure(browser: Browser, opts: Options) {
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
     memoryMB: after.memoryMB,
     footprintMB: after.footprintMB,
+    ...(traced && { traced }),
     // With --redraw: how many screens' pages drew frames while measured.
     ...(opts.redraw && {
       drawing: counts.filter((n, i) => n > (countsBefore[i] ?? 0)).length,

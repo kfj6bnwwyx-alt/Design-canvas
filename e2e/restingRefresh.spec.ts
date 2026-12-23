@@ -18,13 +18,19 @@ const SCREENS = 10;
 const LIVE = 6;
 const REST_AFTER = 2000;
 
-const body = (title: string) =>
-  `<!doctype html><html><head><title>${title}</title><style>body{margin:0}h1{font-size:20px;margin:0}.tall{height:1000px}</style></head>
+/** As Vite serves a page: its client, a module they share and one of the page's own. */
+const modules = (own: string) =>
+  ['@vite/client', 'src/main.js', `src/${own}.js`].map((m) => `<script type="module" src="/${m}"></script>`).join('');
+
+const body = (title: string, own = 'home') =>
+  `<!doctype html><html><head>${modules(own)}<title>${title}</title><style>body{margin:0}h1{font-size:20px;margin:0}.tall{height:1000px}</style></head>
 <body><h1 class="title">${title}</h1><div class="tall"></div></body></html>`;
 
 let site: http.Server;
 let canvas: ChildProcess;
 let project: string;
+/** A package beside the project, linked into it as a workspace's are. */
+let beside: string;
 /** What the site's pages say, changed as the app's code is. */
 let version = 1;
 /** How long a page of its own takes to answer, so loads overlap if they are let. */
@@ -59,7 +65,13 @@ test.use({ baseURL: `http://localhost:${CANVAS}` });
 
 test.beforeAll(async () => {
   project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-refresh-'));
-  await fs.writeFile(path.join(project, 'package.json'), '{}');
+  await fs.writeFile(path.join(project, 'package.json'), '{ "dependencies": { "@beside/ui": "workspace:*" } }');
+  // A plain Vite app, whose pages load each module by itself.
+  await fs.writeFile(path.join(project, 'vite.config.js'), '');
+  await fs.writeFile(path.join(project, 'index.html'), '<script type="module" src="/src/main.js"></script>');
+  beside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-beside-')));
+  await fs.mkdir(path.join(project, 'node_modules', '@beside'), { recursive: true });
+  await fs.symlink(beside, path.join(project, 'node_modules', '@beside', 'ui'));
   await fs.mkdir(path.join(project, '.canvas'));
   const frames = Array.from({ length: SCREENS }, (_, i) => ({
     id: id(i),
@@ -76,13 +88,15 @@ test.beforeAll(async () => {
     const { pathname } = new URL(req.url ?? '/', 'http://x');
     const html = { 'content-type': 'text/html; charset=utf-8' };
     if (pathname === '/') return res.writeHead(200, html).end(body('Live page'));
+    if (/^\/(src|@vite)\//.test(pathname))
+      return res.writeHead(200, { 'content-type': 'text/javascript' }).end('export {};');
     const n = /^\/p(\d)$/.exec(pathname)?.[1];
     if (!n) return res.writeHead(404).end();
     asked.push({ page: pathname, at: Date.now() });
     mostInFlight = Math.max(mostInFlight, ++inFlight);
     setTimeout(() => {
       inFlight--;
-      res.writeHead(200, html).end(body(`Page ${n} version ${version}`));
+      res.writeHead(200, html).end(body(`Page ${n} version ${version}`, `p${n}`));
     }, slow);
   });
   await new Promise<void>((resolve) => site.listen(SITE, '127.0.0.1', resolve));
@@ -97,6 +111,7 @@ test.afterAll(async () => {
   site?.closeAllConnections();
   site?.close();
   await fs.rm(project, { recursive: true, force: true });
+  await fs.rm(beside, { recursive: true, force: true });
 });
 
 const snapshotPages = async (p: Page) =>
@@ -186,4 +201,34 @@ test('with every screen of the changed pages resting and no page reloaded, a cha
   await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
   expect(mostInFlight).toBeLessThanOrEqual(2);
   slow = 0;
+});
+
+test('a change to a module only one resting page loaded has that page taken again, and no other', async ({ page }) => {
+  test.setTimeout(150_000);
+  await openBoard(page);
+  await fs.mkdir(path.join(project, 'src'), { recursive: true });
+  version = 5;
+  asked.length = 0;
+  await fs.writeFile(path.join(project, 'src', 'p7.js'), 'export const a = 5;');
+  await expect(snapshot(page, 7).locator('iframe').contentFrame().locator('h1')).toHaveText('Page 7 version 5', {
+    timeout: 60_000,
+  });
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
+  // The board looks every two seconds: the others would have been woken with it, or in the looks since.
+  await page.waitForTimeout(6000);
+  expect([...new Set(asked.map((a) => a.page))]).toEqual(['/p7']);
+
+  // One every page loaded is seen in all of them.
+  version = 6;
+  await fs.writeFile(path.join(project, 'src', 'main.js'), 'export const b = 6;');
+  await sawChange(page, 6);
+});
+
+test('a change in a package linked from beside the project is seen', async ({ page }) => {
+  test.setTimeout(150_000);
+  await openBoard(page);
+  version = 7;
+  await fs.writeFile(path.join(beside, 'Button.tsx'), 'export const Button = 7;');
+  await sawChange(page, 7);
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
 });

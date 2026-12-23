@@ -39,6 +39,58 @@ describe('CodeChanges.settled', () => {
   });
 });
 
+describe('CodeChanges.settledIn', () => {
+  const change = (t: number, count: number, files?: string[]) => ({ ...at(t), count, ...(files && { files }) });
+  /** A page made from a.ts. */
+  const ofA = (files?: string[]) => !files || files.includes('a.ts');
+
+  it('is the last change that may show in the page, once all the code has been still', () => {
+    const code = new CodeChanges();
+    code.note(change(1000, 1, ['a.ts']));
+    code.note(change(3000, 2, ['b.ts']));
+    expect(code.settledIn(3000 + QUIET - 1, ofA)).toBeNull();
+    expect(code.settledIn(3000 + QUIET, ofA)).toBe(1000);
+    code.note(change(9000, 3));
+    expect(code.settledIn(1e6, ofA)).toBe(9000);
+  });
+
+  it('is none for a page no change shows in', () => {
+    const code = new CodeChanges();
+    code.note(change(1000, 1, ['b.ts']));
+    expect(code.settledIn(1e6, ofA)).toBeNull();
+  });
+
+  it('takes changes it missed, before it connected or since, as of any file', () => {
+    const late = new CodeChanges();
+    late.note(change(1000, 4, ['b.ts']));
+    expect(late.settledIn(1e6, ofA)).toBe(1000);
+    // Told again on connecting: heard already.
+    late.note(change(1000, 4, ['b.ts']));
+    late.note(change(2000, 5, ['b.ts']));
+    expect(late.settledIn(1e6, ofA)).toBe(1000);
+    late.note(change(5000, 7, ['b.ts']));
+    expect(late.settledIn(1e6, ofA)).toBe(5000);
+  });
+
+  it('hears a canvas that was started again, whose count begins anew', () => {
+    const code = new CodeChanges();
+    code.note(change(1000, 1, ['b.ts']));
+    code.note(change(2000, 2, ['b.ts']));
+    code.note(change(5000, 1, ['a.ts']));
+    expect(code.settledIn(1e6, ofA)).toBe(5000);
+    code.note(change(9000, 2, ['a.ts']));
+    expect(code.settledIn(1e6, ofA)).toBe(9000);
+  });
+
+  it('keeps one that comes after a later write', () => {
+    const code = new CodeChanges();
+    code.note(change(2000, 1, ['b.ts']));
+    code.note(change(1900, 2, ['a.ts']));
+    expect(code.settledIn(1e6, ofA)).toBe(1900);
+    expect(code.settled(1e6)).toBe(2000);
+  });
+});
+
 describe('CodeChanges.tookUpdate', () => {
   const code = new CodeChanges();
   code.note({ from: 5000, at: 5400 });
@@ -58,7 +110,14 @@ describe('CodeChanges.tookUpdate', () => {
   });
 });
 
-it('reads only two times from the server', () => {
+it('reads its times from the server, with the files and the count where they are what they should be', () => {
+  expect(parseCodeChange({ from: 1, at: 2, files: ['a.ts'], count: 3 })).toEqual({
+    from: 1,
+    at: 2,
+    files: ['a.ts'],
+    count: 3,
+  });
+  expect(parseCodeChange({ from: 1, at: 2, files: ['a', 4], count: 'x' })).toEqual({ from: 1, at: 2 });
   expect(parseCodeChange({ from: 1, at: 2, file: 'x' })).toEqual({ from: 1, at: 2 });
   expect(parseCodeChange({ from: '1', at: 2 })).toBeNull();
   expect(parseCodeChange(null)).toBeNull();

@@ -13,17 +13,20 @@ const looksLikeControls = (v: unknown): v is FrameControl =>
     (k) => typeof (v as Record<string, unknown>)[k] === 'function',
   );
 
-/** The page's frame controls, or null. Taken off the window the first time, so the page can't reach them after. */
-export function pageFrames(): FrameControl | null {
-  if (taken !== undefined) return taken;
-  taken = null;
+/** The frame controls the early script left on `win`, taken off it so its page can't reach them after, or null. */
+export function takeFrames(win: Window): FrameControl | null {
   try {
-    const found: unknown = Reflect.get(window, FRAMES_KEY);
-    Reflect.deleteProperty(window, FRAMES_KEY);
-    if (looksLikeControls(found)) taken = found;
+    const found: unknown = Reflect.get(win, FRAMES_KEY);
+    Reflect.deleteProperty(win, FRAMES_KEY);
+    return looksLikeControls(found) ? found : null;
   } catch {
-    // Nothing to take.
+    return null; // Nothing to take.
   }
+}
+
+/** The page's frame controls, or null, taken the first time. */
+export function pageFrames(): FrameControl | null {
+  if (taken === undefined) taken = takeFrames(window);
   return taken;
 }
 
