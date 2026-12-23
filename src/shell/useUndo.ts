@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
 import type { TrackedEdit } from './edits.ts';
-import { type History, record, rewrite, startHistory, stepBack, stepForward } from './history.ts';
+import { type History, record, rewrite, startHistory, stepBack, stepForward, stepToChange } from './history.ts';
 import { joinWindow } from './joinWindow.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -22,11 +22,23 @@ const SETTLE = 400;
 const same = (a: Snapshot, b: Snapshot) =>
   a.edits === b.edits && a.drafts === b.drafts && (a.board === b.board || boardText(a.board) === boardText(b.board));
 
+/** Whether two steps would look and be the same, whatever their parts are made of. */
+function alike(a: Snapshot, b: Snapshot): boolean {
+  if (same(a, b)) return true;
+  if (boardText(a.board) !== boardText(b.board)) return false;
+  return JSON.stringify([a.edits, a.drafts]) === JSON.stringify([b.edits, b.drafts]);
+}
+
+const back = (h: History<Snapshot>) => stepToChange(h, stepBack, alike);
+const forward = (h: History<Snapshot>) => stepToChange(h, stepForward, alike);
+
 export interface UndoApi {
   /** End the current step: something separate from it is about to change. */
   checkpoint: () => void;
   /** Like `checkpoint`, for what Claude does: changes it makes within a few seconds of each other are one step. */
   claudeCheckpoint: () => void;
+  /** Someone pressed or typed, in a screen's page or on the board: what Claude did before it is a step of its own. */
+  personActed: () => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -44,14 +56,14 @@ export interface UndoApi {
 export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: Snapshot) => void): UndoApi {
   const history = useRef<History<Snapshot> | null>(null);
   const latest = useLatest(current);
-  const [steps, setSteps] = useState({ back: 0, forward: 0 });
+  const [steps, setSteps] = useState({ back: false, forward: false });
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const joining = useRef(joinWindow());
 
   const show = useCallback((h: History<Snapshot>) => {
     history.current = h;
-    setSteps({ back: h.past.length, forward: h.future.length });
+    setSteps({ back: back(h) !== h, forward: forward(h) !== h });
   }, []);
 
   /** Take in what's changed since the last step, if anything has. */
@@ -81,6 +93,11 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     return () => clearTimeout(timer.current);
   }, [current, settle]);
 
+  // A key is a person's doing too: what Claude did before it is a step of its own, not one with what the key does.
+  const personActed = useCallback(() => {
+    if (joining.current.isOpen(Date.now())) settle();
+  }, [settle]);
+
   useEffect(() => {
     // Pressing starts something new, so what came before is a step of its own, however quick.
     const down = () => {
@@ -94,21 +111,17 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
         timer.current = setTimeout(settle, SETTLE);
       }
     };
-    // A key is a person's doing too: what Claude did before it is a step of its own, not one with what the key does.
-    const key = () => {
-      if (joining.current.isOpen(Date.now())) settle();
-    };
-    window.addEventListener('keydown', key, true);
+    window.addEventListener('keydown', personActed, true);
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
     return () => {
-      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('keydown', personActed, true);
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
     };
-  }, [settle, latest]);
+  }, [settle, personActed, latest]);
 
   const go = (step: (h: History<Snapshot>) => History<Snapshot>) => {
     settle();
@@ -129,10 +142,11 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
   return {
     checkpoint: settle,
     claudeCheckpoint,
-    undo: () => go(stepBack),
-    redo: () => go(stepForward),
-    canUndo: steps.back > 0 || (!!history.current && !!current && !same(history.current.present, current)),
-    canRedo: steps.forward > 0,
+    personActed,
+    undo: () => go(back),
+    redo: () => go(forward),
+    canUndo: steps.back || (!!history.current && !!current && !same(history.current.present, current)),
+    canRedo: steps.forward,
     rewrite: (change) => {
       if (history.current) show(rewrite(history.current, change));
     },

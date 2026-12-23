@@ -50,6 +50,8 @@ export interface MessageContext {
   sendSettings: (frameId: string) => void;
   /** A page took its screen to another address by itself: not a step for undo (pageMoves.ts). */
   pageMoved: (frameId: string, from: string, to: string) => void;
+  /** Someone pressed or typed in a screen's page: Claude's step for undo ends there, as it does on the board. Absent in tests. */
+  personActed?: () => void;
   /** Someone changed text in place on a draft. */
   draftText: (frameId: string, page: string, change: TextChange) => Promise<void> | void;
   /** Load a screen's page again: a reload that was held while text was typed on it. */
@@ -367,10 +369,10 @@ export function handleInspectorMessage(
       boardWheel.kept(frameId, inspectors.iframe(frameId), performance.now());
       break;
     case 'pressed':
-      screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now());
+      if (screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
       break;
     case 'keyed':
-      screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now());
+      if (screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
       break;
     case 'escaped':
       letGoOnEscape(inspectors.iframe(frameId), ctx.run);

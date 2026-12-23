@@ -345,6 +345,7 @@ export function useShell(): ShellView {
       inSource: sending.inSource,
       sendSettings,
       pageMoved,
+      personActed: history.personActed,
       draftText: (frameId, page, change) => {
         history.checkpoint();
         return draftText.commit(frameId, page, change).catch(claude.report);
