@@ -308,7 +308,7 @@ It goes by what the page shows, so it can be wrong both ways. The rule is in SPE
 | It can miss some | An optional child (a badge on some cards) or formatting in running text (a `b` in one paragraph) changes the shape; a class that only one on another page has (`is-open`, with none on the selected element's page) makes it unlike; so do hashed classes that differ between pages, and utility classes set per instance | Compare shapes and classes by likeness rather than exactly, at the cost of taking more that aren't | Days |
 | Only what shows, where it shows | An element with no size (in a closed menu, or hidden at a screen's width) isn't counted, nor one in a closed shadow root or a frame inside the page. | None planned | |
 | Only pages on the board | The count an edit carries is for the board's screens: a component used on forty pages with two on the board says two pages' worth | None planned: Claude searches the source | |
-| It turns itself off | It goes when something else is selected, which includes the page loading again and the element being found afresh. The count is kept for the session only, except on the edits that carry it | Follow the selection to its new element after a load | Small |
+| It can still turn itself off | It goes when something else is selected. A page that loads again has the element found there (by selector and text), so it stays; but an element the app replaces without a load (a component mounted afresh), or one whose text the new page changed, is let go and takes Show similar with it. The count is kept for the session only, except on the edits that carry it | Follow the selection when the element is replaced, as after a load | Small |
 
 ## Tokens on an element
 

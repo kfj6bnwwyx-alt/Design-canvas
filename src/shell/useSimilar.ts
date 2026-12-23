@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { NamedThing } from '../shared/names.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
@@ -7,6 +7,9 @@ import type { ElementSelection } from './selection.ts';
 import { reachOf, type ScreenCount, similarCounts, type Tally, tally } from './similarCounts.ts';
 import { similarReaches } from './similarReaches.ts';
 import { snapshotStore } from './snapshotStore.ts';
+
+/** How long a new page is given to have the element again (`findLater` gives up after 3 s), in ms. */
+const FOUND_WITHIN = 5000;
 
 /** How often a count still coming in is looked at again: a screen that never answers is given up on. */
 const LOOK_AGAIN = 1000;
@@ -62,6 +65,8 @@ export function useSimilar(
   frames: readonly FrameModel[],
   selected: ElementSelection | null,
   names: readonly NamedThing[],
+  /** Let go of the selection in a screen whose new page no longer has the element. */
+  elementGone: (frameId: string) => void,
 ): SimilarApi {
   const version = useSyncExternalStore(similarCounts.subscribe, similarCounts.version);
   const elementId = selected?.el.id ?? null;
@@ -79,11 +84,21 @@ export function useSimilar(
   };
   const tell = useCallback(
     (frameId: string) => {
-      const ask = similarCounts.ask();
+      const ask = similarCounts.ask(frameId);
       if (ask) inspectors.send(frameId, { type: 'show-similar', ask });
     },
     [inspectors],
   );
+
+  // An element not found again is gone: the selection goes, and Show similar with it (below).
+  const following = similarCounts.following();
+  const gone = useRef(elementGone);
+  gone.current = elementGone;
+  useEffect(() => {
+    if (!following) return;
+    const timer = setTimeout(() => gone.current(following), FOUND_WITHIN);
+    return () => clearTimeout(timer);
+  }, [following]);
 
   // Something else is selected, or nothing: the outlines go with what they were of.
   const left = subject !== null && !on;

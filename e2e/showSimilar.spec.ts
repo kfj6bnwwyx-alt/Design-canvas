@@ -89,6 +89,23 @@ test.describe('across two pages', () => {
     for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
   });
 
+  test('stays on across a page load, on the element the new page draws', async ({ page }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    const body = screen(page, 0).locator('body');
+    await body.evaluate(() => {
+      (window as unknown as { old?: true }).old = true;
+      location.reload();
+    });
+    await expect.poll(() => body.evaluate(() => (window as unknown as { old?: true }).old ?? false)).toBe(false);
+    await expect(outlined(page, 0)).toHaveAttribute('data-similar', '2');
+    await expect(outlined(page, 1)).toHaveAttribute('data-similar', '2');
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.sel-name')).toHaveText('article.card');
+    if (shots) await page.screenshot({ path: path.join(shots, 'still-on-after-a-reload.png') });
+  });
+
   test('counts again when something changes inside an open shadow root', async ({ page }) => {
     await toggle(page).click();
     await expect(total(page)).toHaveText('4 on 2 screens');
