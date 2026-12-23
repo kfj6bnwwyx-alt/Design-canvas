@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, connectClaude, inspectorStarted, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, inspectorStarted, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -47,4 +47,33 @@ test('as_seen asks the live screen for a fresh snapshot first', async ({ page, r
   expect(kept).toBeTruthy();
   const html = await (await request.get(`http://localhost:4430/__canvas-snapshot/${kept?.id}`)).text();
   expect(html).toContain(marker);
+});
+
+test('a saved copy wears the edits waiting in the canvas too', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await open(page);
+  await inspectorStarted(page, 0);
+  await expect
+    .poll(
+      async () =>
+        ((await (await request.get('/__canvas/api/snapshots')).json()).snapshots as { page: string }[]).some(
+          (s) => s.page === '/',
+        ),
+      { timeout: 40_000 },
+    )
+    .toBe(true);
+  await bumpHeaderFont(page);
+  const claude = await connectClaude();
+  const shot = async (args: Record<string, unknown> = {}) => {
+    const r = await claude.callTool({ name: 'screenshot_page', arguments: { page: '/', as_seen: true, ...args } });
+    expect(r.isError, JSON.stringify(r.content).slice(0, 300)).toBeFalsy();
+    const content = r.content as { type: string; data?: string; text?: string }[];
+    return { png: content[0].data, said: content.find((c) => c.type === 'text')?.text ?? '' };
+  };
+  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toContain('wears 1 edit waiting');
+  const plain = await shot({ edits: false });
+  expect(plain.said).toContain('not in this picture');
+  expect((await shot()).png).not.toBe(plain.png);
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await claude.close();
 });

@@ -74,7 +74,12 @@ function byRoot(rules: Rule[]): ShadowStyle[] {
 
 /** The stylesheets for this screen's edits, in the order they were made; the changes with no safe rule are left out. */
 export function unsentStyle(edits: TrackedEdit[], frame: FrameModel): UnsentStyle {
-  const rules = editsFor(edits, frame).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
+  return styleOf(editsFor(edits, frame));
+}
+
+/** The stylesheets for exactly these edits (screenshot_page chooses its own: waitingEdits.ts). */
+export function styleOf(edits: TrackedEdit[]): UnsentStyle {
+  const rules = edits.flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
   const kept = rules.filter((r): r is Rule => r !== null);
   const inside = kept.filter((r) => r.hosts.length > 0);
   const css = kept.filter((r) => !r.hosts.length).map((r) => r.text);

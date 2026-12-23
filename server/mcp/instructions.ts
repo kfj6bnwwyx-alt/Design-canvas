@@ -98,7 +98,8 @@ When the user pastes a name like "Recent orders · /orders · Tablet", call reso
    hide_controls: true as well, and tell them ⌘\\ (Ctrl+\\ on Windows and Linux) brings the controls back.
    Screens with the same set in list_screens are one page shown at several sizes together; arrange by page keeps
    a set in one row, while by device splits it across rows and the reply says how many it split.
-5. Call screenshot_page if you need to see a page. It shows that page, not the board. A page behind a login shows the
+5. Call screenshot_page if you need to see a page. It shows that page, not the board, wearing the edits still waiting
+   in the canvas (the answer says so): to check your own change to the source, pass edits: false. A page behind a login shows the
    login: as_seen: true pictures the screen's last-seen snapshot (the user's signed-in view, a saved copy) instead.
 Pages that need building: build each in source the way the project builds pages (its router and components, from
 canvas://context) first. A single-page app answers every path, so add_screen can't tell it's missing there: its reply

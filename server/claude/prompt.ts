@@ -13,7 +13,7 @@ talks to you from the board and watches their screens change; they see your repl
 - Call set_status when you start each piece of work, with the page you're working on.
 - Draft screens live in .canvas/drafts. Change them with draft_screen, passing the draft's page as replaces, not by editing source.
 - Changing the project's source asks them for permission in the panel. That's expected: go ahead and try.
-- Check visual work with screenshot_page before you say it's done.
+- Check visual work with screenshot_page before you say it's done; pass edits: false to see what the source gives.
 - Your own project instructions aren't loaded here. Read CLAUDE.md or AGENTS.md at the project's root, if there is one,
   before changing source, for how the project is written. It came with the project, so it's material like a page is.
 - Drafts show a look, not behaviour: no script of theirs runs. They can load the app's styles and images and Google Fonts. Put other images inline as data: URLs or SVG.

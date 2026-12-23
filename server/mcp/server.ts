@@ -67,7 +67,9 @@ export interface McpOptions {
     page: string,
     device: string | undefined,
     fullPage: boolean,
-  ) => Promise<{ png: Buffer; endedAt?: string }>;
+    /** Wear the edits waiting in the canvas; `note` says what about them (waitingEdits.ts). */
+    edits: boolean,
+  ) => Promise<{ png: Buffer; endedAt?: string; note?: string | null }>;
   /**
    * A PNG of the screen's last-seen snapshot, taken from the person's own signed-in browser (`as_seen`): a saved copy,
    * so nothing is loaded and no cookie is needed. A string says why there is none.
@@ -76,7 +78,10 @@ export interface McpOptions {
     page: string,
     device: string | undefined,
     fullPage: boolean,
-  ) => Promise<{ png: Buffer; takenAt: number; width: number; wanted: number; fresh?: boolean } | string>;
+    edits: boolean,
+  ) => Promise<
+    { png: Buffer; takenAt: number; width: number; wanted: number; fresh?: boolean; note?: string | null } | string
+  >;
   activity?: ActivityLog;
   comments?: ClaudeComments;
   /** The documents kept from Claude, whose comments the activity log isn't to repeat. */

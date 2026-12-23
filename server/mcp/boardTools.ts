@@ -267,8 +267,10 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen,
       title: 'See a page',
       description:
         'A picture of a page of the app at a device size, so you can check how your work looks before telling the ' +
-        "user it's done. It shows what the dev server serves now: previews still waiting in the canvas aren't in " +
-        'it, and it has no login, so a page behind one shows what a logged-out visitor gets (the answer says so when ' +
+        "user it's done. It shows what the dev server serves now, wearing the edits the person sees waiting in the " +
+        'canvas for that page (not sent to you, or sent and not yet verified; never a version they did not choose): ' +
+        'the answer says how many, and edits: false gives the plain page, which is what to use to check that your own ' +
+        'change to the source worked. It has no login, so a page behind one shows what a logged-out visitor gets (the answer says so when ' +
         "the picture ended at another address). With as_seen, it is instead a picture of the screen's last-seen snapshot, " +
         "which the user's own browser took of the page signed in: a saved copy, drawn with no scripts and no network, " +
         'so no cookie or password leaves their browser; the answer says when it was taken. as_seen needs the canvas to keep ' +
@@ -284,17 +286,23 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen,
           .describe(
             "The screen's last-seen snapshot (a saved copy from the user's own, signed-in browser) instead of loading the page. For a page behind a login.",
           ),
+        edits: z
+          .boolean()
+          .optional()
+          .describe(
+            'Put the edits waiting in the canvas on the picture (the default). false shows the page as served, to check the source.',
+          ),
       },
       // It sets the status line, so what the canvas shows changes; nothing else does.
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ page, device, full_page, as_seen }) => {
+    async ({ page, device, full_page, as_seen, edits = true }) => {
       if (!screenshot) return error('Screenshots are not available.');
       setStatus({ text: 'Looking at the page', page });
       try {
-        if (as_seen) return await savedPicture(seen, page, device, !!full_page);
-        const { png, endedAt } = await screenshot(page, device, !!full_page);
-        return pictureReply(png, redirectNote(page, endedAt ?? null));
+        if (as_seen) return await savedPicture(seen, page, device, !!full_page, edits);
+        const { png, endedAt, note } = await screenshot(page, device, !!full_page, edits);
+        return pictureReply(png, redirectNote(page, endedAt ?? null), note);
       } catch (err) {
         return error((err as Error).message);
       }
@@ -302,21 +310,31 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen,
   );
 }
 
-const pictureReply = (png: Buffer, note: string | null) => ({
-  content: [
-    { type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' },
-    ...(note ? [{ type: 'text' as const, text: note }] : []),
-  ],
-});
+const pictureReply = (png: Buffer, ...notes: (string | null | undefined)[]) => {
+  const said = notes.filter(Boolean).join(' ');
+  return {
+    content: [
+      { type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' },
+      ...(said ? [{ type: 'text' as const, text: said }] : []),
+    ],
+  };
+};
 
 /** `as_seen`: the screen's saved snapshot as a picture, with when it was taken. */
-async function savedPicture(seen: BoardOptions['seen'], page: string, device: string | undefined, fullPage: boolean) {
+async function savedPicture(
+  seen: BoardOptions['seen'],
+  page: string,
+  device: string | undefined,
+  fullPage: boolean,
+  edits: boolean,
+) {
   if (!seen) return error('A saved copy is not available here.');
-  const shown = await seen(page, device, fullPage);
+  const shown = await seen(page, device, fullPage, edits);
   if (typeof shown === 'string') return error(shown);
   return pictureReply(
     shown.png,
     seenNote(page, shown.takenAt, shown.width, shown.wanted, { fresh: shown.fresh, now: Date.now() }),
+    shown.note,
   );
 }
 

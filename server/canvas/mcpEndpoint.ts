@@ -2,6 +2,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
 import type { AppAddress } from '../appAddress.ts';
 import { answersEveryPath } from '../catchAll.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
@@ -12,6 +13,7 @@ import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount, docsHiddenFromAI } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
+import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
@@ -76,6 +78,11 @@ export function mcpEndpoint({
   stores.pictures.setTaker((page, selector) =>
     takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector),
   );
+  // The edits a picture of `page` wears, from what the canvas has saved.
+  const dressOf = async (page: string) => {
+    await stores.trackedEdits.refresh();
+    return dressFor(parseSavedEdits(stores.trackedEdits.get()), (id) => edits.get(id), page);
+  };
   return mcpHandler(
     edits,
     context,
@@ -84,12 +91,18 @@ export function mcpEndpoint({
       names: claude.names,
       setStatus: claude.setStatus,
       // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
-      screenshot: async (page, device, fullPage) => {
+      screenshot: async (page, device, fullPage, wear) => {
         const origin = `http://localhost:${draftSlug(page) ? draftPort() : appPort()}`;
-        const { png, endedAt } = await takeScreenshot(`${origin}${page}`, deviceByName(device), fullPage);
-        return { png, endedAt: endedPath(endedAt, origin) ?? undefined };
+        const dress = await dressOf(page);
+        const { png, endedAt, notFound } = await takeScreenshot(
+          `${origin}${page}`,
+          deviceByName(device),
+          fullPage,
+          wear ? dress : undefined,
+        );
+        return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note: wearNote(dress, wear, notFound) };
       },
-      seen: async (page, device, fullPage) => {
+      seen: async (page, device, fullPage, wear) => {
         const wanted = deviceByName(device).width;
         const refused = whyNoSavedCopy(page, !!promote.noApp, snapshots.on);
         if (refused) return refused;
@@ -98,8 +111,15 @@ export function mcpEndpoint({
         const kept = await snapshots.lastSeen(page, wanted);
         if (!kept)
           return `There is no snapshot of ${page} yet. Open it on the canvas while the app runs, then try again.`;
-        const png = await takeSavedPicture(disarmedSnapshot(kept.html), deviceByName(device), fullPage);
-        return { png, takenAt: kept.info.takenAt, width: kept.info.width, wanted, fresh };
+        const dress = await dressOf(page);
+        const { png, notFound } = await takeSavedPicture(
+          disarmedSnapshot(kept.html),
+          deviceByName(device),
+          fullPage,
+          wear ? dress : undefined,
+        );
+        const note = wearNote(dress, wear, notFound);
+        return { png, takenAt: kept.info.takenAt, width: kept.info.width, wanted, fresh, note };
       },
       addScreen: claude.addScreen,
       removeScreens: claude.removeScreens,
