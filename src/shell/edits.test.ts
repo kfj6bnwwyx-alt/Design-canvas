@@ -52,6 +52,16 @@ describe('recordChange', () => {
     expect(plain[0].edit).not.toHaveProperty('thread');
   });
 
+  it('carries how many elements are like it once that has been counted, and keeps it when it no longer is', () => {
+    const counted = { ...ctx(), similarOf: () => ({ count: 5, screens: 2 }) };
+    const plain = recordChange([], el('a'), 'gap', same('12px', '16px'), same('12px', '16px'), ctx());
+    expect(plain[0].edit).not.toHaveProperty('similar');
+    let edits = recordChange(plain, el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), counted);
+    expect(edits[0].edit.similar).toEqual({ count: 5, screens: 2 });
+    edits = recordChange(edits, el('a'), 'gap', same('16px', '20px'), same('16px', '20px'), ctx());
+    expect(edits[0].edit.similar).toEqual({ count: 5, screens: 2 });
+  });
+
   it('keeps the first from when a prop changes again', () => {
     const c = ctx();
     let edits = recordChange([], el('a'), 'font-size', same('14px', '16px'), same('14px', '16px'), c);

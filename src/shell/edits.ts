@@ -1,6 +1,7 @@
 import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import type { SimilarReach } from '../shared/similar.ts';
 import { leftBy, startedAt, startedOver } from './editRestart.ts';
 import { sameCssValueIn, unitsFor } from './unitSizes.ts';
 
@@ -67,6 +68,8 @@ export interface EditContext {
    * (editRestart.ts). Absent: none is.
    */
   verified?: (t: TrackedEdit) => boolean;
+  /** How many elements are like this one, where Show similar has counted them. */
+  similarOf?: (el: Pick<ElementSnapshot, 'page' | 'selector'>) => SimilarReach | undefined;
 }
 
 /** A breakpoint a change is limited to; null means all widths. */
@@ -208,7 +211,8 @@ export function recordChange(
   return edits.map((t) => {
     if (t !== existing) return t;
     const { notChosen: _, ...rest } = t;
-    return { ...rest, edit: { ...(base ?? t).edit, changes, ...(thread && { thread }) }, values };
+    const edit = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
+    return { ...rest, edit, values };
   });
 }
 
@@ -257,9 +261,16 @@ function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, threa
     css: ctx.css,
     element: { source: null, ...described(el) },
     changes,
+    ...counted(el, ctx),
     status: 'pending',
     ...(thread && { thread }),
   };
+}
+
+/** How far the edit reaches, where that has been counted. */
+function counted(el: ElementSnapshot, ctx: EditContext): { similar?: SimilarReach } {
+  const similar = ctx.similarOf?.(el);
+  return similar ? { similar } : {};
 }
 
 /** How the payload tells Claude which element it is, from the selection as it is now. */

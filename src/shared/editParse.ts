@@ -1,5 +1,6 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
+import { isSimilarReach } from './similar.ts';
 import {
   isMediaList,
   isProjectPath,
@@ -33,6 +34,7 @@ const isVariantClass = (v: unknown): boolean => str(v, 200) && /^\S+:\S+$/.test(
 
 function isElementEdit(e: Record<string, unknown>): boolean {
   if (!isObject(e.element) || e.token !== undefined) return false;
+  if (e.similar !== undefined && !isSimilarReach(e.similar)) return false;
   const el = e.element;
   return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
 }
@@ -43,7 +45,7 @@ const isDeclaredIn = (v: unknown): boolean =>
 
 /** A token edit: one change, from what the declaration holds to a value, whatever its scope; both read as one value. */
 function isTokenShape(e: Record<string, unknown>): boolean {
-  if (!isObject(e.token) || e.element !== undefined) return false;
+  if (!isObject(e.token) || e.element !== undefined || e.similar !== undefined) return false;
   const { name, declaredIn, computed, selector, media } = e.token;
   if (typeof name !== 'string' || !TOKEN_NAME.test(name) || !isDeclaredIn(declaredIn)) return false;
   if (selector !== undefined && !isThemeSelector(selector)) return false;

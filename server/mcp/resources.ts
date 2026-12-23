@@ -80,7 +80,8 @@ function registerEditContext(server: McpServer, store: EditStore, context: () =>
     }),
     {
       title: 'Edit context',
-      description: 'For one edit: the edit, how many similar elements the page has, and likely components and tokens.',
+      description:
+        'For one edit: the edit, how many similar elements the page has (and the board, where the user counted them), and likely components and tokens.',
       mimeType: 'application/json',
     },
     async (uri, { id }) => {
@@ -162,7 +163,9 @@ export function editContext(e: Edit, ctx: ProjectContext) {
     edit: e,
     ...(e.token && { token: tokenContext(e.token, ctx) }),
     similarElements: e.element?.similar ?? 1,
-    sharedComponentLikely: (e.element?.similar ?? 1) > 1,
+    // What Show similar counted over every page on the board, where the person had it look.
+    similarOnBoard: e.similar ?? null,
+    sharedComponentLikely: (e.element?.similar ?? 1) > 1 || (e.similar?.count ?? 1) > 1,
     components,
     tokens,
     // Where each token a change uses or replaces is declared, for writing the token rather than its value.
