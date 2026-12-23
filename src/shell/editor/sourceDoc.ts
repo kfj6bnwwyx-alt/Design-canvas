@@ -6,13 +6,22 @@
 
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import { joinedEnds, type LineEnd, mostlyEnds, withEnding, withoutCr } from '../../shared/lineEnds.ts';
-import { type MdSpan, PARSE_BUDGET, parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
+import {
+  definitionsIn,
+  type MdSpan,
+  PARSE_BUDGET,
+  parseForEditor,
+  parseMarkdownSpans,
+  SEPARATOR,
+} from '../../shared/markdown.ts';
+import { hasStray } from './cleanText.ts';
 import { type Fix, shifted } from './fixes.ts';
 import { readBlock, writeBlock } from './fresh.ts';
 import { keptJson, strictJson } from './fromMd.ts';
 import { lastResort, type Part } from './lastResort.ts';
 import { isLossless } from './lossless.ts';
 import { meaning } from './meaning.ts';
+import { holds, isPiece, pieceText, standIns } from './pieces.ts';
 import { type Around, blockMarkdown } from './toMd.ts';
 
 export { type Fix, freshMarkdown, type Removal, writeBlock } from './fresh.ts';
@@ -61,9 +70,12 @@ function readsBack(node: PmNode, text: string, schema: Schema): boolean {
   const fresh = writeBlock(node, { before: null, after: null });
   if (fresh.md === text) return true;
   // What Markdown can't tell apart (a mark on a space, two links to one address side by side) needn't match.
-  const back = fresh.fixes.length ? null : readBlock(fresh.md, schema);
+  const back = fresh.fixes.length ? null : readBlock(fresh.md, schema, standIns(node));
   return !!back && meaning(back) === meaning(node);
 }
+
+/** A piece kept as written with a character in it that the editor takes out of text, so it can't be written afresh. */
+const isStray = (node: PmNode) => isPiece(node) && node.attrs.kind !== 'html' && hasStray(pieceText(node));
 
 function editable(span: MdSpan, text: string, schema: Schema): PmNode | null {
   const [only, ...more] = span.blocks;
@@ -73,7 +85,7 @@ function editable(span: MdSpan, text: string, schema: Schema): PmNode | null {
   try {
     const node = schema.nodeFromJSON(json);
     node.check();
-    return readsBack(node, text, schema) ? node : null;
+    return !holds(node, isStray) && readsBack(node, text, schema) ? node : null;
   } catch {
     return null;
   }
@@ -114,7 +126,7 @@ export function readDoc(body: string, schema: Schema, budget = PARSE_BUDGET): Re
     const own = fileText(body, at, span, crs);
     // The line that keeps two blocks apart is space between them, part of the next one's lead (or the tail).
     if (own.text === SEPARATOR) continue;
-    if (/^(definition|footnoteDefinition)$/.test(span.node.type)) defs.push(own.text);
+    defs.push(...(/^(definition|footnoteDefinition)$/.test(span.node.type) ? [own.text] : definitionsIn(span.node)));
     const node = performance.now() < end ? editable(span, own.text, schema) : null;
     const index = children.push(node ?? schema.nodeFromJSON(keptJson(own.text))) - 1;
     const spread = span.node.type === 'list' && !!span.node.spread;
@@ -180,7 +192,7 @@ const READINGS = 20_000;
 function reading(md: string): string {
   let known = readings.get(md);
   if (known === undefined) {
-    known = JSON.stringify(parseMarkdown(md));
+    known = JSON.stringify(parseForEditor(md));
     if (readings.size >= READINGS) readings.clear();
     readings.set(md, known);
   }

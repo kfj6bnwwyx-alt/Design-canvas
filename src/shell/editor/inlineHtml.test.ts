@@ -21,7 +21,7 @@ const kinds = (doc: PmNode) => doc.content.content.map((n) => n.type.name);
 function htmlIn(doc: PmNode): string[] {
   const out: string[] = [];
   doc.descendants((n) => {
-    if (n.type.name === 'mdHtml') out.push(String(n.attrs.html));
+    if (n.type.name === 'mdPiece') out.push(String(n.attrs.md));
   });
   return out;
 }
@@ -36,7 +36,7 @@ function typedInFirst(doc: PmNode, text: string): PmNode {
   return new Transform(doc).insert(end, schema.text(text)).doc;
 }
 
-const html = (text: string) => schema.node('mdHtml', { html: text });
+const html = (text: string) => schema.node('mdPiece', { md: text });
 const para = (...nodes: PmNode[]) => schema.node('paragraph', null, nodes);
 
 const LIST = `${Array.from({ length: 30 }, (_, i) => `* item ${i}`).join('\n')}\n* press <kbd>Ctrl</kbd> now\n`;

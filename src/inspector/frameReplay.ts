@@ -4,7 +4,7 @@
 // origin that second click is saved: the press that chose the screen is passed on to the element at that spot in the
 // frame, as a person's click would be (pointer and mouse events, the focus, then the click itself). A frame from
 // another site can't be reached by any script, so there the screen is chosen and the frame takes the pointer at once,
-// and the click that did it is the page's alone.
+// and the click that did it is the page's alone: the board is told, so it can say to click again.
 
 import { attempt } from './attempt.ts';
 import { openRootsIn } from './openRoots.ts';
@@ -45,6 +45,12 @@ function frameAt(doc: Document, x: number, y: number): { frame: HTMLIFrameElemen
 
 /** The document of a frame of this page's own origin; null for another site's, which no script can reach. */
 const documentOf = (frame: HTMLIFrameElement): Document | null => attempt(() => frame.contentDocument, null);
+
+/** Whether the frame is what the pointer is on now that it takes it, not something of the page's drawn over it. */
+function isPressed(frame: Element, x: number, y: number): boolean {
+  const tree = frame.getRootNode() as Document | ShadowRoot;
+  return attempt(() => tree.elementFromPoint(x, y) === frame, false);
+}
 
 /** The element to focus: the target, or the nearest thing around it that takes focus. */
 function focusable(el: Element): HTMLElement | null {
@@ -111,6 +117,8 @@ export class FrameReplay {
     /** Whether the person is using the page itself: the tool is Interact. */
     private readonly interacting: () => boolean,
     private readonly now: () => number = () => performance.now(),
+    /** The press was on a frame no script can reach, at this spot of the page. */
+    private readonly outOfReach: (at: { x: number; y: number }) => void = () => {},
   ) {}
 
   /** A press in the page while the screen isn't chosen; the one that may choose it. */
@@ -133,14 +141,20 @@ export class FrameReplay {
 
   private replay({ x, y }: Press): void {
     let at = frameAt(this.doc, x, y);
+    // Where the press is in the tree that holds the frame `at`.
+    let here = { x, y };
     for (let depth = 0; at && depth < DEPTH; depth++) {
       const doc = documentOf(at.frame);
-      if (!doc) return;
+      if (!doc) {
+        if (isPressed(at.frame, here.x, here.y)) this.outOfReach({ x, y });
+        return;
+      }
       const nested = frameAt(doc, at.x, at.y);
       if (!nested) {
         clickAt(doc, at.x, at.y);
         return;
       }
+      here = at;
       at = nested;
     }
   }

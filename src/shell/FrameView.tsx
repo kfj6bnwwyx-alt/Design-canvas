@@ -2,6 +2,7 @@ import { memo, type PointerEvent, useCallback, useState, useSyncExternalStore } 
 import { draftSlug } from '../shared/drafts.ts';
 import { BackMark } from './BackMark.tsx';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
+import { ClickAgain } from './ClickAgain.tsx';
 import { DeafMark } from './DeafMark.tsx';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
@@ -214,6 +215,7 @@ export const FrameView = memo(function FrameView(props: FrameViewProps) {
         />
       )}
       <SnapshotView frame={frame} connected={connected} origins={props.origins} />
+      <ClickAgain frameId={frame.id} />
       {props.working && <div className="device-working" aria-hidden="true" />}
       {shield && <div className="shield" />}
     </div>

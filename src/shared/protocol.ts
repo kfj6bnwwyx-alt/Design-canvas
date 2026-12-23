@@ -222,6 +222,11 @@ export type InspectorMessage =
   | { type: 'wheel-kept' }
   /** A real press in the page: with focus moving into the screen, it's how a click in Interact chooses it. */
   | { type: 'pressed' }
+  /**
+   * The press that chose the screen landed on a frame no script can reach (another site's map or video), so it did
+   * nothing there: the board says to click again, at `at` in page px. Null once focus has left the page's window.
+   */
+  | { type: 'click-again'; at: { x: number; y: number } | null }
   /** A real key in the page (the time is the board's own, nothing of the key is said): someone is typing in it. */
   | { type: 'keyed' }
   /**

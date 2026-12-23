@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, request, test } from '@playwright/test';
 
 // Resting screens (SPEC.md, "Last-seen snapshots"): on a board of more screens than the live limit, a screen nobody is
 // using stands as its last-seen snapshot, and comes back live when it's used. A canvas of its own, in front of a small
@@ -425,5 +425,111 @@ test('a comment pinned on a resting screen keeps its pin, and its thread stays o
   } finally {
     const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
     for (const t of threads) await page.request.post('/__canvas/api/comments/delete', { data: { id: t.id } });
+  }
+});
+
+/** Zoom in beside the first screen's top left corner until it's shown at its own size: the rows below are far out of view. */
+async function goClose(p: Page) {
+  const corner = await device(p, 0).boundingBox();
+  if (!corner) throw new Error('the first screen is not on the board');
+  const width = async () => (await device(p, 0).boundingBox())?.width ?? 0;
+  await p.mouse.move(corner.x - 4, corner.y + 4);
+  await p.keyboard.down('Control');
+  for (let i = 0; i < 60 && (await width()) < 390; i++) await p.mouse.wheel(0, -20);
+  await p.keyboard.up('Control');
+  expect(await width()).toBeGreaterThanOrEqual(390);
+}
+
+/** A page whose saved copy is heavy, over half a megabyte. */
+const heavy = (title: string) => body(title, 'word '.repeat(130_000));
+
+/** Wait until the project holds a heavy saved copy of `of`, on a board that is open. */
+async function heavyCopyKept(p: Page, of: string) {
+  const sizeOf = async () => {
+    const { snapshots } = await (await p.request.get('/__canvas/api/snapshots')).json();
+    return (snapshots as { page: string; size?: number }[]).find((s) => s.page === of)?.size ?? 0;
+  };
+  await expect.poll(sizeOf, { timeout: 30_000 }).toBeGreaterThanOrEqual(500_000);
+}
+
+const snapshotFrame = (p: Page, i: number) => snapshot(p, i).locator('iframe');
+
+test('a resting screen far from view with a heavy saved page has no frame for it, and gets it back when panned to', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const light = pages['/'];
+  try {
+    pages['/'] = heavy('Resting fixture');
+    await openBoard(page);
+    await heavyCopyKept(page, '/');
+    const target = device(page, 7);
+    await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+    await expect(device(page, EDIT)).toHaveClass(/is-resting/, { timeout: 30_000 });
+    // In view, it shows its snapshot.
+    await expect(snapshotFrame(page, 7)).toHaveCount(1);
+    await page.keyboard.press('Shift+Digit1');
+    await goClose(page);
+    await expect(snapshotFrame(page, 7)).toHaveCount(0, { timeout: 20_000 });
+    // The light one beside it, as far away, keeps its frame.
+    await expect(snapshotFrame(page, EDIT)).toHaveCount(1);
+    // It's still on the board, resting, its size what it was.
+    await expect(target).toHaveClass(/is-resting/);
+    const [first, far] = [await device(page, 0).boundingBox(), await target.boundingBox()];
+    expect(far?.width).toBeCloseTo(first?.width ?? 0, 0);
+    expect(far?.height).toBeCloseTo(first?.height ?? 0, 0);
+
+    // The whole board again: its snapshot is back, and pointing at it wakes it as ever.
+    await page.keyboard.press('Shift+Digit1');
+    await expect(snapshotFrame(page, 7)).toHaveCount(1);
+    await expect(snapshotFrame(page, 7).contentFrame().locator('h1')).toHaveText('Resting fixture');
+    await target.hover();
+    await expect(target).not.toHaveClass(/is-resting/);
+    await expect(snapshot(page, 7)).toHaveCount(0, { timeout: 20_000 });
+    await expect(live(page, 7).contentFrame().locator('h1')).toHaveText('Resting fixture');
+  } finally {
+    pages['/'] = light;
+  }
+});
+
+/**
+ * Delete every thread, over a connection of its own: the page's, idle for the five seconds a far frame takes to go, is
+ * being closed by the server just as it would be used again.
+ */
+async function deleteThreads() {
+  const api = await request.newContext({ baseURL: `http://localhost:${CANVAS}` });
+  const { threads } = await api.get('/__canvas/api/comments').then((r) => r.json());
+  for (const t of threads) await api.post('/__canvas/api/comments/delete', { data: { id: t.id } });
+  await api.dispose();
+}
+
+test('a far heavy screen with a comment on its page keeps its frame, so the comment can be gone to', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const [home, edit] = [pages['/'], pages['/edit']];
+  const thread = { ...headingThread, anchor: { ...headingThread.anchor, page: '/edit', text: 'Edit target' } };
+  try {
+    pages['/'] = heavy('Resting fixture');
+    pages['/edit'] = heavy('Edit target');
+    expect((await page.request.post('/__canvas/api/comments', { data: thread })).ok()).toBe(true);
+    await openBoard(page);
+    await heavyCopyKept(page, '/');
+    await heavyCopyKept(page, '/edit');
+    await expect(device(page, EDIT)).toHaveClass(/is-resting/, { timeout: 30_000 });
+    await expect(device(page, 7)).toHaveClass(/is-resting/, { timeout: 30_000 });
+    await goClose(page);
+    // The one with nothing on it has let its frame go.
+    await expect(snapshotFrame(page, 7)).toHaveCount(0, { timeout: 20_000 });
+    await expect(snapshotFrame(page, EDIT)).toHaveCount(1);
+    await expect.poll(() => pinsOn(page, EDIT), { timeout: 20_000 }).toHaveLength(1);
+
+    await page.getByRole('tab', { name: /Comments/ }).click();
+    await page.getByText('Heading is too small').first().click();
+    await expect(device(page, EDIT)).toBeInViewport();
+  } finally {
+    pages['/'] = home;
+    pages['/edit'] = edit;
+    await deleteThreads();
   }
 });

@@ -106,6 +106,7 @@ export function boardSheets(
 .connector-hit { stroke-width: ${at(12, z)}; }
 .connector-label { stroke-width: ${at(4, z)}; font-size: ${at(12, z)}; }
 .connector-port, .connector-handle { stroke-width: ${at(2, z)}; }
+.device-click-again { transform: ${unzoom(z)} translate(-50%, 12px); }
 .agent-marker .agent-avatar { transform: ${unzoom(z)}; }
 ${headingRules(z)}${yieldRules(yields, z)}${labelFit(z)}`,
     optical: optical('.device-label, .device-snapshot-tag', 11, z, tracking),

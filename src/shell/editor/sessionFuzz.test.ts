@@ -11,8 +11,9 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdownSpans } from '../../shared/markdown.ts';
-import { anyEnds, cr, crlf, mixedEnds } from './corpus.ts';
+import { anyEnds, cr, crlf, mixedEnds, REFS } from './corpus.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
+import { readDefined } from './readDefined.ts';
 import { editorSchema } from './schema.ts';
 import { isBlank, meaning, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
 
@@ -53,6 +54,9 @@ const POOL = [
   '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
   'Text <!-- a note --> and **bold <i>x</i>** end',
   '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | c |',
+  '* one[^1]\n* two [text][ref] and [ref]\n\n[^1]: note\n\n[ref]: https://e.com/r',
+  '> [a](https://e.com "t") and ![b](https://e.com/b.png "t")[^n]\n\n[^n]: a note',
+  '| [h][] | [a\\|b][h] |\n| - | - |\n| [h]: x | **[h]** |\n\n[h]: https://e.com/h',
   '2020. a year',
   'snake_case_word and 2*3*4',
 ];
@@ -132,7 +136,20 @@ function step(r: Random, state: EditorState): EditorState | null {
   if (!spots.length) return null;
   const at = r.pick(spots);
   const caret = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at)));
-  const kind = r.pick(['type', 'type', 'mark', 'command', 'command', 'command', 'break', 'delete', 'move', 'html']);
+  const kind = r.pick([
+    'type',
+    'type',
+    'mark',
+    'command',
+    'command',
+    'command',
+    'break',
+    'delete',
+    'move',
+    'html',
+    'ref',
+    'ref',
+  ]);
   let next: EditorState | null = null;
   const run = (tr: Transaction) => {
     next = caret.apply(tr);
@@ -140,7 +157,8 @@ function step(r: Random, state: EditorState): EditorState | null {
   try {
     if (kind === 'type') run(caret.tr.insertText(r.pick(CHARS)));
     else if (kind === 'break') run(caret.tr.replaceSelectionWith(schema.nodes.hardBreak.create()));
-    else if (kind === 'html') run(caret.tr.replaceSelectionWith(schema.nodes.mdHtml.create({ html: r.pick(HTML) })));
+    else if (kind === 'html') run(caret.tr.replaceSelectionWith(schema.nodes.mdPiece.create({ md: r.pick(HTML) })));
+    else if (kind === 'ref') run(caret.tr.replaceSelectionWith(schema.nodes.mdPiece.create(r.pick(REFS))));
     else if (kind === 'mark') {
       const end = Math.min(at + 1 + Math.floor(r.rnd() * 6), caret.doc.resolve(at).end());
       if (end > at) run(caret.tr.addMark(at, end, markOf(r.pick(MARKS))));
@@ -183,7 +201,7 @@ function blockFault(w: Shown, g: Got): string | null {
 /** Why the written Markdown isn't what the editor shows, or null. */
 function fault(md: string, shown: PmNode, sources: Sources): string | null {
   if (!parseMarkdownSpans(md)) return 'its blocks overlap, or it can’t be read';
-  const back = readDoc(md, schema);
+  const back = readDefined(md, [shown]);
   if (!back) return 'not read';
   const got: Got[] = back.sources.map((s, i) => ({ text: s.text, node: back.doc.child(i) }));
   const want: Shown[] = [];

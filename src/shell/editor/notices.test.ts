@@ -29,6 +29,11 @@ describe('the notice for formatting taken off', () => {
     );
   });
 
+  it('says a piece kept as written was made text, or kept apart from what follows it', () => {
+    expect(droppedNotice(['piece'])).toMatch(/^A piece kept as written .* is now plain text\. What you see/);
+    expect(droppedNotice(['apart'])).toMatch(/^A space was put after a reference/);
+  });
+
   it('says what is shown is what is saved', () => {
     expect(droppedNotice(['link'])).toMatch(/What you see is what’s saved\.$/);
   });

@@ -8,6 +8,15 @@ const MARK_NAMES: Record<string, string> = {
   link: 'A link',
 };
 
+/** What's said of each change that isn't a mark taken off (`fixName`), in this order. */
+const SAID: Record<string, string> = {
+  cell: 'A table cell holds one line in Markdown, so its lines were joined.',
+  html: 'HTML with a | in it can’t be in a table cell, so it’s now plain text.',
+  piece: 'A piece kept as written that Markdown can’t hold in its place is now plain text.',
+  apart: 'A space was put after a reference, which would have been read together with what follows it.',
+  flat: 'A block Markdown couldn’t hold as it was is now plain text.',
+};
+
 /** Names in a sentence: "Bold", "Bold and italic", "Bold, italic and code formatting". */
 function listed(names: string[]): string {
   const words = names.map((n, i) => (i ? n.charAt(0).toLowerCase() + n.slice(1) : n));
@@ -19,18 +28,14 @@ function listed(names: string[]): string {
  * cell made one line, and that what's shown now is what was saved.
  */
 export function droppedNotice(changes: string[]): string {
-  const marks = [...new Set(changes.filter((c) => !['cell', 'flat', 'html'].includes(c)))].map(
-    (m) => MARK_NAMES[m] ?? m,
-  );
+  const marks = [...new Set(changes.filter((c) => !(c in SAID)))].map((m) => MARK_NAMES[m] ?? m);
   const said: string[] = [];
   if (marks.length) {
     said.push(
       `${listed(marks)} ${marks.length > 1 ? 'were' : 'was'} taken off where Markdown can’t hold it (next to punctuation or code).`,
     );
   }
-  if (changes.includes('cell')) said.push('A table cell holds one line in Markdown, so its lines were joined.');
-  if (changes.includes('html')) said.push('HTML with a | in it can’t be in a table cell, so it’s now plain text.');
-  if (changes.includes('flat')) said.push('A block Markdown couldn’t hold as it was is now plain text.');
+  for (const [change, sentence] of Object.entries(SAID)) if (changes.includes(change)) said.push(sentence);
   return `${said.join(' ')} What you see is what’s saved.`;
 }
 

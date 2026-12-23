@@ -6,7 +6,7 @@ import { parseDoc } from '../../shared/docs.ts';
 import { parseMarkdown } from '../../shared/markdown.ts';
 import { anyEnds, CORPUS, cr, crlf, mixedEnds } from './corpus.ts';
 import { editorSchema } from './schema.ts';
-import { meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDoc } from './sourceDoc.ts';
+import { meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeBlock, writeDoc } from './sourceDoc.ts';
 
 // CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
 vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
@@ -78,16 +78,26 @@ describe('every block written afresh', () => {
   }
 });
 
+describe('emphasis that only closes with the shorter mark outermost', () => {
+  it.each(['# He ~~*o.*~~*ne*', 'wi _**bol.**_**d** x', 'nd *[a <b>](https://e.com/x)*[ink](https://e.com/x)'])(
+    'opens formatted, as the editor can write it again: %s',
+    (md) => {
+      const r = readDoc(md, schema);
+      expect(r?.doc.child(0).type.name).not.toBe('mdKept');
+      expect(writeBlock(r?.doc.child(0) as PmNode, { before: null, after: null })).toMatchObject({ fixes: [] });
+    },
+  );
+});
+
 describe('what the editor keeps as written', () => {
   const keptIn = (body: string) => kinds(read(body).doc).filter((k) => k === 'mdKept').length;
 
   it.each([
     ['html', 1],
     ['script', 2],
-    ['footnotes', 2],
-    ['references', 3],
+    ['footnotes', 1],
+    ['references', 2],
     ['unsafeLink', 1],
-    ['titledLink', 1],
     ['codeMeta', 1],
     ['mixedTasks', 1],
     ['orderedTasks', 1],

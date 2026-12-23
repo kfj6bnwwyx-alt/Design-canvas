@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { couldNameRoot } from './rootSelector.ts';
+import { couldNameBody, couldNameRoot } from './rootSelector.ts';
 
 describe('couldNameRoot', () => {
   it('takes a class, an attribute, the root or html with either, and a list with one of them', () => {
@@ -36,6 +36,20 @@ describe('couldNameRoot', () => {
       '',
     ]) {
       expect(couldNameRoot(s), s).toBe(false);
+    }
+  });
+});
+
+describe('couldNameBody', () => {
+  it('takes the body, alone or with its own class or attribute, under the root', () => {
+    for (const s of ['body', 'body.night', 'body[data-mode="a b"]', 'html.dark body', ':root > body', 'html, body']) {
+      expect(couldNameBody(s), s).toBe(true);
+    }
+  });
+
+  it('leaves out what is not the body itself', () => {
+    for (const s of ['.night', 'body .card', 'body > div', '.x body::before', 'body:hover', 'bodycopy']) {
+      expect(couldNameBody(s), s).toBe(false);
     }
   });
 });

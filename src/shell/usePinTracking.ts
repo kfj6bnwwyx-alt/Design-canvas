@@ -3,6 +3,7 @@ import type { Thread } from '../shared/comment.ts';
 import { agentRefsFor } from './agentPin.ts';
 import type { Connector, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { followedScreens, screensFollowed } from './followedScreens.ts';
 import { endRefsFor } from './lineEnds.ts';
 import { PinRectStore, pinRefsFor, statusOf } from './pins.ts';
 
@@ -38,6 +39,12 @@ export function usePinTracking({
   // Re-renders only when a pin is found, moved or lost: not as pages scroll.
   useSyncExternalStore(pinRects.subscribe, () => statusOf(pinRects.get()));
   const tracked = useRef<Record<string, string>>({});
+
+  // A resting screen out of view keeps its snapshot's frame while something is followed in it.
+  useEffect(
+    () => followedScreens.set(screensFollowed(frames, threads, connectors, openId)),
+    [frames, threads, connectors, openId],
+  );
 
   // Sent only when a screen's list changes.
   useEffect(() => {

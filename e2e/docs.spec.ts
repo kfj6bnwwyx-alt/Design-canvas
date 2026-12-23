@@ -589,7 +589,8 @@ test('opening a document and closing it leaves its file byte for byte as it was'
   await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
   await expect(richText(page).locator('h1')).toHaveText('Setext');
   // What it can't show formatted is kept as written, in plain view.
-  await expect(richText(page).locator('.md-kept')).toHaveCount(3);
+  await expect(richText(page).locator('.md-kept')).toHaveCount(2);
+  await expect(richText(page).locator('.md-piece')).toHaveText(['[ref][r]', '[^1]', '<b>', '</b>']);
   await richText(page).click();
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
@@ -610,7 +611,7 @@ test('a list with a tag in it opens formatted, the tag in place, and is written 
   const reader = page.getByRole('dialog');
   await reader.getByRole('button', { name: 'Edit' }).click();
   await expect(richText(page).locator('li em')).toHaveText('search');
-  await expect(richText(page).locator('.md-html')).toHaveText(['<kbd>', '</kbd>']);
+  await expect(richText(page).locator('.md-piece')).toHaveText(['<kbd>', '</kbd>']);
   await expect(richText(page).locator('.md-kept')).toHaveCount(0);
   // Another block changed: the list is as it was, byte for byte.
   await richText(page).getByText('Last para.').click();
@@ -624,6 +625,44 @@ test('a list with a tag in it opens formatted, the tag in place, and is written 
   await page.keyboard.type(' a bit');
   await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
   expect(await fs.readFile(`${DOCS}/keys.md`, 'utf8')).toContain('- Press <kbd>K</kbd> to *search*\n- Then wait a bit');
+});
+
+test('a list with a footnote in it opens formatted, and editing an item changes only that item in the file', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const text =
+    '# Launch\n\n- Ask *legal* first\n- Copy the numbers[^1] over\n- Read [the plan][plan] and [the brief](https://example.com/brief "Brief")\n- Tell everyone\n\n[^1]: From the *June* report.\n\n[plan]: https://example.com/plan\n';
+  await fs.writeFile(`${DOCS}/launch.md`, text);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: /^Place launch on the board/i }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('li')).toHaveCount(4);
+  const pieces = richText(page).locator('li .md-piece');
+  await expect(pieces).toHaveText(['[^1]', '[the plan][plan]', '[the brief](https://example.com/brief "Brief")']);
+  // Only the definitions are blocks of Markdown.
+  await expect(richText(page).locator('.md-kept')).toHaveCount(2);
+  await richText(page).getByText('Tell everyone').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' (today)');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  const changed = text.replace('Tell everyone', 'Tell everyone (today)');
+  expect(await fs.readFile(`${DOCS}/launch.md`, 'utf8')).toBe(changed);
+  // Typed right after the footnote's marker, which stays itself, and deleted whole with one Backspace.
+  await richText(page).getByText('over').click();
+  await page.keyboard.press('End');
+  for (let i = 0; i < ' over'.length; i++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('!');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await expect.poll(() => fs.readFile(`${DOCS}/launch.md`, 'utf8')).toBe(changed.replace('[^1] over', '[^1]! over'));
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await expect(pieces).toHaveCount(2);
+  await expect.poll(() => fs.readFile(`${DOCS}/launch.md`, 'utf8')).toBe(changed.replace('[^1] over', ' over'));
 });
 
 test('editing one block formatted rewrites only that block; Source shows the Markdown and back loses nothing', async ({

@@ -1,6 +1,7 @@
 // What the rich editor's documents are made of: Tiptap's nodes and marks for what Markdown (GFM) has, and four of the
 // canvas's own. A link keeps only an address `safeHref` allows; an image never loads by being shown (`imageView.ts`);
-// raw HTML in a line of text is a piece of its own, shown as its characters (`mdHtml`); and a block the editor can't represent stays exactly as it was written (`mdKept`). The schema is all a pasted page
+// raw HTML, a footnote's marker, a reference or a titled link in a line of text is a piece of its own, shown as its
+// characters (`mdPiece`); and a block the editor can't represent stays exactly as it was written (`mdKept`). The schema is all a pasted page
 // can become: anything else in it is dropped.
 
 import { type AnyExtension, Extension, Mark, Node } from '@tiptap/core';
@@ -19,12 +20,13 @@ import { Strike } from '@tiptap/extension-strike';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Text } from '@tiptap/extension-text';
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode, UndoRedo } from '@tiptap/extensions';
-import { safeHref } from '../../shared/markdown.ts';
+import { type PieceKind, safeHref } from '../../shared/markdown.ts';
 import { AutoLink } from './autoLink.ts';
 import { enterInCell, shiftEnterInCell } from './cellKeys.ts';
 import { CleanText } from './cleanText.ts';
-import { HtmlInCode } from './htmlInCode.ts';
 import { imageView } from './imageView.ts';
+import { PieceInCode } from './pieceInCode.ts';
+import { pieceText } from './pieces.ts';
 import { StuckBlock } from './stuckBlock.ts';
 
 export type Align = 'left' | 'right' | 'center' | null;
@@ -89,27 +91,42 @@ const MdImage = Node.create({
   },
 });
 
+/** What a piece says it is, pointed at. */
+const PIECE_TITLES: Record<PieceKind, string> = {
+  html: 'HTML, kept as written',
+  note: 'A footnote, kept as written',
+  ref: 'A reference, kept as written',
+  short: 'A reference, kept as written',
+  titled: 'A link or image with a title, kept as written',
+};
+
 /**
- * Raw HTML inside a line of text (`<kbd>`, `<br>`, a comment), exactly as written: shown as its characters, one piece
- * that's moved or deleted whole and never typed into, so the text around it stays formatted. Like a block kept as
- * written, it has no rule to be made from pasted HTML: copied and pasted, it's text.
+ * A piece of a line exactly as written (`pieces.ts`): raw HTML (`<kbd>`, `<br>`, a comment), a footnote's marker, a
+ * reference, a link or image with a title. It's shown as its characters, moved or deleted whole and never typed into,
+ * so the text around it stays formatted. Like a block kept as written, it has no rule to be made from pasted HTML:
+ * copied and pasted, it's text.
  */
-const MdHtml = Node.create({
-  name: 'mdHtml',
+const MdPiece = Node.create({
+  name: 'mdPiece',
   group: 'inline',
   inline: true,
   atom: true,
   addAttributes() {
-    return { html: { default: '', rendered: false } };
+    return {
+      md: { default: '', rendered: false },
+      kind: { default: 'html', rendered: false },
+      def: { default: '', rendered: false },
+    };
   },
   renderHTML({ node }) {
-    return ['span', { class: 'md-html', title: 'HTML, kept as written' }, String(node.attrs.html)];
+    const kind = node.attrs.kind as PieceKind;
+    return ['span', { class: `md-piece md-piece-${kind}`, title: PIECE_TITLES[kind] }, pieceText(node)];
   },
-  renderText: ({ node }) => String(node.attrs.html),
+  renderText: ({ node }) => pieceText(node),
 });
 
 /**
- * Markdown the editor can't show formatted (a block of raw HTML, a footnote, a link definition, a list mixing tasks and items…),
+ * Markdown the editor can't show formatted (a block of raw HTML, a footnote's or a link's definition, a list mixing tasks and items…),
  * kept exactly as written and edited as text. It has no rule to be made from pasted HTML, so a paste can never write
  * raw markup into the file through it.
  */
@@ -233,7 +250,7 @@ export function schemaExtensions(): AnyExtension[] {
     AlignedHeader,
     AlignedCell,
     MdImage,
-    MdHtml,
+    MdPiece,
     MdKept,
   ];
 }
@@ -252,7 +269,7 @@ export function editorExtensions(hooks: EditorHooks): AnyExtension[] {
     CellKeys,
     StuckBlock,
     CleanText,
-    HtmlInCode,
+    PieceInCode,
     AutoLink,
   ];
 }

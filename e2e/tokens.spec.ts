@@ -808,3 +808,82 @@ test('a theme switched on the body, or by enabling a stylesheet, is read again',
     .evaluate((el) => el.removeAttribute('disabled'));
   await expect(value('--switch-surface')).toHaveValue('#333333');
 });
+
+/** What the page's text is painted in: the body's `--tone`, where the body declares it. */
+const toneOn = (page: Page) =>
+  screen(page, 0)
+    .locator('.tone-note')
+    .evaluate((el) => getComputedStyle(el).color);
+
+/** The board showing only the page whose body declares its tokens. */
+async function openBodyTokens(page: Page) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/body-tokens.html' }] } });
+  await expect(page.locator('.device')).toHaveCount(2);
+  await client.callTool({ name: 'remove_screen', arguments: { page: '/' } });
+  await client.close();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(screen(page, 0).locator('.tone-note')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tokens')).toBeVisible();
+}
+
+const bodyClass = (page: Page, on: boolean) =>
+  screen(page, 0)
+    .locator('body')
+    .evaluate((el, night) => el.classList.toggle('night', night), on);
+
+/** Change the `body` rule of body-tokens.css in the page, as the source change would once the page picks it up. */
+function declareTone(_html: HTMLElement, value: string) {
+  const sheet = Array.from(document.styleSheets).find((s) => s.href?.endsWith('/body-tokens.css'));
+  const rules = Array.from(sheet?.cssRules ?? []).filter((r): r is CSSStyleRule => r instanceof CSSStyleRule);
+  rules.find((r) => r.selectorText === 'body')?.style.setProperty('--tone', value);
+}
+
+const toneColor = (page: Page) => row(page, '--tone').locator('input[type="color"]');
+
+test('a token the body declares is read, previewed on the body, sent as its rule and verified', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openBodyTokens(page);
+  await expect(toneColor(page)).toHaveValue('#2da44e');
+  await expect(row(page, '--tone').locator('.token-scope')).toHaveText('On body');
+  // A token only the root declares says nothing of the body.
+  await expect(row(page, '--tone-pad').locator('.token-scope')).toHaveCount(0);
+
+  await toneColor(page).fill('#ff0000');
+  await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
+  // The root's own declaration is left as it is.
+  await expect.poll(() => tokenIn(page, 0, '--tone')).toBe('#1f6feb');
+
+  const edit = await sendOne(page);
+  expect(edit.token).toEqual({ name: '--tone', selector: 'body', declaredIn: ['body-tokens.css'] });
+  expect(edit.changes).toEqual([{ prop: '--tone', from: '#2da44e', to: '#ff0000' }]);
+
+  await screen(page, 0).locator('html').evaluate(declareTone, '#ff0000');
+  await applied(page, edit.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+  await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('the row follows a class a script puts on the body, and each body rule is changed by itself', async ({ page }) => {
+  await openBodyTokens(page);
+  await expect(toneColor(page)).toHaveValue('#2da44e');
+  await bodyClass(page, true);
+  await expect(toneColor(page)).toHaveValue('#8250df');
+  await expect(row(page, '--tone').locator('.token-scope')).toHaveText('On body.night');
+
+  await toneColor(page).fill('#ff0000');
+  await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
+  // The page leaves the night: the value for `body.night` is not shown in the day.
+  await bodyClass(page, false);
+  await expect.poll(() => toneOn(page)).toBe('rgb(45, 164, 78)');
+  await expect(toneColor(page)).toHaveValue('#2da44e');
+  await bodyClass(page, true);
+  await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
+});

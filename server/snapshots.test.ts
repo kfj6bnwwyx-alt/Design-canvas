@@ -26,13 +26,19 @@ describe('SnapshotFiles', () => {
     expect(await files.list()).toEqual([]);
     const first = await files.write(upload('<p>one</p>'));
     const again = await files.write(upload('<p>two</p>', '/shop#reviews'));
-    expect(again).toEqual({ id: first.id, page: '/shop', width: 1280, takenAt: 1001, scrollY: 0 });
+    expect(again).toEqual({ id: first.id, page: '/shop', width: 1280, takenAt: 1001, scrollY: 0, size: 10 });
     expect(again.id).toBe(snapshotKey('/shop', 1280));
     expect(await files.read(again.id)).toBe('<p>two</p>');
     const mobile = await files.write(upload('<p>small</p>', '/shop', 390));
     expect(mobile.id).not.toBe(again.id);
     expect(await files.list()).toEqual([mobile, again]);
     expect(await fs.readFile(path.join(root, '.canvas/.gitignore'), 'utf8')).toMatch(/^snapshots\/$/m);
+  });
+
+  it('says how large each page is, in bytes, for a board that opens it again', async () => {
+    await files.write(upload('<p>é</p>'));
+    const restarted = new SnapshotFiles(root, { on: true });
+    expect((await restarted.list()).map((s) => s.size)).toEqual([9]);
   });
 
   it('keeps a hash route apart from the page it is on, but not an anchor', async () => {

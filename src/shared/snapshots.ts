@@ -66,6 +66,8 @@ export interface SnapshotInfo {
   status?: number;
   /** The project's selectors it was written leaving out (privateSelectors.ts), when there were any. */
   leftOut?: string[];
+  /** How large its page is, in bytes, as the server has it on disk. */
+  size?: number;
 }
 
 /** What the shell sends the server for a screen. */
@@ -130,5 +132,6 @@ export function parseSnapshotInfo(v: unknown): SnapshotInfo | null {
   const info: SnapshotInfo = { id, page: v.page, width: v.width, takenAt, scrollY };
   if (Number.isInteger(v.status) && (v.status as number) >= 400 && (v.status as number) < 600)
     info.status = v.status as number;
+  if (Number.isSafeInteger(v.size) && (v.size as number) >= 0) info.size = v.size as number;
   return withLeftOut(info, v.leftOut);
 }

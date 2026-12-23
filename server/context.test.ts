@@ -119,6 +119,12 @@ describe('tokenFiles', () => {
     ).toEqual({ '--brand': ['a.css'] });
   });
 
+  it('names a file whose body rule declares a token, and leaves the project’s root values alone', () => {
+    const css = 'body { --x: 1px } body.night { --x: 2px; --y: 3px } body .card { --z: 4px }';
+    expect(tokenFiles([{ file: 'a.css', css }])).toEqual({ '--x': ['a.css'], '--y': ['a.css'] });
+    expect(readTokens(css)).toEqual({});
+  });
+
   it('keeps ten files at most for one token', () => {
     const files = Array.from({ length: 12 }, (_, i) => ({ file: `f${i}.css`, css: ':root { --x: 1 }' }));
     expect(tokenFiles(files)['--x']).toHaveLength(10);

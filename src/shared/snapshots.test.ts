@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SNAPSHOT, parseSnapshotUpload, snapshotId, snapshotMatch } from './snapshots.ts';
+import { MAX_SNAPSHOT, parseSnapshotInfo, parseSnapshotUpload, snapshotId, snapshotMatch } from './snapshots.ts';
 
 it('takes a snapshot only as the shell would send it', () => {
   const ok = { page: '/shop?x=1#y', width: 390, html: '<p>hi</p>', scrollY: 12.4 };
@@ -30,6 +30,17 @@ it('reads the screen from a snapshot address, and nothing that could be a path',
   expect(snapshotId('/__canvas-snapshot/f_12?v=3#canvas-last-seen')).toBe('f_12');
   expect(snapshotId('/__canvas-snapshot/../board')).toBeNull();
   expect(snapshotId('/__canvas-draft/f_12')).toBeNull();
+});
+
+describe('a listed snapshot', () => {
+  const listed = { id: 'sabc', page: '/', width: 390, takenAt: 1, scrollY: 0 };
+
+  it('has its size when the server said a whole number of bytes, and none otherwise', () => {
+    expect(parseSnapshotInfo({ ...listed, size: 612_345 })?.size).toBe(612_345);
+    for (const size of [-1, 1.5, '600000', undefined]) {
+      expect(parseSnapshotInfo({ ...listed, size }), String(size)).toEqual(listed);
+    }
+  });
 });
 
 describe('the size cap', () => {

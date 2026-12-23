@@ -8,6 +8,7 @@ import { resolveName } from '../../src/shared/names.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
+import { plural } from '../../src/shared/text.ts';
 import type { EditStore } from '../edits.ts';
 import { type AddReport, addedScreen, addVerdict, record } from './addVerdict.ts';
 import { registerHeadingTools } from './headingTools.ts';
@@ -170,7 +171,7 @@ function registerAddScreens(server: McpServer, { setStatus, run, catchAll, route
           record(report, page, device, verdict);
         }
       }
-      if (report.added.length) setStatus({ text: `Added ${report.added.length} screens to the board` });
+      if (report.added.length) setStatus({ text: `Added ${plural(report.added.length, 'screen')} to the board` });
       const unchecked = checkedPages(
         pages.map((p) => p.page),
         allow_missing,

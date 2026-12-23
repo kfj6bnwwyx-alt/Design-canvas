@@ -9,7 +9,7 @@ import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
-import { alsoIn, declaredInForce, scopeOf } from './tokenScopes.ts';
+import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
 
 export type TokenGroup = 'colors' | 'sizes' | 'other';
@@ -52,6 +52,10 @@ export interface TokenRow {
   scope?: string;
   /** Themes that declare the token too and aren't in force now: another value, edited by showing the theme. */
   alsoIn?: string[];
+  /** The declaration in `scope` is the body's: the value the page's content uses, over the root's. */
+  onBody?: boolean;
+  /** One of `alsoIn` is a body rule. */
+  alsoOnBody?: boolean;
   /** The media queries the page declares the token again under: it has another value at those widths. */
   media?: string[];
   /** The token it points at, when its declaration (or its edit) is exactly `var(--that)`: the value is that one's. */
@@ -107,9 +111,12 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
     const edit = editOf(t.name, scopeOf(t));
     if (edit && !pointsAt(edit.to)) values.set(t.name, edit.to);
   }
+  const onBody = (name: string | null) => !!themeInForce(tokens.get(name ?? ''))?.body;
   const rowFor = (name: string, value: string, declared: string | undefined, edit: ReturnType<typeof editOf>) => {
     const target = pointsAt(texts.get(name));
-    const shown = (target && resolvedValue(name, texts, values)) || edit?.to || value;
+    // A root's reference to a token the body declares again takes the root's value of it, not the body's one listed here.
+    const followable = onBody(name) || !onBody(target);
+    const shown = (target && followable && resolvedValue(name, texts, values)) || edit?.to || value;
     const follows = edit ? (target ? edit.to : undefined) : followed(declared);
     const paint = lookOf(tokens.get(name), shown);
     return {
@@ -129,8 +136,10 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
     return {
       ...rowFor(t.name, t.value, declaredInForce(t), editOf(t.name, scope)),
       ...(scope && { scope }),
+      ...(onBody(t.name) && { onBody: true }),
       ...(t.media?.length && { media: t.media }),
       ...(also.length && { alsoIn: also }),
+      ...(t.themes?.some((theme) => !theme.applies && theme.body) && { alsoOnBody: true }),
     };
   });
   const listed = new Set(live.map((t) => t.name));
@@ -158,7 +167,15 @@ export function widthsNote(row: Pick<TokenRow, 'media'>): { text: string; title:
 }
 
 /** What a row says about the themes that set its token: the one whose value it shows, or the ones that set it too, with what that means for a change. */
-export function scopeNote(row: Pick<TokenRow, 'scope' | 'alsoIn'>): { text: string; title: string } | null {
+export function scopeNote(
+  row: Pick<TokenRow, 'scope' | 'alsoIn' | 'onBody' | 'alsoOnBody'>,
+): { text: string; title: string } | null {
+  if (row.scope && row.onBody) {
+    return {
+      text: `On ${row.scope}`,
+      title: `The page declares this token on its body (${row.scope}), so its content uses this value, whatever the root says. A change edits that rule only.`,
+    };
+  }
   if (row.scope) {
     return {
       text: `In ${row.scope}`,
@@ -169,7 +186,9 @@ export function scopeNote(row: Pick<TokenRow, 'scope' | 'alsoIn'>): { text: stri
     const themes = row.alsoIn.join(', ');
     return {
       text: `Also set in ${themes}`,
-      title: `${themes} gives this token another value. A change here edits the base declaration; show that theme (Theme menu) to edit its own.`,
+      title: row.alsoOnBody
+        ? `${themes} gives this token another value when the page’s body matches it. A change here edits the base declaration.`
+        : `${themes} gives this token another value. A change here edits the base declaration; show that theme (Theme menu) to edit its own.`,
     };
   }
   return null;
