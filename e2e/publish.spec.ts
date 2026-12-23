@@ -643,6 +643,16 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   expect(await read('unsent', 'drafts/home.html')).toContain('padding-top: 33px !important');
   expect(await read('board', 'drafts/home.html')).not.toContain('padding-top: 33px');
 
+  // A design token's edit is on the picture and the draft, and on neither of the plain board's.
+  const background = async (board: 'pictures' | 'unsent') => {
+    const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
+    return map.elements.find((e: { classes: string }) => e.classes === 'cta').styles['background-color'];
+  };
+  expect(await background('pictures')).toBe('rgb(39, 103, 73)');
+  expect(await background('unsent')).toBe('rgb(128, 0, 128)');
+  expect(await read('unsent', 'drafts/home.html')).toContain(':root { --brand: #800080 !important; }');
+  expect(await read('board', 'drafts/home.html')).not.toContain('--brand: #800080');
+
   // An edit inside a web component's shadow root is on the picture too.
   const price = async (board: 'pictures' | 'unsent') => {
     const map = JSON.parse(await read(board, 'shots/f_tagged.json'));

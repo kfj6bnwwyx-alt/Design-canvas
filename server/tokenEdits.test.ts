@@ -162,7 +162,7 @@ describe('an element edit that names tokens, and what its context says', () => {
 });
 
 describe('a token edit on a published board', () => {
-  it('shows on no screen, since only element edits are published', () => {
+  it('shows on every screen of the board but a variant’s, since a token is the board’s', () => {
     const tracked = {
       frameId: '',
       elementId: 'token:--color-brand',
@@ -171,7 +171,8 @@ describe('a token edit on a published board', () => {
       values: {},
     } as TrackedEdit;
     const home = { id: 'f_home', path: '/', device: 'Laptop', x: 0, y: 0 } as FrameModel;
-    expect(editsFor([tracked], home)).toEqual([]);
+    expect(editsFor([tracked], home)).toEqual([tracked]);
+    expect(editsFor([tracked], { ...home, variant: { name: 'B', of: 'f_other' } })).toEqual([]);
   });
 });
 

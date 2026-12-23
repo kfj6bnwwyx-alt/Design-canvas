@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bodyWinner, byBodyCascade, matchesBody } from './bodyTokens.ts';
+import { matchesBody } from './bodyTokens.ts';
 import { isOwnSheet } from './embedShield.ts';
 import { readTokenReport, TokenPreview } from './tokens.ts';
 
@@ -51,21 +51,6 @@ describe('matchesBody', () => {
     for (const s of ['*', '*, ::before', ':root', '.day', 'body .x', '::nope(']) {
       expect(matchesBody(document, s), s).toBe(false);
     }
-  });
-});
-
-describe('the body’s cascade', () => {
-  it('takes the heaviest matching rule, whatever order they are written in', () => {
-    document.body.className = 'night';
-    expect(bodyWinner(document, ['body.night', 'body'])).toBe('body.night');
-    expect(bodyWinner(document, ['body.day'])).toBeUndefined();
-  });
-
-  it('puts the root’s themes first, then the body’s from weakest to strongest', () => {
-    const of = (selector: string, body?: true) => ({ selector, declared: 'red', applies: true, ...(body && { body }) });
-    const list = [of('body.night', true), of('.dark'), of('body', true)];
-    document.body.className = 'night';
-    expect(byBodyCascade(document, list).map((t) => t.selector)).toEqual(['.dark', 'body', 'body.night']);
   });
 });
 

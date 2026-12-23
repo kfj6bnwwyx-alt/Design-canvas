@@ -1,0 +1,30 @@
+@layer base, extra;
+
+:root {
+  --mood: #111111;
+}
+
+/* Heavier than `.contrast`, though written before it. */
+:root.dark {
+  --mood: #00aa00;
+}
+
+.contrast {
+  --mood: #aa0000;
+}
+
+/* `body.night` is heavier than `body`, but a layer loses to what is unlayered. */
+@layer extra {
+  body.night {
+    --floor: #aa00aa;
+  }
+}
+
+body {
+  --floor: #0000aa;
+}
+
+.cascade-note {
+  color: var(--mood);
+  background: var(--floor);
+}
