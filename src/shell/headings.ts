@@ -95,8 +95,8 @@ export const fitFont = (avail: number, sub: boolean, z: number): number =>
 
 /**
  * The type a heading is drawn at: `headingFont`, but it stops growing where, with what is under it, it would cover what
- * is above it, as long as it stays at least `SUB_FLOOR` px on screen (below that it gives way, headingYield.ts), and
- * never under its own size.
+ * is above it. It stays at least `SUB_FLOOR` px on screen even so, over what is above if need be, since a view of the
+ * whole board is read by its headings; and never under its own size.
  */
 export function cappedFont(h: { size: HeadingSize; sub?: string }, z: number, at: Room & { gap?: number }): number {
   const grown = headingFont(h.size, z);

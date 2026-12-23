@@ -399,7 +399,7 @@ test('far out, a heading over a screen grows upward and leaves the screen’s na
   }
 });
 
-test('far out, a heading stops growing before it covers what is above it, and gives way where it cannot', async ({
+test('far out, a heading stops growing before it covers what is above it, and stays readable where it cannot', async ({
   page,
   request,
 }) => {
@@ -456,9 +456,15 @@ test('far out, a heading stops growing before it covers what is above it, and gi
   if (process.env.CANVAS_SHOTS)
     await page.screenshot({ path: `${process.env.CANVAS_SHOTS}/heading-makes-room-10.png` });
 
-  // Further out than there is room for even the smallest readable type, they give way, as to another heading.
+  // Further out than there is room for even the smallest readable type, they stay at it: a row's name is what a view
+  // of the whole board is read by, so it shows even over what is above it.
   await out(2, '5%');
-  for (const i of [0, 1]) await expect(heading(page).nth(i)).toBeHidden();
+  for (const i of [0, 1]) {
+    await expect(heading(page).nth(i)).toBeVisible();
+    const small = (await heading(page).nth(i).boundingBox())?.height ?? 0;
+    expect(small).toBeGreaterThanOrEqual(11);
+    expect(small).toBeLessThan(20);
+  }
   // With room under it, a heading goes down instead: as large as ever, and over nothing.
   const free = await heading(page).nth(2).boundingBox();
   const screenOver = await page.locator('.device').nth(3).boundingBox();
@@ -466,5 +472,6 @@ test('far out, a heading stops growing before it covers what is above it, and gi
   await expect(heading(page).nth(2)).toBeVisible();
   expect(free.height).toBeGreaterThanOrEqual(20);
   expect(free.y).toBeGreaterThanOrEqual(screenOver.y + screenOver.height - 0.5);
-  if (process.env.CANVAS_SHOTS) await page.screenshot({ path: `${process.env.CANVAS_SHOTS}/heading-gives-way-5.png` });
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: `${process.env.CANVAS_SHOTS}/heading-stays-readable-5.png` });
 });

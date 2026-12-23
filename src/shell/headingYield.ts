@@ -13,7 +13,6 @@ import {
   drawnHeight,
   dropAt,
   HEADING_SIZES,
-  HEADING_SPEC,
   liftAt,
   type Room,
   restHeight,
@@ -59,17 +58,6 @@ function zoomWhere(met: (z: number) => boolean): number {
 /** The zoom below which two headings run into each other: boxes only grow, on screen, as the zoom falls. */
 export const meetZoom = (a: Placed, b: Placed): number => zoomWhere((z) => meet(a, b, z));
 
-/**
- * Whether a heading, as small as it gets at zoom `z`, still covers what is above it. Within `reach` it isn't beside the
- * thing, whatever its height.
- */
-function coversAbove(h: Placed, z: number): boolean {
-  if (h.room === undefined) return false;
-  const font = cappedFont(h, z, h);
-  if (font <= (h.reach ?? 0) && font > HEADING_SPEC[h.size].font) return false;
-  return drawnHeight(font, !!h.sub, z) + liftAt(h.gap, z) > h.room + (h.under ?? 0) + 0.5;
-}
-
 const sizeRank = (h: Placed) => HEADING_SIZES.indexOf(h.size);
 
 /** Whether `a` gives way to `b`: a smaller size, or the same size later on the board. */
@@ -88,7 +76,7 @@ export const NO_YIELDS: Yields = { rank: new Map(), zooms: [] };
 export function headingYields(put: Heading[] = [], stands: Stands = {}): Yields {
   const headings = put.map((h) => ({ ...h, ...stands[h.id] }));
   const found = headings.flatMap((h, i) => {
-    let zoom = zoomWhere((z) => coversAbove(h, z));
+    let zoom = 0;
     headings.forEach((o, j) => {
       if (j !== i && givesWayTo(h, i, o, j)) zoom = Math.max(zoom, meetZoom(h, o));
     });
