@@ -20,6 +20,15 @@
       <svg id="icon" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
         <circle id="dot" cx="24" cy="24" r="16" fill="#c53030" stroke="#222222" stroke-width="3" />
       </svg>
+      <!-- A web component's own element, for an unsent edit through its shadow root. -->
+      <div id="card"></div>
+      <!-- Two things a picture doesn't show, for comments that have nowhere to sit on it. -->
+      <p id="gone" style="display: none">Not on the page</p>
+      <p id="ghost" style="visibility: hidden">Not seen</p>
     </main>
+    <script>
+      document.getElementById('card').attachShadow({ mode: 'open' }).innerHTML =
+        '<style>.price { padding-top: 2px; }</style><p class="price">Five a month</p>';
+    </script>
   </body>
 </html>

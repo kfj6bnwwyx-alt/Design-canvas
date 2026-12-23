@@ -23,6 +23,12 @@ export interface FoundRect {
   height: number;
 }
 
+/** A stylesheet for inside a web component: each host is found in the root of the one before, from the document. */
+export interface ShadowStyle {
+  hosts: string[];
+  css: string;
+}
+
 interface Capture {
   png: Buffer;
   /** For each selector asked for, in order: where its element was, or null when none matched. */
@@ -48,6 +54,8 @@ export interface CaptureOptions {
   collect?: string;
   /** A stylesheet put on the page before it settles, which the picture shows. */
   css?: string;
+  /** Stylesheets for inside open shadow roots, put there once the page has made them. */
+  shadow?: ShadowStyle[];
 }
 
 /** A browser nobody sees, kept open to take several pictures in turn. */
@@ -113,6 +121,29 @@ export function findRects(selectors: string[]): (FoundRect | null)[] {
   });
 }
 
+/**
+ * Runs in the page, so it uses nothing from outside itself and names no function (see `findRects`): each stylesheet
+ * goes last in the open shadow root its hosts lead to. A root that isn't there, or is closed, gets none. Returns how
+ * many were put in.
+ */
+export function wearShadow(styles: ShadowStyle[]): number {
+  let worn = 0;
+  for (const { hosts, css } of styles) {
+    try {
+      let root: ParentNode | null = document;
+      for (const host of hosts) root = root?.querySelector(host)?.shadowRoot ?? null;
+      if (!root) continue;
+      const style = document.createElement('style');
+      style.textContent = css;
+      root.appendChild(style);
+      worn++;
+    } catch {
+      // not a selector this browser reads
+    }
+  }
+  return worn;
+}
+
 /** The requests that end: a socket, an event stream or a media stream stays out for good and says nothing of rest. */
 const ENDING = new Set(['document', 'stylesheet', 'script', 'image', 'font', 'fetch', 'xhr']);
 
@@ -171,7 +202,10 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   const answer = await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
   const { find = [], collect, clip, css } = options;
   if (css) await page.addStyleTag({ content: css });
-  await settle(page, requests, clip?.height ?? viewport.height);
+  const height = clip?.height ?? viewport.height;
+  await settle(page, requests, height);
+  // A component makes its shadow root when its script runs, so these go in after the page is at rest, and it rests again.
+  if (options.shadow?.length && (await page.evaluate(wearShadow, options.shadow))) await settle(page, requests, height);
   if (clip) await page.evaluate(reachScript(clip));
   await page.evaluate(TO_TOP);
   const found = find.length ? await page.evaluate(findRects, find) : [];

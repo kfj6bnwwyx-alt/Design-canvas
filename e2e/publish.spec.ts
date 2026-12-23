@@ -617,6 +617,14 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   expect(await padding('unsent')).toBe('40px');
   expect(await read('unsent', 'drafts/home.html')).toContain('padding-top: 33px !important');
   expect(await read('board', 'drafts/home.html')).not.toContain('padding-top: 33px');
+
+  // An edit inside a web component's shadow root is on the picture too.
+  const price = async (board: 'pictures' | 'unsent') => {
+    const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
+    return map.elements.find((e: { classes: string }) => e.classes === 'price').styles['padding-top'];
+  };
+  expect(await price('pictures')).toBe('2px');
+  expect(await price('unsent')).toBe('27px');
 });
 
 test('a line from an element starts at it in a picture, where publishing found it', async ({ page }) => {

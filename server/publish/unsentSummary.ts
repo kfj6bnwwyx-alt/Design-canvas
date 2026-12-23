@@ -23,5 +23,10 @@ export function describeUnsent({ report, edits, labels }: UnsentLine): string {
   const missed = report.notApplied.length
     ? ` Not shown, since a live page can’t wear them: ${report.notApplied.map((id) => labels[id] ?? id).join(', ')}.`
     : '';
-  return `${shown}${missed} A variant’s own edits are never published.`;
+  const inside = report.insideDrafts.length
+    ? ` Edits inside web components are put on pictures only, not on the drafts: ${report.insideDrafts
+        .map((id) => labels[id] ?? id)
+        .join(', ')}.`
+    : '';
+  return `${shown}${missed}${inside} A variant’s own edits are never published.`;
 }
