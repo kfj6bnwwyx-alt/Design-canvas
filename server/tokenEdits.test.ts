@@ -174,3 +174,30 @@ describe('a token edit on a published board', () => {
     expect(editsFor([tracked], home)).toEqual([]);
   });
 });
+
+describe('an edit whose files look generated', () => {
+  const ctx = {
+    components: [],
+    tokens: {},
+    tokenFiles: {},
+    breakpoints: {},
+    docs: [],
+    generated: { folders: { 'public/assets': 'git ignores it' }, files: {} },
+  };
+
+  it('says so of the file it would change, and names the folders', () => {
+    const made = { ...token, token: { ...token.token, declaredIn: ['public/assets/app.css', 'src/app.css'] } } as Edit;
+    expect(editContext(made, ctx as never)).toMatchObject({
+      looksGenerated: { 'public/assets/app.css': 'in public/assets, git ignores it' },
+      generatedFolders: { 'public/assets': 'git ignores it' },
+    });
+  });
+
+  it('says so of the source an element gives, and nothing of an edit whose files are written by hand', () => {
+    const element = { ...token, token: undefined, element: { classes: '', similar: 1, source: 'dist/a.js:3:1' } };
+    expect(editContext(element as never, ctx as never).looksGenerated).toEqual({
+      'dist/a.js': 'in dist, a build folder, by its name',
+    });
+    expect(editContext(token, { ...ctx, generated: undefined } as never)).not.toHaveProperty('looksGenerated');
+  });
+});

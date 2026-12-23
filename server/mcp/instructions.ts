@@ -13,7 +13,11 @@ export const GUIDES = {
    for one edit, how many similar elements the page has and which components and tokens it likely involves.
 1. Call get_pending_edits.
 2. For each edit, find the element in source: use element.source (file:line) when set, else search for its
-   classes, text and the html snippet; element.page is the route it was on.
+   classes, text and the html snippet; element.page is the route it was on. Never change a build's output, which
+   the next build overwrites: canvas://edits/{id}/context lists "looksGenerated" (files it names that look made by a
+   build) and "generatedFolders", and canvas://context says the same in project.notes. Find the source and change
+   that; if there is none, say so with mark_failed. A folder is only said to look generated: if the project's own
+   docs or your reading show it is source, edit it and say why in the note.
 3. Apply each change. With a CSS framework (edit.css is "tailwind" or "bootstrap"), "from" is the class that sets
    the property today and "to" is the class to use instead: "py-3 → pt-4" means keep py-3's bottom and override the
    top (rewrite as "pt-4 pb-3" or add pt-4, whichever fits the code). Classes with a prefix such as md:max-xl: apply
