@@ -173,12 +173,19 @@ test('a frame of the page’s own is held with its page, and what starts in it m
   await expect.poll(spinRate).toBe(1);
   await expect(held(page)).toBeHidden();
 
-  // Loaded again while nobody uses the screen, it arrives, and is held once it has.
+  // Loaded again while nobody uses the screen, it arrives, and is held once it has. `reload()` returns before the old
+  // document has gone, and what is asked of that one is lost with it, so the new one's load is waited for.
   await leaveTheScreen(page);
   await expect.poll(moving, { timeout: 5000 }).toBe(false);
   await screen(page, 0)
     .locator('#own')
-    .evaluate((el: HTMLIFrameElement) => el.contentWindow?.location.reload());
+    .evaluate(
+      (el: HTMLIFrameElement) =>
+        new Promise<void>((loaded) => {
+          el.addEventListener('load', () => loaded(), { once: true });
+          el.contentWindow?.location.reload();
+        }),
+    );
   await expect.poll(moving).toBe(true);
   await expect.poll(moving, { timeout: 20_000 }).toBe(false);
   expect([await strangersIn(body), await strangersIn(written)]).toEqual([[], []]);
@@ -478,9 +485,12 @@ test('a pin follows its element when the page changes after standing still', asy
     (el as HTMLElement).style.marginLeft = '120px';
   });
   await expect.poll(async () => (await offset()).buttonX).toBeGreaterThan(before.buttonX + 10);
-  await page.waitForTimeout(500);
-  const after = await offset();
-  expect({ x: after.x, y: after.y }).toEqual({ x: before.x, y: before.y });
+  await button.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const place = async () => {
+    const { x, y } = await offset();
+    return { x, y };
+  };
+  await expect.poll(place).toEqual({ x: before.x, y: before.y });
   await clearComments(page);
 });
 
