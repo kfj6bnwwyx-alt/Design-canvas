@@ -1,8 +1,11 @@
+import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
 import { draftsChanged, textHash } from './draftChanges.ts';
 import { disarmedDraft } from './draftHtml.ts';
+import { moveDraftAside } from './draftRemoved.ts';
+import { draftsInUse } from './draftTidy.ts';
 import { watchFolder } from './folderWatch.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
@@ -62,6 +65,39 @@ export class DraftFiles {
     this.known.set(slug, textHash(html));
     this.written.add(slug);
     return draftFile(slug);
+  }
+
+  /**
+   * Before `slug` is written over: a file that no screen of `pages` shows, nor is reached from one that is, belonged to
+   * a removed screen, and is moved to `.removed/` so it isn't lost. Returns where it went, or null when nothing moved.
+   */
+  async keepUnshown(slug: string, next: string, pages: string[]): Promise<string | null> {
+    const file = this.file(slug);
+    const old = await this.read(slug).catch((err: unknown) => {
+      if (err instanceof OwnFileTooLarge) return '';
+      throw err;
+    });
+    if (old === null || old === next || (await draftsInUse(this.root, pages)).has(slug)) return null;
+    const kept = await moveDraftAside(this.root, file, slug);
+    this.known.delete(slug);
+    return kept;
+  }
+
+  /**
+   * The screens of `before` are now those of `after`: a draft that left the board gets its file's time set to now, so
+   * the 14 days the tidy-up waits (`draftTidy.ts`) count from when it left, not from when it was last written.
+   */
+  async markLeft(before: string[], after: string[]): Promise<void> {
+    const still = new Set(after.map(draftSlug));
+    if (before.every((page) => still.has(draftSlug(page)))) return;
+    const [was, is] = await Promise.all([draftsInUse(this.root, before), draftsInUse(this.root, after)]);
+    const now = new Date();
+    for (const slug of was) {
+      if (is.has(slug)) continue;
+      const file = this.file(slug);
+      const own = await fs.lstat(file).catch(() => null);
+      if (own?.isFile()) await fs.utimes(file, now, now).catch(() => {});
+    }
   }
 
   /** What each draft's file said when this last wrote or looked at it. */

@@ -12,6 +12,8 @@ const sources = (o: Partial<PageSources> = {}): PageSources => ({
   keepsSnapshots: true,
   lastSeen: async () => ({ info, html: PAGE }),
   readDraft: async () => PAGE,
+  noApp: false,
+  readPage: async () => ({ error: 'the app couldn’t be reached' }),
   ...o,
 });
 
@@ -47,12 +49,26 @@ describe('draftSource', () => {
     expect(gone).toEqual({ error: "There's no draft at /__canvas-draft/gone." });
   });
 
-  it('says what to do when there is no saved copy, or none is kept', async () => {
-    const none = await draftSource(swap, sources({ lastSeen: async () => null }));
-    expect('error' in none && none.error).toContain('no saved copy of /');
-    expect('error' in none && none.error).toContain('whole page as html');
-    const deployed = await draftSource(swap, sources({ keepsSnapshots: false }));
-    expect('error' in deployed && deployed.error).toContain('keeps no saved copies');
+  it('reads the page from the app where there is no saved copy, or none is kept', async () => {
+    const readPage = vi.fn(async () => ({ html: PAGE }));
+    for (const o of [{ lastSeen: async () => null }, { keepsSnapshots: false }]) {
+      const out = await draftSource(swap, sources({ ...o, readPage }));
+      expect('from' in out && out.from).toContain('as the app serves it');
+      expect('html' in out && out.html).toContain('New');
+    }
+    const wrong = await draftSource({ ...swap, selector: 'h2.t' }, sources({ keepsSnapshots: false, readPage }));
+    expect('error' in wrong && wrong.error).toContain('the HTML the app serves for /');
+  });
+
+  it('says why when there is no app, or the page cannot be read', async () => {
+    const none = await draftSource(swap, sources({ noApp: true }));
+    expect('error' in none && none.error).toContain('no app (--no-app)');
+    const unread = await draftSource(
+      swap,
+      sources({ lastSeen: async () => null, readPage: async () => ({ error: 'it answered 404' }) }),
+    );
+    expect('error' in unread && unread.error).toContain('it answered 404');
+    expect('error' in unread && unread.error).toContain('whole page as html');
   });
 
   it('refuses a selector that fits nothing or many, with a reason to act on', async () => {

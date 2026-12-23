@@ -4,6 +4,7 @@ import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
 import { SINCE } from '../../src/shared/savedBoard.ts';
+import { parseBoard } from '../../src/shell/boardParse.ts';
 import { MAX_FITS_BYTES } from '../../src/shell/fitsParse.ts';
 import type { ActivityLog } from '../activity.ts';
 import type { BoardFile } from '../board.ts';
@@ -48,12 +49,16 @@ function recordReady(before: unknown, after: unknown, signedBy: SignedBy): void 
   }
 }
 
+/** The pages a board's screens show; none for something that isn't a board. */
+const pagesOf = (board: unknown): string[] => parseBoard(board)?.frames.map((f) => f.path) ?? [];
+
 /** A board a tab sent to be saved: held back if it was built on an older one, else saved with what the server keeps. */
 function saveSent(
   body: unknown,
   savedBoard: BoardFile,
   signedBy: SignedBy,
   { events, saves }: Announcing,
+  drafts: DraftFiles,
   res: ServerResponse,
 ): unknown {
   if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
@@ -68,8 +73,11 @@ function saveSent(
   const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
   recordReady(savedBoard.get(), board, signedBy);
   const before = stampOf(savedBoard.get());
+  const shown = pagesOf(savedBoard.get());
   const savedBy = savedByOf(sent);
-  return savedBoard.set(board).then((savedAt) => {
+  return savedBoard.set(board).then(async (savedAt) => {
+    // Never fails a save: without it a draft's days count from when it was written.
+    await drafts.markLeft(shown, pagesOf(board)).catch(() => {});
     // The other open tabs are told, as for a board changed outside: the saving tab is named so that it needn't reload.
     if (savedAt !== before) {
       if (savedBy) saves.saved(before, savedAt);
@@ -94,19 +102,21 @@ function savedBoardRoute(
   fits: FitsFile,
   signedBy: SignedBy,
   announcing: Announcing,
+  drafts: DraftFiles,
 ): Handler {
   return (req, res) => {
     if (req.method === 'GET') return json(res, savedAnswer(req, savedBoard, announcing.saves));
     if (req.method === 'DELETE') {
       // The edits made on a board's screens, and what their pages measured, go with it: they name screens that are no more.
-      return Promise.all([savedBoard.clear(), trackedEdits.clear(), fits.clear()]).then(
+      const shown = pagesOf(savedBoard.get());
+      return Promise.all([savedBoard.clear(), trackedEdits.clear(), fits.clear(), drafts.markLeft(shown, [])]).then(
         () => json(res, { ok: true }),
         (err: Error) => json(res, { error: err.message }, 500),
       );
     }
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
     return readJson(req)
-      .then((body) => saveSent(body, savedBoard, signedBy, announcing, res))
+      .then((body) => saveSent(body, savedBoard, signedBy, announcing, drafts, res))
       .catch((err: Error) => refuse(res, err));
   };
 }
@@ -193,7 +203,7 @@ export function boardRoutes(o: RouteOptions): Route[] {
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
     at(
       api('board/saved'),
-      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }, o),
+      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }, o, o.drafts),
     ),
     at(
       api('board/merge-sides'),

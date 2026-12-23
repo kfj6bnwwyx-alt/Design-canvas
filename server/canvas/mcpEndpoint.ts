@@ -2,6 +2,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { parseBoard } from '../../src/shell/boardParse.ts';
 import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
 import type { AppAddress } from '../appAddress.ts';
 import { answersEveryPath } from '../catchAll.ts';
@@ -15,6 +16,7 @@ import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
+import { readAppPage } from '../pageFetch.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
 import type { Stores } from './stores.ts';
@@ -55,6 +57,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   /** The app's and drafts' ports, known once they're listening. */
   appPort: () => number;
   draftPort: () => number;
+  /** A review's headers, sent when a page is asked of the site. */
+  pageHeaders?: Record<string, string>;
   /** What the project's sitemap, route files and router name. */
   routes: () => Promise<RouteReport>;
 }
@@ -69,6 +73,7 @@ export function mcpEndpoint({
   appPort,
   draftPort,
   routes,
+  pageHeaders,
   ...promote
 }: McpWiring) {
   const { edits, activity, comments } = stores;
@@ -82,6 +87,12 @@ export function mcpEndpoint({
   const dressOf = async (page: string) => {
     await stores.trackedEdits.refresh();
     return dressFor(parseSavedEdits(stores.trackedEdits.get()), (id) => edits.get(id), page);
+  };
+  // What the board shows now: the open canvas's own report, or the saved board with no canvas open.
+  const boardPages = () => {
+    const screens = claude.canvasOpen() ? claude.names().filter((n) => n.kind === 'screen') : [];
+    if (screens.length) return screens.map((n) => n.page);
+    return parseBoard(stores.savedBoard.get())?.frames.map((f) => f.path) ?? [];
   };
   return mcpHandler(
     edits,
@@ -138,7 +149,14 @@ export function mcpEndpoint({
       hiddenDocs: () => docsHiddenFromAI(stores.savedBoard.get()),
       comments: withoutHiddenThreads(comments, () => docsHiddenFromAI(stores.savedBoard.get())),
       who: runs.who,
-      drafts: { drafts, snapshots, promote: promoter({ ...promote, comments }) },
+      drafts: {
+        drafts,
+        snapshots,
+        boardPages,
+        noApp: !!promote.noApp,
+        readPage: (page) => readAppPage({ base: promote.target.live, headers: pageHeaders }, page),
+        promote: promoter({ ...promote, comments }),
+      },
       // The saved board says which documents are kept from Claude; one with no card on it isn't.
       docs: {
         docs: stores.docs,

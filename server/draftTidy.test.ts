@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TIDY_AFTER, tidyDrafts } from './draftTidy.ts';
 
 let root: string;
-const NOW = Date.parse('2026-12-05T12:00:00Z');
+// Two days on from the clock, so a file's change time, which can't be set, is never "today".
+const NOW = Date.now() + 2 * 24 * 60 * 60 * 1000;
 const drafts = () => path.join(root, '.canvas/drafts');
 const removed = () => path.join(drafts(), '.removed');
 
@@ -38,6 +39,12 @@ describe('tidyDrafts', () => {
     expect(moved).toEqual(['old']);
     expect(await names(drafts())).toEqual(['recent.html', 'shown.html']);
     expect(await fs.readFile(path.join(removed(), 'old.html'), 'utf8')).toBe('<p>old</p>');
+  });
+
+  it('leaves a file that arrived today, however old it says it is, such as one moved back from .removed', async () => {
+    await draft('back', 30);
+    expect(await tidyDrafts(root, board(), Date.now() + 60_000)).toEqual([]);
+    expect(await tidyDrafts(root, board(), Date.now() + TIDY_AFTER)).toEqual(['back']);
   });
 
   it('keeps every draft reachable by links from one a screen shows, however far along', async () => {

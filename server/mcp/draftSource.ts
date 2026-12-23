@@ -3,6 +3,7 @@ import { draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import type { SnapshotInfo } from '../../src/shared/snapshots.ts';
 import { MAX_ELEMENT_HTML, MAX_SWAP_CSS, swapElement } from '../draftFromPage.ts';
 import { MAX_DRAFT_FILE } from '../drafts.ts';
+import type { PageRead } from '../pageFetch.ts';
 
 /** What the draft tool was given to make a page from: the whole page, or one element to put in a page's place. */
 export interface DraftInput {
@@ -19,17 +20,21 @@ export interface PageSources {
   /** Whether this canvas keeps last-seen copies of pages at all (not for a deployed site, nor with no app). */
   keepsSnapshots: boolean;
   lastSeen: (page: string, width: number) => Promise<{ info: SnapshotInfo; html: string } | null>;
+  /** The canvas has no app at all (--no-app). */
+  noApp: boolean;
+  /** The page as the app serves it now, for one there's no saved copy of (pageFetch.ts). */
+  readPage: (page: string) => Promise<PageRead>;
   /** A draft's own file. */
   readDraft: (slug: string) => Promise<string | null>;
 }
 
 export type Source = { html: string; from?: string } | { error: string };
 
-const NO_COPY = (page: string) =>
-  `There's no saved copy of ${page} yet: open it on the board while the app runs, or send the whole page as html.`;
-const KEEPS_NONE =
-  "This canvas keeps no saved copies of pages (it shows a deployed site, or has no app), so there's nothing to swap " +
-  'an element into: send the whole page as html.';
+const NO_APP =
+  "This canvas has no app (--no-app), so there's no page to swap an element into: send the whole page as html.";
+const NOT_READ = (page: string, why: string) =>
+  `There's no saved copy of ${page}, and it couldn't be read from the app: ${why}. Open it on the board while the app runs, ` +
+  'or send the whole page as html.';
 const BOTH =
   'Give either html (a whole page) or from_page with selector and element_html (one element swapped into a page), not both.';
 const NEITHER = 'Give html (a whole page), or from_page with selector and element_html.';
@@ -48,21 +53,30 @@ function checked(i: DraftInput): { error: string } | null {
   return null;
 }
 
-/** The page to put one element into: a draft's file, or what the screen last showed. */
-async function basePage(
-  page: string,
-  device: string | undefined,
-  src: PageSources,
-): Promise<{ html: string; from: string } | { error: string }> {
+interface Base {
+  html: string;
+  from: string;
+  /** How the page is named when the selector doesn't fit it. */
+  where?: string;
+}
+
+/** The page to put one element into: a draft's file, what the screen last showed, or what the app serves. */
+async function basePage(page: string, device: string | undefined, src: PageSources): Promise<Base | { error: string }> {
   const slug = draftSlug(page);
   if (slug) {
     const html = await src.readDraft(slug);
     return html === null ? { error: `There's no draft at ${page}.` } : { html, from: `the draft ${page}` };
   }
-  if (!src.keepsSnapshots) return { error: KEEPS_NONE };
-  const seen = await src.lastSeen(page, deviceByName(device).width);
-  if (!seen) return { error: NO_COPY(page) };
-  return { html: seen.html, from: `${page} as last seen at ${seen.info.width}px wide` };
+  if (src.noApp) return { error: NO_APP };
+  const seen = src.keepsSnapshots ? await src.lastSeen(page, deviceByName(device).width) : null;
+  if (seen) return { html: seen.html, from: `${page} as last seen at ${seen.info.width}px wide` };
+  const read = await src.readPage(page);
+  if ('error' in read) return { error: NOT_READ(page, read.error) };
+  return {
+    html: read.html,
+    from: `${page} as the app serves it, with no scripts run`,
+    where: `the HTML the app serves for ${page} (what its scripts draw isn't in it)`,
+  };
 }
 
 /** The HTML for a draft: the page as sent, or the saved page with the element swapped. */
@@ -76,6 +90,7 @@ export async function draftSource(i: DraftInput, src: PageSources): Promise<Sour
     selector: i.selector as string,
     elementHtml: i.element_html as string,
     ...(i.css && { css: i.css }),
+    ...(base.where && { where: base.where }),
   });
   if ('error' in swapped) return swapped;
   if (Buffer.byteLength(swapped.html) > MAX_DRAFT_FILE) {
