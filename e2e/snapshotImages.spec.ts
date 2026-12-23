@@ -123,7 +123,8 @@ const listed = async (request: APIRequestContext) =>
   );
 
 test.describe.configure({ mode: 'serial' });
-test.use({ baseURL: `http://localhost:${CANVAS}` });
+// A screen of two pixels to the point, as most laptops have: pictures are drawn for it.
+test.use({ baseURL: `http://localhost:${CANVAS}`, deviceScaleFactor: 2 });
 
 test.beforeAll(async () => {
   // Not in the system's temporary folder, whose notice would lie over the page these flows click in.
@@ -176,7 +177,9 @@ test('a snapshot of a page of large pictures carries all of them, drawn smaller,
   // Each in the box it had, drawn no larger than the 400 px it was.
   const shown = await frame.locator('img').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
   expect(shown.every((w) => Math.round(w) === 120)).toBe(true);
-  expect((await widths()).every((w) => w <= SIDE)).toBe(true);
+  // And each sharper than the 120 px it is shown at, for this screen.
+  const drawn = await widths();
+  expect(drawn.every((w) => w > 120 && w <= SIDE)).toBe(true);
   // Nothing was asked for from the snapshot: no picture.
   expect(refused.filter((u) => /\.png/.test(u))).toEqual([]);
 });

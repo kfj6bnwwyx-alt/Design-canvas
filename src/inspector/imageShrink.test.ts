@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawSize, FIRST_TRY, MOST_TRIES, nextTry } from './imageShrink.ts';
+import { afterDense, denseSize, drawDensity, drawSize, FIRST_TRY, MOST_TRIES, nextTry } from './imageShrink.ts';
 
 describe('drawSize', () => {
   it("draws at the size shown, keeping the picture's shape", () => {
@@ -17,6 +17,35 @@ describe('drawSize', () => {
   it('gives nothing for a picture not shown or not loaded', () => {
     expect(drawSize({ width: 100, height: 50 }, { width: 0, height: 0 })).toBeNull();
     expect(drawSize({ width: 0, height: 0 }, { width: 10, height: 10 })).toBeNull();
+  });
+});
+
+describe('a screen of more than one pixel to the point', () => {
+  const natural = { width: 2000, height: 1000 };
+  const shown = { width: 400, height: 200 };
+
+  it('is drawn for at its density, never above the picture’s own size', () => {
+    expect(denseSize(natural, shown, 2)).toEqual({ size: { width: 800, height: 400 }, plain: 0.5 });
+    expect(denseSize(natural, shown, 1)).toEqual({ size: shown, plain: 1 });
+    expect(denseSize({ width: 600, height: 300 }, shown, 2)).toEqual({
+      size: { width: 600, height: 300 },
+      plain: 2 / 3,
+    });
+    expect(denseSize({ width: 100, height: 50 }, shown, 2)).toEqual({ size: { width: 100, height: 50 }, plain: 1 });
+    expect(denseSize(natural, { width: 0, height: 0 }, 2)).toBeNull();
+  });
+
+  it('counts between one and three pixels, whatever the browser says', () => {
+    expect([0.5, 1, 1.5, 2, 5, Number.NaN].map(drawDensity)).toEqual([1, 1, 1.5, 2, 3, 1]);
+  });
+
+  it('is cut to the room it has, and is never worse than on a plain screen', () => {
+    const size = { width: 800, height: 400 };
+    // A little over: still sharper than the size shown.
+    expect(afterDense(120_000, 100_000, 0.5, size)?.scale).toBeCloseTo(0.84, 2);
+    // Far over: the size shown, at the quality a plain screen starts from.
+    expect(afterDense(1_000_000, 100_000, 0.5, size)).toEqual({ scale: 0.5, quality: FIRST_TRY.quality });
+    expect(afterDense(9_000_000, 100, 0.5, size)).toEqual({ scale: 0.5, quality: FIRST_TRY.quality });
   });
 });
 
