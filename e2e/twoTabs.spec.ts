@@ -414,6 +414,9 @@ test('a tab back in view keeps its undo over a save another tab made meanwhile',
 test('a tab whose connection comes back takes the save it missed, and keeps its undo', async ({ page, context }) => {
   const other = await context.newPage();
   await missesASave(page, other);
+  // The browser tries again in its own time, some seconds after the last failure.
+  const connected = other.waitForResponse((r) => r.url().includes('/__canvas/api/events') && r.ok());
   await other.unroute(EVENTS);
+  await connected;
   await undoesItsNoteOnly(page, other);
 });
