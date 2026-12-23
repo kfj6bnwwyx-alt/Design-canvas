@@ -75,9 +75,17 @@ const pending = async (call: Awaited<ReturnType<typeof connect>>) => {
   return { edits: data.edits.map((e: Edit) => e.id), taken: (data.taken ?? []).map((t: { id: string }) => t.id) };
 };
 
+/** A run is a process of its own, which takes seconds to start and to go on a busy machine. */
+const RUN = { timeout: 20_000 };
+
+const allRunsOver = () =>
+  vi.waitFor(
+    async () => expect((await turns()).every((t) => !['queued', 'running'].includes(t.status))).toBe(true),
+    RUN,
+  );
+
 /** The run a send starts has said what it was given. */
-const runSaid = (words: string) =>
-  vi.waitFor(async () => expect((await turns()).at(-1)?.text).toContain(words), { timeout: 20_000 });
+const runSaid = (words: string) => vi.waitFor(async () => expect((await turns()).at(-1)?.text).toContain(words), RUN);
 
 describe('a run from the board and a connected session', () => {
   it('gives an edit to the run that asks first, and frees it if the run ends without applying it', async () => {
@@ -89,7 +97,7 @@ describe('a run from the board and a connected session', () => {
     expect(refused).toMatchObject({ error: true, text: expect.stringContaining('the run started from the board') });
     await post('claude/stop', {});
     // Free once the run's process has gone, which is a moment after Stop; asking while it's held takes nothing.
-    await vi.waitFor(async () => expect(await pending(session)).toEqual({ edits: ['e_hold'], taken: [] }));
+    await vi.waitFor(async () => expect(await pending(session)).toEqual({ edits: ['e_hold'], taken: [] }), RUN);
     // Now the session has it: the next run is told so, and so is a second session.
     const second = await connect();
     expect(await pending(second)).toEqual({ edits: [], taken: ['e_hold'] });
@@ -100,15 +108,11 @@ describe('a run from the board and a connected session', () => {
   it('frees it when it is sent again', async () => {
     const [first, second] = [await connect(), await connect()];
     await post('edits', { edits: [edit('e_again', 'plain')] });
-    await vi.waitFor(async () =>
-      expect((await turns()).every((t) => !['queued', 'running'].includes(t.status))).toBe(true),
-    );
+    await allRunsOver();
     expect(await pending(first)).toEqual({ edits: ['e_again'], taken: [] });
     expect(await pending(second)).toEqual({ edits: [], taken: ['e_again'] });
     await post('edits', { edits: [edit('e_again', 'plain')] });
-    await vi.waitFor(async () =>
-      expect((await turns()).every((t) => !['queued', 'running'].includes(t.status))).toBe(true),
-    );
+    await allRunsOver();
     expect(await pending(second)).toEqual({ edits: ['e_again'], taken: [] });
     await post('edits/withdraw', {});
   });
