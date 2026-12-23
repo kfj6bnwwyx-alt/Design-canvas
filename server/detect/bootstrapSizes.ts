@@ -71,7 +71,7 @@ const FONT_NAMES = [
   'font-sizes',
 ];
 /** `fs-1…6` at full size, in px: what stands in for an entry that can't be read. */
-const FS_DEFAULT = [40, 32, 28, 24, 20, 16];
+export const FS_DEFAULT = [40, 32, 28, 24, 20, 16];
 
 /** `$font-size-base`, the heading sizes and `$font-sizes`: what `fs-1…6` are. */
 export function readFontSizes(scope: SassScope): Part {
