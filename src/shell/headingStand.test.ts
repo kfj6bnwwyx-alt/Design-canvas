@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel, Heading } from './board.ts';
-import { gapsOverScreens } from './headingStand.ts';
-import { headingBoxAt, liftAt, restHeight } from './headings.ts';
+import { type FrameModel, type Heading, NOTE_OVERHANG, NOTE_TILTED } from './board.ts';
+import { lineEm } from './headingMeasure.ts';
+import { gapsOverScreens, standsOf } from './headingStand.ts';
+import { cappedFont, dropAt, headingBoxAt, liftAt, restHeight } from './headings.ts';
 import { drawnBox } from './headingYield.ts';
 
 const screen = (x: number, y: number): FrameModel => ({ id: `f${x}`, path: '/', device: 'Laptop', x, y });
@@ -77,5 +78,76 @@ describe('the measured box follows where a grown heading stands', () => {
     const far = headingBoxAt(put, 0.1, 10);
     expect(far.y + far.height).toBeCloseTo(100 + restHeight(put) - 216, 5);
     expect(headingBoxAt(put, 1).y).toBe(100);
+  });
+});
+
+describe('standsOf', () => {
+  const around = (heading: Heading, more: Partial<Parameters<typeof standsOf>[0]> = {}) =>
+    standsOf({ headings: [heading], frames: [], notes: [], docs: [], ...more }).a;
+  const rest = restHeight({ size: 'm' });
+  const note = (x: number, y: number) => ({ id: 'n', x, y, runs: [] });
+
+  it('measures the room from a heading’s bottom edge to what ends above it, a note, a card or a screen', () => {
+    expect(around(h('a', 0, 500), { notes: [note(0, 100)] })?.room).toBeCloseTo(
+      500 + rest - 100 + NOTE_OVERHANG.y - NOTE_TILTED.height,
+      5,
+    );
+    expect(around(h('a', 0, 500), { docs: [{ id: 'd', x: 0, y: 0, slug: 'd', width: 300 }] })?.room).toBeCloseTo(
+      500 + rest - 220,
+      5,
+    );
+    expect(around(h('a', 0, 1000), { frames: [screen(0, 0)] })?.room).toBeCloseTo(1000 + rest - 800, 5);
+  });
+
+  it('leaves out what is beside or below, what it was put over, and what it grows away from', () => {
+    expect(around(h('a', 0, 500), { notes: [note(0, 900)] })).toBeUndefined();
+    expect(around(h('a', 0, 500), { notes: [note(0, 400)] })).toBeUndefined();
+    expect(around(h('a', 1000, 500), { notes: [note(0, 100)] })).toBeUndefined();
+    expect(around(h('a', 0, 500, { align: 'right' }), { notes: [note(100, 100)] })).toBeUndefined();
+  });
+
+  it('says how large the type may be before it reaches what is off to the side', () => {
+    const stand = around(h('a', 0, 500), { notes: [note(600, 100)] });
+    expect(stand?.reach).toBeCloseTo((600 - NOTE_OVERHANG.x) / lineEm('Alpha'), 5);
+  });
+
+  it('stops by what it would reach first', () => {
+    const notes = [note(3000, 370), { ...note(0, 0), id: 'o' }];
+    expect(around(h('a', 0, 500), { notes })?.room).toBeCloseTo(500 + rest + NOTE_OVERHANG.y - NOTE_TILTED.height, 5);
+  });
+});
+
+describe('a heading with room under it', () => {
+  const rest = restHeight({ size: 'm' });
+  const at = (frames: FrameModel[]) =>
+    standsOf({ headings: [h('a', 0, 1000)], frames: [screen(0, 0), ...frames], notes: [], docs: [] }).a;
+
+  it('may go down as far as what is below, and nowhere over a screen', () => {
+    expect(at([])?.under).toBeGreaterThan(100_000);
+    expect(at([{ ...screen(0, 1000 + rest + 300), id: 'b' }])?.under).toBe(0);
+    const stand = standsOf({
+      headings: [h('a', 0, 1000)],
+      frames: [screen(0, 0)],
+      notes: [{ id: 'n', x: 0, y: 1500, runs: [] }],
+      docs: [],
+    }).a;
+    expect(stand?.under).toBeCloseTo(1500 - NOTE_OVERHANG.y - 1000 - rest, 5);
+  });
+
+  it('keeps its floor and goes down', () => {
+    const stand = { room: 220, under: 100_000 };
+    expect(cappedFont({ size: 'm' }, 0.02, stand)).toBeCloseTo(1000, 5);
+    expect(dropAt(1100, 0.02, stand)).toBeCloseTo(880, 5);
+    expect(dropAt(100, 1, stand)).toBe(0);
+  });
+});
+
+describe('cappedFont', () => {
+  it('stops at what fits, keeps a readable size, and never goes under the heading’s own', () => {
+    const at = { room: 220 };
+    expect(cappedFont({ size: 'm' }, 0.1, at)).toBeCloseTo(200, 5);
+    expect(cappedFont({ size: 'm' }, 0.02, at)).toBeCloseTo(11 / 0.02, 5);
+    expect(cappedFont({ size: 'm' }, 1, at)).toBe(72);
+    expect(cappedFont({ size: 'm' }, 0.02, {})).toBeCloseTo(20 / 0.02, 5);
   });
 });

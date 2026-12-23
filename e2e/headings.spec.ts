@@ -398,3 +398,73 @@ test('far out, a heading over a screen grows upward and leaves the screen’s na
     expect(title.y + title.height).toBeLessThanOrEqual(name.y);
   }
 });
+
+test('far out, a heading stops growing before it covers what is above it, and gives way where it cannot', async ({
+  page,
+  request,
+}) => {
+  // A screen above the first heading and a note above the second, each with a screen under the heading.
+  const frames = [
+    { id: 'up', path: '/', device: 'Laptop', x: 0, y: -780 },
+    { id: 'under', path: '/', device: 'Laptop', x: 0, y: 420 },
+    { id: 'by', path: '/', device: 'Laptop', x: 1800, y: 420 },
+    { id: 'over', path: '/', device: 'Laptop', x: 3600, y: -780 },
+  ];
+  const notes = [{ id: 'n1', x: 1800, y: -100, runs: [{ text: 'Ask about prices' }] }];
+  const headings = [
+    { id: 'screened', x: 0, y: 260, text: 'Marketing', size: 'm' },
+    { id: 'noted', x: 1800, y: 260, text: 'Pricing', size: 'm' },
+    // Nothing under this one.
+    { id: 'free', x: 3600, y: 100, text: 'Archive', size: 'm' },
+  ];
+  await request.post('/__canvas/api/board/saved', {
+    data: { version: 2, frames, notes, connectors: [], headings },
+  });
+  await page.goto('/__canvas/');
+  await expect(heading(page)).toHaveCount(3);
+  await page.locator('.stage').click({ position: { x: 4, y: 4 } });
+  const zoom = page.locator('.zoom-menu .menu-select');
+  const above = [page.locator('.device').first(), page.locator('.note')];
+  const covers = async (i: number) => {
+    if (
+      (await heading(page)
+        .nth(i)
+        .evaluate((el) => getComputedStyle(el).visibility)) === 'hidden'
+    )
+      return false;
+    const [title, thing] = [await heading(page).nth(i).boundingBox(), await above[i].boundingBox()];
+    if (!title || !thing) throw new Error('not drawn');
+    return title.y < thing.y + thing.height - 0.5;
+  };
+  // From the floor, as many steps in as reach the zoom wanted.
+  const out = async (steps: number, to: string) => {
+    await expect(async () => {
+      await page.keyboard.press('ControlOrMeta+-');
+      await expect(zoom).toHaveText('1%', { timeout: 500 });
+    }).toPass();
+    for (let i = 0; i < steps; i++) await page.keyboard.press('ControlOrMeta+=');
+    await expect(zoom).toHaveText(to);
+  };
+
+  // Where the floor alone would have run them over what is above, they stop short of it, still readable.
+  await out(3, '10%');
+  for (const i of [0, 1]) {
+    await expect.poll(() => covers(i)).toBe(false);
+    await expect(heading(page).nth(i)).toBeVisible();
+    expect((await heading(page).nth(i).boundingBox())?.height).toBeGreaterThanOrEqual(11);
+  }
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: `${process.env.CANVAS_SHOTS}/heading-makes-room-10.png` });
+
+  // Further out than there is room for even the smallest readable type, they give way, as to another heading.
+  await out(2, '5%');
+  for (const i of [0, 1]) await expect(heading(page).nth(i)).toBeHidden();
+  // With room under it, a heading goes down instead: as large as ever, and over nothing.
+  const free = await heading(page).nth(2).boundingBox();
+  const screenOver = await page.locator('.device').nth(3).boundingBox();
+  if (!free || !screenOver) throw new Error('not drawn');
+  await expect(heading(page).nth(2)).toBeVisible();
+  expect(free.height).toBeGreaterThanOrEqual(20);
+  expect(free.y).toBeGreaterThanOrEqual(screenOver.y + screenOver.height - 0.5);
+  if (process.env.CANVAS_SHOTS) await page.screenshot({ path: `${process.env.CANVAS_SHOTS}/heading-gives-way-5.png` });
+});

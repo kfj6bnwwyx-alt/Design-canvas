@@ -75,3 +75,19 @@ describe('yieldRules', () => {
     expect(boardSheets(0.01).sizes).not.toContain('data-yield');
   });
 });
+
+describe('giving way to what is above', () => {
+  const heading = { id: 'a', x: 0, y: 500, text: 'Alpha', size: 'm' as const };
+
+  it('gives way below the zoom where even readable type would cover it, and not where it fits', () => {
+    const { rank, zooms } = headingYields([heading], { a: { room: 220 } });
+    expect(rank.get('a')).toBe(0);
+    // 11px of type, 1.1 tall, in 220 world px.
+    expect(zooms[0]).toBeCloseTo((11 * 1.1) / 220, 3);
+  });
+
+  it('gives way to nothing with room to grow, or that it never reaches sideways', () => {
+    expect(headingYields([heading], { a: { room: 1e6 } }).zooms).toEqual([]);
+    expect(headingYields([heading], { a: { room: 220, reach: 5000 } }).zooms).toEqual([]);
+  });
+});

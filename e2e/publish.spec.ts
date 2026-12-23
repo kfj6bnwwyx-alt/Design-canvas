@@ -810,6 +810,31 @@ test('Enter on a document’s card opens it in Look, and comments on it with the
   await expect(reader).toBeVisible();
 });
 
+test('far out, a heading stops short of a note above it', async ({ page }) => {
+  // The published board with a note put above its heading.
+  await page.route('**/board.json', async (route) => {
+    const file = path.join(PUBLISHED_FOLDER, 'board', 'board.json');
+    const published = JSON.parse(await fs.readFile(file, 'utf8')) as {
+      board: { headings: { x: number; y: number }[]; notes: object[] };
+    };
+    const [{ x, y }] = published.board.headings;
+    published.board.notes.push({ id: 'over', x, y: y - 320, runs: [{ text: 'Above the heading' }] });
+    await route.fulfill({ json: published });
+  });
+  await openBoard(page, 'board');
+  const zoom = page.getByLabel('Zoom level', { exact: true });
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+-');
+  await expect(zoom).toHaveText('1%');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ControlOrMeta+=');
+  await expect(zoom).toHaveText('10%');
+  const heading = page.locator('.heading').first();
+  await expect(heading).toBeVisible();
+  const title = await heading.boundingBox();
+  const note = await page.locator('.note', { hasText: 'Above the heading' }).boundingBox();
+  if (!title || !note) throw new Error('not drawn');
+  expect(title.y).toBeGreaterThanOrEqual(note.y + note.height - 0.5);
+});
+
 test('far out, a heading over a screen leaves the screen’s name clear', async ({ page }) => {
   await openBoard(page, 'board');
   const zoom = page.getByLabel('Zoom level', { exact: true });

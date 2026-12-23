@@ -416,7 +416,7 @@ Tried with the build in this repo against small apps made by each framework's ow
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| A heading grown upward can cover what is above it | Far out, a heading grows up from the bottom edge it has at 100%, so it no longer runs down over the screen under it, but it can run over a note, card or screen above (two headings still give way to each other). A screen dragged, or a heading dragged, keeps the raise it had until it is let go | Make room for what is above as well | Small |
+| A heading with something above and below loses its size, then hides | So as not to cover a screen, note or card above it, a heading with no room under it (a row's name between two rows) stops growing short of its floor, and is hidden from the zoom where even 11 px type would cover: between rows at Tidy up's spacing, from about 12% out. Selected, it shows. Headings beside what is above aren't moved aside, and a document card's height is taken as the usual one | Keep the floor and cover, or hide later: a choice between a readable label and what is under it | Small |
 | No lines to a heading | A heading is never a line's end, so a connector can't join a row's name to anything | By design: it labels, it doesn't relate | |
 | An older canvas drops headings | `version` stays 2, so a canvas from before headings ignores them and a save from it leaves them out, as it does for documents | Bump the version when something else needs to | |
 
