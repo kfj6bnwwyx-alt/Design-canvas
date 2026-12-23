@@ -272,3 +272,81 @@ describe('usedTokens, bounded and kept', () => {
     expect(used(el())).toEqual({ color: '--a', 'background-color': '--b' });
   });
 });
+
+describe('usedTokens, through shadow roots', () => {
+  interface Given {
+    selectorText: string;
+    style: CSSStyleDeclaration;
+    cssRules: Given[];
+  }
+  /** A style rule as a browser gives it: happy-dom reads neither nesting nor `::slotted`, so they are stated. */
+  function rule(selectorText: string, decls = '', cssRules: Given[] = []): Given {
+    const { style } = document.createElement('p');
+    style.cssText = decls;
+    return { selectorText, style, cssRules };
+  }
+
+  /** A host in the page with an open root holding `inner` and these rules; its light children are `light`. */
+  function host(rules: Given[], inner = '', light = ''): ShadowRoot {
+    document.body.innerHTML = `<x-host class="on">${light}</x-host>`;
+    const root = el('x-host').attachShadow({ mode: 'open' });
+    root.innerHTML = inner;
+    Object.defineProperty(root, 'adoptedStyleSheets', { value: [{ disabled: false, cssRules: rules }] });
+    return root;
+  }
+
+  /** Say which slot shows an element, as a browser does. */
+  const slotInto = (element: Element, slot: Element) => Object.defineProperty(element, 'assignedSlot', { value: slot });
+
+  it('reads a host rule with its condition in the brackets, and one nested in a :host rule', () => {
+    host([
+      rule(':host(.on:first-child)', 'padding-left: var(--a)'),
+      rule(':host', '', [rule('&', 'padding-top: var(--b)')]),
+      // Chrome applies neither of these.
+      rule(':host(.on):first-child', 'margin-top: var(--no)'),
+      rule(':host', '', [rule('&:first-child', 'margin-left: var(--no)')]),
+    ]);
+    expect(used(el('x-host'))).toEqual({ 'padding-left': '--a', 'padding-top': '--b' });
+  });
+
+  it('leaves out a host rule whose condition does not hold, and one about something else', () => {
+    host([
+      rule(':host(.off:first-child)', 'padding-left: var(--a)'),
+      rule(':host .x', 'padding-top: var(--b)'),
+      rule(':host.on', 'margin-top: var(--c)'),
+    ]);
+    expect(used(el('x-host'))).toEqual({});
+  });
+
+  it('reads rules for elements inside the root that start at the host, flat or nested', () => {
+    const root = host(
+      [
+        rule(':host(.on) .t', 'padding-left: var(--a)'),
+        rule(':host > p', 'padding-top: var(--b)'),
+        rule(':host(.off) .t', 'margin-top: var(--no)'),
+        rule(':host', '', [rule('.t', 'margin-left: var(--c)')]),
+      ],
+      '<p class="t">t</p>',
+    );
+    expect(used(root.querySelector('.t') as Element)).toEqual({
+      'padding-left': '--a',
+      'padding-top': '--b',
+      'margin-left': '--c',
+    });
+  });
+
+  it('reads ::slotted rules for the element that was slotted, under the page’s own rules', () => {
+    const root = host(
+      [
+        rule('::slotted(.lit)', 'padding-left: var(--a); margin-top: var(--b)'),
+        rule('slot.named::slotted(*)', 'padding-top: var(--no)'),
+        rule(':host', '', [rule('::slotted(p)', 'margin-left: var(--c)')]),
+      ],
+      '<slot></slot>',
+    );
+    document.head.insertAdjacentHTML('beforeend', '<style>.lit { margin-top: var(--page) }</style>');
+    el('x-host').innerHTML = '<p class="lit">x</p>';
+    slotInto(el('.lit'), root.querySelector('slot') as Element);
+    expect(used(el('.lit'))).toEqual({ 'padding-left': '--a', 'margin-left': '--c', 'margin-top': '--page' });
+  });
+});

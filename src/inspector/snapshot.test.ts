@@ -120,3 +120,65 @@ describe('snapshot', () => {
     expect(snapshot(document.querySelectorAll('i')[2], 'e2', []).similar).toBe(1);
   });
 });
+
+describe('selectors through shadow roots', () => {
+  /** A host under `parent` with an open shadow root holding `html`; the root is returned. */
+  function shadowUnder(parent: Element | ShadowRoot, tag: string, html: string): ShadowRoot {
+    const host = document.createElement(tag);
+    parent.appendChild(host);
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    return root;
+  }
+
+  it('carries the host however deep the element is inside its root', () => {
+    const root = shadowUnder(
+      document.body,
+      'x-card',
+      '<div><section><article><ul><li><b>deep</b></li></ul></article></section></div>',
+    );
+    const deep = root.querySelector('b') as Element;
+    const selector = snapshot(deep, 'e1', []).selector;
+    expect(selector).toBe('body > x-card >>> article > ul > li > b');
+    expect(resolveSelector(selector)).toBe(deep);
+  });
+
+  it('carries every host of nested components, each deep in the one above', () => {
+    const outer = shadowUnder(document.body, 'x-app', '<div><div><div><div><div></div></div></div></div></div>');
+    const middle = shadowUnder(
+      outer.querySelector('div div div div div') as Element,
+      'x-list',
+      '<p><i><u><s><em></em></s></u></i></p>',
+    );
+    const inner = shadowUnder(
+      middle.querySelector('em') as Element,
+      'x-row',
+      '<div><div><div><div><span>row</span></div></div></div></div>',
+    );
+    const target = inner.querySelector('span') as Element;
+    const selector = snapshot(target, 'e1', []).selector;
+    expect(selector.split(' >>> ')).toHaveLength(4);
+    expect(resolveSelector(selector)).toBe(target);
+  });
+
+  it('tells siblings directly under a shadow root apart', () => {
+    const root = shadowUnder(document.body, 'x-two', '<p>first</p><p>second</p>');
+    const second = root.querySelectorAll('p')[1];
+    const selector = snapshot(second, 'e1', []).selector;
+    expect(selector).toBe('body > x-two >>> p:nth-of-type(2)');
+    expect(resolveSelector(selector)).toBe(second);
+  });
+
+  it('shortens the ancestors, never the hosts, to stay within the limit', () => {
+    const long = (n: number) => `c${n}-${'x'.repeat(100)}`;
+    const wrap = (inner: string) => `<div class="${long(1)} ${long(2)} ${long(3)}">${inner}</div>`;
+    const deep = wrap(wrap(wrap('<b></b>')));
+    let root = shadowUnder(document.body, 'x-one', deep);
+    for (let n = 0; n < 2; n++) root = shadowUnder(root.querySelector('b') as Element, 'x-more', deep);
+    const target = root.querySelector('b') as Element;
+    const selector = snapshot(target, 'e1', []).selector;
+    expect(selector.length).toBeLessThanOrEqual(1000);
+    expect(selector).toMatch(/x-one >>> .*x-more >>> .*x-more >>> .*b$/);
+    expect(resolveSelector(selector)).toBe(target);
+  });
+});

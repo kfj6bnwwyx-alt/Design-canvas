@@ -41,3 +41,34 @@ describe('unreadableHosts', () => {
     expect(unreadableHosts(page)).toHaveLength(5);
   });
 });
+
+describe('unreadableHosts, through @import', () => {
+  const importing = (href: string | null, ...children: ReturnType<typeof sheet>[]) => ({
+    href,
+    disabled: false,
+    cssRules: children.map((styleSheet) => ({ styleSheet })),
+  });
+
+  it('names the host of a sheet imported from another origin, however deep, and follows only so far', () => {
+    const own = 'http://localhost:4421/own.css';
+    const page = doc(
+      importing(null, sheet('https://fonts.example.test/a.css', false)) as never,
+      importing(own, importing(own, sheet('https://deep.example.test/b.css', false)) as never) as never,
+    );
+    expect(unreadableHosts(page)).toEqual(['fonts.example.test', 'deep.example.test']);
+  });
+
+  it('leaves out an imported sheet that can be read, or that didn’t load', () => {
+    const page = doc(
+      importing(null, sheet('https://cdn.example.test/ok.css', true)) as never,
+      { href: null, disabled: false, cssRules: [{ styleSheet: null }] } as never,
+    );
+    expect(unreadableHosts(page)).toEqual([]);
+  });
+
+  it('ends a circle of imports', () => {
+    const circle = { href: null, disabled: false, cssRules: [] as unknown[] };
+    circle.cssRules.push({ styleSheet: circle });
+    expect(unreadableHosts(doc(circle as never))).toEqual([]);
+  });
+});

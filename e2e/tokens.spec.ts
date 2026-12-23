@@ -794,6 +794,13 @@ test('names a stylesheet from another origin that can’t be read, and how to le
   await expect(row(page, '--cdn-brand')).toHaveCount(0);
 });
 
+test('names a stylesheet another one imports from another origin, which can’t be read', async ({ page }) => {
+  await openPage(page, '/cdn-import.html', '.cdn-note');
+  await expect(page.locator('.tokens-unreadable')).toContainText('127.0.0.1');
+  await expect(page.locator('.tokens-unreadable')).toContainText('@import');
+  await expect(row(page, '--cdn-brand')).toHaveCount(0);
+});
+
 test('a theme switched on the body, or by enabling a stylesheet, is read again', async ({ page }) => {
   await openPage(page, '/switch.html', '.switch-note');
   const value = (name: string) => row(page, name).locator('input[type="color"]');

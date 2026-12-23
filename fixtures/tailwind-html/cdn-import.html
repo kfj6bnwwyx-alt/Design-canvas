@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A stylesheet from another origin, imported</title>
+    <!-- As cdn.html, but the other origin is asked for by an `@import` (e2e/tokens.spec.ts). -->
+    <style>
+      @import url("http://127.0.0.1:5176/cdn.css");
+    </style>
+  </head>
+  <body>
+    <p class="cdn-note">Styled from another origin.</p>
+  </body>
+</html>

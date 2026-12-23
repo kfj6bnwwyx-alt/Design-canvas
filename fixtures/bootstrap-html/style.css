@@ -35,3 +35,34 @@ body {
 .text-opacity-50 {
   --bs-text-opacity: 0.5;
 }
+
+/* A button as Bootstrap writes one: each state reads its own variables. */
+.btn {
+  border: 1px solid var(--bs-btn-border-color);
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: var(--bs-btn-color);
+  background-color: var(--bs-btn-bg);
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.btn:hover {
+  color: var(--bs-btn-hover-color);
+  background-color: var(--bs-btn-hover-bg);
+}
+.btn-outline-primary {
+  --bs-btn-color: #0d6efd;
+  --bs-btn-border-color: #0d6efd;
+  --bs-btn-bg: transparent;
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: #0d6efd;
+}
+/* A filled button whose text is the same colour at rest and hovered. */
+.btn-primary {
+  --bs-btn-color: #ffffff;
+  --bs-btn-border-color: #0d6efd;
+  --bs-btn-bg: #0d6efd;
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: #0b5ed7;
+}
