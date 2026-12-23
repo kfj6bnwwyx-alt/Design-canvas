@@ -2,6 +2,7 @@
 // element that decide whether the arithmetic in percentLengths.ts holds. Anything that can't be read for certain comes
 // back as the answer that leaves the value unresolved.
 
+import { shrunkTo } from './flexFacts.ts';
 import { edgesOf, flexRoom, gridArea, heightFromContainer, isFlex, isGrid } from './itemFacts.ts';
 import { axisOf, type PercentFacts } from './percentLengths.ts';
 
@@ -153,6 +154,14 @@ function roomOf(el: Element, prop: string, position: string, block: Block | null
   return flexRoom(el, parent, prop, (prop === 'width' ? block?.contentWidth : block?.contentHeight) ?? null);
 }
 
+/** How a flex line that is too big would shrink this element's `width` or `height`. */
+function shrinking(el: Element, prop: string, block: Block | null): PercentFacts['shrunk'] {
+  const axis = prop === 'width' || prop === 'height' ? prop : null;
+  if (!axis) return undefined;
+  const room = (axis === 'width' ? block?.contentWidth : block?.contentHeight) ?? null;
+  return (size) => shrunkTo(el, axis, room, size);
+}
+
 /** What a percent for `prop` on this element depends on. */
 export function percentFactsOf(el: Element, prop: string): PercentFacts {
   const cs = style(el);
@@ -167,6 +176,7 @@ export function percentFactsOf(el: Element, prop: string): PercentFacts {
     widthAuto: widthIsAuto(el),
     block,
     room: roomOf(el, prop, position, block),
+    shrunk: shrinking(el, prop, block),
     ...sizing(el, prop),
   };
 }
