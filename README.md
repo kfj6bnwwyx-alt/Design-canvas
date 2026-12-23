@@ -40,7 +40,7 @@ canvas --target http://localhost:5173
 
 Open <http://localhost:4400/__canvas/>. The target can also be given bare, as `canvas http://localhost:5173`. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
 
-The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working, at the address your Vite config gives too). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
+The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working, at the address your Vite config or the dev script's `--base` gives too). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 
 Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm. To work on the canvas itself, see [Developing the canvas](#developing-the-canvas).
 
