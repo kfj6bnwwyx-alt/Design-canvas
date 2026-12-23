@@ -96,6 +96,7 @@ export function whyNotPasted(b: Board, clip: Clip | null, sizes: Sizes, heights:
 }
 
 let held: Clip | null = null;
+let onlyHereAt = 0;
 
 /** The one thing copied, shared by every part of the shell; lost with the page. */
 export const boardClipboard = {
@@ -103,4 +104,10 @@ export const boardClipboard = {
   set: (clip: Clip | null): void => {
     held = clip;
   },
+  /** A copy made at `at` reached only this tab, because the browser refused to write the system clipboard. */
+  onlyHere: (at: number): void => {
+    onlyHereAt = at;
+  },
+  /** Whether a copy on the system clipboard, made at `at`, is older than one only this tab has. */
+  outdates: (at: number): boolean => at < onlyHereAt,
 };

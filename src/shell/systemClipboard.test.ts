@@ -59,7 +59,7 @@ describe('the menu and the system clipboard', () => {
 
   it('reads what another tab left, and nothing when the read is refused', async () => {
     fakeClipboard(clipPayload(note, 'p1').json);
-    expect(await readSystemClip('p1')).toEqual({ clip: expect.objectContaining({ kind: 'note' }) });
+    expect(await readSystemClip('p1')).toMatchObject({ clip: { kind: 'note' } });
     fakeClipboard(null, true);
     expect(await readSystemClip('p1')).toBeNull();
   });
@@ -100,6 +100,23 @@ describe('the menu and the system clipboard', () => {
     await menuPaste(p);
     expect(p.tell).toHaveBeenCalledWith(OTHER_PROJECT);
     expect(p.paste).not.toHaveBeenCalled();
+  });
+
+  it('pastes the copy a refused write left only in the tab, not the older one on the clipboard', async () => {
+    fakeClipboard(clipPayload(note, 'p1', Date.now() - 1000).json);
+    navigator.clipboard.write = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+    const newer: Clip = { kind: 'heading', heading: { id: 'h1', x: 0, y: 0, text: 'Newer' } as never };
+    const p = parts({ copy: vi.fn(() => boardClipboard.set(newer)) });
+    menuCopy(p, { kind: 'heading', id: 'h1' });
+    await vi.waitFor(() => expect(boardClipboard.outdates(Date.now() - 500)).toBe(true));
+    await menuPaste(p);
+    expect(boardClipboard.get()).toBe(newer);
+    expect(p.paste).toHaveBeenCalled();
+
+    // A copy made after it, in another tab, is what pastes again.
+    fakeClipboard(clipPayload(note, 'p1', Date.now() + 1000).json);
+    await menuPaste(p);
+    expect(boardClipboard.get()?.kind).toBe('note');
   });
 
   it('copies into the tab first, then the system clipboard', async () => {

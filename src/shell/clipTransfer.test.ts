@@ -26,14 +26,14 @@ describe('clipPayload and readClipPayload', () => {
       expect(read).toMatchObject({ clip: { kind: clip.kind } });
     }
     const { json } = clipPayload(clips[0], 'abc123');
-    expect(readClipPayload(json, 'abc123')).toEqual({ clip: clips[0] });
+    expect(readClipPayload(json, 'abc123')).toEqual({ clip: clips[0], at: expect.any(Number) });
   });
 
   it("pastes another project's note but not its screen, and says why", () => {
     expect(readClipPayload(clipPayload(clips[1], 'abc123').json, 'other')).toMatchObject({ clip: { kind: 'note' } });
     expect(readClipPayload(clipPayload(clips[2], 'abc123').json, 'other')).toMatchObject({ clip: { kind: 'heading' } });
-    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, 'other')).toEqual({ refused: OTHER_PROJECT });
-    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, null)).toEqual({ refused: OTHER_PROJECT });
+    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, 'other')).toMatchObject({ refused: OTHER_PROJECT });
+    expect(readClipPayload(clipPayload(clips[0], 'abc123').json, null)).toMatchObject({ refused: OTHER_PROJECT });
   });
 
   it('carries no path of the machine', () => {

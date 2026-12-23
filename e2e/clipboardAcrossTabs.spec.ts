@@ -142,6 +142,33 @@ test('with the clipboard refused, the menu copies and pastes in its own tab and 
   await expect(page.locator('.app-down')).toHaveCount(0);
 });
 
+test('where the browser refuses the menu’s write, ⌘V pastes the menu copy, not the older ⌘C one', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        write: () => Promise.reject(new DOMException('no', 'NotAllowedError')),
+        read: () => Promise.reject(new DOMException('no', 'NotAllowedError')),
+      },
+    });
+  });
+  await open(page);
+  await noteWith(page, 'Copied from the menu');
+  // The screen goes to the system clipboard by the key's own event; the note, copied after it, only to the tab's memory.
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.locator('.note').click({ button: 'right' });
+  await menuItem(page, 'Copy').click();
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.locator('.note')).toHaveCount(2);
+  await expect(page.locator('.device')).toHaveCount(1);
+
+  // A ⌘C after that is on the system clipboard again, and is what pastes.
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.locator('.device')).toHaveCount(2);
+});
+
 test('a note copied from the menu is pasted with ⌘V in another tab', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);
