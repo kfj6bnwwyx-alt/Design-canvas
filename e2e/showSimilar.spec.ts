@@ -89,6 +89,29 @@ test.describe('across two pages', () => {
     for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
   });
 
+  test('counts again when something changes inside an open shadow root', async ({ page }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    const cards = screen(page, 1).locator('.cards');
+    await cards.evaluate((el) => {
+      const host = document.createElement('div');
+      host.id = 'host';
+      // A size of its own, so what changes inside it changes nothing outside.
+      host.style.cssText = 'display:block;height:40px;overflow:hidden';
+      host.attachShadow({ mode: 'open' }).append((el.firstElementChild as Element).cloneNode(true));
+      el.append(host);
+    });
+    await expect(total(page)).toHaveText('5 on 2 screens');
+    // Counted and settled, so nothing is waiting to be looked at again; then only the root changes.
+    await expect(page.locator('.similar-status')).toHaveCount(0);
+    await cards.evaluate((el) => {
+      const root = el.querySelector('#host')?.shadowRoot as ShadowRoot;
+      root.append((root.firstElementChild as Element).cloneNode(true));
+    });
+    await expect(total(page)).toHaveText('6 on 2 screens');
+    await expect(outlined(page, 1)).toHaveAttribute('data-similar', '4');
+  });
+
   test('an edit sent says how many there are, and Claude reads it', async ({ page }) => {
     await toggle(page).click();
     await expect(total(page)).toHaveText('4 on 2 screens');

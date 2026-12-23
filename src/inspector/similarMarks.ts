@@ -17,6 +17,7 @@ import {
 } from '../shared/similar.ts';
 import { pageArrived } from './arrival.ts';
 import { openRootsIn } from './openRoots.ts';
+import { watchShadowChanges } from './similarWatch.ts';
 import { stableClassNames } from './stateClasses.ts';
 
 /** How deep an element's shape goes. */
@@ -101,6 +102,7 @@ export class SimilarMarks {
   private told = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private cost = 0;
+  private unwatch: (() => void) | null = null;
 
   constructor(
     private readonly send: (msg: InspectorMessage) => void,
@@ -110,6 +112,7 @@ export class SimilarMarks {
     private readonly selected: () => Element | null,
     private readonly arrived: () => boolean = pageArrived,
     private readonly find: typeof findSimilar = findSimilar,
+    private readonly watch: typeof watchShadowChanges = watchShadowChanges,
   ) {}
 
   /** Outline and count what is like this, or (null) nothing any more. */
@@ -119,8 +122,15 @@ export class SimilarMarks {
     this.ask = ask;
     this.told = '';
     this.els = [];
-    if (ask) this.look(ask);
-    else this.draw([]);
+    // Changes inside shadow roots are no change to the document, so they are listened for while something is looked for.
+    if (ask) {
+      this.unwatch ??= this.watch(() => this.pageChanged());
+      this.look(ask);
+    } else {
+      this.unwatch?.();
+      this.unwatch = null;
+      this.draw([]);
+    }
   }
 
   get active(): boolean {
