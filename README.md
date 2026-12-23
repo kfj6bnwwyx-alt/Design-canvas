@@ -132,7 +132,7 @@ Point the canvas at a preview or staging URL. Nothing of the app has to run on y
 canvas --target https://my-preview.example.com --review --project /path/to/folder
 ```
 
-Comments and edits collect in `.canvas/`; share that through git, and someone with the repo applies them. For a protected Vercel preview, put its protection bypass in `CANVAS_BYPASS_TOKEN`.
+Comments and edits collect in `.canvas/`; share that through git, and someone with the repo applies them. An edit applied in the source stays *Applied, waiting for a deploy*, since the site can't show it before then; once it's deployed, reload the canvas and the edit is checked. For a protected Vercel preview, put its protection bypass in `CANVAS_BYPASS_TOKEN`.
 
 For any target off this machine, with `--review` or without, the canvas's server keeps the site's cookies, so a page's script can't read them, and what your browser holds for `localhost` isn't sent to it.
 

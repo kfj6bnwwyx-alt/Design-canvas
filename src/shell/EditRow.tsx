@@ -1,13 +1,13 @@
 import type { Change, Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
+import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import { replacesLabel } from './tokenField.ts';
-import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
-import { NO_SCREEN_SHOWS_BASE, overriddenLabel } from './variantOverride.ts';
+import { overriddenLabel } from './variantOverride.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
   unsent: 'Not sent',
@@ -79,8 +79,8 @@ interface EditRowProps {
   held: boolean;
   variant: string | undefined;
   detached: boolean;
-  /** An applied edit that waits to be checked and no screen can check it: a token no page declares, or a change a variant's class shadows everywhere. */
-  uncheckable: boolean;
+  /** Why an applied edit waits to be checked: a token no page declares, a change a variant's class shadows everywhere, a site not deployed yet. */
+  uncheckable: string | null;
   scaleName: string;
   onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
@@ -130,7 +130,7 @@ export function EditRow({
 }: EditRowProps) {
   const agent = useAgentName();
   const state = sendState(t, sent);
-  const label = labelOf(t, state, held, agent);
+  const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, agent);
   // Failed: why. Applied or verified: what Claude says it changed (file:line).
   const reason =
     state === 'failed' ? sent?.reason : state === 'applied' || state === 'verified' ? sent?.note : undefined;
@@ -178,7 +178,7 @@ export function EditRow({
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>
       )}
-      {uncheckable && <p className="edit-unchecked">{t.edit.token ? NO_SCREEN_TO_CHECK : NO_SCREEN_SHOWS_BASE}</p>}
+      {uncheckable && <p className="edit-unchecked">{uncheckable}</p>}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
         {label}

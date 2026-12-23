@@ -5,6 +5,7 @@ import { EditRow } from './EditRow.tsx';
 import { ctx } from './editFixtures.ts';
 import { render } from './testRender.ts';
 import { recordToken } from './tokenEdits.ts';
+import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 
 const [tracked] = recordToken(
   [],
@@ -12,7 +13,7 @@ const [tracked] = recordToken(
   ctx(),
 );
 
-function row(uncheckable = false, shown = tracked) {
+function row(uncheckable: string | null = null, shown = tracked) {
   const on = { onSelect: vi.fn(), onRemove: vi.fn(), onOpenThread: vi.fn(), onResend: vi.fn(), onWithdraw: vi.fn() };
   const view = render(
     createElement(
@@ -54,13 +55,13 @@ describe('the edits list for a token edit', () => {
 
   it('names a theme’s declaration of the token by the theme, so it is no second copy of the base one', () => {
     const [themed] = recordToken([], { name: '--brand', selector: '.dark', from: '#58a6ff', to: '#ff0000' }, ctx());
-    const { host } = row(false, themed);
+    const { host } = row(null, themed);
     expect(host.querySelector('.edit-name')?.textContent).toBe('--brand in .dark');
     expect((host.querySelector('.edit-target') as HTMLButtonElement).title).toBe('The declaration under .dark');
   });
 
   it('says why it waits only when told no screen can check it', () => {
     expect(row().host.querySelector('.edit-unchecked')).toBeNull();
-    expect(row(true).host.querySelector('.edit-unchecked')?.textContent).toMatch(/can’t be checked/);
+    expect(row(NO_SCREEN_TO_CHECK).host.querySelector('.edit-unchecked')?.textContent).toMatch(/can’t be checked/);
   });
 });

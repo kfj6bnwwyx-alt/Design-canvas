@@ -30,7 +30,7 @@ function rowFor(change: Change) {
         held: false,
         variant: undefined,
         detached: false,
-        uncheckable: false,
+        uncheckable: null,
         scaleName: 'Tailwind',
         ...on,
       }),

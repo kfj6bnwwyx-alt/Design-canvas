@@ -41,7 +41,7 @@ export const GUIDES = {
    other places the user didn't mean to change; say which you chose in the note.
 5. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason) if you couldn't.
    The canvas then re-measures the element in the running app and marks the edit verified, or failed with the
-   difference, so report honestly.
+   difference, so report honestly. On a board reviewing a deployed site it stays applied until the change is deployed.
 
 An edit with a "token" instead of an "element" changes a design token's own value, for the whole app, and no element is
 involved: "token.name" is a CSS custom property (--color-brand), its one change has that name as "prop", and "from" and
