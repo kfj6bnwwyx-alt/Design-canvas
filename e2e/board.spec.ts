@@ -7,6 +7,7 @@ import {
   open,
   renameScreen,
   screen,
+  screenSettled,
   view,
 } from './helpers.ts';
 
@@ -693,6 +694,9 @@ test('a toolbar menu opened with Enter is used with the arrows, and gives the fo
 
 test('the tool group is one tab stop: the arrow keys move along it, wrapping, and Enter chooses', async ({ page }) => {
   await open(page);
+  // A new screen starts at its device's height and takes its page's once that is measured. Compared below, so wait.
+  await expect(page.locator('.device').first()).not.toHaveCSS('height', '800px');
+  await screenSettled(page, 0);
   const radio = (name: string) => page.getByRole('radio', { name, exact: true });
   await radio('Inspect').click();
   await expect(radio('Inspect')).toHaveAttribute('tabindex', '0');
