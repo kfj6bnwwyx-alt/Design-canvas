@@ -131,5 +131,32 @@ describe('what set each value', () => {
   it('names nothing for an element the page named nothing for', () => {
     const p = elementPanel(snapshot(), '/', 'Mobile');
     expect([...p.type, ...p.fill, ...p.layout].some((r) => r.from)).toBe(false);
+    expect(p.box.from).toEqual({});
+  });
+
+  it('names what set the box figure’s sides, once for a ring set by one name, by side where they differ', () => {
+    const el = {
+      ...snapshot(),
+      tokens: { 'margin-top': '--gap' },
+      setBy: {
+        'padding-top': 'p-4',
+        'padding-right': 'p-4',
+        'padding-bottom': 'p-4',
+        'padding-left': 'p-4',
+        'margin-top': 'my-2',
+        'margin-bottom': 'my-2',
+        'margin-left': 'ml-auto',
+      },
+    };
+    const p = elementPanel(el, '/', 'Mobile');
+    expect(p.box.from.padding).toBe('.p-4');
+    expect(p.box.from.margin).toBe('top --gap · .my-2, bottom .my-2, left .ml-auto');
+    expect(p.box.sideFrom.padding.left).toBe('.p-4');
+    expect(p.box.sideFrom.margin.right).toBeUndefined();
+  });
+
+  it('groups the sides one name sets', () => {
+    const el = { ...snapshot(), setBy: { 'padding-left': 'px-6', 'padding-right': 'px-6', 'padding-top': 'pt-1' } };
+    expect(elementPanel(el, '/', 'Mobile').box.from.padding).toBe('top .pt-1, right and left .px-6');
   });
 });

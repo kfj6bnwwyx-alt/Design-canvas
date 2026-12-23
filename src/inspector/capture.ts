@@ -6,14 +6,14 @@
 
 import { boundedNames, forMap, MAX_ELEMENT_BYTES, MAX_ELEMENTS, NAME_PROPS } from '../shared/elementMap.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { mostProminent } from './prominent.ts';
+import { withShapes } from './prominent.ts';
 import { classesSetting } from './setByClass.ts';
 import { snapshot } from './snapshot.ts';
 import { MAX_RULES, usedTokens } from './usedTokens.ts';
 
 /** Nothing to see in these, or in anything in them. */
 const SKIP = new Set(['head', 'script', 'style', 'noscript', 'template', 'meta', 'link', 'title', 'base']);
-/** What's inside a `math` is part of it. An `svg`'s shapes are kept apart (`shapesIn`): they only go in when there's room. */
+/** What's inside a `math` is part of it. An `svg`'s shapes are kept apart (`shapesIn`), in a share of the map's room (`SHAPE_SHARE`). */
 const WHOLE = new Set(['svg', 'math']);
 /** The shapes of an `svg` that can be pointed at, and `g` only when it paints something of its own. */
 const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polygon', 'polyline', 'text', 'use', 'g']);
@@ -83,21 +83,10 @@ function onThePicture(picture: { width: number; height: number }, shift: { x: nu
 }
 
 /**
- * What goes in the map: every ordinary element first (the most prominent of them past the limit), then the shapes of
- * the page's svgs into whatever room is left, the largest first; all in document order.
+ * Of the map's room, what is kept for the shapes of a page's svgs, when the page has more elements of its own than the
+ * map holds: a tenth, so icons can still be pointed at while the page keeps its 1,800 most prominent elements.
  */
-export function chosen<T extends { area: number; shape: boolean }>(found: T[], limit: number): T[] {
-  const ordinary = mostProminent(
-    found.filter((f) => !f.shape),
-    limit,
-  );
-  const shapes = mostProminent(
-    found.filter((f) => f.shape),
-    limit - ordinary.length,
-  );
-  const keep = new Set<T>([...ordinary, ...shapes]);
-  return found.filter((f) => keep.has(f));
-}
+export const SHAPE_SHARE = Math.round(MAX_ELEMENTS / 10);
 
 /** Past this share of the byte limit, elements go without their names, which are what the limit gives up first. */
 const NAMES_UNTIL = 0.8;
@@ -107,7 +96,7 @@ const namesOf = (el: Element) => boundedNames(usedTokens(el), classesSetting(el,
 
 /**
  * The elements on the top `width` × `height` of the page, with boxes from the page's top left, as the picture is
- * taken, and the shapes inside its svgs when there is room (4 px each way at least; `chosen`). Past the map's limits it keeps the ones with the most of themselves on the picture, in document order, so the
+ * taken, and the shapes inside its svgs, 4 px each way at least, in the share kept for them and any room left (`withShapes`). Past the map's limits it keeps the ones with the most of themselves on the picture, in document order, so the
  * bottom of a busy page isn't the part that goes (prominent.ts); the byte limit still stops at the last that fit.
  */
 export function collect(width: number, height: number): ElementSnapshot[] {
@@ -116,7 +105,7 @@ export function collect(width: number, height: number): ElementSnapshot[] {
   const shift = { x: window.scrollX, y: window.scrollY };
   const out: ElementSnapshot[] = [];
   let bytes = 2;
-  for (const { el } of chosen(onThePicture(picture, shift), MAX_ELEMENTS)) {
+  for (const { el } of withShapes(onThePicture(picture, shift), MAX_ELEMENTS, SHAPE_SHARE)) {
     const names = bytes < MAX_ELEMENT_BYTES * NAMES_UNTIL ? namesOf(el) : {};
     const element = forMap({ ...snapshot(el, `e${out.length + 1}`, []), ...names }, shift);
     bytes += JSON.stringify(element).length + 1;

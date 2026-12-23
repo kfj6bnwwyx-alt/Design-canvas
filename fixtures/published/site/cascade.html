@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What set a value</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+      main { padding: 40px 24px; }
+      /* The box figure's sides: one class sets all the padding, another two sides of the margin. */
+      .p-4 { padding: 16px; }
+      .mx-2 { margin-left: 8px; margin-right: 8px; }
+      .box { background: #e2e8f0; }
+      /* The cascade's layers and `!important`: each element's value is set by the class that wins by them, not by the
+         heavier or later rule. */
+      @layer low, high, lib;
+      @layer lib { .holder .lay { color: rgb(200, 0, 0); } }
+      .plain { color: rgb(0, 100, 0); }
+      /* biome-ignore lint/complexity/noImportantStyles: the cascade's !important is what this page is for */
+      .imp { font-size: 20px !important; }
+      .holder .big { font-size: 30px; }
+      /* biome-ignore lint/complexity/noImportantStyles: the cascade's !important is what this page is for */
+      @layer low { .lo { opacity: 0.5 !important; } }
+      /* biome-ignore lint/complexity/noImportantStyles: the cascade's !important is what this page is for */
+      @layer high { .hi { opacity: 0.9 !important; } }
+    </style>
+  </head>
+  <body>
+    <!-- For the published board's element panel (e2e/publish.spec.ts): which class set each value. -->
+    <main>
+      <div id="boxed" class="box p-4 mx-2">Boxed</div>
+      <div class="holder">
+        <p id="unlayered" class="lay plain">Unlayered beats a heavier layered rule</p>
+        <p id="important" class="imp big">Important beats a heavier rule</p>
+        <p id="reversed" class="lo hi">An important rule in the earlier layer wins</p>
+      </div>
+    </main>
+  </body>
+</html>

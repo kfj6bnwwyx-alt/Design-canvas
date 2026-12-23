@@ -1,5 +1,5 @@
 import { CopyButton } from './CopyButton.tsx';
-import type { ElementPanel as Panel, PanelRow, Sides } from './elementPanel.ts';
+import type { ElementPanel as Panel, PanelRow, SideNames, Sides } from './elementPanel.ts';
 
 interface Props {
   panel: Panel;
@@ -35,12 +35,16 @@ function Rows({ title, rows }: { title: string; rows: PanelRow[] }) {
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
 /** Four numbers around a box, each where its side is. */
-function Ring({ name, sides }: { name: 'margin' | 'padding'; sides: Sides }) {
+function Ring({ name, sides, from }: { name: 'margin' | 'padding'; sides: Sides; from: SideNames }) {
   return (
     <>
       <span className="ep-ring-name">{name}</span>
       {SIDES.map((side) => (
-        <span key={side} className={`ep-side is-${side}`} title={`${name}-${side}: ${sides[side]}`}>
+        <span
+          key={side}
+          className={`ep-side is-${side}`}
+          title={`${name}-${side}: ${sides[side]}${from[side] ? ` · ${from[side]}` : ''}`}
+        >
           {sides[side] === '0' ? '–' : sides[side]}
         </span>
       ))}
@@ -57,15 +61,36 @@ function BoxModel({ box }: { box: Panel['box'] }) {
       aria-label={`Margin ${said(box.margin)}, padding ${said(box.padding)}, size ${box.width} by ${box.height}`}
     >
       <div className="ep-margin" aria-hidden="true">
-        <Ring name="margin" sides={box.margin} />
+        <Ring name="margin" sides={box.margin} from={box.sideFrom.margin} />
         <div className="ep-padding">
-          <Ring name="padding" sides={box.padding} />
+          <Ring name="padding" sides={box.padding} from={box.sideFrom.padding} />
           <div className="ep-content">
             {box.width} × {box.height}
           </div>
         </div>
       </div>
+      <BoxFrom from={box.from} />
     </figure>
+  );
+}
+
+/** What set the padding and margin, under the figure, when the page said. */
+function BoxFrom({ from }: { from: Panel['box']['from'] }) {
+  const rings = (['padding', 'margin'] as const).filter((ring) => from[ring]);
+  if (!rings.length) return null;
+  return (
+    <figcaption>
+      <dl className="ep-rows ep-box-from">
+        {rings.map((ring) => (
+          <div key={ring} className="ep-row">
+            <dt>{ring === 'padding' ? 'Padding' : 'Margin'}</dt>
+            <dd>
+              <span className="ep-from">{from[ring]}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </figcaption>
   );
 }
 
@@ -132,8 +157,8 @@ export function ElementPanel({ panel, saved, copySignal, onParent, onChild, onCl
           <p className="ep-none">None</p>
         )}
         <p className="ep-note">
-          Values are as the page computed them. A published board doesn’t carry the project’s scale, so it can’t say
-          which class or token set each one.
+          Values are as the page computed them. The token or class that set one is beside it where the page could say; a
+          published board doesn’t carry the project’s scale.
         </p>
       </section>
       <section className="ep-group" aria-label="Selector">

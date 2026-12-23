@@ -316,6 +316,41 @@ test('a picture’s panel names the token and the class behind a value, beside i
   await expect(page.locator('.ep-row', { hasText: 'Size' }).first().locator('.ep-from')).toHaveText('.cta');
 });
 
+test('a picture’s box figure names the class behind its padding and margin', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const at = await pointInPicture(page, 'f_cascade', '#boxed');
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.ep-label')).toHaveText('div.box');
+  // `.p-4 { padding: 16px }` and `.mx-2 { margin-left: 8px; margin-right: 8px }` in the fixture.
+  const from = page.locator('.ep-box-from');
+  await expect(from.locator('.ep-row', { hasText: 'Padding' }).locator('.ep-from')).toHaveText('.p-4');
+  await expect(from.locator('.ep-row', { hasText: 'Margin' }).locator('.ep-from')).toHaveText('right and left .mx-2');
+  await expect(page.locator('.ep-padding > .ep-side.is-top')).toHaveAttribute('title', 'padding-top: 16 · .p-4');
+});
+
+test('a picture’s panel names the class the cascade takes, `!important` and layers weighed', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const pick = async (selector: string) => {
+    const at = await pointInPicture(page, 'f_cascade', selector);
+    await page.mouse.click(at.x, at.y);
+  };
+  const from = (label: string) => page.locator('.ep-row', { hasText: label }).first().locator('.ep-from');
+  // An unlayered `.plain` over the heavier `.holder .lay` in a layer.
+  await pick('#unlayered');
+  await expect(page.locator('.ep-row', { hasText: 'Colour' })).toContainText('#006400');
+  await expect(from('Colour')).toHaveText('.plain');
+  // `.imp { font-size: 20px !important }` over the heavier `.holder .big`.
+  await pick('#important');
+  await expect(page.locator('.ep-row', { hasText: 'Size' }).first()).toContainText('20px');
+  await expect(from('Size')).toHaveText('.imp');
+  // Of two `!important` rules, the one in the earlier layer, `low`.
+  await pick('#reversed');
+  await expect(page.locator('.ep-row', { hasText: 'Opacity' })).toContainText('50%');
+  await expect(from('Opacity')).toHaveText('.lo');
+});
+
 test('a picture’s icon is inspected by its shapes, and a click between them gives the svg', async ({ page }) => {
   await openBoard(page, 'pictures');
   await useTool(page, 'Inspect');
@@ -329,6 +364,18 @@ test('a picture’s icon is inspected by its shapes, and a click between them gi
   const corner = await pointInPicture(page, 'f_tagged', '#icon', { x: 0.1, y: 0.1 });
   await page.mouse.click(corner.x, corner.y);
   await expect(page.locator('.ep-label')).toHaveText('svg');
+});
+
+test('a picture of a page with more elements than the map holds still has its icon’s shapes', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  const map = await page.evaluate(() => fetch('shots/f_many.json').then((r) => r.json()));
+  // 2,100 elements of the page's own and the svg's circle: the map is full, and the circle is in it.
+  expect(map.elements).toHaveLength(2000);
+  await useTool(page, 'Inspect');
+  const dot = await pointInPicture(page, 'f_many', '#many-dot');
+  await page.mouse.click(dot.x, dot.y);
+  await expect(page.locator('.ep-label')).toHaveText('circle');
+  await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#2b6cb0');
 });
 
 test('an element thread’s pin sits on its element', async ({ page }) => {
@@ -468,9 +515,9 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
 
   const outline = page.getByRole('region', { name: 'Outline' });
   const options = outline.getByRole('option');
-  // The heading above the first row, nine screens, the note and the two documents; the first row is read left to
-  // right, then the one below.
-  await expect(options).toHaveCount(13);
+  // The heading above the first row, eleven screens, the note and the two documents; the first row is read left to
+  // right, then the ones below.
+  await expect(options).toHaveCount(15);
   await expect(options.first()).toHaveAccessibleName(/^Heading, Published headings/);
   await expect(options.nth(1)).toHaveAccessibleName(/^Draft, Home draft/);
   await expect(options.nth(8)).toHaveAccessibleName(/^Note, Published from the e2e fixture/);
