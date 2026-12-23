@@ -90,6 +90,7 @@ function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]):
             size: screenSize(f),
             find: [...elementsToFind(threads, f), ...endsToFind(board, f)],
             css: plan.css,
+            shadow: plan.shadow,
           },
         ]
       : [];
@@ -173,6 +174,7 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
         images: images.files.size,
         appFiles: appFiles.size,
         appPaths: apps.copy?.paths,
+        appSvgs: apps.copy?.inlined,
         notices,
         left,
         unsent,

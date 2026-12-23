@@ -6,11 +6,16 @@
 import { samePage } from '../../src/shared/paths.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
 import { changeKey, type TrackedEdit } from '../../src/shell/edits.ts';
+import type { ShadowStyle } from '../screenshot.ts';
 
 /** A stylesheet and how many changes are in it. */
 export interface UnsentStyle {
   css: string;
+  /** Rules for inside web components: those of each shadow root together. */
+  shadow: ShadowStyle[];
+  /** Changes in `css`, and in `shadow`. */
   changes: number;
+  shadowChanges: number;
 }
 
 const PROPERTY = /^-?[a-z][a-z-]{0,60}$/;
@@ -23,9 +28,9 @@ const UNSAFE_VALUE = /[{};<>@\\]|url\s*\(|image-set|expression|\/\*|!/i;
 
 export const safeProperty = (prop: string): boolean => PROPERTY.test(prop);
 export const safeMedia = (media: string): boolean => MEDIA.test(media) && !/[{}]/.test(media);
-/** A selector through a shadow root (`host >>> inner`) can't be written as one rule. */
+/** One selector of the page or of a shadow root. A path through shadow roots is split before it comes here. */
 export const safeSelector = (selector: string): boolean =>
-  SELECTOR.test(selector) && !selector.includes(' >>> ') && !selector.includes('/*') && !selector.endsWith('\\');
+  SELECTOR.test(selector) && !selector.includes('>>>') && !selector.includes('/*') && !selector.endsWith('\\');
 export const safeValue = (value: string): boolean =>
   value.length > 0 && value.length <= 500 && !UNSAFE_VALUE.test(value);
 
@@ -40,25 +45,38 @@ export function editsFor(edits: TrackedEdit[], frame: FrameModel): TrackedEdit[]
   );
 }
 
-function ruleFor(edit: TrackedEdit, change: TrackedEdit['edit']['changes'][number]): string | null {
-  const value = edit.values[changeKey(change.prop, change.media)]?.to;
-  const selector = edit.edit.element?.selector;
-  if (
-    selector === undefined ||
-    value === undefined ||
-    !safeValue(value) ||
-    !safeProperty(change.prop) ||
-    !safeSelector(selector)
-  )
-    return null;
-  if (change.media !== undefined && !safeMedia(change.media)) return null;
-  const rule = `${selector} { ${change.prop}: ${value} !important; }`;
-  return change.media === undefined ? rule : `@media ${change.media} { ${rule} }`;
+interface Rule {
+  /** The shadow hosts the rule's selector is reached through; none for one of the document's. */
+  hosts: string[];
+  text: string;
 }
 
-/** The stylesheet for this screen's edits, in the order they were made; the changes with no safe rule are left out. */
+function ruleFor(edit: TrackedEdit, change: TrackedEdit['edit']['changes'][number]): Rule | null {
+  const value = edit.values[changeKey(change.prop, change.media)]?.to;
+  const path = edit.edit.element?.selector.split(' >>> ');
+  if (!path || value === undefined || !safeValue(value) || !safeProperty(change.prop) || !path.every(safeSelector))
+    return null;
+  if (change.media !== undefined && !safeMedia(change.media)) return null;
+  const rule = `${path.at(-1)} { ${change.prop}: ${value} !important; }`;
+  const text = change.media === undefined ? rule : `@media ${change.media} { ${rule} }`;
+  return { hosts: path.slice(0, -1), text };
+}
+
+/** The shadow roots' rules, together for each root, in the order the roots were first edited. */
+function byRoot(rules: Rule[]): ShadowStyle[] {
+  const roots = new Map<string, Rule[]>();
+  for (const rule of rules) {
+    const key = JSON.stringify(rule.hosts);
+    roots.set(key, [...(roots.get(key) ?? []), rule]);
+  }
+  return [...roots.values()].map((all) => ({ hosts: all[0].hosts, css: all.map((r) => r.text).join('\n') }));
+}
+
+/** The stylesheets for this screen's edits, in the order they were made; the changes with no safe rule are left out. */
 export function unsentStyle(edits: TrackedEdit[], frame: FrameModel): UnsentStyle {
   const rules = editsFor(edits, frame).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
-  const kept = rules.filter((r): r is string => r !== null);
-  return { css: kept.join('\n'), changes: kept.length };
+  const kept = rules.filter((r): r is Rule => r !== null);
+  const inside = kept.filter((r) => r.hosts.length > 0);
+  const css = kept.filter((r) => !r.hosts.length).map((r) => r.text);
+  return { css: css.join('\n'), shadow: byRoot(inside), changes: css.length, shadowChanges: inside.length };
 }

@@ -17,6 +17,22 @@ function edit(selector: string, prop: string, to: string, scope: { breakpoint: s
 const home = { id: 'f_home', path: '/', device: 'Laptop', x: 0, y: 0 } as FrameModel;
 
 describe('unsentStyle', () => {
+  it('keeps the rules for inside a web component apart, together for each shadow root', () => {
+    const style = unsentStyle(
+      [
+        edit('x-card >>> .price', 'gap', '4px'),
+        edit('x-card >>> x-tag:nth-of-type(2) >>> b', 'gap', '6px'),
+        edit('x-card >>> p', 'gap', '8px'),
+      ],
+      home,
+    );
+    expect(style).toMatchObject({ css: '', changes: 0, shadowChanges: 3 });
+    expect(style.shadow).toEqual([
+      { hosts: ['x-card'], css: '.price { gap: 4px !important; }\np { gap: 8px !important; }' },
+      { hosts: ['x-card', 'x-tag:nth-of-type(2)'], css: 'b { gap: 6px !important; }' },
+    ]);
+  });
+
   it('writes each change as a rule that wins over the page’s own', () => {
     const { css, changes } = unsentStyle([edit('main > .h', 'padding-top', '16px')], home);
     expect(css).toBe('main > .h { padding-top: 16px !important; }');
@@ -47,7 +63,7 @@ describe('unsentStyle', () => {
     expect(unsentStyle([edit('.h', 'color', 'red; } body { display: none')], home).css).toBe('');
     expect(unsentStyle([edit('.h', 'background-image', 'url(https://example.test/x.png)')], home).css).toBe('');
     expect(unsentStyle([edit('.h}body{x:y', 'gap', '4px')], home).css).toBe('');
-    expect(unsentStyle([edit('my-host >>> .inner', 'gap', '4px')], home).css).toBe('');
+    expect(unsentStyle([edit('my-host >>> .h}body{x:y', 'gap', '4px')], home).shadow).toEqual([]);
     expect(
       unsentStyle([edit('.h', 'gap', '4px', { breakpoint: 'x', media: '(min-width: 1px) { body { x: y }' })], home).css,
     ).toBe('');

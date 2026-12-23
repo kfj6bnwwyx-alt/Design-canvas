@@ -1,6 +1,6 @@
 import { ELEMENT_MAP_VERSION, parseElementMap } from '../../src/shared/elementMap.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
-import type { FoundRect, ScreenBrowser, Size } from '../screenshot.ts';
+import type { FoundRect, ScreenBrowser, ShadowStyle, Size } from '../screenshot.ts';
 
 /** A picture to take of a screen, and the elements whose pins need placing on it. */
 export interface CaptureJob {
@@ -13,6 +13,8 @@ export interface CaptureJob {
   find: { thread: string; selector: string }[];
   /** A stylesheet to wear when the picture is taken: the unsent edits, with `--unsent-edits`. */
   css?: string;
+  /** The same for edits inside web components' shadow roots. */
+  shadow?: ShadowStyle[];
 }
 
 export type CaptureResult =
@@ -48,6 +50,7 @@ async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSet
       find: job.find.map((f) => f.selector),
       collect: s.collect,
       css: job.css,
+      shadow: job.shadow,
     });
     // A picture of an error page would pass for the screen: say the page isn't there instead.
     if (status !== undefined && status >= 400) return { ok: false, why: `the page answered ${status}` };

@@ -69,9 +69,27 @@ describe('withUnsentEdits', () => {
     const { plans: out, report } = withUnsentEdits(board, plans, [unsent]);
     expect(out.get('f_home')).toMatchObject({ kind: 'capture', css: '.h { gap: 4px !important; }' });
     expect(out.get('f_live')).toBe(plans.get('f_live'));
-    expect(report).toEqual({ applied: [{ screen: 'f_home', changes: 1 }], notApplied: ['f_live'] });
+    expect(report).toEqual({ applied: [{ screen: 'f_home', changes: 1 }], notApplied: ['f_live'], insideDrafts: [] });
     // The draft is of another page, so there is nothing for it.
     expect(out.get('f_draft')).toBe(plans.get('f_draft'));
+  });
+
+  it('gives a picture the edits inside web components, and says a draft goes without them', () => {
+    const at = (page: string) => ({
+      ...unsent,
+      edit: {
+        ...unsent.edit,
+        element: { ...(unsent.edit as ElementEdit).element, page, selector: 'x-card >>> .h' },
+      } as ElementEdit,
+    });
+    const plans = new Map<string, Plan>([
+      ['f_home', { kind: 'capture', url: 'http://localhost:5173/' }],
+      ['f_draft', { kind: 'draft', slug: 'p', html: '<html><head></head></html>' }],
+    ]);
+    const { plans: out, report } = withUnsentEdits(board, plans, [at('/'), at('/__canvas-draft/p')]);
+    expect(out.get('f_home')).toMatchObject({ shadow: [{ hosts: ['x-card'], css: '.h { gap: 4px !important; }' }] });
+    expect(out.get('f_draft')).toBe(plans.get('f_draft'));
+    expect(report).toEqual({ applied: [{ screen: 'f_home', changes: 1 }], notApplied: [], insideDrafts: ['f_draft'] });
   });
 
   it('puts a draft’s edits in its page', () => {

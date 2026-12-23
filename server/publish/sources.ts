@@ -5,6 +5,7 @@
 import { DRAFT_BASE, draftSlug } from '../../src/shared/drafts.ts';
 import { isPublicUrl } from '../../src/shared/published.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
+import type { ShadowStyle } from '../screenshot.ts';
 import { withoutAddresses, withoutCredentials } from './addresses.ts';
 import type { Landing } from './redirects.ts';
 
@@ -30,7 +31,8 @@ export type Plan =
       kind: 'capture';
       url: string;
       site?: true /** The unsent edits' stylesheet, with `--unsent-edits`. */;
-      css?: string;
+      css?: string /** And those inside web components' shadow roots. */;
+      shadow?: ShadowStyle[];
     }
   | { kind: 'none'; why: string };
 

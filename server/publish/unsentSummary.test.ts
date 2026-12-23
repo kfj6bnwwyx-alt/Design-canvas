@@ -12,6 +12,7 @@ describe('describeUnsent', () => {
           { screen: 's2', changes: 3 },
         ],
         notApplied: [],
+        insideDrafts: [],
       },
       edits: 2,
       labels,
@@ -23,7 +24,7 @@ describe('describeUnsent', () => {
 
   it('falls back to the id for a screen with no label, in both lists', () => {
     const out = describeUnsent({
-      report: { applied: [{ screen: 'gone', changes: 1 }], notApplied: ['also-gone', 's2'] },
+      report: { applied: [{ screen: 'gone', changes: 1 }], notApplied: ['also-gone', 's2'], insideDrafts: [] },
       edits: 1,
       labels,
     });
@@ -32,13 +33,13 @@ describe('describeUnsent', () => {
   });
 
   it('says why nothing is published when edits exist but none belongs to the board', () => {
-    expect(describeUnsent({ report: { applied: [], notApplied: [] }, edits: 2, labels })).toContain(
+    expect(describeUnsent({ report: { applied: [], notApplied: [], insideDrafts: [] }, edits: 2, labels })).toContain(
       'none belongs to a picture or a draft',
     );
   });
 
   it('says there are none when there are none, and always that variants are not published', () => {
-    const out = describeUnsent({ report: { applied: [], notApplied: [] }, edits: 0, labels });
+    const out = describeUnsent({ report: { applied: [], notApplied: [], insideDrafts: [] }, edits: 0, labels });
     expect(out).toContain('There are no edits not yet sent');
     expect(out.endsWith('A variant’s own edits are never published.')).toBe(true);
   });

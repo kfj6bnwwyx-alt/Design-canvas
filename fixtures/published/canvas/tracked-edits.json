@@ -17,10 +17,21 @@
           "text": "Start now",
           "html": "<button class=\"cta\"></button>"
         },
-        "changes": [{ "prop": "padding-top", "from": "14px", "to": "40px" }],
+        "changes": [
+          {
+            "prop": "padding-top",
+            "from": "14px",
+            "to": "40px"
+          }
+        ],
         "status": "pending"
       },
-      "values": { "padding-top|": { "from": "14px", "to": "40px" } }
+      "values": {
+        "padding-top|": {
+          "from": "14px",
+          "to": "40px"
+        }
+      }
     },
     {
       "frameId": "f_draft",
@@ -38,10 +49,53 @@
           "text": "Buy now",
           "html": "<button class=\"buy\"></button>"
         },
-        "changes": [{ "prop": "padding-top", "from": "14px", "to": "33px" }],
+        "changes": [
+          {
+            "prop": "padding-top",
+            "from": "14px",
+            "to": "33px"
+          }
+        ],
         "status": "pending"
       },
-      "values": { "padding-top|": { "from": "14px", "to": "33px" } }
+      "values": {
+        "padding-top|": {
+          "from": "14px",
+          "to": "33px"
+        }
+      }
+    },
+    {
+      "frameId": "f_tagged",
+      "elementId": "p3",
+      "group": "",
+      "edit": {
+        "id": "e_fix_03",
+        "framework": "html",
+        "css": "none",
+        "element": {
+          "source": null,
+          "page": "/tagged.html",
+          "selector": "#card >>> p.price",
+          "classes": "price",
+          "text": "Five a month",
+          "html": "<p class=\"price\"></p>"
+        },
+        "changes": [
+          {
+            "prop": "padding-top",
+            "from": "2px",
+            "to": "27px"
+          }
+        ],
+        "status": "pending"
+      },
+      "values": {
+        "padding-top|": {
+          "from": "2px",
+          "to": "27px"
+        }
+      }
     }
   ]
 }

@@ -1,3 +1,4 @@
+@import "/more.css";
 /* The fixture app's own stylesheet, which the draft links as `/app.css`: a published draft shows this only if the file is copied beside the board. */
 .app-banner {
   padding: 7px 11px;

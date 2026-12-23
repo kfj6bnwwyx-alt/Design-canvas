@@ -51,7 +51,7 @@ test('opens from its sub-path fitted, with every kind of screen, the notes and l
   await expect(published.locator('.heading-sub')).toHaveText('From the e2e fixture');
   expect((await published.locator('.heading-text').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(20);
   await expect(page.locator('.connectors .connector-line')).toHaveCount(3);
-  await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(3);
+  await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(5);
   await expect(page.locator('.viewer-comments')).toContainText('Bigger button');
 
   // A board published with --target shows the site's pages as pictures.
@@ -220,12 +220,20 @@ test('a draft that links the app’s stylesheet and logo is styled with --target
     .evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
   const copy = /url\("([^"]+)"\)/.exec(background)?.[1] ?? '';
   expect(copy).toMatch(/\/pictures\/app\/[0-9a-f]{16}\.png$/);
+  // What it imports, and what that imports, came too; the import back to the first ends there.
+  await expect(styled.locator('.app-banner')).toHaveCSS('letter-spacing', '3px');
+  await expect(styled.locator('.app-banner')).toHaveCSS('text-indent', '9px');
+  // An SVG a draft shows is inside the draft, as a picture, and is no file of the board's.
+  await expect
+    .poll(() => styled.locator('.app-badge').evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBe(6);
+  expect(await styled.locator('.app-badge').getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
   // The draft is sandboxed, so it's the board's own page that asks for it.
   expect(await page.evaluate(async (url) => (await fetch(url)).status, copy)).toBe(200);
 
   const folder = path.join(PUBLISHED_FOLDER, 'pictures');
   const copies = await fs.readdir(path.join(folder, 'app'));
-  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.png']);
+  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.css', '.css', '.png']);
   const draft = await fs.readFile(path.join(folder, 'drafts/home.html'), 'utf8');
   expect(draft).not.toContain('/app.css');
   expect(draft).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);
@@ -609,6 +617,28 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   expect(await padding('unsent')).toBe('40px');
   expect(await read('unsent', 'drafts/home.html')).toContain('padding-top: 33px !important');
   expect(await read('board', 'drafts/home.html')).not.toContain('padding-top: 33px');
+
+  // An edit inside a web component's shadow root is on the picture too.
+  const price = async (board: 'pictures' | 'unsent') => {
+    const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
+    return map.elements.find((e: { classes: string }) => e.classes === 'price').styles['padding-top'];
+  };
+  expect(await price('pictures')).toBe('2px');
+  expect(await price('unsent')).toBe('27px');
+});
+
+test('a comment on something a picture doesn’t show says it isn’t placed, and can still be read', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  for (const [id, body] of [
+    ['t_gone', 'This line went missing'],
+    ['t_ghost', 'This one is invisible'],
+  ]) {
+    const card = page.locator(`.viewer-thread[data-thread=${id}]`);
+    await expect(card).toContainText('Not placed on the board');
+    await expect(card).toContainText(body);
+    await expect(page.locator(`.comment-pin[data-thread=${id}]`)).toHaveCount(0);
+  }
+  await expect(page.locator('.viewer-thread[data-thread=t_button]')).not.toContainText('Not placed');
 });
 
 test('a line from an element starts at it in a picture, where publishing found it', async ({ page }) => {

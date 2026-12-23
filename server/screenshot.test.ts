@@ -9,6 +9,7 @@ import {
   sharedScreenBrowser,
   TO_TOP,
   takeElementPicture,
+  wearShadow,
 } from './screenshot.ts';
 
 // Playwright turns Chrome's sandbox off unless told otherwise.
@@ -25,6 +26,30 @@ it('finds elements by selector, through shadow roots, and gives null for none or
   expect(inner).not.toBeNull();
   expect(missing).toBeNull();
   expect(bad).toBeNull();
+});
+
+it('puts a stylesheet in the open shadow root its hosts lead to, and none where there is no such root', () => {
+  document.body.innerHTML = '<x-card></x-card>';
+  const outer = document.querySelector('x-card')?.attachShadow({ mode: 'open' });
+  outer?.append(document.createElement('x-tag'));
+  const inner = outer?.querySelector('x-tag')?.attachShadow({ mode: 'open' });
+  const css = 'b { gap: 1px !important; }';
+  const worn = wearShadow([
+    { hosts: ['x-card', 'x-tag'], css },
+    { hosts: ['x-gone'], css },
+    { hosts: ['[['], css },
+  ]);
+  expect(worn).toBe(1);
+  expect(inner?.querySelector('style')?.textContent).toBe(css);
+  expect(document.querySelector('style')).toBeNull();
+});
+
+it('gives no place to an element that isn’t shown, though it has a box', () => {
+  document.body.innerHTML = '<p id="ghost">Hi</p>';
+  const ghost = document.getElementById('ghost') as HTMLElement;
+  ghost.getBoundingClientRect = () => DOMRect.fromRect({ x: 1, y: 2, width: 3, height: 4 });
+  ghost.checkVisibility = () => false;
+  expect(findRects(['#ghost'])).toEqual([null]);
 });
 
 /** Run as the capture browser runs it: by `eval`, from no scope but the global one. */
