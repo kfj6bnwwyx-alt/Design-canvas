@@ -12,6 +12,9 @@ const SITE_PORT = 5198;
 const SITE = `http://localhost:${SITE_PORT}`;
 // The same server under another name is another site, which the canvas leaves to go where it says.
 const ELSEWHERE = `http://127.0.0.1:${SITE_PORT}`;
+// The same site under its other addresses: with `www.`, and with `https`.
+const WWW = `http://www.localhost:${SITE_PORT}`;
+const SECURE = `https://localhost:${SITE_PORT}`;
 const PORT = 4596;
 const APP = `http://localhost:${PORT + 1}`;
 
@@ -22,18 +25,35 @@ const PAGES: Record<string, string> = {
     button('assign', `location.href='${SITE}/about?from=assign#top'`),
     button('replace', `location.replace('${SITE}/about?from=replace')`),
     button('other', `location.assign('${ELSEWHERE}/about?from=other')`),
+    button('www', `location.assign('${WWW}/about?from=www')`),
+    button('secure', `location.href='${SECURE}/about?from=secure'`),
+    button('window', `window.open('${SITE}/about?from=window')`),
+    button('relative', `window.open('/about?from=relative', 'help')`),
+    `<a id="blank" target="_blank" href="${SITE}/about?from=blank">blank</a>`,
+    `<a id="mine" target="_blank" href="/about?from=mine" onclick="event.preventDefault()">mine</a>`,
+    `<form method="post" action="${SITE}/send"><button id="post">post</button></form>`,
+    `<form method="post" action="${WWW}/refused"><button id="refused">refused</button></form>`,
+    `<form id="scripted" method="post" action="${SITE}/send"></form>`,
+    button('scripted-button', "document.getElementById('scripted').submit()"),
+    `<form method="post" action="/elsewhere"><button id="formaction" formaction="${SITE}/send" formtarget="_blank">a</button></form>`,
   ].join(''),
   '/about': '<h1>About</h1>',
   // Sent on by a script of its own as it loads, before the page has finished.
+  '/send': '<h1>Sent</h1>',
+  // A script that moves every visitor to the www address, this canvas's included.
+  '/canon': `<script>if (location.hostname !== 'www.localhost') location.replace('${WWW}' + location.pathname)</script><h1>Canon</h1>`,
   '/early': `<script>location.href='${SITE}/about?from=early'</script><h1>Early</h1>`,
 };
 
 let site: http.Server;
+/** The writes the site itself was sent, by the host they were sent to. */
+let posts: string[] = [];
 let canvas: ChildProcess;
 let project: string;
 
 test.beforeAll(async () => {
   site = http.createServer((req, res) => {
+    if (req.method === 'POST') posts.push(`${req.headers.origin} ${req.url}`);
     const body = PAGES[(req.url ?? '/').split('?')[0]] ?? '<h1>None</h1>';
     res
       .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
@@ -47,12 +67,15 @@ test.afterAll(() => {
 
 // A canvas and a board for each test: a screen a script moves is saved where it went, which the next test mustn't get.
 test.beforeEach(async ({ request }) => {
+  posts = [];
   project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-review-'));
   canvas = spawn(
     'node',
     [
       'bin/canvas.js',
       '--review',
+      '--allow',
+      '/send',
       '--target',
       SITE,
       '--port',
@@ -100,6 +123,13 @@ async function home(page: Page) {
   await inspectorStarted(page, 0);
 }
 
+/** As `home`, with the screen in Interact, where a form the page sends is sent. */
+async function using(page: Page) {
+  await home(page);
+  await page.keyboard.press('i');
+  await expect(page.getByRole('radio', { name: /^Interact/ })).toBeChecked();
+}
+
 for (const [how, landed] of [
   ['assign', `${APP}/about?from=assign#top`],
   ['replace', `${APP}/about?from=replace`],
@@ -127,4 +157,73 @@ test('a script that goes there while the page is still loading stays too', async
     .evaluate(() => location.assign('/early'));
   await expect(screen(page, 0).locator('h1')).toHaveText('About');
   expect(await address(page)).toBe(`${APP}/about?from=early`);
+});
+
+for (const [id, from, what] of [
+  ['www', 'www', "a move to the site's www address"],
+  ['secure', 'secure', "a move to the site's https address"],
+  ['window', 'window', 'a window a script opens on the site'],
+  ['relative', 'relative', 'a named window a script opens on a path'],
+  ['blank', 'blank', 'a link that opens a new window'],
+]) {
+  test(`${what} stays in the screen`, async ({ page }) => {
+    await using(page);
+    const opened: string[] = [];
+    page.context().on('page', (p) => opened.push(p.url()));
+    await press(page, id);
+    await expect(screen(page, 0).locator('h1')).toHaveText('About');
+    expect(await address(page)).toBe(`${APP}/about?from=${from}`);
+    await inspectorStarted(page, 0);
+    expect(opened).toEqual([]);
+  });
+}
+
+test("a new-window link the page's own script handles is left to it", async ({ page }) => {
+  await using(page);
+  const before = await address(page);
+  await press(page, 'mine');
+  await screen(page, 0)
+    .locator('#window')
+    .evaluate(() => new Promise((r) => setTimeout(r)));
+  expect(await address(page)).toBe(before);
+});
+
+for (const [id, what] of [
+  ['post', "to the site's full address"],
+  ['scripted-button', 'a script submits'],
+  ['formaction', 'with a button that sends it to a new window'],
+]) {
+  test(`a form ${what} posts through the canvas`, async ({ page }) => {
+    await using(page);
+    await press(page, id);
+    await expect(screen(page, 0).locator('h1')).toHaveText('Sent');
+    expect(await address(page)).toBe(`${APP}/send`);
+    // Sent once, by the canvas on the reviewer's behalf.
+    expect(posts).toEqual([`${SITE} /send`]);
+  });
+}
+
+test('a form to another address of the site is refused by safe mode like any write', async ({ page }) => {
+  await using(page);
+  await press(page, 'refused');
+  await expect.poll(() => address(page)).toBe(`${APP}/refused`);
+  await expect(page.getByText('POST /refused')).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
+test('a script that moves every visitor to the www address is stopped there, not followed round and round', async ({
+  page,
+}) => {
+  let loads = 0;
+  page.on('request', (r) => {
+    if (r.url().startsWith(`${APP}/canon`)) loads += 1;
+  });
+  await using(page);
+  await screen(page, 0)
+    .locator(':root')
+    .evaluate(() => location.assign('/canon'));
+  await expect(screen(page, 0).locator('h1')).toHaveText('Canon');
+  await inspectorStarted(page, 0);
+  expect(await address(page)).toBe(`${APP}/canon`);
+  expect(loads).toBe(1);
 });
