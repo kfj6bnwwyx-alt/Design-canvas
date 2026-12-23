@@ -66,9 +66,22 @@ export const CORPUS: Record<string, string> = {
 /** A text with every line ending as CR LF. */
 export const crlf = (md: string): string => md.replace(/\r?\n/g, '\r\n');
 
+/** A text with every line ending as a carriage return alone, as an old Mac file has them. */
+export const cr = (md: string): string => md.replace(/\r?\n/g, '\r');
+
 /** A text with every line ending as LF, whatever it had. */
-export const lfOnly = (md: string): string => md.replace(/\r\n/g, '\n');
+export const lfOnly = (md: string): string => md.replace(/\r\n?/g, '\n');
 
 /** A text whose line endings are each CR LF (about seven in ten, from `draw`'s numbers between 0 and 1) or LF. */
 export const mixedEnds = (md: string, draw: () => number): string =>
   md.replace(/\r?\n/g, () => (draw() < 0.7 ? '\r\n' : '\n'));
+
+/** A text whose line endings are each any of the three, but never LF straight after CR: that would be one CR LF. */
+export function anyEnds(md: string, draw: () => number): string {
+  let out = '';
+  for (const [i, line] of md.split(/\r?\n/).entries()) {
+    const bare = out.endsWith('\r') ? '\r\n' : '\n';
+    out += (i ? (draw() < 0.6 ? '\r' : draw() < 0.5 ? '\r\n' : bare) : '') + line;
+  }
+  return out;
+}

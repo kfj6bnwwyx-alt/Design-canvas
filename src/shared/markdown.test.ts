@@ -365,10 +365,14 @@ describe('parseMarkdownSpans: the blocks with where each is in the source', () =
   });
 
   it('gives nothing for text it could not read as written', () => {
-    expect(parseMarkdownSpans('a\rb')).toBeNull();
-    expect(parseMarkdownSpans('a\r\nb\r')).toBeNull();
     expect(parseMarkdownSpans(`${'> '.repeat(12)}deep`)).toBeNull();
     expect(parseMarkdownSpans('x'.repeat(200_001))).toBeNull();
+  });
+
+  it('gives the offsets of a text whose lines end in a carriage return alone, or some of them, in the text itself', () => {
+    const text = '# One\r\rTwo\nlines\r\r\n- a\r- b\r';
+    const spans = parseMarkdownSpans(text) ?? [];
+    expect(spans.map((s) => text.slice(s.from, s.to))).toEqual(['# One', 'Two\nlines', '- a\r- b']);
   });
 
   it('gives the offsets of a text whose lines end CR LF, or some of them, in the text itself', () => {

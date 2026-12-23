@@ -101,12 +101,12 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, trouble
   const close = () => {
     // A choice about a newer file is waiting: closing would make it without asking.
     if (editor.draft?.elsewhere != null) return conflict.current?.querySelector('button')?.focus();
-    if (!mayLeave(editor.state)) return;
+    if (!mayLeave(editor.settle())) return;
     editor.nameFile();
     onClose();
   };
   const show = (next: boolean) => {
-    if (!next && edit && !mayLeave(editor.state)) return;
+    if (!next && edit && !mayLeave(editor.settle())) return;
     if (!next) editor.setStuck(false);
     onEdit(next);
   };

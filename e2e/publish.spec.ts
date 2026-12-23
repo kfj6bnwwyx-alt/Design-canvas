@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { readIssueComment } from '../src/shared/issueComment.ts';
+import { spendClock } from './helpers.ts';
 import {
   boardView,
   boxModel,
@@ -482,6 +483,30 @@ test('a document shows on the board rendered, opens whole over it, and Escape cl
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Close the document' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a long document shows formatted to its end on a page too slow to read it in time', async ({ page }) => {
+  // The brief, made long as the board is fetched. The board is under a sub-path, which its worker is loaded from.
+  await page.route('**/board/board.json', async (route) => {
+    const board = JSON.parse(await fs.readFile(path.join(PUBLISHED_FOLDER, 'board/board.json'), 'utf8'));
+    const sections = Array.from(
+      { length: 400 },
+      (_, i) => `## Part ${i}\n\n- **Item** ${i} with \`code\` &copy; and _more_`,
+    );
+    for (const doc of Object.values(board.docs) as { title: string; text: string }[])
+      if (doc.title === 'The fixture brief')
+        doc.text = `---\ntitle: ${doc.title}\n---\n\n${sections.join('\n\n')}\n\n## The end\n\nDone **here**.`;
+    await route.fulfill({ json: board });
+  });
+  await openBoard(page, 'board');
+  await expect(page.locator('[data-doc-id=d_brief] .doc-card-title')).toHaveText('The fixture brief');
+  await spendClock(page);
+  const worker = page.waitForEvent('worker');
+  const reader = await openDoc(page, 'd_brief', 'The fixture brief');
+  expect((await worker).url()).toContain('/board/assets/');
+  await expect(reader.getByRole('heading', { name: 'The end' })).toHaveCount(1);
+  await expect(reader.locator('li').last()).toHaveText('Item 399 with code © and more');
+  await expect(reader).not.toContainText('without formatting');
 });
 
 test('a document’s image of the project’s own is copied beside the board and drawn; an SVG and a missing file show their alt text', async ({

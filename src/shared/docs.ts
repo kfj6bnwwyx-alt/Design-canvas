@@ -4,6 +4,7 @@
 
 import { CANVAS_FOLDER, slugify } from './drafts.ts';
 import { isObject } from './guards.ts';
+import { joinedEnds, type LineEnd, mostlyEnds, withoutCr } from './lineEnds.ts';
 import { isPath } from './paths.ts';
 
 export const DOC_FOLDER = `${CANVAS_FOLDER}/docs`;
@@ -61,8 +62,8 @@ export interface DocParts {
   other: string[];
   /** The text under the frontmatter, its line ends as the file has them. */
   body: string;
-  /** `\r\n` when most of the file's lines end that way (Windows); left out for the usual `\n`. */
-  eol?: '\r\n';
+  /** How most of the file's lines end when that's CR LF (Windows) or CR (an old Mac); left out for the usual LF. */
+  eol?: Exclude<LineEnd, '\n'>;
 }
 
 const FENCE = /^---[ \t]*$/;
@@ -106,17 +107,14 @@ function linesOf(text: string): { lines: string[]; starts: number[] } {
   return { lines, starts };
 }
 
-/** CR LF when more of the text's lines end with it than with a bare LF, else LF. */
-const endingOf = (text: string): '\r\n' | '\n' =>
-  (text.match(/\r\n/g)?.length ?? 0) > (text.match(/(?<!\r)\n/g)?.length ?? 0) ? '\r\n' : '\n';
-
 /**
  * A document's text taken apart. A file with no frontmatter is all body. The body keeps the file's line ends, which are
  * written back as they were (`docText`); only its frontmatter is found by lines.
  */
 export function parseDoc(text: string): DocParts {
   const { lines, starts } = linesOf(text);
-  const eol = endingOf(text) === '\r\n' ? ({ eol: '\r\n' } as const) : {};
+  const ending = mostlyEnds(text);
+  const eol = ending === '\n' ? {} : { eol: ending };
   const end = FENCE.test(lines[0] ?? '') ? lines.findIndex((line, i) => i > 0 && FENCE.test(line)) : -1;
   if (end < 0) return { title: '', about: [], other: [], body: text, ...eol };
   const body = end + 1 < lines.length ? text.slice(starts[end + 1]) : '';
@@ -124,7 +122,7 @@ export function parseDoc(text: string): DocParts {
 }
 
 /** A document's body as text to show, with every line ending as LF. */
-export const bodyOf = (text: string): string => parseDoc(text).body.replace(/\r\n?/g, '\n');
+export const bodyOf = (text: string): string => withoutCr(parseDoc(text).body);
 
 /** A title is written on one line, quoted when a colon or a quote in it would read as something else. */
 const titleLine = (title: string) => {
@@ -140,7 +138,7 @@ export function docText(parts: DocParts): string {
     ...parts.other,
   ];
   const e = parts.eol ?? '\n';
-  return head.length ? `---${e}${head.join(e)}${e}---${e}${e}${parts.body}` : parts.body;
+  return head.length ? joinedEnds([`---${e}${head.join(e)}${e}---${e}${e}`, parts.body]) : parts.body;
 }
 
 /** A document as a published board carries it: the frontmatter keys the viewer reads (`title`, `about`) and no other. */

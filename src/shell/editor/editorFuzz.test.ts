@@ -52,6 +52,9 @@ const POOL = [
   '[ref]\n\n[ref]: https://e.com',
   'Note[^1]\n\n[^1]: foot',
   '3. starts at three\n4. four',
+  '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
+  'Text <!-- a note --> and **bold <i>x</i>** end',
+  '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | c |',
   // Blocks with what the editor takes out as it opens them (`cleanText.ts`), and twins of them without it.
   `a${ESC}b`,
   'ab',

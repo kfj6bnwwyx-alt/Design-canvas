@@ -6,7 +6,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
-import { crlf, mixedEnds } from './corpus.ts';
+import { anyEnds, cr, crlf, mixedEnds } from './corpus.ts';
 import { applyFixes } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
 import { editorSchema } from './schema.ts';
@@ -143,8 +143,13 @@ const POOL = [
   '![img](https://e.com/i.png)',
   '- see <kbd>Ctrl</kbd>',
   '- [docs](https://e.com "title")',
+  '* a <kbd>K</kbd>\n* b<br>c\n* <i>d</i>',
+  'One<br>\n<b>two</b> *<i>three</i>*',
+  '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | <!-- c --> |',
+  '# <small>Small</small> heading',
 ];
 const para = (s: string) => schema.node('paragraph', null, [schema.text(s)]);
+const html = (s: string) => schema.node('mdHtml', { html: s });
 const item = (s: string) => schema.node('listItem', null, [para(s)]);
 const FRESH: (() => PmNode)[] = [
   () => para('fresh para'),
@@ -162,6 +167,8 @@ const FRESH: (() => PmNode)[] = [
   () => schema.node('heading', { level: 2 }, [schema.text('fresh heading')]),
   () => schema.node('blockquote', null, [para('fresh quote')]),
   () => schema.node('horizontalRule'),
+  () => schema.node('paragraph', null, [html('<div>'), schema.text('html first')]),
+  () => schema.node('paragraph', null, [html('<br>')]),
   () => schema.node('paragraph'),
   () => schema.node('paragraph', null, [schema.text('npm', [markOf('bold'), markOf('code')]), schema.text('を実行')]),
 ];
@@ -227,15 +234,20 @@ describe('blocks that read as they do only after the block before them', () => {
   });
 });
 
-type Ends = 'lf' | 'crlf' | 'mixed';
+type Ends = 'lf' | 'crlf' | 'mixed' | 'cr' | 'any';
 
-/** The text with the line endings of the kind: all LF, all CR LF, or each one either. */
-const withEnds = (md: string, ends: Ends, r: Random): string =>
-  ends === 'crlf' ? crlf(md) : ends === 'mixed' ? mixedEnds(md, r.rnd) : md;
+/** The text with the line endings of the kind: all LF, CR LF or CR, each one LF or CR LF, or each any of the three. */
+function withEnds(md: string, ends: Ends, r: Random): string {
+  if (ends === 'crlf') return crlf(md);
+  if (ends === 'cr') return cr(md);
+  if (ends === 'mixed') return mixedEnds(md, r.rnd);
+  return ends === 'any' ? anyEnds(md, r.rnd) : md;
+}
 
-/** A fault in the line endings of what's written: with all CR LF in, no LF alone; always, no CR alone. */
+/** A fault in the line endings of what's written: with all of one kind in, no other out; no CR alone but where some were. */
 function endsFault(out: string, ends: Ends): string | null {
-  if (/\r(?!\n)/.test(out)) return 'a carriage return alone';
+  if (ends === 'cr') return out.includes('\n') ? 'a line ending that is not CR' : null;
+  if (ends !== 'any' && /\r(?!\n)/.test(out)) return 'a carriage return alone';
   return ends === 'crlf' && /(?<!\r)\n/.test(out) ? 'a line ending that is not CR LF' : null;
 }
 
@@ -286,16 +298,18 @@ function alike(plain: string, seed: number, written: { markdown: string }, ends:
   if (!seed) return null;
   const read = readDoc(plain, schema);
   const lf = read ? editedWith(read, seeded(seed)).written.markdown : null;
-  const seen = written.markdown.replace(/\r\n/g, '\n');
+  const seen = written.markdown.replace(/\r\n?/g, '\n');
   if (lf !== seen) return `with ${ends} endings it is written otherwise than with LF: ${JSON.stringify(lf)}`;
   return ends === 'crlf' && written.markdown !== (lf ?? '').replace(/\n/g, '\r\n') ? 'not all CR LF' : null;
 }
 
-describe('documents with Windows or mixed line endings, edited block by block', () => {
+describe('documents with Windows, old Mac or mixed line endings, edited block by block', () => {
   it.each([
     [3, 'crlf'],
     [5, 'mixed'],
     [9, 'mixed'],
+    [11, 'cr'],
+    [13, 'any'],
   ] as const)('are written as the LF ones are, the untouched blocks as they were (seed %i, %s)', (seed, ends) => {
     const r = seeded(seed + 40);
     const faults: string[] = [];

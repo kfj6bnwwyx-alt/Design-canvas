@@ -159,6 +159,50 @@ describe('useDocEditor', () => {
     expect(result.current.draft?.elsewhere).toBe('Claude wrote this');
   });
 
+  /** The editor's change to `body`, waiting to be written as Markdown (`laterCheck.ts`). */
+  function waitWith(result: { current: ReturnType<typeof useDocEditor> }, body: string) {
+    act(() =>
+      result.current.setWaiting(() => {
+        result.current.setWaiting(null);
+        result.current.setBody(body);
+      }),
+    );
+  }
+
+  it('counts a change still to be written as Markdown as unsaved, and writes it before saving on closing', () => {
+    const { result, save, unmount } = setup('Hello');
+    waitWith(result, 'Hello, waiting');
+    expect(result.current.state).toBe('unsaved');
+    unmount();
+    expect(save).toHaveBeenCalledWith('brief', 'Hello, waiting', false);
+  });
+
+  it('writes a change that waits before saving as the page goes, on leaving the text, and before it is read', () => {
+    const going = setup('Hello');
+    waitWith(going.result, 'Going');
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(going.save).toHaveBeenCalledWith('brief', 'Going', true);
+    going.unmount();
+
+    const left = setup('Hello');
+    waitWith(left.result, 'Left');
+    act(() => left.result.current.flush());
+    expect(left.save).toHaveBeenCalledWith('brief', 'Left', false);
+
+    const read = setup('Hello');
+    waitWith(read.result, 'Read');
+    act(() => void expect(read.result.current.settle()).toBe('unsaved'));
+    expect(read.result.current.draft?.body).toBe('Read');
+  });
+
+  it('keeps a change that waits when the file changes elsewhere, and offers the new one', () => {
+    const { result, serverSays } = setup('Hello');
+    waitWith(result, 'Mine');
+    serverSays('Theirs');
+    expect(result.current.draft?.body).toBe('Mine');
+    expect(result.current.draft?.elsewhere).toBe('Theirs');
+  });
+
   it('says a refused write failed, and tries again on the next change', async () => {
     const { result, save } = setup('Hello');
     save.mockResolvedValueOnce(null as never);

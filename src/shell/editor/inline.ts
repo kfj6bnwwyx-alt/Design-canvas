@@ -60,6 +60,11 @@ export interface Style {
    * after a colon and before a letter doesn't close, but `**Note**:text` can. Tried last (`sourceDoc.ts`).
    */
   loose?: boolean;
+  /**
+   * A space, as an entity, before raw HTML that starts a line, where `<div>` would open a block of HTML and not be a
+   * piece of the text. A space there shows nothing.
+   */
+  guarded?: boolean;
 }
 
 export const STYLE: Style = { em: '*', strong: '**' };
@@ -75,6 +80,7 @@ function leaf(node: PmNode, lineStart: boolean, ctx: Ctx): string {
     const src = safeHref(String(node.attrs.src ?? ''));
     return src ? `![${altText(String(node.attrs.alt ?? ''))}](${inPlace(destination(src), ctx.place)})` : '';
   }
+  if (node.type.name === 'mdHtml') return `${lineStart && ctx.style.guarded ? '&#32;' : ''}${node.attrs.html}`;
   const text = node.text ?? '';
   if (node.marks.some((m) => m.type.name === 'code')) return codeSpan(text, ctx.place);
   return escapeText(text, lineStart, ctx.place, !node.marks.some((m) => m.type.name === 'link'));

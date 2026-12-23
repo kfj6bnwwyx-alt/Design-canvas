@@ -6,7 +6,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { type MdBlock, parseMarkdown } from '../../shared/markdown.ts';
-import { crlf, lfOnly, mixedEnds } from './corpus.ts';
+import { anyEnds, cr, crlf, lfOnly, mixedEnds } from './corpus.ts';
 import { applyFixes, fixNames } from './fixes.ts';
 import { strictJson } from './fromMd.ts';
 import { editorSchema } from './schema.ts';
@@ -115,9 +115,9 @@ describe('two blocks kept as written that become neighbours', () => {
 
   it.each([
     [
-      '- see <kbd>Ctrl</kbd>\n- two\n\nSome text between.\n\n- press <kbd>Esc</kbd>\n',
-      '- see <kbd>Ctrl</kbd>\n- two',
-      '- press <kbd>Esc</kbd>',
+      '- see [Ctrl](https://e.com "t")\n- two\n\nSome text between.\n\n- press [Esc](https://e.com "t")\n',
+      '- see [Ctrl](https://e.com "t")\n- two',
+      '- press [Esc](https://e.com "t")',
     ],
     [
       '- [docs](https://e.com "title")\n\nbetween\n\n- [more](https://e.com "t")\n',
@@ -138,7 +138,7 @@ describe('two blocks kept as written that become neighbours', () => {
 });
 
 describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
-  const SEPARATED = '- see <kbd>A</kbd>\n\n<!-- -->\n\n- see <kbd>B</kbd>\n';
+  const SEPARATED = '- see [A](https://e.com "t")\n\n<!-- -->\n\n- see [B](https://e.com "t")\n';
 
   it('is space between blocks in the editor, not a block of its own', () => {
     const r = read(SEPARATED);
@@ -154,17 +154,17 @@ describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
 
   it('goes when a block between them keeps them apart', () => {
     const out = edited(SEPARATED, (n) => [n[0], para('Between.'), n[1]] as PmNode[]);
-    expect(out).toBe('- see <kbd>A</kbd>\n\nBetween.\n\n- see <kbd>B</kbd>\n');
+    expect(out).toBe('- see [A](https://e.com "t")\n\nBetween.\n\n- see [B](https://e.com "t")\n');
   });
 
   it('goes when one of them changed and they no longer run together', () => {
     const out = edited(SEPARATED, (n) => [para('Now a paragraph.'), n[1]] as PmNode[]);
-    expect(out).toBe('Now a paragraph.\n\n- see <kbd>B</kbd>\n');
+    expect(out).toBe('Now a paragraph.\n\n- see [B](https://e.com "t")\n');
   });
 
   it('goes with the block it came after, when that one is deleted', () => {
     const out = edited(`Intro.\n\n${SEPARATED}`, (n) => [n[0], n[2]] as PmNode[]);
-    expect(out).toBe('Intro.\n\n- see <kbd>B</kbd>\n');
+    expect(out).toBe('Intro.\n\n- see [B](https://e.com "t")\n');
   });
 
   it('does not pile up when a block is put between them and taken out again, three times', () => {
@@ -703,7 +703,7 @@ describe('the last resort for blocks that can’t be kept apart', () => {
   });
 });
 
-describe('a document with Windows or mixed line endings', () => {
+describe('a document with Windows, old Mac or mixed line endings', () => {
   const swap = (n: PmNode[]) => [n[1], n[0], ...n.slice(2)] as PmNode[];
   const BODIES = [
     'Intro\n\nSecond *em* para\nwrapped.\n\n- a\n- b\n\n> quote\n> two\n\n```\ncode\n```\n',
@@ -730,7 +730,7 @@ describe('a document with Windows or mixed line endings', () => {
   ];
 
   it.each(BODIES)('is read as no more than the text says: no carriage return in the editor (%#)', (body) => {
-    for (const text of [crlf(body), mixedEnds(body, draw(3))]) {
+    for (const text of [crlf(body), mixedEnds(body, draw(3)), cr(body), anyEnds(body, draw(3))]) {
       const r = read(text);
       expect(JSON.stringify(r.doc.toJSON())).not.toContain('\\r');
       expect(r.sources.every((s) => !s.text.includes('\r') && !s.lead.includes('\r'))).toBe(true);
@@ -738,7 +738,13 @@ describe('a document with Windows or mixed line endings', () => {
   });
 
   it.each(BODIES)('is written back byte for byte when nothing changed (%#)', (body) => {
-    for (const text of [crlf(body), mixedEnds(body, draw(5)), mixedEnds(body, draw(8))]) {
+    for (const text of [
+      crlf(body),
+      mixedEnds(body, draw(5)),
+      mixedEnds(body, draw(8)),
+      cr(body),
+      anyEnds(body, draw(5)),
+    ]) {
       expect(edited(text, (n) => n)).toBe(text);
     }
   });
@@ -748,9 +754,11 @@ describe('a document with Windows or mixed line endings', () => {
     (_name, body, edit) => {
       const plain = edited(body, edit) ?? '';
       expect(edited(crlf(body), edit)).toBe(crlf(plain));
+      expect(edited(cr(body), edit)).toBe(cr(plain));
       // Mixed: unchanged blocks keep each line's own ending; seen as LF, it is what the LF text gives.
       const mixed = mixedEnds(body, draw(11));
       expect(lfOnly(edited(mixed, edit) ?? '')).toBe(plain);
+      expect(lfOnly(edited(anyEnds(body, draw(12)), edit) ?? '')).toBe(plain);
     },
   );
 
@@ -763,8 +771,12 @@ describe('a document with Windows or mixed line endings', () => {
     expect(edited(fewer, (n) => [...n.slice(0, 1), para('x'), ...n.slice(2)])).toBe('one\n\nx\n\nthree\n');
   });
 
-  it('is not read when a line ends in a carriage return alone', () => {
-    expect(readDoc('one\rtwo\r\n', schema)).toBeNull();
-    expect(readDoc('one\r\ntwo\r', schema)).toBeNull();
+  it('keeps a line end of a carriage return apart from a line feed written after it', () => {
+    // The code is never closed, so it ends with its last line's end: LF straight after it would make one end of two.
+    const text = 'one\n\ntwo\n\n<pre>\nx\n</pre>\n\n```\ncode\r';
+    expect(edited(text, (n) => n)).toBe(text);
+    expect(lfOnly(edited(text, (n) => [...n, para('after')]) ?? '')).toBe(
+      edited(lfOnly(text), (n) => [...n, para('after')]),
+    );
   });
 });

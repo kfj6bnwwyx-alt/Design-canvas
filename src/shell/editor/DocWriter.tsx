@@ -9,17 +9,12 @@ import { titleFieldValue, UNTITLED } from '../docDraft.ts';
 import type { DocEditorApi } from '../useDocEditor.ts';
 import { STUCK_CONFIRM } from './notices.ts';
 import type { RichHandle } from './RichEditor.tsx';
-import type { Unreadable } from './useRichEditor.ts';
 
 const RichEditor = lazy(() => import('./RichEditor.tsx'));
 
 type Mode = 'rich' | 'source';
 
-const UNREADABLE: Record<Unreadable, string> = {
-  complex: 'This document is edited as Markdown: it’s too long or complex to show formatted without risk.',
-  'line-ends':
-    'This document is edited as Markdown: it has a line ending of a carriage return alone, which becomes a line feed.',
-};
+const UNREADABLE = 'This document is edited as Markdown: it’s too long or complex to show formatted without risk.';
 const NOT_LOADED = 'The formatted editor didn’t load, so this is the Markdown.';
 
 /** If the editor's code fails to load or draw, the Markdown is edited instead of the board breaking. */
@@ -143,7 +138,7 @@ export function DocWriter({ editor, fresh }: DocWriterProps) {
   };
   const switchTo = (next: Mode) => {
     // Source shows the last text saved: a change that couldn't be would be lost.
-    if (editor.state === 'stuck' && !window.confirm(STUCK_CONFIRM)) return;
+    if (editor.settle() === 'stuck' && !window.confirm(STUCK_CONFIRM)) return;
     if (next === 'source') editor.setStuck(false);
     setNotice(null);
     setFocusAt('end');
@@ -166,8 +161,9 @@ export function DocWriter({ editor, fresh }: DocWriterProps) {
               body={draft.body}
               onBody={editor.setBody}
               onBlur={editor.flush}
-              onUnreadable={(why) => toSource(UNREADABLE[why])}
+              onUnreadable={() => toSource(UNREADABLE)}
               onStuck={editor.setStuck}
+              onWaiting={editor.setWaiting}
               focusAt={focusAt}
               handle={rich}
             >

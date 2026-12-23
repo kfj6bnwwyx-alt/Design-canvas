@@ -8,7 +8,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { parse as parseEvents, preprocess } from 'micromark';
 import { gfm } from 'micromark-extension-gfm';
 import { MAX_DOC } from './docs.ts';
-import { hasLoneCr, restorer, withoutCr } from './lineEnds.ts';
+import { restorer, withoutCr } from './lineEnds.ts';
 import { projectImagePath } from './projectImage.ts';
 
 /** How deep blocks and inline marks may nest, and how many nodes one document may become: the rest is dropped. */
@@ -16,7 +16,8 @@ export const MAX_DEPTH = 20;
 export const MAX_NODES = 20_000;
 
 export type MdInline =
-  | { t: 'text'; text: string }
+  /** `html`: raw HTML as it was written, shown as the characters it is; the document editor tells it from text. */
+  | { t: 'text'; text: string; html?: true }
   | { t: 'code'; text: string }
   | { t: 'em' | 'strong' | 'del'; children: MdInline[] }
   | { t: 'link'; href: string; children: MdInline[] }
@@ -238,9 +239,11 @@ function inline(node: PhrasingContent, ctx: Ctx, depth: number): MdInline[] {
       return pictured(ctx.defs.get(node.identifier), node.alt, ctx);
     case 'footnoteReference':
       return cite(ctx, node.identifier, node.label ?? node.identifier);
-    // Raw HTML, and anything else with source text, is shown as the characters it was written with.
+    // Raw HTML is shown as the characters it was written with.
+    case 'html':
+      return [{ t: 'text', text: node.value, html: true }];
     default:
-      return 'value' in node ? [text(String(node.value))] : [];
+      return [];
   }
 }
 
@@ -969,15 +972,12 @@ function tiles(source: string, spans: MdSpan[]): boolean {
 
 /**
  * The document's top-level blocks with where each is in the source, for an editor that keeps what it doesn't change
- * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, with a carriage return that
- * doesn't end a CR LF line (a text whose lines end CR LF is read, its offsets those of the text itself), changed
- * by bounding, past the time budget or past `MAX_NODES`, or with blocks that overlap; such a text is better edited as
+ * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, changed by bounding, past the time budget or past `MAX_NODES`, or with blocks that overlap; such a text is better edited as
  * Markdown.
  */
 export function parseMarkdownSpans(source: string, budget = PARSE_BUDGET): MdSpan[] | null {
-  if (hasLoneCr(source)) return null;
   if (!source.includes('\r')) return spansWithMark(source, budget);
-  // Lines ending CR LF are read as LF, the offsets given being the text's own.
+  // Lines ending CR LF, or CR alone, are read as LF, the offsets given being the text's own.
   const at = restorer(source);
   return (
     spansWithMark(withoutCr(source), budget)?.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })) ?? null
