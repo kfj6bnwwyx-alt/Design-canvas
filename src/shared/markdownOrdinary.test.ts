@@ -17,6 +17,10 @@ const upTo = (unit: (i: number) => string, size: number) => {
   return text.slice(0, text.lastIndexOf('\n\n', size) + 1);
 };
 
+/** A project file as far as a document may go: the whole of it, or up to the last blank line within MAX_DOC. */
+const withinLimit = (text: string): string =>
+  text.length <= MAX_DOC ? text : text.slice(0, text.lastIndexOf('\n\n', MAX_DOC) + 1);
+
 /** Ordinary documents, the project's own and made ones up to MAX_DOC, which must parse as the parser alone reads them. */
 function ordinary(): [string, string][] {
   const root = join(__dirname, '../..');
@@ -36,7 +40,7 @@ function ordinary(): [string, string][] {
     `See [docs](https://x.test/a/${i}), [more](https://x.test/b), \`code ${i}\`, \`x.y()\` and <https://x.test/${i}>.\n\n`;
   const prose = 'Well, it’s (mostly) done: the “first” part; the second — maybe? Yes! #3, 50% & $4 / 2 = 2.';
   return [
-    ...files.map((f): [string, string] => [f, readFileSync(f, 'utf8')]),
+    ...files.map((f): [string, string] => [f, withinLimit(readFileSync(f, 'utf8'))]),
     ['sections, 53 KB', upTo(section, 53_000)],
     ['sections, 200 KB', upTo(section, MAX_DOC)],
     ['sections, CRLF', upTo(section, MAX_DOC - 30_000).replace(/\n/g, '\r\n')],
