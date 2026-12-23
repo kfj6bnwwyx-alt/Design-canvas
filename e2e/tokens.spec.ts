@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 
 // The canvas in front of fixtures/tailwind-html, whose pages declare design tokens in tokens.css.
@@ -1004,4 +1005,20 @@ test('a screenshot wears a token edit that is waiting, and leaves it off the pla
   expect(await redIn(page, worn.png)).toBeGreaterThan(100);
   expect(await redIn(page, (await shot({ edits: false })).png)).toBe(0);
   await client.close();
+});
+
+test('an edit of a token declared in a generated file says so on its row', async ({ page, request }) => {
+  // A source beside tokens.css makes it look made from it.
+  const source = 'fixtures/tailwind-html/tokens.scss';
+  await fs.writeFile(source, '');
+  try {
+    await expect.poll(() => request.get('/__canvas/api/context').then((r) => r.text())).toContain('tokens.scss');
+    await openTwoSizes(page);
+    const value = row(page, '--card-radius').locator('input[type="text"]');
+    await value.fill('12px');
+    await value.press('Enter');
+    await expect(page.locator('.edit-generated')).toContainText('tokens.css (looks made from tokens.scss, beside it)');
+  } finally {
+    await fs.rm(source, { force: true });
+  }
 });

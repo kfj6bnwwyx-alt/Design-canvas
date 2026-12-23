@@ -132,6 +132,7 @@ export function useShell(): ShellView {
     selection,
     scoped: ui.scoped,
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
+    context: config.context,
     review: config.review,
   });
   const { edits, sending } = editing;
@@ -250,6 +251,7 @@ export function useShell(): ShellView {
     layers,
     inSource: (t) => isInSource(t, editing.sentEdits.sent),
     ledger: editing.ledger,
+    takenBack: editing.takenBack,
     undone: (from, to) => editing.takenBack.undone(from, to),
     report: claude.report,
     typedLost: (typed) =>

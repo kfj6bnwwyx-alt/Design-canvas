@@ -4,6 +4,7 @@
 
 import type { CommentActivity } from '../../src/shared/activity.ts';
 import { awaitingClaude, type Thread } from '../../src/shared/comment.ts';
+import type { EditHolds } from '../../src/shared/editHolds.ts';
 import { type EditTakes, RUN_TAKER, type Taker } from '../editTakes.ts';
 
 export const THREAD_KEY = 'thread:';
@@ -32,6 +33,14 @@ export function threadHeld(takes: EditTakes, t: Thread | undefined, asking: Take
   if (!t || !awaitingClaude(t)) return undefined;
   const held = takes.heldFrom(t.id, asking);
   return held && `Thread ${t.id} is being answered by ${held.by.name}: leave it to them, and change nothing for it.`;
+}
+
+/** Who has each waiting thread that someone has taken, as the board is told of an edit's (editHolds.ts). */
+export function threadHolds(takes: EditTakes, threads: Thread[]): EditHolds {
+  const held = takes.holders(threads.filter(awaitingClaude).map((t) => t.id));
+  return Object.fromEntries(
+    held.map(({ id, by, until }) => [id, { by: by.id === RUN_TAKER.id ? 'run' : 'session', until }]),
+  );
 }
 
 /** The waiting threads that are now this asker's to answer, and those someone else has. */

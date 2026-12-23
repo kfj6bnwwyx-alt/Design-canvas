@@ -25,7 +25,7 @@ function commentsProps(
   ready: Ready,
   titleOf: (slug: string) => string | undefined,
   comments: CommentsDomain,
-  edits: Pick<EditsDomain, 'list' | 'sent'>,
+  edits: Pick<EditsDomain, 'list' | 'sent' | 'holds'>,
 ): ComponentProps<typeof CommentsPanel> {
   return {
     threads: comments.threads,
@@ -48,6 +48,7 @@ function commentsProps(
     error: comments.commentError,
     me: comments.me,
     names: comments.names,
+    holds: edits.holds,
     linkedEdits: (id) => edits.list.filter((t) => t.edit.thread === id).map((t) => sendState(t, edits.sent[t.edit.id])),
   };
 }

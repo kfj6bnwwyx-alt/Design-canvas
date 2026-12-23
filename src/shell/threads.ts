@@ -1,5 +1,7 @@
 // How the Comments panel words a thread: where it stands with Claude, the edits it became, its age.
+
 import { awaitingClaude, type Thread } from '../shared/comment.ts';
+import type { EditHold } from '../shared/editHolds.ts';
 import type { SendState } from './editSending.ts';
 
 /**
@@ -44,3 +46,19 @@ export function ago(iso: string, now = Date.now()): string {
   if (s < 86_400) return `${Math.floor(s / 3600)}h`;
   return new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
+
+/** What a waiting thread says: that it waits, or who has it. */
+export const waitingText = (hold: EditHold | undefined, agent: string): string => {
+  if (!hold) return `Waiting for ${agent}`;
+  return hold.by === 'run'
+    ? `Being answered by ${agent}’s run from the board`
+    : 'Being answered by a connected session';
+};
+
+/** Under it: what picks it up, or what to do about who has it. */
+export const waitingHint = (hold: EditHold | undefined, agent: string): string => {
+  if (!hold) return `${agent} picks it up with your edits.`;
+  return hold.by === 'run'
+    ? 'The Claude tab shows what it is doing.'
+    : 'If it has gone quiet, stop asking and ask again.';
+};

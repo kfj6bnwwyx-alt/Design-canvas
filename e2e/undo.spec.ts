@@ -481,3 +481,23 @@ test('undoing a sent edit that Claude already took says it may still be applied'
   expect(held.map((e: { status: string }) => e.status)).toEqual(['pending']);
   await client.close();
 });
+
+test('an undone edit that Claude applies anyway comes back as a change to put back', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  const client = await connectClaude();
+  const [taken] = (await pendingFor(client)).edits;
+  await expect(page.locator('.edit-state')).toHaveText('Being applied by a connected session');
+  await undo(page).click();
+  await expect(page.locator('.edit-taken-back')).toContainText('may still apply it');
+  await expect(page.locator('.edit-put-back')).toHaveCount(0);
+
+  await client.callTool({ name: 'mark_applied', arguments: { id: taken.id } });
+  await expect(page.locator('.edit-put-back')).toContainText('the code still has the change');
+  await expect(page.locator('.edit-taken-back')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
+  await client.close();
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});

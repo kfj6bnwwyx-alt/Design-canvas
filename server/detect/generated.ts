@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Generated } from '../../src/shared/context.ts';
+import { BUILD_NAMES, BY_NAME, buildFolderOf, isBuildFolder } from '../../src/shared/looksGenerated.ts';
 import { readOwnFile } from '../ownFile.ts';
 import { gitIgnores } from './gitignore.ts';
 
@@ -8,9 +9,8 @@ import { gitIgnores } from './gitignore.ts';
 // build overwrites what is changed in them. Read from names, the root `.gitignore` as text, and what sits beside what.
 // Nothing is run, and it is only ever said as "looks generated".
 
-/** Folders a build writes, by name; `public/build` and the like are matched by their two last names. */
-const BUILD_NAMES = new Set(['dist', 'build', 'out', '_site', '.next', '.nuxt', '.svelte-kit', '.output']);
-const BUILD_PATHS = ['public/build', 'public/dist', 'static/build', 'static/dist'];
+export { BY_NAME, buildFolderOf, whyGenerated } from '../../src/shared/looksGenerated.ts';
+
 /** Never looked into, and never worth saying: nobody is told not to edit these, or looks there. */
 const NEVER = new Set(['node_modules', '.git', '.canvas', 'coverage', 'vendor', 'bower_components']);
 
@@ -19,7 +19,6 @@ const MAX_DEPTH = 3;
 const MAX_SAID = 20;
 const MAX_ENTRIES = 200;
 
-export const BY_NAME = 'a build folder, by its name';
 export const BY_GIT = 'git ignores it';
 
 /** What makes a stylesheet or script that has one of these beside it, under the same name. */
@@ -29,17 +28,6 @@ const SOURCES: Record<string, string[]> = {
   '.mjs': ['.mts'],
   '.cjs': ['.cts'],
 };
-
-const isBuildFolder = (folder: string) =>
-  BUILD_NAMES.has(folder.slice(folder.lastIndexOf('/') + 1)) ||
-  BUILD_PATHS.some((p) => folder === p || folder.endsWith(`/${p}`));
-
-/** The folder, of those a path is in, that is a build folder by its name. */
-export function buildFolderOf(file: string): string | null {
-  const parts = file.split('/').slice(0, -1);
-  const at = parts.findIndex((_, i) => isBuildFolder(parts.slice(0, i + 1).join('/')));
-  return at < 0 ? null : parts.slice(0, at + 1).join('/');
-}
 
 /** The file beside this one that it looks made from. */
 async function sourceBeside(root: string, file: string): Promise<string | null> {
@@ -121,13 +109,6 @@ export async function findGenerated(root: string, named: string[]): Promise<Gene
   }
   const own = path.basename(root);
   return { folders, files, ...(BUILD_NAMES.has(own) && { projectFolder: own }) };
-}
-
-/** Why a file the context names looks generated, from what was found: by itself, or by the folder it is in. */
-export function whyGenerated(found: Generated, file: string): string | null {
-  if (found.files[file]) return found.files[file];
-  const folder = Object.keys(found.folders).find((f) => file.startsWith(`${f}/`)) ?? buildFolderOf(file);
-  return folder ? `in ${folder}, ${found.folders[folder] ?? BY_NAME}` : null;
 }
 
 const listed = (record: Record<string, string>) =>

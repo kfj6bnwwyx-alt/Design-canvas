@@ -45,6 +45,7 @@ interface Props {
   isDetached: (t: TrackedEdit) => boolean;
   /** Why an applied edit waits to be checked, when something holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
+  generated: (t: TrackedEdit) => string | null;
   /** Open the comment thread an edit came from (one Claude suggested there). */
   onOpenThread: (id: string) => void;
 }
@@ -65,6 +66,7 @@ export function EditsList(props: Props) {
     variantName,
     isDetached,
     uncheckable,
+    generated,
     onOpenThread,
     takenBack,
   } = props;
@@ -97,6 +99,7 @@ export function EditsList(props: Props) {
               variant={t.group ? variantName(t.group) : undefined}
               detached={isDetached(t)}
               uncheckable={uncheckable(t)}
+              generated={generated(t)}
               scaleName={scaleName}
               scale={scale}
               onSelect={onSelect}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { departures } from './departures.ts';
+import { departures, keptDepartures } from './departures.ts';
 import { pageLoads } from './pageLoads.ts';
 
 describe('departures', () => {
@@ -9,5 +9,18 @@ describe('departures', () => {
     pageLoads.note('f');
     expect(departures.lastWith('f', 'e')).toBe(100);
     expect(departures.lastWith('f', 'other')).toBeNull();
+  });
+});
+
+describe('departures kept for the session', () => {
+  it('are known to the tab after it reloads', () => {
+    const held = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => held.get(k) ?? null,
+      setItem: (k: string, v: string) => void held.set(k, v),
+    };
+    keptDepartures(() => storage).note('g', ['e'], 100);
+    pageLoads.note('g');
+    expect(keptDepartures(() => storage).lastWith('g', 'e')).toBe(100);
   });
 });

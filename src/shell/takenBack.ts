@@ -2,12 +2,16 @@
 // no longer has. What someone has already taken stays with them, and is said so. Nothing here sends.
 import type { Edit } from '../shared/edit.ts';
 import type { TrackedEdit } from './edits.ts';
+import type { SourceLedger } from './sourceLedger.ts';
+import { rebaseUndone } from './undoRebase.ts';
 
 export interface TakenBackNote {
   id: string;
   name: string;
   /** `withdrawn`: Claude no longer has it. `kept`: it was already taken (or applied), so it may land. */
   outcome: 'withdrawn' | 'kept';
+  /** The edit as the board had it before the undo, to be put back if what was taken lands. */
+  was?: TrackedEdit;
 }
 
 const sameChanges = (t: TrackedEdit, e: Edit) => JSON.stringify(t.edit.changes) === JSON.stringify(e.changes);
@@ -32,8 +36,24 @@ export function takenBackNotes(
   asked: string[],
   held: Record<string, Edit>,
   name: (id: string) => string,
+  was: (id: string) => TrackedEdit | undefined = () => undefined,
 ): TakenBackNote[] {
-  return asked.map((id) => ({ id, name: name(id), outcome: id in held ? 'kept' : 'withdrawn' }));
+  return asked.map((id) => ({ id, name: name(id), outcome: id in held ? 'kept' : 'withdrawn', was: was(id) }));
+}
+
+/** The edits whose taker has applied them after all: the code now has a change the board undid. */
+export function landedSends(notes: TakenBackNote[], sent: Record<string, Edit>): TrackedEdit[] {
+  return notes.flatMap(({ id, outcome, was }) => {
+    const status = sent[id]?.status;
+    return outcome === 'kept' && was && (status === 'applied' || status === 'verified') ? [was] : [];
+  });
+}
+
+/** The board's edits with the changes that take those out of the code again, unsent (undoRebase.ts). */
+export function putBackLanded(edits: TrackedEdit[], landed: TrackedEdit[], ledger?: SourceLedger): TrackedEdit[] {
+  const ids = new Set(landed.map((t) => t.edit.id));
+  const from = [...edits.filter((t) => !ids.has(t.edit.id)), ...landed];
+  return rebaseUndone(edits, from, (t) => ids.has(t.edit.id), ledger);
 }
 
 /**

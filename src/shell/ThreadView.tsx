@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { describeAnchor, type Thread } from '../shared/comment.ts';
+import type { EditHolds } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
 import type { SendState } from './editSending.ts';
 import { MessageText } from './MentionField.tsx';
 import { ThreadReply } from './ThreadReply.tsx';
-import { claudeState, linkedSummary } from './threads.ts';
+import { claudeState, linkedSummary, waitingHint, waitingText } from './threads.ts';
 import { useBusyAction } from './useBusyAction.ts';
+import { useThreadHold } from './useThreadHold.ts';
 
 export interface ThreadViewProps {
   /** Threads whose element no screen showing their page can find. */
@@ -26,6 +28,8 @@ export interface ThreadViewProps {
   error?: string;
   /** Who can be mentioned: Claude, you, and everyone who has commented. */
   names: string[];
+  /** Who has each asked thread that someone has taken. */
+  holds: EditHolds;
   /** Where each edit Claude suggested for a thread stands, by thread id. */
   linkedEdits: (threadId: string) => SendState[];
 }
@@ -56,7 +60,7 @@ export function ThreadView({ thread: t, ...props }: { thread: Thread } & ThreadV
       </div>
       {props.error && <p className="thread-flag is-block">{props.error}</p>}
       <ThreadPlace thread={t} {...props} />
-      <ClaudeRow thread={t} busy={busy} onAsk={(asking) => act(() => props.onAsk(t.id, asking))} />
+      <ClaudeRow thread={t} holds={props.holds} busy={busy} onAsk={(asking) => act(() => props.onAsk(t.id, asking))} />
       {linked && (
         <p className="thread-linked" title="The canvas resolves the thread once every one is verified.">
           {linked}
@@ -127,15 +131,26 @@ function ThreadPlace({
 }
 
 /** Ask Claude about this thread, see that it's waiting, or take it back. */
-function ClaudeRow({ thread: t, busy, onAsk }: { thread: Thread; busy: boolean; onAsk: (asking: boolean) => void }) {
+function ClaudeRow({
+  thread: t,
+  holds,
+  busy,
+  onAsk,
+}: {
+  thread: Thread;
+  holds: EditHolds;
+  busy: boolean;
+  onAsk: (asking: boolean) => void;
+}) {
+  const hold = useThreadHold(holds, t.id);
   const agent = useAgentName();
   const state = claudeState(t);
   if (t.resolved) return null;
   if (state === 'waiting') {
     return (
       <p className="claude-row">
-        <span className="claude-state is-waiting">Waiting for {agent}</span>
-        <span className="hint">{agent} picks it up with your edits.</span>
+        <span className="claude-state is-waiting">{waitingText(hold, agent)}</span>
+        <span className="hint">{waitingHint(hold, agent)}</span>
         <button type="button" className="link-btn inline" disabled={busy} onClick={() => onAsk(false)}>
           Stop asking
         </button>

@@ -1,12 +1,11 @@
 import { describeAnchor, type Thread } from '../shared/comment.ts';
+import type { EditHolds } from '../shared/editHolds.ts';
 import { threadMentions } from '../shared/mentions.ts';
 import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
 import { MessageText } from './MentionField.tsx';
-import { claudeState } from './threads.ts';
-
-const stateLabel = (state: 'waiting' | 'answered', agent: string) =>
-  state === 'waiting' ? `Waiting for ${agent}` : `${agent} replied`;
+import { claudeState, waitingText } from './threads.ts';
+import { useThreadHold } from './useThreadHold.ts';
 
 interface Props {
   thread: Thread;
@@ -15,10 +14,12 @@ interface Props {
   onOpen: (id: string | null) => void;
   names: string[];
   me: string;
+  holds: EditHolds;
 }
 
 /** A thread in the list: its first message and where it stands. */
-export function ThreadItem({ thread: t, detached, moved, onOpen, names, me }: Props) {
+export function ThreadItem({ thread: t, detached, moved, onOpen, names, me, holds }: Props) {
+  const hold = useThreadHold(holds, t.id);
   const agent = useAgentName();
   const first = t.messages[0];
   const replies = t.messages.length - 1;
@@ -40,7 +41,11 @@ export function ThreadItem({ thread: t, detached, moved, onOpen, names, me }: Pr
         ) : (
           moved.has(t.id) && <span className="thread-flag">Its element may have changed</span>
         )}
-        {claude && <span className={`claude-state is-${claude}`}>{stateLabel(claude, agent)}</span>}
+        {claude && (
+          <span className={`claude-state is-${claude}`}>
+            {claude === 'waiting' ? waitingText(hold, agent) : `${agent} replied`}
+          </span>
+        )}
         {!t.resolved && me && threadMentions(t, me) && <span className="mentions-you">Mentions you</span>}
       </button>
     </li>

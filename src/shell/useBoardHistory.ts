@@ -15,6 +15,7 @@ import type { BoardActionsApi } from './useBoardActions.ts';
 import { type DraftTextApi, useDraftText } from './useDraftText.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { SelectionApi } from './useSelection.ts';
+import { type TakenBackApi, useLandedSends } from './useTakenBack.ts';
 import { type UndoApi, useUndo } from './useUndo.ts';
 
 interface Options {
@@ -30,11 +31,15 @@ interface Options {
   ledger?: SourceLedger;
   /** Undo went from one list of edits to another: one sent and still waiting is taken back. */
   undone?: (from: TrackedEdit[], to: TrackedEdit[]) => void;
+  /** Sends undo couldn't take back, to be put back once applied. */
+  takenBack?: TakenBackApi;
   /** Says what went wrong, where other failures on the board are said. */
   report: (err: Error) => void;
   /** Text someone typed in a draft that the file, changed since, had no place for: to be given back. */
   typedLost?: (typed: string) => void;
 }
+
+const NOTHING_TAKEN: TakenBackApi = { notes: [], undone: async () => {}, landed: [], settled: () => {} };
 
 interface BoardHistoryApi {
   draftText: DraftTextApi;
@@ -53,6 +58,7 @@ export function useBoardHistory({
   inSource,
   ledger,
   undone,
+  takenBack = NOTHING_TAKEN,
   report,
   typedLost,
 }: Options): BoardHistoryApi {
@@ -77,6 +83,9 @@ export function useBoardHistory({
     }
     if (!stillDrawn(selection.selection, visibleBoard(to.board, layers), sizes)) selection.setSelection(null);
   });
+  useLandedSends(takenBack, edits, ledger, (restored) =>
+    history.reshape((h) => ({ ...h, present: { ...h.present, edits: restored } })),
+  );
   // What the server kept from a save (a hide another tab made, a document's name) goes into every step too.
   const fixed = boards.serverFixed;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each change the server makes

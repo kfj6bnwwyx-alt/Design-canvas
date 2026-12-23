@@ -87,6 +87,8 @@ export interface ElementSnapshot {
   html: string;
   /** The page it's on: path, query and hash. */
   page: string;
+  /** In a dialog, a menu, a popover or a fixed box: something a click opens, that closes as it's drawn again. */
+  inLayer?: true;
   /** Current computed values (including any live overrides). */
   styles: Record<StyleProp, string>;
   display: string;
