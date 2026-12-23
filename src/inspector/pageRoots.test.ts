@@ -35,4 +35,31 @@ describe('onRootMade', () => {
     expect(second).toEqual([a, b]);
     expect(third).toEqual([a, b]);
   });
+
+  it('keeps a frame’s page apart: asked about first, it takes nothing from the page around it', () => {
+    /** A page with an early script, and what tells of a root it makes. */
+    const page = () => {
+      let heard: ((root: ShadowRoot) => void) | null = null;
+      const control: RootControl = {
+        take(fn) {
+          heard = fn;
+        },
+      };
+      const win = { document: document.implementation.createHTMLDocument(''), [ROOTS_KEY]: control };
+      const make = () => {
+        const root = win.document.createElement('div').attachShadow({ mode: 'open' });
+        heard?.(root);
+        return root;
+      };
+      return { win: win as unknown as Window, make };
+    };
+    const [inner, outer] = [page(), page()];
+    const ofInner: ShadowRoot[] = [];
+    const ofOuter: ShadowRoot[] = [];
+    onRootMade(inner.win, (r) => ofInner.push(r));
+    onRootMade(outer.win, (r) => ofOuter.push(r));
+    const [a, b] = [inner.make(), outer.make()];
+    expect(ofInner).toEqual([a]);
+    expect(ofOuter).toEqual([b]);
+  });
 });

@@ -4,7 +4,8 @@
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { FrameLoop } from './frameLoop.ts';
 import { pageFrames } from './frames.ts';
-import { IdleMotion, pageSettled, redrawThenSync } from './idleMotion.ts';
+import { IdleMotion, pageSettled, redrawThenSync, together } from './idleMotion.ts';
+import type { InnerMotion } from './innerMotion.ts';
 import { withLeeway } from './lateFrames.ts';
 import { leftWindow } from './leftWindow.ts';
 import { MotionHold } from './motion.ts';
@@ -55,10 +56,16 @@ export function wakeOnPointer() {
 /**
  * The page's endless motion, and its animation frames where the early script left them to hold, held still while the
  * screen isn't in use and the shell hasn't said to let it run (idleMotion.ts). `report` hears whether anything is held.
+ * With `inner`, the same in the page's own frames.
  */
-export function holdMotionWhenIdle(report: (held: boolean) => void = () => {}) {
+export function holdMotionWhenIdle(report: (held: boolean) => void = () => {}, inner?: InnerMotion) {
   const frames = withLeeway(pageFrames());
-  const idle = new IdleMotion(new MotionHold(), frames, () => pageSettled(frames), report);
+  const css = new MotionHold();
+  const idle = new IdleMotion(inner ? together(css, inner) : css, frames, () => pageSettled(frames), report);
+  if (inner) {
+    inner.onChange = idle.changed;
+    whenParsed(() => inner.start(document));
+  }
   // The board clears the mark when the screen's frame loads, which may come just after this page said it holds.
   const retell = () => {
     idle.retell();

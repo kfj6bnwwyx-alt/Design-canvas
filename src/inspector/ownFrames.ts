@@ -4,6 +4,7 @@
 // them too. A frame from another origin can't be reached, and nothing here tries.
 
 import { attempt } from './attempt.ts';
+import { observerFor } from './docObserver.ts';
 import { openRootsIn } from './openRoots.ts';
 import { onRootMade } from './pageRoots.ts';
 
@@ -97,14 +98,14 @@ class OwnFrames {
   }
 
   readonly observe = (tree: Tree) => {
-    const View = this.doc.defaultView;
     const top = 'documentElement' in tree ? tree.documentElement : tree;
-    if (this.observed.has(tree) || !View?.MutationObserver || !top) return;
-    this.observed.add(tree);
-    const observer = new View.MutationObserver((records) => {
+    if (this.observed.has(tree) || !top) return;
+    const observer = observerFor(this.doc, (records) => {
       this.prune();
       this.seen(records.flatMap((r) => [...r.addedNodes]));
     });
+    if (!observer) return;
+    this.observed.add(tree);
     observer.observe(top, { childList: true, subtree: true });
     this.stops.push(() => observer.disconnect());
     this.seen([top]);

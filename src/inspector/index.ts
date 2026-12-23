@@ -8,6 +8,7 @@ import { watchContentHeight } from './contentHeight.ts';
 import { refreshOnPointer } from './embedShield.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
+import { InnerMotion } from './innerMotion.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
@@ -58,7 +59,7 @@ function start(shellOrigin: string): void {
   const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
-  const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }));
+  const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }), new InnerMotion());
   const { parts, overlay, picker, pins, working, similar, previews, chosen, use, styles, scripts } = createParts(
     send,
     motion.allow,
