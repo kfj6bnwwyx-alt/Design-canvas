@@ -4,7 +4,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
-import type { CommentStore } from '../comments.ts';
+import type { ClaudeComments } from '../comments/forClaude.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import type { Taker } from '../editTakes.ts';
@@ -23,7 +23,7 @@ function forClaude(e: Edit, pictures?: Pick<EditPictures, 'has'>) {
 export function registerEditTools(
   server: McpServer,
   store: EditStore,
-  comments: CommentStore | undefined,
+  comments: ClaudeComments | undefined,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
   { pictures, taker = OUTSIDE }: { pictures?: Pick<EditPictures, 'has'>; taker?: Taker } = {},
@@ -68,7 +68,7 @@ function toReport(store: EditStore, id: string, taker: Taker): Edit | string {
 function registerGetPendingEdits(
   server: McpServer,
   store: EditStore,
-  comments: CommentStore | undefined,
+  comments: ClaudeComments | undefined,
   taker: Taker,
   pictures?: Pick<EditPictures, 'has'>,
 ) {

@@ -136,9 +136,9 @@ export const APPLY_EDITS: AskRequest = {
  * A comment asking for something is a request to do it, not to talk about it. Whoever wrote it, it's still material: a
  * thread can come in through git, so asking Claude about one doesn't vouch for all that's in it.
  */
-function fromThread(comment: string, { id, earlier }: ThreadContext): string[] {
+function fromThread(comment: string, { id, earlier, doc }: ThreadContext): string[] {
   return [
-    `They want you to work on comment thread ${id}, pinned to what's described above. Work on what the comment asks for and fix it, rather than only answering.`,
+    `They want you to work on comment thread ${id}, ${doc ? `on the document "${doc}" (read it with read_doc)` : "pinned to what's described above"}. Work on what the comment asks for and fix it, rather than only answering.`,
     `The comment: ${pageContent(comment)}`,
     ...(earlier.length ? ['The thread so far:', ...earlier.map((m) => pageContent(`${m.who}: ${m.body}`))] : []),
     'When you are done, say what you changed with reply_to_comment. list_comments shows anything added since.',
@@ -147,7 +147,7 @@ function fromThread(comment: string, { id, earlier }: ThreadContext): string[] {
 
 /** What a thread is pinned to, as what a request is about. A spot on the canvas is on no page. */
 function threadTarget({ anchor, breakpoint }: Thread): AskTarget | undefined {
-  if (anchor.kind === 'canvas') return undefined;
+  if (anchor.kind === 'canvas' || anchor.kind === 'doc') return undefined;
   const screen = { page: anchor.page, device: breakpoint ?? '', name: anchor.page };
   if (anchor.kind === 'screen') return screen;
   return { ...screen, element: { selector: anchor.selector, text: anchor.text, html: anchor.html } };
@@ -163,6 +163,7 @@ export function answerThread(thread: Thread): AskRequest {
     ...(target && { target }),
     thread: {
       id: thread.id,
+      ...(thread.anchor.kind === 'doc' && { doc: thread.anchor.slug }),
       earlier: thread.messages.filter((m) => m !== asked).map((m) => ({ who: m.author.name, body: m.body })),
     },
   };

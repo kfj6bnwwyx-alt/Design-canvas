@@ -200,8 +200,14 @@ export class CommentStore {
   /** Threads pinned to `from` now belong to `to`: a draft's page became a real one. */
   async movePage(from: string, to: string, who: Actor): Promise<void> {
     for (const { id, anchor, breakpoint } of this.list()) {
-      if (anchor.kind !== 'canvas' && anchor.page === from)
-        await this.move(id, { ...anchor, page: to }, breakpoint, who);
+      if ('page' in anchor && anchor.page === from) await this.move(id, { ...anchor, page: to }, breakpoint, who);
+    }
+  }
+
+  /** A document's file was renamed: the threads on it follow, as its cards do. */
+  async moveDoc(from: string, to: string, who: Actor): Promise<void> {
+    for (const { id, anchor } of this.list()) {
+      if (anchor.kind === 'doc' && anchor.slug === from) await this.move(id, { kind: 'doc', slug: to }, undefined, who);
     }
   }
 

@@ -95,6 +95,18 @@ describe('pinSpots', () => {
   });
 });
 
+describe('a thread on a whole document', () => {
+  it('sits on its card, and nowhere when the board has none', () => {
+    const t = thread('t_one', '2026-12-01T09:00:00Z', { kind: 'doc', slug: 'pricing' });
+    const card = { id: 'd_a', slug: 'pricing', x: 100, y: 40, width: 200 };
+    const with_ = board({ threads: [t] });
+    expect(pinSpots({ ...with_, board: { ...with_.board, docs: [card] } })).toMatchObject([
+      { screen: null, x: 270, y: 40 },
+    ]);
+    expect(pinSpots(with_)).toEqual([]);
+  });
+});
+
 describe('placedThreads and spotFor', () => {
   it('finds a thread’s pin and the threads that have one', () => {
     const t = thread('t_one', '2026-12-01T09:00:00Z', { kind: 'canvas', x: 1, y: 1 });

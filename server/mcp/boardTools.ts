@@ -435,6 +435,8 @@ type BoardOptions = Required<
     | 'activity'
     | 'comments'
     | 'taker'
+    | 'hiddenDocs'
+    | 'taker'
     | 'suggest'
     | 'drafts'
     | 'docs'

@@ -34,6 +34,8 @@ export interface AskRequest {
 export interface ThreadContext {
   id: string;
   earlier: { who: string; body: string }[];
+  /** The document it's on, by slug, when it's on a whole document. */
+  doc?: string;
 }
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';

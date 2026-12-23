@@ -14,7 +14,7 @@ import type { ActivityLog } from '../activity.ts';
 import { CLAUDE } from '../activity.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
-import type { CommentStore } from '../comments.ts';
+import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditPictures } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import type { Taker } from '../editTakes.ts';
@@ -78,7 +78,9 @@ export interface McpOptions {
     fullPage: boolean,
   ) => Promise<{ png: Buffer; takenAt: number; width: number; wanted: number; fresh?: boolean } | string>;
   activity?: ActivityLog;
-  comments?: CommentStore;
+  comments?: ClaudeComments;
+  /** The documents kept from Claude, whose comments the activity log isn't to repeat. */
+  hiddenDocs?: () => Set<string>;
   /** Screens that aren't in the app yet. */
   drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots'>;
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
@@ -115,6 +117,7 @@ export function createMcpServer(
     seen,
     activity,
     comments,
+    hiddenDocs = () => new Set<string>(),
     drafts,
     docs,
     approvals,
@@ -151,6 +154,9 @@ export function createMcpServer(
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
   if (approvals) registerApprovalTool(server, approvals);
-  registerResources(server, store, context, activity, pictures);
+  const shown = activity && {
+    recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),
+  };
+  registerResources(server, store, context, shown, pictures);
   return server;
 }

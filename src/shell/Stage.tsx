@@ -96,6 +96,8 @@ interface Props {
   docs: { bySlug: Record<string, DocInfo>; loaded: boolean };
   onOpenDoc: (id: string) => void;
   onDocChange: (id: string, patch: Partial<Doc>) => void;
+  /** A press on a document's card with the Comment tool. */
+  onCommentDoc: (doc: Doc) => void;
   /** The Connector tool drew a line between these ends. */
   onConnect: (from: ConnectorEnd, to: ConnectorEnd) => void;
   /** A selected line's end was dragged somewhere new. */
@@ -282,7 +284,13 @@ export function Stage(props: Props) {
   });
 
   const docEvents = useStableEvents<DocEvents>({
-    onPointerDown: (e, d) => dragItem(e, { kind: 'doc', id: d.id }, d),
+    // With the Comment tool a press on a card starts a comment on the document, and drags nothing.
+    onPointerDown: (e, d) => {
+      if (tool !== 'comment' || canPan || e.button !== 0) return dragItem(e, { kind: 'doc', id: d.id }, d);
+      e.stopPropagation();
+      e.preventDefault();
+      props.onCommentDoc(d);
+    },
     onWidthPointerDown: dragWidth,
     onOpen: props.onOpenDoc,
     onHideFromAI: (id, hiddenFromAI) => props.onDocChange(id, { hiddenFromAI }),

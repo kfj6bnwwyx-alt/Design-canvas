@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { docPinSpot } from '../shared/docPins.ts';
 import { AgentMarker } from './AgentPresence.tsx';
 import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
@@ -35,7 +36,7 @@ export interface BoardStageProps {
     | 'pointing'
   >;
   selection: Pick<SelectionDomain, 'canvasSel' | 'selected' | 'clearSelection' | 'selectItem'>;
-  comments: Pick<CommentsDomain, 'closeFloating' | 'pinRects' | 'placeComment'>;
+  comments: Pick<CommentsDomain, 'closeFloating' | 'pinRects' | 'placeComment' | 'threads'>;
   claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report' | 'runs'>;
   /** Drawn over the board in screen px. */
   children?: ReactNode;
@@ -86,6 +87,12 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       docs={board.docs}
       onOpenDoc={(id) => board.setOpenDoc({ id, edit: false })}
       onDocChange={board.updateDoc}
+      onCommentDoc={(doc) => {
+        comments.closeFloating();
+        const slug = doc.slug;
+        const on = comments.threads.filter((t) => t.anchor.kind === 'doc' && t.anchor.slug === slug);
+        comments.placeComment({ kind: 'doc', slug }, docPinSpot(doc, on.filter((t) => !t.resolved).length));
+      }}
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {

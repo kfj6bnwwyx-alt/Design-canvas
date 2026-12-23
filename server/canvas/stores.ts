@@ -1,8 +1,9 @@
-import { ActivityLog } from '../activity.ts';
+import { ActivityLog, CANVAS } from '../activity.ts';
 import { BoardFile } from '../board.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
+import { isHiddenThread } from '../comments/forClaude.ts';
 import { CommentStore } from '../comments.ts';
-import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
+import { DocFiles, docCardSlugs, docsHiddenFromAI, withDocCardsRenamed } from '../documents.ts';
 import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
 import { RUN_TAKER } from '../editTakes.ts';
@@ -14,13 +15,21 @@ import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfV
 type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
-async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: Runs) {
+async function openComments(
+  root: string,
+  events: EventStream,
+  activity: ActivityLog,
+  claude: Runs,
+  hidden: () => Set<string>,
+) {
   const comments = new CommentStore(
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
     (event, thread, who, body) => {
       activity.recordThread(event, thread, who, body, claude.agentName());
-      handOverThread(claude, event, thread, who, body);
+      // A thread on a document hidden from Claude is never handed to it, so it doesn't stay waiting either.
+      if (isHiddenThread(thread, hidden())) releaseThread(`thread:${thread.id}`, comments);
+      else handOverThread(claude, event, thread, who, body);
     },
   );
   claude.onRequestEnded((key) => releaseThread(key, comments));
@@ -57,14 +66,15 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // Who did what: you (by your git name), Claude (over MCP) or the canvas (verification).
   const activity = new ActivityLog(root, (e) => events.send('activity', e));
   await activity.load();
-  const comments = await openComments(root, events, activity, claude);
+  // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
+  const savedBoard = new BoardFile(root);
+  await savedBoard.load();
+  const hidden = () => docsHiddenFromAI(savedBoard.get());
+  const comments = await openComments(root, events, activity, claude, hidden);
   const pictures = new EditPictures();
   const edits = await openEdits(root, events, activity, comments, claude, pictures);
   // What a run took and didn't apply is free for whoever asks next.
   claude.onRunEnded(() => edits.takes.releaseAll(RUN_TAKER));
-  // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
-  const savedBoard = new BoardFile(root);
-  await savedBoard.load();
   // The edits made on the canvas, sent or not, in .canvas/tracked-edits.json: shared through git like the board.
   const trackedEdits = new TrackedEditsFile(root);
   await trackedEdits.load();
@@ -77,7 +87,11 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // back (`keepSavedDocSlugs`, in the board's route).
   const docs = new DocFiles(root, (stamps, omitted) => events.send('docs', { docs: stamps, omitted }), {
     cards: () => docCardSlugs(savedBoard.get()),
-    renaming: (from, to) => savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
+    renaming: (from, to) =>
+      Promise.all([
+        savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
+        comments.moveDoc(from, to, CANVAS),
+      ]),
   });
   // A file of the project's that couldn't be read, found while running, is told to every tab (`useKeptBoard`).
   savedBoard.onSaid((saying) => events.send(saying.kind === 'kept' ? 'board-kept' : 'board-unreadable', saying));

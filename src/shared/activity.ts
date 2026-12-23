@@ -31,6 +31,8 @@ export interface ActivityEvent {
   thread?: string;
   /** The screen's id, for a screen's events (ready for dev). */
   screen?: string;
+  /** The document's slug, for a comment on a whole document. */
+  doc?: string;
   /** Who was asked, for a thread's `asked` and `unasked`: the agent chosen at the time. Claude when it's missing. */
   agent?: string;
   page: string;
@@ -53,7 +55,7 @@ export function parseActivity(v: unknown): ActivityEvent | null {
   if (!isObject(v) || !isText(v.at) || !isText(v.event) || !isObject(v.who)) return null;
   if (!ACTORS.includes(v.who.kind) || !isText(v.who.name)) return null;
   const fields = [v.page, v.selector, v.text, v.changes];
-  const optional = [v.edit, v.thread, v.screen, v.agent, v.variant, v.detail];
+  const optional = [v.edit, v.thread, v.screen, v.doc, v.agent, v.variant, v.detail];
   if (!fields.every(isText) || !optional.every((o) => o === undefined || isText(o))) return null;
   return v as unknown as ActivityEvent;
 }

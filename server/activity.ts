@@ -9,7 +9,7 @@ import {
   parseActivity,
   type ScreenActivity,
 } from '../src/shared/activity.ts';
-import type { Thread } from '../src/shared/comment.ts';
+import { pageOf, type Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { samePage } from '../src/shared/paths.ts';
 import { appendOwnFile, canvasFile, readOwnTail } from './ownFile.ts';
@@ -83,7 +83,8 @@ export class ActivityLog {
       who,
       event,
       thread: thread.id,
-      page: a.kind === 'canvas' ? '' : a.page,
+      page: pageOf(a) ?? '',
+      ...(a.kind === 'doc' && { doc: a.slug }),
       selector: a.kind === 'element' ? a.selector : '',
       text: a.kind === 'element' ? a.text : '',
       changes: '',

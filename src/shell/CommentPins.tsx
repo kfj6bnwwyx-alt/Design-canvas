@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
-import type { FrameModel } from './board.ts';
+import type { Doc, FrameModel } from './board.ts';
 import { CommentCard } from './CommentCard.tsx';
 import type { Size } from './camera.ts';
 import { MentionField } from './MentionField.tsx';
@@ -15,6 +15,8 @@ interface Props {
   /** Who can be mentioned in a new comment. */
   names: string[];
   frames: FrameModel[];
+  /** The documents' cards on show, whose threads are pinned to them. */
+  docs: Doc[];
   sizes: Record<string, Size>;
   connected: Record<string, boolean>;
   /** Where each screen sees pinned elements: followed here, every frame, rather than by the whole shell. */
@@ -56,7 +58,7 @@ const pinClass = (selected: boolean, moved: boolean | undefined, resolved: boole
 export function CommentPins({ view, selectedId, floating, draft, onOpen, onPost, onCancel, ...props }: Props) {
   const rects = useSyncExternalStore(props.rects.subscribe, props.rects.get);
   // Resolved threads leave the canvas, except the one open in the panel.
-  const spots = placePins(props.threads, props.frames, props.sizes, props.connected, rects).spots.filter(
+  const spots = placePins(props.threads, props.frames, props.sizes, props.connected, rects, props.docs).spots.filter(
     (s) => !s.thread.resolved || s.thread.id === selectedId,
   );
   const floatingSpots = floating ? spots.filter((s) => s.thread.id === floating.id) : [];
