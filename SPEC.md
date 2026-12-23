@@ -357,7 +357,7 @@ A brief, a decision or a spec belongs beside the screens it's about, where the p
 - The *too many documents* notice (over 200 files) is only in the server's log.
 - A file renamed by hand on disk doesn't move its card, and an undo can briefly bring back an old name until the server corrects it.
 - Where a worker can't start, a very large document on a slow device can lose its formatting at the end (the page's parse budget is about a second), and bounding can change how a hostile one draws.
-- A `write_doc` title that matches a hidden document makes `<name>-2`, which shows the name is taken.
+- A `write_doc` title that matches a hidden document makes `<name>-2`, which shows the name is taken. Accepted: hiding it would mean a random suffix on every new name, and refusing the title would still tell.
 
 ### Headings (done)
 
