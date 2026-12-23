@@ -132,6 +132,7 @@ export function useShell(): ShellView {
     selection,
     scoped: ui.scoped,
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
+    context: config.context,
     review: config.review,
   });
   const { edits, sending } = editing;

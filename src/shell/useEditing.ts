@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
+import type { ProjectContext } from '../shared/context.ts';
+import { generatedWarning } from '../shared/looksGenerated.ts';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
@@ -44,6 +46,8 @@ interface Options {
   scoped: boolean;
   /** Where each design token is declared in the project, for the edit that changes it. */
   tokenFiles: Record<string, string[]>;
+  /** What the project's files say, for warning of an edit a build would overwrite. */
+  context: ProjectContext | null;
   /** The screens show a deployed site (`--review`). */
   review: boolean;
 }
@@ -64,6 +68,8 @@ export interface EditingApi {
   onTokensRead: TokenReadsApi['answered'];
   /** Why an applied edit waits to be checked, in words for its row; null when nothing holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
+  /** What a row says where the files its edit goes into look generated. */
+  generated: (t: TrackedEdit) => string | null;
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
   probeNotes: string[];
   /** What edits are limited to, when they are. */
@@ -82,6 +88,7 @@ export function useEditing({
   selection,
   scoped,
   tokenFiles,
+  context,
   review,
 }: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
@@ -195,6 +202,7 @@ export function useEditing({
     tokens,
     onTokensRead: reads.answered,
     uncheckable,
+    generated: (t: TrackedEdit) => generatedWarning(t.edit, context),
     probeNotes: probes.notes,
     scope,
     scopeDevice,

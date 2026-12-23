@@ -98,6 +98,8 @@ interface EditRowProps {
   detached: boolean;
   /** Why an applied edit waits to be checked: a token no page declares, a change a variant's class shadows everywhere, a site not deployed yet. */
   uncheckable: string | null;
+  /** What it would be written to looks made by a build. */
+  generated?: string | null;
   scaleName: string;
   /** The project's scale, asked which of the element's classes set a changed prop only in passing. */
   scale?: CssScale;
@@ -106,6 +108,16 @@ interface EditRowProps {
   onOpenThread: (id: string) => void;
   onResend: (id: string) => void;
   onWithdraw: (id: string) => void;
+}
+
+/** Why it waits to be checked, and whether a build would overwrite what it changes. */
+function Warnings({ uncheckable, generated }: { uncheckable: string | null; generated?: string | null }) {
+  return (
+    <>
+      {uncheckable && <p className="edit-unchecked">{uncheckable}</p>}
+      {generated && <p className="edit-generated">{generated}</p>}
+    </>
+  );
 }
 
 /** What undo left to say of the edit: the code still has a change, or Claude had it. */
@@ -165,6 +177,7 @@ export function EditRow({
   variant,
   detached,
   uncheckable,
+  generated,
   scaleName,
   scale,
   takenBack,
@@ -227,7 +240,7 @@ export function EditRow({
         </p>
       )}
       <UndoNotes putBack={t.putBack && state !== 'applied' && state !== 'verified'} takenBack={takenBack} />
-      {uncheckable && <p className="edit-unchecked">{uncheckable}</p>}
+      <Warnings uncheckable={uncheckable} generated={generated} />
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
         {label}

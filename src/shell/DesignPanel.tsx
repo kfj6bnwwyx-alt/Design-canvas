@@ -25,6 +25,7 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
       | 'variantName'
       | 'isDetached'
       | 'uncheckable'
+      | 'generated'
       | 'takenBack'
     >;
   comments: Pick<CommentsDomain, 'openFromList'>;
@@ -58,6 +59,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       variantName={edits.variantName}
       isDetached={edits.isDetached}
       uncheckable={edits.uncheckable}
+      generated={edits.generated}
       onOpenThread={(id) => {
         view.setPanelView('comments');
         comments.openFromList(id);
