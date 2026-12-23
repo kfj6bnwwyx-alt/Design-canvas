@@ -440,10 +440,11 @@ test('an item that arrives a second after a screen is let go is drawn within a s
     .evaluate((el) => (el.ownerDocument.defaultView as unknown as { __arrived: [number, number][] }).__arrived);
   const when = arrived[arrived.length - 1]?.[0] ?? 0;
   await waitFor(4000);
-  const seen = await timedHeights(page);
-  const before = seen.filter(([t]) => t < when).at(-1)?.[1] ?? 0;
-  // The item is 120 px, and nothing else comes in the next four seconds.
-  const at = shownAt(seen, before + 100, when);
+  const before = (await timedHeights(page)).filter(([t]) => t < when).at(-1)?.[1] ?? 0;
+  // The item is 120 px, and nothing else comes in the next four seconds. A busy board's recorder can be behind what's
+  // drawn, so its sight of the taller screen is waited for; how late that was is still what's judged.
+  await waitShown(page, before + 100);
+  const at = shownAt(await timedHeights(page), before + 100, when);
   // How late depends on when the screen is let go: the window is kept taller for 1.5 times the feed's rhythm, so from
   // 0.6 s to 3.4 s over let-go moments (docs/gaps.md). This moment, about a second before an item, measures about 1.5 s or
   // less; the point is that it is drawn then and not nine seconds late.
