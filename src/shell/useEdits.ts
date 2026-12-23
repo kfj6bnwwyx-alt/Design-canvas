@@ -114,7 +114,13 @@ export function useEdits(
     restoreList(work, merged, standing?.inSource);
     setCarried((last) => ({ before, after: merged, n: (last?.n ?? 0) + 1 }));
   };
-  useSavedEdits(target, { edits, setEdits, latest, adopt, ...(standing && { isSent: standing.isSent }) });
+  useSavedEdits(target, {
+    edits,
+    setEdits,
+    latest,
+    adopt,
+    ...(standing && { isSent: standing.isSent, isVerified: standing.verified }),
+  });
 
   return {
     edits,

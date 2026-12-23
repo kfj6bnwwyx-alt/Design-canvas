@@ -56,15 +56,47 @@ describe('mergeEdits', () => {
     }
   });
 
-  it('puts two new edits of one element together under the project’s id, unless Claude was sent one', () => {
+  it('puts two new edits of one element together under the project’s id', () => {
     const other = ctx();
     other.idFor = () => 'e_othr_01';
     const mine = change([], 'width', '30px', 'a', other);
     const merged = mergeEdits([], mine, base);
     expect(merged.map((t) => t.edit.id)).toEqual([base[0].edit.id]);
     expect(read(merged)).toEqual([['gap:10px>20px', 'width:10px>30px']]);
-    for (const id of [base[0].edit.id, 'e_othr_01'])
-      expect(mergeEdits([], mine, base, { isSent: (i) => i === id })).toHaveLength(2);
+    // Claude knows both, so both stay.
+    expect(mergeEdits([], mine, base, { isSent: () => true })).toHaveLength(2);
+  });
+
+  describe('when Claude was sent one of the two', () => {
+    const other = ctx();
+    other.idFor = () => 'e_othr_01';
+    const sent = base;
+    const unsent = change(change([], 'gap', '33px', 'a', other), 'width', '30px', 'a', other);
+    const isSent = (id: string) => id === sent[0].edit.id;
+    const both = [['gap:10px>33px', 'width:10px>30px']];
+
+    it('keeps the sent one’s id, and the unsent change stands, whichever side each is on', () => {
+      for (const merged of [mergeEdits([], unsent, sent, { isSent }), mergeEdits([], sent, unsent, { isSent })]) {
+        expect(merged.map((t) => t.edit.id)).toEqual([sent[0].edit.id]);
+        expect(read(merged).map((c) => [...c].sort())).toEqual(both);
+      }
+    });
+
+    it('takes the unsent change alone once the sent one is verified: the rest is in the source', () => {
+      const more = change(sent, 'margin', '2px');
+      const merged = mergeEdits([], unsent, more, { isSent, isVerified: (t) => isSent(t.edit.id) });
+      expect(merged.map((t) => t.edit.id)).toEqual([sent[0].edit.id]);
+      expect(read(merged)).toEqual([['gap:10px>33px', 'width:10px>30px']]);
+    });
+
+    it('is one still when the other browser had saved its own and goes on changing it', () => {
+      // This tab held `unsent`; the project has since folded it into the sent edit.
+      const project = mergeEdits([], unsent, sent, { isSent });
+      const mine = change(unsent, 'height', '40px', 'a', other);
+      const merged = mergeEdits(unsent, mine, project, { isSent });
+      expect(merged.map((t) => t.edit.id)).toEqual([sent[0].edit.id]);
+      expect(read(merged)[0]).toContain('height:10px>40px');
+    });
   });
 
   it('never puts a token’s edit together from two', () => {
