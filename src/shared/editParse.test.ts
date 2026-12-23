@@ -150,3 +150,20 @@ describe('isEdit for a change a variant class overrides', () => {
     expect(isEdit({ ...edit, changes: [bad] })).toBe(false);
   });
 });
+
+describe('isEdit for an edit that says how far it reaches', () => {
+  it('takes a count and the screens it is over', () => {
+    expect(isEdit({ ...edit, similar: { count: 5, screens: 2 } })).toBe(true);
+    expect(isEdit({ ...edit, similar: { count: 201, screens: 1, atLeast: true } })).toBe(true);
+  });
+
+  it.each([
+    ['no screens', { count: 5 }],
+    ['none at all', { count: 0, screens: 0 }],
+    ['more than a board holds', { count: 5, screens: 5000 }],
+    ['words', { count: 'many', screens: 2 }],
+    ['a bare number', 5],
+  ])('refuses %s', (_, similar) => {
+    expect(isEdit({ ...edit, similar })).toBe(false);
+  });
+});

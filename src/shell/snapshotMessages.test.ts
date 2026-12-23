@@ -47,6 +47,14 @@ describe('takenFromLive', () => {
   });
 });
 
+describe('what Show similar says', () => {
+  it('goes to a snapshot, and is heard from it and from the live page under it', () => {
+    expect(sentToSnapshot({ type: 'show-similar', ask: null })).toBe(true);
+    expect(takenFromSnapshot(say('similar-found'))).toBe(true);
+    expect(takenFromLive(say('similar-found'), true)).toBe(true);
+  });
+});
+
 describe('onPage', () => {
   const element = { id: 'e1', tag: 'h1', page: '/__canvas-snapshot/s1?v=3', selector: 'h1' } as ElementSnapshot;
 

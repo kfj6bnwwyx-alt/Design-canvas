@@ -31,6 +31,7 @@ import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
+import type { SimilarApi } from './useSimilar.ts';
 import type { TokensApi } from './useTokens.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
@@ -143,6 +144,8 @@ export interface SelectionDomain
   extends Pick<SelectionApi, 'canvasSel' | 'elementSel' | 'clearSelection' | 'selectItem'>,
     Pick<UiApi, 'pointerOver' | 'copySignal'> {
   selected: SelectionApi['selection'];
+  /** Outlining and counting what is like the selected element, in every screen. */
+  similar: SimilarApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
   selectInPage: (t: TrackedEdit) => void;
 }
@@ -344,8 +347,14 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
   };
 }
 
-export function selectionDomain(selection: SelectionApi, ui: UiApi, inspectors: Inspectors): SelectionDomain {
+export function selectionDomain(
+  selection: SelectionApi,
+  ui: UiApi,
+  inspectors: Inspectors,
+  similar: SimilarApi,
+): SelectionDomain {
   return {
+    similar,
     selected: selection.selection,
     canvasSel: selection.canvasSel,
     elementSel: selection.elementSel,

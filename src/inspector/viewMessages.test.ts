@@ -58,6 +58,11 @@ describe('isReadingMessage', () => {
     expect(isReadingMessage(msg('link-at'))).toBe(false);
   });
 
+  it("takes show-similar from a last-seen snapshot's inspector only: a published board has no such control", () => {
+    expect(isReadingMessage(msg('show-similar'), true)).toBe(true);
+    expect(isReadingMessage(msg('show-similar'))).toBe(false);
+  });
+
   it('never takes describe-at, whatever the page', () => {
     expect(isReadingMessage(msg('describe-at'), true)).toBe(false);
   });

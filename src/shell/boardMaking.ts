@@ -12,18 +12,21 @@ import { cardHeights } from './cardHeights.ts';
 import { obstaclesFor } from './freeSpace.ts';
 import { type Rider, ridersOf, withRidersAt } from './headingRiders.ts';
 import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize, headingBox } from './headings.ts';
-import { freeDocAt, freeHeadingAt, freeNoteAt } from './newCardSpot.ts';
+import { acrossNoScreenEdge, freeDocAt, freeHeadingAt, freeNoteAt } from './newCardSpot.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import type { Riding } from './placed.ts';
 import { type SizeRow, sizeRow } from './sizeSets.ts';
 import { tidyWith } from './tidyGrid.ts';
+import type { Box } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 
 /** A note wanted at x, y, moved to the nearest spot in sight and not on top of anything. */
 export function noteNear(b: Board, sizes: Sizes, x: number, y: number, view?: NoteView): Note {
   const heights = cardHeights.all();
-  const wanted = freeNoteSpot(b, heights, x, y, view);
+  // The screen-edge rule of `freeNoteAt` goes into the search: applied after it, it could move the note out of sight.
+  const sight = view && { ...view, allows: (box: Box) => acrossNoScreenEdge(b, sizes, box) };
+  const wanted = freeNoteSpot(b, heights, x, y, sight);
   const at = freeNoteAt(b, sizes, heights, wanted.x, wanted.y);
   return newNote(at.x, at.y);
 }

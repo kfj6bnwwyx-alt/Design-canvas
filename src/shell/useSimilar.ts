@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { NamedThing } from '../shared/names.ts';
+import type { FrameModel } from './board.ts';
+import type { Inspectors } from './bridge.ts';
+import { restingScreens } from './restingScreens.ts';
+import type { ElementSelection } from './selection.ts';
+import { reachOf, type ScreenCount, similarCounts, type Tally, tally } from './similarCounts.ts';
+import { similarReaches } from './similarReaches.ts';
+import { snapshotStore } from './snapshotStore.ts';
+
+/** How often a count still coming in is looked at again: a screen that never answers is given up on. */
+const LOOK_AGAIN = 1000;
+
+export interface SimilarScreen extends ScreenCount {
+  /** The screen's name, as everywhere else. */
+  name: string;
+}
+
+export interface SimilarApi extends Tally {
+  on: boolean;
+  /** Whether what's selected can be looked for. */
+  available: boolean;
+  toggle: () => void;
+  /** Each screen's count, in the board's order; none while it's off. */
+  list: SimilarScreen[];
+  /** A screen's page, or its snapshot, has loaded: ask it too. */
+  tell: (frameId: string) => void;
+  /** Changes with every answer, for what looks at the screens when it does (useResting.ts). */
+  version: number;
+}
+
+const NONE: ScreenCount[] = [];
+
+/** Each screen's count as it stands, looked at again now and then while any is still to come. */
+function useCounts(frames: readonly FrameModel[], on: boolean, version: number): ScreenCount[] {
+  const [tick, setTick] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `tick` say when to look again
+  const counts = useMemo(() => {
+    if (!on) return NONE;
+    const standing = {
+      now: Date.now(),
+      appUp: snapshotStore.isAppUp(),
+      isResting: (id: string) => restingScreens.isResting(id),
+    };
+    return frames.map((f) => similarCounts.count(f.id, standing));
+  }, [frames, on, version, tick]);
+  const waiting = counts.some((c) => c.state === 'counting');
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setTick((n) => n + 1), LOOK_AGAIN);
+    return () => clearInterval(timer);
+  }, [waiting]);
+  return counts;
+}
+
+/**
+ * Show similar: every screen outlines and counts what is like the selected element, until it's turned off or something
+ * else is selected. Not kept for the next selection, since each count can wake every screen at rest.
+ */
+export function useSimilar(
+  inspectors: Pick<Inspectors, 'send'>,
+  frames: readonly FrameModel[],
+  selected: ElementSelection | null,
+  names: readonly NamedThing[],
+): SimilarApi {
+  const version = useSyncExternalStore(similarCounts.subscribe, similarCounts.version);
+  const elementId = selected?.el.id ?? null;
+  const subject = similarCounts.subject();
+  const on = subject !== null && subject.elementId === elementId;
+  const counts = useCounts(frames, on, version);
+
+  const askAll = () => {
+    for (const f of frames) inspectors.send(f.id, { type: 'show-similar', ask: similarCounts.ask() });
+  };
+  const toggle = () => {
+    if (on || !selected) similarCounts.stop();
+    else similarCounts.start(selected);
+    askAll();
+  };
+  const tell = useCallback(
+    (frameId: string) => {
+      const ask = similarCounts.ask();
+      if (ask) inspectors.send(frameId, { type: 'show-similar', ask });
+    },
+    [inspectors],
+  );
+
+  // Something else is selected, or nothing: the outlines go with what they were of.
+  const left = subject !== null && !on;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once for each selection let go
+  useEffect(() => {
+    if (!left) return;
+    similarCounts.stop();
+    askAll();
+  }, [left]);
+
+  const sums = tally(counts);
+  // Kept as each screen answers, so an edit sent while some are still to come says what is known.
+  const answered = counts.some((c) => c.frameId === subject?.frameId && c.count !== null);
+  useEffect(() => {
+    if (on && subject && answered) similarReaches.note(subject, reachOf(subject, counts, frames));
+  }, [on, subject, counts, frames, answered]);
+
+  const nameOf = (id: string) => names.find((n) => n.kind === 'screen' && n.frameId === id)?.name ?? 'Screen';
+  return {
+    ...sums,
+    on,
+    available: !!selected?.el.likeness,
+    toggle,
+    list: counts.map((c) => ({ ...c, name: nameOf(c.frameId) })),
+    tell,
+    version,
+  };
+}

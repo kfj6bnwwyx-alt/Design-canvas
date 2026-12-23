@@ -164,7 +164,7 @@ test('a box can be changed beyond text and spacing: clip, size, flex, colour, op
   await expect(card).toHaveCSS('opacity', '0.5');
   await expect(field('opacity').locator('input')).toHaveValue('50');
 
-  const show = page.getByRole('switch', { name: 'Show' });
+  const show = page.getByRole('switch', { name: 'Show', exact: true });
   await show.click();
   await expect(card).toHaveCSS('visibility', 'hidden');
   await show.click();

@@ -1,9 +1,11 @@
+import type { Edit } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
 import type { FrameModel } from './board.ts';
 import { isInSource, needsSending, toPayload } from './editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
 import { rejectedFor, withRejected } from './rejectedVersions.ts';
+import { similarReaches, withReach } from './similarReaches.ts';
 import { resendPayload } from './staleEdits.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { SentEditsApi } from './useSentEdits.ts';
@@ -69,9 +71,11 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     const v = frames.find((f) => f.id === group)?.variant;
     return v ? v.name.trim() || 'Variant' : undefined;
   };
-  const send = () => sentEdits.send(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
+  /** To Claude, with how many elements are like each one edited as it was last counted. */
+  const sendCounted = (list: Edit[]) => sentEdits.send(withReach(list, similarReaches.of));
+  const send = () => sendCounted(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
 
-  const resend = (id: string) => sentEdits.send(resendPayload(id, edits.edits, sentEdits.sent, variantName));
+  const resend = (id: string) => sendCounted(resendPayload(id, edits.edits, sentEdits.sent, variantName));
 
   /** Versions of a frame's page that have edits: the ordinary screens' ('') and each variant's. */
   const versionsOf = (frame: FrameModel) =>
@@ -96,7 +100,7 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     const toSend = needsSending(chosen, sentEdits.sent);
     // What wasn't chosen goes along as context, marked as turned down.
     const rejected = rejectedFor(next, frame.path, variantName);
-    if (toSend.length) await sentEdits.send(withRejected(toPayload(toSend, variantName), rejected));
+    if (toSend.length) await sendCounted(withRejected(toPayload(toSend, variantName), rejected));
   };
 
   /** A discarded variant takes its edits with it (and back from Claude, if sent). */

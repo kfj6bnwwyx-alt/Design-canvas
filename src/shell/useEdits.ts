@@ -23,6 +23,7 @@ import { editPreviews } from './editPreviews.ts';
 import type { EditContext, Scope, TrackedEdit } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
+import { similarReaches } from './similarReaches.ts';
 import type { TokenChange } from './tokenEdits.ts';
 import { useChanges } from './useChanges.ts';
 import { useEditContext } from './useEditContext.ts';
@@ -100,7 +101,11 @@ export function useEdits(
 
   const frames = board?.frames ?? [];
   const previews = editPreviews(frames, inspectors);
-  const context: EditContext = { ...ids, ...(standing && { verified: standing.verified }) };
+  const context: EditContext = {
+    ...ids,
+    similarOf: similarReaches.of,
+    ...(standing && { verified: standing.verified }),
+  };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
 
   const [carried, setCarried] = useState<EditsCarried | null>(null);

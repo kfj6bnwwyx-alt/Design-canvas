@@ -16,6 +16,7 @@ import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { ElementRegistry } from './registry.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
+import { SimilarMarks } from './similarMarks.ts';
 import { reportLinkAt } from './snapshotLinks.ts';
 import { isReadingMessage } from './viewMessages.ts';
 import {
@@ -58,14 +59,18 @@ function start(boardOrigin: string): void {
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle();
-  const { parts, overlay, picker, pins } = createParts(send, motion.allow);
+  const { parts, overlay, picker, pins, similar } = createParts(send, motion.allow);
   redrawWhileBusy(loop, motion, {
     draw: () => {
       picker.draw();
       pins.update();
+      similar.update();
     },
-    changed: () => pins.pageChanged(),
-    busy: () => picker.active || pins.active,
+    changed: () => {
+      pins.pageChanged();
+      similar.pageChanged();
+    },
+    busy: () => picker.active || pins.active || similar.active,
     inUse: () => picker.inUse,
   });
   listenToShell(boardOrigin, (msg) => {
@@ -103,6 +108,11 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const wheel = forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action));
   const picker = new Picker(send, currentMode, registry, overlay, () => []);
   const pins = new PinTracker(send);
+  const similar = new SimilarMarks(
+    send,
+    (rects) => overlay.drawSimilar(rects),
+    () => picker.selected,
+  );
   const parts: InspectorParts = {
     send,
     setMode: (next) => {
@@ -114,6 +124,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     theme: { set: ignore },
     pins,
     working: { set: ignore },
+    similar: snapshotPage ? similar : undefined,
     use: { set: ignore },
     holdMotion,
     windowUnits: { pin: ignore },
@@ -124,5 +135,5 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     replayPresses: snapshotPage,
     linkAt: snapshotPage ? (x, y) => reportLinkAt(send, x, y) : undefined,
   };
-  return { parts, overlay, picker, pins };
+  return { parts, overlay, picker, pins, similar };
 }
