@@ -21,12 +21,14 @@ describe('a token declared again for some widths', () => {
     expect('media' in ink).toBe(false);
   });
 
-  it('says so with the conditions, and says nothing for a token without them', () => {
-    expect(widthsNote({ media: ['(min-width: 5000px)', 'print'] })).toEqual({
-      text: 'Another value at some widths: (min-width: 5000px), print',
-      title:
-        'The page declares this token again under (min-width: 5000px), print. A change here is for the base declaration only; the other value stays as it is.',
-    });
+  it('says what it is declared as at each condition, that there is another value where that isn’t known, and else nothing', () => {
+    const [gap] = tokenRows([{ ...live[0], mediaValues: [{ media: 'print', declared: 'var(--ink)' }] }], []);
+    const note = widthsNote(gap);
+    expect(note?.lines).toEqual([
+      { media: '(min-width: 5000px)', text: 'At (min-width: 5000px): another value' },
+      { media: 'print', text: 'At print: var(--ink)' },
+    ]);
+    expect(note?.title).toContain('the base declaration only');
     expect(widthsNote({})).toBeNull();
     expect(widthsNote({ media: [] })).toBeNull();
   });

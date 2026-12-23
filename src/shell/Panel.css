@@ -1120,6 +1120,13 @@
   white-space: nowrap;
 }
 
+/* A line for each media query that declares the token again. */
+.token-widths {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* The tokens set on part of the page: rows to read, under the ones that can be changed. */
 .part-tokens > summary {
   cursor: default;

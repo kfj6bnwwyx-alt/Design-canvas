@@ -11,6 +11,7 @@ import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import {
   isMediaList,
+  isMediaValues,
   isThemeSelector,
   isTokenName,
   isTokenValue,
@@ -91,6 +92,7 @@ const liveToken = shape({
   triplet: optional((v) => TRIPLET_FNS.includes(v as TripletFn)),
   themes: optional((v) => Array.isArray(v) && v.length <= MAX_THEMES && v.every(themeDeclaration)),
   media: optional(isMediaList),
+  mediaValues: optional(isMediaValues),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 
