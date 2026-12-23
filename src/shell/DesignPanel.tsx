@@ -41,6 +41,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       selectedId={selected?.kind === 'element' ? selected.el.id : null}
       sink={clipboardSink}
       scaleName={SCALE_NAMES[edits.scale.css]}
+      scale={edits.scale}
       onSelect={(t) => selection.selectInPage(t)}
       onRemove={(t) => edits.resetElement(t.elementId)}
       onResetAll={edits.resetAll}

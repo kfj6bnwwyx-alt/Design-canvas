@@ -1,5 +1,6 @@
 import type { Change, Edit } from '../shared/edit.ts';
 import type { EditHold } from '../shared/editHolds.ts';
+import type { StyleProp } from '../shared/protocol.ts';
 import { useAgentName } from './agentName.ts';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { type SendState, sendState } from './editSending.ts';
@@ -7,9 +8,10 @@ import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
+import type { CssScale } from './scaleCore.ts';
 import { holdLabel } from './staleEdits.ts';
 import { replacesLabel } from './tokenField.ts';
-import { overriddenLabel } from './variantOverride.ts';
+import { overriddenLabel, passingLabel, passingWarning } from './variantOverride.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
   unsent: 'Not sent',
@@ -24,16 +26,19 @@ function ChangeRow({
   change: c,
   scaleName,
   ofToken,
+  passing,
 }: {
   change: Change;
   scaleName: string;
   /** The edit is a token's: its row names the token already, so the change says only what it went from and to. */
   ofToken?: boolean;
+  /** The class that sets the prop only under the pointer, the focus or a press (`hover:p-6`). */
+  passing?: string | null;
 }) {
   // A value that was a token's and is now none's is warned about, as one off the scale is.
   const replaces = !!c.fromToken && !c.token;
   return (
-    <li className={c.offScale || replaces || c.overriddenBy ? 'is-off-scale' : undefined}>
+    <li className={c.offScale || replaces || c.overriddenBy || passing ? 'is-off-scale' : undefined}>
       {!ofToken && (
         <span className="prop" title={c.media}>
           {c.prop}
@@ -61,6 +66,11 @@ function ChangeRow({
           {overriddenLabel(c.overriddenBy)}
         </span>
       )}
+      {passing && (
+        <span className="off-scale" title={passingWarning(passing)}>
+          {passingLabel(passing)}
+        </span>
+      )}
       {c.offScale && (
         <span className="off-scale" title="Sent as an arbitrary value. Step with ↑/↓ to snap onto the scale.">
           Off the {scaleName} scale
@@ -86,6 +96,8 @@ interface EditRowProps {
   /** Why an applied edit waits to be checked: a token no page declares, a change a variant's class shadows everywhere, a site not deployed yet. */
   uncheckable: string | null;
   scaleName: string;
+  /** The project's scale, asked which of the element's classes set a changed prop only in passing. */
+  scale?: CssScale;
   onSelect: (t: TrackedEdit) => void;
   onRemove: (t: TrackedEdit) => void;
   onOpenThread: (id: string) => void;
@@ -138,6 +150,7 @@ export function EditRow({
   detached,
   uncheckable,
   scaleName,
+  scale,
   ...on
 }: EditRowProps) {
   const agent = useAgentName();
@@ -172,7 +185,13 @@ export function EditRow({
       </div>
       <ul className="changes">
         {t.edit.changes.map((c) => (
-          <ChangeRow key={c.prop + (c.media ?? '')} change={c} scaleName={scaleName} ofToken={!!t.edit.token} />
+          <ChangeRow
+            key={c.prop + (c.media ?? '')}
+            change={c}
+            scaleName={scaleName}
+            ofToken={!!t.edit.token}
+            passing={t.edit.element && scale?.passing?.(c.prop as StyleProp, t.edit.element.classes)}
+          />
         ))}
       </ul>
       {t.edit.thread && (

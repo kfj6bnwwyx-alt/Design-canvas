@@ -8,7 +8,7 @@ import type { CssScale } from './scaleCore.ts';
 import { partOfFont, replacesToken } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
 import type { SimilarApi } from './useSimilar.ts';
-import { overriddenWarning } from './variantOverride.ts';
+import { overriddenWarning, passingWarning } from './variantOverride.ts';
 
 interface Props {
   el: ElementSnapshot;
@@ -59,6 +59,11 @@ function warningFor(
   const shadow = overridden.get(prop);
   if (shadow) return overriddenWarning(shadow);
   return offScale.has(prop) ? OFF_SCALE : undefined;
+}
+
+/** A field's whole warning: the guardrail's, and on a changed field the class that sets it under the pointer or the focus. */
+function fieldWarning(guard: string | undefined, passing: string | null | undefined): string | undefined {
+  return [guard, passing && passingWarning(passing)].filter(Boolean).join('\n') || undefined;
 }
 
 interface HeadProps {
@@ -161,7 +166,10 @@ export function SelectionPanel({
     changed,
     onChange,
     warn: (prop: StyleProp) =>
-      partOfFont(prop, changed.has(prop), el.fontToken) ?? warningFor(prop, replaced, offScale, overridden),
+      fieldWarning(
+        partOfFont(prop, changed.has(prop), el.fontToken) ?? warningFor(prop, replaced, offScale, overridden),
+        changed.has(prop) ? scale.passing?.(prop, el.classes) : null,
+      ),
     colors: tokens.colors,
     sizes: tokens.sizes,
     opacities: tokens.opacities,
