@@ -265,7 +265,10 @@ export type InspectorMessage =
 
 export type ShellMessage =
   /** The canvas answering an inspector's hello, from the shell's origin. */
-  | { type: 'welcome' }
+  | {
+      type: 'welcome' /** A published draft's, sent back with every message (src/viewer/draftTickets.ts). */;
+      ticket?: string;
+    }
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }
@@ -404,7 +407,7 @@ export type ShellMessage =
   /** Ask what some utility classes do to a property on this page (at most `MAX_PROBE`), answered with `classes-probed`. */
   | { type: 'probe-classes'; requestId: string; asks: ProbeAsk[] };
 
-type Envelope<M> = M & { channel: typeof CHANNEL };
+type Envelope<M> = M & { channel: typeof CHANNEL; ticket?: string };
 
 export function isEnvelope<M>(data: unknown): data is Envelope<M> {
   return typeof data === 'object' && data !== null && (data as { channel?: unknown }).channel === CHANNEL;

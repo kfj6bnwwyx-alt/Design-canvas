@@ -37,10 +37,19 @@ function setUp() {
     });
     return { state, inspecting };
   });
-  const say = (data: Record<string, unknown>) =>
+  // Its inspector sends back the ticket the board welcomed it with (draftTickets.ts).
+  const ticket = () => page.postMessage.mock.calls.map(([m]) => m.ticket).find(Boolean) ?? held;
+  let held: string | undefined;
+  const say = (data: Record<string, unknown>) => {
+    held = ticket();
     window.dispatchEvent(
-      new MessageEvent('message', { data: { channel: 'canvas', ...data }, origin: 'null', source: page as never }),
+      new MessageEvent('message', {
+        data: { channel: 'canvas', ticket: held, ...data },
+        origin: 'null',
+        source: page as never,
+      }),
     );
+  };
   const hear = (...messages: Record<string, unknown>[]) =>
     act(() => {
       for (const m of messages) say(m);
@@ -55,6 +64,13 @@ const buy = snapshot({ selector: 'button.buy' });
 const sent = (page: { postMessage: ReturnType<typeof vi.fn> }) => page.postMessage.mock.calls.map(([m]) => m.type);
 
 describe('useInspecting', () => {
+  it('hears nothing from a draft’s frame that comes without the ticket its inspector holds', () => {
+    const { hear, current, view } = setUp();
+    hear({ type: 'selected', element: buy, ticket: undefined });
+    expect(current().state.element).toBeNull();
+    view.unmount();
+  });
+
   it('walks from the element picked in a screen', () => {
     const { page, hear, current, view } = setUp();
     hear({ type: 'selected', element: buy });

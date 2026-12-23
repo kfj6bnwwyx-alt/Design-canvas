@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHANNEL, type InspectorMessage, type ShellMessage } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
 import { useLatest } from '../shell/useLatest.ts';
+import { DraftTickets } from './draftTickets.ts';
 import type { ScreenRegistry } from './registry.ts';
 import {
   type Bare,
@@ -14,6 +15,7 @@ import {
   withoutBare,
 } from './screenLinks.ts';
 import { messageOrigin, postTarget } from './screenOrigin.ts';
+import { hears } from './viewerWheel.ts';
 
 export interface ScreenBridge {
   /** Screens whose inspector said it's ready, with their page's address. */
@@ -59,6 +61,7 @@ export function useScreenBridge(
     [update],
   );
   useEffect(() => () => watch.stop(), [watch]);
+  const tickets = useMemo(() => new DraftTickets(), []);
 
   const post = useCallback(
     (screen: string, msg: ShellMessage) => {
@@ -75,27 +78,38 @@ export function useScreenBridge(
     [post],
   );
 
+  /** A new page said hello: whatever was linked went with the last one. */
+  const greet = useCallback(
+    (screen: string) => {
+      watch.hello(screen);
+      setBare((b) => withoutBare(b, screen));
+      update(unlinked(current.current, screen));
+      post(screen, { type: 'welcome', ticket: tickets.hello(registry.get(screen), sourcesRef.current[screen]) });
+    },
+    [watch, update, post, tickets, registry, sourcesRef],
+  );
+
+  const take = useCallback(
+    (screen: string, msg: InspectorMessage) => {
+      if (msg.type === 'ready' || msg.type === 'navigated') update(linked(current.current, screen, msg.url));
+      // Nothing but `ready` is heard from a screen that hasn't said it.
+      if (current.current[screen] !== undefined) handler.current(screen, msg);
+    },
+    [update, handler],
+  );
+
   useEffect(() => {
     const originOf = (screen: string) => messageOrigin(sourcesRef.current[screen], boardOrigin);
     const listen = (e: MessageEvent) => {
       const got = readScreenMessage(e, (win) => registry.screenOf(win), originOf);
       if (!got) return;
-      const { screen, msg } = got;
-      if (msg.type === 'hello') {
-        // A new page: whatever was linked went with the last one.
-        watch.hello(screen);
-        setBare((b) => withoutBare(b, screen));
-        update(unlinked(current.current, screen));
-        post(screen, { type: 'welcome' });
-        return;
-      }
-      if (msg.type === 'ready' || msg.type === 'navigated') update(linked(current.current, screen, msg.url));
-      // Nothing but `ready` is heard from a screen that hasn't said it.
-      if (current.current[screen] !== undefined) handler.current(screen, msg);
+      const { screen, msg, ticket } = got;
+      if (msg.type === 'hello') return greet(screen);
+      if (hears(tickets, registry.get(screen), msg, ticket)) take(screen, msg);
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [registry, update, post, handler, watch, sourcesRef, boardOrigin]);
+  }, [registry, greet, take, tickets, sourcesRef, boardOrigin]);
 
   const frameLoaded = useCallback((screen: string) => watch.loaded(screen), [watch]);
 

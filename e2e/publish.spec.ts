@@ -94,6 +94,32 @@ test('pans and zooms', async ({ page }) => {
   await expect.poll(() => boardView(page)).toBe(fitted);
 });
 
+/** A spot on the board below its screens, further from the draft than the board guesses across. */
+async function farFromDraft(page: Page) {
+  const stage = await page.locator('.stage').boundingBox();
+  const draft = await page.locator('[data-screen-id=f_draft] iframe').boundingBox();
+  if (!stage || !draft) throw new Error('no board');
+  const spot = { x: stage.x + stage.width / 2, y: stage.y + stage.height - 10 };
+  expect(spot.y - (draft.y + draft.height)).toBeGreaterThan(60);
+  return { spot, middle: { x: draft.x + draft.width / 2, y: draft.y + draft.height / 2 } };
+}
+
+test('a wheel right after the pointer jumps into a draft pans the board, and the next ones too', async ({ page }) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_draft');
+  await waitForMode(page, 'f_draft', 'inspect');
+  const { spot, middle } = await farFromDraft(page);
+  await page.mouse.move(spot.x, spot.y);
+  // In one move, so the board hears the pointer nowhere near the draft.
+  await page.mouse.move(middle.x, middle.y);
+  for (let i = 0; i < 3; i++) {
+    const before = await boardView(page);
+    await page.mouse.wheel(0, 15);
+    await expect.poll(() => boardView(page)).not.toBe(before);
+  }
+});
+
 test('one finger pans the board and two pinch it, about their midpoint', async ({ page }) => {
   await openBoard(page, 'board');
   const fitted = await boardView(page);

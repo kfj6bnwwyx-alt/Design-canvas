@@ -31,12 +31,12 @@ export function readScreenMessage(
   e: { data: unknown; source: MessageEventSource | null; origin: string },
   screenOf: (win: MessageEventSource | null) => string | null,
   originOf: (screen: string) => string | null,
-): { screen: string; msg: InspectorMessage } | null {
+): { screen: string; msg: InspectorMessage; ticket?: unknown } | null {
   if (!isEnvelope<unknown>(e.data)) return null;
   const screen = screenOf(e.source);
   if (!screen || e.origin !== originOf(screen)) return null;
   const msg = parseInspectorMessage(e.data);
-  return msg && HEARD.has(msg.type) ? { screen, msg } : null;
+  return msg && HEARD.has(msg.type) ? { screen, msg, ticket: e.data.ticket } : null;
 }
 
 /** Linked screens: each one's page address, as its inspector last said. */

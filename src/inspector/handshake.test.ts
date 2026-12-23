@@ -27,6 +27,13 @@ describe('waitForShell', () => {
     expect(started).toHaveBeenCalledExactlyOnceWith(SHELL);
   });
 
+  it('hands on the ticket a published board welcomes its draft with', () => {
+    const started = vi.fn();
+    waitForWelcome(() => true, started);
+    deliver('https://boards.example', window.parent, { ...welcome, ticket: 't1' });
+    expect(started).toHaveBeenCalledExactlyOnceWith('https://boards.example', 't1');
+  });
+
   it('stays off for an answer from another origin, even from the parent', () => {
     const started = vi.fn();
     waitForShell('4410', started);
