@@ -7,7 +7,7 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { showsPage } from './addPages.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
-import { FULL_BOARD, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
+import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
 import { type Selection, selectionBox } from './selection.ts';
 import { inSizeSet } from './sizeSets.ts';
 import type { View } from './viewport.ts';
@@ -227,10 +227,17 @@ export const headingEntries = (act: Omit<CardMenuActions, 'hiddenFromAI' | 'setH
   { kind: 'item', label: 'Delete', keys: '⌫', danger: true, run: act.remove },
 ];
 
-/** A document card's menu. It has no Duplicate: a board shows each document once (duplicates.ts). */
+/** A document card's menu. Its Duplicate makes a file of its own, with a card beside this one (duplicates.ts). */
 export const docEntries = (act: CardMenuActions): MenuEntry[] => [
   { kind: 'item', label: 'Open', keys: '↵', run: act.open },
   { kind: 'item', label: 'Edit', run: () => act.edit?.() },
+  {
+    kind: 'item',
+    label: 'Duplicate',
+    disabled: !act.duplicate,
+    ...(!act.duplicate && { hint: act.whyNotDuplicated ?? FULL_DOCS }),
+    run: () => act.duplicate?.(),
+  },
   {
     kind: 'item',
     label: 'Hide from AI',

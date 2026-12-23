@@ -3,12 +3,13 @@ import { BoardFile } from '../board.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import { isHiddenThread } from '../comments/forClaude.ts';
 import { CommentStore } from '../comments.ts';
-import { DocFiles, docCardSlugs, docsHiddenFromAI, withDocCardsRenamed } from '../documents.ts';
+import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
 import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
 import { EditTakes, RUN_TAKER } from '../editTakes.ts';
 import type { EventStream } from '../events.ts';
 import { FitsFile } from '../fitsFile.ts';
+import { HiddenCopies } from '../hiddenCopies.ts';
 import { SaveChain } from '../saveChain.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
@@ -89,7 +90,9 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
   const savedBoard = new BoardFile(root);
   await savedBoard.load();
-  const hidden = () => docsHiddenFromAI(savedBoard.get());
+  // The saved board says which documents are kept from Claude, and a copy of one is kept until its own card does.
+  const hiddenCopies = new HiddenCopies();
+  const hidden = () => hiddenCopies.hiddenWith(savedBoard.get());
   // Who has which sent edit and asked thread.
   const takes = new EditTakes();
   const comments = await openComments(root, events, activity, claude, hidden, takes);
@@ -111,11 +114,13 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   // back (`keepSavedDocSlugs`, in the board's route).
   const docs = new DocFiles(root, (stamps, omitted) => events.send('docs', { docs: stamps, omitted }), {
     cards: () => docCardSlugs(savedBoard.get()),
-    renaming: (from, to) =>
-      Promise.all([
+    renaming: (from, to) => {
+      hiddenCopies.renamed(from, to);
+      return Promise.all([
         savedBoard.amend((board) => withDocCardsRenamed(board, from, to)),
         comments.moveDoc(from, to, CANVAS),
-      ]),
+      ]);
+    },
   });
   // A file of the project's that couldn't be read, found while running, is told to every tab (`useKeptBoard`).
   savedBoard.onSaid((saying) => events.send(`board-${saying.kind}`, saying));
@@ -137,6 +142,9 @@ export async function openStores(root: string, events: EventStream, claude: Runs
     trackedEdits,
     fits,
     docs,
+    hiddenCopies,
+    /** The documents kept from Claude, by slug. */
+    hiddenDocs: hidden,
     stopWatching: () => {
       for (const stop of watching) stop();
     },

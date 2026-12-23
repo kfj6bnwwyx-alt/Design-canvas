@@ -15,7 +15,7 @@ import {
   titled,
 } from './contextMenu.ts';
 import type { BoardDomain, ClaudeDomain, SelectionDomain, ViewDomain } from './domains.ts';
-import { whyNotDuplicated } from './duplicates.ts';
+import { whyNoDocCopy, whyNotDuplicated } from './duplicates.ts';
 import { menuTitle } from './menuTitle.ts';
 import type { Ready } from './ready.ts';
 import { whyNoSizes } from './sizeSets.ts';
@@ -26,6 +26,7 @@ export interface BoardMenuProps {
   board: Pick<
     BoardDomain,
     | 'duplicate'
+    | 'duplicateDoc'
     | 'copy'
     | 'paste'
     | 'duplicateAsVariant'
@@ -150,6 +151,7 @@ function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: num
     ? docEntries({
         open: () => board.setOpenDoc({ id: doc.id, edit: false }),
         edit: () => board.setOpenDoc({ id: doc.id, edit: true }),
+        ...duplicateOrWhy(whyNoDocCopy(items, doc, board.sizes), () => board.duplicateDoc(doc.id)),
         hiddenFromAI: !!doc.hiddenFromAI,
         setHiddenFromAI: (hiddenFromAI) => board.updateDoc(doc.id, { hiddenFromAI }),
         remove: () => board.deleteItem(item),

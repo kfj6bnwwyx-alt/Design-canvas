@@ -370,6 +370,8 @@ async function buildServers(parts: Parts) {
     drafts,
     snapshots,
     docs: stores.docs,
+    hiddenDocs: stores.hiddenDocs,
+    hiddenCopies: stores.hiddenCopies,
     activity: stores.activity,
     context,
     project: () => detectProject(opts.project),

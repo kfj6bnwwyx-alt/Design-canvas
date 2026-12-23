@@ -61,6 +61,11 @@ export async function createDoc(title?: string, get: Fetch = fetch): Promise<Doc
   return infoFrom(await get(API, { method: 'POST', ...json(title ? { title } : {}) }));
 }
 
+/** A copy of a document in a file of its own; `hidden` keeps it from Claude from the start, as its card will. */
+export async function copyDoc(slug: string, hidden: boolean, get: Fetch = fetch): Promise<DocInfo | null> {
+  return infoFrom(await get(API, { method: 'POST', ...json({ copyOf: slug, ...(hidden && { hidden }) }) }));
+}
+
 /** What a write comes to: the document as the server now holds it, `gone` when it has no file of that name, or null. */
 export type DocWrite = DocInfo | 'gone' | null;
 

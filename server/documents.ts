@@ -15,6 +15,7 @@ import {
   MAX_DOC_TITLE,
   MAX_DOCS,
   numberedSlug,
+  parseDoc,
   slugFitsTitle,
 } from '../src/shared/docs.ts';
 import { isObject } from '../src/shared/guards.ts';
@@ -33,6 +34,12 @@ const SUFFIX = /\.md$/;
 const cleanTitle = (title: string | undefined) => {
   const flat = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_DOC_TITLE);
   return flat || UNTITLED;
+};
+
+/** What a copy is called: `<title> (copy)`, then `<title> (copy) 2`, the title cut where the whole would be too long. */
+const copyTitle = (title: string, n: number) => {
+  const end = n === 1 ? ' (copy)' : ` (copy) ${n}`;
+  return `${title.slice(0, MAX_DOC_TITLE - end.length).trimEnd()}${end}`;
 };
 
 export interface DocFilesOptions {
@@ -166,6 +173,25 @@ export class DocFiles {
   }
 
   /**
+   * A copy of a document in a file of its own: its whole text, under `<title> (copy)`, numbered as a new document is
+   * when that name is taken. The file as it is at that moment, in one step with every other write. `named` hears the
+   * copy's name before its file is there, so what must hold of it (*Hide from AI*) does from the start.
+   */
+  copy(slug: string, named: (copy: string) => void = () => {}): Promise<DocInfo> {
+    return this.queue(async () => {
+      const found = await this.readNow(slug);
+      if (!found) throw new BadRequest(`There's no document called ${slug}.`, 404);
+      const taken = await this.taken();
+      if ([...taken].filter(isDocSlug).length >= MAX_DOCS) throw tooManyToMake();
+      const { name, n } = await this.freeNumbered(docSlug(copyTitle(found.title, 1)) as string);
+      const text = docText({ ...parseDoc(found.text), title: copyTitle(found.title, n) });
+      if (text.length > MAX_DOC) throw new BadRequest('That document is too large to copy.', 413);
+      named(name);
+      return this.save(name, text);
+    });
+  }
+
+  /**
    * Write a document after `check` passes on it as it is at that moment, in one step with every other write and rename:
    * nothing lands between the check and the write. `check` gives a reason to refuse, or null. Says whether it was made.
    */
@@ -291,13 +317,17 @@ export class DocFiles {
     );
   }
 
-  /** The first of `base`, `base-2`, `base-3`… that no file and no card on the saved board has. */
-  private async freeName(base: string): Promise<string> {
+  private freeName(base: string): Promise<string> {
+    return this.freeNumbered(base).then(({ name }) => name);
+  }
+
+  /** The first of `base`, `base-2`, `base-3`… that no file and no card on the saved board has, and its number. */
+  private async freeNumbered(base: string): Promise<{ name: string; n: number }> {
     const taken = await this.taken();
     for (const slug of this.options.cards?.() ?? []) taken.add(slug);
     for (let n = 1; n < MAX_DOCS + 2; n++) {
       const name = numberedSlug(base, n);
-      if (!taken.has(name)) return name;
+      if (!taken.has(name)) return { name, n };
     }
     throw new BadRequest('Every name for that title is taken.', 409);
   }

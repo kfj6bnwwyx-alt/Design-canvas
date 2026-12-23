@@ -1305,3 +1305,80 @@ test('the outline says when the project holds more documents than the canvas lis
   await Promise.all(names.slice(0, 5).map((n) => fs.rm(`${DOCS}/${n}.md`)));
   await expect(page.locator('.outline-notice')).toHaveCount(0);
 });
+
+/** Right-click a document's card and choose Duplicate. */
+async function duplicateDoc(page: Page, slug: string) {
+  await page.locator(`.doc-card[data-doc="${slug}"] .doc-card-title`).click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Document', exact: true });
+  await menu.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+}
+
+test('Duplicate on a document’s card makes a new file with its own card beside it; undo takes the card, not the file', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  await fs.writeFile(`${DOCS}/brief.md`, '---\ntitle: Brief\nabout: /\nowner: design\n---\n\n# Goals\n\n- One\n');
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: 'Place Brief on the board' }).click();
+  await page.getByRole('button', { name: 'Close the outline' }).click();
+  await expect(page.locator('.doc-card')).toHaveCount(1);
+  await page.waitForTimeout(500); // a pause ends the step before, for undo
+
+  await duplicateDoc(page, 'brief');
+  const copy = page.locator('.doc-card[data-doc="brief-copy"]');
+  await expect(copy.locator('.doc-card-title')).toHaveText('Brief (copy)');
+  await expect(copy.locator('.md li')).toHaveText('One');
+  await expect(copy).toHaveClass(/is-selected/);
+  const file = await fs.readFile(`${DOCS}/brief-copy.md`, 'utf8');
+  expect(file).toBe('---\ntitle: Brief (copy)\nabout: /\nowner: design\n---\n\n# Goals\n\n- One\n');
+  expect(await fs.readFile(`${DOCS}/brief.md`, 'utf8')).toContain('title: Brief\n');
+  // Beside the original, over nothing.
+  const [a, b] = await Promise.all([page.locator('.doc-card[data-doc="brief"]').boundingBox(), copy.boundingBox()]);
+  if (!a || !b) throw new Error('no cards');
+  expect(b.x >= a.x + a.width || b.y >= a.y + a.height).toBe(true);
+
+  // One step: the copy's card goes and the original's stays, and the file is still there, as a new document's is.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(copy).toHaveCount(0);
+  await expect(page.locator('.doc-card')).toHaveCount(1);
+  expect(await fs.readFile(`${DOCS}/brief-copy.md`, 'utf8')).toBe(file);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(copy).toHaveCount(1);
+
+  // Another gets a name of its own.
+  await duplicateDoc(page, 'brief');
+  await expect(page.locator('.doc-card[data-doc="brief-copy-2"] .doc-card-title')).toHaveText('Brief (copy) 2');
+});
+
+test('the copy of a document hidden from AI is hidden from the start, and stays so when its card is undone', async ({
+  page,
+}) => {
+  await open(page);
+  const slug = await writeDoc(page, 'Private brief', 'Not for Claude.');
+  await page.locator('.doc-card .doc-card-hide').click();
+  await expect(page.locator('.doc-card .doc-card-hide input')).toBeChecked();
+  await page.waitForTimeout(500); // a pause ends the step before, for undo
+  // The board's saves are held up: what keeps the copy from Claude can't wait for one.
+  await page.route('**/api/board/saved', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+
+  const client = await claude();
+  const listed = async () =>
+    JSON.stringify(((await client.callTool({ name: 'list_docs', arguments: {} })) as { content: unknown }).content);
+  await duplicateDoc(page, slug);
+  await expect.poll(() => fs.readdir(DOCS)).toContain('private-brief-copy.md');
+  expect(await listed()).not.toContain('private-brief');
+  const copy = page.locator('.doc-card[data-doc="private-brief-copy"]');
+  await expect(copy.locator('.doc-card-hide input')).toBeChecked();
+  await page.waitForTimeout(2500); // the save has gone through
+  expect(await listed()).not.toContain('private-brief');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(copy).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  expect(await listed()).not.toContain('private-brief');
+  await client.close();
+});

@@ -1,7 +1,6 @@
 import type http from 'node:http';
 import { type CommentAnchor, parseAnchor, type Thread } from '../../src/shared/comment.ts';
 import { isHiddenThread } from '../comments/forClaude.ts';
-import { docsHiddenFromAI } from '../documents.ts';
 import { json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, type Handler, onBody, type Route } from './route.ts';
@@ -60,10 +59,10 @@ function commentChanges(comments: Comments) {
  * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
  * store's revision, plus the one it touched.
  */
-export function commentRoutes({ comments, person, savedBoard }: RouteOptions): Route[] {
+export function commentRoutes({ comments, person, hiddenDocs }: RouteOptions): Route[] {
   const { answer, changing, withAnchor } = commentChanges(comments);
   /** Whether it's on a document hidden from Claude, which then can't be asked about it. */
-  const onHidden = (anchor: CommentAnchor) => isHiddenThread({ anchor }, docsHiddenFromAI(savedBoard.get()));
+  const onHidden = (anchor: CommentAnchor) => isHiddenThread({ anchor }, hiddenDocs());
 
   return [
     at(api('comments'), (_req, res) => answer(res), 'GET'),

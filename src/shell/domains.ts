@@ -110,6 +110,7 @@ export interface BoardDomain
       | 'duplicateAsVariant'
       | 'addScreens'
       | 'duplicate'
+      | 'duplicateDoc'
       | 'copy'
       | 'paste'
       | 'addSizes'
@@ -341,6 +342,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
     duplicate: actions.duplicate,
+    duplicateDoc: actions.duplicateDoc,
     copy: actions.copy,
     paste: actions.paste,
     addSizes: actions.addSizes,

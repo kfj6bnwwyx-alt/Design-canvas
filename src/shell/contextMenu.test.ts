@@ -195,15 +195,18 @@ describe('the other menus', () => {
     expect(labels(note)).toEqual(['Edit text', 'Duplicate', 'Copy', 'Paste', 'Hide from AI', '—', 'Delete']);
     choose(note, 'Hide from AI');
     expect(set).toHaveBeenCalledWith(false);
+    const copyDoc = vi.fn();
     const doc = docEntries({
       open: vi.fn(),
       edit: vi.fn(),
       hiddenFromAI: false,
       setHiddenFromAI: set,
+      duplicate: copyDoc,
       remove: vi.fn(),
     });
-    // A board shows a document once, so there's no Duplicate.
-    expect(labels(doc)).toEqual(['Open', 'Edit', 'Hide from AI', '—', 'Remove card']);
+    expect(labels(doc)).toEqual(['Open', 'Edit', 'Duplicate', 'Hide from AI', '—', 'Remove card']);
+    choose(doc, 'Duplicate');
+    expect(copyDoc).toHaveBeenCalled();
   });
 
   it("the board's adds things and fits the view", () => {
