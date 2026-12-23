@@ -216,6 +216,9 @@ function snapshotReady(frameId: string, ctx: MessageContext): void {
   ctx.commentFlow.pageLoaded(frameId);
   snapshotWindows.ready(frameId);
   ctx.sendSettings(frameId);
+  // What was picked on the snapshot this one replaced, or on the one before the screen was last live, is picked again.
+  const carried = carryOver(ctx.selection.elementSel, frameId);
+  if (carried) ctx.inspectors.send(frameId, carried);
 }
 
 /** A page, or a screen's snapshot, finished loading in a screen. */

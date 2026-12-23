@@ -30,6 +30,9 @@ function frameOf(frames: Map<string, HTMLIFrameElement>, source: MessageEventSou
   return undefined;
 }
 
+/** What a snapshot says once a press on it has done what it does. */
+const ENDS_PRESS = new Set<InspectorMessage['type']>(['selected', 'deselected', 'comment-at', 'context-menu']);
+
 /**
  * The screen a message came from, and whether it was its snapshot: a page's window, on one of the board's two origins
  * for pages, or a snapshot's, on the sandbox's origin ("null"). Neither is taken for the other.
@@ -114,12 +117,16 @@ export function useInspectors(
 
   /** What a screen's snapshot says: heard from its own window only, whose origin is the sandbox's, "null". */
   const fromSnapshot = useCallback(
-    (id: string, msg: InspectorMessage) => {
+    (id: string, msg: InspectorMessage, source: MessageEventSource | null) => {
       if (msg.type === 'hello') {
-        snapshots.welcomed(id);
-        snapshots.iframe(id)?.contentWindow?.postMessage({ type: 'welcome', channel: CHANNEL }, '*');
-      } else if (snapshots.isWelcomed(id) && (msg.type === 'ready' || takenFromSnapshot(msg)))
+        snapshots.welcomed(id, source)?.contentWindow?.postMessage({ type: 'welcome', channel: CHANNEL }, '*');
+      } else if (msg.type === 'ready') {
+        snapshots.ready(id, source, () => handler.current(id, msg, SNAPSHOT_FROM));
+      } else if (!snapshots.isLoading(id, source) && snapshots.isWelcomed(id) && takenFromSnapshot(msg)) {
+        if (msg.type === 'pressed') snapshots.pressStarted(id);
         handler.current(id, msg, SNAPSHOT_FROM);
+        if (ENDS_PRESS.has(msg.type)) snapshots.pressDone(id);
+      }
     },
     [snapshots, handler],
   );
@@ -151,7 +158,7 @@ export function useInspectors(
       const msg = parseInspectorMessage(e.data);
       const sender = msg && whoSent(e, origins, frames.current, snapshots);
       if (!msg || !sender) return;
-      if (sender.snapshot) fromSnapshot(sender.id, msg);
+      if (sender.snapshot) fromSnapshot(sender.id, msg, e.source);
       else fromPage(sender.id, msg, e.origin);
     };
     window.addEventListener('message', listen);

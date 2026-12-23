@@ -20,6 +20,15 @@
   pointer-events: auto;
 }
 
+/* A newer snapshot loading under the one on screen: drawn, so it's ready to be read, and neither seen nor pressed. */
+.device-snapshot iframe.is-next,
+.stage:not(.is-interacting) .device-snapshot.is-reading iframe.is-next {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Below the screen, where its page can't be covered: it reads as the name does above, in --muted on the board, and
    stays the same size on screen at any zoom, scaled back by the zoom from its corner, 6px down (zoomStyle.ts). */
 .device-snapshot-tag {

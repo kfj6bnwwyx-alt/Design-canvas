@@ -230,6 +230,17 @@ test('an element picked on a resting screen stays selected once its live page is
   await discardEdit(page);
 });
 
+test('a press on a resting screen in the first seconds, while snapshots are still being replaced, picks', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openBoard(page);
+  await expect(device(page, EDIT)).toHaveClass(/is-resting/, { timeout: 30_000 });
+  await expect(snapshot(page, EDIT)).toHaveClass(/is-reading/, { timeout: 20_000 });
+  await clickHeading(page, EDIT);
+  await expect(page.locator('.sel-name')).toContainText('h1');
+});
+
 test('an edit to a resting screen is applied once it is live, and verifies', async ({ page }) => {
   test.setTimeout(120_000);
   await openBoard(page);
