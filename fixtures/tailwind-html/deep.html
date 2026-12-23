@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Nested components fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1 class="card-header">Nested</h1>
+      <x-board></x-board>
+    </main>
+    <script>
+      // Two components, one inside the other, each deeper than a selector's four levels inside its own root.
+      customElements.define('x-list', class extends HTMLElement {
+        connectedCallback() {
+          this.attachShadow({ mode: 'open' }).innerHTML =
+            '<style>.deep-row { padding-top: 12px; margin: 0 }</style>' +
+            '<div><article><ul><li><span><p class="deep-row">Three orders today</p></span></li></ul></article></div>';
+        }
+      });
+      customElements.define('x-board', class extends HTMLElement {
+        connectedCallback() {
+          this.attachShadow({ mode: 'open' }).innerHTML = '<div><div><section><div><x-list></x-list></div></section></div></div>';
+        }
+      });
+    </script>
+  </body>
+</html>

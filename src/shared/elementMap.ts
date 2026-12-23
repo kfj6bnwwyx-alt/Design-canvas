@@ -25,7 +25,8 @@ export const MAP_HTML = 240;
 
 const MAX_ID = 40;
 const MAX_TAG = 60;
-const MAX_SELECTOR = 1000;
+/** The longest selector a published map holds, and so the longest the inspector writes (selectorFor.ts). */
+export const MAX_SELECTOR = 1000;
 const MAX_CLASSES = 2000;
 const MAX_PAGE = 2048;
 const MAX_STYLE = 300;

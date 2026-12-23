@@ -99,6 +99,7 @@ The iframe sits in a device frame (Desktop 1440×900, Laptop 1280×800, Tablet 7
 
 ### 4. Source mapping (optional, improves accuracy)
 - With no mapping, an edit carries the selector, classes, text and DOM snippet, and the LLM greps for the element.
+- The selector (`src/inspector/selectorFor.ts`) is an id, or tag, up to three classes and place among siblings, four levels in each tree, with every shadow host written however deep the element is (`x-board >>> x-list >>> li > p.row`). It stays within 1,000 characters by dropping ancestors (the document's first) and then classes, never a host.
 - Later: build plugins that add `data-source="file:line"` (React via Babel/SWC, Vue via a Vite plugin). Angular needs a template transform and comes after those.
 
 ### 5. Edit payload

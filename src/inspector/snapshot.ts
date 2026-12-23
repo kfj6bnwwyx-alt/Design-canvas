@@ -1,6 +1,7 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
 import { stableClassNames } from './stateClasses.ts';
@@ -101,32 +102,6 @@ function normalize(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
 }
 
-/**
- * A selector precise enough for the LLM to grep for: ids win, otherwise
- * tag + classes with :nth-of-type where siblings are ambiguous, up to four
- * levels. Shadow-root boundaries are joined with ` >>> `.
- */
-function selectorFor(el: Element): string {
-  const parts: string[] = [];
-  let node: Element | null = el;
-  let depth = 0;
-  while (node && node !== document.documentElement && depth < 4) {
-    if (node.id && /^[A-Za-z][\w-]*$/.test(node.id)) {
-      parts.unshift(`#${node.id}`);
-      break;
-    }
-    parts.unshift(segment(node));
-    depth++;
-    const root = node.parentNode;
-    if (root instanceof ShadowRoot) {
-      parts.unshift(`${selectorFor(root.host)} >>>`);
-      break;
-    }
-    node = node.parentElement;
-  }
-  return parts.join(' > ').replace(/ >>> > /g, ' >>> ');
-}
-
 /** Find the element a `selectorFor()` selector names, descending through ` >>> ` shadow roots. */
 export function resolveSelector(selector: string): Element | null {
   let root: ParentNode = document;
@@ -141,20 +116,6 @@ export function resolveSelector(selector: string): Element | null {
     root = el.shadowRoot ?? el;
   }
   return el;
-}
-
-function segment(el: Element): string {
-  const tag = el.tagName.toLowerCase();
-  const cls = stableClassNames(classesOf(el))
-    .filter((c) => /^[A-Za-z_-][\w-]*$/.test(c))
-    .slice(0, 3);
-  let seg = tag + cls.map((c) => `.${c}`).join('');
-  const parent = el.parentElement;
-  if (parent) {
-    const same = Array.from(parent.children).filter((s) => s.tagName === el.tagName);
-    if (same.length > 1) seg += `:nth-of-type(${same.indexOf(el) + 1})`;
-  }
-  return seg;
 }
 
 /** outerHTML with text clipped and children beyond the second level elided. */
