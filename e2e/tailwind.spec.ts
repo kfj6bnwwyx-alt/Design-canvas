@@ -506,3 +506,25 @@ test('a change under a hover: class is never failed for the hover: with the poin
   await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
+
+test.describe('a theme that takes spacing away, imported by an alias', () => {
+  test.use({ baseURL: 'http://localhost:4486' });
+
+  test('offers the named step only, and calls a numbered value off the scale', async ({ page }, info) => {
+    await page.goto('/__canvas/');
+    await screen(page).locator('.card').click();
+    await expect(page.locator('.sel-name')).toHaveText('section.card');
+    const top = page.locator('.field[title^="padding-top"] input');
+
+    await top.fill('16px');
+    await top.press('Enter');
+    await expect(screen(page).locator('.card')).toHaveCSS('padding-top', '16px');
+    await expect(change(page, 'padding-top')).toContainText('pt-[16px]');
+    await expect(change(page, 'padding-top').locator('.off-scale')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('no-numbered-step.png') });
+
+    await top.press('ArrowUp');
+    await expect(change(page, 'padding-top')).toContainText('pt-gutter');
+    await expect(screen(page).locator('.card')).toHaveCSS('padding-top', '40px');
+  });
+});

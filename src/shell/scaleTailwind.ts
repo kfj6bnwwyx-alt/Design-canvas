@@ -108,6 +108,8 @@ interface Tailwind {
   paletteRead: boolean;
   /** v3 config tables set outside `extend`: Tailwind's own spacing keys and colours are gone, and so are its own radii. */
   spacingReplaced: boolean;
+  /** v4 with no `--spacing`: only named steps and `-px` are classes, no number is. */
+  noSpacing: boolean;
   colorsReplaced: boolean;
   /** Whether a v4 theme took away the name (`color-red-500`, no leading `--`), Tailwind's own included. */
   removed: (name: string) => boolean;
@@ -141,7 +143,8 @@ function themed(theme: TailwindTheme, probed: ReadonlyMap<string, boolean> = NOT
     leadings: new Set(theme.leadings),
     colors: new Set(theme.colors),
     paletteRead: theme.paletteRead === true,
-    spacingReplaced: replaced.has('spacing'),
+    spacingReplaced: replaced.has('spacing') || theme.noSpacing === true,
+    noSpacing: theme.noSpacing === true,
     colorsReplaced: replaced.has('colors'),
     removed,
     fullRadius: !replaced.has('radius') || Object.hasOwn(radii, 'full'),
@@ -209,21 +212,23 @@ const textSizeClass = ({ sizes }: Tailwind, n: number) => {
   return name ? named(`text-${name}`) : arbitrary(`text-[${fmt(n)}px]`);
 };
 
-const leadingClass = ({ v4, unit }: Tailwind, n: number) => {
+const leadingClass = ({ v4, unit, noSpacing }: Tailwind, n: number) => {
   const k = n / (v4 ? unit : 4);
-  return whole(k) && (v4 || V3_LEADING.includes(k)) ? named(`leading-${fmt(k)}`) : arbitrary(`leading-[${fmt(n)}px]`);
+  const numbered = !noSpacing && whole(k) && (v4 || V3_LEADING.includes(k));
+  return numbered ? named(`leading-${fmt(k)}`) : arbitrary(`leading-[${fmt(n)}px]`);
 };
 
 /** Spacing, margin, gap: n units of the spacing scale; margins may be negative. */
-const spacingClass = ({ v4, unit, keys, spacingReplaced }: Tailwind, prefix: string, n: number) => {
+const spacingClass = ({ v4, unit, keys, spacingReplaced, noSpacing }: Tailwind, prefix: string, n: number) => {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
   const own = Object.keys(keys).find((k) => near(keys[k], abs));
   if (own !== undefined) return named(`${sign}${prefix}-${own}`);
-  if (!v4 && !spacingReplaced && near(abs, 1)) return named(`${sign}${prefix}-px`);
+  // `p-px` is a class of v4's own, unit or not; v3 has it from its spacing scale.
+  if (near(abs, 1) && (v4 ? noSpacing : !spacingReplaced)) return named(`${sign}${prefix}-px`);
   const quarter = Math.round((abs / unit) * 4) / 4;
   // A default key the project gave another value no longer means this one.
-  const onScale = v4 || (!spacingReplaced && SPACING_KEYS.includes(quarter) && !(fmt(quarter) in keys));
+  const onScale = v4 ? !noSpacing : !spacingReplaced && SPACING_KEYS.includes(quarter) && !(fmt(quarter) in keys);
   return near(abs / unit, quarter) && onScale
     ? named(`${sign}${prefix}-${fmt(quarter)}`)
     : arbitrary(`${sign}${prefix}-[${fmt(abs)}px]`);
@@ -411,7 +416,7 @@ const sizeLadder = (tw: Tailwind) =>
 function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
   const spacing = sortedScale([
     ...defaultKeys(tw),
-    ...(tw.v4 || tw.spacingReplaced ? [] : [1]),
+    ...((tw.v4 ? tw.noSpacing : !tw.spacingReplaced) ? [1] : []),
     ...Object.values(tw.keys),
   ]);
   switch (kind) {
@@ -431,6 +436,7 @@ function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
     case 'radius':
       return sortedScale([...Object.values(tw.radii), ...(tw.fullRadius ? [FULL_RADIUS] : [])]);
     case 'line-height':
+      if (tw.noSpacing) return null;
       return tw.v4
         ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16].map((k) => k * tw.unit)
         : V3_LEADING.map((k) => k * 4);
@@ -443,8 +449,9 @@ function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
 
 function stepFor(tw: Tailwind, prop: StyleProp, value: number, steps: number): number {
   const { kind } = PROPS[prop];
-  if (kind === 'size') return stepOnLadder(sizeLadder(tw), value, steps);
-  const list = stepsFor(tw, kind);
+  // With no unit there is no ladder to carry on up: a size steps through the named steps like any other.
+  if (kind === 'size' && !tw.noSpacing) return stepOnLadder(sizeLadder(tw), value, steps);
+  const list = stepsFor(tw, kind === 'size' ? 'spacing' : kind);
   return list ? stepOnScale(list, value, steps) : stepRaw(prop, value, steps);
 }
 

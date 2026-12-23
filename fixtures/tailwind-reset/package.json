@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-tailwind-reset",
+  "private": true,
+  "description": "Looks like a Tailwind 4 project whose theme takes the numbered spacing steps away, in a sheet reached by an alias (tsconfig paths). Tailwind isn't installed: style.css hand-writes what the page uses.",
+  "devDependencies": {
+    "tailwindcss": "^4.1.0"
+  }
+}

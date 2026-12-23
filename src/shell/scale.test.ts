@@ -928,3 +928,21 @@ describe('tailwindScale v4 with names the theme resets', () => {
     expect(scale.describe('padding-top', '8px', from(1024))).toBe('lg:pt-2');
   });
 });
+
+describe('a Tailwind theme with no spacing unit', () => {
+  const scale = tailwindScale({ version: 4, noSpacing: true, spacingNames: { gutter: 40 }, spacingTokens: ['gutter'] });
+
+  it('offers no numbered step', () => {
+    expect(scale.describe('padding-top', '16px', null)).toBe('pt-[16px]');
+    expect(scale.describe('width', '16px', null)).toBe('w-[16px]');
+    expect(scale.describe('line-height', '24px', null)).toBe('leading-[24px]');
+    expect(scale.describe('padding-top', '40px', null)).toBe('pt-gutter');
+    expect(scale.describe('padding-top', '1px', null)).toBe('pt-px');
+    expect(scale.onScale('padding-top', '16px')).toBe(false);
+  });
+
+  it('steps through the named steps only', () => {
+    expect(scale.step('padding-top', 1, 1)).toBe(40);
+    expect(scale.step('width', 1, 1)).toBe(40);
+  });
+});

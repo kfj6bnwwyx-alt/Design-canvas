@@ -1,0 +1,4 @@
+{
+  // The alias the theme is imported by.
+  "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } }
+}

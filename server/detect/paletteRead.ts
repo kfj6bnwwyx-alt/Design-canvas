@@ -46,7 +46,11 @@ function takenIn(sheet: SheetFacts, byFile: Map<string, SheetFacts>): SheetFacts
   const out: SheetFacts[] = [];
   for (const target of sheet.imports) {
     if (isTailwindImport(target) || isRemote(target)) continue;
-    const taken = target.startsWith('.') ? byFile.get(path.resolve(path.dirname(sheet.file), target)) : undefined;
+    // An alias was resolved to a file's own path (importAliases.ts).
+    const taken =
+      target.startsWith('.') || path.isAbsolute(target)
+        ? byFile.get(path.resolve(path.dirname(sheet.file), target))
+        : undefined;
     if (!taken) return null;
     out.push(taken);
   }
@@ -59,8 +63,8 @@ function takenIn(sheet: SheetFacts, byFile: Map<string, SheetFacts>): SheetFacts
  * loads a plugin or a config, and every import is Tailwind's own, another
  * site's, or a sheet that was read. A package's theme
  * (`@import "@acme/ui/theme.css"`), a plugin's colours and a sheet the reader
- * didn't reach (one too big, or past the limit on how many it takes) leave it
- * unknown. Not seen: an `@theme` in a `<style>` of a component, or in Sass.
+ * didn't reach (one far too big, or past the limit on how many it takes) leave it
+ * unknown. Not seen: an `@theme` in Sass.
  */
 export function isThemeWhole(sheets: SheetFacts[], reachedLimit: boolean): boolean {
   const byFile = new Map(sheets.map((s) => [s.file, s]));

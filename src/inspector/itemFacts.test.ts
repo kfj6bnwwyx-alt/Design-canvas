@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaAt, spanOf, trackSizes } from './itemFacts.ts';
+import { areaAt, explicitTracks, fromStart, spanOf, trackSizes } from './itemFacts.ts';
 
 // What is arithmetic here; what is read from a layout is compared with Chrome in e2e/importantPercent.spec.ts.
 
@@ -37,5 +37,28 @@ describe('areaAt', () => {
     expect(areaAt([200, 390], 10, 1, 150)).toBeNull();
     expect(areaAt([100, 0, 50], 0, 1, 100)).toBeNull();
     expect(areaAt([200, 390], 10, 2, 210)).toBeNull();
+  });
+});
+
+describe('explicitTracks', () => {
+  it('counts what a template declares, repeats and functions included, line names aside', () => {
+    expect(explicitTracks('200px 1fr')).toBe(2);
+    expect(explicitTracks('repeat(3, minmax(0px, 1fr))')).toBe(3);
+    expect(explicitTracks('[a] 100px [b c] repeat(2, [d] 1fr 2fr)')).toBe(5);
+  });
+
+  it('is nothing where the count depends on the room or there is none', () => {
+    for (const text of ['repeat(auto-fill, 100px)', 'repeat(auto-fit, 1fr)', 'none', 'subgrid'])
+      expect(explicitTracks(text), text).toBeNull();
+  });
+});
+
+describe('fromStart', () => {
+  it('turns a line counted from the end into the line from the start', () => {
+    expect(fromStart('-1', 12)).toBe('13');
+    expect(fromStart('-2', 4)).toBe('4');
+    expect(fromStart('2', 4)).toBe('2');
+    expect(fromStart('-1', null)).toBe('-1');
+    expect(fromStart('-9', 2)).toBe('-9');
   });
 });

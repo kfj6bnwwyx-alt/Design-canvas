@@ -2,7 +2,7 @@ import type { CssFramework } from '../../src/shared/edit.ts';
 import type { BootstrapTheme, BootstrapUnread, TailwindTheme } from '../../src/shared/project.ts';
 import { readProjectFile } from '../ownFile.ts';
 import { type BootstrapReading, readBootstrap } from './bootstrapTheme.ts';
-import { type FromCompiled, filledFromCompiled } from './compiledBootstrap.ts';
+import { type FromCompiled, filledFromCompiled, readBuild } from './compiledBootstrap.ts';
 import { pageLinksBootstrap } from './loose.ts';
 import { projectCss, SASS_FILE } from './projectCss.ts';
 import { detectTailwind } from './tailwind.ts';
@@ -38,9 +38,26 @@ function bootstrapNote(title: string, read: BootstrapReading & { from: FromCompi
   return `${title}: ${parts.join('; ')}.`;
 }
 
+/** What was taken from a build where there is no Sass, in words. */
+const buildNote = (title: string, { classes, sheets }: FromCompiled): string =>
+  classes.length
+    ? `${title}: there is no Sass, so the canvas takes ${classes.join(', ')} from the compiled CSS (${sheets.join(', ')}); the rest is at Bootstrap's defaults.`
+    : `${title}, with its default spacing and type scale.`;
+
+/** A project with no Sass: its customised build, where it has one. */
+async function buildFinding(root: string, title: string): Promise<CssFinding> {
+  const { theme, from } = await readBuild(root);
+  return {
+    css: 'bootstrap',
+    ...(Object.keys(theme).length > 0 && { bootstrap: theme }),
+    note: buildNote(title, from),
+  };
+}
+
 /** Bootstrap's finding: what the project's own Sass changes is used, and what it sets but can't be read is said. */
 async function bootstrapFinding(root: string, title: string): Promise<CssFinding> {
   const files = await projectCss(root, SASS_FILE);
+  if (!files.length) return buildFinding(root, title);
   const sass = await Promise.all(files.map((f) => readProjectFile(f).catch(() => '')));
   const read = await filledFromCompiled(root, readBootstrap(sass.join('\n')), files);
   const bootstrap = Object.keys(read.ask).length > 0 ? { ...read.theme, unread: read.ask } : read.theme;
