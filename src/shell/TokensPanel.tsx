@@ -5,16 +5,16 @@ import { TokenLink } from './TokenLink.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
 import { TokenScope } from './TokenScope.tsx';
 import { linkChoices, offersLink } from './tokenLinks.ts';
-import { followsNote, groupRows, omittedNotice, searchRows } from './tokenRows.ts';
+import { followsNote, groupRows, omittedNotice, searchRows, unreadableNotice } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
-type Props = Pick<TokensApi, 'rows' | 'omitted' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'>;
+type Props = Pick<TokensApi, 'rows' | 'omitted' | 'unreadable' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'>;
 
 /**
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
  * root, as a colour, a size or text, with a search. A change shows in every screen at once and is kept as an edit.
  */
-export function TokensPanel({ rows, omitted, loaded, refresh, set, reset, follow }: Props) {
+export function TokensPanel({ rows, omitted, unreadable, loaded, refresh, set, reset, follow }: Props) {
   const [query, setQuery] = useState('');
   // While the list shows, a page that changes its own theme is read again (`follow-root`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: following starts with the panel and ends with it
@@ -69,6 +69,7 @@ export function TokensPanel({ rows, omitted, loaded, refresh, set, reset, follow
         </>
       )}
       {omitted > 0 && <p className="tokens-note tokens-omitted">{omittedNotice(omitted)}</p>}
+      {unreadable.length > 0 && <p className="tokens-note tokens-unreadable">{unreadableNotice(unreadable)}</p>}
       {!loaded && <p className="tokens-empty">Reading the page…</p>}
       {loaded && rows.length === 0 && <p className="tokens-empty">This page declares no tokens.</p>}
       {rows.length > 0 && found.length === 0 && <p className="tokens-empty">No tokens match “{query.trim()}”.</p>}

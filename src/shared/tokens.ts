@@ -9,6 +9,9 @@ export const TOKEN_NAME = /^--[\w-]{1,100}$/;
 export const MAX_TOKEN_VALUE = 500;
 /** The most tokens one page reports. */
 export const MAX_TOKENS = 500;
+/** The most hosts of unreadable stylesheets one page reports, and the longest a host is carried. */
+export const MAX_UNREADABLE = 5;
+export const MAX_HOST = 100;
 /** The most files one token is said to be declared in. */
 export const MAX_DECLARED_IN = 10;
 /** The most themes (selectors other than the root's) one token is read as declared under. */

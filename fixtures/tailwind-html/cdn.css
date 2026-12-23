@@ -1,0 +1,7 @@
+/* Loaded by cdn.html from another origin without `crossorigin`: the canvas can't read these tokens. */
+:root {
+  --cdn-brand: #7952b3;
+}
+.cdn-note {
+  color: var(--cdn-brand);
+}

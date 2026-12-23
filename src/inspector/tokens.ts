@@ -18,6 +18,7 @@ import { markOwnSheet } from './embedShield.ts';
 import { mediaDeclarations } from './tokenMedia.ts';
 import { sheetsOf } from './tokenSheets.ts';
 import { matchesRoot, selectorsDeclaring, themeDeclarations } from './tokenThemes.ts';
+import { unreadableHosts } from './unreadableSheets.ts';
 
 /** Tailwind's own working variables, not something to design with. */
 const INTERNAL = /^--tw-/;
@@ -92,6 +93,8 @@ export interface TokenReport {
    * `MAX_NAMES`, or has more rules than a read looks at, has more that were never counted.
    */
   omitted: number;
+  /** The hosts of other origins' stylesheets that can't be read (unreadableSheets.ts), so their tokens aren't here. */
+  unreadable?: string[];
 }
 
 /**
@@ -126,7 +129,8 @@ export function readTokenReport(
   }
   const tokens = found.slice(0, MAX_TOKENS);
   markColors(doc, tokens, colorOf);
-  return { tokens, omitted: found.length - tokens.length };
+  const unreadable = unreadableHosts(doc);
+  return { tokens, omitted: found.length - tokens.length, ...(unreadable.length && { unreadable }) };
 }
 
 /** Says which tokens are colours the panel couldn't tell from their value: a name the browser knows, and a triplet the page wraps. */

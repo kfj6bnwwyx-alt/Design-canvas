@@ -20,6 +20,8 @@ interface Options {
   read: (frameId: string) => Promise<LiveToken[] | null>;
   /** How many tokens the page declares past what a read keeps; 0 when it left none out. */
   omitted: number;
+  /** The hosts of stylesheets the page couldn't read. */
+  unreadable?: string[];
   /** Change a token's value: previewed everywhere and recorded as its edit. */
   change: (change: TokenChange) => void;
   /** Discard a token's edit (and take it back from Claude if it was sent). */
@@ -37,6 +39,8 @@ export interface TokensApi {
   rows: TokenRow[];
   /** How many tokens the page declares that the panel doesn't list. */
   omitted: number;
+  /** The hosts of stylesheets the page couldn't read, whose tokens aren't listed. */
+  unreadable: string[];
   /** The page has been read at least once. */
   loaded: boolean;
   /** Read the page's tokens again. */
@@ -62,6 +66,7 @@ export function useTokens({
   declaredIn,
   read,
   omitted,
+  unreadable = [],
   change,
   discard,
   verified,
@@ -110,6 +115,7 @@ export function useTokens({
   return {
     rows,
     omitted,
+    unreadable,
     loaded: live !== null,
     refresh: () => setAgain((n) => n + 1),
     set: (name, value) => {

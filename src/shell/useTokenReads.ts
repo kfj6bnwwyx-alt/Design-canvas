@@ -23,6 +23,8 @@ export interface TokenReadsApi {
   reported: (frame: FrameModel) => boolean;
   /** The most tokens any screen's page declared past what a read keeps (`MAX_TOKENS`); 0 when none left any out. */
   omitted: number;
+  /** The hosts of stylesheets some screen's page couldn't read (`unreadableSheets.ts`). */
+  unreadable: string[];
   /** Changes whenever a page is seen to declare something it hadn't been, so what waited on it looks again. */
   learned: number;
 }
@@ -39,6 +41,8 @@ export function useTokenReads(
   const [learned, setLearned] = useState(0);
   const omittedBy = useRef(new Map<string, number>());
   const [omitted, setOmitted] = useState(0);
+  const unreadableBy = useRef(new Map<string, string[]>());
+  const [unreadable, setUnreadable] = useState('');
   const latest = useLatest(frames);
   const latestScopes = useLatest(scopes);
   const read = async (frameId: string) => {
@@ -64,6 +68,8 @@ export function useTokenReads(
       setLearned((n) => n + 1);
     omittedBy.current.set(frameId, answer.omitted ?? 0);
     setOmitted(Math.max(0, ...omittedBy.current.values()));
+    unreadableBy.current.set(frameId, answer.unreadable ?? []);
+    setUnreadable([...new Set([...unreadableBy.current.values()].flat())].join('\n'));
     return answer.tokens;
   };
   return {
@@ -72,6 +78,7 @@ export function useTokenReads(
     has: (f, name) => memory.current.has(f.path, name),
     reported: (f) => memory.current.heard(f.path),
     omitted,
+    unreadable: unreadable ? unreadable.split('\n') : [],
     learned,
   };
 }

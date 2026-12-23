@@ -42,6 +42,25 @@ export function labToRgb(l: number, a: number, b: number): Linear {
   ];
 }
 
+/** Linear Display P3 (the sRGB curve, wider primaries) as linear sRGB. */
+export const p3ToRgb = (r: number, g: number, b: number): Linear => [
+  1.2249401763 * r - 0.2249401763 * g,
+  -0.0420569547 * r + 1.0420569547 * g,
+  -0.0196375546 * r - 0.0786360455 * g + 1.0982736001 * b,
+];
+
+/** A gamma-encoded 0–1 channel as linear light. */
+export const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+
+/** Linear sRGB as CIE Lab with a D50 white, the space `lab()` and `lch()` are written in. */
+export function rgbToLab(r: number, g: number, b: number): [number, number, number] {
+  const f = (t: number) => (t > LAB_E ? Math.cbrt(t) : (LAB_K * t + 16) / 116);
+  const x = f((0.4360747 * r + 0.3850649 * g + 0.1430804 * b) / 0.9642956764295677);
+  const y = f(0.2225045 * r + 0.7168786 * g + 0.0606169 * b);
+  const z = f((0.0139322 * r + 0.0971045 * g + 0.7141733 * b) / 0.8251046025104602);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
 /** A linear channel as a gamma-encoded 0–255 value, clipped to the gamut. */
 export function linearToByte(channel: number): number {
   const c = Math.max(0, Math.min(1, channel));

@@ -28,6 +28,15 @@ describe('tripletUses', () => {
     expect(Object.fromEntries(found)).toEqual({ '--primary': 'hsl', '--edge': 'rgb', '--tint': 'hsl' });
   });
 
+  // Plain objects for the rules: happy-dom drops a declaration that holds `lab(var())`.
+  it('finds lab(), lch() and hwb() too, and keeps oklab() apart from lab()', () => {
+    const uses = ['lab(var(--a))', 'lch(var(--b) / 0.5)', 'hwb(var(--c))', 'oklab(var(--d))'];
+    const cssRules = uses.map((use) => ({ style: {}, cssText: `.x { color: ${use} }` }));
+    const sheet = { cssRules } as unknown as CSSStyleSheet;
+    const found = tripletUses([sheet], new Set(['--a', '--b', '--c', '--d']));
+    expect(Object.fromEntries(found)).toEqual({ '--a': 'lab', '--b': 'lch', '--c': 'hwb', '--d': 'oklab' });
+  });
+
   it('leaves out a token the page never wraps, one it wraps in two functions, and names it was not asked about', () => {
     page(
       ':root { --a: 1 2 3; --b: 1 2 3 } .x { color: hsl(var(--a)) } .y { color: rgb(var(--a)) } .z { margin: var(--b) }',

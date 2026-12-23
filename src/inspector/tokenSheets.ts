@@ -2,7 +2,7 @@
 
 import { isOwnSheet } from './embedShield.ts';
 
-/** The readable stylesheets of the document the canvas didn't add. */
+/** The readable stylesheets of the document the canvas didn't add and the page hasn't disabled. */
 export function sheetsOf(doc: Document): CSSStyleSheet[] {
-  return [...Array.from(doc.styleSheets), ...doc.adoptedStyleSheets].filter((s) => !isOwnSheet(s));
+  return [...Array.from(doc.styleSheets), ...doc.adoptedStyleSheets].filter((s) => !isOwnSheet(s) && !s.disabled);
 }
