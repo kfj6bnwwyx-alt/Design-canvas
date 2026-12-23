@@ -402,6 +402,7 @@ export function useShell(): ShellView {
       openDoc: (id) => ui.setOpenDoc({ id, edit: false }),
       stage: viewport.current,
       openMenu: menu.openMenu,
+      closeMenu: menu.closeMenu,
       setTool,
       show,
       toggleUi: ui.toggleUi,

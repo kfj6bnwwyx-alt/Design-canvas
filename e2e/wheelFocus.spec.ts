@@ -707,6 +707,21 @@ test.describe('a page with a frame of its own', () => {
     await wheelScrollsFeed(page);
   });
 
+  test('a board key used from a page in Interact closes the page’s own open menu first', async ({ page }) => {
+    await openNested(page, '?keymenu');
+    await page.keyboard.press('i');
+    const button = screen(page, 0).locator('#menu-button');
+    const menu = screen(page, 0).locator('#menu');
+    await screen(page, 0).locator('#title').click();
+    await button.click();
+    await expect(menu).toBeVisible();
+    const zoom = await page.locator('.zoom-menu .menu-select').textContent();
+    await page.keyboard.press('ControlOrMeta+=');
+    await expect(menu).toBeHidden();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.zoom-menu .menu-select')).not.toHaveText(zoom ?? '');
+  });
+
   test('in Interact Esc that closes a plain menu of the page’s is the page’s, and with none open lets go', async ({
     page,
   }) => {
