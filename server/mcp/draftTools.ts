@@ -11,7 +11,7 @@ import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { judgeRoute, whyNotRoute } from '../routeVerdict.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
-import { draftSource } from './draftSource.ts';
+import { draftSource, type PageSources } from './draftSource.ts';
 import { catchAllNote } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
@@ -21,6 +21,11 @@ export interface DraftOptions {
   /** What pages last showed, which an element is swapped into. */
   snapshots: Pick<SnapshotFiles, 'on' | 'lastSeen'>;
   addScreen: (r: ScreenRequest) => Promise<Refusable>;
+  noApp: boolean;
+  /** A page as the app serves it, to swap an element into where there's no saved copy. */
+  readPage: PageSources['readPage'];
+  /** The pages the board's screens show, so a removed screen's draft is kept before it's drawn over. */
+  boardPages: () => string[];
   /** Whether the app answers every path, so that serving the built page proves nothing. */
   catchAll: () => Promise<boolean>;
   /** The pages the project's sitemap, route files and router name, for an app that answers every path. */
@@ -59,7 +64,7 @@ const DRAFT_SCREEN_SCHEMA = {
   from_page: pagePath()
     .optional()
     .describe(
-      'To change one element of a page without sending the page: the page, like "/pricing". It\'s made from the page as the canvas last saw it, or from a draft\'s file. Use it with selector and element_html, in place of html.',
+      'To change one element of a page without sending the page: the page, like "/pricing". It\'s made from the page as the canvas last saw it (or, with no saved copy, as the app serves it, with no scripts run), or from a draft\'s file. Use it with selector and element_html, in place of html.',
     ),
   selector: z
     .string()
@@ -96,7 +101,7 @@ type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
 
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
-  { drafts, snapshots, addScreen, setStatus }: DraftOptions,
+  { drafts, snapshots, addScreen, boardPages, noApp, readPage, setStatus }: DraftOptions,
   { name, html, from_page, selector, element_html, css, device, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
@@ -106,10 +111,13 @@ async function draftScreen(
     {
       keepsSnapshots: snapshots.on,
       lastSeen: (page, width) => snapshots.lastSeen(page, width),
+      noApp,
+      readPage,
       readDraft: (s) => drafts.read(s),
     },
   );
   if ('error' in source) return error(source.error);
+  const keptOld = await drafts.keepUnshown(slug, source.html, boardPages());
   const file = await drafts.write(slug, source.html);
   const page = draftPage(slug);
   const said = await addScreen({
@@ -120,10 +128,10 @@ async function draftScreen(
   });
   const why = typeof said === 'string' ? said : null;
   // It's saved either way, and goes on the board by calling this again once the canvas is open.
-  const from = source.from && { madeFrom: source.from };
-  if (why) return text({ ok: true, file, page, shown: false, why, ...from });
+  const extra = { ...(source.from && { madeFrom: source.from }), ...(keptOld && { keptOld }) };
+  if (why) return text({ ok: true, file, page, shown: false, why, ...extra });
   setStatus({ text: `Drew ${name}`, page });
-  return text({ ok: true, file, page, shown: true, ...from });
+  return text({ ok: true, file, page, shown: true, ...extra });
 }
 
 function registerDraftScreen(server: McpServer, options: DraftOptions) {

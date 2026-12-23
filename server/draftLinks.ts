@@ -15,6 +15,16 @@ const SCRIPT_TARGET =
   /(?:\blocation(?:\.href)?\s*=|\bhref\s*=|\.(?:assign|replace|push)\s*\(|\b(?:open|fetch|navigate)\s*\()\s*(["'`])([^"'`\n]{0,500})\1/g;
 /** A name followed by `.html`, in any string or address. */
 const NAMED_FILE = /(?:^|[^a-z0-9-])([a-z0-9][a-z0-9-]*)\.html\b/g;
+/**
+ * A script that goes to an address it builds (`'/' + name`, a template with `${}`, a variable) could reach any draft it
+ * names, so every string in it that is a draft's name counts.
+ */
+const BUILT_NAVIGATION =
+  /(?:\blocation(?:\.href)?\s*=(?!=)|\.href\s*=(?!=)|\blocation\s*\.\s*(?:assign|replace)\s*\(|\b(?:open|navigate)\s*\(|\b(?:router|history|Router)\s*\.\s*(?:push|replace|pushState|replaceState)\s*\()(?!\s*(["'`])(?:(?!\1)[^$\n\\])*\1\s*(?:[),;\n}]|$))/;
+/** A script's text: a `<script>`'s, or an inline handler's. */
+const SCRIPT_TEXT = /<script\b[^>]*>([\s\S]*?)(?:<\/script|$)|\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const STRING = /(["'`])((?:\\.|(?!\1)[^\\\n]){1,200})\1/g;
+const DATA_VALUE = /\sdata-[\w-]+\s*=\s*(?:"([^"]{1,200})"|'([^']{1,200})')/gi;
 /** A refresh's address: `content="0; url=next"`. */
 const REFRESH_URL = /url\s*=\s*['"]?([^'";\s]+)/i;
 
@@ -26,9 +36,28 @@ export function linkedDrafts(html: string, slug: string, existing: ReadonlySet<s
   const base = `http://draft${DRAFT_BASE}${slug}`;
   for (const target of [...markupTargets(text), ...scriptTargets(text)])
     found.push(...draftsAt(target, base, existing));
+  found.push(...builtTargets(text).filter((d) => existing.has(d)));
   for (const m of text.matchAll(NAMED_FILE)) if (existing.has(m[1])) found.push(m[1]);
   return found.filter((d) => d !== slug);
 }
+
+/** The strings a script that builds addresses could put in one, read as names: `./a`, `/a.html?x`, `a`. */
+function builtTargets(text: string): string[] {
+  const scripts = [...text.matchAll(SCRIPT_TEXT)].map((m) => m[1] ?? m[2] ?? m[3] ?? '').join('\n');
+  if (!BUILT_NAVIGATION.test(scripts)) return [];
+  const values = [...scripts.matchAll(STRING)].map((m) => m[2]);
+  values.push(...[...text.matchAll(DATA_VALUE)].map((m) => m[1] ?? m[2]));
+  return values.map(bareName);
+}
+
+/** `./a.html?x#y` and `/a/` as `a`. */
+const bareName = (value: string): string =>
+  value
+    .trim()
+    .replace(/[?#].*$/, '')
+    .replace(/^\.?\//, '')
+    .replace(/\/$/, '')
+    .replace(/\.html$/, '');
 
 /** Every draft an address in `text` names: a merge conflict or a half-written file still names them. */
 export function mentionedDrafts(text: string): string[] {
@@ -56,11 +85,7 @@ function scriptTargets(text: string): string[] {
 /** The draft an address leads to from the draft at `base`, and the draft it names on its own (`./a.html`, `/nav`). */
 function draftsAt(target: string, base: string, existing: ReadonlySet<string>): string[] {
   const drafts: string[] = [];
-  const name = target
-    .trim()
-    .replace(/[?#].*$/, '')
-    .replace(/^\.?\//, '')
-    .replace(/\.html$/, '');
+  const name = bareName(target);
   if (existing.has(name)) drafts.push(name);
   try {
     const linked = draftSlug(new URL(target.trim(), base).pathname);

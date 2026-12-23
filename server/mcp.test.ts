@@ -161,6 +161,9 @@ describe('the canvas MCP server', () => {
         drafts: {
           drafts: { read: async () => '<p>x</p>' } as never,
           snapshots: {} as never,
+          boardPages: () => [],
+          noApp: false,
+          readPage: async () => ({ html: '' }),
           promote: async (slug, page) => {
             swapped.push(`${slug} ${page}`);
             return null;
@@ -242,6 +245,9 @@ describe('the canvas MCP server', () => {
         drafts: {
           drafts: { read: async () => '<p>x</p>' } as never,
           snapshots: {} as never,
+          boardPages: () => [],
+          noApp: false,
+          readPage: async () => ({ html: '' }),
           promote: async (slug, page) => {
             swapped.push(`${slug} ${page}`);
             return null;

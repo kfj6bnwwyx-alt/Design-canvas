@@ -18,22 +18,24 @@ export interface Swap {
   selector: string;
   elementHtml: string;
   css?: string;
+  /** What the page is, said when the selector doesn't fit it. */
+  where?: string;
 }
 
-const NONE = (selector: string) =>
-  `The selector ${selector} matches nothing in the saved copy of that page. Use the selector of the element ` +
+const NONE = (selector: string, where: string) =>
+  `The selector ${selector} matches nothing in ${where}. Use the selector of the element ` +
   'as the canvas names it (get_pending_edits, list_screens or the request show it), or send the whole page as html.';
-const MANY = (selector: string, n: number) =>
-  `The selector ${selector} matches ${n} elements in the saved copy of that page, and one is needed. ` +
+const MANY = (selector: string, n: number, where: string) =>
+  `The selector ${selector} matches ${n} elements in ${where}, and one is needed. ` +
   'Make it more exact, with an #id or :nth-of-type(n), or send the whole page as html.';
 
 /** Where the element is in the page: found once, or why not. */
-function target(doc: Document, selector: string): { el: Element } | { error: string } {
+function target(doc: Document, selector: string, where: string): { el: Element } | { error: string } {
   const parsed = parseSelector(selector);
   if ('error' in parsed) return parsed;
   const found = findAll(doc, parsed.parts);
-  if (found.length === 0) return { error: NONE(selector) };
-  if (found.length > 1) return { error: MANY(selector, found.length) };
+  if (found.length === 0) return { error: NONE(selector, where) };
+  if (found.length > 1) return { error: MANY(selector, found.length, where) };
   return { el: found[0] };
 }
 
@@ -71,7 +73,7 @@ export function swapElement(base: string, swap: Swap): { html: string } | { erro
   // Text in a style can't end it, which is how markup would get out of it.
   if (swap.css && /<\/style/i.test(swap.css)) return { error: 'The css has </style> in it. Give only the rules.' };
   const doc = parse(base);
-  const found = target(doc, swap.selector);
+  const found = target(doc, swap.selector, swap.where ?? 'the saved copy of that page');
   if ('error' in found) return found;
   replaceWith(found.el, swap.elementHtml);
   withoutScrollMark(doc);

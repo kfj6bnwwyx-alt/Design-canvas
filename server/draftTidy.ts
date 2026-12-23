@@ -12,11 +12,11 @@ import path from 'node:path';
 import { DRAFT_BASE, DRAFT_FOLDER, draftSlug } from '../src/shared/drafts.ts';
 import { parseBoard } from '../src/shell/boardParse.ts';
 import { linkedDrafts, mentionedDrafts } from './draftLinks.ts';
-import { canvasFile, listOwnFolder, makeOwnFolder, readOwnFile, renameOwnFile } from './ownFile.ts';
+import { moveDraftAside } from './draftRemoved.ts';
+import { canvasFile, listOwnFolder, readOwnFile } from './ownFile.ts';
 
 /** How long a draft no screen shows stays where it is. */
 export const TIDY_AFTER = 14 * 24 * 60 * 60 * 1000;
-const REMOVED = '.removed';
 /** How long after a saved board was set aside as unreadable nothing moves: it may yet be mended and put back. */
 const AFTER_LOST_BOARD = 30 * 24 * 60 * 60 * 1000;
 /** A board that couldn't be read, as kept (`BoardFile`, `setAsideOwnFile`): the first, and the numbered ones after it. */
@@ -26,6 +26,16 @@ const MOST_SET_ASIDE = 50;
 /** How far links are followed: drafts read, and the most of one that's read. */
 const MOST_FOLLOWED = 500;
 const MOST_READ = 4 * 1024 * 1024;
+/** The slug a file in the drafts' folder is for, or null. */
+const slugOfFile = (name: string) => (name.endsWith('.html') ? draftSlug(`${DRAFT_BASE}${name.slice(0, -5)}`) : null);
+
+/** The drafts the screens of `pages` show, and every draft those lead to by navigation. */
+export async function draftsInUse(root: string, pages: string[]): Promise<Set<string>> {
+  const folder = path.join(root, DRAFT_FOLDER);
+  const existing = new Set((await listOwnFolder(root, folder)).map(slugOfFile).filter((s) => s !== null));
+  return reachable(root, folder, new Set(pages.map(draftSlug).filter((s) => s !== null)), existing);
+}
+
 /** The drafts shown, and every draft they lead to (`draftLinks.ts`), and so on, as far as `MOST_FOLLOWED`. */
 async function reachable(
   root: string,
@@ -81,24 +91,16 @@ async function keptDrafts(root: string, board: unknown, now: number): Promise<Se
   return kept;
 }
 
-/** A draft's own file, unchanged since before `before`: not a link, nor anything else in the folder. */
-async function stale(file: string, before: number): Promise<boolean> {
-  const stat = await fs.lstat(file).catch(() => null);
-  return !!stat?.isFile() && stat.mtimeMs <= before;
-}
+/** A file that arrived or was renamed within this long isn't tidied, whatever time it says it was changed. */
+const ARRIVED = 24 * 60 * 60 * 1000;
 
-/** Move one draft aside under a name not yet taken there; throws when there's none. */
-async function setAside(root: string, from: string, slug: string): Promise<void> {
-  const dir = path.join(path.dirname(from), REMOVED);
-  await makeOwnFolder(root, dir);
-  for (let n = 1; n < 100; n++) {
-    try {
-      return await renameOwnFile(root, from, path.join(dir, n === 1 ? `${slug}.html` : `${slug}-${n}.html`));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-    }
-  }
-  throw new Error(`Every name for ${slug} in ${REMOVED} is taken.`);
+/**
+ * A draft's own file, unchanged since before `before`: not a link, nor anything else in the folder. One moved in today
+ * (moved back from `.removed/`, copied with its old time) keeps its age but stays: a rename or a copy sets its change time.
+ */
+async function stale(file: string, before: number, now: number): Promise<boolean> {
+  const stat = await fs.lstat(file).catch(() => null);
+  return !!stat?.isFile() && stat.mtimeMs <= before && stat.ctimeMs <= now - ARRIVED;
 }
 
 /** Set aside the drafts unchanged for two weeks that no screen on `board` shows or links to. Returns their names. */
@@ -107,16 +109,15 @@ export async function tidyDrafts(root: string, board: unknown, now = Date.now())
   if (!onBoard) return [];
   const folder = path.join(root, DRAFT_FOLDER);
   const names = (await listOwnFolder(root, folder)).sort();
-  const slugOf = (name: string) => (name.endsWith('.html') ? draftSlug(`${DRAFT_BASE}${name.slice(0, -5)}`) : null);
-  const existing = new Set(names.map(slugOf).filter((s) => s !== null));
+  const existing = new Set(names.map(slugOfFile).filter((s) => s !== null));
   const shown = await reachable(root, folder, onBoard, existing);
   const moved: string[] = [];
   for (const name of names) {
-    const slug = slugOf(name);
+    const slug = slugOfFile(name);
     const file = path.join(folder, name);
-    if (!slug || shown.has(slug) || !(await stale(file, now - TIDY_AFTER))) continue;
+    if (!slug || shown.has(slug) || !(await stale(file, now - TIDY_AFTER, now))) continue;
     try {
-      await setAside(root, file, slug);
+      await moveDraftAside(root, file, slug);
       moved.push(slug);
     } catch {
       // Left where it is: it's only tidying.

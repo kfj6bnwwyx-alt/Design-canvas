@@ -4,7 +4,9 @@
 // the canvas holds anything, and never throwing into the page whatever it finds.
 
 import { FRAMES_KEY, wrapFrames } from './frameWrap.ts';
+import { keepForms } from './keepForms.ts';
 import { type Keeping, keepInCanvas } from './keepInCanvas.ts';
+import { keepOpened } from './keepOpened.ts';
 import { ROOTS_KEY, wrapAttachShadow } from './shadowWrap.ts';
 
 // For a site under review this does one thing only, since that site isn't the person's to hold or watch: it keeps
@@ -12,10 +14,12 @@ import { ROOTS_KEY, wrapAttachShadow } from './shadowWrap.ts';
 const reviewed = document.currentScript?.getAttribute('data-review-origin');
 const holding = window.parent !== window && !reviewed;
 
-try {
-  if (window.parent !== window && reviewed) keepInCanvas(window as Window & Keeping, reviewed);
-} catch {
-  // A page that has made its window strange goes where it says.
+for (const keep of [keepInCanvas, keepOpened, keepForms]) {
+  try {
+    if (window.parent !== window && reviewed) keep(window as Window & typeof globalThis & Keeping, reviewed);
+  } catch {
+    // A page that has made its window strange goes where it says.
+  }
 }
 
 try {

@@ -367,3 +367,88 @@ test("a draft wears the font of an app that allows no other origin, though the b
     await fs.rm(drafts, { recursive: true, force: true });
   }
 });
+
+test("drafting a removed screen's name again keeps the old file, and only then", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const draw = (heading: string) =>
+    claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: pageWith(heading) } });
+  const removed = `${DRAFTS}/.removed/pricing.html`;
+  await draw('First');
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('First');
+
+  // Redrawing a draft that's on the board replaces it, keeping nothing.
+  await draw('Second');
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Second');
+  await expect(fs.access(removed)).rejects.toThrow();
+
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/__canvas-draft/pricing' } });
+  await expect(page.locator('.device')).toHaveCount(1);
+  const reply = JSON.stringify((await draw('Third')).content);
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Third');
+  expect(await fs.readFile(removed, 'utf8')).toContain('Second');
+  expect(await fs.readFile(`${DRAFTS}/pricing.html`, 'utf8')).toContain('Third');
+  expect(reply).toContain('.canvas/drafts/.removed/pricing.html');
+  await claude.close();
+});
+
+test("a draft's 14 days count from when its screen left the board", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: pageWith('Plans') } });
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Plans');
+  const file = `${DRAFTS}/pricing.html`;
+  const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  await fs.utimes(file, old, old);
+  const age = async () => Date.now() - (await fs.stat(file)).mtimeMs;
+
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/__canvas-draft/pricing' } });
+  await expect.poll(age).toBeLessThan(60_000);
+  await claude.close();
+});
+
+test('from_page reads a page no screen has shown, as the app serves it', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const reply = await claude.callTool({
+    name: 'draft_screen',
+    arguments: {
+      name: 'Odd card',
+      from_page: '/similar.html',
+      selector: 'article#odd',
+      element_html: '<article class="card" id="odd"><h2>Now ordinary</h2></article>',
+    },
+  });
+  expect(reply.isError).toBeFalsy();
+  expect(JSON.stringify(reply.content)).toContain('as the app serves it');
+  await expect(screen(page, 1).locator('#odd h2')).toHaveText('Now ordinary');
+  await expect(screen(page, 1).locator('.card h2').first()).toHaveText('Orders');
+  // The app's own stylesheet still dresses it.
+  const border = (i: number) =>
+    screen(page, i)
+      .locator('#odd')
+      .evaluate((el) => getComputedStyle(el).borderTopStyle);
+  expect(await border(1)).toBe('solid');
+
+  // A page the app doesn't serve says why.
+  const missing = await claude.callTool({
+    name: 'draft_screen',
+    arguments: { name: 'Gone', from_page: '/nowhere.php?missing', selector: 'h1', element_html: '<h1>x</h1>' },
+  });
+  expect(missing.isError).toBe(true);
+  await claude.close();
+});
+
+test('from_page on a canvas with no app says there is no app', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4413/__canvas/mcp')));
+  const reply = await claude.callTool({
+    name: 'draft_screen',
+    arguments: { name: 'P', from_page: '/pricing', selector: 'h1', element_html: '<h1>x</h1>' },
+  });
+  expect(reply.isError).toBe(true);
+  expect(JSON.stringify(reply.content)).toContain('no app (--no-app)');
+  await claude.close();
+});
