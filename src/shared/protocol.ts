@@ -173,6 +173,8 @@ export type InspectorMessage =
   | { type: 'detached'; ids: string[] }
   /** A preview that was detached found its element after all. */
   | { type: 'attached'; id: string }
+  /** The page is going (a reload, a link): the previewed elements it has as it does. */
+  | { type: 'page-leaving'; ids: string[] }
   /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
   | { type: 'described'; requestId: string; element: ElementSnapshot | null }
   /**

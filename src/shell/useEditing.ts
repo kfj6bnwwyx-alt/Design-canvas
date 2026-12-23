@@ -4,6 +4,7 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
+import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
@@ -142,6 +143,10 @@ export function useEditing({
         styleChanges.refresh(frameIds, (frameId, requestId) =>
           inspectors.send(frameId, { type: 'check-styles', requestId }),
         ),
+      leftWith: (frameId, elementId, since) => {
+        const at = departures.lastWith(frameId, elementId);
+        return at !== null && codeChanges.changedBetween(since, at);
+      },
       inUse: screenUse.isIn,
       reload: (frameId) => inspectors.send(frameId, { type: 'reload' }),
     },

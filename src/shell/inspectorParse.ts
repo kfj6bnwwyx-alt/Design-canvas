@@ -154,6 +154,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'pan-key': { down: bool },
   detached: { ids: listOf(str) },
   attached: { id: str },
+  'page-leaving': { ids: listOf(str) },
   described: { requestId: str, element: nullOr(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
   'tokens-read': {

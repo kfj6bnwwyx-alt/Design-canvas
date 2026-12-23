@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding } from './reloadForCheck.ts';
 import { NO_SCREEN_SHOWS_BASE } from './variantOverride.ts';
-import { LOST_TO_RELOAD, verdictOf } from './verdict.ts';
+import { LOST_TO_APP_RELOAD, LOST_TO_RELOAD, verdictOf } from './verdict.ts';
 
 const wrong: Finding = { frameId: 'a', problem: 'padding-top: wanted 2px, got 1px' };
 const hidden: Finding = { ...wrong, hidden: true };
@@ -28,5 +28,19 @@ describe('verdictOf', () => {
     expect(check([gone], 1, ['a'], [gone])).toEqual({ kind: 'failed', problems: [gone.problem] });
     expect(check([gone], 1, [], [wrong])).toEqual({ kind: 'failed', problems: [gone.problem] });
     expect(check([gone, wrong], 2, ['a'], [wrong])).toMatchObject({ kind: 'failed' });
+  });
+});
+
+describe('a reload of the app’s own', () => {
+  const gone = { frameId: 'a', problem: 'element not found', missing: true as const };
+  const check = (departed: string[]) =>
+    verdictOf({ found: [gone], expected: 1, reloaded: [], before: [gone], departed });
+
+  it('holds an edit whose element was on the page as it went', () => {
+    expect(check(['a'])).toEqual({ kind: 'held', reason: LOST_TO_APP_RELOAD, missing: true });
+  });
+
+  it('fails it where that page did not have the element', () => {
+    expect(check([]).kind).toBe('failed');
   });
 });
