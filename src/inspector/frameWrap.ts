@@ -33,7 +33,7 @@ export interface FrameControl {
 }
 
 type FrameWindow = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> &
-  Partial<Pick<Window, 'setInterval' | 'clearTimeout' | 'clearInterval'>> & {
+  Partial<Pick<Window, 'setInterval' | 'clearTimeout' | 'clearInterval' | 'queueMicrotask'>> & {
     reportError?: (e: unknown) => void;
     setTimeout: Window['setTimeout'];
   };
@@ -88,12 +88,14 @@ export function wrapFrames(win: FrameWindow): FrameControl | null {
   if (typeof request !== 'function' || typeof cancel !== 'function') return null;
   const clock = performance;
   const now = clock.now;
+  const microtask = win.queueMicrotask;
   const frame = (cb: FrameRequestCallback) => callWith(request, win, [cb]);
   const hold = new FrameHold(
     frame,
     (handle) => callWith(cancel, win, [handle]),
     reporter(win),
     () => callWith(now, clock, []),
+    typeof microtask === 'function' ? (fn) => callWith(microtask, win, [fn]) : undefined,
   );
   const pageRequest = stand(
     win,

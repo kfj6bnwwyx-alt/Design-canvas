@@ -81,6 +81,45 @@ test('a loop that asks for each frame from a timer stops too, while a clock and 
   await expect(held(page)).toBeVisible();
 });
 
+for (const [name, query] of [
+  ['awaits each frame', ''],
+  ['is an async function handing itself to the next frame', '?step'],
+] as const) {
+  test(`a loop that ${name} stops too, while app logic waiting for a frame goes on`, async ({ page }) => {
+    test.slow();
+    const board = {
+      version: 2,
+      frames: [{ id: 'f_promise', path: `/frames-promise.html${query}`, device: 'Laptop', x: 0, y: 0 }],
+    };
+    await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+    await page.goto('/__canvas/');
+    await expect(screen(page, 0).locator('#count')).not.toHaveText('0');
+    await leaveTheScreen(page);
+    await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+    await expect(held(page)).toBeVisible();
+    // What the loop changes after its frame's promise is its own doing: it stays held.
+    const still = await frames(page);
+    await page.waitForTimeout(3000);
+    expect(await frames(page)).toBe(still);
+
+    const status = screen(page, 0).locator('#status');
+    await call(page, 'loadOnce');
+    await expect(status).toHaveText('loaded');
+    // A finite animation longer than a loop's second, then a frame the app asks for once it's over.
+    await call(page, 'animateThenGo');
+    await expect(status).toHaveText('went');
+    await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+
+    await screen(page, 0).locator('#count').hover();
+    await expect.poll(() => drawing(page)).toBe(true);
+    await expect(held(page)).toBeHidden();
+    // Its chain goes on across the hold, so it's held again at once.
+    await leaveTheScreen(page);
+    await expect.poll(() => drawing(page), { timeout: 2000 }).toBe(false);
+    await expect(held(page)).toBeVisible();
+  });
+}
+
 test('while a loop is held, the page’s other frames still run', async ({ page }) => {
   await openFramesPage(page);
   await leaveTheScreen(page);

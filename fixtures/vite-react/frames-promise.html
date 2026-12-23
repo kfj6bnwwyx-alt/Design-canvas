@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: frames asked for through promises</title>
+  </head>
+  <body>
+    <!-- Pages that redraw every frame without ever asking for the next from inside one: after an `await`, or, with
+         ?step, from an async function that hands itself to the next frame. When asked, app logic that waits for frames,
+         once and after a finite animation of over a second (e2e/frames.spec.ts). -->
+    <h1 id="title">Drawn through promises</h1>
+    <p id="count">0</p>
+    <p id="status">idle</p>
+    <script>
+      window.frameCount = 0;
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const draw = () => {
+        window.frameCount++;
+        document.getElementById('count').textContent = String(window.frameCount);
+      };
+      const step = async () => {
+        await null;
+        draw();
+        requestAnimationFrame(step);
+      };
+      const forever = async () => {
+        for (;;) {
+          draw();
+          await nextFrame();
+        }
+      };
+      if (location.search.includes('step')) requestAnimationFrame(step);
+      else void forever();
+
+      const status = document.getElementById('status');
+      // App logic that waits for a frame once, started by data arriving, which changes nothing first.
+      window.loadOnce = async () => {
+        await nextFrame();
+        status.textContent = 'loaded';
+      };
+      // A finite animation, a frame at a time, and a step the app makes once it's over.
+      window.animateThenGo = async () => {
+        const animate = async () => {
+          for (const start = performance.now(); performance.now() - start < 1500; ) {
+            status.style.opacity = String((performance.now() - start) / 1500);
+            await nextFrame();
+          }
+        };
+        await animate();
+        await nextFrame();
+        status.textContent = 'went';
+      };
+    </script>
+  </body>
+</html>
