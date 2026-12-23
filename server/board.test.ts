@@ -4,9 +4,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import { BoardFile } from './board.ts';
 import { startCanvas } from './canvas.ts';
-import { watchFolder } from './folderWatch.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
 /** Run as a file is about to be moved aside: what another program does in that instant. */
@@ -22,25 +22,10 @@ vi.mock('./ownFile.ts', async (load) => {
   };
 });
 
-/**
- * Resolves once a watch on `dir` hears a change. Where the file system's events come from a stream that starts a moment
- * after `watch` returns (macOS), a write made right after it, 8 in 60 times, is never heard at all, however long it's
- * waited for; a watch made earlier is live once a later one has heard.
- */
-async function heardIn(dir: string): Promise<void> {
-  let heard = false;
-  const stop = watchFolder(dir, () => (heard = true), 20);
-  try {
-    await vi.waitFor(
-      async () => {
-        await fs.writeFile(path.join(dir, 'probe'), String(Math.random()));
-        expect(heard).toBe(true);
-      },
-      { timeout: 20_000, interval: 50 },
-    );
-  } finally {
-    stop();
-  }
+/** Put `text` in `file` in one step, as the canvas itself writes: a watcher busy enough can read a half-written file. */
+async function writeWhole(file: string, text: string) {
+  await fs.writeFile(`${file}.part`, text);
+  await fs.rename(`${file}.part`, file);
 }
 
 const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), 'canvas-board-'));
@@ -465,7 +450,7 @@ describe("BoardFile: a newer canvas's board", () => {
     const stop = file.watch(() => {}, 20);
     const onDisk = path.join(root, '.canvas', 'board.json');
     await heardIn(path.dirname(onDisk));
-    await fs.writeFile(onDisk, newer);
+    await writeWhole(onDisk, newer);
     await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: false, newer: true }]), {
       timeout: 20_000,
     });
@@ -494,7 +479,7 @@ describe('BoardFile: a file left with the two sides of a merge', () => {
     saved.onSaid((s) => said.push(s));
     const stop = saved.watch(() => {}, 20);
     await heardIn(path.dirname(file(root)));
-    await fs.writeFile(file(root), marked);
+    await writeWhole(file(root), marked);
     await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: true, sides: ['HEAD', 'branch'] }]), {
       timeout: 20_000,
     });
