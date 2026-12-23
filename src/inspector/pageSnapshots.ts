@@ -1,17 +1,21 @@
 // When a screen's last-seen snapshot is taken (SPEC.md, "Last-seen snapshots"): once its page has loaded and settled,
-// and again after it changes, but never while someone is using the screen and at most once a minute, so a board of many
-// screens doesn't spend its time writing pages out. A page that differs every time (a clock, a feed) is taken less and
-// less often, down to once in ten minutes. Each screen's moments are put off by up to 4 s of its own (`JITTER`) and
-// written out when the browser has time to spare (`requestIdleCallback`), so a board's screens don't all do it at once. Only while the shell asks (`keep-snapshots`): it knows whether this board
-// keeps them, and says stop (`stop-snapshots`) once the app is down, so a broken page doesn't replace a good one. Nor
-// of a page whose own load was an error, a dev server's error overlay, a framework's error page or a blank document
-// (brokenPage.ts). The page is written out without the canvas's previews (`styleOf`), as the app served it.
+// and again after it changes, but never while someone is doing something in the screen (one in use is taken once it has
+// been left still for a few seconds, handsOff.ts) and at most once a minute, so a board of many screens doesn't spend
+// its time writing pages out. A page that differs every time (a clock, a feed) is taken less and less often, down to
+// once in ten minutes. Each screen's moments are put off by up to 4 s of its own (`JITTER`) and written out when the
+// browser has time to spare (`requestIdleCallback`), so a board's screens don't all do it at once. Only while the shell
+// asks (`keep-snapshots`): it knows whether this board keeps them, and says stop (`stop-snapshots`) once the app is
+// down, so a broken page doesn't replace a good one. Nor of a page whose own load was an error, a dev server's error
+// overlay, a framework's error page or a blank document (brokenPage.ts). The page is written out without the canvas's
+// previews (`styleOf`), as the app served it.
 
+import { pageKey } from '../shared/paths.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT, REQUESTS_FAILED, SNAPSHOT_SPREAD, snapshotBytes } from '../shared/snapshots.ts';
 import { pageArrived } from './arrival.ts';
 import { attempt } from './attempt.ts';
 import { brokenPage, loadStatus } from './brokenPage.ts';
+import { HandsOff } from './handsOff.ts';
 import { backgroundUrls } from './pageBackgrounds.ts';
 import { planFonts } from './pageFonts.ts';
 import { inlinePictures } from './pageImages.ts';
@@ -29,6 +33,11 @@ export const QUIET = 2000;
 export const MOST_WAIT = 30_000;
 /** The least time between two snapshots of one screen. */
 export const EVERY = 60_000;
+/**
+ * The least for a page someone using the screen has gone to since the last one: a route just reached may have none yet.
+ * Not for a page that changes its address by itself (a ticker), which waits as any that differs every time.
+ */
+export const EVERY_NEW_PAGE = 20_000;
 /** The most it grows to for a page that's different every time. */
 export const MOST_EVERY = 10 * 60_000;
 /**
@@ -101,6 +110,9 @@ export function pageHash(html: string): string {
   return `${html.length}:${(h >>> 0).toString(36)}`;
 }
 
+/** The page this is, as snapshots are kept by. */
+const pageHere = (): string => pageKey(`${location.pathname}${location.search}${location.hash}`);
+
 /** What a page too big to keep shows in its place, so the screen says why rather than nothing. */
 function tooBigPage(elements: number): string {
   return `<!doctype html><meta charset="utf-8"><title>Not kept</title><body style="font:14px/1.5 system-ui;padding:32px;color:#333"><p>This page has ${elements} elements, too many to keep a snapshot of. It shows again once the app is running.</p>`;
@@ -144,6 +156,8 @@ export class PageSnapshots {
   private sentGood = false;
   private lastFailing: string | null = null;
   private every = EVERY;
+  /** The page the last one was of. */
+  private takenPage: string | null = null;
   /** The board asked for one even if the page looks as it did (`again`). */
   private forced = false;
   /** The screen's own moment, as the board gives it (`start`); picked here only where it doesn't. */
@@ -157,6 +171,8 @@ export class PageSnapshots {
     private readonly arrived: () => boolean = () => attempt(() => pageArrived(), true),
     /** The page's own data requests that failed and have not been answered since (requestWatch.ts). */
     private readonly requests: RequestWatch = new RequestWatch(location.origin),
+    /** Whether a screen in use has been left still a while (handsOff.ts). */
+    private readonly hands: HandsOff = new HandsOff(),
   ) {
     watchRequests(this.requests);
   }
@@ -178,10 +194,14 @@ export class PageSnapshots {
     observer.observe(document.documentElement, changes);
     this.shadows = new ShadowWatch(observer, changes);
     this.shadows.start(document);
+    this.hands.follow(window);
     window.addEventListener('input', this.changed, true);
     window.addEventListener('scroll', this.changed, { passive: true });
     setTimeout(this.look, CHECK);
   }
+
+  /** Someone is doing something in the screen: it's in use, and hasn't been left still. */
+  private busy = (): boolean => this.inUse() && !this.hands.still();
 
   /** Look whether one is due, and again when `check` says it's worth it. */
   private look = (): void => {
@@ -204,11 +224,11 @@ export class PageSnapshots {
   /**
    * Take one at once and send it, for a board that asked for it (`snapshot-now`, from `screenshot_page` with `as_seen`):
    * nothing waits for the page to be still or for the spacing between two, and it is sent though the page looks as it
-   * did. It still isn't taken of a page that is kept from it (not kept, broken, in use, still arriving): then nothing is
+   * did. It still isn't taken of a page that is kept from it (not kept, broken, being used that moment, still arriving): then nothing is
    * sent, and the board falls back to the one it has.
    */
   now(): void {
-    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.inUse()) return;
+    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.busy()) return;
     if (!this.arrived() || this.broken()) return;
     this.taking = true;
     this.take(true)
@@ -273,9 +293,9 @@ export class PageSnapshots {
    * an outage) in `CHECK`, so no state looks again and again, walking the page each time.
    */
   private check = (): number => {
-    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.inUse()) return CHECK;
+    if (this.taking || document.visibilityState === 'hidden' || !this.mayTake() || this.busy()) return CHECK;
     if (!this.arrived()) return SOONEST_LOOK * 10;
-    const until = untilDue(this.clock, Date.now(), this.every, this.jitter);
+    const until = untilDue(this.clock, Date.now(), this.spacing(), this.jitter);
     if (until > 0) return Math.min(CHECK, Math.max(SOONEST_LOOK, until));
     // Its own requests failed since it was last good: what it shows may be a banner, which is no better than the snapshot.
     if (this.broken() || (this.sentGood && this.requests.failing())) return CHECK;
@@ -290,6 +310,16 @@ export class PageSnapshots {
     return CHECK;
   };
 
+  /** Someone using the screen went to this page since the last one was taken. */
+  private reached(page: string): boolean {
+    return this.takenPage !== null && this.takenPage !== page && this.inUse();
+  }
+
+  /** The least time between the last one and the next: less for a page someone has just gone to. */
+  private spacing(): number {
+    return this.reached(pageHere()) ? EVERY_NEW_PAGE : this.every;
+  }
+
   /**
    * The status its snapshot carries: the page's own load's, or, for a page whose own requests failed since (so what it
    * shows may be an error banner), no better than a 4xx, which the server keeps only where there's no good snapshot.
@@ -299,8 +329,8 @@ export class PageSnapshots {
     return this.requests.failing() ? Math.max(loaded ?? 0, REQUESTS_FAILED) : loaded;
   }
 
-  /** Pictures are drawn smaller only while the screen is left alone and its page has arrived. */
-  private mayEncode = (): boolean => !this.inUse() && this.arrived();
+  /** Pictures are drawn smaller only while nothing is being done in the screen and its page has arrived. */
+  private mayEncode = (): boolean => !this.busy() && this.arrived();
 
   private async take(asked = false): Promise<void> {
     // Before reading the pictures: whatever changes meanwhile is for the next one.
@@ -316,7 +346,7 @@ export class PageSnapshots {
       remoteSheets(document),
     ]);
     const fonts = await planFonts(document, { sheets }).catch(() => null);
-    if (this.inUse() || !this.mayTake() || this.broken() || !this.arrived()) {
+    if (this.busy() || !this.mayTake() || this.broken() || !this.arrived()) {
       this.clock = { ...this.clock, dirty: true, takenAt: null };
       this.forced = this.forced || forced;
       return;
@@ -335,6 +365,9 @@ export class PageSnapshots {
   /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
   private deliver(html: string, scrollY: number, forced = false, asked = false): void {
     const hash = pageHash(html);
+    const page = pageHere();
+    const reached = this.reached(page);
+    this.takenPage = page;
     const failing = this.requests.failing();
     if (failing) {
       if (hash === this.lastFailing && !asked) return;
@@ -343,7 +376,8 @@ export class PageSnapshots {
       this.lastFailing = null;
       this.goodShape = pageShape(document, this.options.skip);
       const differed = hash !== this.last;
-      if (this.last !== null) this.every = nextEvery(this.every, differed);
+      if (reached) this.every = EVERY;
+      else if (this.last !== null) this.every = nextEvery(this.every, differed);
       if (!differed && !forced) return;
       this.last = hash;
       this.sentGood = true;

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EVERY, JITTER, MOST_WAIT, PageSnapshots, QUIET, RECOVER } from './pageSnapshots.ts';
+import { type HandsOff, STILL } from './handsOff.ts';
+import { EVERY, EVERY_NEW_PAGE, JITTER, MOST_WAIT, PageSnapshots, QUIET, RECOVER } from './pageSnapshots.ts';
 import { type RequestEntry, RequestWatch } from './requestWatch.ts';
 
 const START = location.href;
@@ -575,5 +576,64 @@ describe('PageSnapshots after an outage, for a page that makes requests', () => 
     const send = await outage(new RequestWatch(location.origin));
     await later('Orders: 4');
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a screen in use', () => {
+  /** `HandsOff` with the last thing done in the page told by the test, as no script can make a trusted event. */
+  async function used(inUse = () => true) {
+    vi.useFakeTimers({ now: 0 });
+    document.body.innerHTML = '<h1>Orders</h1><input id="q">';
+    let touched = 0;
+    const hands = { follow: vi.fn(), still: () => Date.now() - touched >= STILL } as unknown as HandsOff;
+    const send = vi.fn();
+    const requests = new RequestWatch(location.origin);
+    new PageSnapshots(send, inUse, {}, () => true, requests, hands).start(0);
+    const change = (text: string) => {
+      (document.querySelector('h1') as HTMLElement).textContent = text;
+    };
+    return { send, change, touch: () => (touched = Date.now()) };
+  }
+
+  it('is taken once it has been left still, though nobody let go of it', async () => {
+    const { send } = await used();
+    await vi.advanceTimersByTimeAsync(STILL - 100);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('is never taken while someone types in it, however long that goes on', async () => {
+    const { send, touch } = await used();
+    for (let i = 0; i < 90; i++) {
+      touch();
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('is taken again at the page someone went to, without waiting out the minute', async () => {
+    const { send, change } = await used();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    history.pushState(null, '', '/orders/7');
+    change('Order 7');
+    await vi.advanceTimersByTimeAsync(EVERY_NEW_PAGE + QUIET);
+    history.replaceState(null, '', START);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].url).toMatch(/\/orders\/7$/);
+  });
+
+  it('waits as before for a page nobody uses that changes its own address', async () => {
+    const { send, change } = await used(() => false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    history.pushState(null, '', '/ticker?n=2');
+    change('Tick 2');
+    await vi.advanceTimersByTimeAsync(EVERY_NEW_PAGE + QUIET + 5000);
+    expect(send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(EVERY);
+    history.replaceState(null, '', START);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });
