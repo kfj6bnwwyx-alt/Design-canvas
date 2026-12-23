@@ -34,7 +34,9 @@ const screensOnDisk = () =>
 const savedScreens = (page: Page, n: number) =>
   expect
     .poll(async () => ((await (await page.request.get(API)).json()) as { frames?: unknown[] } | null)?.frames?.length)
-    .toBe(n);
+    .toBe(n)
+    // The API answers from memory before the file is written, so wait for the file too. Marked by a test, it isn't one.
+    .then(() => expect.poll(() => screensOnDisk().catch(() => null)).toBe(n));
 
 test('a board changed on disk shows without a reload, and is not an undo step', async ({ page }) => {
   await open(page);
