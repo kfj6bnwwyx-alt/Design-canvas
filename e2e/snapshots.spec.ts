@@ -345,6 +345,84 @@ test('a press the instant a snapshot can be read still picks, as Chrome drops on
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 20_000 });
 });
 
+test('a press while a newer snapshot of the page is replacing the one on screen still picks, and the pick is kept', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Last seen fixture');
+  await page.mouse.move(5, 450);
+  await expect.poll(async () => (await listed(request)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  const heading = await live.locator('h1').boundingBox();
+  if (!heading) throw new Error('the heading is not on screen');
+
+  const [kept] = (await listed(request)).filter((s) => s.page === '/').sort((a, b) => b.takenAt - a.takenAt);
+  // A newer one is kept while the app is up (it isn't while it's down), and the board is told of it only later.
+  const before = await (await request.get('/__canvas/api/snapshots')).text();
+  const put = await request.put('/__canvas/api/snapshots', {
+    data: {
+      page: '/',
+      width: kept.width,
+      html: '<!doctype html><h1>Newer fixture</h1>',
+      scrollY: 0,
+      leftOut: ['.nothing-here'],
+    },
+  });
+  expect(put.ok()).toBe(true);
+  let told = false;
+  await page.route('**/__canvas/api/snapshots', (route) =>
+    told || route.request().method() !== 'GET'
+      ? route.fallback()
+      : route.fulfill({ contentType: 'application/json', body: before }),
+  );
+
+  await stopSite();
+  await page.reload();
+  const shot = page.locator('.device-snapshot').first();
+  await expect(shot).toHaveClass(/is-reading/, { timeout: 20_000 });
+  // The newer one's page is held on its way, so the press is made while it replaces the one on screen.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let asked = () => {};
+  const askedFor = new Promise<void>((resolve) => {
+    asked = resolve;
+  });
+  const old = await shot.locator('iframe').getAttribute('src');
+  await page.route(
+    (url) => url.href.includes('/__canvas-snapshot/') && url.href !== old?.split('#')[0],
+    async (route) => {
+      asked();
+      await held;
+      await route.continue();
+    },
+  );
+  // The board reads the list again when the project's setting of what to leave out changes.
+  told = true;
+  const setting = path.join(project, '.canvas/private.json');
+  await fs.writeFile(setting, JSON.stringify({ selectors: ['.nothing-here'] }));
+  try {
+    await askedFor;
+    await page.mouse.click(heading.x + heading.width / 2, heading.y + heading.height / 2);
+    await expect(page.locator('.sel-name')).toContainText('h1');
+    release();
+    // The newer one takes its place, and what was picked is picked on it.
+    await expect(shot.locator('iframe')).toHaveCount(1);
+    await expect(shot.locator('iframe').contentFrame().locator('h1')).toHaveText('Newer fixture');
+    await expect(page.locator('.sel-name')).toContainText('h1');
+    await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
+  } finally {
+    release();
+    await fs.rm(setting, { force: true });
+  }
+
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 20_000 });
+});
+
 test('a page left open while the app was down keeps being kept once the app is back, without reloading', async ({
   page,
   request,

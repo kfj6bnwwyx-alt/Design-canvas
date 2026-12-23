@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
 
 let root: string;
@@ -35,6 +36,7 @@ it('hears it change, not the other files beside it', async () => {
   const changed = vi.fn();
   const stop = watchPrivateSetting(root, changed, 10);
   try {
+    await heardIn(path.join(root, '.canvas'));
     await fs.writeFile(path.join(root, '.canvas/board.json'), '{}');
     await fs.writeFile(file(), '{"selectors":[".name"]}');
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1), { timeout: 5000 });
