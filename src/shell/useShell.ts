@@ -238,6 +238,7 @@ export function useShell(): ShellView {
     selection,
     layers,
     verified: (t) => isVerified(t, editing.sentEdits.sent),
+    ledger: editing.ledger,
     report: claude.report,
     typedLost: (typed) =>
       trouble.say(
