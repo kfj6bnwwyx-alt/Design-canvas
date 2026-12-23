@@ -1,6 +1,7 @@
 import type { ProbeAsk } from '../shared/classProbe.ts';
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
+import { covers } from '../shared/themeNames.ts';
 import { tokenUse } from '../shared/tokens.ts';
 import { compactRgb, isTransparent, parseColor, wellHex } from './colors.ts';
 import type { Scope } from './edits.ts';
@@ -19,7 +20,7 @@ import {
 import { keptName } from './scaleTailwindAlpha.ts';
 import { escapedName, negativeTokenClass, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
-import { isDefaultColor, KEYWORD_COLORS } from './tailwindColors.ts';
+import { isDefaultColor } from './tailwindColors.ts';
 import { appliesAt, widthRange } from './widthVariants.ts';
 
 /** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
@@ -108,6 +109,8 @@ interface Tailwind {
   /** v3 config tables set outside `extend`: Tailwind's own spacing keys and colours are gone, and so are its own radii. */
   spacingReplaced: boolean;
   colorsReplaced: boolean;
+  /** Whether a v4 theme took away the name (`color-red-500`, no leading `--`), Tailwind's own included. */
+  removed: (name: string) => boolean;
   /** `rounded-full` is a class: Tailwind's own, or one the config that replaced the radii kept. */
   fullRadius: boolean;
   /** What the live page said of a class (`bg-noise`): whether it sets a colour. Only names nothing else tells are asked. */
@@ -121,12 +124,17 @@ const tableOf = (own: Record<string, number> | undefined, defaults: Record<strin
 function themed(theme: TailwindTheme, probed: ReadonlyMap<string, boolean> = NOT_ASKED): Tailwind {
   const replaced = new Set(theme.replaces);
   const v4 = theme.version === 4;
-  const radii = tableOf(theme.radius, v4 ? RADII_V4 : RADII_V3, replaced.has('radius'));
+  const removed = (name: string) => (theme.removed ?? []).some((reset) => covers(reset, name));
+  const left = (table: Record<string, number>, namespace: string) =>
+    Object.fromEntries(Object.entries(table).filter(([name]) => !removed(`${namespace}-${name}`)));
+  // `rounded-none` is a class of Tailwind 4's own, not a name of its theme.
+  const defaultRadii = v4 ? { ...left(RADII_V4, 'radius'), none: 0 } : RADII_V3;
+  const radii = tableOf(theme.radius, defaultRadii, replaced.has('radius'));
   return {
     unit: theme.spacing ?? 4,
     v4,
-    sizes: tableOf(theme.text, TEXT_SIZES, replaced.has('text')),
-    breakpoints: tableOf(theme.breakpoints, BREAKPOINTS, replaced.has('breakpoints')),
+    sizes: tableOf(theme.text, left(TEXT_SIZES, 'text'), replaced.has('text')),
+    breakpoints: tableOf(theme.breakpoints, left(BREAKPOINTS, 'breakpoint'), replaced.has('breakpoints')),
     radii,
     keys: v4 ? { ...theme.spacingNames } : { ...theme.spacingKeys },
     spacingTokens: new Set(theme.spacingTokens),
@@ -135,6 +143,7 @@ function themed(theme: TailwindTheme, probed: ReadonlyMap<string, boolean> = NOT
     paletteRead: theme.paletteRead === true,
     spacingReplaced: replaced.has('spacing'),
     colorsReplaced: replaced.has('colors'),
+    removed,
     fullRadius: !replaced.has('radius') || Object.hasOwn(radii, 'full'),
     probed,
   };
@@ -305,9 +314,16 @@ const OTHER_UTILITIES = new Set(
   ),
 );
 
+/** Keywords v4 has classes for whatever its theme says; `black` and `white` are names of the theme. */
+const STATIC_COLORS: ReadonlySet<string> = new Set(['transparent', 'current', 'inherit']);
+
+/** Whether a name is one of Tailwind's own colours that this project's theme hasn't taken away. */
+const isOwnColor = ({ v4, removed }: Tailwind, name: string) =>
+  isDefaultColor(name, v4) && (STATIC_COLORS.has(name) || !removed(`color-${name}`));
+
 /** Whether what follows `bg-` or `text-` is a colour. */
 function isColor(tw: Tailwind, v: string, prefix: string): boolean {
-  const { colors, sizes, v4, paletteRead, colorsReplaced } = tw;
+  const { colors, sizes, paletteRead, colorsReplaced } = tw;
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
@@ -315,12 +331,14 @@ function isColor(tw: Tailwind, v: string, prefix: string): boolean {
   if (colors.has(name)) return true;
   // A palette the config replaced, written out whole, has nothing of Tailwind's own, not even `white`.
   if (paletteRead && colorsReplaced) return false;
-  if (KEYWORD_COLORS.has(name)) return true;
-  if (paletteRead) return isDefaultColor(name, v4);
+  if (isOwnColor(tw, name)) return true;
+  if (paletteRead) return false;
   if (Object.hasOwn(sizes, name)) return false;
   // A name no theme the canvas read names, which the live page was asked about: what it says beats the guess below.
-  const answered = isDefaultColor(name, v4) ? undefined : tw.probed.get(`${prefix}-${name}`);
+  const answered = tw.probed.get(`${prefix}-${name}`);
   if (answered !== undefined) return answered;
+  // One of Tailwind's own that the theme took away: only a plugin or a sheet not read could give it back.
+  if (isDefaultColor(name, tw.v4)) return false;
   return COLOR_NAME.test(name) && !OTHER_UTILITIES.has(name.split('-')[0]);
 }
 
@@ -336,9 +354,8 @@ export function colorGuesses(theme: TailwindTheme, classes: string): ProbeAsk[] 
   for (const { base } of tokens(classes)) {
     const m = /^(bg|text)-([^/]+)/.exec(base);
     const name = m?.[2];
-    if (!m || !name || !COLOR_NAME.test(name) || tw.colors.has(name) || KEYWORD_COLORS.has(name)) continue;
-    if (isDefaultColor(name, tw.v4) || Object.hasOwn(tw.sizes, name) || OTHER_UTILITIES.has(name.split('-')[0]))
-      continue;
+    if (!m || !name || !COLOR_NAME.test(name) || tw.colors.has(name)) continue;
+    if (isOwnColor(tw, name) || Object.hasOwn(tw.sizes, name) || OTHER_UTILITIES.has(name.split('-')[0])) continue;
     const cls = `${m[1]}-${name}`;
     asks.set(cls, { cls, prop: m[1] === 'bg' ? 'background-color' : 'color' });
   }

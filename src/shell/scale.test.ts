@@ -881,3 +881,50 @@ describe('the other properties', () => {
     expect(bootstrapScale.current('width', 'card w-100', null)).toBe('w-100');
   });
 });
+
+describe('tailwindScale v4 with names the theme resets', () => {
+  const bg = (scale: ReturnType<typeof tailwindScale>, classes: string) =>
+    scale.current('background-color', classes, null);
+
+  it('takes a reset Tailwind colour for no colour, and the static ones and the theme’s own for colours', () => {
+    const scale = tailwindScale({ version: 4, colors: ['brand'], paletteRead: true, removed: ['color-*'] });
+    expect(bg(scale, 'bg-red-500')).toBeNull();
+    expect(bg(scale, 'bg-white')).toBeNull();
+    expect(bg(scale, 'bg-brand')).toBe('bg-brand');
+    expect(bg(scale, 'bg-transparent')).toBe('bg-transparent');
+    expect(scale.describe('background-color', 'transparent', null)).toBe('bg-transparent');
+  });
+
+  it('takes one reset family for no colour, but for a name the theme gives again', () => {
+    const removed = ['color-red-*', 'color-lime-500'];
+    const scale = tailwindScale({ version: 4, colors: ['red-900'], paletteRead: true, removed });
+    expect(bg(scale, 'bg-red-500')).toBeNull();
+    expect(bg(scale, 'bg-red-900')).toBe('bg-red-900');
+    expect(bg(scale, 'bg-lime-500')).toBeNull();
+    expect(bg(scale, 'bg-lime-400')).toBe('bg-lime-400');
+  });
+
+  it('asks the live page about a reset name when the palette isn’t whole, and takes it for no colour until then', () => {
+    const theme = { version: 4 as const, removed: ['color-*'] };
+    expect(bg(tailwindScale(theme), 'bg-red-500')).toBeNull();
+    expect(colorGuesses(theme, 'bg-red-500').map((a) => a.cls)).toEqual(['bg-red-500']);
+    expect(bg(tailwindScale(theme, new Map([['bg-red-500', true]])), 'bg-red-500')).toBe('bg-red-500');
+  });
+
+  it('offers no size, corner or breakpoint the theme reset, and keeps rounded-none and rounded-full', () => {
+    const scale = tailwindScale({
+      version: 4,
+      text: { body: 15 },
+      radius: { card: 9 },
+      removed: ['text-*', 'radius-*', 'breakpoint-md'],
+    });
+    expect(scale.describe('font-size', '14px', null)).toBe('text-[14px]');
+    expect(scale.describe('font-size', '15px', null)).toBe('text-body');
+    expect(scale.describe('border-radius', '8px', null)).toBe('rounded-[8px]');
+    expect(scale.describe('border-radius', '0px', null)).toBe('rounded-none');
+    expect(scale.describe('border-radius', '9999px', null)).toBe('rounded-full');
+    const from = (px: number) => ({ breakpoint: 'x', media: `(min-width: ${px}px)` });
+    expect(scale.describe('padding-top', '8px', from(768))).toBe('min-[768px]:pt-2');
+    expect(scale.describe('padding-top', '8px', from(1024))).toBe('lg:pt-2');
+  });
+});

@@ -13,16 +13,14 @@ export interface SheetFacts {
   code: boolean;
   /** What each `@import` names, or null when one couldn't be read. */
   imports: string[] | null;
+  /** The imports that could be read, in order, even when one couldn't. */
+  named: string[];
 }
 
 const IMPORT = /@import\s+(?:url\(\s*)?(["'])([^"']+)\1/g;
 
-/** The paths an `@import` names, or null when some `@import` isn't a plain string or `url("…")`. */
-function importTargets(css: string): string[] | null {
-  const found = [...css.matchAll(IMPORT)].map((m) => m[2]);
-  const all = css.match(/@import\b/g)?.length ?? 0;
-  return found.length === all ? found : null;
-}
+/** Whether every `@import` was read: each is a plain string or `url("…")`. */
+const allRead = (css: string, named: string[]) => named.length === (css.match(/@import\b/g)?.length ?? 0);
 
 const isTailwindImport = (target: string) => target === 'tailwindcss' || target.startsWith('tailwindcss/');
 
@@ -31,12 +29,14 @@ const isRemote = (target: string) => /^(https?:)?\/\//.test(target) || target.st
 
 export function sheetFacts(file: string, text: string): SheetFacts {
   const css = stripComments(text);
-  const imports = importTargets(css);
+  const named = [...css.matchAll(IMPORT)].map((m) => m[2]);
+  const imports = allRead(css, named) ? named : null;
   return {
     file,
     entry: !!imports?.some(isTailwindImport),
     code: /@(plugin|config)\b/.test(css),
     imports,
+    named,
   };
 }
 
