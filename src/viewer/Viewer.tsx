@@ -147,7 +147,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
       : null;
 
   const panel = panelFor(state.element, frames, published.sources);
-  const saved = pictureNote(state.element, published.sources);
+  const saved = pictureNote(state.element, published.sources, pictures.cut);
 
   return (
     <div className="viewer">

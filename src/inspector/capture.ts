@@ -4,11 +4,18 @@
 // dist/inspector-capture.js, strict code run by `eval`, so even its name stays out of the page. It changes nothing on
 // the page, and is run after the picture all the same.
 
-import { boundedNames, forMap, MAX_ELEMENT_BYTES, MAX_ELEMENTS, NAME_PROPS } from '../shared/elementMap.ts';
+import {
+  boundedNames,
+  byteCounter,
+  forMap,
+  MAX_ELEMENT_BYTES,
+  MAX_ELEMENTS,
+  NAME_PROPS,
+} from '../shared/elementMap.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { withShapes } from './prominent.ts';
+import { takeOrder, withShapes } from './prominent.ts';
 import { classesSetting } from './setByClass.ts';
-import { snapshot } from './snapshot.ts';
+import { similarCounter, snapshot } from './snapshot.ts';
 import { MAX_RULES, usedTokens } from './usedTokens.ts';
 
 /** Nothing to see in these, or in anything in them. */
@@ -83,10 +90,10 @@ function onThePicture(picture: { width: number; height: number }, shift: { x: nu
 }
 
 /**
- * Of the map's room, what is kept for the shapes of a page's svgs, when the page has more elements of its own than the
- * map holds: a tenth, so icons can still be pointed at while the page keeps its 1,800 most prominent elements.
+ * Of the map's places, what is kept for the shapes of a page's svgs, when the page has more elements of its own than
+ * the map holds: so icons can still be pointed at.
  */
-export const SHAPE_SHARE = Math.round(MAX_ELEMENTS / 10);
+export const SHAPE_SHARE = Math.round(MAX_ELEMENTS / 25);
 
 /** Past this share of the byte limit, elements go without their names, which are what the limit gives up first. */
 const NAMES_UNTIL = 0.8;
@@ -94,23 +101,34 @@ const NAMES_UNTIL = 0.8;
 /** The tokens and classes behind an element's values, bounded as the viewer will read them. */
 const namesOf = (el: Element) => boundedNames(usedTokens(el), classesSetting(el, NAME_PROPS, MAX_RULES));
 
+/** What a picture's map is made of, and how many elements there was no room for. */
+export interface Collected {
+  elements: ElementSnapshot[];
+  omitted: number;
+}
+
 /**
  * The elements on the top `width` × `height` of the page, with boxes from the page's top left, as the picture is
- * taken, and the shapes inside its svgs, 4 px each way at least, in the share kept for them and any room left (`withShapes`). Past the map's limits it keeps the ones with the most of themselves on the picture, in document order, so the
- * bottom of a busy page isn't the part that goes (prominent.ts); the byte limit still stops at the last that fit.
+ * taken, and the shapes inside its svgs, 4 px each way at least, some places kept for them (`withShapes`). They are
+ * taken the ones with the most of themselves on the picture first, until the map's count or bytes run out
+ * (prominent.ts), so the bottom of a busy page isn't the part that goes, and are given in document order.
  */
-export function collect(width: number, height: number): ElementSnapshot[] {
+export function collect(width: number, height: number): Collected {
   const picture = { width, height };
   // A page that scrolled itself still has its picture taken from the top.
   const shift = { x: window.scrollX, y: window.scrollY };
-  const out: ElementSnapshot[] = [];
+  const found = onThePicture(picture, shift).map((f, order) => ({ ...f, order }));
+  const similar = similarCounter();
+  const sizeOf = byteCounter();
+  const taken: { order: number; element: ElementSnapshot }[] = [];
   let bytes = 2;
-  for (const { el } of withShapes(onThePicture(picture, shift), MAX_ELEMENTS, SHAPE_SHARE)) {
+  for (const { el, order } of takeOrder(withShapes(found, MAX_ELEMENTS, SHAPE_SHARE), SHAPE_SHARE)) {
     const names = bytes < MAX_ELEMENT_BYTES * NAMES_UNTIL ? namesOf(el) : {};
-    const element = forMap({ ...snapshot(el, `e${out.length + 1}`, []), ...names }, shift);
-    bytes += JSON.stringify(element).length + 1;
+    const element = forMap({ ...snapshot(el, `e${MAX_ELEMENTS}`, [], false, similar), ...names }, shift);
+    bytes += sizeOf(element);
     if (bytes > MAX_ELEMENT_BYTES) break;
-    out.push(element);
+    taken.push({ order, element });
   }
-  return out;
+  const elements = taken.sort((a, b) => a.order - b.order).map((t, i) => ({ ...t.element, id: `e${i + 1}` }));
+  return { elements, omitted: found.length - elements.length };
 }

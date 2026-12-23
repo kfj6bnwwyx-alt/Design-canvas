@@ -4,6 +4,7 @@ import type { PublishedBoard, ScreenSource } from '../shared/published.ts';
 import { screenSize } from '../shared/published.ts';
 import { useLatest } from '../shell/useLatest.ts';
 import { draftOnPicture } from './commentDraft.ts';
+import { CUT_NOTE } from './elementPanel.ts';
 import { type PickMoment, pickStands, walkTo } from './pictureMap.ts';
 import { elementUnder, type Point } from './pictureSpot.ts';
 import { type ShieldKind, whyNotInspectable } from './tools.ts';
@@ -81,7 +82,7 @@ export function usePictureTool(o: Options) {
       if (!frame || !pickStands(then, moment(), kind === 'pick' ? 'inspect' : 'comment')) return;
       const found = elementUnder(elements, at, screenSize(frame), picture);
       if (kind === 'pick-comment') state.setDraft(draftOnPicture(frame, picture, at, found));
-      else inspectPicked(latest.current, screen, picture, elements, found);
+      else inspectPicked(latest.current, screen, picture, { elements, found, cut: maps.cut(screen) });
     },
     [maps, latest, moment],
   );
@@ -97,7 +98,13 @@ export function usePictureTool(o: Options) {
     [maps, latest],
   );
 
-  return { view, pick, walk, recorded: (screen: string) => maps.state(screen) !== 'missing' };
+  return {
+    view,
+    pick,
+    walk,
+    recorded: (screen: string) => maps.state(screen) !== 'missing',
+    cut: (screen: string) => maps.cut(screen),
+  };
 }
 
 /** A click with Inspect on a picture: what's under it is picked, a click on nothing lets go, a bad file says so. */
@@ -105,8 +112,7 @@ function inspectPicked(
   { state, notice, clearElement, deselectScreen }: Options,
   screen: string,
   picture: Picture,
-  elements: ElementSnapshot[] | null,
-  found: ElementSnapshot | null,
+  { elements, found, cut }: { elements: ElementSnapshot[] | null; found: ElementSnapshot | null; cut: boolean },
 ): void {
   if (!elements) {
     notice.show(screen, whyNotInspectable(picture, false));
@@ -114,6 +120,7 @@ function inspectPicked(
   }
   if (!found) {
     clearElement();
+    if (cut) notice.show(screen, `${CUT_NOTE}.`);
     return;
   }
   const before = state.element;

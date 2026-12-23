@@ -14,7 +14,13 @@ const HTML_LIMIT = 600;
  * `tokens: true` names the token each value comes from and describes what is like the element (`likeness`), which costs a walk of the page's rules and probes: only the
  * selection's snapshot, which the panel shows, asks (it also carries the root's font size, for the edits' `rem`). A describe, a pin or a picture's map of every element doesn't.
  */
-export function snapshot(el: Element, id: string, overridden: StyleProp[], tokens = false): ElementSnapshot {
+export function snapshot(
+  el: Element,
+  id: string,
+  overridden: StyleProp[],
+  tokens = false,
+  similar: (el: Element) => number = similarCount,
+): ElementSnapshot {
   const cs = getComputedStyle(el);
   const styles = {} as Record<StyleProp, string>;
   for (const prop of STYLE_PROPS) styles[prop] = prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
@@ -36,7 +42,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     ancestors: ancestorsOf(el).map(label).reverse(),
     overridden,
     ...(tokens && { rootFontSize: rootFontSize() }),
-    similar: similarCount(el),
+    similar: similar(el),
     ...(tokens && { likeness: describeLikeness(el) }),
     ...(Object.keys(used).length > 0 && { tokens: used }),
     ...(Object.keys(setBy).length > 0 && { setBy }),
@@ -66,6 +72,26 @@ function similarCount(el: Element): number {
   let n = 0;
   for (const other of root.querySelectorAll(el.tagName)) if (stableClasses(other) === classes) n++;
   return Math.max(n, 1);
+}
+
+/** `similarCount` for many elements of one page at once: each tag of each root is looked through once. */
+export function similarCounter(): (el: Element) => number {
+  const counted = new Map<Node, Map<string, Map<string, number>>>();
+  return (el) => {
+    const root = el.getRootNode() as Document | ShadowRoot;
+    const tags = counted.get(root) ?? new Map<string, Map<string, number>>();
+    counted.set(root, tags);
+    let classes = tags.get(el.tagName);
+    if (!classes) {
+      classes = new Map();
+      for (const other of root.querySelectorAll(el.tagName)) {
+        const key = stableClasses(other);
+        classes.set(key, (classes.get(key) ?? 0) + 1);
+      }
+      tags.set(el.tagName, classes);
+    }
+    return Math.max(classes.get(stableClasses(el)) ?? 0, 1);
+  };
 }
 
 /** `div.card.header`, used for the overlay tag and breadcrumb. */

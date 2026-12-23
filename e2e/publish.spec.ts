@@ -378,13 +378,17 @@ test('a picture’s icon is inspected by its shapes, and a click between them gi
 test('a picture of a page with more elements than the map holds still has its icon’s shapes', async ({ page }) => {
   await openBoard(page, 'pictures');
   const map = await page.evaluate(() => fetch('shots/f_many.json').then((r) => r.json()));
-  // 2,100 elements of the page's own and the svg's circle: the map is full, and the circle is in it.
-  expect(map.elements).toHaveLength(2000);
+  // 5,100 elements of the page's own and the svg's circle: more than the map has room for, and it says how many
+  // were left out. The circle is in it.
+  expect(map.elements.length).toBeGreaterThan(2000);
+  expect(map.omitted).toBeGreaterThan(0);
   await useTool(page, 'Inspect');
   const dot = await pointInPicture(page, 'f_many', '#many-dot');
   await page.mouse.click(dot.x, dot.y);
   await expect(page.locator('.ep-label')).toHaveText('circle');
   await expect(page.locator('.ep-row', { hasText: 'Fill' }).first()).toContainText('#2b6cb0');
+  // The panel says the picture hasn't everything.
+  await expect(page.locator('.ep-saved')).toContainText('Some small elements on this page weren’t recorded');
 });
 
 test('an element thread’s pin sits on its element', async ({ page }) => {
@@ -636,7 +640,7 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   };
   const padding = async (board: 'pictures' | 'unsent') => {
     const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.elements.find((e: { classes: string }) => e.classes === 'cta').styles['padding-top'];
+    return map.styles[map.elements.find((e: { classes: string }) => e.classes === 'cta').styles]['padding-top'];
   };
   expect(await padding('pictures')).toBe('14px');
   expect(await padding('unsent')).toBe('40px');
@@ -646,7 +650,7 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   // An edit inside a web component's shadow root is on the picture too.
   const price = async (board: 'pictures' | 'unsent') => {
     const map = JSON.parse(await read(board, 'shots/f_tagged.json'));
-    return map.elements.find((e: { classes: string }) => e.classes === 'price').styles['padding-top'];
+    return map.styles[map.elements.find((e: { classes: string }) => e.classes === 'price').styles]['padding-top'];
   };
   expect(await price('pictures')).toBe('2px');
   expect(await price('unsent')).toBe('27px');

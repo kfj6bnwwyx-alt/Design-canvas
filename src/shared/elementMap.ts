@@ -12,12 +12,17 @@ export const ELEMENT_MAP_VERSION = 1;
 /** The file beside a picture: `shots/<screen id>.json`. */
 export interface ElementMap {
   version: typeof ELEMENT_MAP_VERSION;
-  elements: ElementSnapshot[];
+  /** Each set of styles once: a page's elements mostly share a few, and they are most of an element's bytes. */
+  styles: ElementSnapshot['styles'][];
+  /** Each element with `styles` as its place in the table. */
+  elements: (Omit<ElementSnapshot, 'styles'> & { styles: number })[];
+  /** How many elements on the picture there was no room for. */
+  omitted?: number;
 }
 
-/** So one page can't make a file the viewer chokes on: elements kept, in document order, until either runs out. */
-export const MAX_ELEMENTS = 2000;
-/** Of the elements as JSON. A typical element is 800 bytes to 1 KB, mostly its styles; long class lists make more. */
+/** So one page can't make a file the viewer chokes on: elements kept until either runs out. */
+export const MAX_ELEMENTS = 5000;
+/** Of the elements and their table of styles as the file has them. An element is some 300 to 600 bytes. */
 export const MAX_ELEMENT_BYTES = 2_000_000;
 /** `text` and `html` only name an element, so they're kept short. */
 export const MAP_TEXT = 60;
@@ -109,6 +114,42 @@ export function forMap(el: ElementSnapshot, shift: { x: number; y: number } = { 
   };
 }
 
+// --- Writing it ---
+
+/** A table of styles, filled as elements are put in: each element as the file has it, and what it added to the file. */
+function packer() {
+  const places = new Map<string, number>();
+  const styles: ElementSnapshot['styles'][] = [];
+  return {
+    styles,
+    add(el: ElementSnapshot) {
+      const key = JSON.stringify(el.styles);
+      let at = places.get(key);
+      let bytes = 0;
+      if (at === undefined) {
+        at = styles.push(el.styles) - 1;
+        places.set(key, at);
+        bytes = key.length + 1;
+      }
+      const element = { ...el, styles: at };
+      return { element, bytes: bytes + JSON.stringify(element).length + 1 };
+    },
+  };
+}
+
+/** How many bytes each element adds to the file, asked in the order they go in. */
+export function byteCounter(): (el: ElementSnapshot) => number {
+  const pack = packer();
+  return (el) => pack.add(el).bytes;
+}
+
+/** The file for these elements. */
+export function packMap(elements: ElementSnapshot[], omitted = 0): ElementMap {
+  const pack = packer();
+  const packed = elements.map((el) => pack.add(el).element);
+  return { version: ELEMENT_MAP_VERSION, styles: pack.styles, elements: packed, ...(omitted > 0 && { omitted }) };
+}
+
 // --- Reading it back ---
 
 type Fields = Record<string, unknown>;
@@ -180,20 +221,34 @@ function parseElement(v: unknown): ElementSnapshot | null {
   });
 }
 
+/** An element with the styles its number names in the table; one that names none keeps the number, and is refused. */
+function unpacked(item: unknown, table: unknown[]): unknown {
+  if (!isObject(item) || typeof item.styles !== 'number' || !Number.isInteger(item.styles)) return item;
+  return item.styles >= 0 && item.styles < table.length ? { ...item, styles: table[item.styles] } : item;
+}
+
+/** How many elements the file says there was no room for; 0 unless it's a plain count. */
+export function mapOmitted(data: unknown): number {
+  const n = isObject(data) ? data.omitted : undefined;
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MAX_SIMILAR ? n : 0;
+}
+
 /**
  * The elements of a map from untrusted JSON, in its order. An element that can't be read, or whose id came earlier, is
  * left out; past the limits the rest are. Null when it isn't a map at all.
  */
 export function parseElementMap(data: unknown): ElementSnapshot[] | null {
   if (!isObject(data) || data.version !== ELEMENT_MAP_VERSION || !Array.isArray(data.elements)) return null;
+  const table = Array.isArray(data.styles) ? data.styles : [];
   const out: ElementSnapshot[] = [];
   const ids = new Set<string>();
+  const sizeOf = byteCounter();
   let bytes = 0;
   for (const item of data.elements) {
     if (out.length >= MAX_ELEMENTS) break;
-    const el = parseElement(item);
+    const el = parseElement(unpacked(item, table));
     if (!el || ids.has(el.id)) continue;
-    bytes += JSON.stringify(el).length + 1;
+    bytes += sizeOf(el);
     if (bytes > MAX_ELEMENT_BYTES) break;
     ids.add(el.id);
     out.push(el);
