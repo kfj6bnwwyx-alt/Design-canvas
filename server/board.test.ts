@@ -9,6 +9,19 @@ import { startCanvas } from './canvas.ts';
 import { watchFolder } from './folderWatch.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
+/** Run as a file is about to be moved aside: what another program does in that instant. */
+const beforeKeeping = vi.hoisted(() => ({ run: async () => {} }));
+vi.mock('./ownFile.ts', async (load) => {
+  const real = await load<typeof import('./ownFile.ts')>();
+  return {
+    ...real,
+    setAsideOwnFile: async (root: string, file: string) => {
+      await beforeKeeping.run();
+      return real.setAsideOwnFile(root, file);
+    },
+  };
+});
+
 /**
  * Resolves once a watch on `dir` hears a change. Where the file system's events come from a stream that starts a moment
  * after `watch` returns (macOS), a write made right after it, 8 in 60 times, is never heard at all, however long it's
@@ -405,6 +418,23 @@ describe('BoardFile', () => {
     const kept = await fs.readFile(path.join(root, '.canvas', 'board.json.unreadable'), 'utf8');
     expect(kept).toContain('<<<<<<<');
     expect(file.notice).toContain('board.json.unreadable');
+    await cleanUp(root);
+  });
+});
+
+describe('BoardFile: a file taken away as it is being kept', () => {
+  it('saves anyway, when something removes it between the read and the keeping', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const onDisk = path.join(root, '.canvas', 'board.json');
+    await fs.writeFile(onDisk, '<<<<<<< HEAD\n');
+    // The removal lands in the instant after the file is found unreadable and before it is moved aside.
+    vi.spyOn(beforeKeeping, 'run').mockImplementationOnce(() => fs.rm(onDisk));
+    await file.set({ ...board, notes: [{ id: 'n' }] });
+    expect(JSON.parse(await fs.readFile(onDisk, 'utf8')).notes).toEqual([{ id: 'n' }]);
+    vi.restoreAllMocks();
     await cleanUp(root);
   });
 });

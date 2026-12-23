@@ -86,15 +86,22 @@ export class BoardFile {
   /**
    * Before the file is replaced or removed: if it holds text this canvas can't read as a board that it didn't write
    * (merge markers left by a pull, half a file, a newer canvas's board), keep it first. What it wrote or read itself, and
-   * a board someone else wrote that it can read, are not kept: the next save replaces those by design.
+   * a board someone else wrote that it can read, are not kept: the next save replaces those by design. A file taken
+   * away as it was being kept is looked at once more.
    */
-  private async keepIfUnreadable(): Promise<void> {
+  private async keepIfUnreadable(again = true): Promise<void> {
     const text = await readOwnFile(this.root, this.file()).catch((err: unknown) => {
       if (isFileError(err)) throw err;
       return UNREADABLE_TEXT;
     });
     if (text === null || text === this.lastText || canReadBoardText(text)) return;
-    const kept = await this.keepUnreadable();
+    let kept: string;
+    try {
+      kept = await this.keepUnreadable();
+    } catch (err) {
+      if (!again || (err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      return this.keepIfUnreadable(false);
+    }
     this.saidAbout = null;
     this.said?.({ kind: 'kept', kept });
   }
