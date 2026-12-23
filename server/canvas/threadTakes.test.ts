@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Thread } from '../../src/shared/comment.ts';
 import { EditTakes, RUN_TAKER } from '../editTakes.ts';
-import { claimThread, freeThread, HELD_BY_SESSION, THREAD_KEY } from './threadTakes.ts';
+import { claimThread, freeThread, HELD_BY_SESSION, THREAD_KEY, threadHolds } from './threadTakes.ts';
 
 const session = { id: 's1', name: 'another connected session' };
 const thread = (asked: boolean): Thread => ({
@@ -43,5 +43,17 @@ describe('a thread asked of Claude', () => {
     takes.take('t_1', session);
     freeThread(takes, 'moved', thread(true));
     expect(takes.heldFrom('t_1', RUN_TAKER)).toBeDefined();
+  });
+});
+
+describe('who has a waiting thread, as the board is told', () => {
+  it('says the run or a session, and nothing of a thread that stops waiting', () => {
+    const takes = new EditTakes(() => 1000);
+    takes.take('t_1', session);
+    expect(threadHolds(takes, [thread(true)])).toEqual({ t_1: { by: 'session', until: 601000 } });
+    expect(threadHolds(takes, [thread(false)])).toEqual({});
+    takes.release('t_1');
+    takes.take('t_1', RUN_TAKER);
+    expect(threadHolds(takes, [thread(true)])).toEqual({ t_1: { by: 'run', until: 601000 } });
   });
 });

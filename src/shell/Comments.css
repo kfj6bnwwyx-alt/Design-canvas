@@ -386,7 +386,8 @@
   padding: 1px 6px;
   border-radius: 8px;
   font-size: var(--small);
-  white-space: nowrap;
+  /* "Being answered by … run from the board" is longer than the panel is wide. */
+  overflow-wrap: anywhere;
 }
 
 .claude-state.is-waiting {
