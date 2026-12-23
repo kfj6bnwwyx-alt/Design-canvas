@@ -1,12 +1,14 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from './boardChanges.ts';
 import { withChangeCarried } from './carriedChange.ts';
+import { withEditsCarried } from './carriedEdits.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { startedAt } from './outsideBoard.ts';
 import { pageMoved as pageMovedIn } from './pageMoves.ts';
 import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
+import type { SourceLedger } from './sourceLedger.ts';
 import { rebaseUndone } from './undoRebase.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
@@ -18,12 +20,14 @@ import { type UndoApi, useUndo } from './useUndo.ts';
 interface Options {
   boards: Pick<BoardApi, 'board' | 'restore' | 'sizes'> &
     Partial<Pick<BoardApi, 'serverFixed' | 'placementMoved' | 'outsideAdopted'>>;
-  edits: Pick<EditsApi, 'edits' | 'restore'>;
+  edits: Pick<EditsApi, 'edits' | 'restore'> & Partial<Pick<EditsApi, 'carried'>>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
   layers: Layers;
   /** Whether an edit is in the source and checked: what undo leaves is then what the source holds (undoRebase.ts). */
   verified: (t: TrackedEdit) => boolean;
+  /** What the source was seen to hold as edits verified. */
+  ledger?: SourceLedger;
   /** Says what went wrong, where other failures on the board are said. */
   report: (err: Error) => void;
   /** Text someone typed in a draft that the file, changed since, had no place for: to be given back. */
@@ -45,6 +49,7 @@ export function useBoardHistory({
   selection,
   layers,
   verified,
+  ledger,
   report,
   typedLost,
 }: Options): BoardHistoryApi {
@@ -57,7 +62,7 @@ export function useBoardHistory({
   const history = useUndo(snapshot, (to, from) => {
     boards.restore(to.board);
     // An edit undone past a verified one that was changed again starts from what the source holds, not from its own start.
-    const restored = rebaseUndone(to.edits, from.edits, verified);
+    const restored = rebaseUndone(to.edits, from.edits, verified, ledger);
     if (restored !== to.edits) history.reshape((h) => ({ ...h, present: { ...h.present, edits: restored } }));
     edits.restore(restored);
     draftText.restore(to.drafts, from.drafts).catch(report);
@@ -84,6 +89,12 @@ export function useBoardHistory({
       adopted.carriedFrom ? withChangeCarried(adopted.carriedFrom, adopted.board) : startedAt(adopted.board),
     );
   }, [adopted]);
+  // Another browser's changes to the edits, the same way: in every step, and no step of their own.
+  const carried = edits.carried;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each list taken
+  useEffect(() => {
+    if (carried) history.reshape(withEditsCarried(carried));
+  }, [carried]);
   // Screens laid out again for their pages' heights are where they are in every step, not a step of their own.
   const placed = boards.placementMoved;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each time they are moved

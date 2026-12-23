@@ -10,8 +10,8 @@ const hearing = vi.hoisted(() => ({ handler: null as null | ((data: unknown) => 
 const answers = vi.hoisted(() => ({ pending: [] as Array<(saved: unknown) => void> }));
 
 vi.mock('./serverEvents.ts', () => ({
-  useServerEvent: (_event: string, handler: (data: unknown) => void) => {
-    hearing.handler = handler;
+  useServerEvent: (event: string, handler: (data: unknown) => void) => {
+    if (event === 'board-changed') hearing.handler = handler;
   },
 }));
 vi.mock('./boardStore.ts', () => ({
@@ -157,13 +157,14 @@ describe('useOutsideBoard', () => {
     const theirs = { ...mine, notes: [] };
     await act(async () => {
       hearing.handler?.({ savedAt: 2, savedBy: 'p_other' });
-      answers.pending[0]?.({ board: theirs, savedAt: 2 });
+      answers.pending[0]?.({ board: theirs, savedAt: 2, byTabs: true });
       await settle();
     });
     expect(adopt).toHaveBeenLastCalledWith(theirs, mine);
     await act(async () => {
-      hearing.handler?.({ savedAt: 3 });
-      answers.pending[1]?.({ board: theirs, savedAt: 3 });
+      // Announced by a tab, but a pull this one missed came before it: the server says so.
+      hearing.handler?.({ savedAt: 3, savedBy: 'p_other' });
+      answers.pending[1]?.({ board: theirs, savedAt: 3, byTabs: false });
       await settle();
     });
     expect(adopt).toHaveBeenLastCalledWith(theirs, null);

@@ -9,7 +9,9 @@ import { isEdit } from '../shared/editParse.ts';
 import { isObject, str } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
 import { isTokenName, tokenElementId } from '../shared/tokens.ts';
+import { TRACKED_REVISION } from '../shared/trackedEdits.ts';
 import { changeKey, type Pair, type TrackedEdit, type ValuePair } from './edits.ts';
+import { mergeEdits } from './editsMerge.ts';
 
 export const EDITS_VERSION = 1;
 const MAX_SAVED = 2_000_000;
@@ -86,6 +88,8 @@ interface HeldEdits {
   edits: TrackedEdit[];
   /** The ids the project held when this list was last in step with it: one of them missing from `edits` was discarded. */
   known: string[];
+  /** Those edits themselves, for a merge with what the project has since. None from an earlier version, or too big to hold. */
+  base?: TrackedEdit[];
 }
 
 /** What browser storage holds for the project: edits not sent as the page went, or kept there by an earlier version. Null when nothing. */
@@ -96,25 +100,28 @@ export function heldEdits(target: string): HeldEdits | null {
     const data: unknown = JSON.parse(raw);
     if (!isObject(data) || data.version !== EDITS_VERSION || !Array.isArray(data.edits)) return null;
     const known = Array.isArray(data.known) ? data.known.filter((id): id is string => typeof id === 'string') : [];
-    return { edits: parseSavedEdits(data), known };
+    const base = Array.isArray(data.base) ? parseSavedEdits({ version: EDITS_VERSION, edits: data.base }) : undefined;
+    return { edits: parseSavedEdits(data), known, ...(base && { base }) };
   } catch {
     return null;
   }
 }
 
+/** What a save of the list keeps: the newest edits, as many as loading takes. */
+export const keptOf = (edits: TrackedEdit[]): TrackedEdit[] =>
+  edits.length > MAX_EDITS ? edits.slice(-MAX_EDITS) : edits;
+
 /** The same limits loading applies: the newest edits, and nothing too big to read back. Null when it is too big. */
-function savedText(edits: TrackedEdit[], known?: string[]): string | null {
-  const json = JSON.stringify({ version: EDITS_VERSION, edits: edits.slice(-MAX_EDITS), ...(known && { known }) });
+function savedText(edits: TrackedEdit[], more: Record<string, unknown> = {}): string | null {
+  const json = JSON.stringify({ version: EDITS_VERSION, edits: keptOf(edits), ...more });
   return json.length <= MAX_SAVED ? json : null;
 }
 
 /** Hold the edits in browser storage: a request might not finish as the page goes. `known` is what the project had. */
 export function holdEdits(target: string, edits: TrackedEdit[], known: TrackedEdit[] = []): void {
   try {
-    const json = savedText(
-      edits,
-      known.map((k) => k.edit.id),
-    );
+    const ids = known.map((k) => k.edit.id);
+    const json = savedText(edits, { known: ids, base: known }) ?? savedText(edits, { known: ids });
     if (json) localStorage.setItem(storageKey(target), json);
   } catch {
     // private mode or full: only the project's copy remains
@@ -129,35 +136,51 @@ export function releaseHeldEdits(target: string): void {
   }
 }
 
-/** The project's edits, from the server. None when it can't be reached or holds nothing readable. */
-export async function fetchEdits(): Promise<TrackedEdit[]> {
+/** The project's edits, and the revision they are: what a save built on them says it was. */
+export interface ProjectEdits {
+  edits: TrackedEdit[];
+  revision: string | null;
+}
+
+/** The project's edits, from the server; null when it can't be reached. None when it holds nothing readable. */
+export async function fetchEdits(): Promise<ProjectEdits | null> {
   try {
     const res = await fetch(TRACKED_API);
-    return res.ok ? parseSavedEdits(await res.json()) : [];
+    if (!res.ok) return null;
+    return { edits: parseSavedEdits(await res.json()), revision: res.headers.get(TRACKED_REVISION) };
   } catch {
-    return [];
+    return null;
   }
 }
 
-/** Save the edits in the project. Whether they landed. */
-export async function sendEdits(edits: TrackedEdit[]): Promise<boolean> {
-  const body = savedText(edits);
-  if (!body) return false;
+/** What a save came to: kept, held back because the project's edits aren't the ones it was built on, or not landed. */
+type SaveOutcome = { kind: 'kept'; revision: string | null } | { kind: 'behind' } | { kind: 'failed' };
+
+/** Save the edits in the project, over the ones at revision `base`. */
+export async function sendEdits(edits: TrackedEdit[], base: string | null): Promise<SaveOutcome> {
+  const body = savedText(edits, { base });
+  if (!body) return { kind: 'failed' };
   try {
     const res = await fetch(TRACKED_API, { method: 'PUT', headers: { 'content-type': 'application/json' }, body });
-    return res.ok;
+    if (res.status === 409) return { kind: 'behind' };
+    if (!res.ok) return { kind: 'failed' };
+    const { revision } = (await res.json()) as { revision?: unknown };
+    return { kind: 'kept', revision: typeof revision === 'string' ? revision : null };
   } catch {
-    return false;
+    return { kind: 'failed' };
   }
 }
 
 /**
- * The project's edits with what the browser held on top: a held edit is the later word on the one it shares an id with,
- * and one the project had when the browser last was in step with it, but the browser no longer lists, was discarded
- * there (an empty list held is the whole discarding). What the project has besides was made elsewhere, and stays.
+ * The project's edits with what the browser held on top, merged from the list the project had when the browser last was
+ * in step with it. Without that list (held by an earlier version): a held edit is the later word on the one it shares an
+ * id with, and one the project had that the browser no longer lists was discarded there (an empty list held is the whole
+ * discarding). What the project has besides was made elsewhere, and stays.
  */
 export function withHeld(saved: TrackedEdit[], held: HeldEdits | null): TrackedEdit[] {
   if (!held) return saved;
+  // Which were sent to Claude isn't known yet as the page loads, so none is put together with another.
+  if (held.base) return mergeEdits(held.base, held.edits, saved, { isSent: () => true });
   const ids = new Set(held.edits.map((h) => h.edit.id));
   const discarded = new Set(held.known.filter((id) => !ids.has(id)));
   return [...saved.filter((s) => !ids.has(s.edit.id) && !discarded.has(s.edit.id)), ...held.edits];

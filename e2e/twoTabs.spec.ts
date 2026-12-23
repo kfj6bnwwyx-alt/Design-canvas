@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, connectClaude, open, renameScreen } from './helpers.ts';
+import { clearBoardBeforeEach, connectClaude, open, renameScreen, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -308,4 +308,115 @@ test('a tab that never saw a note hidden never un-hides it nor takes it off, and
   expect(kept.notes.map((n: { id: string }) => n.id)).toEqual(['n_secret']);
   expect(kept.notes[0].hiddenFromAI).toBe(true);
   expect(kept.connectors.map((c: { id: string }) => c.id)).toEqual(['c_secret']);
+});
+
+const EVENTS = '**/__canvas/api/events*';
+const TRACKED = '/__canvas/api/edits/tracked';
+/** The props of every edit the project holds. */
+const editedProps = async (page: Page) => {
+  const held = (await (await page.request.get(TRACKED)).json()) as {
+    edits: { edit: { changes: { prop: string }[] } }[];
+  } | null;
+  return (held?.edits ?? []).map((t) => t.edit.changes.map((c) => c.prop).sort());
+};
+
+/** Select an element of the first screen and bump one of its fields. */
+async function bump(page: Page, selector: string, prop: string) {
+  await screen(page, 0).locator(selector).first().click();
+  const field = page.locator(`.field[title^="${prop}"] input`);
+  await field.click();
+  await field.press('Shift+ArrowUp');
+}
+
+test('edits made in two browsers are both kept, and undo in one leaves the other’s', async ({ page, browser }) => {
+  await open(page);
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await open(other);
+
+  // Each edits an element of its own, and sees the other's without a reload.
+  await bump(page, '.card-header', 'font-size');
+  await expect(other.locator('.edit-list > li')).toHaveCount(1);
+  await expect(screen(other, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await bump(other, 'h1', 'font-size');
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+  await expect.poll(() => editedProps(page)).toEqual([['font-size'], ['font-size']]);
+
+  // Undo in the first takes back its own edit only, in both.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '14px');
+  await expect(other.locator('.edit-list > li')).toHaveCount(1);
+  await expect(screen(other, 0).locator('.card-header')).toHaveCSS('font-size', '14px');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+
+  // One discarded in either is gone from both, and stays gone when the other edits on.
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect(other.locator('.edit-list > li')).toHaveCount(0);
+  await bump(other, '.card-header', 'font-size');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await expect.poll(() => editedProps(page)).toEqual([['font-size']]);
+  await context.close();
+});
+
+test('a browser that missed another’s edit saves its own beside it, on the same element too', async ({
+  page,
+  browser,
+}) => {
+  await open(page);
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  // This one is never told of anything: it learns of the other's edits as its own save is held back.
+  await other.route(EVENTS, (route) => route.abort());
+  await open(other);
+
+  await bump(page, '.card-header', 'font-size');
+  await expect.poll(() => editedProps(page)).toEqual([['font-size']]);
+  await expect(other.locator('.edit-list > li')).toHaveCount(0);
+
+  await bump(other, '.card-header', 'line-height');
+  await expect.poll(() => editedProps(page)).toEqual([['font-size', 'line-height']]);
+  await expect(screen(other, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+  await context.close();
+});
+
+/** A tab that wrote a note, then missed the other tab adding a screen. Undo there must go on taking back the note. */
+async function missesASave(page: Page, other: Page) {
+  await other.route(EVENTS, (route) => route.abort());
+  await open(page);
+  await open(other);
+  await other.keyboard.press('n');
+  await other.keyboard.type('Mine');
+  await other.keyboard.press('Escape');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved(page)).frames?.length).toBe(2);
+  await expect(other.locator('.device')).toHaveCount(1);
+}
+
+async function undoesItsNoteOnly(page: Page, other: Page) {
+  await expect(other.locator('.device')).toHaveCount(2);
+  await other.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(other.locator('.note')).toHaveCount(0);
+  await expect(other.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(2);
+}
+
+test('a tab back in view keeps its undo over a save another tab made meanwhile', async ({ page, context }) => {
+  const other = await context.newPage();
+  await missesASave(page, other);
+  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await undoesItsNoteOnly(page, other);
+});
+
+test('a tab whose connection comes back takes the save it missed, and keeps its undo', async ({ page, context }) => {
+  const other = await context.newPage();
+  await missesASave(page, other);
+  // The browser tries again in its own time, some seconds after the last failure.
+  const connected = other.waitForResponse((r) => r.url().includes('/__canvas/api/events') && r.ok());
+  await other.unroute(EVENTS);
+  await connected;
+  await undoesItsNoteOnly(page, other);
 });

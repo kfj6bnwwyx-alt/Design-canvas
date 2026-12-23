@@ -1,6 +1,7 @@
 // Keeping the board: in the project's `.canvas/` through the server, with browser storage holding what couldn't be sent.
 
 import { isDocSlug } from '../shared/docs.ts';
+import { SINCE } from '../shared/savedBoard.ts';
 import { type Board, defaultBoard, newId } from './board.ts';
 import { type BoardFix, type KeptHidden, serverFix } from './boardChanges.ts';
 import { BOARD_VERSION, MAX_SAVED, parseBoard } from './boardParse.ts';
@@ -109,12 +110,24 @@ export function heldBoardWins(
   return held.base === saved.savedAt || held.by === saved.savedBy;
 }
 
-/** The project's saved board as the server holds it now, with its stamp and saver; the board is null if there's none. */
-export async function fetchSaved(): Promise<{ board: Board | null; savedAt: number | null; savedBy: string | null }> {
-  const data: unknown = await fetch(SAVED_API)
+/** The project's saved board as the server holds it now. */
+export interface FetchedBoard {
+  /** Null if there's none. */
+  board: Board | null;
+  savedAt: number | null;
+  savedBy: string | null;
+  /** Every save since the one asked about was a tab's, so what changed can be carried into undo's steps. */
+  byTabs?: boolean;
+}
+
+/** The project's saved board, with its stamp and saver; `since` is the stamp of the one this tab has, if it has one. */
+export async function fetchSaved(since?: number | null): Promise<FetchedBoard> {
+  const asking = since === undefined ? undefined : { headers: { [SINCE]: String(since ?? 'none') } };
+  const data: unknown = await fetch(SAVED_API, asking)
     .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
     .catch(() => null);
-  return { board: parseBoard(data), ...savedFields(data) };
+  const byTabs = (data as { savedByTabs?: unknown } | null)?.savedByTabs === true;
+  return { board: parseBoard(data), ...savedFields(data), byTabs };
 }
 
 /** The board to open: a held change if it's still current, else the project's, else a fresh one. */

@@ -2,9 +2,11 @@
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { TRACKED_REVISION } from '../shared/trackedEdits.ts';
 import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
 import { EDITS_VERSION, heldEdits, holdEdits, withHeld } from './savedEdits.ts';
 import { renderHook } from './testRender.ts';
+import { useChanges } from './useChanges.ts';
 import { useSavedEdits } from './useSavedEdits.ts';
 
 const el = {
@@ -21,17 +23,45 @@ const made = (n: number, to = '4px') => {
 };
 const TARGET = 'http://app.test';
 
-/** A server that keeps what it is sent, as the canvas's does. */
+const listeners = vi.hoisted(() => new Set<(data: unknown) => void>());
+vi.mock('./serverEvents.ts', async () => {
+  const { useEffect } = await import('react');
+  return {
+    useServerEvent: (_event: string, handler: (data: unknown) => void) =>
+      useEffect(() => {
+        listeners.add(handler);
+        return () => {
+          listeners.delete(handler);
+        };
+      }),
+  };
+});
+
+/** A server that keeps what it is sent on a new revision, and holds back a save built on another, as the canvas's does. */
 function project(start: TrackedEdit[] = []) {
-  const state = { saved: start.length ? { version: EDITS_VERSION, edits: start } : null, puts: 0 };
+  const state = {
+    saved: start.length ? { version: EDITS_VERSION, edits: start } : null,
+    puts: 0,
+    revision: 1,
+    /** Tell every tab of the list kept now. */
+    announce: () => {
+      for (const l of [...listeners]) l({ revision: String(state.revision) });
+    },
+  };
+  const put = (text: string) => {
+    const { base, ...body } = JSON.parse(text);
+    if (base !== String(state.revision)) return { ok: false, status: 409, json: async () => ({ conflict: true }) };
+    state.puts++;
+    state.revision++;
+    state.saved = body;
+    return { ok: true, status: 200, json: async () => ({ ok: true, revision: String(state.revision) }) };
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init?: { method?: string; body?: string }) => {
-      if (init?.method === 'PUT') {
-        state.puts++;
-        state.saved = JSON.parse(init.body ?? 'null');
-      }
-      return { ok: true, json: async () => state.saved } as Response;
+      if (init?.method === 'PUT') return put(init.body ?? 'null') as Response;
+      const [text, revision] = [JSON.stringify(state.saved), String(state.revision)];
+      return { ok: true, headers: new Headers({ [TRACKED_REVISION]: revision }), json: async () => JSON.parse(text) };
     }),
   );
   return state;
@@ -46,7 +76,8 @@ const settle = async (ms = 0) => {
 function open() {
   return renderHook(() => {
     const [edits, setEdits] = useState<TrackedEdit[]>([]);
-    useSavedEdits(TARGET, edits, setEdits);
+    const { latest, change } = useChanges(edits, setEdits);
+    useSavedEdits(TARGET, { edits, setEdits, latest, adopt: (merged) => change(() => merged) });
     return { edits, setEdits };
   });
 }
@@ -71,6 +102,55 @@ describe('withHeld', () => {
     // 1 and 2 were in the project; 1 was discarded here; 3 was made in another browser since.
     expect(withHeld([a, b, c], { edits: [b], known: [a.edit.id, b.edit.id] })).toEqual([c, b]);
     expect(withHeld([a], { edits: [], known: [a.edit.id] })).toEqual([]);
+  });
+});
+
+describe('withHeld, holding the list it started from', () => {
+  it('merges by property with what the project has since', () => {
+    const [was, mine] = [made(1), made(1, '8px')];
+    const theirs = { ...was, group: 'v1' };
+    const [out] = withHeld([theirs], { edits: [mine], known: [was.edit.id], base: [was] });
+    expect(out.group).toBe('v1');
+    expect(out.edit.changes[0].to).toBe('8px');
+  });
+});
+
+describe('two tabs', () => {
+  const ids = (tab: ReturnType<typeof open>) => tab.result.current.edits.map((e) => e.edit.id);
+  const other = (n: number, selector: string) => {
+    const t = made(n);
+    return { ...t, edit: { ...t.edit, element: { ...t.edit.element, selector } } } as TrackedEdit;
+  };
+
+  it('keep both edits when each saves without having heard of the other', async () => {
+    const server = project();
+    const [one, two] = [open(), open()];
+    await settle();
+    act(() => one.result.current.setEdits([other(1, '.a')]));
+    act(() => two.result.current.setEdits([other(2, '.b')]));
+    await settle(1000);
+    expect(server.saved?.edits.map((e) => e.edit.id).sort()).toEqual([made(1).edit.id, made(2).edit.id]);
+    server.announce();
+    await settle();
+    expect(ids(one)).toEqual(ids(two));
+    expect(ids(one)).toHaveLength(2);
+    // Told of it, neither has anything more to say.
+    const { puts } = server;
+    await settle(1000);
+    expect(server.puts).toBe(puts);
+  });
+
+  it('do not bring back an edit the other discarded', async () => {
+    const server = project([other(1, '.a')]);
+    const [one, two] = [open(), open()];
+    await settle();
+    act(() => one.result.current.setEdits([]));
+    await settle(1000);
+    // This one never heard, and makes an edit of its own.
+    act(() => two.result.current.setEdits((list) => [...list, other(2, '.b')]));
+    await settle(1000);
+    expect(server.saved?.edits.map((e) => e.edit.id)).toEqual([made(2).edit.id]);
+    expect(ids(two)).toEqual([made(2).edit.id]);
   });
 });
 

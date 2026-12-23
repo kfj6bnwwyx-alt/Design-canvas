@@ -6,6 +6,7 @@ import type { AgentId } from '../src/shared/claude.ts';
 import { draftPage } from '../src/shared/drafts.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
+import { stampOf } from './boardStamp.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
 import { startRuns } from './canvas/runs.ts';
 import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
@@ -171,6 +172,9 @@ function firstConfig(
 const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas) => ({
   claude: runs.state(),
   edits: stores.edits.list(),
+  // A tab whose connection dropped may have missed a save: it looks if these aren't the ones it last had.
+  'board-now': { savedAt: stampOf(stores.savedBoard.get()) },
+  'tracked-edits': { revision: stores.trackedEdits.revision() },
   comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
   agent: claude.status(),
   // Cards for documents Claude wrote while no board was open.
@@ -319,6 +323,7 @@ async function buildServers(parts: Parts) {
     runs,
     devServer,
     savedBoard: stores.savedBoard,
+    saves: stores.saves,
     trackedEdits: stores.trackedEdits,
     fits: stores.fits,
     drafts,

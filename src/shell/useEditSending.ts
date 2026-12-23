@@ -1,6 +1,6 @@
 import { samePage } from '../shared/paths.ts';
 import type { FrameModel } from './board.ts';
-import { needsSending, sendState, toPayload } from './editSending.ts';
+import { isInSource, needsSending, toPayload } from './editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
 import { rejectedFor, withRejected } from './rejectedVersions.ts';
@@ -39,8 +39,7 @@ export interface EditSendingApi {
 export function useEditSending({ frames, edits, sentEdits, connected, detached }: Options): EditSendingApi {
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
-  const inSource = (t: TrackedEdit) =>
-    !!t.notChosen || ['applied', 'verified'].includes(sendState(t, sentEdits.sent[t.edit.id]));
+  const inSource = (t: TrackedEdit) => !!t.notChosen || isInSource(t, sentEdits.sent);
   // Pages with several versions and none picked: their edits wait for "Send this version".
   const held = undecided(edits.edits, inSource);
 
