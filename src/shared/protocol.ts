@@ -192,9 +192,10 @@ export type InspectorMessage =
   /**
    * How many times the page's own stylesheets have changed (a `<style>` or stylesheet `<link>` added, removed or
    * changed, `adoptedStyleSheets` replaced): sent when it changes, and as the answer to `check-styles`, which carries
-   * its `requestId`.
+   * its `requestId` and, as `scriptAt`, when the page last loaded a script of its own (ms since the epoch), if it has
+   * since it was opened: what a hot update does.
    */
-  | { type: 'styles-changed'; count: number; requestId?: string }
+  | { type: 'styles-changed'; count: number; requestId?: string; scriptAt?: number }
   /**
    * The answer to `probe-classes`: for each class asked, what the property came to on a box of the inspector's own
    * wearing it, or null when the class did nothing on this page; `viewport` is the page's window width in px.

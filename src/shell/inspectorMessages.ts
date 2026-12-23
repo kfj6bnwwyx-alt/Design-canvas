@@ -319,7 +319,7 @@ function pageNavigated(
 
 /** How many times a page's stylesheets have changed, told as it happens or as the answer to a question. */
 function stylesChanged(frameId: string, msg: Message<'styles-changed'>): void {
-  styleChanges.set(frameId, msg.count);
+  styleChanges.set(frameId, msg.count, msg.scriptAt);
   if (msg.requestId) styleChanges.answered(msg.requestId);
 }
 

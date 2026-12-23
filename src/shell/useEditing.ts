@@ -3,6 +3,7 @@ import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { codeChanges } from './codeChanges.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
@@ -118,6 +119,7 @@ export function useEditing({
     pages: {
       loads: pageLoads.count,
       styles: styleChanges.count,
+      tookUpdate: (frameId, since) => codeChanges.tookUpdate(styleChanges.scriptAt(frameId), since),
       refresh: (frameIds) =>
         styleChanges.refresh(frameIds, (frameId, requestId) =>
           inspectors.send(frameId, { type: 'check-styles', requestId }),

@@ -125,6 +125,7 @@ interface Settled {
   reloaded: string[];
   kept: string[];
   updated: string[];
+  hot: string[];
 }
 
 /**
@@ -146,14 +147,14 @@ async function problemsOnceSettled(
     : new Map<string, Seen>();
   const until = Date.now() + VERIFY_FOR;
   const first = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
-  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [], updated: [] };
+  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [], updated: [], hot: [] };
   // An adopted sheet replaced is announced by nothing: the screens are asked to look before one is taken to have had no update.
   await pages.refresh?.([...new Set(first.map((f) => f.frameId))]);
-  const { reload, kept, updated } = toReload(first, since, pages);
-  if (!reload.length) return { found: first, reloaded: [], kept, updated };
+  const { reload, ...left } = toReload(first, since, pages, latest.current.sent[t.edit.id]?.sentAt);
+  if (!reload.length) return { found: first, reloaded: [], ...left };
   for (const frameId of reload) pages.reload(frameId);
   const again = await lookUntil(t, checks, probe, latest, afterReload(reload, since, pages));
-  return again && { found: again, reloaded: reload, kept, updated };
+  return again && { found: again, reloaded: reload, ...left };
 }
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
@@ -225,6 +226,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       reloaded: settled.reloaded.length > 0,
       kept: settled.kept.length > 0,
       updated: settled.updated.length > 0,
+      hot: settled.hot.length > 0,
     };
     await latest.current.setStatus(t.edit.id, 'failed', failureReason(unique, outcome));
   };

@@ -10,6 +10,7 @@ import type { PinTracker } from './pins.ts';
 import type { Previews } from './previews.ts';
 import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
+import type { ScriptLoads } from './scriptLoads.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { StyleChanges } from './styleChanges.ts';
 import type { ThemeOverride } from './theme.ts';
@@ -33,6 +34,7 @@ export interface InspectorParts {
   themeFollow?: Pick<ThemeFollow, 'follow'>;
   /** Whether the page's stylesheets changed; the inspector that only reads has none. */
   styles?: Pick<StyleChanges, 'check'>;
+  scripts?: Pick<ScriptLoads, 'lastAt'>;
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Whether the board is using this screen itself. */
@@ -117,7 +119,10 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       parts.themeFollow?.follow(msg.on);
       break;
     case 'check-styles':
-      if (parts.styles) send({ type: 'styles-changed', count: parts.styles.check(), requestId: msg.requestId });
+      if (parts.styles) {
+        const scriptAt = parts.scripts?.lastAt() ?? undefined;
+        send({ type: 'styles-changed', count: parts.styles.check(), requestId: msg.requestId, scriptAt });
+      }
       break;
     case 'probe-classes':
       send({
