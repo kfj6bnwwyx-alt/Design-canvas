@@ -58,6 +58,8 @@ const someProps =
 
 const inspectMode: Check = (v) => v === 'inspect' || v === 'interact' || v === 'comment';
 const rect = shape({ x: num, y: num, width: num, height: num });
+const isHostList: Check = (v) =>
+  Array.isArray(v) && v.length <= MAX_UNREADABLE && v.every((h) => str(h) && (h as string).length <= MAX_HOST);
 const snapshot = shape({
   id: str,
   tag: str,
@@ -75,6 +77,7 @@ const snapshot = shape({
   similar: num,
   likeness: optional(isLikeness),
   tokens: optional(someProps(isTokenName)),
+  unreadable: optional(isHostList),
 });
 const themeDeclaration = shape({
   selector: isThemeSelector,
@@ -163,10 +166,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     requestId: str,
     tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),
     omitted: optional((v) => Number.isInteger(v) && (v as number) >= 0),
-    unreadable: optional(
-      (v) =>
-        Array.isArray(v) && v.length <= MAX_UNREADABLE && v.every((h) => str(h) && (h as string).length <= MAX_HOST),
-    ),
+    unreadable: optional(isHostList),
     parts: optional(isPartReport),
   },
   'root-changed': {},

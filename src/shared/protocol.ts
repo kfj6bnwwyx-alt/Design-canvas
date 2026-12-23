@@ -121,6 +121,8 @@ export interface ElementSnapshot {
   paint?: { fill: string; stroke: string };
   /** The token that is the element's whole `font` (`font: var(--font-body)`): no longhand field can be given it, but the type comes from it. */
   fontToken?: string;
+  /** The hosts of the page's stylesheets no script may read, so a token name may be missing: the selection's snapshot only. */
+  unreadable?: string[];
 }
 
 export type InspectorMessage =
