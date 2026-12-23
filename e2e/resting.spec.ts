@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { expect, type Page, request, test } from '@playwright/test';
 
@@ -70,7 +69,10 @@ test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: `http://localhost:${CANVAS}` });
 
 test.beforeAll(async () => {
-  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-resting-'));
+  // Not in the system's temporary folder, whose notice would lie over the screens these flows point at.
+  const projects = path.resolve('node_modules/.canvas-e2e');
+  await fs.mkdir(projects, { recursive: true });
+  project = await fs.mkdtemp(path.join(projects, 'resting-'));
   await fs.writeFile(path.join(project, 'package.json'), '{}');
   await fs.mkdir(path.join(project, '.canvas'));
   const frames = Array.from({ length: SCREENS }, (_, i) => ({
