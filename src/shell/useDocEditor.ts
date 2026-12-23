@@ -38,6 +38,10 @@ export interface DocEditorApi {
   setBody: (body: string) => void;
   /** Whether the editor's last change could be written as Markdown. */
   setStuck: (stuck: boolean) => void;
+  /** The editor's last change waits to be written as Markdown (`laterCheck.ts`): how to have that done now, or null. */
+  setWaiting: (flush: (() => void) | null) => void;
+  /** Have a change that waits written now, and how the document then stands. */
+  settle: () => SaveState;
   /** Write what's typed now, not after the pause. */
   flush: () => void;
   /** Name the file after the title if its name was made from the last one, writing what's typed in the same step. */
@@ -48,10 +52,11 @@ export interface DocEditorApi {
   saveAsNew: () => void;
 }
 
-const stateOf = (d: DocDraft | null, failed: boolean, gone: boolean): SaveState => {
+const stateOf = (d: DocDraft | null, failed: boolean, gone: boolean, waiting: boolean): SaveState => {
   if (!d) return 'saved';
   if (gone) return 'gone';
   if (d.stuck) return 'stuck';
+  if (waiting) return 'unsaved';
   if (d.sent.length) return 'saving';
   if (failed) return 'failed';
   return isDirty(d) ? 'unsaved' : 'saved';
@@ -109,6 +114,10 @@ export function useDocEditor(
     latest.current = next(latest.current);
     setDraft(latest.current);
   }, []);
+  // The editor's change that isn't in the draft yet: it's put there before the draft is read for anything that counts.
+  const [waiting, setWaiting] = useState(false);
+  const flushWaiting = useRef<(() => void) | null>(null);
+  const takeWaiting = useCallback(() => flushWaiting.current?.(), []);
   const markGone = useCallback((now: boolean) => {
     file.current.gone = now;
     setGone(now);
@@ -129,8 +138,11 @@ export function useDocEditor(
       const { renaming } = file.current;
       if (renaming) {
         renaming.then(() => send(leaving));
+        // The editor may be gone by then: its last change is taken while it's here.
+        takeWaiting();
         return;
       }
+      takeWaiting();
       const d = latest.current;
       if (!d || file.current.gone || !shouldSave(d)) return;
       const text = draftText(d);
@@ -149,10 +161,11 @@ export function useDocEditor(
           heard(name, text, stored);
         });
     },
-    [save, update, heard],
+    [save, update, heard, takeWaiting],
   );
 
   const nameFile = useCallback(() => {
+    takeWaiting();
     const at = file.current;
     const d = latest.current;
     const title = d?.title.trim() ?? '';
@@ -176,9 +189,10 @@ export function useDocEditor(
       .finally(() => {
         at.renaming = null;
       });
-  }, [rename, send, update]);
+  }, [rename, send, update, takeWaiting]);
 
   const saveAsNew = useCallback(() => {
+    takeWaiting();
     const at = file.current;
     const d = latest.current;
     if (!rename || !d || !at.gone || at.renaming) return;
@@ -197,7 +211,7 @@ export function useDocEditor(
       .finally(() => {
         at.renaming = null;
       });
-  }, [rename, markGone, update]);
+  }, [rename, markGone, update, takeWaiting]);
 
   // The card points at another name, not by this editor's renaming: the file was renamed elsewhere (`useDocs`). The
   // typing goes with it and is written there; the text is followed below.
@@ -214,18 +228,21 @@ export function useDocEditor(
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the text matters here, not the rest of `info`
   useEffect(() => {
     if (text === undefined) return;
+    // Typing still waiting is unsaved typing: the new text mustn't replace it as if there were none.
+    takeWaiting();
     if (!latest.current) {
       latest.current = firstDraft(file.current.slug, info) ?? startDraft(text);
       file.current.from = latest.current.title;
       setDraft(latest.current);
     } else update((d) => received(d, text));
-  }, [text, update]);
+  }, [text, update, takeWaiting]);
 
   useEffect(() => {
-    if (!draft || !shouldSave(draft)) return;
+    // A change that waits is put in the draft when typing pauses, and this then waits from there.
+    if (waiting || !draft || !shouldSave(draft)) return;
     const timer = setTimeout(() => send(false), SAVE_AFTER);
     return () => clearTimeout(timer);
-  }, [draft, send]);
+  }, [draft, send, waiting]);
 
   useEffect(() => {
     const onLeave = () => send(true);
@@ -240,17 +257,29 @@ export function useDocEditor(
 
   return {
     draft,
-    state: stateOf(draft, failed, gone),
+    state: stateOf(draft, failed, gone, waiting),
     setTitle: (title) => update((d) => typed(d, { title })),
     setBody: (body) => update((d) => typed(d, { body })),
     setStuck: (now) => update((d) => stuck(d, now)),
+    setWaiting: (flush) => {
+      flushWaiting.current = flush;
+      setWaiting(flush !== null);
+    },
+    settle: () => {
+      takeWaiting();
+      return stateOf(latest.current, failed, file.current.gone, false);
+    },
     flush: () => send(false),
     nameFile,
     loadTheirs: () => {
+      takeWaiting();
       releaseDoc(file.current.slug);
       update(loadTheirs);
     },
-    keepMine: () => update(keepMine),
+    keepMine: () => {
+      takeWaiting();
+      update(keepMine);
+    },
     saveAsNew,
   };
 }

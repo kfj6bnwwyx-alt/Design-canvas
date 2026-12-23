@@ -19,7 +19,9 @@ function listed(names: string[]): string {
  * cell made one line, and that what's shown now is what was saved.
  */
 export function droppedNotice(changes: string[]): string {
-  const marks = [...new Set(changes.filter((c) => c !== 'cell' && c !== 'flat'))].map((m) => MARK_NAMES[m] ?? m);
+  const marks = [...new Set(changes.filter((c) => !['cell', 'flat', 'html'].includes(c)))].map(
+    (m) => MARK_NAMES[m] ?? m,
+  );
   const said: string[] = [];
   if (marks.length) {
     said.push(
@@ -27,6 +29,7 @@ export function droppedNotice(changes: string[]): string {
     );
   }
   if (changes.includes('cell')) said.push('A table cell holds one line in Markdown, so its lines were joined.');
+  if (changes.includes('html')) said.push('HTML with a | in it can’t be in a table cell, so it’s now plain text.');
   if (changes.includes('flat')) said.push('A block Markdown couldn’t hold as it was is now plain text.');
   return `${said.join(' ')} What you see is what’s saved.`;
 }

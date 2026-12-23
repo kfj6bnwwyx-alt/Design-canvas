@@ -1,25 +1,34 @@
 // A text's line endings, for the parts of the canvas that read a file as lines of LF and write it back as it was: a
-// text whose every line ends CR LF (Windows), or some with one and some with the other, is read as LF with the places
-// of its carriage returns kept, so what's found in the LF text is found in the file at its own offset. A carriage
-// return that doesn't end a line with a line feed is not a line ending the canvas reads: such a text isn't read.
+// text whose lines end CR LF (Windows), CR alone (an old Mac) or some of each is read as LF with the places its line
+// feeds were taken from kept, so what's found in the LF text is found in the file at its own offset.
 
-/** Whether the text has a carriage return that isn't followed by a line feed. */
-export const hasLoneCr = (text: string): boolean => /\r(?!\n)/.test(text);
+export type LineEnd = '\n' | '\r\n' | '\r';
 
-/** The text with each CR LF as LF. */
-export const withoutCr = (text: string): string => text.replace(/\r\n/g, '\n');
+/** The text with every line end as LF. */
+export const withoutCr = (text: string): string => text.replace(/\r\n?/g, '\n');
 
-/** The ending a text's lines mostly have: CR LF when more end so than with LF alone, else LF. */
-export const mostlyEnds = (text: string): '\r\n' | '\n' =>
-  (text.match(/\r\n/g)?.length ?? 0) > (text.match(/(?<!\r)\n/g)?.length ?? 0) ? '\r\n' : '\n';
+/** The ending a text's lines mostly have; on a tie LF, then CR LF. */
+export function mostlyEnds(text: string): LineEnd {
+  const count: Record<LineEnd, number> = { '\n': 0, '\r\n': 0, '\r': 0 };
+  for (const [end] of text.matchAll(/\r\n|\r|\n/g)) count[end as LineEnd]++;
+  const other = count['\r'] > count['\r\n'] ? '\r' : '\r\n';
+  return count[other] > count['\n'] ? other : '\n';
+}
 
 /** LF text with its line ends written as `ending`. */
-export const withEnding = (text: string, ending: '\r\n' | '\n'): string =>
+export const withEnding = (text: string, ending: LineEnd): string =>
   ending === '\n' ? text : text.replace(/\n/g, ending);
 
 /**
- * Where an offset in the text with each CR LF made LF (`withoutCr`) is in the text itself. Offsets are asked in
- * order or not; each is found by a search of the places carriage returns were taken out.
+ * Pieces of a text put together with every line end they have: a CR at the end of one and an LF at the start of the next
+ * would make one line end of two, so that CR is written as CR LF.
+ */
+export const joinedEnds = (pieces: string[]): string =>
+  pieces.reduce((text, piece) => text + (text.endsWith('\r') && piece.startsWith('\n') ? '\n' : '') + piece, '');
+
+/**
+ * Where an offset in the text with every line end made LF (`withoutCr`) is in the text itself. Offsets are asked in
+ * order or not; each is found by a search of the places a CR LF became one character (a CR alone already is one).
  */
 export function restorer(text: string): (offset: number) => number {
   const gone: number[] = [];
@@ -38,7 +47,7 @@ export function restorer(text: string): (offset: number) => number {
 }
 
 /** A text as a text box shows it, which can't tell its line ends apart: every one as LF. */
-export const asTyped = (text: string): string => text.replace(/\r\n?/g, '\n');
+export const asTyped = withoutCr;
 
 /**
  * What was typed in a text box (LF ends only) as the file's text: with the ending most of the lines it had before (CR LF

@@ -11,7 +11,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdownSpans } from '../../shared/markdown.ts';
-import { crlf, mixedEnds } from './corpus.ts';
+import { anyEnds, cr, crlf, mixedEnds } from './corpus.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { editorSchema } from './schema.ts';
 import { isBlank, meaning, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
@@ -50,6 +50,9 @@ const POOL = [
   'Uses [ref] here.\n\n[ref]: https://e.com/r',
   '- see <kbd>Ctrl</kbd>',
   '<https://auto.link> and www.x.com',
+  '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
+  'Text <!-- a note --> and **bold <i>x</i>** end',
+  '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | c |',
   '2020. a year',
   'snake_case_word and 2*3*4',
 ];
@@ -76,6 +79,18 @@ const CHARS = [
   'を',
   ':',
   '.',
+];
+/** Raw HTML that could be dragged anywhere: some opens a block at a line's start, some can't be in a table cell. */
+const HTML = [
+  '<br>',
+  '<div>',
+  '</p>',
+  '<!-- -->',
+  '<!-- a -->',
+  '<a title="p|q">',
+  '<b>',
+  '<script>',
+  '<a href="`*[">',
 ];
 const MARKS = ['bold', 'italic', 'strike', 'code', 'link'];
 const markOf = (name: string) =>
@@ -117,7 +132,7 @@ function step(r: Random, state: EditorState): EditorState | null {
   if (!spots.length) return null;
   const at = r.pick(spots);
   const caret = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at)));
-  const kind = r.pick(['type', 'type', 'mark', 'command', 'command', 'command', 'break', 'delete', 'move']);
+  const kind = r.pick(['type', 'type', 'mark', 'command', 'command', 'command', 'break', 'delete', 'move', 'html']);
   let next: EditorState | null = null;
   const run = (tr: Transaction) => {
     next = caret.apply(tr);
@@ -125,6 +140,7 @@ function step(r: Random, state: EditorState): EditorState | null {
   try {
     if (kind === 'type') run(caret.tr.insertText(r.pick(CHARS)));
     else if (kind === 'break') run(caret.tr.replaceSelectionWith(schema.nodes.hardBreak.create()));
+    else if (kind === 'html') run(caret.tr.replaceSelectionWith(schema.nodes.mdHtml.create({ html: r.pick(HTML) })));
     else if (kind === 'mark') {
       const end = Math.min(at + 1 + Math.floor(r.rnd() * 6), caret.doc.resolve(at).end());
       if (end > at) run(caret.tr.addMark(at, end, markOf(r.pick(MARKS))));
@@ -173,7 +189,10 @@ function fault(md: string, shown: PmNode, sources: Sources): string | null {
   const want: Shown[] = [];
   shown.forEach((node) => {
     const kept = (sources.byNode.get(node) ?? sources.byContent.get(JSON.stringify(node.toJSON())))?.text ?? null;
-    if (kept !== null || !isBlank(node)) want.push({ node, kept });
+    // Typed into, a kept block is its Markdown, which can say several blocks (a blank line came into it).
+    if (kept === null && node.type.name === 'mdKept') {
+      for (const { text } of readDoc(node.textContent, schema)?.sources ?? []) want.push({ node, kept: text });
+    } else if (kept !== null || !isBlank(node)) want.push({ node, kept });
   });
   if (got.length !== want.length) return `${got.length} blocks, not ${want.length}`;
   for (const [j, w] of want.entries()) {
@@ -204,16 +223,20 @@ function flatShapes(doc: PmNode, fixes: Fix[]): string[] {
   return out;
 }
 
-/** A fault in the line endings: a carriage return alone, or with all CR LF in, a line ending that isn't. */
-function endsFault(md: string, ends: string): string | null {
-  if (/\r(?!\n)/.test(md)) return 'a carriage return alone';
+const WITH_ENDS = { lf: (md: string) => md, crlf, cr, mixed: mixedEnds, any: anyEnds };
+type Ends = keyof typeof WITH_ENDS;
+
+/** A fault in the line endings: a carriage return alone where none was, or with all of one kind in, another. */
+function endsFault(md: string, ends: Ends): string | null {
+  if (ends === 'cr') return md.includes('\n') ? 'a line ending that is not CR' : null;
+  if (ends !== 'any' && /\r(?!\n)/.test(md)) return 'a carriage return alone';
   return ends === 'crlf' && /(?<!\r)\n/.test(md) ? 'a line ending that is not CR LF' : null;
 }
 
 /** One session: what went wrong, if anything. */
-function session(r: Random, steps: number, ends: 'lf' | 'crlf' | 'mixed' = 'lf'): string | null {
+function session(r: Random, steps: number, ends: Ends = 'lf'): string | null {
   const plain = `${Array.from({ length: 2 + Math.floor(r.rnd() * 4) }, () => r.pick(POOL)).join('\n\n')}\n`;
-  const body = ends === 'crlf' ? crlf(plain) : ends === 'mixed' ? mixedEnds(plain, r.rnd) : plain;
+  const body = WITH_ENDS[ends](plain, r.rnd);
   const read = readDoc(body, schema);
   if (!read) return `not read: ${JSON.stringify(body)}`;
   const sources = sourcesOf(read.doc, read);
@@ -252,10 +275,12 @@ describe('editing sessions', () => {
   );
 });
 
-describe('editing sessions in a document with Windows or mixed line endings', () => {
+describe('editing sessions in a document with Windows, old Mac or mixed line endings', () => {
   it.each([
     [4, 'crlf'],
     [5, 'mixed'],
+    [6, 'cr'],
+    [7, 'any'],
   ] as const)('never fail to write, and the file reads back as what the editor shows (seed %i, %s)', (seed, ends) => {
     const r = seeded(seed);
     const faults: string[] = [];

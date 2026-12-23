@@ -71,6 +71,21 @@ describe('a file with Windows line endings', () => {
   });
 });
 
+describe('a file with old Mac line endings', () => {
+  const CR = '---\rtitle: A\rowner: Ana\r---\r\r# Why\r\rFewer steps.\r';
+
+  it('is read and written back as it was, a new title with the same line ends', () => {
+    expect(parseDoc(CR)).toMatchObject({ title: 'A', body: '# Why\r\rFewer steps.\r', eol: '\r' });
+    expect(docText(parseDoc(CR))).toBe(CR);
+    expect(docText({ ...parseDoc(CR), title: 'B' })).toBe(CR.replace('title: A', 'title: B'));
+  });
+
+  it('keeps the blank line before a body that starts with a line feed', () => {
+    const body = '\nText';
+    expect(parseDoc(docText({ ...parseDoc(CR), body })).body).toBe(body);
+  });
+});
+
 describe('docText', () => {
   it('writes a file that reads back to the same parts', () => {
     const parts = parseDoc(FILE);

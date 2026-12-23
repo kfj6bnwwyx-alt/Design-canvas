@@ -1,9 +1,15 @@
 // The canvas's own Markdown tree (`parseMarkdown`, `src/shared/markdown.ts`) as the rich editor's document. The tree
-// already holds only what's safe to show (http(s) links and images, raw HTML as text), so the editor starts from the
+// already holds only what's safe to show (http(s) links and images, raw HTML as its characters), so the editor starts from the
 // same reading of a document as the reader does.
 
 import type { JSONContent } from '@tiptap/core';
 import type { MdBlock, MdInline, MdItem } from '../../shared/markdown.ts';
+
+/**
+ * Strict: a block the editor can't hold as written is null, for the caller to keep as written. Lenient (pasting):
+ * it's made into the nearest thing the editor has.
+ */
+type Mode = 'strict' | 'lenient';
 
 interface JsonMark {
   type: string;
@@ -20,18 +26,20 @@ const withMark = (marks: JsonMark[], mark: JsonMark): JsonMark[] => [
 
 const marked = (node: JSONContent, marks: JsonMark[]): JSONContent => (marks.length ? { ...node, marks } : node);
 
-function inlineNode(node: MdInline, marks: JsonMark[]): JSONContent[] {
+function inlineNode(node: MdInline, marks: JsonMark[], mode: Mode): JSONContent[] {
   switch (node.t) {
     case 'text':
+      // Raw HTML is held as itself only when read from the file: pasted, it's text, so a paste can't write markup.
+      if (node.html && mode === 'strict') return [marked({ type: 'mdHtml', attrs: { html: node.text } }, marks)];
       return node.text ? [marked({ type: 'text', text: node.text }, marks)] : [];
     case 'code':
       return node.text ? [marked({ type: 'text', text: node.text }, withMark(marks, { type: 'code' }))] : [];
     case 'em':
     case 'strong':
     case 'del':
-      return inlineJson(node.children, withMark(marks, { type: MARK_OF[node.t] }));
+      return inlineJson(node.children, withMark(marks, { type: MARK_OF[node.t] }), mode);
     case 'link':
-      return inlineJson(node.children, withMark(marks, { type: 'link', attrs: { href: node.href } }));
+      return inlineJson(node.children, withMark(marks, { type: 'link', attrs: { href: node.href } }), mode);
     case 'image':
       return [marked({ type: 'mdImage', attrs: { src: node.src, alt: node.alt } }, marks)];
     case 'br':
@@ -43,20 +51,14 @@ function inlineNode(node: MdInline, marks: JsonMark[]): JSONContent[] {
 }
 
 /** Inline content, with the marks it's inside. */
-function inlineJson(nodes: MdInline[], marks: JsonMark[] = []): JSONContent[] {
-  return nodes.flatMap((n) => inlineNode(n, marks));
+function inlineJson(nodes: MdInline[], marks: JsonMark[], mode: Mode): JSONContent[] {
+  return nodes.flatMap((n) => inlineNode(n, marks, mode));
 }
 
-const paragraph = (inline: MdInline[] = []): JSONContent => {
-  const content = inlineJson(inline);
+const paragraph = (inline: MdInline[], mode: Mode): JSONContent => {
+  const content = inlineJson(inline, [], mode);
   return content.length ? { type: 'paragraph', content } : { type: 'paragraph' };
 };
-
-/**
- * Strict: a block the editor can't hold as written is null, for the caller to keep as written. Lenient (pasting):
- * it's made into the nearest thing the editor has.
- */
-type Mode = 'strict' | 'lenient';
 
 function blocksJson(blocks: MdBlock[], mode: Mode): JSONContent[] | null {
   const out: JSONContent[] = [];
@@ -103,14 +105,14 @@ function listJson(list: Extract<MdBlock, { t: 'list' }>, mode: Mode): JSONConten
 }
 
 /** A table, every row as wide as its head, as GitHub draws a short row. */
-function tableJson(table: Extract<MdBlock, { t: 'table' }>): JSONContent {
+function tableJson(table: Extract<MdBlock, { t: 'table' }>, mode: Mode): JSONContent {
   const width = table.head.length;
   const row = (cells: MdInline[][], type: 'tableHeader' | 'tableCell'): JSONContent => ({
     type: 'tableRow',
     content: Array.from({ length: width }, (_, i) => ({
       type,
       attrs: { align: table.align[i] ?? null },
-      content: [paragraph(cells[i] ?? [])],
+      content: [paragraph(cells[i] ?? [], mode)],
     })),
   });
   return {
@@ -122,11 +124,11 @@ function tableJson(table: Extract<MdBlock, { t: 'table' }>): JSONContent {
 function blockJson(b: MdBlock, mode: Mode): JSONContent | null {
   switch (b.t) {
     case 'heading': {
-      const content = inlineJson(b.children);
+      const content = inlineJson(b.children, [], mode);
       return { type: 'heading', attrs: { level: b.depth }, ...(content.length ? { content } : {}) };
     }
     case 'paragraph':
-      return paragraph(b.children);
+      return paragraph(b.children, mode);
     case 'code':
       return {
         type: 'codeBlock',
@@ -140,7 +142,7 @@ function blockJson(b: MdBlock, mode: Mode): JSONContent | null {
     case 'list':
       return listJson(b, mode);
     case 'table':
-      return b.head.length ? tableJson(b) : null;
+      return b.head.length ? tableJson(b, mode) : null;
     case 'hr':
       return { type: 'horizontalRule' };
     case 'notes':

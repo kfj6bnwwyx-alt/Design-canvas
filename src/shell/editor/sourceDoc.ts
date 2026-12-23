@@ -5,7 +5,7 @@
 // as the same thing, is kept as its text, to be edited as text.
 
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
-import { mostlyEnds, withEnding, withoutCr } from '../../shared/lineEnds.ts';
+import { joinedEnds, type LineEnd, mostlyEnds, withEnding, withoutCr } from '../../shared/lineEnds.ts';
 import { type MdSpan, PARSE_BUDGET, parseMarkdown, parseMarkdownSpans, SEPARATOR } from '../../shared/markdown.ts';
 import { type Fix, shifted } from './fixes.ts';
 import { readBlock, writeBlock } from './fresh.ts';
@@ -42,7 +42,7 @@ export interface Sources {
   /** What the file has after the last block, when its line endings aren't LF. */
   rawTail?: string;
   /** The ending a block written afresh gets: what most of the file's lines have. */
-  ending?: '\r\n' | '\n';
+  ending?: LineEnd;
   /** A byte-order mark the file starts with, kept there whatever happens to its first block; or nothing. */
   head?: string;
   /** The document's link and footnote definitions, which any block may use, each with a blank line after it. */
@@ -84,9 +84,9 @@ export interface ReadDoc {
   doc: PmNode;
   sources: Source[];
   tail: string;
-  /** The file's own text after the last block, and the ending most of its lines have: for a file that has CR LF. */
+  /** The file's own text after the last block, and the ending most of its lines have: for a file that has CRs. */
   rawTail?: string;
-  ending?: '\r\n' | '\n';
+  ending?: LineEnd;
   /** A byte-order mark the file starts with, or nothing. */
   head: string;
   /** The link and footnote definitions, each with a blank line after it, or nothing. */
@@ -94,9 +94,9 @@ export interface ReadDoc {
 }
 
 /**
- * The Markdown as the editor's document, or null when it can't be read as written in time (too long or complex, a
- * carriage return that doesn't end a CR LF line, the parser's budget spent): that's edited as Markdown instead. Blocks
- * checked after `budget` ms are kept as written, which is always safe. A file with CR LF lines is read as LF: nothing
+ * The Markdown as the editor's document, or null when it can't be read as written in time (too long or complex, the
+ * parser's budget spent): that's edited as Markdown instead. Blocks
+ * checked after `budget` ms are kept as written, which is always safe. A file with CR LF or CR lines is read as LF: nothing
  * in the editor holds a carriage return, and each block remembers the text it was read from as the file has it
  * (`Source.raw`), to be written back as it was.
  */
@@ -459,22 +459,22 @@ export function writeDocument(doc: PmNode, sources: Sources): Written {
     }
   }
   const ending = sources.ending ?? '\n';
-  const pieces = parts.map((p) => asWritten(p.lead, p.text, p.source, ending));
+  const pieces = parts.flatMap((p) => asWritten(p.lead, p.text, p.source, ending));
   return {
-    markdown: (sources.head ?? '') + pieces.join('') + (sources.rawTail ?? sources.tail),
+    markdown: joinedEnds([sources.head ?? '', ...pieces, sources.rawTail ?? sources.tail]),
     fixes: parts.flatMap((p) => p.fixes),
   };
 }
 
 /**
  * A block and the space before it as they're put in the file: as the file has them when they're what was read (a file
- * with CR LF lines, mixed or not, keeps every line it had), else with the file's usual line ending.
+ * with CR LF or CR lines, mixed or not, keeps every line it had), else with the file's usual line ending.
  */
-function asWritten(lead: string, text: string, source: Source | null, ending: '\r\n' | '\n'): string {
+function asWritten(lead: string, text: string, source: Source | null, ending: LineEnd): string[] {
   const raw = source?.raw;
   const own = (now: string, was: string, rawWas: string | undefined) =>
     rawWas !== undefined && now === was ? rawWas : withEnding(now, ending);
-  return own(lead, source?.lead ?? '', raw?.lead) + own(text, source?.text ?? '', raw?.text);
+  return [own(lead, source?.lead ?? '', raw?.lead), own(text, source?.text ?? '', raw?.text)];
 }
 
 /** The document as Markdown (`writeDocument`). */

@@ -22,7 +22,7 @@ import {
   removeRow,
 } from './tableControls.ts';
 import { rovingToolbar } from './toolbarKeys.ts';
-import { type Unreadable, useRichEditor } from './useRichEditor.ts';
+import { useRichEditor } from './useRichEditor.ts';
 
 export interface RichHandle {
   focus: (at: 'start' | 'end') => void;
@@ -32,9 +32,11 @@ export interface RichEditorProps {
   body: string;
   onBody: (body: string) => void;
   onBlur: () => void;
-  onUnreadable: (why: Unreadable) => void;
+  onUnreadable: () => void;
   /** Whether the last change couldn't be written at all, so isn't saved. */
   onStuck: (stuck: boolean) => void;
+  /** A change waits to be checked: how to have it checked now; null once it has been. */
+  onWaiting: (flush: (() => void) | null) => void;
   /** Where the cursor goes once the editor is ready; null leaves focus where it is. */
   focusAt: 'start' | 'end' | null;
   handle: RefObject<RichHandle | null>;
@@ -230,7 +232,7 @@ function DroppedNotice({ marks, onDismiss }: { marks: string[]; onDismiss: () =>
 }
 
 export default function RichEditor(props: RichEditorProps) {
-  const { body, onBody, onBlur, onUnreadable, onStuck, focusAt, handle, children } = props;
+  const { body, onBody, onBlur, onUnreadable, onStuck, onWaiting, focusAt, handle, children } = props;
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -243,6 +245,7 @@ export default function RichEditor(props: RichEditorProps) {
     onUnreadable,
     onDropped: setDropped,
     onStuck,
+    onWaiting,
     onLink: () => setLinking(true),
   });
   // The editor's own focus waits a frame; taking focus now keeps keys typed straight after Enter out of the title.

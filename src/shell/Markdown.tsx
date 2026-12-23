@@ -1,7 +1,7 @@
 // A document's Markdown shown as React elements built from the parsed tree, never as an HTML string. The published
 // viewer imports this too, so it leans on nothing but its own stylesheet.
 
-import { Component, Fragment, type ReactNode, useContext, useMemo, useState } from 'react';
+import { Component, Fragment, type ReactNode, useContext, useState } from 'react';
 import {
   isRemoteImage,
   type MdAlign,
@@ -9,10 +9,10 @@ import {
   type MdInline,
   type MdItem,
   type MdNote,
-  parseDocument,
 } from '../shared/markdown.ts';
 import { ProjectImages } from './markdownImages.ts';
 import { idOfHref, jumpTo } from './markdownJump.ts';
+import { useBlocks } from './markdownReading.ts';
 import './Markdown.css';
 
 function Inlines({ nodes }: { nodes: MdInline[] }) {
@@ -264,9 +264,9 @@ function Blocks({ blocks }: { blocks: MdBlock[] }) {
 }
 
 function Rendered({ text, className }: { text: string; className: string }) {
-  const blocks = useMemo(() => parseDocument(text), [text]);
+  const { blocks, reading } = useBlocks(text);
   return (
-    <div className={className}>
+    <div className={className} aria-busy={reading || undefined}>
       <Blocks blocks={blocks} />
     </div>
   );
