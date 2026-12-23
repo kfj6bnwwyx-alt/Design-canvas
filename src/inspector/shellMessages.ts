@@ -14,7 +14,7 @@ import { resolveSelector, snapshot } from './snapshot.ts';
 import type { StyleChanges } from './styleChanges.ts';
 import type { ThemeOverride } from './theme.ts';
 import type { ThemeFollow } from './themeFollow.ts';
-import type { readTokenReport, TokenPreview } from './tokens.ts';
+import type { readTokenReport, TokenPreview, TokenReport } from './tokens.ts';
 import type { WheelFocus } from './wheel.ts';
 import type { WindowUnits } from './windowUnits.ts';
 import type { WorkingMark } from './working.ts';
@@ -104,13 +104,13 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       if (parts.tokens) {
         const { requestId } = msg;
         const { read } = parts.tokens;
-        let omitted = 0;
+        let report: Omit<TokenReport, 'tokens'> = { omitted: 0 };
         const tokensOf = () => {
-          const report = read(document, undefined, msg.scopes);
-          omitted = report.omitted;
-          return report.tokens;
+          const { tokens, ...rest } = read(document, undefined, msg.scopes);
+          report = rest;
+          return tokens;
         };
-        replyWhenStyled(document, tokensOf, (tokens) => send({ type: 'tokens-read', requestId, tokens, omitted }));
+        replyWhenStyled(document, tokensOf, (tokens) => send({ type: 'tokens-read', requestId, tokens, ...report }));
       }
       break;
     case 'follow-root':

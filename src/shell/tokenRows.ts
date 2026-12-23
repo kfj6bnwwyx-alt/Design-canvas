@@ -262,6 +262,13 @@ export function choicesOf(rows: readonly TokenRow[]): TokenChoices {
   };
 }
 
+/** What the panel says of stylesheets it couldn't read, naming their hosts and the fix; nothing for none. */
+export function unreadableNotice(hosts: readonly string[]): string {
+  if (!hosts.length) return '';
+  const what = hosts.length === 1 ? 'a stylesheet from' : 'stylesheets from';
+  return `Can’t read ${what} ${hosts.join(', ')}, so tokens declared there aren’t listed. Adding crossorigin="anonymous" to the link lets the canvas read it, if that server allows other sites (jsDelivr does).`;
+}
+
 /** What the panel says when a page declares more tokens than a read keeps; nothing when it left none out. */
 export function omittedNotice(omitted: number): string {
   if (omitted <= 0) return '';

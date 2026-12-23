@@ -128,6 +128,7 @@ export function useEditing({
     declaredIn: tokenFiles,
     read: reads.read,
     omitted: reads.omitted,
+    unreadable: reads.unreadable,
     change: edits.setToken,
     discard: sending.resetElement,
     verified: new Set(
