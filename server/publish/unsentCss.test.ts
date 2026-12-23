@@ -82,6 +82,16 @@ describe('unsentStyle, with token edits', () => {
     expect(style).toMatchObject({ changes: 2, tokens: 2 });
   });
 
+  it('gives a picture the token values apart, so the canvas’s preview can hold a base one back under a theme', () => {
+    const element = edit('.h', 'gap', '4px');
+    const style = unsentStyle([token('--brand', '#111111', '.dark'), token('--brand', '#222222'), element], home);
+    expect(style.elementCss).toBe('.h { gap: 4px !important; }');
+    expect(style.tokenValues).toEqual([
+      { name: '--brand', value: '#222222' },
+      { name: '--brand', value: '#111111', selector: '.dark' },
+    ]);
+  });
+
   it('shows a token on every page, and on no variant', () => {
     const edit = token('--brand', '#111111');
     expect(editsFor([edit], { ...home, path: '/pricing' })).toEqual([edit]);

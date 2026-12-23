@@ -69,7 +69,7 @@ function dress(plan: Plan, style: UnsentStyle, id: string, report: UnsentReport)
   const changes = style.changes + style.shadowChanges;
   if (!changes) return plan;
   report.applied.push({ screen: id, changes });
-  return { ...plan, css: style.css, shadow: style.shadow };
+  return { ...plan, css: style.elementCss, shadow: style.shadow, tokens: style.tokenValues };
 }
 
 /** The plans with each draft and picture given its screen's unsent edits, and a report on which screens got them. */

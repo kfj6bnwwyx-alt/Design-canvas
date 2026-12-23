@@ -2,7 +2,7 @@
 // that takes the picture (server/screenshot.ts), never in a screen. It reports each element through the inspector's
 // own `snapshot`, so pointing at the picture reads as pointing at the page does. Built on its own to
 // dist/inspector-capture.js, strict code run by `eval`, so even its name stays out of the page. It changes nothing on
-// the page, and is run after the picture all the same.
+// the page, and is run after the picture all the same. `wearTokens`, run before it, is the one that does.
 
 import {
   boundedNames,
@@ -16,6 +16,7 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import { takeOrder, withShapes } from './prominent.ts';
 import { classesSetting } from './setByClass.ts';
 import { similarCounter, snapshot } from './snapshot.ts';
+import { TokenPreview } from './tokens.ts';
 import { MAX_RULES, usedTokens } from './usedTokens.ts';
 
 /** Nothing to see in these, or in anything in them. */
@@ -131,4 +132,10 @@ export function collect(width: number, height: number): Collected {
   }
   const elements = taken.sort((a, b) => a.order - b.order).map((t, i) => ({ ...t.element, id: `e${i + 1}` }));
   return { elements, omitted: found.length - elements.length };
+}
+
+/** The waiting design token edits' values, shown on the page by the canvas's own preview before its picture is taken. */
+export function wearTokens(tokens: { name: string; value: string; selector?: string }[]): void {
+  const preview = new TokenPreview(document);
+  for (const { name, value, selector } of tokens) preview.set(name, value, selector);
 }

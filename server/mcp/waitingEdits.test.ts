@@ -57,13 +57,15 @@ describe('dressFor', () => {
     const token = recordToken([], { name: '--brand', to: '#ff0000', from: '#000000' }, ctx)[0];
     const dress = dressFor([unsafe, token], lookUp(), '/pricing');
     expect(dress).toMatchObject({ unsent: 1, leftOut: 0, find: [] });
-    expect(dress.css).toBe(':root { --brand: #ff0000 !important; }');
+    // A token's value is not in the stylesheet: the canvas's preview puts it on the picture, after the page is up.
+    expect(dress.tokens).toEqual([{ name: '--brand', value: '#ff0000' }]);
+    expect(dress.css).toBe('');
     expect(dressFor([unsafe], lookUp(), '/')).toMatchObject({ css: '', leftOut: 1 });
   });
 });
 
 describe('wearNote', () => {
-  const dress = { css: 'x', shadow: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0 };
+  const dress = { css: 'x', shadow: [], tokens: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0 };
 
   it('says how many the picture wears, that it can’t check source, and how to get the plain page', () => {
     const note = wearNote(dress, true, 0);
