@@ -2,6 +2,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { parseBoard } from '../../src/shell/boardParse.ts';
 import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
 import type { AppAddress } from '../appAddress.ts';
 import { answersEveryPath } from '../catchAll.ts';
@@ -83,6 +84,12 @@ export function mcpEndpoint({
     await stores.trackedEdits.refresh();
     return dressFor(parseSavedEdits(stores.trackedEdits.get()), (id) => edits.get(id), page);
   };
+  // What the board shows now: the open canvas's own report, or the saved board with no canvas open.
+  const boardPages = () => {
+    const screens = claude.canvasOpen() ? claude.names().filter((n) => n.kind === 'screen') : [];
+    if (screens.length) return screens.map((n) => n.page);
+    return parseBoard(stores.savedBoard.get())?.frames.map((f) => f.path) ?? [];
+  };
   return mcpHandler(
     edits,
     context,
@@ -138,7 +145,7 @@ export function mcpEndpoint({
       hiddenDocs: () => docsHiddenFromAI(stores.savedBoard.get()),
       comments: withoutHiddenThreads(comments, () => docsHiddenFromAI(stores.savedBoard.get())),
       who: runs.who,
-      drafts: { drafts, snapshots, promote: promoter({ ...promote, comments }) },
+      drafts: { drafts, snapshots, boardPages, promote: promoter({ ...promote, comments }) },
       // The saved board says which documents are kept from Claude; one with no card on it isn't.
       docs: {
         docs: stores.docs,

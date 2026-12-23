@@ -3,6 +3,8 @@ import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
 import { draftsChanged, textHash } from './draftChanges.ts';
 import { disarmedDraft } from './draftHtml.ts';
+import { moveDraftAside } from './draftRemoved.ts';
+import { draftsInUse } from './draftTidy.ts';
 import { watchFolder } from './folderWatch.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
@@ -62,6 +64,22 @@ export class DraftFiles {
     this.known.set(slug, textHash(html));
     this.written.add(slug);
     return draftFile(slug);
+  }
+
+  /**
+   * Before `slug` is written over: a file that no screen of `pages` shows, nor is reached from one that is, belonged to
+   * a removed screen, and is moved to `.removed/` so it isn't lost. Returns where it went, or null when nothing moved.
+   */
+  async keepUnshown(slug: string, next: string, pages: string[]): Promise<string | null> {
+    const file = this.file(slug);
+    const old = await this.read(slug).catch((err: unknown) => {
+      if (err instanceof OwnFileTooLarge) return '';
+      throw err;
+    });
+    if (old === null || old === next || (await draftsInUse(this.root, pages)).has(slug)) return null;
+    const kept = await moveDraftAside(this.root, file, slug);
+    this.known.delete(slug);
+    return kept;
   }
 
   /** What each draft's file said when this last wrote or looked at it. */

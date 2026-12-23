@@ -21,6 +21,8 @@ export interface DraftOptions {
   /** What pages last showed, which an element is swapped into. */
   snapshots: Pick<SnapshotFiles, 'on' | 'lastSeen'>;
   addScreen: (r: ScreenRequest) => Promise<Refusable>;
+  /** The pages the board's screens show, so a removed screen's draft is kept before it's drawn over. */
+  boardPages: () => string[];
   /** Whether the app answers every path, so that serving the built page proves nothing. */
   catchAll: () => Promise<boolean>;
   /** The pages the project's sitemap, route files and router name, for an app that answers every path. */
@@ -96,7 +98,7 @@ type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
 
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
-  { drafts, snapshots, addScreen, setStatus }: DraftOptions,
+  { drafts, snapshots, addScreen, boardPages, setStatus }: DraftOptions,
   { name, html, from_page, selector, element_html, css, device, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
@@ -110,6 +112,7 @@ async function draftScreen(
     },
   );
   if ('error' in source) return error(source.error);
+  const keptOld = await drafts.keepUnshown(slug, source.html, boardPages());
   const file = await drafts.write(slug, source.html);
   const page = draftPage(slug);
   const said = await addScreen({
@@ -120,10 +123,10 @@ async function draftScreen(
   });
   const why = typeof said === 'string' ? said : null;
   // It's saved either way, and goes on the board by calling this again once the canvas is open.
-  const from = source.from && { madeFrom: source.from };
-  if (why) return text({ ok: true, file, page, shown: false, why, ...from });
+  const extra = { ...(source.from && { madeFrom: source.from }), ...(keptOld && { keptOld }) };
+  if (why) return text({ ok: true, file, page, shown: false, why, ...extra });
   setStatus({ text: `Drew ${name}`, page });
-  return text({ ok: true, file, page, shown: true, ...from });
+  return text({ ok: true, file, page, shown: true, ...extra });
 }
 
 function registerDraftScreen(server: McpServer, options: DraftOptions) {

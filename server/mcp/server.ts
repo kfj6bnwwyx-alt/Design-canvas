@@ -87,7 +87,7 @@ export interface McpOptions {
   /** The documents kept from Claude, whose comments the activity log isn't to repeat. */
   hiddenDocs?: () => Set<string>;
   /** Screens that aren't in the app yet. */
-  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots'>;
+  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots' | 'boardPages'>;
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */

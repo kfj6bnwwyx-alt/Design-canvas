@@ -33,6 +33,20 @@ describe('DraftFiles', () => {
     expect(await drafts.list()).toEqual([]);
   });
 
+  it('keeps a removed screen’s file before drawing over it, and leaves a shown or linked one', async () => {
+    await drafts.write('landing', '<a href="/__canvas-draft/thanks">x</a>');
+    await drafts.write('thanks', '<p>one</p>');
+    await drafts.write('pricing', '<p>one</p>');
+    const shown = ['/__canvas-draft/landing', '/shop'];
+    expect(await drafts.keepUnshown('landing', '<p>two</p>', shown)).toBeNull();
+    expect(await drafts.keepUnshown('thanks', '<p>two</p>', shown)).toBeNull();
+    expect(await drafts.keepUnshown('pricing', '<p>one</p>', shown)).toBeNull();
+    expect(await drafts.keepUnshown('new', '<p>one</p>', shown)).toBeNull();
+    expect(await drafts.keepUnshown('pricing', '<p>two</p>', shown)).toBe('.canvas/drafts/.removed/pricing.html');
+    await drafts.write('pricing', '<p>two</p>');
+    expect(await drafts.keepUnshown('pricing', '<p>three</p>', shown)).toBe('.canvas/drafts/.removed/pricing-2.html');
+  });
+
   it('gives each blank draft its own name, and escapes what it shows', async () => {
     expect(await drafts.createBlank()).toEqual({ slug: 'new-draft', name: 'New draft' });
     expect(await drafts.createBlank()).toEqual({ slug: 'new-draft-2', name: 'New draft 2' });

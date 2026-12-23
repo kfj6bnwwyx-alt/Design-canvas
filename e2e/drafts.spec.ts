@@ -367,3 +367,27 @@ test("a draft wears the font of an app that allows no other origin, though the b
     await fs.rm(drafts, { recursive: true, force: true });
   }
 });
+
+test("drafting a removed screen's name again keeps the old file, and only then", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const draw = (heading: string) =>
+    claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: pageWith(heading) } });
+  const removed = `${DRAFTS}/.removed/pricing.html`;
+  await draw('First');
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('First');
+
+  // Redrawing a draft that's on the board replaces it, keeping nothing.
+  await draw('Second');
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Second');
+  await expect(fs.access(removed)).rejects.toThrow();
+
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/__canvas-draft/pricing' } });
+  await expect(page.locator('.device')).toHaveCount(1);
+  const reply = JSON.stringify((await draw('Third')).content);
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Third');
+  expect(await fs.readFile(removed, 'utf8')).toContain('Second');
+  expect(await fs.readFile(`${DRAFTS}/pricing.html`, 'utf8')).toContain('Third');
+  expect(reply).toContain('.canvas/drafts/.removed/pricing.html');
+  await claude.close();
+});
