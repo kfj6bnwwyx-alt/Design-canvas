@@ -173,6 +173,7 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
         images: images.files.size,
         appFiles: appFiles.size,
         appPaths: apps.copy?.paths,
+        appSvgs: apps.copy?.inlined,
         notices,
         left,
         unsent,

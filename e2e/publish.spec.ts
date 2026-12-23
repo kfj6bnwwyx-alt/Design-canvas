@@ -220,12 +220,20 @@ test('a draft that links the app’s stylesheet and logo is styled with --target
     .evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
   const copy = /url\("([^"]+)"\)/.exec(background)?.[1] ?? '';
   expect(copy).toMatch(/\/pictures\/app\/[0-9a-f]{16}\.png$/);
+  // What it imports, and what that imports, came too; the import back to the first ends there.
+  await expect(styled.locator('.app-banner')).toHaveCSS('letter-spacing', '3px');
+  await expect(styled.locator('.app-banner')).toHaveCSS('text-indent', '9px');
+  // An SVG a draft shows is inside the draft, as a picture, and is no file of the board's.
+  await expect
+    .poll(() => styled.locator('.app-badge').evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBe(6);
+  expect(await styled.locator('.app-badge').getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
   // The draft is sandboxed, so it's the board's own page that asks for it.
   expect(await page.evaluate(async (url) => (await fetch(url)).status, copy)).toBe(200);
 
   const folder = path.join(PUBLISHED_FOLDER, 'pictures');
   const copies = await fs.readdir(path.join(folder, 'app'));
-  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.png']);
+  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.css', '.css', '.png']);
   const draft = await fs.readFile(path.join(folder, 'drafts/home.html'), 'utf8');
   expect(draft).not.toContain('/app.css');
   expect(draft).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);

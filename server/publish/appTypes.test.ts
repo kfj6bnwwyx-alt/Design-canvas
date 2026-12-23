@@ -27,9 +27,9 @@ describe('classify', () => {
     expect(classify('font/woff2', 'image')).toHaveProperty('why');
   });
 
-  it('lets an SVG into a stylesheet’s assets, where it is a background, and nowhere a page can open it', () => {
+  it('takes an SVG for an image or a stylesheet’s asset, and not as a stylesheet', () => {
     expect(classify('image/svg+xml', 'asset')).toEqual({ kind: 'svg', ext: 'svg' });
-    expect(classify('image/svg+xml', 'image')).toHaveProperty('why');
+    expect(classify('image/svg+xml', 'image')).toEqual({ kind: 'svg', ext: 'svg' });
     expect(classify('image/svg+xml', 'css')).toHaveProperty('why');
   });
 });
