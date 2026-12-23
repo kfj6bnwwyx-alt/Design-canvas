@@ -87,6 +87,13 @@ const address = (page: Page) =>
     .locator(':root')
     .evaluate(() => location.href);
 
+// Clicked once the call has returned: a click that takes the frame to another document can lose Playwright's answer,
+// and it then looks for the button again in the page it went to.
+const press = (page: Page, id: string) =>
+  screen(page, 0)
+    .locator(`#${id}`)
+    .evaluate((el: HTMLElement) => void setTimeout(() => el.click()));
+
 async function home(page: Page) {
   await page.goto(`http://localhost:${PORT}/__canvas/`);
   await expect(screen(page, 0).locator('h1')).toHaveText('Home');
@@ -99,7 +106,7 @@ for (const [how, landed] of [
 ]) {
   test(`a script that goes to the site's full address with ${how} stays in the canvas`, async ({ page }) => {
     await home(page);
-    await screen(page, 0).locator(`#${how}`).dispatchEvent('click');
+    await press(page, how);
     await expect(screen(page, 0).locator('h1')).toHaveText('About');
     expect(await address(page)).toBe(landed);
     await inspectorStarted(page, 0);
@@ -108,7 +115,7 @@ for (const [how, landed] of [
 
 test('a script that goes to another site is left alone', async ({ page }) => {
   await home(page);
-  await screen(page, 0).locator('#other').dispatchEvent('click');
+  await press(page, 'other');
   await expect(screen(page, 0).locator('h1')).toHaveText('About');
   expect(await address(page)).toBe(`${ELSEWHERE}/about?from=other`);
 });
