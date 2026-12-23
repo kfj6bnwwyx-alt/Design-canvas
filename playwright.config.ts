@@ -6,6 +6,8 @@ process.env.CANVAS_CLAUDE_BIN = path.resolve('fixtures/fake-claude.mjs');
 // And for the others, whichever of them is installed on this machine.
 process.env.CANVAS_CODEX_BIN = path.resolve('fixtures/fake-codex.mjs');
 process.env.CANVAS_DEVIN_BIN = path.resolve('fixtures/fake-devin.mjs');
+// And a home of its own to look for the person's Claude settings in, never this machine's (e2e/ask-claude.spec.ts).
+process.env.CANVAS_CLAUDE_HOME = path.resolve('test-results/claude-home');
 
 // End-to-end flows: the built canvas in front of the React fixture, driven in
 // the installed Google Chrome (no browser download). Ports differ from the dev

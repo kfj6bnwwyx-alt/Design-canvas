@@ -291,6 +291,50 @@ test('a yes for this run covers every later command, never the network, and a ne
   await page.getByRole('button', { name: 'Stop' }).click();
 });
 
+// The person's own Claude settings, in the home the canvas under test is given (playwright.config.ts).
+const HOME = process.env.CANVAS_CLAUDE_HOME ?? '';
+const denies = async (deny: unknown) => {
+  await fs.mkdir(`${HOME}/.claude`, { recursive: true });
+  await fs.writeFile(`${HOME}/.claude/settings.json`, JSON.stringify({ permissions: { deny } }));
+};
+test.afterEach(() => fs.rm(HOME, { recursive: true, force: true }));
+
+test('the person’s own deny rules refuse what they name, before anything else allows it, and the panel says how many', async ({
+  page,
+}) => {
+  await denies(['Bash(grep *)', 'Edit(.canvas/drafts/**)']);
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('run commands');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  const card = page.locator('.claude-approval');
+  await expect(card).toContainText('ls');
+  await expect(page.locator('.claude-note', { hasText: '2 of your own Claude Code deny rules apply' })).toBeVisible();
+  const forRun = card.getByRole('button', { name: 'Allow for this run' });
+  if (await forRun.count()) await forRun.click();
+  else await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  // The second command is never asked about, nor let through by a yes for every command.
+  await expect(card).toContainText('SandboxNetworkAccess');
+  await card.getByRole('button', { name: "Don't allow" }).click();
+  await expect(page.locator('.claude-text')).toHaveText('Bash allow, Bash deny, SandboxNetworkAccess deny');
+
+  // A change of a draft needs no yes, but a rule against it holds, and Claude is told why.
+  await page.getByLabel('Message Claude').fill('change a draft file');
+  await page.getByLabel('Message Claude').press('Enter');
+  await expect(page.locator('.claude-text').last()).toContainText(
+    "deny: One of the person's own Claude Code deny rules",
+  );
+
+  // With the rules gone, the next run has none.
+  await fs.rm(HOME, { recursive: true, force: true });
+  await page.getByLabel('Message Claude').fill('change a draft file');
+  await page.getByLabel('Message Claude').press('Enter');
+  await expect(page.locator('.claude-text').last()).toHaveText('allow');
+  await expect(page.locator('.claude-note', { hasText: 'deny rule' })).toHaveCount(0);
+});
+
 test('options show no Pick this while they are being drawn, and do once the run ends', async ({ page }) => {
   await addDraft(page);
   await exploreOptions(page, 'A pricing page, hold the options');
