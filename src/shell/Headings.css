@@ -13,11 +13,15 @@
   white-space: nowrap;
   cursor: default;
   user-select: none;
+  /* Grown past its own size (--rest tall), it grows upward, and is raised clear of the name of a screen it stands
+     --gap over (headingStand.ts). --name-room is that name's room at the zoom (zoomStyle.ts). */
+  --up: calc(var(--rest, 100%) - 100% - max(0px, var(--name-room, 0px) - max(var(--gap, 1000000000px), 24px)));
+  translate: 0 var(--up);
 }
 
 /* Ends at its point, so it grows away from the row it labels. */
 .heading.is-right {
-  translate: -100% 0;
+  translate: -100% var(--up);
   text-align: right;
 }
 

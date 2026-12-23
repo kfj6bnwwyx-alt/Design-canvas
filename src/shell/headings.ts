@@ -45,6 +45,26 @@ export const headingFont = (size: HeadingSize, z: number): number => {
 export const subFont = (size: HeadingSize, z: number): number =>
   Math.max(headingFont(size, z) * SUB_RATIO, SUB_FLOOR / z);
 
+/** Headings.css: the line height, and the space over the second line in its own size. */
+export const DRAWN_LINE = 1.1;
+export const SUB_GAP = 0.3;
+
+/** How tall a heading is drawn at its own size, in world px. Its bottom edge stays there as its type grows. */
+export const restHeight = ({ size, sub }: { size: HeadingSize; sub?: string }): number => {
+  const { font } = HEADING_SPEC[size];
+  return font * DRAWN_LINE + (sub ? font * SUB_RATIO * (DRAWN_LINE + SUB_GAP) : 0);
+};
+
+/** The room a screen's name takes above the screen, in screen px (`.device-label`, Stage.css). */
+export const NAME_ROOM = 24;
+
+/**
+ * How far above that bottom edge a heading standing `gap` world px over a screen is raised at zoom `z`: what the
+ * screen's name needs beyond the gap. Nothing at 100% or nearer, where a heading is where it was put.
+ */
+export const liftAt = (gap: number | undefined, z: number): number =>
+  gap === undefined ? 0 : Math.max(0, NAME_ROOM / z - Math.max(gap, NAME_ROOM));
+
 /** One line of text from anything typed or read: line breaks and runs of space become one space, cut to `max`. */
 export const oneLine = (v: unknown, max: number): string =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -80,12 +100,15 @@ const WIDE_SUB_LETTER = 0.6;
 /**
  * The box a heading takes on the board at zoom `z`, where its type is at least its floor on screen and so may be far
  * larger in world px than at its own size (`headingBox`, which is for finding room and stays as it is). For fitting a
- * view, so it errs wide.
+ * view, so it errs wide. A grown heading stands on the bottom edge it has at its own size, raised by `liftAt` where it
+ * is `gap` over a screen.
  */
-export function headingBoxAt(h: Placed, z: number): Box {
+export function headingBoxAt(h: Placed, z: number, gap?: number): Box {
   const font = headingFont(h.size, z);
   const sub = subFont(h.size, z);
   const width = Math.max(h.text.length * font * WIDE_LETTER, (h.sub?.length ?? 0) * sub * WIDE_SUB_LETTER, font);
   const height = font * 1.2 + (h.sub ? sub * 1.5 : 0);
-  return { x: h.align === 'right' ? h.x - width : h.x, y: h.y, width, height };
+  const grown = font > HEADING_SPEC[h.size].font;
+  const y = grown ? h.y + restHeight(h) - liftAt(gap, z) - height : h.y;
+  return { x: h.align === 'right' ? h.x - width : h.x, y, width, height };
 }

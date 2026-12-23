@@ -4,6 +4,7 @@ import { samePage } from '../shared/paths.ts';
 import { type Board, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { freeRow } from './freeSpace.ts';
+import { gapsOverScreens } from './headingStand.ts';
 import { headingBox, headingBoxAt } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
 import { type Box, deviceByName, LABEL_SPACE } from './viewport.ts';
@@ -57,11 +58,12 @@ export function placeFrame(
  * With the zoom `z` it will be seen at, headings count at the size they are drawn at there (`fitWithHeadings`).
  */
 export function boundsOf(board: Board, sizes: Record<string, Size>, heights: Heights = {}, z?: number): Box | null {
+  const gaps = gapsOverScreens(board.headings, board.frames);
   const boxes: Box[] = [
     ...board.frames.map((f) => ({ x: f.x, y: f.y - LABEL_SPACE, ...grow(sizeOf(f, sizes)) })),
     ...board.notes.map((n) => ({ x: n.x - NOTE_OVERHANG.x, y: n.y - NOTE_OVERHANG.y, ...NOTE_TILTED })),
     ...(board.docs ?? []).map((d) => ({ x: d.x, y: d.y, width: d.width, height: heights[d.id] ?? DOC_HEIGHT })),
-    ...(board.headings ?? []).map((h) => (z === undefined ? headingBox(h) : headingBoxAt(h, z))),
+    ...(board.headings ?? []).map((h) => (z === undefined ? headingBox(h) : headingBoxAt(h, z, gaps[h.id]))),
     ...board.connectors
       .flatMap((c) => [c.from, c.to])
       .flatMap((e) => ('x' in e ? [{ ...e, width: 0, height: 0 }] : [])),

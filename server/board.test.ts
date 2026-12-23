@@ -9,6 +9,19 @@ import { startCanvas } from './canvas.ts';
 import { watchFolder } from './folderWatch.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
+/** Run as a file is about to be moved aside: what another program does in that instant. */
+const beforeKeeping = vi.hoisted(() => ({ run: async () => {} }));
+vi.mock('./ownFile.ts', async (load) => {
+  const real = await load<typeof import('./ownFile.ts')>();
+  return {
+    ...real,
+    setAsideOwnFile: async (root: string, file: string) => {
+      await beforeKeeping.run();
+      return real.setAsideOwnFile(root, file);
+    },
+  };
+});
+
 /**
  * Resolves once a watch on `dir` hears a change. Where the file system's events come from a stream that starts a moment
  * after `watch` returns (macOS), a write made right after it, 8 in 60 times, is never heard at all, however long it's
@@ -370,6 +383,31 @@ describe('BoardFile', () => {
     await cleanUp(root);
   }, 60_000);
 
+  it('says when a file it could not read reads again, and says it unreadable again if it breaks again', async () => {
+    const root = await tempDir();
+    const saved = new BoardFile(root);
+    await saved.load();
+    await saved.set(board);
+    const file = path.join(root, '.canvas', 'board.json');
+    const text = await fs.readFile(file, 'utf8');
+    const said: unknown[] = [];
+    saved.onSaid((s) => said.push(s.kind));
+    const stop = saved.watch(() => {}, 20);
+    try {
+      await heardIn(path.join(root, '.canvas'));
+      await fs.writeFile(file, '<<<<<<< HEAD\n');
+      await vi.waitFor(() => expect(said).toEqual(['unreadable']), { timeout: 20_000 });
+      // As `git merge --abort` leaves it: exactly the board the canvas wrote.
+      await fs.writeFile(file, text);
+      await vi.waitFor(() => expect(said).toEqual(['unreadable', 'readable']), { timeout: 20_000 });
+      await fs.writeFile(file, '<<<<<<< HEAD\n');
+      await vi.waitFor(() => expect(said).toEqual(['unreadable', 'readable', 'unreadable']), { timeout: 20_000 });
+    } finally {
+      stop();
+      await cleanUp(root);
+    }
+  });
+
   it('keeps a board that has merge conflicts, which the next save would otherwise replace', async () => {
     const root = await tempDir();
     await fs.mkdir(path.join(root, '.canvas'));
@@ -382,6 +420,60 @@ describe('BoardFile', () => {
     expect(file.notice).toContain('board.json.unreadable');
     await cleanUp(root);
   });
+});
+
+describe('BoardFile: a file taken away as it is being kept', () => {
+  it('saves anyway, when something removes it between the read and the keeping', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const onDisk = path.join(root, '.canvas', 'board.json');
+    await fs.writeFile(onDisk, '<<<<<<< HEAD\n');
+    // The removal lands in the instant after the file is found unreadable and before it is moved aside.
+    vi.spyOn(beforeKeeping, 'run').mockImplementationOnce(() => fs.rm(onDisk));
+    await file.set({ ...board, notes: [{ id: 'n' }] });
+    expect(JSON.parse(await fs.readFile(onDisk, 'utf8')).notes).toEqual([{ id: 'n' }]);
+    vi.restoreAllMocks();
+    await cleanUp(root);
+  });
+});
+
+describe("BoardFile: a newer canvas's board", () => {
+  const newer = JSON.stringify({ version: 3, frames: [] });
+
+  it('says at start to update the canvas, and which file to put back', async () => {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.writeFile(path.join(root, '.canvas', 'board.json'), newer);
+    await fs.writeFile(path.join(root, '.canvas', 'board.json.unreadable'), 'something else');
+    const file = new BoardFile(root);
+    await file.load();
+    expect(file.notice).toContain('from a newer version of the canvas');
+    expect(file.notice).toContain('Update the canvas');
+    expect(file.notice).toContain('rename .canvas/board.json.2.unreadable to board.json');
+    await cleanUp(root);
+  });
+
+  it('says so while running too, before and after a save keeps the file', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const said: unknown[] = [];
+    file.onSaid((s) => said.push(s));
+    const stop = file.watch(() => {}, 20);
+    const onDisk = path.join(root, '.canvas', 'board.json');
+    await heardIn(path.dirname(onDisk));
+    await fs.writeFile(onDisk, newer);
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: false, newer: true }]), {
+      timeout: 20_000,
+    });
+    stop();
+    await file.set({ ...board, notes: [{ id: 'n' }] });
+    expect(said[1]).toEqual({ kind: 'kept', kept: '.canvas/board.json.unreadable', newer: true });
+    await cleanUp(root);
+  }, 60_000);
 });
 
 describe('BoardFile: a file left with the two sides of a merge', () => {
@@ -403,7 +495,9 @@ describe('BoardFile: a file left with the two sides of a merge', () => {
     const stop = saved.watch(() => {}, 20);
     await heardIn(path.dirname(file(root)));
     await fs.writeFile(file(root), marked);
-    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: true }]), { timeout: 20_000 });
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: true, sides: ['HEAD', 'branch'] }]), {
+      timeout: 20_000,
+    });
     stop();
 
     const before = (saved.get() as { savedAt: number }).savedAt;

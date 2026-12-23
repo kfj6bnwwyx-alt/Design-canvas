@@ -15,6 +15,22 @@ export interface Sides {
   base: string | null;
 }
 
+/** A side's name as its marker says it (`HEAD`, a branch), shortened: it is shown to the person as it is. */
+const labelOf = (line: string): string =>
+  line
+    .slice(7)
+    .replace(/\p{Cc}/gu, '')
+    .trim()
+    .slice(0, 60);
+
+/** The names on the first hunk's markers: the top side's, which a merge keeps, then the other's. */
+export function sideNames(text: string): [string, string] {
+  const lines = text.split(/\r?\n/);
+  const first = lines.find((line) => marker(line, '<'));
+  const second = lines.find((line) => marker(line, '>'));
+  return [first ? labelOf(first) : '', second ? labelOf(second) : ''];
+}
+
 type Part = 'common' | 'ours' | 'base' | 'theirs';
 
 /** A marker line: seven of its character, then nothing or a space and a label. Git writes them at the start of a line. */

@@ -227,6 +227,9 @@ test('a file left with the two sides of a merge is put together from the notice,
 
     const notice = page.getByRole('alert').filter({ hasText: 'git merge with conflicts' });
     await expect(notice).toBeVisible();
+    // Which of the two wins a clash is said before it is pressed.
+    await expect(notice).toContainText('keeps the side marked "HEAD"');
+    await expect(notice).toContainText('not "branch"');
     await expect(page.locator('.device')).toHaveCount(2);
     await notice.getByRole('button', { name: 'Merge both sides' }).click();
 
@@ -240,4 +243,23 @@ test('a file left with the two sides of a merge is put together from the notice,
   } finally {
     await fs.rm(kept, { force: true });
   }
+});
+
+test('a marked file that is mended is said to read again, in place of the warning', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('f');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await savedScreens(page, 2);
+  const text = await fs.readFile(FILE, 'utf8');
+  await fs.writeFile(FILE, '<<<<<<< HEAD\n{"version":2}\n=======\n{}\n>>>>>>> theirs\n');
+  const warning = page.getByRole('alert').filter({ hasText: 'next save keeps that file' });
+  await expect(warning).toBeVisible();
+
+  // What `git merge --abort` does: the file the canvas wrote is back.
+  await fs.writeFile(FILE, text);
+  const again = page.getByRole('alert').filter({ hasText: 'reads again' });
+  await expect(again).toBeVisible();
+  await expect(warning).toBeHidden();
+  await again.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(again).toBeHidden();
 });

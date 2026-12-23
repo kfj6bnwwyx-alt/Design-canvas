@@ -7,23 +7,22 @@
 import type { Heading } from './board.ts';
 import { boxesOverlap } from './freeSpace.ts';
 import { lineEm } from './headingMeasure.ts';
-import { HEADING_SIZES, headingFont, subFont } from './headings.ts';
+import { DRAWN_LINE, HEADING_SIZES, headingFont, liftAt, restHeight, SUB_GAP, subFont } from './headings.ts';
 import type { Box } from './viewport.ts';
 import { MIN_ZOOM } from './viewport.ts';
 
-/** `line-height` of a heading and the space over its second line (Headings.css). */
-const LINE = 1.1;
-const SUB_GAP = 0.3;
-
-type Placed = Pick<Heading, 'x' | 'y' | 'text' | 'sub' | 'size' | 'align'>;
+/** A heading where it was put, and how far over a screen it stands, if it does (headingStand.ts). */
+type Placed = Pick<Heading, 'x' | 'y' | 'text' | 'sub' | 'size' | 'align'> & { gap?: number };
 
 /** The box a heading is drawn in at zoom `z`, in world px, its text measured. */
 export function drawnBox(h: Placed, z: number): Box {
   const font = headingFont(h.size, z);
   const sub = h.sub ? subFont(h.size, z) : 0;
   const width = Math.max(lineEm(h.text) * font, h.sub ? lineEm(h.sub, 'sub') * sub : 0);
-  const height = font * LINE + (h.sub ? sub * (LINE + SUB_GAP) : 0);
-  return { x: h.align === 'right' ? h.x - width : h.x, y: h.y, width, height };
+  const height = font * DRAWN_LINE + (h.sub ? sub * (DRAWN_LINE + SUB_GAP) : 0);
+  // Drawn upward from the bottom edge it has at its own size, raised clear of a screen's name.
+  const y = h.y + restHeight(h) - liftAt(h.gap, z) - height;
+  return { x: h.align === 'right' ? h.x - width : h.x, y, width, height };
 }
 
 const meet = (a: Placed, b: Placed, z: number) => boxesOverlap(drawnBox(a, z), drawnBox(b, z));
@@ -60,7 +59,8 @@ export interface Yields {
 export const NO_YIELDS: Yields = { rank: new Map(), zooms: [] };
 
 /** Which headings give way, and from what zoom. */
-export function headingYields(headings: Heading[] = []): Yields {
+export function headingYields(put: Heading[] = [], gaps: Record<string, number> = {}): Yields {
+  const headings = put.map((h) => ({ ...h, gap: gaps[h.id] }));
   const found = headings.flatMap((h, i) => {
     let zoom = 0;
     headings.forEach((o, j) => {
