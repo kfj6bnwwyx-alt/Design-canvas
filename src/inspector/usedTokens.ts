@@ -13,8 +13,9 @@ import { tokenUse } from '../shared/tokens.ts';
 import { compareStanding, type Standing } from './cascade.ts';
 import { fontParts } from './fontShorthand.ts';
 import { HeldValues } from './heldValues.ts';
-import { hostSheets, type Matched, matchingStyles, sheetsFor } from './matchingStyles.ts';
+import { hostSheets, type Matched, matchingStyles, sheetsFor, slotSheets } from './matchingStyles.ts';
 import { valueHolds } from './probe.ts';
+import { parentOf } from './snapshot.ts';
 import type { Weight } from './specificity.ts';
 import { partsFor, sourcesOf } from './tokenSources.ts';
 
@@ -107,27 +108,34 @@ const attributesOf = (el: Element): string =>
 
 const STATES = [':hover', ':active', ':focus-within'];
 
-/** The elements of the element's tree now in each pointer or focus state, which decide whether a state's rules reach them. */
-function statesAround(el: Element): Set<Element>[] {
-  const root = el.getRootNode() as Document | ShadowRoot;
-  return STATES.map((state) => new Set(root.querySelectorAll?.(state) ?? []));
+/** The elements of a tree now in each pointer or focus state, which decide whether a state's rules reach them. */
+const statesIn = (root: Document | ShadowRoot): Set<Element>[] =>
+  STATES.map((state) => new Set(root.querySelectorAll?.(state) ?? []));
+
+/** The classes and pointer states of the element and what is around it, through the hosts of its shadow roots. */
+function upTheTree(el: Element): string[] {
+  const trees = new Map<Node, Set<Element>[]>();
+  const found: string[] = [];
+  for (let node: Element | null = el; node && found.length < 40; node = parentOf(node)) {
+    const root = node.getRootNode() as Document | ShadowRoot;
+    const states = trees.get(root) ?? statesIn(root);
+    trees.set(root, states);
+    found.push(`${node.getAttribute('class') ?? ''} ${states.map((s) => (s.has(node as Element) ? 1 : 0)).join('')}`);
+  }
+  return found;
 }
 
 /** What decides which rules the element matches that this walk can see: the sheets, the window, and the classes and pointer states up the tree. */
 function stamp(el: Element): string {
-  const classes: string[] = [];
-  const states = statesAround(el);
-  for (let node: Element | null = el; node && classes.length < 40; node = node.parentElement) {
-    classes.push(`${node.getAttribute('class') ?? ''} ${states.map((s) => (s.has(node as Element) ? 1 : 0)).join('')}`);
-  }
   const view = el.ownerDocument.defaultView;
   return [
     sheetsFor(el).map(sheetKey).join(','),
     hostSheets(el).map(sheetKey).join(','),
+    slotSheets(el).map(sheetKey).join(','),
     view?.innerWidth ?? '',
     attributesOf(el),
     attributesOf(el.ownerDocument.documentElement),
-    classes.join('|'),
+    upTheTree(el).join('|'),
   ].join('\n');
 }
 
