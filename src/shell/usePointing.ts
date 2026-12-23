@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { Inspectors } from './bridge.ts';
 import type { Pointing } from './pointing.ts';
+import { restingScreens } from './restingScreens.ts';
 import type { Described } from './useDescribe.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
@@ -16,8 +17,10 @@ export function usePointing(inspectors: Inspectors, connected: Record<string, bo
     () => ({
       at: async ({ frameId, x, y }) => {
         const now = latest.current;
-        // A screen with no inspector answers nothing: not worth the wait.
-        if (!now.connected[frameId]) return null;
+        // A screen at rest has no page to ask: it's woken, and the question waits for it (restingScreens.ts).
+        // Any other with no inspector answers nothing: not worth the wait.
+        if (restingScreens.showsSnapshot(frameId)) await restingScreens.whenLive(frameId);
+        else if (!now.connected[frameId]) return null;
         const answer = await now.requests.ask((requestId) =>
           now.inspectors.send(frameId, { type: 'describe-at', requestId, x, y }),
         );

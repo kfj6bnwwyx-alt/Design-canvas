@@ -38,7 +38,11 @@ requestAnimationFrame(loop);
 const pages: Record<string, string> = {
   '/arrive': ARRIVING,
   '/': body('Resting fixture'),
-  '/edit': body('Edit target'),
+  // A block well in from the top, small beside its screen, for a line's end to be let go on.
+  '/edit': body(
+    'Edit target',
+    '<b class="low" style="position:absolute;top:150px;left:60px;width:270px;height:150px">Low</b>',
+  ),
 };
 
 let site: http.Server;
@@ -601,4 +605,140 @@ test('a far heavy screen with a comment on its page keeps its frame, so the comm
     pages['/edit'] = edit;
     await deleteThreads();
   }
+});
+
+// Every MCP tool that asks a screen about its page does so of a resting one too: it is woken and the question waits.
+// The list: propose_variant, suggest_edits and draw_line (all ask `describe` of the element), set_status with a selector
+// (its marker is followed in the page) and screenshot_page with as_seen (which takes the resting screen's own snapshot).
+
+/** An MCP client on the canvas. */
+async function connectClaude() {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${CANVAS}/__canvas/mcp`)));
+  return claude;
+}
+
+/** Close the client, clearing the status a tool leaves on the canvas: a screen Claude is in doesn't rest. */
+async function leave(claude: Awaited<ReturnType<typeof connectClaude>>) {
+  await claude.callTool({ name: 'set_status', arguments: { text: '' } });
+  await claude.close();
+}
+
+/** What a tool said, and whether it was an error. */
+async function callTool(claude: Awaited<ReturnType<typeof connectClaude>>, name: string, args: object) {
+  const r = await claude.callTool({ name, arguments: args as Record<string, unknown> });
+  const said = (r.content as { text?: string }[]).map((c) => c.text ?? '').join(' ');
+  return { said, failed: r.isError === true };
+}
+
+/** The board, open, with /edit resting and its snapshot there to be read. */
+async function openWithEditResting(page: Page) {
+  await openBoard(page);
+  await expect(device(page, EDIT)).toHaveClass(/is-resting/, { timeout: 30_000 });
+  await expect(snapshot(page, EDIT)).toHaveClass(/is-reading/, { timeout: 20_000 });
+}
+
+/** Put the board back as this file wrote it, with its page closed so that it can't save over it. */
+async function restoreBoard(page: Page) {
+  const board = await fs.readFile(path.join(project, '.canvas', 'board.json'), 'utf8').then(JSON.parse);
+  await page.close();
+  const api = await request.newContext({ baseURL: `http://localhost:${CANVAS}` });
+  const frames = board.frames.filter((f: { id: string }) => f.id.startsWith('f_rest'));
+  await api.post('/__canvas/api/board/saved', { data: { ...board, frames, connectors: [], force: true } });
+  await api.dispose();
+}
+
+test('draw_line finds its element on a resting screen', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithEditResting(page);
+  const claude = await connectClaude();
+  const drawn = await callTool(claude, 'draw_line', {
+    from: { page: '/edit', selector: 'h1.title' },
+    to: { page: '/arrive' },
+  });
+  expect(drawn).toMatchObject({ failed: false });
+  const { id } = JSON.parse(drawn.said) as { id: string };
+  expect(await callTool(claude, 'remove_line', { id })).toMatchObject({ failed: false });
+  await leave(claude);
+});
+
+test('set_status puts its marker on an element of a resting screen, which wakes', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithEditResting(page);
+  const claude = await connectClaude();
+  await callTool(claude, 'set_status', { text: 'Looking', page: '/edit', selector: 'h1.title' });
+  await expect(device(page, EDIT)).not.toHaveClass(/is-resting/, { timeout: 20_000 });
+  await expect(snapshot(page, EDIT)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('.agent-marker')).toHaveCount(1);
+  await leave(claude);
+});
+
+test('suggest_edits previews on a resting screen', async ({ page }) => {
+  test.setTimeout(120_000);
+  const thread = { ...headingThread, anchor: { ...headingThread.anchor, page: '/edit', text: 'Edit target' } };
+  const created = await page.request.post('/__canvas/api/comments', { data: thread });
+  const { id } = ((await created.json()) as { thread: { id: string } }).thread;
+  try {
+    await openWithEditResting(page);
+    const claude = await connectClaude();
+    const said = await callTool(claude, 'suggest_edits', {
+      id,
+      changes: [{ selector: 'h1.title', prop: 'font-size', value: '30px' }],
+      note: 'Bigger',
+    });
+    expect(said).toMatchObject({ failed: false });
+    await leave(claude);
+    await expect(live(page, EDIT).contentFrame().locator('h1')).toHaveCSS('font-size', '30px');
+    await discardEdit(page);
+  } finally {
+    await deleteThreads();
+  }
+});
+
+test('screenshot_page as_seen answers for a resting screen with its snapshot', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithEditResting(page);
+  const claude = await connectClaude();
+  const shot = await callTool(claude, 'screenshot_page', { page: '/edit', device: 'Mobile', as_seen: true });
+  expect(shot).toMatchObject({ failed: false });
+  expect(shot.said).toMatch(/saved copy|taken/i);
+  await leave(claude);
+});
+
+test('a line dragged from an element of a resting screen wakes it and lands on the element', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithEditResting(page);
+  const from = await device(page, EDIT).boundingBox();
+  const to = await device(page, 0).boundingBox();
+  if (!from || !to) throw new Error('the screens are not on the board');
+  await page.keyboard.press('l');
+  // In from every edge by more than the band that means the whole screen: over the page's low block.
+  await page.mouse.move(from.x + from.width / 2, from.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 3, { steps: 6 });
+  await page.mouse.up();
+  const saved = async () => (await (await page.request.get('/__canvas/api/board/saved')).json()).connectors ?? [];
+  await expect
+    .poll(async () => (await saved())[0]?.from?.element?.selector ?? '', { timeout: 20_000 })
+    .toContain('low');
+  await restoreBoard(page);
+});
+
+test('propose_variant reads the element of a resting screen', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithEditResting(page);
+  const claude = await connectClaude();
+  const said = await callTool(claude, 'propose_variant', {
+    screen: '/edit',
+    name: 'Bigger',
+    changes: [{ selector: 'h1.title', prop: 'font-size', value: '30px' }],
+  });
+  await leave(claude);
+  expect(said).toMatchObject({ failed: false });
+  expect(said.said).not.toContain('h1.title');
+  await expect(page.locator('.edit-target')).toHaveCount(1);
+  await discardEdit(page);
+  await restoreBoard(page);
 });
