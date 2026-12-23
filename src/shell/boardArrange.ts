@@ -263,6 +263,7 @@ export const newScreens = (board: Board, sizes: Record<string, Size>, screens: N
   newScreensAt(board, sizes, screens, heights).frames;
 
 /** The ordinary screens a removal means. A variant holds edits of its own, so it stays. */
-export function screensToRemove(frames: FrameModel[], page: string, device?: string): FrameModel[] {
+export function screensToRemove(frames: FrameModel[], page: string, device?: string, id?: string): FrameModel[] {
+  if (id) return frames.filter((f) => !f.variant && f.id === id);
   return frames.filter((f) => !f.variant && samePage(f.path, page) && (!device || f.device === device));
 }

@@ -82,6 +82,7 @@ export function nameIndex(
     device: deviceOf(f).name,
     frameId: f.id,
     ...(f.ready && { ready: true }),
+    ...(f.variant && { variant: true }),
     ...(f.sizeSet && sets.has(f.sizeSet) && { set: sets.get(f.sizeSet) }),
   }));
   const deviceIn = (frameId: string) => {

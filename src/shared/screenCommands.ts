@@ -4,9 +4,14 @@ import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
 
 export interface RemoveScreensRequest {
-  page: string;
+  /** Left out when `name` says which screen. */
+  page?: string;
   /** Only the screen at this size; every size if left out. */
   device?: string;
+  /** One screen, by the name list_screens gives it. */
+  name?: string;
+  /** The same screen as the open canvas knows it, in what the server sends it. */
+  frameId?: string;
 }
 
 export const ARRANGE_BY = ['page', 'device'] as const;
@@ -22,7 +27,11 @@ export interface ArrangeRequest {
 
 export function parseRemoveScreens(data: unknown): RemoveScreensRequest | null {
   if (!isObject(data) || !isPath(data.page)) return null;
-  return { page: data.page, ...(typeof data.device === 'string' && { device: data.device }) };
+  return {
+    page: data.page,
+    ...(typeof data.device === 'string' && { device: data.device }),
+    ...(typeof data.frameId === 'string' && { frameId: data.frameId }),
+  };
 }
 
 export function parseArrange(data: unknown): ArrangeRequest | null {

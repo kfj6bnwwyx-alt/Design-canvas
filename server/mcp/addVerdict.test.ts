@@ -23,7 +23,7 @@ describe('a screen whose page sent it elsewhere', () => {
     expect(addVerdict({ movedTo: moved })).toEqual({ kind: 'added', movedTo: moved });
   });
 
-  it('says where it ended, who else is there, and that remove_screen takes both', () => {
+  it('says where it ended, who else is there, and that remove_screen takes one by name', () => {
     expect(addedScreen('/old', 'Laptop', moved)).toMatchObject({
       page: '/old',
       endedAt: '/orders',
@@ -32,7 +32,7 @@ describe('a screen whose page sent it elsewhere', () => {
     const note = movedNote('/old', moved);
     expect(note).toContain('sent /old to /orders');
     expect(note).toContain('"Laptop" already showed /orders at this size');
-    expect(note).toContain('remove_screen takes every screen');
+    expect(note).toContain('remove_screen takes one of them by its name');
   });
 
   it('says only where it went when nothing else is there, and nothing at all for a screen that stayed', () => {

@@ -192,12 +192,17 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
       title: 'Take a screen off the board',
       description:
         "Take a page's screen off the canvas, at one size or at all of them: one added by mistake, say, or the empty " +
-        'first screen. It only changes the board, and undo in the canvas brings it back. Variants stay. It is refused, ' +
+        'first screen. Or one screen by its name, to take one of two screens of a page at a size. It only changes the board, and undo in the canvas brings it back. Variants stay. It is refused, ' +
         'and removes nothing, if one of the screens is marked ready for dev (ask the user first) or if they are all ' +
         'the screens the board has: it keeps one.',
       inputSchema: {
-        page: pagePath().describe('The page the screen shows, as in list_screens.'),
+        page: pagePath().optional().describe('The page the screen shows, as in list_screens. Or give name.'),
         device: z.enum(DEVICE_NAMES).optional().describe('Only the screen at this size. Every size if left out.'),
+        name: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('One screen, by its name in list_screens ("Orders · /orders · Laptop (2)").'),
       },
     },
     async (r) => doneOrWhy(await removeScreens(r)),
