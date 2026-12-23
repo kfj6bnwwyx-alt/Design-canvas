@@ -11,7 +11,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdownSpans } from '../../shared/markdown.ts';
-import { crlf, mixedEnds } from './corpus.ts';
+import { anyEnds, cr, crlf, mixedEnds } from './corpus.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { editorSchema } from './schema.ts';
 import { isBlank, meaning, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
@@ -223,16 +223,20 @@ function flatShapes(doc: PmNode, fixes: Fix[]): string[] {
   return out;
 }
 
-/** A fault in the line endings: a carriage return alone, or with all CR LF in, a line ending that isn't. */
-function endsFault(md: string, ends: string): string | null {
-  if (/\r(?!\n)/.test(md)) return 'a carriage return alone';
+const WITH_ENDS = { lf: (md: string) => md, crlf, cr, mixed: mixedEnds, any: anyEnds };
+type Ends = keyof typeof WITH_ENDS;
+
+/** A fault in the line endings: a carriage return alone where none was, or with all of one kind in, another. */
+function endsFault(md: string, ends: Ends): string | null {
+  if (ends === 'cr') return md.includes('\n') ? 'a line ending that is not CR' : null;
+  if (ends !== 'any' && /\r(?!\n)/.test(md)) return 'a carriage return alone';
   return ends === 'crlf' && /(?<!\r)\n/.test(md) ? 'a line ending that is not CR LF' : null;
 }
 
 /** One session: what went wrong, if anything. */
-function session(r: Random, steps: number, ends: 'lf' | 'crlf' | 'mixed' = 'lf'): string | null {
+function session(r: Random, steps: number, ends: Ends = 'lf'): string | null {
   const plain = `${Array.from({ length: 2 + Math.floor(r.rnd() * 4) }, () => r.pick(POOL)).join('\n\n')}\n`;
-  const body = ends === 'crlf' ? crlf(plain) : ends === 'mixed' ? mixedEnds(plain, r.rnd) : plain;
+  const body = WITH_ENDS[ends](plain, r.rnd);
   const read = readDoc(body, schema);
   if (!read) return `not read: ${JSON.stringify(body)}`;
   const sources = sourcesOf(read.doc, read);
@@ -271,10 +275,12 @@ describe('editing sessions', () => {
   );
 });
 
-describe('editing sessions in a document with Windows or mixed line endings', () => {
+describe('editing sessions in a document with Windows, old Mac or mixed line endings', () => {
   it.each([
     [4, 'crlf'],
     [5, 'mixed'],
+    [6, 'cr'],
+    [7, 'any'],
   ] as const)('never fail to write, and the file reads back as what the editor shows (seed %i, %s)', (seed, ends) => {
     const r = seeded(seed);
     const faults: string[] = [];

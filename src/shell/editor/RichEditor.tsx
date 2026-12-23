@@ -22,7 +22,7 @@ import {
   removeRow,
 } from './tableControls.ts';
 import { rovingToolbar } from './toolbarKeys.ts';
-import { type Unreadable, useRichEditor } from './useRichEditor.ts';
+import { useRichEditor } from './useRichEditor.ts';
 
 export interface RichHandle {
   focus: (at: 'start' | 'end') => void;
@@ -32,7 +32,7 @@ export interface RichEditorProps {
   body: string;
   onBody: (body: string) => void;
   onBlur: () => void;
-  onUnreadable: (why: Unreadable) => void;
+  onUnreadable: () => void;
   /** Whether the last change couldn't be written at all, so isn't saved. */
   onStuck: (stuck: boolean) => void;
   /** A change waits to be checked: how to have it checked now; null once it has been. */

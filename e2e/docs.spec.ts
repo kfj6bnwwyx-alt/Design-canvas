@@ -324,6 +324,28 @@ test('a document with Windows line endings opens formatted, and what is typed in
   expect(await fs.readFile(`${DOCS}/mixed.md`, 'utf8')).toBe(mixed.replace('One', 'One!'));
 });
 
+test('a document with old Mac line endings opens formatted, and what is typed in it keeps them', async ({ page }) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const mac = '---\rtitle: Old Mac\r---\r\r# Head\r\rFirst\rsecond line.\r\r- a\r- b\r\rLast para.\r';
+  await fs.writeFile(`${DOCS}/mac.md`, mac);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: 'Place Old Mac on the board' }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('h1')).toHaveText('Head');
+  await expect(richText(page).locator('li')).toHaveText(['a', 'b']);
+  await expect(reader.locator('.doc-editor-notice')).toHaveCount(0);
+
+  await richText(page).getByText('Last para.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/mac.md`, 'utf8')).toBe(mac.replace('Last para.', 'Last para. More'));
+});
+
 test('an address typed in the formatted text becomes a link after a space, and undo leaves it as text', async ({
   page,
 }) => {

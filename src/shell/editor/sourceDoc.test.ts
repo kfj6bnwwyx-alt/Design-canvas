@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cpuTime, NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseDoc } from '../../shared/docs.ts';
 import { parseMarkdown } from '../../shared/markdown.ts';
-import { CORPUS, crlf, mixedEnds } from './corpus.ts';
+import { anyEnds, CORPUS, cr, crlf, mixedEnds } from './corpus.ts';
 import { editorSchema } from './schema.ts';
 import { meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDoc } from './sourceDoc.ts';
 
@@ -45,13 +45,13 @@ describe('a document opened and written back unchanged', () => {
       expect(writeDoc(r.doc, sourcesFor(r))).toBe(body);
     });
 
-    it(`is byte for byte the same with Windows line endings, and with some of them: ${name}`, () => {
+    it(`is byte for byte the same with Windows or old Mac line endings, and with some of them: ${name}`, () => {
       let seed = name.length;
       const draw = () => {
         seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
         return seed / 0x7fffffff;
       };
-      for (const text of [crlf(body), mixedEnds(body, draw)]) {
+      for (const text of [crlf(body), mixedEnds(body, draw), cr(body), anyEnds(body, draw)]) {
         const r = read(text);
         expect(writeDoc(r.doc, sourcesFor(r))).toBe(text);
         expect(JSON.stringify(r.doc.toJSON())).not.toContain('\\r');
@@ -193,11 +193,6 @@ describe('editing one block', () => {
 });
 
 describe('a text that is edited as Markdown instead', () => {
-  it('has a carriage return that ends no CR LF line', () => {
-    expect(readDoc('a\rb', schema)).toBeNull();
-    expect(readDoc('a\r\nb\r', schema)).toBeNull();
-  });
-
   it('was changed by bounding to be parsed', () => {
     expect(readDoc(`${'> '.repeat(12)}deep`, schema)).toBeNull();
   });

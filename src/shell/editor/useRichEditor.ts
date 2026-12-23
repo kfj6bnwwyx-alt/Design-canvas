@@ -2,7 +2,6 @@ import { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { hasLoneCr } from '../../shared/lineEnds.ts';
 import { useLatest } from '../useLatest.ts';
 import { cleanDocument } from './cleanText.ts';
 import { editorExtensions } from './extensions.ts';
@@ -27,7 +26,7 @@ export interface RichEditorEvents {
   onBody: (body: string) => void;
   onBlur: () => void;
   /** The text can't be read as written, so it can't be edited formatted without risk: edit it as Markdown. */
-  onUnreadable: (why: Unreadable) => void;
+  onUnreadable: () => void;
   /**
    * What the editor changed so the last change could be written (mark names, `cell`), said once for each spot; the
    * editor has made the change too (`fixes.ts`).
@@ -39,11 +38,6 @@ export interface RichEditorEvents {
   onWaiting: (flush: (() => void) | null) => void;
   onLink: () => void;
 }
-
-/** Why a text is edited as Markdown: a line that ends in a carriage return alone, or its size or complexity. */
-export type Unreadable = 'line-ends' | 'complex';
-
-const whyUnreadable = (body: string): Unreadable => (hasLoneCr(body) ? 'line-ends' : 'complex');
 
 /** What the editor's document was read from, and the Markdown it last stood for. */
 export interface Session {
@@ -210,7 +204,7 @@ export function useRichEditor(host: RefObject<HTMLElement | null>, events: RichE
   useEffect(() => {
     const element = host.current;
     const read = element ? readDoc(latest.current.body, editorSchema()) : null;
-    if (!element || !read) return latest.current.onUnreadable(whyUnreadable(latest.current.body));
+    if (!element || !read) return latest.current.onUnreadable();
     session.current.body = latest.current.body;
     const made = createEditor(element, read, latest, session.current);
     setEditor(made);
@@ -226,7 +220,7 @@ export function useRichEditor(host: RefObject<HTMLElement | null>, events: RichE
   useEffect(() => {
     if (!editor || body === session.current.body) return;
     const read = readDoc(body, editor.schema);
-    if (!read) return latest.current.onUnreadable(whyUnreadable(body));
+    if (!read) return latest.current.onUnreadable();
     // Nothing the replacing does is the person's change.
     session.current.sources = null;
     replaceDoc(editor, read);
