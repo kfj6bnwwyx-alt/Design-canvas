@@ -237,8 +237,8 @@ export function pictureNote(
   const source = picked?.from === 'picture' ? sources[picked.screen] : undefined;
   if (!picked || source?.kind !== 'image') return null;
   const when = recordedText(source.capturedAt);
-  return cut(picked.screen) ? [when, CUT_NOTE].filter(Boolean).join('. ') : when;
+  return cut(picked.screen) ? [when, CUT_NOTE].filter(Boolean).join(' ') : when;
 }
 
 /** Said of a picture of a page with more elements than its file holds. */
-export const CUT_NOTE = 'Some small elements on this page weren’t recorded, so a click there picks what holds them';
+export const CUT_NOTE = 'Some small elements on this page weren’t recorded, so a click there picks what holds them.';

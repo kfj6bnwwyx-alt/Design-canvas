@@ -241,7 +241,8 @@ test('a resting screen looked at above 100% takes its pictures again, sharp enou
   // Drawn for this screen's two px to the point.
   expect(before.widths).toEqual([240, 240]);
 
-  // 100%, then in: the board is past 150%.
+  // 100%, then in: the board is past 150%. The pointer is over the panel, so no screen is woken by it.
+  await page.mouse.move(1200, 450);
   await page.keyboard.press('Shift+0');
   await page.keyboard.press('Meta+Equal');
   await page.keyboard.press('Meta+Equal');

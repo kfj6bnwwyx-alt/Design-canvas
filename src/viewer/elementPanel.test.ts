@@ -169,5 +169,6 @@ describe('a picture whose map was cut', () => {
     const picked = { screen: 'a', from: 'picture' as const };
     expect(pictureNote(picked, sources, () => false)).not.toContain('weren’t recorded');
     expect(pictureNote(picked, sources, () => true)).toContain('Some small elements on this page weren’t recorded');
+    expect(pictureNote(picked, sources, () => true)).not.toContain('..');
   });
 });
