@@ -146,6 +146,8 @@ const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\
 interface PulledThread {
   thread: Thread;
   leftOut: number;
+  /** The document's card, for a comment on one (renamedDocs.ts). */
+  card?: string;
 }
 
 /** Whether an issue is one the canvas keeps: a block of ours in its body, and an address a thread can be matched by. */
@@ -171,6 +173,7 @@ export function issueToThread(issue: GhIssue): PulledThread | null {
   };
   return {
     thread,
+    ...(read.card && { card: read.card }),
     leftOut: Math.max(0, messages.length - MAX_MESSAGES) + (issue.commentsDropped ?? 0),
   };
 }

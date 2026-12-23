@@ -782,6 +782,28 @@ test('a click on a document’s card with the Comment tool comments on the docum
   expect(await commentLeft(page)).toMatchObject({ kind: 'canvas' });
 });
 
+test('a comment starts from the open document, in a box of its own that Esc closes alone', async ({ page }) => {
+  await openBoard(page, 'board');
+  await page.locator('[data-doc-id=d_brief] .doc-card-preview').click();
+  const reader = page.getByRole('dialog', { name: 'The fixture brief' });
+  const start = reader.getByRole('button', { name: 'Comment on this document' });
+  await start.click();
+  const link = reader.getByRole('link', { name: 'Comment on GitHub' });
+  await expect(link).toBeFocused();
+  const href = (await link.getAttribute('href')) ?? '';
+  expect(readIssueComment(new URL(href).searchParams.get('body') ?? '')).toMatchObject({
+    anchor: { kind: 'doc', slug: 'brief' },
+    card: 'd_brief',
+  });
+
+  await page.keyboard.press('Escape');
+  await expect(link).toHaveCount(0);
+  await expect(reader).toBeVisible();
+  await expect(start).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+});
+
 test('Enter on a document’s card opens it in Look, and comments on it with the Comment tool', async ({ page }) => {
   await openBoard(page, 'board');
   const card = page.locator('[data-doc-id=d_brief]');

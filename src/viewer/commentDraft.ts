@@ -22,6 +22,8 @@ export interface CommentDraft {
   element?: string;
   /** The document's title, for one on a document. */
   document?: string;
+  /** Its card, which keeps its id when the file is renamed. */
+  card?: string;
 }
 
 /**
@@ -64,11 +66,14 @@ export const draftOnCanvas = (at: { x: number; y: number }): CommentDraft => {
 };
 
 /** A comment on a whole document, pointing at where its next pin goes on this card, as on the canvas. */
-export function draftOnDoc(published: PublishedBoard, card: Pick<Doc, 'slug' | 'x' | 'y' | 'width'>): CommentDraft {
+export function draftOnDoc(
+  published: PublishedBoard,
+  card: Pick<Doc, 'id' | 'slug' | 'x' | 'y' | 'width'>,
+): CommentDraft {
   const { slug } = card;
   const on = published.threads.filter((t) => t.anchor.kind === 'doc' && t.anchor.slug === slug);
   const document = published.docs[slug]?.title ?? slug;
-  return { anchor: { kind: 'doc', slug }, at: docPinSpot(card, on.length), screen: null, document };
+  return { anchor: { kind: 'doc', slug }, at: docPinSpot(card, on.length), screen: null, document, card: card.id };
 }
 
 /** The board's own address, to put in the issue: the page without its #hash. */
@@ -82,6 +87,7 @@ export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefine
     ...(frame && { breakpoint: deviceOf(frame).name }),
     ...(draft.element && { element: draft.element }),
     ...(draft.document && { document: draft.document }),
+    ...(draft.card && { card: draft.card }),
     board,
   };
 }
@@ -89,3 +95,9 @@ export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefine
 /** The address of GitHub's new-issue form for this comment. */
 export const issueLink = (repository: string, draft: CommentDraft, frame: FrameModel | undefined, board: string) =>
   issueUrl(repository, issueCommentOf(draft, frame, board));
+
+/** The new-issue form for a comment started from an open document; none where the board takes no comments. */
+export function docCommentLink(published: PublishedBoard, card: Doc): string | undefined {
+  if (!published.issues) return undefined;
+  return issueLink(published.issues, draftOnDoc(published, card), undefined, boardAddress(location.href));
+}

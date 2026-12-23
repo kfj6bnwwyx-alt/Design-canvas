@@ -12,6 +12,7 @@ import { completeComments, type Incomplete } from './moreComments.ts';
 import { PULLED_FILE, type PulledState, pulledChanged, pulledText, readPulled, writePulled } from './pulledList.ts';
 import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
+import { onCurrentName, savedDocCards } from './renamedDocs.ts';
 import { markAfter, readFrom } from './since.ts';
 import { GH_COMMENT_CAP, type GhIssue, issueToThread } from './toThreads.ts';
 
@@ -52,7 +53,10 @@ type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'not
 };
 
 /** The pulled threads, how many issues weren't canvas comments, and how many messages there was no room for. */
-function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; leftOut: number } {
+function threadsFrom(
+  issues: GhIssue[],
+  cards: ReadonlyMap<string, string>,
+): { threads: Thread[]; skipped: number; leftOut: number } {
   const threads: Thread[] = [];
   let skipped = 0;
   let leftOut = 0;
@@ -60,7 +64,7 @@ function threadsFrom(issues: GhIssue[]): { threads: Thread[]; skipped: number; l
     const pulled = issueToThread(issue);
     if (!pulled) skipped++;
     else {
-      threads.push(pulled.thread);
+      threads.push(onCurrentName(pulled.thread, pulled.card, cards));
       leftOut += pulled.leftOut;
     }
   }
@@ -217,7 +221,7 @@ async function pull(project: string, repo: string, { check, forget, all }: PullO
   );
   const state = await readState(project);
   if ('problem' in state) return fail(state.problem);
-  const { threads, skipped, leftOut } = threadsFrom(issues);
+  const { threads, skipped, leftOut } = threadsFrom(issues, await savedDocCards(project));
   // An issue forgotten is merged as one never pulled: its thread comes back if the issue is still there.
   const forgetting = forgetPulled(state.before.pulled, forget);
   const merged = mergeThreads(state.have, threads, forgetting.pulled);

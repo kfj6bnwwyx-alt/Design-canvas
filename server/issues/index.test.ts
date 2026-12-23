@@ -78,6 +78,30 @@ describe('runIssues', () => {
     expect(thread.messages.map((m) => m.body)).toEqual(['Prices are out of date']);
   });
 
+  it('puts a comment left before its document was renamed on the new name, known by the card', async () => {
+    const link = issueUrl('https://github.com/acme/site', {
+      anchor: { kind: 'doc', slug: 'pricing' },
+      card: 'd_pricing',
+      screen: 'The canvas',
+      document: 'Pricing plans',
+    });
+    const body = (new URL(link).searchParams.get('body') ?? '').replace(INVITATION, 'Prices are out of date');
+    process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'doc.json');
+    const issue = { number: 21, title: 'Comment', body, author: { login: 'ana' }, state: 'OPEN', comments: [] };
+    const times = { createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' };
+    const url = 'https://github.com/acme/site/issues/21';
+    fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify([{ ...issue, ...times, url }]));
+    // Since the board was published the document was renamed, and its card followed.
+    fs.mkdirSync(path.join(dir, '.canvas'), { recursive: true });
+    const card = { id: 'd_pricing', slug: 'plans', x: 0, y: 0, width: 320 };
+    const frame = { id: 'f_1', path: '/', device: 'Mobile', x: 0, y: 0 };
+    const board = { version: 1, frames: [frame], notes: [], connectors: [], docs: [card] };
+    fs.writeFileSync(path.join(dir, '.canvas', 'board.json'), JSON.stringify(board));
+    expect(await run()).toBe(0);
+    const [thread] = parseComments(fs.readFileSync(file(), 'utf8')) ?? [];
+    expect(thread.anchor).toEqual({ kind: 'doc', slug: 'plans' });
+  });
+
   it('asks gh for every issue of the repository, most recently updated first, filtered by no label', async () => {
     process.env.CANVAS_FAKE_GH_LOG = path.join(dir, 'log');
     await run();
