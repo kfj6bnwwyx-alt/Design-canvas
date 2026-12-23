@@ -9,6 +9,7 @@ import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { isSelectorHere } from '../shared/selectorHere.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
+import { sharpener } from './restingSharpen.ts';
 import { SnapshotChanges } from './snapshotChanges.ts';
 import { snapshotDelay } from './snapshotDelay.ts';
 import { LIVE_GRACE, parseSnapshotList, SAVE_GAP, saveWait } from './snapshots.ts';
@@ -184,7 +185,13 @@ export class SnapshotStore {
     const since = this.lastSaved.get(frameId) ?? this.firstKept.get(frameId) ?? this.now();
     const { selectors } = this.leaveOut;
     const delay = snapshotDelay(frameId, this.now() - since >= SAVE_GAP);
-    return { type: 'keep-snapshots', delay, ...(selectors.length > 0 && { leaveOut: selectors }) };
+    const zoom = sharpener.zoomFor(frameId);
+    return {
+      type: 'keep-snapshots',
+      delay,
+      ...(selectors.length > 0 && { leaveOut: selectors }),
+      ...(zoom > 1 && { zoom }),
+    };
   }
 
   /** Why the project's setting of what to leave out can't be used, or null: nothing is kept meanwhile. */
@@ -240,6 +247,8 @@ export class SnapshotStore {
   ): void {
     const page = origins && from === origins.app ? pagePath(msg.url, from) : null;
     if (!this.on || !page || !width || !this.mayKeep(frameId)) return;
+    // Pictures drawn sharper aren't the page having changed.
+    if (sharpener.zoomFor(frameId) > 1) this.changes.forget(page, width);
     this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
     const { html, scrollY, leftOut } = msg;

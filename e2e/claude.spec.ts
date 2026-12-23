@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
+import { expect, type Page, test } from '@playwright/test';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -241,3 +241,54 @@ test('two variants Claude proposes at once both appear', async ({ page }) => {
   const xs = await page.locator('.device').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.left));
   expect(new Set(xs).size).toBe(3);
 });
+
+test('a screenshot wears the edits waiting in the canvas, says so, and gives the plain page when asked', async ({
+  page,
+}) => {
+  await open(page);
+  const claude = await connectClaude();
+  const shot = async (args: Record<string, unknown> = {}) => {
+    const r = await claude.callTool({ name: 'screenshot_page', arguments: { page: '/', ...args } });
+    expect(r.isError, JSON.stringify(r.content).slice(0, 300)).toBeFalsy();
+    const content = r.content as { type: string; data?: string; text?: string }[];
+    return { png: content[0].data, said: content.find((c) => c.type === 'text')?.text ?? '' };
+  };
+  const before = await shot();
+  expect(before.said).toBe('');
+
+  await bumpHeaderFont(page);
+  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toContain('wears 1 edit waiting');
+  const worn = await shot();
+  expect(worn.said).toContain('1 not sent to you');
+  expect(worn.said).toContain('edits: false');
+  // The header's text is twice the size: far more than the few pixels a live dot can differ by.
+  expect(await pixelsApart(page, before.png, worn.png)).toBeGreaterThan(300);
+
+  const plain = await shot({ edits: false });
+  expect(plain.said).toContain('1 edit waiting in the canvas is not in this picture');
+  expect(await pixelsApart(page, before.png, plain.png)).toBeLessThan(100);
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toBe('');
+  await claude.close();
+});
+
+/** How many pixels of two PNGs of one size differ: Chrome may draw a moving dot a little differently each time. */
+const pixelsApart = (page: Page, a = '', b = '') =>
+  page.evaluate(
+    async (sources) => {
+      const [one, two] = await Promise.all(
+        sources.map(async (data) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+          context?.drawImage(image, 0, 0);
+          return context?.getImageData(0, 0, image.width, image.height).data ?? new Uint8ClampedArray();
+        }),
+      );
+      let apart = Math.abs(one.length - two.length) / 4;
+      for (let i = 0; i < one.length; i += 4)
+        if (one[i] !== two[i] || one[i + 1] !== two[i + 1] || one[i + 2] !== two[i + 2]) apart++;
+      return apart;
+    },
+    [a, b],
+  );

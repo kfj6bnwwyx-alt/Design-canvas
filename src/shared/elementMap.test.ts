@@ -8,6 +8,8 @@ import {
   MAP_TEXT,
   MAX_ELEMENT_BYTES,
   MAX_ELEMENTS,
+  mapOmitted,
+  packMap,
   parentOf,
   parseElementMap,
 } from './elementMap.ts';
@@ -87,7 +89,31 @@ describe('parseElementMap', () => {
     const big = (i: number) => ({ ...body, id: `e${i}`, classes: 'c'.repeat(1900) });
     const read = parseElementMap(map(Array.from({ length: 2000 }, (_, i) => big(i)))) ?? [];
     expect(read.length).toBeLessThan(2000);
-    expect(JSON.stringify(read).length).toBeLessThanOrEqual(MAX_ELEMENT_BYTES);
+    expect(JSON.stringify(packMap(read)).length).toBeLessThanOrEqual(MAX_ELEMENT_BYTES + 100);
+  });
+
+  it('writes each set of styles once, so a page of alike elements keeps far more in the same bytes', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => ({ ...body, id: `e${i}` }));
+    const file = JSON.parse(JSON.stringify(packMap(many)));
+    expect(file.styles).toHaveLength(1);
+    expect(parseElementMap(file)).toEqual(many);
+    // Written out in full each, they would not have fitted.
+    expect(JSON.stringify(many).length).toBeGreaterThan(MAX_ELEMENT_BYTES);
+  });
+
+  it('leaves out an element whose styles are no entry of the file’s table, or a bad one', () => {
+    const file = packMap([body]);
+    for (const styles of [1, -1, 0.5, '0', 'constructor'])
+      expect(parseElementMap({ ...file, elements: [{ ...file.elements[0], styles }] })).toEqual([]);
+    expect(parseElementMap({ ...file, styles: [{ gap: 1 }] })).toEqual([]);
+    expect(parseElementMap({ ...file, styles: 'x' })).toEqual([]);
+  });
+
+  it('says how many elements were left out, trusting only a plain count', () => {
+    expect(mapOmitted(packMap([body], 12))).toBe(12);
+    expect(mapOmitted(packMap([body]))).toBe(0);
+    for (const omitted of [-1, 1.5, '3', Number.NaN, 1e12]) expect(mapOmitted({ ...packMap([body]), omitted })).toBe(0);
+    expect(mapOmitted(null)).toBe(0);
   });
 });
 

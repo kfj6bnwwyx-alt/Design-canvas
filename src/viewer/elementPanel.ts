@@ -232,7 +232,13 @@ export function panelFor(
 export function pictureNote(
   picked: { screen: string; from: 'inspector' | 'picture' } | null,
   sources: Record<string, ScreenSource>,
+  cut: (screen: string) => boolean = () => false,
 ): string | null {
   const source = picked?.from === 'picture' ? sources[picked.screen] : undefined;
-  return source?.kind === 'image' ? recordedText(source.capturedAt) : null;
+  if (!picked || source?.kind !== 'image') return null;
+  const when = recordedText(source.capturedAt);
+  return cut(picked.screen) ? [when, CUT_NOTE].filter(Boolean).join(' ') : when;
 }
+
+/** Said of a picture of a page with more elements than its file holds. */
+export const CUT_NOTE = 'Some small elements on this page weren’t recorded, so a click there picks what holds them.';

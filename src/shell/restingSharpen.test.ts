@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import type { Candidate } from './resting.ts';
+import { SHARPEN_AFTER, Sharpener, zoomStep } from './restingSharpen.ts';
+
+const screen = (id: string, over: Partial<Candidate> = {}): Candidate => ({
+  id,
+  resting: true,
+  using: false,
+  lastUsed: 0,
+  needsPage: false,
+  atStart: true,
+  snapshotAt: 1,
+  loadedAt: 1,
+  inView: true,
+  ...over,
+});
+const calm = { moving: () => false, visible: () => true };
+const samePage = () => 'page|390';
+
+const looking = (s: Sharpener, cands: Candidate[], zoom: number, at: number, key: (id: string) => string = samePage) =>
+  s.plan(cands, { zoom, density: 1, now: at, calm, keyOf: (c) => key(c.id) });
+
+describe('zoomStep', () => {
+  it('is 1 up to about 100%, then the step that covers the zoom, no more than pictures are drawn at', () => {
+    expect([0.4, 1, 1.05].map((z) => zoomStep(z, 1))).toEqual([1, 1, 1]);
+    expect([1.2, 1.5, 1.8, 2.5, 8].map((z) => zoomStep(z, 1))).toEqual([1.5, 1.5, 2, 3, 3]);
+    // Pictures are drawn at 3 px for one at most, so a 2x screen has nothing to gain past 1.5.
+    expect(zoomStep(4, 2)).toBe(1.5);
+    expect(zoomStep(4, 3)).toBe(1);
+  });
+});
+
+describe('Sharpener', () => {
+  it('wakes a screen looked at above 100% for a while, and not before', () => {
+    const s = new Sharpener();
+    expect(looking(s, [screen('a')], 2, 0)).toEqual([]);
+    expect(looking(s, [screen('a')], 2, SHARPEN_AFTER - 1)).toEqual([]);
+    expect(looking(s, [screen('a')], 2, SHARPEN_AFTER)).toEqual(['a']);
+    expect(s.zoomFor('a')).toBe(2);
+  });
+
+  it('asks once per page for a step, and again only for a higher one', () => {
+    const s = new Sharpener();
+    const cands = [screen('a'), screen('b')];
+    looking(s, cands, 2, 0);
+    expect(looking(s, cands, 2, SHARPEN_AFTER)).toEqual(['a']);
+    // Both show the one snapshot, so both take it that way.
+    expect([s.zoomFor('a'), s.zoomFor('b')]).toEqual([2, 2]);
+    expect(looking(s, cands, 2, SHARPEN_AFTER * 9)).toEqual([]);
+    expect(looking(s, cands, 1.5, SHARPEN_AFTER * 10)).toEqual([]);
+    expect(looking(s, cands, 3, SHARPEN_AFTER * 11)).toEqual([]);
+    expect(looking(s, cands, 3, SHARPEN_AFTER * 12)).toEqual(['a']);
+    expect(s.zoomFor('a')).toBe(3);
+  });
+
+  it('starts waiting again when the zoom step changes, and retakes nothing back at 100%', () => {
+    const s = new Sharpener();
+    looking(s, [screen('a')], 2, 0);
+    expect(looking(s, [screen('a')], 1, SHARPEN_AFTER)).toEqual([]);
+    expect(looking(s, [screen('a')], 2, SHARPEN_AFTER + 1)).toEqual([]);
+    expect(looking(s, [screen('a')], 1, SHARPEN_AFTER * 5)).toEqual([]);
+    expect(s.zoomFor('a')).toBe(1);
+  });
+
+  it('leaves screens out of view, live, in use or with nothing to stand as, and never while the board moves', () => {
+    const s = new Sharpener();
+    const cands = [
+      screen('far', { inView: false }),
+      screen('live', { resting: false }),
+      screen('used', { using: true }),
+      screen('bare', { snapshotAt: null }),
+    ];
+    looking(s, cands, 2, 0, (id) => id);
+    expect(looking(s, cands, 2, SHARPEN_AFTER, (id) => id)).toEqual([]);
+    const moving = { moving: () => true, visible: () => true };
+    looking(s, [screen('a')], 2, 0);
+    expect(s.plan([screen('a')], { zoom: 2, density: 1, now: SHARPEN_AFTER, calm: moving, keyOf: samePage })).toEqual(
+      [],
+    );
+  });
+
+  it('wakes no more at once than a refresh does, counting those already loading', () => {
+    const s = new Sharpener();
+    const cands = ['a', 'b', 'c'].map((id) => screen(id));
+    looking(s, cands, 2, 0, (id) => id);
+    expect(looking(s, cands, 2, SHARPEN_AFTER, (id) => id)).toEqual(['a', 'b']);
+    const loading = [screen('a', { waking: true }), screen('b', { waking: true }), screen('c')];
+    expect(looking(s, loading, 2, SHARPEN_AFTER + 1, (id) => id)).toEqual([]);
+    expect(looking(s, [screen('c')], 2, SHARPEN_AFTER + 2, (id) => id)).toEqual(['c']);
+  });
+});

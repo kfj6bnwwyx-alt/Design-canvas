@@ -2,7 +2,7 @@
 
 import type { Thread } from '../../src/shared/comment.ts';
 import { docTitle, parseDoc, withoutOtherFrontmatter } from '../../src/shared/docs.ts';
-import { ELEMENT_MAP_VERSION, type ElementMap } from '../../src/shared/elementMap.ts';
+import { packMap } from '../../src/shared/elementMap.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import {
   MAX_ENDS,
@@ -38,8 +38,8 @@ const shotPath = (screen: string) => `shots/${screen}.png`;
 /** What was on the picture, beside it. */
 const elementsPath = (screen: string) => `shots/${screen}.json`;
 
-const elementMapText = (elements: ElementSnapshot[]): string =>
-  JSON.stringify({ version: ELEMENT_MAP_VERSION, elements } satisfies ElementMap);
+const elementMapText = (elements: ElementSnapshot[], omitted?: number): string =>
+  JSON.stringify(packMap(elements, omitted));
 
 /**
  * On a variant's screen. Its edits are previews in the canvas, never published, so it shows the page it was made from;
@@ -113,7 +113,7 @@ function boardFiles(input: AssembleInput, sources: Record<string, ScreenSource>)
     const source = sources[screen];
     if (source?.kind !== 'image' || !shot?.ok) continue;
     files.set(shotPath(screen), shot.png);
-    if (source.elements && shot.elements) files.set(source.elements, elementMapText(shot.elements));
+    if (source.elements && shot.elements) files.set(source.elements, elementMapText(shot.elements, shot.omitted));
   }
   return files;
 }

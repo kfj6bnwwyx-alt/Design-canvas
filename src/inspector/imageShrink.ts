@@ -36,6 +36,18 @@ const MOST_DENSITY = 3;
 export const drawDensity = (ratio: number): number =>
   Number.isFinite(ratio) ? Math.min(MOST_DENSITY, Math.max(1, ratio)) : 1;
 
+let boardZoom = 1;
+
+/** The board is looked at this far in: pictures are drawn for it from now on. Never back down. Says whether it changed. */
+export function drawForZoom(zoom: number): boolean {
+  if (!(zoom > boardZoom) || !Number.isFinite(zoom)) return false;
+  boardZoom = Math.min(MOST_DENSITY, zoom);
+  return true;
+}
+
+/** How densely pictures are drawn here: for the screen, and for the zoom the board asked for. */
+export const pictureDensity = (): number => drawDensity(window.devicePixelRatio * boardZoom);
+
 /** What a picture is drawn at for a screen of this density, and how much of that is the size it is shown at. */
 export function denseSize(natural: Size, shown: Size, density: number): { size: Size; plain: number } | null {
   const size = drawSize(natural, { width: shown.width * density, height: shown.height * density });
@@ -139,7 +151,7 @@ async function drawn(
  * to fit even small. `may` is asked before each try, so nothing is encoded for a page that has come into use.
  */
 export async function shrinkPicture(el: Source, max: number, may: () => boolean): Promise<string | null> {
-  const dense = denseSize(naturalOf(el), shownOf(el), drawDensity(window.devicePixelRatio));
+  const dense = denseSize(naturalOf(el), shownOf(el), pictureDensity());
   if (!dense) return null;
   const { size, plain } = dense;
   let attempt: Try | null = FIRST_TRY;

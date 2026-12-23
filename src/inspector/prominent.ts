@@ -35,3 +35,14 @@ export function withShapes<T extends { area: number; shape: boolean }>(
   const keep = new Set<T>([...ordinary, ...mostProminent(shapes, limit - ordinary.length)]);
   return found.filter((f) => keep.has(f));
 }
+
+/**
+ * The order to take what's kept in while there are bytes: the largest `reserve` shapes, then the ordinary elements,
+ * then the other shapes, each the largest first. A page the byte limit cuts keeps what it shows most of, wherever that is.
+ */
+export function takeOrder<T extends { area: number; shape: boolean }>(kept: T[], reserve: number): T[] {
+  const bySize = (a: T, b: T) => b.area - a.area;
+  const shapes = kept.filter((k) => k.shape).sort(bySize);
+  const ordinary = kept.filter((k) => !k.shape).sort(bySize);
+  return [...shapes.slice(0, reserve), ...ordinary, ...shapes.slice(reserve)];
+}

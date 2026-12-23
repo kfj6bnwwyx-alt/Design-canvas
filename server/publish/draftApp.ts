@@ -4,6 +4,8 @@
 import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
 import type { AppCopier } from './appCopy.ts';
 import type { Want } from './appTypes.ts';
+import { copySet } from './setCopy.ts';
+import { parseSrcset, writeSrcset } from './srcset.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -26,6 +28,8 @@ function linkSlot(el: Element): Slot | null {
 /** The addresses to point, and the pieces of style to read for more. */
 interface Found {
   slots: Slot[];
+  /** The elements with a set of pictures to choose from: an `<img>`, or a `<source>` of a `<picture>`. */
+  sets: Element[];
   /** A `<style>`'s text, or a `style` attribute. */
   styles: Array<{ get: () => string; set: (css: string) => void }>;
 }
@@ -39,11 +43,17 @@ function styleText(el: Element, found: Found): void {
   }
 }
 
+function hasSet(el: Element): boolean {
+  const picture = el.tagName === 'source' && el.parentNode?.nodeName === 'picture';
+  return (el.tagName === 'img' || picture) && el.attrs.some((a) => a.name === 'srcset');
+}
+
 /** What an element holds to point: its address, and its style, in a `<style>` or a `style` attribute. */
 function visitElement(el: Element, found: Found): void {
   const slot = el.tagName === 'link' ? linkSlot(el) : null;
   if (slot) found.slots.push(slot);
   if (el.tagName === 'img') found.slots.push({ element: el, attr: 'src', want: 'image' });
+  if (hasSet(el)) found.sets.push(el);
   if (el.tagName === 'style') styleText(el, found);
   for (const attr of el.attrs) {
     if (attr.name === 'style') found.styles.push({ get: () => attr.value, set: (css) => (attr.value = css) });
@@ -75,18 +85,38 @@ async function pointStyle(style: Found['styles'][number], app: AppCopier): Promi
 }
 
 /**
+ * Point a set's candidates at their copies. With none left the set goes, so the plain picture shows: the attribute of
+ * an `<img>`, the whole of a `<source>`.
+ */
+async function pointSet(el: Element, app: AppCopier): Promise<boolean> {
+  const attr = el.attrs.find((a) => a.name === 'srcset');
+  if (!attr) return false;
+  const before = parseSrcset(attr.value);
+  const after = await copySet(before, app);
+  if (after === before) return false;
+  attr.value = writeSrcset(after);
+  if (after.length) return true;
+  el.attrs = el.attrs.filter((a) => a !== attr);
+  const parent = el.parentNode;
+  if (el.tagName === 'source' && parent) parent.childNodes = parent.childNodes.filter((c) => c !== el);
+  return true;
+}
+
+/**
  * The draft with its links to the app's files pointed at the copies, or the draft as it was when none are, and
  * when it can't be read as a page (one nested so deep that the parser runs out of stack).
  */
 export async function withAppFiles(html: string, app: AppCopier): Promise<string> {
   try {
     const doc = parse(html);
-    const found: Found = { slots: [], styles: [] };
+    const found: Found = { slots: [], sets: [], styles: [] };
     visit(doc, found);
     const changed = await Promise.all([
       ...found.slots.map((slot) => pointSlot(slot, app)),
       ...found.styles.map((style) => pointStyle(style, app)),
     ]);
+    // After the rest, and one at a time: the plain address is what shows if a set has no room.
+    for (const el of found.sets) changed.push(await pointSet(el, app));
     return changed.some(Boolean) ? serialize(doc) : html;
   } catch {
     return html;

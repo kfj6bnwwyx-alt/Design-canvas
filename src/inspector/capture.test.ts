@@ -24,7 +24,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 it('reports what’s on the picture as the inspector would, in document order', () => {
-  const elements = collect(400, 1000);
+  const elements = collect(400, 1000).elements;
   expect(elements.map((e) => e.tag)).toEqual(['body', 'main', 'button', 'b', 'svg', 'path']);
   const button = elements[2];
   expect(button).toMatchObject({
@@ -42,7 +42,7 @@ it('reports what’s on the picture as the inspector would, in document order', 
 
 it('gives boxes from the page’s top, however far it scrolled', () => {
   vi.spyOn(window, 'scrollY', 'get').mockReturnValue(100);
-  const button = collect(400, 1000).find((e) => e.tag === 'button');
+  const button = collect(400, 1000).elements.find((e) => e.tag === 'button');
   expect(button?.rect.y).toBe(130);
 });
 
@@ -62,7 +62,7 @@ it('records the shapes inside an svg after it, at least 4 px each way, a g only 
     </svg>
     <math data-box="0 200 40 20"><mi data-box="0 200 20 20">x</mi></math>
   </main>`;
-  const elements = collect(400, 1000);
+  const elements = collect(400, 1000).elements;
   expect(elements.map((e) => e.tag)).toEqual(['body', 'main', 'svg', 'path', 'circle', 'g', 'math']);
   const path = elements.find((e) => e.tag === 'path');
   expect(path?.paint).toBeDefined();

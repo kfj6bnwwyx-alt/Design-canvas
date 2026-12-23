@@ -64,6 +64,11 @@ const tags = pictures
     return `<img id="p${i}" src="/p${i}.png" loading="lazy" ${size}>`;
   })
   .join('\n');
+/** Two pictures only, so that each has room to be drawn at any size the board asks for. */
+const FEW = `<!doctype html><html><head><title>Few</title></head><body><h1>Two large pictures</h1>
+<img src="/p0.png" width="120" height="120"><img src="/p3.png" width="120" height="120">
+<div style="height:1000px"></div></body></html>`;
+
 const PAGE = `<!doctype html><html><head><title>Pictures</title><style>img { margin: 4px; }</style></head>
 <body><h1>Many large pictures</h1><div>${tags}</div></body></html>`;
 
@@ -76,6 +81,7 @@ function startSite(): Promise<void> {
     const pathname = new URL(req.url ?? '/', 'http://x').pathname;
     const n = /^\/p(\d+)\.png$/.exec(pathname)?.[1];
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+    if (pathname === '/few') return res.writeHead(200, { 'content-type': 'text/html' }).end(FEW);
     if (n && pictures[Number(n)]) return res.writeHead(200, { 'content-type': 'image/png' }).end(pictures[Number(n)]);
     res.writeHead(404).end();
   });
@@ -117,10 +123,14 @@ async function refuseSnapshotRequests(page: Page): Promise<string[]> {
   return refused;
 }
 
-const listed = async (request: APIRequestContext) =>
-  ((await (await request.get('/__canvas/api/snapshots')).json()).snapshots as { id: string; page: string }[]).find(
-    (s) => s.page === '/',
-  );
+const listed = async (request: APIRequestContext, page = '/') =>
+  (
+    (await (await request.get('/__canvas/api/snapshots')).json()).snapshots as {
+      id: string;
+      page: string;
+      takenAt: number;
+    }[]
+  ).find((s) => s.page === page);
 
 test.describe.configure({ mode: 'serial' });
 // A screen of two pixels to the point, as most laptops have: pictures are drawn for it.
@@ -197,4 +207,52 @@ test('with every request from a snapshot refused, an element in it is still pick
   await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
   // It asked for no script of its own.
   expect(refused.filter((u) => /inspector|\.js(\?|$)/.test(u))).toEqual([]);
+});
+
+test('a resting screen looked at above 100% takes its pictures again, sharp enough for the zoom, and only once', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  // The first flow here stops the site; run by itself, this one finds it still up.
+  if (!site) await startSite();
+  // Eight screens of one page: the two in the middle are the ones that rest.
+  const at = [-2000, -1500, -1000, 1000, 1500, 2000, -250, 250];
+  const frames = at.map((x, i) => ({ id: `z${i}`, path: '/few', device: 'Mobile', x, y: 0 }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/?rest-after=2000');
+  await page.mouse.move(5, 450);
+  const resting = page.locator('[data-canvas-item="frame:z6"] .device-snapshot');
+  await expect(resting).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-canvas-item="frame:z6"] > iframe')).toHaveCount(0);
+
+  /** The natural widths of the pictures in the page's kept snapshot, and when it was taken. */
+  const kept = async () => {
+    const taken = await listed(request, '/few');
+    const html = await fs.readFile(path.join(project, '.canvas/snapshots', `${taken?.id}.html`), 'utf8');
+    const widths = await page.evaluate(
+      (sources) =>
+        Promise.all(sources.map(async (src) => (await createImageBitmap(await (await fetch(src)).blob())).width)),
+      [...html.matchAll(/<img [^>]*src="(data:image\/[^"]+)"/g)].map((m) => m[1]),
+    );
+    return { widths, takenAt: taken?.takenAt ?? 0 };
+  };
+  const before = await kept();
+  // Drawn for this screen's two px to the point.
+  expect(before.widths).toEqual([240, 240]);
+
+  // 100%, then in: the board is past 150%. The pointer is over the panel, so no screen is woken by it.
+  await page.mouse.move(1200, 450);
+  await page.keyboard.press('Shift+0');
+  await page.keyboard.press('Meta+Equal');
+  await page.keyboard.press('Meta+Equal');
+  await page.keyboard.press('Meta+Equal');
+  await expect.poll(async () => (await kept()).widths, { timeout: 60_000 }).toEqual([360, 360]);
+  const sharp = await kept();
+
+  // Back at 100%, and in again at the same step: nothing is retaken, though it's looked at for longer than it took.
+  await page.keyboard.press('Shift+0');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Meta+Equal');
+  await page.waitForTimeout(10_000);
+  expect((await kept()).takenAt).toBe(sharp.takenAt);
 });

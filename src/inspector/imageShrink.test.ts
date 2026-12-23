@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { afterDense, denseSize, drawDensity, drawSize, FIRST_TRY, MOST_TRIES, nextTry } from './imageShrink.ts';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  afterDense,
+  denseSize,
+  drawDensity,
+  drawForZoom,
+  drawSize,
+  FIRST_TRY,
+  MOST_TRIES,
+  nextTry,
+  pictureDensity,
+} from './imageShrink.ts';
 
 describe('drawSize', () => {
   it("draws at the size shown, keeping the picture's shape", () => {
@@ -65,5 +75,19 @@ describe('nextTry', () => {
   it('gives up after enough tries, or when a side would be too small', () => {
     expect(nextTry(MOST_TRIES, FIRST_TRY, 400_000, 100_000, size)).toBeNull();
     expect(nextTry(1, FIRST_TRY, 4_000_000, 100, size)).toBeNull();
+  });
+});
+
+describe('drawForZoom', () => {
+  it('raises the density pictures are drawn at, never past the most, and never lowers it', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    expect(pictureDensity()).toBe(1);
+    expect(drawForZoom(2)).toBe(true);
+    expect(pictureDensity()).toBe(2);
+    expect(drawForZoom(1)).toBe(false);
+    expect(drawForZoom(Number.NaN)).toBe(false);
+    expect(drawForZoom(8)).toBe(true);
+    expect(pictureDensity()).toBe(3);
+    vi.unstubAllGlobals();
   });
 });

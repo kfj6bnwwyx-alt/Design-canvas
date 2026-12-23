@@ -11,7 +11,7 @@
     </style>
   </head>
   <body>
-    <!-- For the published board's pictures (e2e/publish.spec.ts): 2,100 elements of its own, more than a picture's map
+    <!-- For the published board's pictures (e2e/publish.spec.ts): 5,100 elements of its own, more than a picture's map
          keeps, and an icon whose shapes can still be pointed at. -->
     <main>
       <svg id="many-icon" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
@@ -21,7 +21,7 @@
     </main>
     <script>
       const grid = document.getElementById('grid');
-      for (let i = 0; i < 2100; i++) grid.append(document.createElement('i'));
+      for (let i = 0; i < 5100; i++) grid.append(document.createElement('i'));
     </script>
   </body>
 </html>

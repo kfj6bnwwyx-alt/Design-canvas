@@ -184,7 +184,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       parts.wheel?.scrollOn(msg.wheel);
       break;
     case 'keep-snapshots':
-      parts.snapshots?.start(msg.delay, msg.leaveOut);
+      parts.snapshots?.start(msg.delay, msg.leaveOut, msg.zoom);
       break;
     case 'snapshot-again':
       parts.snapshots?.again();
