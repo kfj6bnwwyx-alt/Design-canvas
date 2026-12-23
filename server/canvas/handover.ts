@@ -17,9 +17,13 @@ export type HandOver = Pick<ClaudeRuns, 'ask'>;
 const asksClaude = (event: CommentActivity, who: Actor, body?: string): boolean =>
   who.kind === 'person' && (event === 'asked' || (!!body && mentionsClaude(body)));
 
-/** Start Claude on a thread that asks it. Only one request per thread waits at a time. */
+/**
+ * Start Claude on a thread that asks it. Only one request per thread waits at a time. A thread on a hidden document is
+ * never marked as asking, whatever its message mentions.
+ */
 export function handOverThread(claude: HandOver, event: CommentActivity, thread: Thread, who: Actor, body?: string) {
-  if (asksClaude(event, who, body)) claude.ask(answerThread(thread), `${THREAD_KEY}${thread.id}`);
+  if (awaitingClaude(thread) && asksClaude(event, who, body))
+    claude.ask(answerThread(thread), `${THREAD_KEY}${thread.id}`);
 }
 
 /**

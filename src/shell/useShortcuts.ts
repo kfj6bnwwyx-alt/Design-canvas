@@ -15,7 +15,7 @@ import { useLatest } from './useLatest.ts';
  * behind it, wherever the focus got to.
  */
 export function behindDialog(target: EventTarget | null): boolean {
-  const dialog = document.querySelector('[aria-modal="true"]');
+  const dialog = document.querySelector('[data-over-board]');
   return !!dialog && !(target instanceof Node && dialog.contains(target));
 }
 

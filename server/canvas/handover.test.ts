@@ -9,7 +9,8 @@ const claudeActor: Actor = { kind: 'claude', name: 'Claude' };
 const thread = {
   id: 't1',
   anchor: { kind: 'canvas', x: 0, y: 0 },
-  messages: [{ author: person, body: '@Claude fix this', createdAt: 0 }],
+  askedClaude: { at: '2026-10-01T10:00:00Z', by: 'Sam' },
+  messages: [{ author: person, body: '@Claude fix this', createdAt: '2026-10-01T10:00:00Z' }],
 } as unknown as Thread;
 
 describe('handing work to Claude', () => {
@@ -19,6 +20,12 @@ describe('handing work to Claude', () => {
     handOverThread(claude, 'replied', thread, person, '@Claude fix this');
     expect(claude.ask).toHaveBeenCalledTimes(2);
     expect(claude.ask.mock.calls[0]).toEqual([expect.objectContaining({ mode: 'change' }), 'thread:t1']);
+  });
+
+  it("doesn't for a mention in a thread that isn't marked as asking, as on a document hidden from it", () => {
+    const claude = { ask: vi.fn(() => null) };
+    handOverThread(claude, 'commented', { ...thread, askedClaude: undefined }, person, '@Claude fix this');
+    expect(claude.ask).not.toHaveBeenCalled();
   });
 
   it("doesn't for a plain reply, a deletion, or Claude's own words", () => {

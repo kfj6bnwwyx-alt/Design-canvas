@@ -62,13 +62,18 @@ function commentChanges(comments: Comments) {
  */
 export function commentRoutes({ comments, person, savedBoard }: RouteOptions): Route[] {
   const { answer, changing, withAnchor } = commentChanges(comments);
+  /** Whether it's on a document hidden from Claude, which then can't be asked about it. */
+  const onHidden = (anchor: CommentAnchor) => isHiddenThread({ anchor }, docsHiddenFromAI(savedBoard.get()));
 
   return [
     at(api('comments'), (_req, res) => answer(res), 'GET'),
     at(
       api('comments'),
       withAnchor((anchor, body) =>
-        comments.create({ anchor, breakpoint: breakpointIn(body), body: body.body }, person),
+        comments.create({ anchor, breakpoint: breakpointIn(body), body: body.body }, person, {
+          // The tab knows its card was just hidden before its save of the board says so.
+          hidden: body.hidden === true || onHidden(anchor),
+        }),
       ),
       'POST',
     ),
@@ -96,8 +101,7 @@ export function commentRoutes({ comments, person, savedBoard }: RouteOptions): R
       api('comments/ask'),
       changing((id, body) => {
         const thread = comments.get(id);
-        const hidden = thread && isHiddenThread(thread, docsHiddenFromAI(savedBoard.get()));
-        if (hidden && body.asking !== false) return Promise.resolve(HIDDEN_FROM_CLAUDE);
+        if (thread && onHidden(thread.anchor) && body.asking !== false) return Promise.resolve(HIDDEN_FROM_CLAUDE);
         return comments.ask(id, body.asking !== false, person);
       }),
       'POST',

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { pageOf, type Thread } from '../shared/comment.ts';
 import { samePage } from '../shared/paths.ts';
 import { type CommentsListSays, type CommentsLoad, commentsListSays } from './commentsList.ts';
+import { isOnDoc } from './docThreads.ts';
 import { ThreadItem } from './ThreadItem.tsx';
 import { ThreadView, type ThreadViewProps } from './ThreadView.tsx';
 
@@ -17,31 +18,51 @@ interface Props extends ThreadViewProps {
   page: string;
   /** Your name, for "Mentions you". */
   me: string;
+  /** The document whose threads alone are listed, asked for from it; `fresh` until the panel has the focus. */
+  doc: { slug: string; title: string; fresh: boolean } | null;
+  /** List every thread again. */
+  onAllDocs: () => void;
+  onDocShown: () => void;
 }
 
 /** The panel's Comments view: every thread, filtered, or one thread with its replies. */
 export function CommentsPanel(props: Props) {
-  const { threads, openId, page, load } = props;
+  const { threads, openId, page, load, doc } = props;
   const [show, setShow] = useState<Show>('open');
   const [onlyPage, setOnlyPage] = useState(false);
+  const filter = useRef<HTMLInputElement>(null);
+  const { onDocShown } = props;
+  const fresh = !!doc?.fresh;
+  // Asked for from the open document: its open threads, and the keyboard goes to them.
+  useEffect(() => {
+    if (!fresh) return;
+    setShow('open');
+    filter.current?.focus();
+    onDocShown();
+  }, [fresh, onDocShown]);
   const open = openId ? threads.find((t) => t.id === openId) : undefined;
   if (open) return <ThreadView key={open.id} thread={open} {...props} />;
 
-  const onPage = (t: Thread) => {
+  const isListed = (t: Thread) => {
+    if (doc) return isOnDoc(t, doc.slug);
+    if (!onlyPage) return true;
     const p = pageOf(t.anchor);
     return p !== null && samePage(p, page);
   };
-  const shown = threads
-    .filter((t) => (show === 'resolved' ? t.resolved : !t.resolved) && (!onlyPage || onPage(t)))
-    .reverse();
+  const shown = threads.filter((t) => (show === 'resolved' ? t.resolved : !t.resolved) && isListed(t)).reverse();
   const says = commentsListSays(load, { all: threads.length, shown: shown.length }, show);
 
   return (
     <section className="comments" aria-label="Comments">
       <ShowScope show={show} onShow={setShow} />
       <label className="comments-filter">
-        <input type="checkbox" checked={onlyPage} onChange={(e) => setOnlyPage(e.target.checked)} />
-        Only this page ({page})
+        <input
+          ref={filter}
+          type="checkbox"
+          checked={doc ? true : onlyPage}
+          onChange={(e) => (doc ? props.onAllDocs() : setOnlyPage(e.target.checked))}
+        />
+        {doc ? `Only on the document ${doc.title}` : `Only this page (${page})`}
       </label>
       {says === 'threads' ? (
         <ThreadLists shown={shown} {...props} />
