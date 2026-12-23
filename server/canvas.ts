@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
 import type { AgentId } from '../src/shared/claude.ts';
+import type { CodeChange } from '../src/shared/codeChange.ts';
 import { draftPage } from '../src/shared/drafts.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
@@ -13,7 +14,9 @@ import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts
 import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
+import { watchCode } from './codeWatch.ts';
 import { contextCache } from './context.ts';
+import { viteHmrPath } from './detect/viteHmr.ts';
 import { detectProject } from './detect.ts';
 import { DevServer } from './devServer.ts';
 import { fileQueue } from './docCardQueue.ts';
@@ -121,10 +124,11 @@ async function projectRoot(project: string): Promise<string> {
 }
 
 /** Safe mode's settings, with what it refuses going to the caller and the shell. */
-function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream) {
+function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream, root: string) {
   return (
     safe && {
       allow: safe.allow,
+      hmrPath: () => viteHmrPath(root),
       onBlocked: (blocked: BlockedRequest) => {
         onBlocked?.(blocked);
         events.send('blocked', blocked);
@@ -169,8 +173,37 @@ function firstConfig(
   };
 }
 
+/**
+ * Tells the shell when the project's code changes (codeWatch.ts), and remembers the last change for a tab that connects
+ * after it. Not for a site on another machine, which these files don't change until they're deployed, nor in a home
+ * or root folder nobody named as the project.
+ */
+function tellOfCode(root: string, on: boolean, events: EventStream) {
+  let last: CodeChange | null = null;
+  let closed = false;
+  let stopWatching = () => {};
+  const changed = (change: CodeChange) => {
+    last = change;
+    events.send('code-changed', change);
+  };
+  // Not waited for: folder by folder, a big project takes a moment.
+  if (on)
+    void watchCode(root, changed).then((stop) => {
+      if (closed) stop();
+      else stopWatching = stop;
+    });
+  return {
+    last: () => last,
+    stop: () => {
+      closed = true;
+      stopWatching();
+    },
+  };
+}
+
 /** What a page that's just connected needs to catch up. */
-const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas) => ({
+const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas, codeChanged: CodeChange | null) => ({
+  ...(codeChanged && { 'code-changed': codeChanged }),
   claude: runs.state(),
   edits: stores.edits.list(),
   // A tab whose connection dropped may have missed a save: it looks if these aren't the ones it last had.
@@ -205,14 +238,15 @@ function closeOthers(app: http.Server, draftsServer: http.Server, stopStarted: (
 
 /** The target, the project's folder and who is working in it, before anything is started. */
 async function openProject(opts: CanvasOptions, events: EventStream) {
-  const safe = safeMode(opts, events);
-  const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const root = await projectRoot(opts.project);
+  const safe = safeMode(opts, events, root);
+  const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
   const config = firstConfig(proxy.target, safe, !!opts.review, person.name, root);
-  return { proxy, root, keepsNothing, person, config };
+  const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
+  return { proxy, root, keepsNothing, person, config, code };
 }
 type Project = Awaited<ReturnType<typeof openProject>>;
 
@@ -237,7 +271,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
   });
   const stores = await openStores(root, events, runs);
   config.notice = keepsNothing ? protectedRootNote(root) : stores.savedBoard.notice;
-  events.onConnect(() => whatsGoingOn(runs, stores, claude));
+  events.onConnect(() => whatsGoingOn(runs, stores, claude, project.code.last()));
   return { claude, token, runs, stores };
 }
 
@@ -425,6 +459,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   await meetOthers(project, server, shellPort);
   server.on('close', () => {
     stores.stopWatching();
+    project.code.stop();
     stopDraftWatch();
     stopPrivateWatch();
     closeOthers(app, draftsServer, stopStarted);

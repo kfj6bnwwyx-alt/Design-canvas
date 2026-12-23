@@ -136,11 +136,7 @@ export function appServer({ proxy, inspector, early, draftPort, appPort, noApp }
   );
   app.on('upgrade', (req, socket, head) => {
     if (noApp || !localHost(req) || (req.url ?? '').startsWith(BASE)) return void socket.destroy();
-    try {
-      proxy.upgrade(req, socket, head);
-    } catch {
-      socket.destroy();
-    }
+    proxy.upgrade(req, socket, head).catch(() => socket.destroy());
   });
   return app;
 }

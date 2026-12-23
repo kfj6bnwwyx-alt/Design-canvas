@@ -14,12 +14,12 @@ const found = (...frameIds: string[]) => frameIds.map((frameId) => ({ frameId, p
 describe('toReload', () => {
   it('reloads a screen whose page has not loaded since the check began', () => {
     const p = pages({ a: 2 });
-    expect(toReload(found('a'), loadsOf(['a'], p), p)).toEqual({ reload: ['a'], kept: [], updated: [] });
+    expect(toReload(found('a'), loadsOf(['a'], p), p)).toEqual({ reload: ['a'], kept: [], updated: [], hot: [] });
   });
 
   it('leaves alone a page that loaded again: it had its chance to show the change', () => {
     const since = loadsOf(['a'], pages({ a: 2 }));
-    expect(toReload(found('a'), since, pages({ a: 3 }))).toEqual({ reload: [], kept: [], updated: [] });
+    expect(toReload(found('a'), since, pages({ a: 3 }))).toEqual({ reload: [], kept: [], updated: [], hot: [] });
   });
 
   it('keeps a screen someone is using from being reloaded, and says so', () => {
@@ -28,6 +28,7 @@ describe('toReload', () => {
       reload: ['a'],
       kept: ['b'],
       updated: [],
+      hot: [],
     });
   });
 
@@ -44,12 +45,13 @@ describe('toReload with a stylesheet swapped by an update', () => {
       reload: [],
       kept: [],
       updated: ['a'],
+      hot: [],
     });
   });
 
   it('still reloads a page whose styles changed before the check began', () => {
     const p = pages({ a: 2 }, [], { a: 5 });
-    expect(toReload(found('a'), loadsOf(['a'], p), p)).toEqual({ reload: ['a'], kept: [], updated: [] });
+    expect(toReload(found('a'), loadsOf(['a'], p), p)).toEqual({ reload: ['a'], kept: [], updated: [], hot: [] });
   });
 
   it('calls a page that loaded again loaded, not updated', () => {
@@ -59,7 +61,7 @@ describe('toReload with a stylesheet swapped by an update', () => {
 
   it('takes a page that was not asked about styles as before', () => {
     const p: Pages = { loads: () => 1, inUse: () => false, reload: () => {} };
-    expect(toReload(found('a'), loadsOf(['a'], p), p)).toEqual({ reload: ['a'], kept: [], updated: [] });
+    expect(toReload(found('a'), loadsOf(['a'], p), p)).toEqual({ reload: ['a'], kept: [], updated: [], hot: [] });
   });
 });
 
@@ -129,5 +131,26 @@ describe('failureReason', () => {
     expect(failureReason(problems, { reloaded: false, kept: true })).toMatch(
       /^padding-top: wanted 14px, got 12px \(the page hasn't reloaded since the apply, and wasn't reloaded for the check because someone is using it/,
     );
+  });
+});
+
+describe('toReload with a hot update of the code', () => {
+  const p = (took: boolean): Pages => ({ ...pages({ a: 1 }), tookUpdate: (_id, since) => took && since === 500 });
+
+  it('leaves alone a page that took one since the edit was sent, and says so', () => {
+    expect(toReload(found('a'), loadsOf(['a'], p(true)), p(true), 500)).toEqual({
+      reload: [],
+      kept: [],
+      updated: [],
+      hot: ['a'],
+    });
+    expect(failureReason(['x'], { reloaded: false, kept: false, hot: true })).toBe(
+      'x (the page took a hot update of the code after the edit was sent and still shows this)',
+    );
+  });
+
+  it('reloads one that took none, and one whose edit has no time of sending', () => {
+    expect(toReload(found('a'), loadsOf(['a'], p(false)), p(false), 500).reload).toEqual(['a']);
+    expect(toReload(found('a'), loadsOf(['a'], p(true)), p(true)).reload).toEqual(['a']);
   });
 });

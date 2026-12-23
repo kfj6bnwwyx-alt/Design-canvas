@@ -17,6 +17,11 @@ export interface Pages {
    * hello. Absent where nothing is known of it, and then a page is told from the loads alone.
    */
   styles?: (frameId: string) => number;
+  /**
+   * Whether the page took a hot update of the code since a time (`CodeChanges.tookUpdate`), staying as it was. Absent
+   * where nothing is known of the code.
+   */
+  tookUpdate?: (frameId: string, since: number) => boolean;
   /** Ask the screens to look at their stylesheets, which not every change announces, and settle once they have. */
   refresh?: (frameIds: readonly string[]) => Promise<void>;
   /** Whether someone is working in the screen: a page in use is let be. */
@@ -47,17 +52,21 @@ const unloaded = (id: string, since: ReadonlyMap<string, Seen>, pages: Pages) =>
  * Of the screens with something wrong, the ones to reload and the ones whose page hasn't loaded since the check began
  * but is left alone because someone is using it. A page that did load again (HMR's full reload, a live reload) already
  * had its chance to show the change, and is neither; nor is one whose stylesheets were swapped since (a hot style
- * update, no new hello), which is `updated` if it didn't also load. A page that only drew again after a module update
- * can't be told from one doing so by itself, and is reloaded as one that took nothing.
+ * update, no new hello), which is `updated` if it didn't also load; nor one that took a hot update of the code since
+ * the edit was `sentAt` (a component drawn again), which is `hot`. A page drawing by itself took nothing.
  */
 export function toReload(
   findings: readonly Finding[],
   since: ReadonlyMap<string, Seen>,
   pages: Pages,
-): { reload: string[]; kept: string[]; updated: string[] } {
+  sentAt = Number.POSITIVE_INFINITY,
+): { reload: string[]; kept: string[]; updated: string[]; hot: string[] } {
   const wrong = [...new Set(findings.map((f) => f.frameId))];
-  const stale = wrong.filter((id) => unloaded(id, since, pages));
+  const still = wrong.filter((id) => unloaded(id, since, pages));
+  const hot = still.filter((id) => pages.tookUpdate?.(id, sentAt));
+  const stale = still.filter((id) => !hot.includes(id));
   return {
+    hot,
     reload: stale.filter((id) => !pages.inUse(id)),
     kept: stale.filter((id) => pages.inUse(id)),
     updated: wrong.filter((id) => !loaded(id, since, pages) && restyled(id, since, pages)),
@@ -93,12 +102,15 @@ export interface Outcome {
   kept: boolean;
   /** A stylesheet was swapped since the check began, and the page still shows this. */
   updated?: boolean;
+  /** The page took a hot update of the code since the edit was sent, and still shows this. */
+  hot?: boolean;
 }
 
 /** The failure for what's still wrong, saying so when the page may simply not have loaded the change. */
-export function failureReason(problems: readonly string[], { reloaded, kept, updated }: Outcome): string {
+export function failureReason(problems: readonly string[], { reloaded, kept, updated, hot }: Outcome): string {
   const notes = [
     updated && 'the page took a stylesheet update after the apply and still shows this',
+    hot && 'the page took a hot update of the code after the edit was sent and still shows this',
     reloaded && 'the page was reloaded after the apply and still shows this',
     kept &&
       "the page hasn't reloaded since the apply, and wasn't reloaded for the check because someone is using it: if the app needs a reload to show the change, reload the screen and send the edit again",

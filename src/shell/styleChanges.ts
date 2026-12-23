@@ -4,6 +4,8 @@
 // over, and only the page's own change in the count matters.
 
 const counts = new Map<string, number>();
+/** When each screen's page last loaded a script of its own, as it said when last asked (inspector/scriptLoads.ts). */
+const scripts = new Map<string, number>();
 const waiting = new Map<string, () => void>();
 
 /** How long a screen is let answer a look at its styles, in ms: a page that is reloading says nothing. */
@@ -13,10 +15,18 @@ let seq = 0;
 
 export const styleChanges = {
   /** What a screen's page said the count is now. */
-  set: (frameId: string, count: number) => void counts.set(frameId, count),
+  set: (frameId: string, count: number, scriptAt?: number) => {
+    counts.set(frameId, count);
+    if (scriptAt !== undefined) scripts.set(frameId, scriptAt);
+  },
   count: (frameId: string) => counts.get(frameId) ?? 0,
+  /** When the page last loaded a script of its own, or null. */
+  scriptAt: (frameId: string) => scripts.get(frameId) ?? null,
   /** A page said hello: its count starts again. */
-  reset: (frameId: string) => void counts.delete(frameId),
+  reset: (frameId: string) => {
+    counts.delete(frameId);
+    scripts.delete(frameId);
+  },
   /** An answer to a look with this request id. */
   answered: (requestId: string) => waiting.get(requestId)?.(),
   /**

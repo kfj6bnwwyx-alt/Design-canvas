@@ -173,14 +173,14 @@ export class TargetProxy {
   }
 
   /** Tunnel a websocket upgrade (Vite/webpack/Angular HMR) to the target. */
-  upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+  async upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     socket.on('error', () => socket.destroy());
     // A socket gets the site's cookies too, and opens from this origin when it's the site's own page opening it.
     if (this.keepsCookies && !sameOrigin(req)) {
       socket.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n');
       return;
     }
-    const blocked = this.safe && blockedUpgrade(req, this.safe);
+    const blocked = this.safe && (await blockedUpgrade(req, this.safe));
     if (blocked) {
       this.safe?.onBlocked(blocked);
       const body = refusalBody(blocked);

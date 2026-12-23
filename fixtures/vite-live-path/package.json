@@ -1,0 +1,7 @@
+{
+  "name": "vite-live-path-fixture",
+  "private": true,
+  "devDependencies": {
+    "vite": "*"
+  }
+}

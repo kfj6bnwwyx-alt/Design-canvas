@@ -145,7 +145,11 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     omitted: optional((v) => Number.isInteger(v) && (v as number) >= 0),
   },
   'root-changed': {},
-  'styles-changed': { count: (v) => Number.isInteger(v) && (v as number) >= 0, requestId: optional(str) },
+  'styles-changed': {
+    count: (v) => Number.isInteger(v) && (v as number) >= 0,
+    requestId: optional(str),
+    scriptAt: optional(num),
+  },
   'classes-probed': {
     requestId: str,
     viewport: num,

@@ -3,6 +3,8 @@ import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { codeChanges } from './codeChanges.ts';
+import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { pageLoads } from './pageLoads.ts';
@@ -12,7 +14,7 @@ import { screenUse } from './screenUse.ts';
 import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
 import { themesEdited, tokenEdits } from './tokenEdits.ts';
-import { noScreenCanCheck } from './tokenVerify.ts';
+import { NO_SCREEN_TO_CHECK, noScreenCanCheck } from './tokenVerify.ts';
 import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
@@ -22,7 +24,7 @@ import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
-import { shadowedBy, unshowable } from './variantOverride.ts';
+import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
 import { showingFrames } from './verify.ts';
 import type { Device } from './viewport.ts';
 
@@ -40,6 +42,8 @@ interface Options {
   scoped: boolean;
   /** Where each design token is declared in the project, for the edit that changes it. */
   tokenFiles: Record<string, string[]>;
+  /** The screens show a deployed site (`--review`). */
+  review: boolean;
 }
 
 export interface EditingApi {
@@ -54,8 +58,8 @@ export interface EditingApi {
   tokens: TokensApi;
   /** Hand on a screen's reply to a read of its tokens. */
   onTokensRead: TokenReadsApi['answered'];
-  /** A token edit that was applied and waits to be checked, with no screen that could check it. */
-  uncheckable: (t: TrackedEdit) => boolean;
+  /** Why an applied edit waits to be checked, in words for its row; null when nothing holds the check up. */
+  uncheckable: (t: TrackedEdit) => string | null;
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
   probeNotes: string[];
   /** What edits are limited to, when they are. */
@@ -74,6 +78,7 @@ export function useEditing({
   selection,
   scoped,
   tokenFiles,
+  review,
 }: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
   const probes = useClassProbes({
@@ -112,6 +117,7 @@ export function useEditing({
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const onMeasured = useVerification({
     shadowed,
+    review,
     edits: edits.edits,
     sent: sentEdits.sent,
     frames,
@@ -126,6 +132,7 @@ export function useEditing({
     pages: {
       loads: pageLoads.count,
       styles: styleChanges.count,
+      tookUpdate: (frameId, since) => codeChanges.tookUpdate(styleChanges.scriptAt(frameId), since),
       refresh: (frameIds) =>
         styleChanges.refresh(frameIds, (frameId, requestId) =>
           inspectors.send(frameId, { type: 'check-styles', requestId }),
@@ -156,10 +163,13 @@ export function useEditing({
   const scopeFrame = selection.selFrame ?? selection.active;
   const scopeDevice = scopeFrame ? deviceOf(scopeFrame) : null;
   const scope: Scope | null = scoped && scopeDevice ? { breakpoint: scopeDevice.name, media: scopeDevice.media } : null;
-  const uncheckable = (t: TrackedEdit) =>
-    noScreenCanCheck(t, sendState(t, sentEdits.sent[t.edit.id]), frames, status.connected, reads.has, reads.reported) ||
-    (sendState(t, sentEdits.sent[t.edit.id]) === 'applied' &&
-      unshowable(t, showingFrames(t, frames, status.connected), shadowed));
+  const uncheckable = (t: TrackedEdit): string | null => {
+    const state = sendState(t, sentEdits.sent[t.edit.id]);
+    if (state !== 'applied') return null;
+    if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported)) return NO_SCREEN_TO_CHECK;
+    if (unshowable(t, showingFrames(t, frames, status.connected), shadowed)) return NO_SCREEN_SHOWS_BASE;
+    return review ? WAITS_FOR_DEPLOY : null;
+  };
   return {
     scale,
     sentEdits,
