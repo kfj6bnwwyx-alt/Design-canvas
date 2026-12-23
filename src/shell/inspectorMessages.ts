@@ -21,7 +21,7 @@ import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './scre
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { similarCounts } from './similarCounts.ts';
-import { followAcrossLoad, followedPick } from './similarFollow.ts';
+import { followAcrossLoad, followedPick, followReplaced } from './similarFollow.ts';
 import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
@@ -285,6 +285,13 @@ function followed(frameId: string, msg: Message<'selected'>, ctx: MessageContext
   return true;
 }
 
+/** Nothing is selected in a screen any more: let go of, or gone from its page, where Show similar looks for it again. */
+function deselected(frameId: string, msg: Message<'deselected'>, ctx: MessageContext): void {
+  const find = msg.gone ? followReplaced(similarCounts, ctx.selection.elementSel, frameId) : null;
+  if (find) ctx.inspectors.send(frameId, find);
+  else ctx.selection.elementGone(frameId);
+}
+
 /**
  * A click the screen took for a pick in the mode it was still in. It picks nothing; and if the board had just entered
  * Comment, the person meant a pin, which is dropped where the click was, so a click right after `C` isn't lost.
@@ -389,7 +396,7 @@ export function handleInspectorMessage(
   from: string,
   ctx: MessageContext,
 ): void {
-  const { boards, camera, commentFlow, selection, status, inspectors } = ctx;
+  const { boards, camera, commentFlow, status, inspectors } = ctx;
   const frame = boards.board?.frames.find((f) => f.id === frameId);
   switch (msg.type) {
     case 'ready':
@@ -414,7 +421,7 @@ export function handleInspectorMessage(
       pageHeight(frameId, msg, ctx);
       break;
     case 'deselected':
-      selection.elementGone(frameId);
+      deselected(frameId, msg, ctx);
       break;
     case 'wheel':
       wheelOnBoard(frameId, msg, ctx);

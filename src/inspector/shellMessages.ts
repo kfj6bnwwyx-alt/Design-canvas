@@ -39,7 +39,7 @@ export interface InspectorParts {
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Outlining what is like the selection; a published board's inspector has none. */
-  similar?: Pick<SimilarMarks, 'set'>;
+  similar?: Pick<SimilarMarks, 'set' | 'mayReplace'>;
   /** Whether the board is using this screen itself. */
   use: Pick<BoardUse, 'set'>;
   holdMotion: (hold: boolean) => void;
@@ -83,7 +83,10 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
     }
     case 'select-anchored':
       findLater(
-        () => resolveAnchor(msg)?.el ?? null,
+        () => {
+          const el = resolveAnchor(msg)?.el ?? null;
+          return el && msg.replaced && parts.similar?.mayReplace(el) === false ? null : el;
+        },
         (el) => picker.select(el),
       );
       break;

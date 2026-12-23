@@ -99,6 +99,8 @@ type Ask = NonNullable<Extract<ShellMessage, { type: 'show-similar' }>['ask']>;
 export class SimilarMarks {
   private ask: Ask | null = null;
   private els: Element[] = [];
+  /** What was like the selected element, beside it, as the app took it out of the page. */
+  private beside = new Set<Element>();
   private told = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private cost = 0;
@@ -131,6 +133,16 @@ export class SimilarMarks {
       this.unwatch = null;
       this.draw([]);
     }
+  }
+
+  /** The selected element has left the page: what was there beside it isn't what the app puts in its place. */
+  selectedLost(): void {
+    this.beside = new Set(this.els);
+  }
+
+  /** Whether an element can stand for the one that left: it wasn't there beside it, however alike they are. */
+  mayReplace(el: Element): boolean {
+    return !this.beside.has(el);
   }
 
   get active(): boolean {

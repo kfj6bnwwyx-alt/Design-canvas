@@ -478,6 +478,11 @@
   font: 12.5px / 1.5 var(--mono);
 }
 
+/* A block of HTML in a list or a quote: one thing that isn't typed into. */
+.doc-reader-rich .md-kept-html {
+  cursor: default;
+}
+
 /* A piece of a line kept as written (raw HTML, a footnote's marker, a reference, a titled link): its characters, one
    piece that isn't typed into. */
 .doc-reader-rich .md-piece {

@@ -8,7 +8,10 @@ import { SEPARATOR } from '../../shared/markdown.ts';
 
 export const isPiece = (node: PmNode): boolean => node.type.name === 'mdPiece';
 
-/** A piece's characters: its Markdown. */
+/** A block of raw HTML in a list item or a quote, held whole. */
+export const isHtmlBlock = (node: PmNode): boolean => node.type.name === 'mdHtml';
+
+/** A piece's characters, or a block of raw HTML's: its Markdown. */
 export const pieceText = (piece: PmNode): string => String(piece.attrs.md);
 
 /** A piece as text of the same characters. */

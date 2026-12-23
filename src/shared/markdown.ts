@@ -75,6 +75,8 @@ export type MdBlock =
   | { t: 'table'; align: MdAlign[]; head: MdInline[][]; rows: MdInline[][][] }
   /** The footnotes cited, in the order they were first cited: after the document, from `parseDocument` only. */
   | { t: 'notes'; items: MdNote[] }
+  /** A block of raw HTML as written. Only `parseForEditor` and the spans have one: shown, it's a paragraph of text. */
+  | { t: 'html'; md: string }
   | { t: 'hr' };
 
 /** What only a document being shown needs, which a block being edited doesn't: it depends on the whole document. */
@@ -358,6 +360,11 @@ function tableBlock(node: Extract<RootContent, { type: 'table' }>, ctx: Ctx, dep
 
 const HEADING_DEPTHS = [1, 2, 3, 4, 5, 6] as const;
 
+function htmlBlock(md: string, ctx: Ctx): MdBlock[] {
+  if (md === SEPARATOR) return [];
+  return [ctx.source === undefined ? { t: 'paragraph', children: [text(md)] } : { t: 'html', md }];
+}
+
 function block(node: RootContent, ctx: Ctx, depth: number): MdBlock[] {
   switch (node.type) {
     case 'heading': {
@@ -380,7 +387,7 @@ function block(node: RootContent, ctx: Ctx, depth: number): MdBlock[] {
     // Block-level raw HTML is shown as its source text, in a paragraph of its own; but a block that is exactly an empty
     // comment, which the document editor writes to keep two blocks apart (two lists would join), is nothing.
     case 'html':
-      return node.value === SEPARATOR ? [] : [{ t: 'paragraph', children: [text(node.value)] }];
+      return htmlBlock(node.value, ctx);
     case 'definition':
     case 'footnoteDefinition':
     case 'yaml':
@@ -842,6 +849,13 @@ function htmlEnd(line: string): RegExp | null {
           ? />/
           : /\]\]>/;
   return end.test(line.slice(start[0].length)) ? null : end;
+}
+
+/** Whether a block of raw HTML of a kind that runs past blank lines never closes, so it takes in all that follows it. */
+export function runsOn(html: string): boolean {
+  const [first = '', ...rest] = html.split('\n');
+  const end = htmlEnd(first);
+  return !!end && !rest.some((line) => end.test(line));
 }
 
 /** The closing fence for an opening one at `line`, or null if it isn't one. */

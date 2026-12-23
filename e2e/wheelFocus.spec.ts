@@ -761,6 +761,55 @@ test.describe('a page with a frame of its own', () => {
     await wheelPans(page);
   });
 
+  for (const [query, how] of [
+    ['?fademenu', 'fades shut'],
+    ['?slidemenu', 'slides out of the window'],
+    ['?removemenu', 'is taken out after its animation'],
+    ['?scriptmenu', 'is faded by a script'],
+  ]) {
+    test(`in Interact Esc that closes a menu which ${how} is the page’s`, async ({ page }) => {
+      await openNested(page, query);
+      await page.keyboard.press('i');
+      const box = screen(page, 0).locator('#plain');
+      await screen(page, 0).locator('#plain-toggle').click();
+      await expect(box).toBeVisible();
+      await wheelScrollsFeed(page);
+      await page.keyboard.press('Escape');
+      // Gone from sight: out of the page, clear, or past the window's edge.
+      const gone = () =>
+        screen(page, 0)
+          .locator('body')
+          .evaluate(() => {
+            const el = document.getElementById('plain');
+            return !el || getComputedStyle(el).opacity === '0' || el.getBoundingClientRect().left >= innerWidth;
+          });
+      await expect.poll(gone).toBe(true);
+      await quiet(page);
+      await wheelScrollsFeed(page);
+      // With nothing open Esc lets go as it always did.
+      await page.keyboard.press('Escape');
+      await quiet(page);
+      await wheelPans(page);
+    });
+  }
+
+  test('in Interact Esc lets go past a box of the page’s that only moved on it', async ({ page }) => {
+    await openNested(page, '?shakemenu');
+    await page.keyboard.press('i');
+    await screen(page, 0).locator('#plain-toggle').click();
+    await expect(screen(page, 0).locator('#plain')).toBeVisible();
+    await wheelScrollsFeed(page);
+    await page.keyboard.press('Escape');
+    // Told a little after the box is still again: until then the screen keeps the wheel.
+    await expect(async () => {
+      await quiet(page);
+      await overFeed(page);
+      const before = await view(page);
+      await page.mouse.wheel(0, 4);
+      await expect.poll(() => view(page), { timeout: 500 }).not.toBe(before);
+    }).toPass();
+  });
+
   test('in Interact Esc is the page’s while a dialog is open in a component’s shadow root', async ({ page }) => {
     await openNested(page, '?dialog');
     await page.keyboard.press('i');

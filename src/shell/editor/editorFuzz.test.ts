@@ -7,8 +7,9 @@
 // each time it fires is a writer bug.
 
 import { Editor } from '@tiptap/core';
-import type { Node as PmNode } from '@tiptap/pm/model';
+import { Fragment, type Node as PmNode, Slice } from '@tiptap/pm/model';
 import { AllSelection } from '@tiptap/pm/state';
+import { dropPoint } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { hasStray } from './cleanText.ts';
@@ -17,7 +18,7 @@ import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { FORMATS } from './formatting.ts';
 import { cleanPastedHtml, markdownSlice } from './paste.ts';
-import { isPiece } from './pieces.ts';
+import { isHtmlBlock, isPiece } from './pieces.ts';
 import { readDefined } from './readDefined.ts';
 import { isBlank, meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
 import { addColumn, alignColumn, moveColumn, moveRow, removeColumn, removeRow } from './tableControls.ts';
@@ -60,6 +61,9 @@ const POOL = [
   '[ref]\n\n[ref]: https://e.com',
   'Note[^1]\n\n[^1]: foot',
   '3. starts at three\n4. four',
+  '- a\n\n  <div>\n    x\n  </div>\n\n  b\n- c',
+  '1. <my-tag>x</my-tag>\n2. [ ] t\n\n   <pre>\n   x\n\n   y\n   </pre>\n\n   - in',
+  '> <!-- c -->\n>\n> q\n>\n> - l\n>\n>   <hr>',
   '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
   'Text <!-- a note --> and **bold <i>x</i>** end',
   '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | c |',
@@ -188,7 +192,7 @@ function move(r: Random, ed: Editor) {
 function dragged(r: Random, ed: Editor, spots: number[]) {
   const pieces: number[] = [];
   ed.state.doc.descendants((node, pos) => {
-    if (isPiece(node)) pieces.push(pos);
+    if (isPiece(node) || isHtmlBlock(node)) pieces.push(pos);
   });
   const { tr, schema } = ed.state;
   const to = r.pick(spots);
@@ -196,7 +200,11 @@ function dragged(r: Random, ed: Editor, spots: number[]) {
   const from = r.pick(pieces);
   const piece = ed.state.doc.nodeAt(from) as PmNode;
   tr.delete(from, from + 1);
-  return tr.insert(tr.mapping.map(to), piece);
+  const at = tr.mapping.map(to);
+  if (isPiece(piece)) return tr.insert(at, piece);
+  // A block of HTML lands where a drop puts a block.
+  const drop = dropPoint(tr.doc, at, new Slice(Fragment.from(piece), 0, 0)) ?? at;
+  return tr.replaceRangeWith(drop, drop, piece);
 }
 
 interface Session {
@@ -330,6 +338,8 @@ function blockFault(w: Shown, got: PmNode, text: string): string | null {
       ? null
       : `kept ${JSON.stringify(w.kept)} became ${JSON.stringify(text)}`;
   }
+  // A block of HTML dropped at the top is that HTML, which opens there as Markdown kept as written.
+  if (isHtmlBlock(w.node)) return text === w.node.attrs.md ? null : `HTML saved as ${JSON.stringify(text)}`;
   if (got.type.name === 'mdKept') return `${JSON.stringify(text)} opens as kept`;
   return meaning(got) === meaning(w.node) ? null : `${w.node.toString()} saved as ${JSON.stringify(text)}`;
 }

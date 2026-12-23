@@ -151,6 +151,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     (rects) => overlay.drawSimilar(rects),
     () => picker.selected,
   );
+  picker.onLost = () => similar.selectedLost();
   const use = new BoardUse();
   // A page that sets its own adoptedStyleSheets drops the preview; it is put back as the pointer comes over, as the shield is.
   const tokenPreview = new TokenPreview();

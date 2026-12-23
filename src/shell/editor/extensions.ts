@@ -1,7 +1,7 @@
-// What the rich editor's documents are made of: Tiptap's nodes and marks for what Markdown (GFM) has, and four of the
+// What the rich editor's documents are made of: Tiptap's nodes and marks for what Markdown (GFM) has, and five of the
 // canvas's own. A link keeps only an address `safeHref` allows; an image never loads by being shown (`imageView.ts`);
 // raw HTML, a footnote's marker, a reference or a titled link in a line of text is a piece of its own, shown as its
-// characters (`mdPiece`); and a block the editor can't represent stays exactly as it was written (`mdKept`). The schema is all a pasted page
+// characters (`mdPiece`), and so is a block of it in a list or quote (`mdHtml`); and a block the editor can't represent stays exactly as it was written (`mdKept`). The schema is all a pasted page
 // can become: anything else in it is dropped.
 
 import { type AnyExtension, Extension, Mark, Node } from '@tiptap/core';
@@ -147,6 +147,26 @@ const MdKept = Node.create({
   },
 });
 
+/**
+ * A block of raw HTML in a list item or a quote, exactly as written: shown as its characters, moved or deleted whole
+ * and never typed into, so the list around it stays formatted. Like a piece of a line, it has no rule to be made from
+ * pasted HTML.
+ */
+const MdHtml = Node.create({
+  name: 'mdHtml',
+  // Its own group, which a table cell doesn't hold: a cell is one line.
+  group: 'rawHtml',
+  atom: true,
+  addAttributes() {
+    return { md: { default: '', rendered: false } };
+  },
+  renderHTML({ node }) {
+    const label = 'HTML, kept as written';
+    return ['div', { class: 'md-kept md-kept-html', 'data-label': label }, ['pre', pieceText(node)]];
+  },
+  renderText: ({ node }) => pieceText(node),
+});
+
 const alignAttribute = {
   align: {
     default: null,
@@ -229,7 +249,12 @@ const NumberedList = OrderedList.extend({
 });
 
 /** The document: blocks, and blocks kept as written, which nothing else holds. */
-const CanvasDocument = Document.extend({ content: '(block | kept)+' });
+const CanvasDocument = Document.extend({ content: '(block | rawHtml | kept)+' });
+
+/** What a quote and a list's items hold: blocks, and raw HTML between them. */
+const HtmlQuote = Blockquote.extend({ content: '(block | rawHtml)+' });
+const HtmlListItem = ListItem.extend({ content: 'paragraph (block | rawHtml)*' });
+const HtmlTaskItem = TaskItem.extend({ content: 'paragraph (block | rawHtml)*' });
 
 /** The nodes and marks alone: all the conversions need. */
 export function schemaExtensions(): AnyExtension[] {
@@ -244,21 +269,22 @@ export function schemaExtensions(): AnyExtension[] {
     CodeMark,
     Link,
     HardBreak,
-    Blockquote,
+    HtmlQuote,
     CodeBlock,
     HorizontalRule,
     BulletList,
     // Before the numbered list, which can hold a task too: `[ ] ` typed starts the first list that can.
     MixedTaskList,
     NumberedList,
-    ListItem,
-    TaskItem.configure({ nested: true }),
+    HtmlListItem,
+    HtmlTaskItem.configure({ nested: true }),
     Table.configure({ resizable: false }),
     TableRow,
     AlignedHeader,
     AlignedCell,
     MdImage,
     MdPiece,
+    MdHtml,
     MdKept,
   ];
 }
