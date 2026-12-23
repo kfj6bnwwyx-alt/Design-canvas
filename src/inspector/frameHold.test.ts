@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FRAME_CAP_MS, FrameHold, LOOP_FRAMES, LOOP_MS, MAX_KEPT } from './frameHold.ts';
+import { FRAME_CAP_MS, FrameHold, LOOP_FRAMES, LOOP_MS, LOOP_TIMER_MS, MAX_KEPT } from './frameHold.ts';
 
 /** The browser's own animation frames, run by hand with a clock: ids count up, as Chrome's do. */
 function browserFrames() {
@@ -499,5 +499,124 @@ describe('FrameHold', () => {
       ['timer', 's1@2500'],
       ['start', first],
     ]);
+  });
+
+  /** A page that asks for each frame from a timer its last frame set, `delay` later; `timer` runs the one waiting. */
+  function startTimedLoop(hold: FrameHold, browser: ReturnType<typeof browserFrames>, delay: unknown) {
+    let ran = 0;
+    let waiting: (() => void) | null = null;
+    const step = () => {
+      ran++;
+      waiting = hold.carried(() => void hold.request(step), delay);
+    };
+    hold.request(step);
+    const timer = () => {
+      const due = waiting;
+      waiting = null;
+      due?.();
+    };
+    const round = (rounds: number) => {
+      for (let i = 0; i < rounds; i++) {
+        browser.frame(33);
+        timer();
+      }
+    };
+    return { round, count: () => ran };
+  }
+
+  it('holds a loop that asks for each frame from a timer, and lets it carry on when released', () => {
+    const { browser, hold } = setUp();
+    const starts = vi.fn();
+    hold.onFrame = (event) => event === 'start' && starts();
+    const loop = startTimedLoop(hold, browser, 1000 / 30);
+    loop.round(ESTABLISHED);
+    hold.hold();
+    loop.round(1);
+    const ran = loop.count();
+    loop.round(20);
+    expect(loop.count()).toBe(ran);
+    expect(hold.held).toBe(true);
+    // One chain all along, so no news from outside the loop.
+    expect(starts).toHaveBeenCalledOnce();
+    hold.release();
+    loop.round(5);
+    expect(loop.count()).toBe(ran + 5);
+  });
+
+  it('never holds what draws on a slower timer: a clock, a rotating card', () => {
+    const { browser, hold } = setUp();
+    const loop = startTimedLoop(hold, browser, LOOP_TIMER_MS + 1);
+    loop.round(ESTABLISHED);
+    hold.hold();
+    loop.round(10);
+    expect(loop.count()).toBe(ESTABLISHED + 10);
+  });
+
+  it('reads a timer’s delay as the browser does', () => {
+    for (const [delay, held] of [
+      [undefined, true],
+      ['16', true],
+      ['soon', true],
+      ['1000', false],
+    ] as const) {
+      const { browser, hold } = setUp();
+      const loop = startTimedLoop(hold, browser, delay);
+      loop.round(ESTABLISHED);
+      hold.hold();
+      loop.round(3);
+      expect(hold.held, String(delay)).toBe(held);
+    }
+  });
+
+  it('runs a one-off frame asked for from a timer a loop’s frame set', () => {
+    const { browser, hold } = setUp();
+    const once = vi.fn();
+    let later = () => {};
+    const tick = () => {
+      later = hold.carried(() => void hold.request(once), 0);
+      hold.request(tick);
+    };
+    hold.request(tick);
+    run(browser, ESTABLISHED);
+    hold.hold();
+    browser.frame();
+    later();
+    browser.frame();
+    expect(once).toHaveBeenCalledOnce();
+    expect(hold.held).toBe(true);
+  });
+
+  it('is done with a timer that throws: a frame asked for after it starts a chain of its own', () => {
+    const { browser, hold } = setUp();
+    let later = () => {};
+    const step = () => {
+      later = hold.carried(() => {
+        throw new Error('page bug');
+      }, 0);
+      hold.request(step);
+    };
+    hold.request(step);
+    run(browser, ESTABLISHED);
+    const start = vi.fn();
+    hold.onFrame = start;
+    expect(() => later()).toThrow('page bug');
+    hold.request(step);
+    expect(start).toHaveBeenCalledWith('start', step);
+  });
+
+  it('runs a carried timer with its own `this` and arguments, and leaves one set outside a frame as it is', () => {
+    const { browser, hold } = setUp();
+    const fn = vi.fn(function (this: unknown, ..._args: unknown[]) {
+      return this;
+    });
+    expect(hold.carried(fn, 0)).toBe(fn);
+    let later: typeof fn | undefined;
+    hold.request(() => {
+      later = hold.carried(fn, 0);
+    });
+    browser.frame();
+    const self = {};
+    expect(later?.call(self, 'a', 2)).toBe(self);
+    expect(fn).toHaveBeenCalledWith('a', 2);
   });
 });

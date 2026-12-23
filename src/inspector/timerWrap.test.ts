@@ -42,7 +42,7 @@ const afterTask = () => new Promise((r) => setTimeout(r, 0));
 function wrapped(inLoop = () => false) {
   const fake = fakeWindow();
   const native = { setTimeout: fake.win.setTimeout, setInterval: fake.win.setInterval };
-  const heard = { inLoop: false, timerRan: vi.fn() };
+  const heard = { inLoop: false, timerRan: vi.fn(), carried: <F>(fn: F) => fn };
   Object.defineProperty(heard, 'inLoop', { get: inLoop });
   const own = wrapTimers(fake.win as never, heard);
   return { ...fake, native, heard, own };

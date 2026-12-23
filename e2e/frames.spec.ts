@@ -53,6 +53,34 @@ test('a page that redraws every frame stops while its screen isn’t in use, and
   await expect(held(page)).toBeVisible();
 });
 
+test('a loop that asks for each frame from a timer stops too, while a clock and a one-off frame still run', async ({
+  page,
+}) => {
+  test.slow();
+  const board = { version: 2, frames: [{ id: 'f_timer', path: '/frames-timer.html', device: 'Laptop', x: 0, y: 0 }] };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  const frame = screen(page, 0);
+  await expect(frame.locator('#title')).toHaveText('Drawn by a frame');
+  await leaveTheScreen(page);
+  await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+  await expect(held(page)).toBeVisible();
+
+  // The timers go on: a clock that draws in a frame, and a frame asked for once.
+  const seconds = Number(await frame.locator('#seconds').textContent());
+  await expect.poll(async () => Number(await frame.locator('#seconds').textContent())).toBeGreaterThan(seconds + 1);
+  await call(page, 'onceLater');
+  await expect(frame.locator('#once')).toHaveText('done');
+  await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+
+  await frame.locator('#count').hover();
+  await expect.poll(() => drawing(page)).toBe(true);
+  await expect(held(page)).toBeHidden();
+  await leaveTheScreen(page);
+  await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+  await expect(held(page)).toBeVisible();
+});
+
 test('while a loop is held, the page’s other frames still run', async ({ page }) => {
   await openFramesPage(page);
   await leaveTheScreen(page);
