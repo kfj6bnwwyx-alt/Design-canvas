@@ -22,6 +22,14 @@ function onAScreen(board: Board, sizes: Record<string, Size>, box: Box): boolean
   });
 }
 
+/** Whether a note with this box would lie wholly on a screen's page or clear of every screen and its label. */
+export function acrossNoScreenEdge(board: Board, sizes: Record<string, Size>, box: Box): boolean {
+  return (
+    onAScreen(board, sizes, box) ||
+    !itemBoxes({ ...board, notes: [], docs: [], headings: [] }, sizes).some((s) => boxesOverlap(box, s))
+  );
+}
+
 /**
  * The top left for a new note wanted at (x, y). A note is drawn turned, so its box is the turned one. It may sit on a
  * screen (that's what notes are for) but never across its edge, and never on a note or a card.
