@@ -1,0 +1,16 @@
+/* The line on a screen after a click that couldn't reach a frame from another site (ClickAgain.tsx). It takes no
+   pointer, so the next click goes to the frame under it; the zoom sheet keeps its size on screen (zoomStyle.ts). */
+.device-click-again {
+  position: absolute;
+  z-index: 1;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--float-solid);
+  color: var(--text);
+  font-size: var(--small);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: 0 0;
+}

@@ -181,6 +181,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     settled: bool,
   },
   'motion-held': { held: bool },
+  'click-again': { at: nullOr(shape({ x: num, y: num })) },
   'page-snapshot': {
     url,
     html: (v) => str(v) && (v as string).length <= MAX_SNAPSHOT,

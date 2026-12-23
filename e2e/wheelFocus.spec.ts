@@ -553,6 +553,9 @@ test.describe('a page with a frame of its own', () => {
     await wheelScrollsFeed(page);
   });
 
+  /** The line saying a click didn't reach the frame (src/shell/ClickAgain.tsx). */
+  const hint = (page: Page) => page.getByText('Click again to use this');
+
   test('in Interact a click in the page’s own frame chooses the screen, and the frame scrolls', async ({ page }) => {
     await openNested(page);
     await page.keyboard.press('i');
@@ -574,6 +577,8 @@ test.describe('a page with a frame of its own', () => {
     await page.mouse.click(box.x + 2 + 20, box.y + 2 + 10);
     await expect(frameIn(page, INNER).contentFrame().locator('#f')).toBeFocused();
     await wheelScrollsFeed(page);
+    // It reached the frame, so there is nothing to explain.
+    await expect(hint(page)).toHaveCount(0);
   });
 
   test('in Interact the click that chooses the screen does not reach a frame from another site, the next does', async ({
@@ -590,10 +595,24 @@ test.describe('a page with a frame of its own', () => {
     const box = await frameIn(page, OTHER).boundingBox();
     if (!box) throw new Error('no frame');
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await wheelScrollsFeed(page);
+    await expect(hint(page)).toBeVisible();
     expect(await clicks()).toBe(0);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    // Sooner than the line's own 3 s: the press took it away.
+    await expect(hint(page)).toHaveCount(0, { timeout: 1500 });
     await expect.poll(clicks).toBe(1);
+  });
+
+  test('in Interact the line about a frame from another site goes on a press on the board', async ({ page }) => {
+    await openNested(page);
+    await page.keyboard.press('i');
+    await quiet(page);
+    const box = await frameIn(page, OTHER).boundingBox();
+    if (!box) throw new Error('no frame');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(hint(page)).toBeVisible();
+    await page.mouse.click(...(await emptyBoard(page)));
+    await expect(hint(page)).toHaveCount(0, { timeout: 1500 });
   });
 
   test('in Interact Esc in the page’s own frame lets go too, unless the frame’s page has a use for it', async ({
