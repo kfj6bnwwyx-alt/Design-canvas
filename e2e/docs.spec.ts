@@ -995,6 +995,35 @@ test('a long document shows formatted to its end on a page too slow to read it i
   await client.close();
 });
 
+test('a document near the longest there may be reads to its end and is edited formatted, and typing changes only its line', async ({
+  page,
+}) => {
+  test.slow();
+  await open(page);
+  const client = await claude();
+  const items = (part: number) =>
+    Array.from({ length: 11 }, (_, i) => `- *a* **b** \`c\` ~~d~~ ${part}.${i}`).join('\n');
+  const text = `${Array.from({ length: 620 }, (_, i) => `## Part ${i}\n\n${items(i)}`).join('\n\n')}\n\nThe end.\n`;
+  expect(text.length).toBeGreaterThan(190_000);
+  await client.callTool({ name: 'write_doc', arguments: { title: 'Everything', text } });
+  await expect(page.locator('.doc-card')).toHaveCount(1);
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await expect(reader).toContainText('The end.', { timeout: 30_000 });
+  await expect(reader.locator('li')).toHaveCount(6820);
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('li')).toHaveCount(6820, { timeout: 30_000 });
+  await expect(richText(page).locator('.md-kept')).toHaveCount(0);
+  await richText(page).getByText('The end.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Really.');
+  await expect(richText(page)).toContainText('The end. Really.');
+  const file = `${DOCS}/everything.md`;
+  await expect.poll(() => fs.readFile(file, 'utf8')).toContain('The end. Really.');
+  expect(await fs.readFile(file, 'utf8')).toContain(text.replace('The end.', 'The end. Really.').trim());
+  await client.close();
+});
+
 test('a footnote shows at the foot of the document, and its marker and note link to each other', async ({ page }) => {
   await open(page);
   const client = await claude();

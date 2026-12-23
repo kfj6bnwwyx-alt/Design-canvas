@@ -8,6 +8,8 @@ import {
   MAX_NODES,
   type MdBlock,
   type MdInline,
+  parseDocument,
+  parseForEditor,
   parseMarkdown,
   parseMarkdownSpans,
   REST_NOTE,
@@ -367,6 +369,21 @@ describe('parseMarkdownSpans: the blocks with where each is in the source', () =
   it('gives nothing for text it could not read as written', () => {
     expect(parseMarkdownSpans(`${'> '.repeat(12)}deep`)).toBeNull();
     expect(parseMarkdownSpans('x'.repeat(200_001))).toBeNull();
+  });
+
+  it('reads a document of more parts than are shown at once whole, but not one block of that many', () => {
+    const list = (n: number) => '- *a* **b** `c`\n'.repeat(n);
+    const sections = Array.from({ length: 12 }, (_, i) => `## Part ${i}\n\n${list(500)}\n`).join('');
+    const spans = parseMarkdownSpans(sections, 60_000) ?? [];
+    expect(spans).toHaveLength(24);
+    expect(JSON.stringify(spans).match(/"t":/g)?.length).toBeGreaterThan(MAX_NODES);
+    expect(parseForEditor(sections, 60_000)).toHaveLength(24);
+    expect(parseMarkdownSpans(list(6000), 60_000)).toBeNull();
+  });
+
+  it('shows a document of that many parts to its end', () => {
+    const blocks = parseDocument(`${'- *a* **b** `c`\n'.repeat(4000)}\nThe end.\n`, 60_000);
+    expect(blocks.at(-1)).toEqual({ t: 'paragraph', children: [{ t: 'text', text: 'The end.' }] });
   });
 
   it('gives the offsets of a text whose lines end in a carriage return alone, or some of them, in the text itself', () => {
