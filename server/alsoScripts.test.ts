@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { problemWithAlso } from './alsoArgs.ts';
-import { alsoProblem } from './alsoScripts.ts';
+import { AlsoScripts, alsoProblem } from './alsoScripts.ts';
 import { DevServer } from './devServer.ts';
 
 let dir: string;
@@ -182,4 +182,69 @@ describe('a script started with the app', () => {
     await statusSoon(dev, (s) => expect(s.also[0].state).toBe('failed'));
     dev.stop();
   }, 20_000);
+});
+
+describe('waiting for --also scripts', () => {
+  const announces = (after: number) =>
+    `node -e "setTimeout(()=>console.log('Local: http://localhost:4999/'),${after});setTimeout(()=>{},8000)"`;
+
+  async function timed(scripts: Record<string, string>, names: string[], wait: number) {
+    await project(scripts);
+    const also = new AlsoScripts(dir, names);
+    const from = Date.now();
+    await also.start(process.env);
+    await also.ready(wait);
+    const took = Date.now() - from;
+    const status = await also.describe();
+    also.stop();
+    return { took, status };
+  }
+
+  it('ends as soon as each has said where it is', async () => {
+    const { took, status } = await timed({ api: announces(600) }, ['api'], 20_000);
+    expect(took).toBeGreaterThanOrEqual(600);
+    expect(took).toBeLessThan(10_000);
+    expect(status[0].unheard).toBeUndefined();
+  });
+
+  it('gives up after the wait, and says which script had not spoken', async () => {
+    const { status } = await timed({ db: 'node -e "setTimeout(()=>{},8000)"' }, ['db'], 500);
+    expect(status[0]).toMatchObject({ state: 'running', unheard: true });
+  });
+
+  it('does not wait for a script that has ended, or that says it only watches files', async () => {
+    const { took } = await timed(
+      {
+        once: 'node -e "0"',
+        watch: `node -e "console.log('Watching for file changes.');setTimeout(()=>{},8000)"`,
+      },
+      ['once', 'watch'],
+      20_000,
+    );
+    expect(took).toBeLessThan(10_000);
+  });
+});
+
+describe('starting the app after its --also scripts', () => {
+  const PRINT = `node -e "setTimeout(()=>{},8000)"`;
+
+  it('says it is starting while it waits, then starts the app; stopping meanwhile starts nothing', async () => {
+    await project({ dev: `node -e "require('fs').writeFileSync('started','');setTimeout(()=>{},8000)"`, db: PRINT });
+    const target = `http://localhost:${await freePort()}`;
+    const started = () => fs.access(path.join(dir, 'started'));
+
+    const stopped = new DevServer(dir, target, false, { also: ['db'], alsoWait: 800 });
+    await stopped.start();
+    expect((await stopped.status()).starting).toBe(true);
+    stopped.stop();
+    await new Promise((r) => setTimeout(r, 1500));
+    await expect(started()).rejects.toThrow();
+
+    const dev = new DevServer(dir, target, false, { also: ['db'], alsoWait: 500 });
+    await dev.start();
+    await expect(started()).rejects.toThrow();
+    await vi.waitFor(started, { timeout: 8000 });
+    expect((await dev.status()).also[0].unheard).toBe(true);
+    dev.stop();
+  });
 });

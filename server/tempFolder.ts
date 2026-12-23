@@ -25,6 +25,16 @@ const within = (parent: string, child: string): boolean => {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 };
 
+/** Whether the project is under `/tmp`, which Codex's sandbox keeps readable whatever it is told to deny. */
+export function isUnderTmp(root: string): boolean {
+  const at = resolved(root);
+  return ['/tmp', '/private/tmp'].some((dir) => within(resolved(dir), at));
+}
+
+/** Added to `tempFolderNote` for a project under `/tmp` while Codex is the agent. */
+export const codexTmpNote =
+  "It's under /tmp, which Codex's sandbox keeps readable, so a run of Codex from the board can read secret files here, such as .env.";
+
 /** Whether the project folder is inside one the system clears, by where each of them really is. */
 export function isInTempFolder(root: string, tmp: string = os.tmpdir()): boolean {
   const at = resolved(root);

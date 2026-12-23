@@ -10,19 +10,21 @@ export const EARLY_PATH = '/__canvas/early.js';
  * tells the inspector which origin may switch it on: the canvas's, on the same
  * host (see src/inspector/handshake.ts). With `early`, the early script goes
  * first, without `defer` or `async`, so it runs before any script of the page's;
- * a draft runs no scripts of its own, so it has no use for it. An error `status` (400 or more) is marked on the tag,
+ * a draft runs no scripts of its own, so it has no use for it. `reviewed` is the origin of a site under review. An error `status` (400 or more) is marked on the tag,
  * so no snapshot is taken of the page where the browser can't say (src/inspector/brokenPage.ts).
  */
 export function injectInspector(
   html: string,
   shellPort?: number,
-  { early = false, status }: { early?: boolean; status?: number } = {},
+  { early = false, status, reviewed }: { early?: boolean; status?: number; reviewed?: string } = {},
 ): string {
   const at = headSpot(html);
   if (html.startsWith(OURS, at)) return html;
   const port = shellPort === undefined ? '' : ` data-shell-port="${shellPort}"`;
   const failed = status !== undefined && status >= 400 ? ` data-page-status="${status}"` : '';
-  const first = early ? `<script src="${EARLY_PATH}" data-canvas-early></script>` : '';
+  // A site under review gets the early script only to keep its own scripts in the canvas (src/inspector/keepInCanvas.ts).
+  const review = reviewed ? ` data-review-origin="${reviewed}"` : '';
+  const first = early || reviewed ? `<script src="${EARLY_PATH}" data-canvas-early${review}></script>` : '';
   const tag = `${first}<script src="${INSPECTOR_PATH}" data-canvas-inspector${port}${failed} defer></script>`;
   return html.slice(0, at) + tag + html.slice(at);
 }

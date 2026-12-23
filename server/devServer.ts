@@ -49,6 +49,9 @@ export async function findDevCommand(root: string): Promise<DevCommand | null> {
 /** How long the target's port may stay empty after the script first says where it is, before the canvas follows it. */
 const FOLLOW_GRACE = 3000;
 
+/** How long the app's start waits for the `--also` scripts to say where they are. */
+const ALSO_WAIT = 15_000;
+
 interface DevServerOptions {
   /** The canvas's own ports, which the app is never followed to. */
   ownPorts?: () => number[];
@@ -56,6 +59,8 @@ interface DevServerOptions {
   grace?: number;
   /** Scripts of the project's package.json to start before the app's, named by the person on the command line. */
   also?: string[];
+  /** In place of `ALSO_WAIT`. */
+  alsoWait?: number;
 }
 
 /** What the status says while there's no app at all. */
@@ -91,6 +96,9 @@ export class DevServer {
   private readonly follower: Follower;
   /** Scripts started before the app's, which the person asked for by name. */
   private readonly also: AlsoScripts;
+  private readonly alsoWait: number;
+  /** The start under way while it waits for those scripts; cleared by `stop`, which calls it off. */
+  private launching: object | null = null;
   /** The status check under way: several pages polling at once get the same answer, not a check each. */
   private reaching: Promise<boolean> | null = null;
 
@@ -102,6 +110,7 @@ export class DevServer {
   ) {
     this.address = typeof target === 'string' ? new AppAddress(target) : target;
     this.also = new AlsoScripts(root, options.also ?? []);
+    this.alsoWait = options.alsoWait ?? ALSO_WAIT;
     this.follower = new Follower(
       this.address,
       { answers, servesPage },
@@ -126,7 +135,7 @@ export class DevServer {
       runs: command?.text ?? null,
       overriddenBy: command?.overriddenBy ?? null,
       folder: this.root,
-      starting: !!this.child,
+      starting: !!this.child || !!this.launching,
       output: this.output,
       failed: this.failed && !up,
       shownFrom: this.address.movedTo,
@@ -178,16 +187,31 @@ export class DevServer {
 
   /** Start it, unless it's already going. Returns false when this project has nothing to run. */
   async start(): Promise<boolean> {
-    if (this.child) return true;
+    if (this.child || this.launching) return true;
     const command = this.noApp ? null : await this.command();
     if (!command) return false;
+    if (this.launching) return true;
     this.output = '';
     this.handedOff = false;
     this.failed = false;
     // A new run says afresh where it is.
     this.follower.reset();
     // What the app needs goes first, the same way. Nothing it prints says where the app is.
+    const launch = {};
+    this.launching = launch;
     await this.also.start(process.env);
+    if (this.launching !== launch) return true;
+    if (!this.also.any) this.launch(command);
+    // Not waited for here: the page asks how it's going, and is told it's starting.
+    else
+      void this.also.ready(this.alsoWait).then(() => {
+        if (this.launching === launch) this.launch(command);
+      });
+    return true;
+  }
+
+  private launch(command: DevCommand): void {
+    this.launching = null;
     // Its own process group, so stopping it takes the server the runner started, too.
     const child = spawn(command.runner, ['run', command.script], {
       cwd: this.root,
@@ -221,10 +245,10 @@ export class DevServer {
     });
     // Once its output is all read, so what it said last counts.
     child.once('close', ended);
-    return true;
   }
 
   stop(): void {
+    this.launching = null;
     this.also.stop();
     const pid = this.child?.pid;
     this.child = null;
