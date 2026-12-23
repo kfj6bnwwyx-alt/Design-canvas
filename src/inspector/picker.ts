@@ -48,6 +48,8 @@ export class Picker {
      * `dispatchEvent`) is the page's business: it isn't selected from and it isn't stopped.
      */
     private readonly trusted: (e: Event) => boolean = (e) => e.isTrusted,
+    /** How the selection's tokens are named: tried on the element, or (`declaredUse.ts`) read without writing to it. */
+    private readonly tokenNames: Parameters<typeof snapshot>[3] = true,
   ) {
     this.listen();
   }
@@ -60,7 +62,7 @@ export class Picker {
   private sendSelected(again: boolean, under?: InspectMode, at?: ClickAt): void {
     const el = this.selected;
     if (!el) return;
-    const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el), true);
+    const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el), this.tokenNames);
     this.send(
       again
         ? { type: 'selected', element, again }

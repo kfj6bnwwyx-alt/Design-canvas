@@ -8,6 +8,7 @@ import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/prot
 import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../shared/published.ts';
 import { boardOrigins, isBoardOrigin } from './boardOrigin.ts';
 import { watchContentHeight } from './contentHeight.ts';
+import { declaredUse } from './declaredUse.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForWelcome } from './handshake.ts';
 import { Overlay } from './overlay.ts';
@@ -101,7 +102,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   // Before the picker, which swallows what it listens for.
   // Unchosen until the board says so (`set-focus`): Inspect and Comment hand every linked screen the pointer.
   const wheel = forwardCanvasGestures(send, currentMode, (action) => !BOARD_ONLY_ACTIONS.has(action));
-  const picker = new Picker(send, currentMode, registry, overlay, () => []);
+  // Tokens are named from the declarations alone: this inspector tries nothing on the page's elements.
+  const picker = new Picker(send, currentMode, registry, overlay, () => [], undefined, false, undefined, declaredUse);
   const pins = new PinTracker(send);
   const parts: InspectorParts = {
     send,
