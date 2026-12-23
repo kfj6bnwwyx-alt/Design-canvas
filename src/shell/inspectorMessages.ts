@@ -4,6 +4,7 @@ import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
 import { classAnswers } from './classAnswers.ts';
+import { clickAgain } from './clickAgain.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
@@ -385,7 +386,11 @@ export function handleInspectorMessage(
     case 'wheel-kept':
       boardWheel.kept(frameId, inspectors.iframe(frameId), performance.now());
       break;
+    case 'click-again':
+      clickAgain.say(frameId, msg.at);
+      break;
     case 'pressed':
+      clickAgain.press();
       if (screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
       break;
     case 'keyed':

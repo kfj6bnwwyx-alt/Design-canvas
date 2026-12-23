@@ -130,4 +130,61 @@ describe('the press that chose a screen, passed into a frame of the page’s own
     expect(() => replay.chosen()).not.toThrow();
     expect(heard).toEqual([]);
   });
+
+  it('is said, at the press, for a frame it can’t reach that is what was pressed', () => {
+    const { frame, doc } = frameAt({ left: 20, top: 30, width: 400, height: 300 });
+    const listened = listen(doc, 'zoom');
+    Object.defineProperty(frame, 'contentDocument', { get: () => null });
+    const said: unknown[] = [];
+    replay = new FrameReplay(
+      document,
+      () => interacting,
+      () => clock,
+      (at) => said.push(at),
+    );
+    document.elementFromPoint = (x, y) => (x === 30 && y === 40 ? frame : document.body);
+    replay.noted(press(30, 40));
+    replay.chosen();
+    expect(said).toEqual([{ x: 30, y: 40 }]);
+    // Something of the page's own over the frame took the press.
+    document.elementFromPoint = () => document.body;
+    replay.noted(press(30, 40));
+    replay.chosen();
+    expect(said).toHaveLength(1);
+    expect(listened).toEqual([]);
+  });
+
+  it('is said for a frame from another site inside a frame of the page’s own, at the press in the page', () => {
+    const outer = frameAt({ left: 100, top: 100, width: 500, height: 500 });
+    const inner = frameAt({ left: 10, top: 10, width: 200, height: 200 }, outer.doc);
+    Object.defineProperty(inner.frame, 'contentDocument', { get: () => null });
+    document.elementFromPoint = () => outer.frame;
+    outer.doc.elementFromPoint = (x, y) => (x === 50 && y === 50 ? inner.frame : null);
+    const said: unknown[] = [];
+    replay = new FrameReplay(
+      document,
+      () => interacting,
+      () => clock,
+      (at) => said.push(at),
+    );
+    replay.noted(press(150, 150));
+    replay.chosen();
+    expect(said).toEqual([{ x: 150, y: 150 }]);
+  });
+
+  it('is not said for a frame that was reached', () => {
+    const { frame, doc } = frameAt({ left: 0, top: 0, width: 400, height: 300 });
+    listen(doc, 'zoom');
+    document.elementFromPoint = () => frame;
+    const said: unknown[] = [];
+    replay = new FrameReplay(
+      document,
+      () => interacting,
+      () => clock,
+      (at) => said.push(at),
+    );
+    replay.noted(press(10, 10));
+    replay.chosen();
+    expect(said).toEqual([]);
+  });
 });

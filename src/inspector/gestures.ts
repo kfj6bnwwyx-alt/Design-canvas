@@ -43,9 +43,23 @@ export function forwardCanvasGestures(
     if (document.hidden) endGestures();
   });
   // The press that chooses the screen lands on the page, not on a frame of its own under the pointer: pass it on there.
-  const replay = new FrameReplay(document, () => mode() === 'interact');
+  const replay = new FrameReplay(
+    document,
+    () => mode() === 'interact',
+    undefined,
+    (at) => sayClickAgain(send, at),
+  );
   window.addEventListener('pointerdown', (e) => e.isTrusted && replay.noted(e), CAPTURE);
   return shieldUntilChosen(wheel, undefined, replay);
+}
+
+/**
+ * The board shows a line at `at` saying the click didn't reach the frame there. The next click into the frame is heard
+ * only as the focus leaving this window for it, so that takes the line away.
+ */
+function sayClickAgain(send: Send, at: { x: number; y: number }): void {
+  send({ type: 'click-again', at });
+  window.addEventListener('blur', () => send({ type: 'click-again', at: null }), { once: true });
 }
 
 /** Middle-button drags pan the canvas. Returns how to end one in flight. */
