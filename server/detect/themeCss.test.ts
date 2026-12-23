@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cpuTime } from '../../scripts/cpuTime.ts';
-import { parseThemeCss, stripComments } from './themeCss.ts';
+import { parseThemeCss, readThemeInto, stripComments } from './themeCss.ts';
 
 describe('stripComments', () => {
   it('removes comments in one pass, including an unterminated one', () => {
@@ -81,5 +81,38 @@ describe('parseThemeCss', () => {
         --color-primary: red;
       }`),
     ).toEqual({ colors: ['primary', 'brand-500', 'surface'] });
+  });
+});
+
+describe('a theme that resets names', () => {
+  it('drops the names of a namespace declared before, and says Tailwind’s own are gone', () => {
+    const css =
+      '@theme { --color-old: red; --color-*: initial; --color-brand: blue; --radius-*: initial; --radius-card: 9px; }';
+    expect(parseThemeCss(css)).toEqual({
+      colors: ['brand'],
+      radius: { card: 9 },
+      removed: ['color-*', 'radius-*'],
+    });
+  });
+
+  it('drops one name, a family of them, or everything', () => {
+    expect(parseThemeCss('@theme { --color-red-*: initial; --color-lime-500: initial; --text-xs: initial; }')).toEqual({
+      removed: ['color-red-*', 'color-lime-500', 'text-xs'],
+    });
+    const all = parseThemeCss(
+      '@theme { --color-a: red; --text-b: 9px; --leading-c: 1; --*: initial; --color-z: red; }',
+    );
+    expect(all).toMatchObject({ colors: ['z'], removed: ['*'] });
+    expect(all.text).toBeUndefined();
+    expect(all.leadings).toBeUndefined();
+  });
+
+  it('clears in a later sheet what an earlier one declared', () => {
+    const theme = parseThemeCss('@theme { --spacing-gutter: 40px; --leading-tight: 1; --radius-a: 3px; }');
+    readThemeInto(theme, '@theme { --spacing-gutter: initial; --leading-*: initial; --radius-a: initial; }');
+    expect(theme.spacingTokens ?? []).toEqual([]);
+    expect(theme.spacingNames ?? {}).toEqual({});
+    expect(theme.leadings).toBeUndefined();
+    expect(theme.radius).toBeUndefined();
   });
 });

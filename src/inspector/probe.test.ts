@@ -21,7 +21,8 @@ function fakeElement(opts: {
     const on = playing.find((p) => p.prop === prop);
     return on && !opts.locked?.includes(prop) ? computeOf(prop, on.value) : (opts.base[prop] ?? '');
   };
-  const parent = {};
+  // A box with no size: what a percent refers to is compared with a browser's in e2e/importantPercent.spec.ts.
+  const parent = { getBoundingClientRect: () => ({ width: 0, height: 0 }) };
   vi.stubGlobal('getComputedStyle', (target: unknown) => ({
     getPropertyValue: target === parent ? (prop: string) => opts.parentBase?.[prop] ?? '' : read,
     get rowGap() {

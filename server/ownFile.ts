@@ -30,7 +30,7 @@ export const isFileError = (err: unknown): boolean => typeof (err as NodeJS.Errn
 const NO_LINKS = constants.O_NOFOLLOW ?? 0;
 
 /** Whether `dir` really is that folder of the project, with no link on the way to it. */
-async function isRealFolder(root: string, dir: string): Promise<boolean> {
+export async function isRealFolder(root: string, dir: string): Promise<boolean> {
   const [realRoot, realDir] = await Promise.all([fs.realpath(root), fs.realpath(dir)]);
   return realDir === path.join(realRoot, path.relative(root, dir));
 }

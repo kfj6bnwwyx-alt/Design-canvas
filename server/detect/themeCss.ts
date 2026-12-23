@@ -1,57 +1,70 @@
 import type { TailwindTheme } from '../../src/shared/project.ts';
+import { covers } from '../../src/shared/themeNames.ts';
+
+type Theme = Omit<TailwindTheme, 'version'>;
 
 /**
  * The spacing, font sizes, radii, breakpoints and colour names set in `@theme { … }` blocks.
  * Only plain lengths (px, rem) are read; `calc()` and `var()` values are skipped.
  */
-export function parseThemeCss(css: string): Omit<TailwindTheme, 'version'> {
-  const out: Omit<TailwindTheme, 'version'> = {};
-  for (const body of themeBodies(stripComments(css))) {
-    for (const [, name, value] of body.matchAll(/--([\w-]+|spacing-\*)\s*:\s*([^;]+);?/g)) {
-      readDeclaration(out, name, value.trim());
-    }
-  }
+export function parseThemeCss(css: string): Theme {
+  const out: Theme = {};
+  readThemeInto(out, css);
   return out;
 }
 
-/** One declaration of a theme: a spacing name's own record, a line-height name, and the lengths and colours it sets. */
-function readDeclaration(out: Omit<TailwindTheme, 'version'>, name: string, value: string): void {
-  if (name.startsWith('spacing-') && addSpacingToken(out, name.slice(8), value)) return;
+/** Read a sheet's `@theme` blocks over what the sheets before it gave, so its resets clear theirs. */
+export function readThemeInto(out: Theme, css: string): void {
+  for (const body of themeBodies(stripComments(css))) {
+    for (const [, name, value] of body.matchAll(/--([\w-]*\*|[\w-]+)\s*:\s*([^;]+);?/g)) {
+      const text = value.trim();
+      if (text === 'initial' || text === 'unset') reset(out, name);
+      else if (!name.endsWith('*')) readDeclaration(out, name, text);
+    }
+  }
+}
+
+/** The lists of a theme, and the namespace each holds the names of. */
+const LISTS = { colors: 'color-', leadings: 'leading-', spacingTokens: 'spacing-' } as const;
+const TABLES = { text: 'text-', radius: 'radius-', breakpoints: 'breakpoint-', spacingNames: 'spacing-' } as const;
+
+/** `--color-old: initial` or `--color-*: initial`: names declared so far go, and Tailwind's own are noted as gone. */
+function reset(out: Theme, pattern: string): void {
+  for (const key of Object.keys(LISTS) as (keyof typeof LISTS)[]) {
+    const kept = out[key]?.filter((name) => !covers(pattern, LISTS[key] + name));
+    if (kept?.length) out[key] = kept;
+    else delete out[key];
+  }
+  for (const key of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
+    const kept = Object.entries(out[key] ?? {}).filter(([name]) => !covers(pattern, TABLES[key] + name));
+    if (kept.length) out[key] = Object.fromEntries(kept);
+    else delete out[key];
+  }
+  // Tailwind names no `--spacing-*` of its own: there is nothing more to take away.
+  if (pattern.startsWith('spacing-')) return;
+  const removed = out.removed ?? [];
+  if (removed.length < MAX_COLORS && !removed.includes(pattern)) out.removed = [...removed, pattern];
+}
+
+/** One declaration of a theme: a spacing name, whatever its value, a line-height name, and the lengths and colours it sets. */
+function readDeclaration(out: Theme, name: string, value: string): void {
+  if (/^spacing-[\w-]+$/.test(name)) addName(out, 'spacingTokens', name.slice(8));
   const px = toPx(value);
   if (/^leading-[\w-]+$/.test(name)) addName(out, 'leadings', name.slice(8));
   if (px !== null) addToTheme(out, name, px);
   else if (isColorName(name)) addName(out, 'colors', name.slice(6));
 }
 
-/**
- * A `--spacing-*` declaration as a name of its own: kept whatever its value, taken away by `initial` (`--spacing-*:
- * initial` resets them all). True for a reset, which has no more to read. A name that isn't a class part is left to
- * the scale to write in the arbitrary form.
- */
-function addSpacingToken(out: Omit<TailwindTheme, 'version'>, name: string, value: string): boolean {
-  if (value === 'initial' || value === 'unset') {
-    const gone = (list: string[] | undefined) => (name === '*' ? [] : (list ?? []).filter((n) => n !== name));
-    out.spacingTokens = gone(out.spacingTokens);
-    if (name === '*') delete out.spacingNames;
-    else if (out.spacingNames) delete out.spacingNames[name];
-    return true;
-  }
-  if (name === '*' || !/^[\w-]+$/.test(name)) return false;
-  const names = out.spacingTokens ?? [];
-  if (names.length < MAX_COLORS && !names.includes(name)) out.spacingTokens = [...names, name];
-  return false;
-}
-
 /** `--color-brand-500` names a colour, whatever its value (`#f00`, `oklch()`, `var()`). */
 const isColorName = (name: string) => /^color-[\w-]+$/.test(name);
 const MAX_COLORS = 2000;
 
-function addName(out: Omit<TailwindTheme, 'version'>, list: 'colors' | 'leadings', name: string): void {
+function addName(out: Theme, list: keyof typeof LISTS, name: string): void {
   const names = out[list] ?? [];
   if (names.length < MAX_COLORS && !names.includes(name)) out[list] = [...names, name];
 }
 
-function addToTheme(out: Omit<TailwindTheme, 'version'>, name: string, px: number): void {
+function addToTheme(out: Theme, name: string, px: number): void {
   if (name === 'spacing') out.spacing = px;
   else if (/^spacing-[\w-]+$/.test(name)) out.spacingNames = { ...out.spacingNames, [name.slice(8)]: px };
   else if (/^text-[\w-]+$/.test(name) && !name.includes('--')) out.text = { ...out.text, [name.slice(5)]: px };

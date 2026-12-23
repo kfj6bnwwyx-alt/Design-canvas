@@ -99,6 +99,11 @@ export interface TailwindTheme {
    * Tailwind's own palette no colour. Absent: unknown, so a name that isn't another utility is taken as one.
    */
   paletteRead?: boolean;
+  /**
+   * v4 names the theme takes away with `initial`, without the leading `--`: `color-*`, `color-red-*`, `text-xs`, or `*`
+   * for all. Tailwind's own names they cover are gone; the ones the theme declares after are in the lists above.
+   */
+  removed?: string[];
   /** Breakpoints by name (`md` = 768) from v3 `screens` or v4 `--breakpoint-*`, merged over the defaults. */
   breakpoints?: Record<string, number>;
   /**
