@@ -399,3 +399,9 @@ test('a theme the page puts on by itself names the tokens in force without choos
     .evaluate((el) => el.classList.remove('dark'));
   await expect(fill(page).locator('.color-value')).toHaveText('--brand');
 });
+
+test('of two tokens that compute alike, the one whose rule the cascade takes is named', async ({ page }) => {
+  // `--surface` is on a heavier selector, `--card` on an unlayered one, which beats every layer.
+  await selectOn(page, '/tie.html', '.tie', 'div.tie');
+  await expect(fill(page).locator('.color-value')).toHaveText('--card');
+});
