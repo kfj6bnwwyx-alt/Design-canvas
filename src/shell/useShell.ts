@@ -66,6 +66,7 @@ import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { behindDialog, useShortcuts } from './useShortcuts.ts';
+import { useSimilar } from './useSimilar.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useSnapshotRequests } from './useSnapshotRequests.ts';
 import { useTrouble } from './useTrouble.ts';
@@ -157,9 +158,11 @@ export function useShell(): ShellView {
   useRefreshOnTheme(editing.tokens.refresh, ui.themeChoice);
   const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
   useDeviceWindows(inspectors, board?.frames);
+  const similar = useSimilar(inspectors, frames, elementSel, names);
   const sendSettings = (frameId: string) => {
     sendInspectorSettings(frameId);
     sendFocus(frameId);
+    similar.tell(frameId);
   };
   const snapshots = useSnapshotReading(status.connected, selection);
   const actions = useBoardActions({
@@ -236,6 +239,7 @@ export function useShell(): ShellView {
     layered: boards.layered,
     commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
     keepLive: ui.keepLive,
+    counting: similar.version,
     pageLeaving: status.pageLeaving,
   });
   const { draftText, history, pageMoved } = useBoardHistory({
@@ -452,7 +456,7 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors),
+      selection: selectionDomain(selection, ui, inspectors, similar),
       outline: { ...outline, ...placing },
       edits: editsDomain(editing, ui),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),

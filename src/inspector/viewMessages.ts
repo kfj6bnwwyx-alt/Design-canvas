@@ -20,12 +20,19 @@ const READING: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type']>
   'set-focus',
 ]);
 
+const SNAPSHOT_ONLY: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type']>([
+  'press-at',
+  'link-at',
+  'select-anchored',
+  'show-similar',
+]);
+
 /**
  * Whether a message from a board is one the inspector that only reads acts on. `press-at` is a last-seen snapshot's
- * alone (`snapshotPage`: the server marked this page's tag), as are `link-at` and `select-anchored`, which picks again
- * what was picked on the snapshot this one replaced: it picks at a point with nobody pointing, which a
- * published draft or a person's site must not let a board do (`describe-at` is left out for the same reason).
+ * alone (`snapshotPage`: the server marked this page's tag), as are `link-at`, `show-similar` and `select-anchored`,
+ * which picks again what was picked on the snapshot this one replaced: it picks at a point with nobody pointing, which a
+ * published draft or a person's site must not let a board do (`describe-at` is left out for the same reason), and a
+ * published board has no such control.
  */
 export const isReadingMessage = (msg: ShellMessage, snapshotPage = false): boolean =>
-  READING.has(msg.type) ||
-  (snapshotPage && (msg.type === 'press-at' || msg.type === 'link-at' || msg.type === 'select-anchored'));
+  READING.has(msg.type) || (snapshotPage && SNAPSHOT_ONLY.has(msg.type));

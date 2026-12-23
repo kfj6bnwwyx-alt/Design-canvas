@@ -2,10 +2,12 @@ import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { CopyName } from './CopyName.tsx';
 import type { Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
+import { SimilarSection } from './SimilarSection.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
 import type { CssScale } from './scaleCore.ts';
 import { partOfFont, replacesToken } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
+import type { SimilarApi } from './useSimilar.ts';
 import { overriddenWarning } from './variantOverride.ts';
 
 interface Props {
@@ -34,6 +36,8 @@ interface Props {
   onReset: () => void;
   /** Picked on a last-seen snapshot: its values are shown, and nothing can be changed (SPEC.md, "Last-seen snapshots"). */
   readOnly?: boolean;
+  /** Outlining and counting what is like it. */
+  similar?: SimilarApi;
 }
 
 /** Why a snapshot's values can't be changed. */
@@ -150,6 +154,7 @@ export function SelectionPanel({
   onSelectParent,
   onReset,
   readOnly = false,
+  similar,
 }: Props) {
   const group = {
     el,
@@ -178,6 +183,7 @@ export function SelectionPanel({
       ) : (
         <ScopeSwitch scoped={!!scope} device={device} onChange={onScopeChange} />
       )}
+      {similar && <SimilarSection similar={similar} />}
       {/* A disabled fieldset turns off every control in it: nothing here can send a change. */}
       <fieldset className="sel-fields" disabled={readOnly}>
         <LayoutGroup {...group} />

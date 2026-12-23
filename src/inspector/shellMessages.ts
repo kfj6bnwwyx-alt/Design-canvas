@@ -11,6 +11,7 @@ import type { Previews } from './previews.ts';
 import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import type { ScriptLoads } from './scriptLoads.ts';
+import type { SimilarMarks } from './similarMarks.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { StyleChanges } from './styleChanges.ts';
 import type { ThemeOverride } from './theme.ts';
@@ -37,6 +38,8 @@ export interface InspectorParts {
   scripts?: Pick<ScriptLoads, 'lastAt'>;
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
+  /** Outlining what is like the selection; a published board's inspector has none. */
+  similar?: Pick<SimilarMarks, 'set'>;
   /** Whether the board is using this screen itself. */
   use: Pick<BoardUse, 'set'>;
   holdMotion: (hold: boolean) => void;
@@ -164,6 +167,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'working':
       parts.working.set(msg.selector);
+      break;
+    case 'show-similar':
+      parts.similar?.set(msg.ask);
       break;
     case 'busy':
       parts.use.set(msg.busy);

@@ -295,6 +295,19 @@ Editing a token's own value (phase 6b). Detected tokens are CSS custom propertie
 | Only live screens | A resting screen is woken to be read; a snapshot isn't asked for the page's list of tokens | None |
 | A real Tailwind 4 `@theme` isn't in a browser flow | A browser never sees `@theme`: Tailwind compiles it to a `@layer theme { :root, :host { … } }` rule, and compiling one needs Tailwind, which `fixtures/tailwind-html` doesn't install (its `package.json` only makes detection read Tailwind 4). `e2e/tokens.spec.ts` edits a token from a hand-written rule of that compiled shape (`--card-pad`); reading `@theme` source for the project's scale is unit-tested (`server/detect/themeCss.ts`). Tried by hand on a real Tailwind 4.3.5 + Vite build: detection, the scale steps, every class the canvas writes (613 candidates all real Tailwind classes but a plugin-only colour), the panel (31 tokens, grouped, `--tw-*` hidden, only used theme variables are emitted so the 500 cap isn't reached), the preview and `declaredIn` all agree with the compiled CSS | Check a real Tailwind 4 project by hand |
 
+## Show similar
+
+It goes by what the page shows, so it can be wrong both ways. The rule is in SPEC.md, "Show similar".
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| No component names | It finds elements with the same tag, classes and structure, not instances of a component. Claude is told so, and to check in source that they come from one place | An optional source-mapping plugin per framework, which could also name the component | Weeks, per framework |
+| It can take too many | Two components that happen to be built alike match: a bare `div` with one `span`, an `li` with no classes, two cards that differ only in their text or in an inline style. Siblings that share at least half their classes are taken as one kind, so a variant (`btn btn-primary` beside `btn btn-secondary` with the same children) matches too, which may be wanted or not | Let the person take one out, or choose exact classes only | Days |
+| It can miss some | An optional child (a badge on some cards) or formatting in running text (a `b` in one paragraph) changes the shape; a class that only one on another page has (`is-open`, with none on the selected element's page) makes it unlike; so do hashed classes that differ between pages, and utility classes set per instance | Compare shapes and classes by likeness rather than exactly, at the cost of taking more that aren't | Days |
+| Only what shows, where it shows | An element with no size (in a closed menu, or hidden at a screen's width) isn't counted, nor one in a closed shadow root or a frame inside the page. A change inside an open shadow root isn't seen until something else on the page changes | Watch the roots as snapshots do (`shadowWatch.ts`) | Small |
+| Only pages on the board | The count an edit carries is for the board's screens: a component used on forty pages with two on the board says two pages' worth | None planned: Claude searches the source | |
+| It turns itself off | It goes when something else is selected, which includes the page loading again and the element being found afresh. The count is kept for the session only, except on the edits that carry it | Follow the selection to its new element after a load | Small |
+
 ## Tokens on an element
 
 An element's fields name the token a value comes from, a token can be chosen for a field, and the edit carries `token` and `fromToken`. Read from the live page, a last-seen snapshot, and a live screen on a published board.

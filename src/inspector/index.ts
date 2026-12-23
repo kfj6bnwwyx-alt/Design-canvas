@@ -19,6 +19,7 @@ import { Previews } from './previews.ts';
 import { ElementRegistry } from './registry.ts';
 import { ScriptLoads } from './scriptLoads.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
+import { SimilarMarks } from './similarMarks.ts';
 import { resolveSelector } from './snapshot.ts';
 import { StyleChanges } from './styleChanges.ts';
 import { TextEditor } from './textEditor.ts';
@@ -58,7 +59,7 @@ function start(shellOrigin: string): void {
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }));
-  const { parts, overlay, picker, pins, working, previews, chosen, use, styles, scripts } = createParts(
+  const { parts, overlay, picker, pins, working, similar, previews, chosen, use, styles, scripts } = createParts(
     send,
     motion.allow,
   );
@@ -68,10 +69,14 @@ function start(shellOrigin: string): void {
       const boxes = picker.draw();
       const pinned = pins.update();
       const marked = working.update();
-      return boxes || pinned || marked;
+      const outlined = similar.update();
+      return boxes || pinned || marked || outlined;
     },
-    changed: () => pins.pageChanged(),
-    busy: () => picker.active || pins.active || working.active,
+    changed: () => {
+      pins.pageChanged();
+      similar.pageChanged();
+    },
+    busy: () => picker.active || pins.active || working.active || similar.active,
     // Claude working on something in it, focus in it, the board having chosen it or using it itself count as using it
     // (inUse.ts).
     inUse: () => picker.inUse || working.active || chosen() || use.active || pageHasFocus(),
@@ -128,6 +133,11 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   );
   const pins = new PinTracker(send);
   const working = new WorkingMark((rect) => overlay.drawWorking(rect), resolveSelector);
+  const similar = new SimilarMarks(
+    send,
+    (rects) => overlay.drawSimilar(rects),
+    () => picker.selected,
+  );
   const use = new BoardUse();
   // A page that sets its own adoptedStyleSheets drops the preview; it is put back as the pointer comes over, as the shield is.
   const tokenPreview = new TokenPreview();
@@ -150,6 +160,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     themeFollow,
     pins,
     working,
+    similar,
     use,
     holdMotion,
     windowUnits: new WindowUnits(),
@@ -162,5 +173,5 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       skip: (el) => el.localName.startsWith('canvas-inspector'),
     }),
   };
-  return { parts, overlay, picker, pins, working, previews, chosen, use, styles, scripts };
+  return { parts, overlay, picker, pins, working, similar, previews, chosen, use, styles, scripts };
 }

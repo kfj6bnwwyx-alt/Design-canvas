@@ -1,0 +1,66 @@
+/* Show similar, under what's selected: the switch, then how many each screen has (SimilarSection.tsx). */
+
+.similar {
+  padding: 8px 12px 0;
+}
+
+.similar-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.similar-toggle:has(input:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+
+.similar-toggle input {
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+
+.similar-total {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.similar-screens {
+  overflow-y: auto;
+  /* Six and a half rows: the half says there are more. */
+  max-height: 143px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.similar-screens li {
+  display: flex;
+  gap: 8px;
+  min-height: 22px;
+  align-items: center;
+}
+
+.similar-screens .is-none {
+  color: var(--muted);
+}
+
+.similar-name {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.similar-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.similar-status {
+  margin: 4px 0 0;
+  color: var(--muted);
+}

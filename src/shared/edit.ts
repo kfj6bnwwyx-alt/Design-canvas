@@ -1,5 +1,7 @@
 // The edit payload handed to the LLM. Mirrors "5. Edit payload" in SPEC.md.
 
+import type { SimilarReach } from './similar.ts';
+
 export type Framework = 'react' | 'vue' | 'angular' | 'svelte' | 'html' | 'unknown';
 export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
 /**
@@ -128,6 +130,11 @@ interface EditBase {
 
 export interface ElementEdit extends EditBase {
   element: EditElement;
+  /**
+   * How many elements like it the board's screens show, as *Show similar* last counted it; absent when it hasn't for this
+   * element. Unlike `element.similar` it goes by structure too, and covers every page on the board.
+   */
+  similar?: SimilarReach;
   token?: undefined;
 }
 
@@ -135,6 +142,7 @@ export interface ElementEdit extends EditBase {
 export interface TokenEdit extends EditBase {
   token: TokenTarget;
   element?: undefined;
+  similar?: undefined;
 }
 
 export type Edit = ElementEdit | TokenEdit;

@@ -39,6 +39,12 @@ export const GUIDES = {
    that the variant still overrides at that width.
 4. If the element is rendered from a shared component, change the component unless that would clearly affect
    other places the user didn't mean to change; say which you chose in the note.
+   An edit may carry "similar" (similarOnBoard in canvas://edits/{id}/context): the user had the canvas count the
+   elements like this one, by tag, classes and structure, over the pages on the board. "count" includes this one, with
+   each page counted once; "screens" is how many screens show one; "atLeast" means there may be more. A count above one
+   means the element is probably one instance of a shared component or of repeated markup, and the user has seen the
+   others outlined: change the shared source, so all of them change, unless the user's words say only this one. The
+   count is of what looks alike, not of a component by name: check in source that they do come from one place.
 5. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason) if you couldn't.
    The canvas then re-measures the element in the running app and marks the edit verified, or failed with the
    difference, so report honestly. On a board reviewing a deployed site it stays applied until the change is deployed.

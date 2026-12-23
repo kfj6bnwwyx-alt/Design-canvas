@@ -144,6 +144,17 @@ describe('an element edit that names tokens, and what its context says', () => {
     expect(out.changeTokens).toEqual({ '--surface': ['src/theme.css'], '--card': ['src/theme.css', 'src/dark.css'] });
   });
 
+  it('gives how many elements are like it on the board, which make a shared component likely', () => {
+    expect(editContext(edit, project as never)).toMatchObject({ similarOnBoard: null, sharedComponentLikely: false });
+    const counted: Edit = { ...edit, similar: { count: 5, screens: 2 } };
+    expect(editContext(counted, project as never)).toMatchObject({
+      similarOnBoard: { count: 5, screens: 2 },
+      sharedComponentLikely: true,
+    });
+    const alone: Edit = { ...edit, similar: { count: 1, screens: 3 } };
+    expect(editContext(alone, project as never).sharedComponentLikely).toBe(false);
+  });
+
   it('has none for an edit that names no token', () => {
     const plain = { ...edit, changes: [edit.changes[1]] } as Edit;
     expect(editContext(plain, project as never).changeTokens).toEqual({});

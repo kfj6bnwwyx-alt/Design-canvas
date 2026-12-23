@@ -34,6 +34,9 @@ const FROM_SNAPSHOT: ReadonlySet<Type> = new Set<Type>([
   'link-clicked',
 ]);
 
+/** Taken from both, whichever the screen is showing: the count says which it came from (similarCounts.ts). */
+const FROM_EITHER: ReadonlySet<Type> = new Set<Type>(['similar-found']);
+
 /**
  * What a snapshot's inspector says of an element, put on the page the screen shows: the snapshot is served at an
  * address of its own, which isn't where anything is anchored, so a pin made on it lands on the same element of the live
@@ -47,7 +50,8 @@ export function onPage(msg: InspectorMessage, from: string, page: string): Inspe
 }
 
 /** Whether the board acts on this from a snapshot's inspector (`ready` apart, which `snapshotReady` takes). */
-export const takenFromSnapshot = (msg: InspectorMessage): boolean => FROM_SNAPSHOT.has(msg.type);
+export const takenFromSnapshot = (msg: InspectorMessage): boolean =>
+  FROM_SNAPSHOT.has(msg.type) || FROM_EITHER.has(msg.type);
 
 /**
  * Whether the board acts on this from the live page while its screen is showing a snapshot that can be inspected. The
@@ -58,4 +62,4 @@ export const takenFromLive = (msg: InspectorMessage, snapshotReading: boolean): 
   !snapshotReading || !FROM_SNAPSHOT.has(msg.type);
 
 /** What goes to a snapshot's inspector: what it reads, nothing that would change a page. It's sent where no origin can be named. */
-export const sentToSnapshot = (msg: ShellMessage): boolean => isReadingMessage(msg);
+export const sentToSnapshot = (msg: ShellMessage): boolean => isReadingMessage(msg) || msg.type === 'show-similar';

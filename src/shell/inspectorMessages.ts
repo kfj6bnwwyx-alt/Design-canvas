@@ -16,6 +16,7 @@ import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { similarCounts } from './similarCounts.ts';
 import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
@@ -427,6 +428,9 @@ export function handleInspectorMessage(
       break;
     case 'styles-changed':
       stylesChanged(frameId, msg);
+      break;
+    case 'similar-found':
+      similarCounts.answered(frameId, msg, from === SNAPSHOT_FROM);
       break;
     case 'comment-at':
       commentClicked(frameId, msg, ctx);
