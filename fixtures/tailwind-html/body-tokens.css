@@ -1,0 +1,17 @@
+:root {
+  --tone: #1f6feb;
+  --tone-pad: 8px;
+}
+
+body {
+  --tone: #2da44e;
+}
+
+body.night {
+  --tone: #8250df;
+}
+
+.tone-note {
+  color: var(--tone);
+  padding: var(--tone-pad);
+}

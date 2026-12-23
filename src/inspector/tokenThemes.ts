@@ -2,6 +2,7 @@
 // root matches now, and what they declare, so the panel can show the theme's value and edit the theme's declaration.
 // The page's selector is only ever asked of `matches()`; nothing is built from it.
 
+import { couldNameBody, couldNameRoot } from '../shared/rootSelector.ts';
 import {
   isRootSelector,
   isThemeSelector,
@@ -10,7 +11,7 @@ import {
   MAX_THEMES,
   type ThemeDeclaration,
 } from '../shared/tokens.ts';
-import { couldNameRoot } from './rootSelector.ts';
+import { byBodyCascade, matchesBody } from './bodyTokens.ts';
 import { sheetsOf } from './tokenSheets.ts';
 
 /** The most rules one look at the page's themes goes through. */
@@ -27,10 +28,14 @@ export function matchesRoot(doc: Document, selector: string): boolean {
   }
 }
 
-/** What a look at one style rule found: its theme selector, whether the root matches it now, and the tokens it declares. */
+/**
+ * What a look at one style rule found: its selector, whether the root or the body matches it now, whether it is a rule of
+ * the body's (it matches the body, or names it), and the tokens it declares.
+ */
 interface ThemeRule {
   selector: string;
   applies: boolean;
+  body: boolean;
   declares: [name: string, text: string][];
 }
 
@@ -44,7 +49,7 @@ function declaredBy(style: CSSStyleDeclaration): [string, string][] {
   return found;
 }
 
-/** Calls `each` for every style rule that is no root rule: in a layer or `@supports`, never in a media query or nested. */
+/** Calls `each` for every style rule: in a layer or `@supports`, never in a media query or nested. */
 function walk(rules: CSSRuleList, each: (rule: CSSStyleRule) => void, budget: { rules: number }): void {
   for (const rule of Array.from(rules)) {
     if (budget.rules-- <= 0) return;
@@ -57,8 +62,16 @@ function eachThemeRule(doc: Document, visit: (rule: ThemeRule) => void): void {
   const budget = { rules: MAX_RULES };
   const each = (rule: CSSStyleRule) => {
     const selector = rule.selectorText.trim();
-    if (isRootSelector(selector) || !isThemeSelector(selector)) return;
-    visit({ selector, applies: matchesRoot(doc, selector), declares: declaredBy(rule.style) });
+    if (!isThemeSelector(selector)) return;
+    const onBody = matchesBody(doc, selector);
+    // A root rule is the base declaration, unless it declares on the body too (`html, body`), which overrides it there.
+    if (isRootSelector(selector) && !onBody) return;
+    visit({
+      selector,
+      applies: onBody || matchesRoot(doc, selector),
+      body: onBody || couldNameBody(selector),
+      declares: declaredBy(rule.style),
+    });
   };
   for (const sheet of sheetsOf(doc)) {
     try {
@@ -80,7 +93,7 @@ function themeJudge(doc: Document): (selector: string) => boolean {
     const known = judged.get(selector);
     if (known !== undefined) return known;
     if (judged.size >= MAX_THEME_LOOKS) return false;
-    const theme = couldNameRoot(selector) && !inBody(doc, selector);
+    const theme = couldNameBody(selector) || (couldNameRoot(selector) && !inBody(doc, selector));
     judged.set(selector, theme);
     return theme;
   };
@@ -101,26 +114,37 @@ function inBody(doc: Document, selector: string): boolean {
 export function themeDeclarations(doc: Document, scopes: readonly string[] = []): Map<string, ThemeDeclaration[]> {
   const found = new Map<string, ThemeDeclaration[]>();
   const isTheme = themeJudge(doc);
-  eachThemeRule(doc, ({ selector, applies, declares }) => {
+  eachThemeRule(doc, ({ selector, applies, body, declares }) => {
     if (!declares.length || (!applies && !scopes.includes(selector) && !isTheme(selector))) return;
     for (const [name, declared] of declares) {
       const list = found.get(name) ?? [];
       const at = list.findIndex((t) => t.selector === selector);
-      if (at >= 0) list[at] = { selector, declared, applies };
-      else if (list.length < MAX_THEMES) list.push({ selector, declared, applies });
+      const entry = { selector, declared, applies, ...(body && { body }) };
+      if (at >= 0) list[at] = entry;
+      else if (list.length < MAX_THEMES) list.push(entry);
       found.set(name, list);
     }
   });
+  for (const [name, list] of found) found.set(name, byBodyCascade(doc, list));
   return found;
 }
 
-/** Every selector, applying or not, whose rule declares this token: where the page's own rules could take its value from the root's. */
-export function selectorsDeclaring(doc: Document, name: string): string[] {
+/** The selectors of the rules that declare this token and pass `wanted`, each once, in the order they come. */
+function declaring(doc: Document, name: string, wanted: (rule: ThemeRule) => boolean): string[] {
   const selectors: string[] = [];
-  eachThemeRule(doc, ({ selector, declares }) => {
-    if (declares.some(([n]) => n === name) && !selectors.includes(selector) && selectors.length < MAX_THEMES) {
-      selectors.push(selector);
+  eachThemeRule(doc, (rule) => {
+    const { selector, declares } = rule;
+    if (wanted(rule) && declares.some(([n]) => n === name) && !selectors.includes(selector)) {
+      if (selectors.length < MAX_THEMES) selectors.push(selector);
     }
   });
   return selectors;
 }
+
+/** Every theme's selector, applying or not, that declares this token: where the page's own rules could take its value from the root's. */
+export const selectorsDeclaring = (doc: Document, name: string): string[] =>
+  declaring(doc, name, ({ selector }) => !isRootSelector(selector));
+
+/** The selectors of the body's rules that declare this token, applying or not. */
+export const bodySelectorsDeclaring = (doc: Document, name: string): string[] =>
+  declaring(doc, name, ({ body }) => body);

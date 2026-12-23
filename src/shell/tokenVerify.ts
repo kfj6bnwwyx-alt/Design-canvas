@@ -6,12 +6,15 @@ import type { FrameModel } from './board.ts';
 import type { SendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { scopeOf, themeInForce } from './tokenScopes.ts';
 import { sameTokenValue } from './tokenValues.ts';
 
 /**
  * What is wrong with a declaration that is to be a reference: the page must declare the token as pointing at the one
  * asked for, and, where `value` is what the token computes to now, compute it to what that token computes to. A literal
  * that equals the other token's value is not a reference, so the declaration's text is asked first, then the value.
+ * A declaration that is not a body rule computes from the root's value of its target, so where the body declares the
+ * target again (the value listed is the body's) there is nothing to compare it with.
  */
 function referenceDifferences(
   label: string,
@@ -19,11 +22,13 @@ function referenceDifferences(
   declared: string,
   value: string | null,
   got: readonly LiveToken[],
+  ofBody = false,
 ): string[] {
   const target = tokenUse(want, true)?.name ?? '';
   if (tokenUse(declared, true)?.name !== target) return [`${label}: wanted ${want}, declared as ${declared}`];
   const there = got.find((t) => t.name === target);
-  if (there && value !== null && !sameTokenValue(there.value, value)) {
+  const shadowed = !ofBody && themeInForce(there)?.body;
+  if (there && !shadowed && value !== null && !sameTokenValue(there.value, value)) {
     return [`${label}: points at ${target} but computes to ${value}, and ${target} is ${there.value}`];
   }
   return [];
@@ -34,8 +39,11 @@ function themeDifferences(name: string, want: string, seen: LiveToken, got: read
   const label = `${name} in ${selector}`;
   const theme = seen.themes?.find((t) => t.selector === selector);
   if (!theme) return [`${label}: not declared there`];
-  if (tokenUse(want, true))
-    return referenceDifferences(label, want, theme.declared, theme.applies ? seen.value : null, got);
+  // The computed value is this rule's only while it is the one in force.
+  if (tokenUse(want, true)) {
+    const value = scopeOf(seen) === selector ? seen.value : null;
+    return referenceDifferences(label, want, theme.declared, value, got, theme.body);
+  }
   return sameTokenValue(want, theme.declared) ? [] : [`${label}: wanted ${want}, declared as ${theme.declared}`];
 }
 
@@ -47,8 +55,13 @@ export function tokenDifferences(name: string, want: string, got: readonly LiveT
   const seen = got.find((t) => t.name === name);
   if (!seen) return [`${name}: not declared on the page`];
   if (selector) return themeDifferences(name, want, seen, got, selector);
-  if (tokenUse(want, true)) return referenceDifferences(name, want, seen.declared ?? seen.value, seen.value, got);
-  return sameTokenValue(want, seen.value) ? [] : [`${name}: wanted ${want}, got ${seen.value}`];
+  // Where the body declares it too, what was computed is the body's, so the root's own text is what is compared.
+  const covered = themeInForce(seen)?.body;
+  const value = covered ? (seen.declared ?? seen.value) : seen.value;
+  if (tokenUse(want, true)) {
+    return referenceDifferences(name, want, seen.declared ?? seen.value, covered ? null : value, got);
+  }
+  return sameTokenValue(want, value) ? [] : [`${name}: wanted ${want}, got ${value}`];
 }
 
 /**

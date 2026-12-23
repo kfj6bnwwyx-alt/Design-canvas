@@ -1,8 +1,9 @@
 // The custom properties a stylesheet's text declares on the page's root, as the inspector reads them from the live page
 // (src/inspector/tokens.ts): `:root`, `html` or either in a selector list, and Tailwind 4's `@theme`; inside a layer,
 // `@supports` or a container query; never inside a media query, a theme's own rule (`.dark`) or a nested rule. Panel and
-// project agree on what a token is because both go by `isRootSelector`.
+// project agree on what a token is because both go by `isRootSelector`, and both name the body's rules by `couldNameBody`.
 
+import { couldNameBody } from '../src/shared/rootSelector.ts';
 import { isRootSelector } from '../src/shared/tokens.ts';
 
 /** At-rules whose rules hold wherever the page is, so what is inside them counts. */
@@ -40,7 +41,13 @@ function declarations(body: string, into: Map<string, string>): void {
 const preludeOf = (before: string): string =>
   before.slice(Math.max(before.lastIndexOf(';'), before.lastIndexOf('}')) + 1);
 
-function scan(css: string, into: Map<string, string>, depth: number, budget: { blocks: number }): void {
+function scan(
+  css: string,
+  into: Map<string, string>,
+  depth: number,
+  budget: { blocks: number },
+  onRule: (selector: string) => boolean,
+): void {
   let at = 0;
   while (at < css.length && budget.blocks-- > 0) {
     const open = css.indexOf('{', at);
@@ -49,8 +56,8 @@ function scan(css: string, into: Map<string, string>, depth: number, budget: { b
     const close = closing(css, open);
     const body = css.slice(open + 1, close);
     if (TRANSPARENT.test(prelude)) {
-      if (depth < MAX_DEPTH) scan(body, into, depth + 1, budget);
-    } else if (/^@theme\b/i.test(prelude) || (!prelude.startsWith('@') && isRootSelector(prelude))) {
+      if (depth < MAX_DEPTH) scan(body, into, depth + 1, budget, onRule);
+    } else if (/^@theme\b/i.test(prelude) || (!prelude.startsWith('@') && onRule(prelude))) {
       declarations(body, into);
     }
     at = close + 1;
@@ -60,6 +67,13 @@ function scan(css: string, into: Map<string, string>, depth: number, budget: { b
 /** The custom properties declared on the root in this CSS, each with the text of its last declaration, in the order first declared. */
 export function rootDeclarations(css: string): Map<string, string> {
   const into = new Map<string, string>();
-  scan(css, into, 0, { blocks: MAX_BLOCKS });
+  scan(css, into, 0, { blocks: MAX_BLOCKS }, isRootSelector);
+  return into;
+}
+
+/** The custom properties declared on the root or the body (`body`, `body.night`), for saying which files declare a token. */
+export function pageDeclarations(css: string): Map<string, string> {
+  const into = new Map<string, string>();
+  scan(css, into, 0, { blocks: MAX_BLOCKS }, (selector) => isRootSelector(selector) || couldNameBody(selector));
   return into;
 }

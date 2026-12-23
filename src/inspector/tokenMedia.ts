@@ -1,6 +1,7 @@
 // A token the page declares again inside a media query (SPEC.md, "Tokens"): `@media (min-width: 768px) { :root { --gap: 2rem } }`.
 // Only which conditions do, so the panel can say the token has another value at some widths; the value isn't read or edited.
 
+import { couldNameBody } from '../shared/rootSelector.ts';
 import { isMediaCondition, isRootSelector, isTokenName, MAX_MEDIA } from '../shared/tokens.ts';
 import { sheetsOf } from './tokenSheets.ts';
 
@@ -25,9 +26,10 @@ function declaredNames(style: CSSStyleDeclaration): string[] {
   return Array.from({ length: style.length }, (_, i) => style.item(i)).filter(isTokenName);
 }
 
-/** What a style rule inside a media query declares on the root. */
+/** What a style rule inside a media query declares on the root or the body. */
 function noteRootRule(rule: CSSStyleRule, conditions: string[], look: Look): void {
-  if (conditions.length === 0 || !isRootSelector(rule.selectorText.trim())) return;
+  const selector = rule.selectorText.trim();
+  if (conditions.length === 0 || !(isRootSelector(selector) || couldNameBody(selector))) return;
   for (const name of declaredNames(rule.style)) note(look, name, conditions.join(' → '));
 }
 

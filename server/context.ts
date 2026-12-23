@@ -7,7 +7,7 @@ import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
 import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
-import { rootDeclarations } from './rootDeclarations.ts';
+import { pageDeclarations, rootDeclarations } from './rootDeclarations.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -142,11 +142,11 @@ export function readTokens(css: string): Record<string, string> {
 /** Most files one token is said to be declared in. */
 const MAX_DECLARING_FILES = 10;
 
-/** For each token, the files whose `:root`, `html` or `@theme` rules declare it, in the order given. */
+/** For each token, the files whose `:root`, `html`, `@theme` or `body` rules declare it, in the order given. */
 export function tokenFiles(files: { file: string; css: string }[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const { file, css } of files) {
-    for (const name of Object.keys(readTokens(css))) {
+    for (const name of [...pageDeclarations(css).keys()].slice(0, MAX_TOKENS)) {
       const where = out[name] ?? [];
       if (where.length < MAX_DECLARING_FILES) out[name] = [...where, file];
     }

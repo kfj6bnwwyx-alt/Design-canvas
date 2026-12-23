@@ -56,3 +56,18 @@ export function couldNameRoot(selector: string): boolean {
   const outer = selector.trim() ? outerParts(selector) : null;
   return !!outer && outer.some((part) => compoundNamesRoot(part.trim()));
 }
+
+/** One compound of the body's own type (`body`, `body.night`, `body[data-x]`), after root compounds only (`html.dark body`). */
+function compoundNamesBody(outer: string): boolean {
+  const compounds = outer.trim().split(/[\s>]+/);
+  const subject = compounds.pop() ?? '';
+  if (/[+~]/.test(outer) || subject.includes('::') || !/^body(?![\w-])/i.test(subject)) return false;
+  if (!Array.from(subject.matchAll(/:([\w-]+)/g)).every((m) => THEME_PSEUDO.has(m[1].toLowerCase()))) return false;
+  return compounds.every(compoundNamesRoot);
+}
+
+/** Whether a rule's selector names the page's body by its own type, so what it declares is the body's. Read as text. */
+export function couldNameBody(selector: string): boolean {
+  const outer = selector.trim() ? outerParts(selector) : null;
+  return !!outer && outer.some(compoundNamesBody);
+}

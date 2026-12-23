@@ -74,7 +74,12 @@ const snapshot = shape({
   likeness: optional(isLikeness),
   tokens: optional(someProps(isTokenName)),
 });
-const themeDeclaration = shape({ selector: isThemeSelector, declared: isTokenValue, applies: bool });
+const themeDeclaration = shape({
+  selector: isThemeSelector,
+  declared: isTokenValue,
+  applies: bool,
+  body: optional(bool),
+});
 const liveToken = shape({
   name: isTokenName,
   // What the shell makes an edit of, so it is held to what an edit may carry.
