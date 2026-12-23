@@ -4,6 +4,7 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
+import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
@@ -21,6 +22,7 @@ import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
+import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
@@ -51,6 +53,8 @@ export interface EditingApi {
   sentEdits: SentEditsApi;
   edits: EditsApi;
   sending: EditSendingApi;
+  /** Sent edits that undo took back, or couldn't. */
+  takenBack: TakenBackApi;
   /** What the source was seen to hold as edits verified. */
   ledger: SourceLedger;
   onMeasured: (msg: Measured) => void;
@@ -113,6 +117,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
   });
+  const takenBack = useTakenBack(edits.edits, sentEdits);
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const verification = useVerification({
@@ -138,6 +143,10 @@ export function useEditing({
         styleChanges.refresh(frameIds, (frameId, requestId) =>
           inspectors.send(frameId, { type: 'check-styles', requestId }),
         ),
+      leftWith: (frameId, elementId, since) => {
+        const at = departures.lastWith(frameId, elementId);
+        return at !== null && codeChanges.changedBetween(since, at);
+      },
       inUse: screenUse.isIn,
       reload: (frameId) => inspectors.send(frameId, { type: 'reload' }),
     },
@@ -180,6 +189,7 @@ export function useEditing({
     sentEdits,
     edits,
     sending,
+    takenBack,
     ledger: ledger.current,
     onMeasured: verification.answered,
     tokens,

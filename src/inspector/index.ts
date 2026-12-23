@@ -91,6 +91,7 @@ function start(shellOrigin: string): void {
   );
   const tellLinks = reportLinks(send);
   reportNavigation(send, tellLinks);
+  tellAsLeaving(previews, send);
 
   const ready = () => {
     overlay.mount();
@@ -102,6 +103,15 @@ function start(shellOrigin: string): void {
     tellLinks();
   };
   whenParsed(ready);
+}
+
+/** As the page goes, say which edited elements it had: a reload that closes a dialog is told from a wrong change by it. */
+function tellAsLeaving(previews: Previews, send: (msg: InspectorMessage) => void): void {
+  // `beforeunload`, not `pagehide`: the board can't tell whose a message is once the document that sent it is gone.
+  window.addEventListener('beforeunload', () => {
+    const ids = previews.present();
+    if (ids.length) send({ type: 'page-leaving', ids });
+  });
 }
 
 /** The inspector's parts. Installed in this order: the gestures and the text editor before the picker, which swallows what they listen for. */

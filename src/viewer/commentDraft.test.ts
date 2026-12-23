@@ -155,7 +155,7 @@ describe('boardAddress', () => {
 });
 
 describe('draftOnDoc', () => {
-  const card = { slug: 'pricing', x: 100, y: 50, width: 400 };
+  const card = { id: 'd1', slug: 'pricing', x: 100, y: 50, width: 400 };
   const onDoc = (slug: string) => ({ anchor: { kind: 'doc', slug } });
   const board = (docs: object, threads: object[] = []) => ({ docs, threads }) as unknown as PublishedBoard;
 
@@ -174,7 +174,11 @@ describe('draftOnDoc', () => {
     expect(body).toContain('---\nDocument: Pricing plans\nBoard: https://acme.test/board/');
     expect(body).not.toContain('Screen:');
     const typed = body.replace('Write your comment here in place of this line.', 'Out of date');
-    expect(readIssueComment(typed)).toEqual({ anchor: { kind: 'doc', slug: 'pricing' }, text: 'Out of date' });
+    expect(readIssueComment(typed)).toEqual({
+      anchor: { kind: 'doc', slug: 'pricing' },
+      card: 'd1',
+      text: 'Out of date',
+    });
   });
 
   it('is made on a card whose document wasn’t published, by its file’s name', () => {

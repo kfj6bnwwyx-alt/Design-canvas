@@ -170,3 +170,35 @@ test('still fails when the element was missing before the reload made for the ch
   await claudeApplies(page);
   await expect(page.locator('.edit-state')).toContainText('Failed: element not found', { timeout: 30_000 });
 });
+
+/** The dev server's own full reload, as the source changes under it: the page loads again and its dialog is closed. */
+async function appReloadsItself(page: Page) {
+  await screen(page)
+    .locator('body')
+    .evaluate(() => location.reload());
+  await expect(screen(page).getByRole('button', { name: 'Open note' })).toBeVisible();
+  await expect(screen(page).locator('.dialog-body')).toBeHidden();
+  await inspectorStarted(page, 0);
+}
+
+test('keeps an edit applied when the app reloaded by itself after the apply and lost its element', async ({ page }) => {
+  await sendDialogChange(page);
+  claudeEditsStylesheet('padding-top: 8px', 'padding-top: 14px');
+  await appReloadsItself(page);
+  await claudeApplies(page);
+  await expect(page.locator('.edit-unchecked')).toContainText('The page reloaded after the apply', { timeout: 30_000 });
+  await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+  await openDialog(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+});
+
+test('still fails when the element was gone before the app reloaded by itself', async ({ page }) => {
+  await sendDialogChange(page);
+  await screen(page)
+    .locator('dialog')
+    .evaluate((d) => d.remove());
+  claudeEditsStylesheet('padding-top: 8px', 'padding-top: 14px');
+  await appReloadsItself(page);
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toContainText('Failed: element not found', { timeout: 30_000 });
+});

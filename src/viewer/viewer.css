@@ -368,6 +368,24 @@ body {
   white-space: nowrap;
 }
 
+.doc-reader-comment {
+  margin-left: auto;
+  padding: 3px 8px;
+  border: 1px solid currentcolor;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.doc-reader-composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
 .doc-reader-close {
   display: grid;
   flex: none;

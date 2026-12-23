@@ -250,6 +250,7 @@ export function useShell(): ShellView {
     layers,
     inSource: (t) => isInSource(t, editing.sentEdits.sent),
     ledger: editing.ledger,
+    undone: (from, to) => editing.takenBack.undone(from, to),
     report: claude.report,
     typedLost: (typed) =>
       trouble.say(

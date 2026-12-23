@@ -493,3 +493,50 @@ test('a browser that edits an element another has already sent ends with one edi
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
   await context.close();
 });
+
+test('screens Claude adds show in every open tab without a reload, once, whether or not the tab is in view', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  const { claude, call } = await asClaude();
+  await other.bringToFront();
+
+  const added = await call('add_screens', { pages: [{ page: '/pricing' }, { page: '/about' }] });
+  expect(added.error).toBeUndefined();
+  for (const tab of [page, other]) await expect(tab.locator('.device')).toHaveCount(3);
+  const removed = await call('remove_screen', { page: '/about' });
+  expect(removed.error).toBeUndefined();
+  for (const tab of [page, other]) await expect(tab.locator('.device')).toHaveCount(2);
+  await claude.close();
+});
+
+test('a document’s card placed from one tab’s outline shows in the other, which no longer lists it', async ({
+  page,
+  context,
+}) => {
+  const slug = `placed-by-hand-${Date.now()}`;
+  const file = `fixtures/vite-react/.canvas/docs/${slug}.md`;
+  await fs.mkdir('fixtures/vite-react/.canvas/docs', { recursive: true });
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  // Written by something else than Claude or the canvas: no card is made for it.
+  await fs.writeFile(file, 'Nobody has a card for this.\n');
+  try {
+    for (const tab of [page, other]) await tab.keyboard.press('o');
+    const unplaced = (tab: Page) => tab.getByRole('region', { name: 'Documents not on the board' });
+    await expect(unplaced(other).getByText(`${slug}.md`)).toBeVisible();
+    await unplaced(page)
+      .getByRole('listitem')
+      .filter({ hasText: `${slug}.md` })
+      .getByRole('button', { name: 'Place' })
+      .click();
+    for (const tab of [page, other]) await expect(tab.locator(`.doc-card[data-doc="${slug}"]`)).toHaveCount(1);
+    await expect(unplaced(other).getByText(`${slug}.md`)).toHaveCount(0);
+  } finally {
+    await fs.rm(file, { force: true });
+  }
+});

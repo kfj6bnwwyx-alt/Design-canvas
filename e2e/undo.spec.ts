@@ -1,6 +1,15 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { addFromMenu, bumpHeaderFont, clearBoardBeforeEach, draftReady, dragTo, open, screen } from './helpers.ts';
+import {
+  addFromMenu,
+  bumpHeaderFont,
+  clearBoardBeforeEach,
+  connectClaude,
+  draftReady,
+  dragTo,
+  open,
+  screen,
+} from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -428,4 +437,47 @@ test('undoing a verified edit leaves a put-back edit to send, since the code kee
   await claudeAppliesFont(page, before);
   await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
   await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+/** What a connected session is given to apply. */
+async function pendingFor(client: Awaited<ReturnType<typeof connectClaude>>) {
+  const reply = await client.callTool({ name: 'get_pending_edits', arguments: {} });
+  return JSON.parse((reply.content as { text: string }[])[0].text);
+}
+
+test('undoing a sent edit that is still waiting takes it back from Claude, and redo sends nothing', async ({
+  page,
+}) => {
+  await open(page);
+  await bumpHeaderFont(page);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+
+  await undo(page).click();
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  await expect(page.locator('.edit-taken-back')).toContainText('no longer waiting for Claude');
+  const client = await connectClaude();
+  expect((await pendingFor(client)).edits).toEqual([]);
+
+  await redo(page).click();
+  await expect(page.locator('.edit-state')).toHaveText('Not sent');
+  expect((await pendingFor(client)).edits).toEqual([]);
+  await client.close();
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('undoing a sent edit that Claude already took says it may still be applied', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  const client = await connectClaude();
+  expect((await pendingFor(client)).edits).toHaveLength(1);
+  await expect(page.locator('.edit-state')).toHaveText('Being applied by a connected session');
+
+  await undo(page).click();
+  await expect(page.locator('.edit-taken-back')).toContainText('may still apply it');
+  const held = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(held.map((e: { status: string }) => e.status)).toEqual(['pending']);
+  await client.close();
 });

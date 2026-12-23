@@ -11,6 +11,8 @@ const OWN_DOING = 5000;
 /** After so many of those in a row, the code must have been still for `LOOP_QUIET`: pages mustn't load for ever. */
 const LOOPS = 3;
 export const LOOP_QUIET = 60_000;
+/** How many changes are remembered. */
+const KEPT = 100;
 /** Two clocks of one machine, a file's and a page's, agree this closely, in ms. */
 const CLOCK_SLACK = 50;
 
@@ -19,11 +21,15 @@ export class CodeChanges {
   private wokenAt = Number.NEGATIVE_INFINITY;
   private counted = false;
   private loops = 0;
+  /** The changes heard lately, oldest first. */
+  private readonly log: CodeChange[] = [];
 
   /** The code changed. The server tells the last change again when a tab connects. */
   note(change: CodeChange): void {
     if (this.last && change.at <= this.last.at) return;
     this.last = change;
+    this.log.push(change);
+    if (this.log.length > KEPT) this.log.shift();
     const sinceWoken = change.at - this.wokenAt;
     if (sinceWoken < 0 || sinceWoken >= OWN_DOING) this.loops = 0;
     else if (!this.counted) {
@@ -42,6 +48,11 @@ export class CodeChanges {
   settled(now: number): number | null {
     if (!this.last) return null;
     return now - this.last.at >= (this.loops >= LOOPS ? LOOP_QUIET : QUIET) ? this.last.at : null;
+  }
+
+  /** Whether the code changed after `since` and by `until`: what a page did at `until` came after that change. */
+  changedBetween(since: number, until: number): boolean {
+    return this.log.some((c) => c.at >= since && c.from <= until + CLOCK_SLACK);
   }
 
   /**

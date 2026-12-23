@@ -26,6 +26,11 @@ export interface Pages {
    * where nothing is known of the code.
    */
   tookUpdate?: (frameId: string, since: number) => boolean;
+  /**
+   * Whether the page has loaded again by itself after the code changed since a time, and had the element as it went.
+   * Absent where nothing is known of the code.
+   */
+  leftWith?: (frameId: string, elementId: string, since: number) => boolean;
   /** Ask the screens to look at their stylesheets, which not every change announces, and settle once they have. */
   refresh?: (frameIds: readonly string[]) => Promise<void>;
   /** Whether someone is working in the screen: a page in use is let be. */

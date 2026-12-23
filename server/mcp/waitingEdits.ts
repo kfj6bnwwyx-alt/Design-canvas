@@ -1,7 +1,7 @@
 // `screenshot_page` pictures the page with the edits the person sees waiting in the canvas: which those are, as a
 // stylesheet the picture wears (the one `canvas publish --unsent-edits` writes, unsentCss.ts), and what the answer says
 // about it. Waiting is not sent, or sent and not verified. A version not chosen is never worn, and a variant's edits
-// only once sent. A token's edit isn't put on a picture. Plain functions.
+// only once sent. A token's edit belongs to the board, so every page's picture wears it. Plain functions.
 
 import type { Edit } from '../../src/shared/edit.ts';
 import { sendState } from '../../src/shell/editSending.ts';
@@ -12,7 +12,7 @@ import type { ShadowStyle } from '../screenshot.ts';
 export interface Dress {
   css: string;
   shadow: ShadowStyle[];
-  /** The selectors of the edits worn, to tell which the page had no shown element for. */
+  /** The selectors of the element edits worn, to tell which the page had no shown element for. */
   find: string[];
   /** Edits worn that Claude hasn't been sent, or not as they are now. */
   unsent: number;
@@ -20,8 +20,6 @@ export interface Dress {
   sent: number;
   /** Edits of which some change has no safe rule. */
   leftOut: number;
-  /** Token edits waiting, which no picture wears. */
-  tokens: number;
 }
 
 type SentOf = (id: string) => Edit | undefined;
@@ -34,7 +32,7 @@ const waiting = (t: TrackedEdit, sent: SentOf): boolean => {
 
 /** What a picture of `page` wears. */
 export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string): Dress {
-  const mine = tracked.filter((t) => !isTokenTracked(t) && onPage(t, page) && waiting(t, sent));
+  const mine = tracked.filter((t) => (isTokenTracked(t) || onPage(t, page)) && waiting(t, sent));
   const styles = mine.map((t) => ({ t, style: styleOf([t]) }));
   const worn = styles.filter(({ style }) => style.changes + style.shadowChanges > 0).map(({ t }) => t);
   const all = styleOf(worn);
@@ -43,12 +41,10 @@ export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string): Dr
   return {
     css: all.css,
     shadow: all.shadow,
-    find: worn.map((t) => t.edit.element?.selector ?? ''),
+    find: worn.flatMap((t) => (t.edit.element ? [t.edit.element.selector] : [])),
     unsent,
     sent: worn.length - unsent,
     leftOut: styles.filter(({ t, style }) => style.changes + style.shadowChanges < t.edit.changes.length).length,
-    tokens: tracked.filter((t) => isTokenTracked(t) && !t.notChosen && sendState(t, sent(t.edit.id)) !== 'verified')
-      .length,
   };
 }
 
@@ -60,14 +56,13 @@ function missingParts(dress: Dress, notFound: number): string[] {
   if (notFound)
     parts.push(`${notFound} of them ${notFound === 1 ? 'was' : 'were'} on an element not found or not shown here`);
   if (dress.leftOut) parts.push(`${dress.leftOut} had a change that couldn’t be written as CSS and is left out`);
-  if (dress.tokens) parts.push(`${plural(dress.tokens, 'design token edit')} waiting aren’t in the picture`);
   return parts;
 }
 
 /** The line the answer has about the waiting edits, or null when there are none. */
 export function wearNote(dress: Dress, wear: boolean, notFound: number): string | null {
-  const count = dress.find.length;
-  if (!count && !dress.tokens && !dress.leftOut) return null;
+  const count = dress.unsent + dress.sent;
+  if (!count && !dress.leftOut) return null;
   const edits = plural(count, 'edit');
   if (!wear)
     return `${edits} waiting in the canvas ${count === 1 ? 'is' : 'are'} not in this picture: it is the page as served. Leave out edits: false to see them.`;

@@ -280,7 +280,7 @@ export function useVerification(opts: Options): Verification {
     const again = held.reloadedBefore(t.edit.id);
     const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;
-    const verdict = verdictOf({ ...settled, expected: expectedIn(checks) });
+    const verdict = verdictOf({ ...settled, expected: expectedIn(checks), departed: departedFor(t, checks) });
     if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind === 'verified') return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
     latest.current.restorePreview(t);
@@ -291,6 +291,14 @@ export function useVerification(opts: Options): Verification {
       hot: settled.hot.length > 0,
     };
     await latest.current.setStatus(t.edit.id, 'failed', failureReason(verdict.problems, outcome));
+  };
+
+  /** The screens whose page reloaded by itself after the apply with the edit's element on it. */
+  const departedFor = (t: TrackedEdit, checks: Check[]) => {
+    const sentAt = latest.current.sent[t.edit.id]?.sentAt;
+    const leftWith = latest.current.pages?.leftWith;
+    if (sentAt === undefined || !leftWith) return [];
+    return checks.map((c) => c.frameId).filter((frameId) => leftWith(frameId, t.elementId, sentAt));
   };
 
   /** One look at a deployed site: verified if it shows the change, else left Applied with its preview back. */

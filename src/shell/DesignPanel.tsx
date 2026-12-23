@@ -25,6 +25,7 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
       | 'variantName'
       | 'isDetached'
       | 'uncheckable'
+      | 'takenBack'
     >;
   comments: Pick<CommentsDomain, 'openFromList'>;
   /** A run is going. */
@@ -47,6 +48,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       onResetAll={edits.resetAll}
       sent={edits.sent}
       holds={edits.holds}
+      takenBack={edits.takenBack}
       onSend={edits.send}
       onWithdraw={(id) => edits.withdraw([id])}
       onResend={edits.resend}

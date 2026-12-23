@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
+import { recordToken } from '../../src/shell/tokenEdits.ts';
 import { dressFor, wearNote } from './waitingEdits.ts';
 
 const el = (selector: string, page = '/') =>
@@ -51,16 +52,18 @@ describe('dressFor', () => {
     expect(dressFor([variant], lookUp(sentAs(variant, 'pending')), '/').find).toEqual(['.v']);
   });
 
-  it('counts token edits and unsafe values as not on the picture', () => {
+  it('wears a token’s edit on every page, and counts unsafe values as not on the picture', () => {
     const unsafe = edit('.u', '/', 'url(x)');
-    const token = { ...edit('.t'), edit: { ...edit('.t').edit, element: undefined, token: { name: '--a' } } } as never;
-    const dress = dressFor([unsafe, token], lookUp(), '/');
-    expect(dress).toMatchObject({ css: '', unsent: 0, leftOut: 1, tokens: 1 });
+    const token = recordToken([], { name: '--brand', to: '#ff0000', from: '#000000' }, ctx)[0];
+    const dress = dressFor([unsafe, token], lookUp(), '/pricing');
+    expect(dress).toMatchObject({ unsent: 1, leftOut: 0, find: [] });
+    expect(dress.css).toBe(':root { --brand: #ff0000 !important; }');
+    expect(dressFor([unsafe], lookUp(), '/')).toMatchObject({ css: '', leftOut: 1 });
   });
 });
 
 describe('wearNote', () => {
-  const dress = { css: 'x', shadow: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0, tokens: 0 };
+  const dress = { css: 'x', shadow: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0 };
 
   it('says how many the picture wears, that it can’t check source, and how to get the plain page', () => {
     const note = wearNote(dress, true, 0);
@@ -74,8 +77,6 @@ describe('wearNote', () => {
   });
 
   it('says what could not be put on it', () => {
-    expect(wearNote({ ...dress, tokens: 1, leftOut: 2 }, true, 1)).toMatch(
-      /1 .*not found[\s\S]*2 .*couldn’t[\s\S]*1 design token/,
-    );
+    expect(wearNote({ ...dress, leftOut: 2 }, true, 1)).toMatch(/1 .*not found[\s\S]*2 .*couldn’t/);
   });
 });

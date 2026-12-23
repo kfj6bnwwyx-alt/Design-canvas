@@ -29,6 +29,8 @@ export interface SentEditsApi {
   /** Each resolves to whether the server took it. If not, the edits list says so, so no caller has to. */
   send: (edits: Edit[]) => Promise<boolean>;
   withdraw: (ids?: string[]) => Promise<boolean>;
+  /** Withdraw those still waiting that nobody has taken. Resolves to what the server then holds, or null. */
+  takeBack: (ids: string[]) => Promise<Record<string, Edit> | null>;
   setStatus: (id: string, status: EditStatus, reason?: string) => Promise<boolean>;
 }
 
@@ -54,16 +56,19 @@ export function useSentEdits(): SentEditsApi {
   useServerEvent('edit-takes', (data) => setHolds(parseHolds(data)));
 
   /** Whether the server took it. If not, the edits list says so, so no caller has to. */
-  const attempt = useCallback(async (path: string, body: unknown): Promise<boolean> => {
+  const held = useCallback(async (path: string, body: unknown): Promise<Record<string, Edit> | null> => {
     try {
-      setSent(await post(path, body));
+      const list = await post(path, body);
+      setSent(list);
       setUnreachable(false);
-      return true;
+      return list;
     } catch {
       setUnreachable(true);
-      return false;
+      return null;
     }
   }, []);
+  const attempt = useCallback(async (path: string, body: unknown) => !!(await held(path, body)), [held]);
+  const takeBack = useCallback((ids: string[]) => held('/withdraw', { ids, unlessTaken: true }), [held]);
   const send = useCallback((edits: Edit[]) => attempt('', { edits }), [attempt]);
   const withdraw = useCallback((ids?: string[]) => attempt('/withdraw', { ids }), [attempt]);
   const setStatus = useCallback(
@@ -71,5 +76,5 @@ export function useSentEdits(): SentEditsApi {
     [attempt],
   );
 
-  return { sent, holds, loaded, unreachable, send, withdraw, setStatus };
+  return { sent, holds, loaded, unreachable, send, withdraw, takeBack, setStatus };
 }
