@@ -598,6 +598,7 @@
 }
 
 /* A token edit that was applied and has no screen to be checked in says why it waits: a sentence, so --prose; --muted, as an edit's ground may be tinted. */
+.edit-put-back,
 .edit-unchecked {
   margin: 2px 0 0;
   color: var(--muted);

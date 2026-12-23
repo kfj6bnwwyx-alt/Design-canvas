@@ -17,7 +17,7 @@ import {
   selectionDomain,
   viewDomain,
 } from './domains.ts';
-import { isVerified } from './editSending.ts';
+import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
@@ -248,7 +248,7 @@ export function useShell(): ShellView {
     actions,
     selection,
     layers,
-    verified: (t) => isVerified(t, editing.sentEdits.sent),
+    inSource: (t) => isInSource(t, editing.sentEdits.sent),
     ledger: editing.ledger,
     report: claude.report,
     typedLost: (typed) =>

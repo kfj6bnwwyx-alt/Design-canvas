@@ -37,8 +37,56 @@ describe('rebaseUndone', () => {
       { prop: 'padding-top', from: 'pt-5', to: 'pt-4' },
       { prop: 'gap', from: '8px', to: '12px' },
     ]);
-    const other = recordChange([], el('b'), 'gap', same('8px', '12px'), same('8px', '12px'), ctx());
-    expect(rebaseUndone(other, edit('20px', 'pt-5'), verified)).toBe(other);
+    // Another element's edit is left as it is; the one undo takes off comes back as a change to send.
+    const mine = recordChange([], el('b'), 'gap', same('8px', '12px'), same('8px', '12px'), ctx());
+    const other = mine.map((t) => ({ ...t, edit: { ...t.edit, id: 'e_other' } }) as TrackedEdit);
+    const both = rebaseUndone(other, edit('20px', 'pt-5'), verified);
+    expect(both[0]).toBe(other[0]);
+    expect(both[1].edit.changes).toEqual([{ prop: 'padding-top', from: 'pt-5', to: 'pt-3' }]);
+  });
+
+  it('leaves a change that puts the old value back when undo takes a verified edit off the list', () => {
+    const source = edit('20px', 'pt-5');
+    const [back] = rebaseUndone([], source, verified);
+    expect(back.edit.id).toBe(source[0].edit.id);
+    expect(back.edit.changes).toEqual([{ prop: 'padding-top', from: 'pt-5', to: 'pt-3' }]);
+    expect(back.values[changeKey('padding-top', null)]).toEqual({ from: '20px', to: '12px' });
+    expect(back.putBack).toBe(true);
+    expect(rebaseUndone([], source, notVerified)).toEqual([]);
+  });
+
+  it('keeps the change to put back through another undo, and takes it off on redo', () => {
+    const source = edit('20px', 'pt-5');
+    const ledger: SourceLedger = new Map();
+    const inSource = (t: TrackedEdit) => t === source[0];
+    const standing = (t: TrackedEdit) => t === source[0];
+    const back = rebaseUndone([], source, inSource, ledger);
+    // Undone further, past the put-back: the source still holds the value.
+    const [again] = rebaseUndone([], back, inSource, ledger);
+    expect(again.edit.changes).toEqual(back[0].edit.changes);
+    // Redone: the step is the verified edit, as it was.
+    expect(rebaseUndone(source, back, inSource, ledger, standing)).toBe(source);
+  });
+
+  it('puts back to the first value of all, after an edit was verified, changed and verified again', () => {
+    const c = ctx();
+    const first = edit('16px', 'pt-4');
+    const ledger: SourceLedger = new Map();
+    noteVerified(ledger, first, verified);
+    const second = recordChange(first, el('a'), 'padding-top', same('16px', '20px'), same('pt-4', 'pt-5'), {
+      ...c,
+      verified,
+    });
+    noteVerified(ledger, second, verified);
+    const [back] = rebaseUndone([], second, verified, ledger);
+    expect(back.edit.changes).toEqual([{ prop: 'padding-top', from: 'pt-5', to: 'pt-3' }]);
+  });
+
+  it('puts a token back to the declaration the source had', () => {
+    const list = recordToken([], { name: '--brand', from: 'red', to: 'blue' }, ctx());
+    const [back] = rebaseUndone([], list, verified);
+    expect(back.edit.changes).toEqual([{ prop: '--brand', from: 'blue', to: 'red' }]);
+    expect(back.values).toEqual({ [changeKey('--brand', null)]: { from: 'blue', to: 'red' } });
   });
 
   it('drops a change the source holds from before, which the edit let go of as it was changed again', () => {
