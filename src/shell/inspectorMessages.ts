@@ -13,6 +13,7 @@ import { type FrameOrigins, frameUrl, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
+import { lateMoves } from './lateMoves.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
@@ -116,6 +117,8 @@ function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx
 function pageAddress(frameId: string, from: string | undefined, path: string, ctx: MessageContext): void {
   ctx.boards.updateFrame(frameId, { path });
   if (from !== undefined && from !== path) ctx.pageMoved(frameId, from, path);
+  // One that moves after its add was answered is waited for again (lateMoves.ts).
+  lateMoves.moved(frameId, from, path);
   // A screen Claude has just added is waited for until its page has said where it is (firstAddresses.ts).
   firstAddresses.reported(frameId);
 }
@@ -229,6 +232,12 @@ function snapshotReady(frameId: string, ctx: MessageContext): void {
 function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
   if (from === SNAPSHOT_FROM) snapshotReady(frameId, ctx);
   else pageReady(frameId, msg, from, ctx);
+}
+
+/** Someone pressed or typed in a screen's page: where it goes from now is theirs, and Claude's step for undo ends. */
+function acted(frameId: string, ctx: MessageContext): void {
+  lateMoves.forget(frameId);
+  ctx.personActed?.();
 }
 
 const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
@@ -407,10 +416,10 @@ export function handleInspectorMessage(
       break;
     case 'pressed':
       clickAgain.press();
-      if (screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
+      if (screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now())) acted(frameId, ctx);
       break;
     case 'keyed':
-      if (screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
+      if (screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now())) acted(frameId, ctx);
       break;
     case 'escaped':
       letGoOnEscape(inspectors.iframe(frameId), ctx.run);

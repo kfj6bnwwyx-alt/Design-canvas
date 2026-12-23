@@ -48,3 +48,24 @@ test('add_screens tells the redirected one apart in its report, and says nothing
   expect(added[1]).toEqual({ page: '/tall.html', device: 'Laptop' });
   await claude.close();
 });
+
+test('a redirect that comes seconds after the add is told to the person too, and nothing is removed', async ({
+  page,
+}) => {
+  await open(page);
+  const claude = await connectClaude();
+  const call = callWith(claude);
+
+  // The add is answered before the page moves.
+  const reply = await call('add_screen', { page: '/redirect-late.html' });
+  expect(reply).not.toHaveProperty('endedAt');
+  await expect(page.locator('.app-down')).toHaveCount(0);
+
+  await expect(page.locator('.app-down')).toContainText('was added at /redirect-late.html, which the app sends to /', {
+    timeout: 15_000,
+  });
+  await expect(page.locator('.app-down')).toContainText(`where ${FIRST} already shows it at this size`);
+  await expect(page.locator('.device')).toHaveCount(2);
+  if (process.env.CANVAS_SHOTS) await page.screenshot({ path: `${process.env.CANVAS_SHOTS}/late-redirect-notice.png` });
+  await claude.close();
+});
