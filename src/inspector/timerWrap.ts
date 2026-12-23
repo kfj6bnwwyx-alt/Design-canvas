@@ -15,6 +15,9 @@
 //
 // The inspector's own timers are the browser's, untouched (`OwnTimers`, used through ownTimers.ts), so its polling
 // isn't heard as the page's.
+//
+// A short timer set from a frame is also run as part of that frame's chain, so a loop slowed by a timer
+// (`setTimeout(() => requestAnimationFrame(step))`) is one loop to the frame hold (`FrameHold.carried`).
 
 import { replace, stand } from './frameWrap.ts';
 import { callWith } from './realm.ts';
@@ -35,6 +38,8 @@ interface Hearing {
   readonly inLoop: boolean;
   /** `key`: which timer it was, the same for each round of a poll (timerKeys.ts). */
   timerRan(key: string): void;
+  /** What to run for a timer set now: `fn`, or `fn` as part of the chain whose frame is setting it. */
+  carried(fn: Callback, delay: unknown): Callback;
 }
 
 const NAMES = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] as const;
@@ -65,7 +70,8 @@ export function wrapTimers(win: TimerWindow, hearing: Hearing): OwnTimers | null
     setTimer,
     (args) => typeof args[0] === 'function',
     (args) => {
-      args[0] = heardAfter(args[0] as Callback, args[1], hearing, keys);
+      const heard = heardAfter(args[0] as Callback, args[1], hearing, keys);
+      args[0] = hearing.carried(heard, args[1]);
       return callWith(setTimer, win, args);
     },
   );

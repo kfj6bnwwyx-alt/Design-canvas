@@ -7,12 +7,17 @@
 // finishes within the second. The page is visible and someone is looking at the board, so what the app does must not
 // change; only a loop that would never stop by itself is held.
 //
+// A page may slow its loop with a timer: `setTimeout(() => requestAnimationFrame(step), 1000 / 30)`, set in `step`
+// itself. The frame such a timer asks for carries the chain on, when it is for the very function whose frame set the
+// timer and the timer is a short one (`LOOP_TIMER_MS`): another function's frame is a one-off, and a clock or a rotating
+// card that draws once a second is content the page changes on a timer. The timer always fires; what's kept is the frame.
+//
 // Released, everything kept runs on the next real frame, with that frame's time, in the order it was asked for, as
 // after a tab in the background. A chain keeps its depth across a release, so a loop is held again at once when the
 // pointer only brushes past, and runs freely while the screen is in use.
 //
 // The page is given the browser's own ids, so a frame stays cancellable whether it's kept or not, and no id is ever
-// given twice. Not touched: timers, `performance.now`. Everything it uses from the page's realm was taken when the
+// given twice. Not touched: `performance.now`, nor when a timer fires. Everything it uses from the page's realm was taken when the
 // early script loaded (realm.ts), so a page replacing built-ins can't stop its frames or keep them held.
 
 import { callWith, finite, numberOf, SafeMap, SafeSet, trunc } from './realm.ts';
@@ -27,6 +32,8 @@ type Cancel = (handle: number) => void;
 export const LOOP_MS = 1000;
 /** And how many frames: a short chain stretched out by slow frames (a tab in the background) isn't a loop. */
 export const LOOP_FRAMES = 30;
+/** The longest timer between two frames of one loop, in ms: ten frames a second. Slower than that isn't an animation. */
+export const LOOP_TIMER_MS = 100;
 /** At most this many frames kept; past it, the oldest is let run, so a page asking without end can't grow the set. */
 export const MAX_KEPT = 300;
 /**
@@ -64,6 +71,12 @@ function handleOf(value: unknown): number | null {
 
 const nothing = () => {};
 
+/** Whether a timer's delay, as the browser reads it (nothing, or what isn't a number, is 0), is short enough for a loop. */
+function isShort(delay: unknown): boolean {
+  const ms = delay === undefined ? 0 : numberOf(delay);
+  return ms !== null && !(ms > LOOP_TIMER_MS);
+}
+
 export class FrameHold {
   private on = false;
   /** Loop frames kept while held, by the id the page was given, in the order they were asked for. */
@@ -79,6 +92,8 @@ export class FrameHold {
   private readonly inner = new SafeSet<number>();
   /** The chain whose callback is running now, if any. */
   private running: Asked | null = null;
+  /** The chain whose frame set the timer that is running now, if any (`carried`). */
+  private timedBy: Asked | null = null;
   /** The time of the last frame the browser delivered to the page, and how long the page's frames have run, by `FRAME_CAP_MS`. */
   private lastFrame: number | null = null;
   private ran = 0;
@@ -125,7 +140,7 @@ export class FrameHold {
 
   /** The page's `requestAnimationFrame`, given a function. */
   request(cb: FrameRequestCallback): number {
-    const parent = this.running;
+    const parent = this.running ?? this.timedFor(cb);
     const asked: Asked = parent
       ? { cb, depth: parent.depth + 1, since: parent.since }
       : { cb, depth: 0, since: this.now() };
@@ -159,6 +174,33 @@ export class FrameHold {
   /** Whether a loop's frame is running now: a timer it sets is the loop's own doing. */
   get inLoop(): boolean {
     return this.running !== null && this.isLoop(this.running, this.now());
+  }
+
+  /**
+   * What a page timer set now should run: `fn` itself, or, set for a short `delay` from a frame, `fn` run as part of
+   * that frame's chain. Given the same `this` and arguments, and what it throws goes on.
+   */
+  carried<F extends (...args: never[]) => unknown>(fn: F, delay: unknown): F {
+    const by = this.running;
+    if (!by || !isShort(delay)) return fn;
+    const within = (self: unknown, args: unknown[]) => this.runTimer(by, fn, self, args);
+    return function (this: unknown, ...args: unknown[]) {
+      return within(this, args);
+    } as unknown as F;
+  }
+
+  private runTimer(by: Asked, fn: (...args: never[]) => unknown, self: unknown, args: unknown[]): unknown {
+    this.timedBy = by;
+    try {
+      return callWith(fn, self, args);
+    } finally {
+      this.timedBy = null;
+    }
+  }
+
+  /** The chain a frame for `cb` carries on from the timer running now: only one that runs the same function again. */
+  private timedFor(cb: FrameRequestCallback): Asked | null {
+    return this.timedBy?.cb === cb ? this.timedBy : null;
   }
 
   /** A page timer set outside any loop's frame has run (timerWrap.ts): `key`, which timer it was (timerKeys.ts). */

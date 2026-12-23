@@ -1,18 +1,22 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--rest] [--port 4490]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--select] [--rest] [--close] [--window] [--cards 40] [--port 4490]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
-// Chrome nobody sees. `--motion` gives each page a CSS animation that never ends, `--redraw` a
+// Chrome nobody sees (or, with `--window`, one that shows). `--motion` gives each page a CSS animation that never ends, `--redraw` a
 // script that changes the page every frame, `--clock` a timer that changes it every second, `--ping` a `setInterval` that
 // changes nothing, every that many milliseconds (as Next's dev client pings its server, `on-demand-entries-client`),
 // `--poll` a poll at that period written the usual way, `fetch` then `setTimeout(() => poll(), ms)` with a new closure
 // each round, showing what it got. `--hover` rests the pointer on a screen, which draws
-// the hover box there. `--rest` lets screens nobody is using rest as their snapshots (after waiting for them to), where
+// the hover box there; `--select` picks an element in one, which keeps it in use wherever the pointer is (in a real
+// window the machine's own pointer, elsewhere, can take the hover away). `--rest` lets screens nobody is using rest as their snapshots (after waiting for them to), where
 // without it every screen is kept live (the View menu's *Keep every screen live*); the report says how many rest and
-// how much memory every Chrome process holds (resident size, which counts pages the processes share more than once).
+// how much memory every Chrome process holds (resident size, which counts pages the processes share more than once, and on macOS the footprint, which doesn't).
+// `--close` zooms in on the first screen once the board has settled, as someone working on it would, so most of the others
+// are out of view. `--window` opens the board in a real window.
+// `--cards` is how many cards each page has, three elements each: 40 is a light page, 1000 a heavy one.
 // Run `npm run build` first: it measures what's in dist/.
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
@@ -38,8 +42,8 @@ const SCREEN_HEIGHT = 900;
 const LIVE_LIMIT = 6;
 /** How long a screen waits before it rests when measuring, in ms: a measurement can't wait for the usual. */
 const REST_AFTER_MS = 2000;
-/** Time for every screen to load and say hello before measuring. */
-const SETTLE_MS = 4000;
+/** Time for every screen to load, arrive (its loops are held only 5 s after its load) and stand still before measuring. */
+const SETTLE_MS = 10_000;
 
 interface Options {
   screens: number;
@@ -50,7 +54,11 @@ interface Options {
   ping: number;
   poll: number;
   hover: boolean;
+  select: boolean;
   rest: boolean;
+  close: boolean;
+  window: boolean;
+  cards: number;
   /** The canvas's port; it also takes the next two (its app's and its drafts') and the one after, for the page. */
   port: number;
 }
@@ -66,7 +74,11 @@ function options(): Options {
       ping: { type: 'string', default: '0' },
       poll: { type: 'string', default: '0' },
       hover: { type: 'boolean', default: false },
+      select: { type: 'boolean', default: false },
       rest: { type: 'boolean', default: false },
+      close: { type: 'boolean', default: false },
+      window: { type: 'boolean', default: false },
+      cards: { type: 'string', default: '40' },
       port: { type: 'string', default: String(DEFAULT_CANVAS_PORT) },
     },
   });
@@ -79,7 +91,11 @@ function options(): Options {
     ping: Number(values.ping),
     poll: Number(values.poll),
     hover: values.hover,
+    select: values.select,
     rest: values.rest,
+    close: values.close,
+    window: values.window,
+    cards: Number(values.cards),
     port: Number(values.port),
   };
 }
@@ -95,7 +111,7 @@ const CLOCK = `<p id="clock"></p>
 
 function pageHtml(opts: Options): string {
   const cards = Array.from(
-    { length: 40 },
+    { length: opts.cards },
     (_, i) => `<section><h2>Card ${i}</h2><p>Some text in card ${i}.</p></section>`,
   );
   const ping = opts.ping
@@ -194,15 +210,39 @@ async function startCanvas(project: string, port: number): Promise<ChildProcess>
   );
 }
 
+const inMB: Record<string, number> = { K: 1 / 1024, M: 1, G: 1024 };
+
+/**
+ * The megabytes the processes hold that nothing else does, as macOS counts them (Activity Monitor's *Memory*): what is
+ * compressed or swapped out counts and what they share doesn't, so it moves less than resident size. Null elsewhere.
+ */
+function footprintMB(pids: number[]): number | null {
+  if (process.platform !== 'darwin') return null;
+  const args = ['-l', '1', '-stats', 'mem', ...pids.flatMap((pid) => ['-pid', String(pid)])];
+  const rows = execFileSync('top', args, { encoding: 'utf8' }).split('\n');
+  const held = rows.map((row) => /^(\d+)([KMG])[+-]?\s*$/.exec(row)).filter((m) => m !== null);
+  return Math.round(held.reduce((sum, [, n, unit]) => sum + Number(n) * inMB[unit], 0));
+}
+
+interface Use {
+  cpu: number;
+  memoryMB: number;
+  footprintMB: number | null;
+}
+
 /** CPU seconds every Chrome process has used so far, and the megabytes they hold now. */
-async function chromeUse(browser: Browser): Promise<{ cpu: number; memoryMB: number }> {
+async function chromeUse(browser: Browser): Promise<Use> {
   const session = await browser.newBrowserCDPSession();
   const { processInfo } = await session.send('SystemInfo.getProcessInfo');
   await session.detach();
-  const pids = processInfo.map((p) => p.id).join(',');
-  const rows = execFileSync('ps', ['-o', 'rss=', '-p', pids], { encoding: 'utf8' }).split('\n');
+  const pids = processInfo.map((p) => p.id);
+  const rows = execFileSync('ps', ['-o', 'rss=', '-p', pids.join(',')], { encoding: 'utf8' }).split('\n');
   const kilobytes = rows.reduce((sum, row) => sum + (Number.parseInt(row, 10) || 0), 0);
-  return { cpu: processInfo.reduce((sum, p) => sum + p.cpuTime, 0), memoryMB: Math.round(kilobytes / 1024) };
+  return {
+    cpu: processInfo.reduce((sum, p) => sum + p.cpuTime, 0),
+    memoryMB: Math.round(kilobytes / 1024),
+    footprintMB: footprintMB(pids),
+  };
 }
 
 /** Wait until the board has put every screen it will to rest (all but the most recently used six), or say it didn't. */
@@ -224,6 +264,18 @@ function screensInView(page: Page): Promise<number> {
   );
 }
 
+/** Zoom in on the first screen, round its top left corner, until it fills the window. */
+async function goClose(page: Page): Promise<void> {
+  const width = async () => (await page.locator('.device').first().boundingBox())?.width ?? 0;
+  const corner = await page.locator('.device').first().boundingBox();
+  if (!corner) throw new Error('The first screen is not on the board.');
+  await page.mouse.move(corner.x + 2, corner.y + 2);
+  await page.keyboard.down('Control');
+  for (let tries = 0; tries < 60 && (await width()) < 1000; tries++) await page.mouse.wheel(0, -20);
+  await page.keyboard.up('Control');
+  await page.mouse.move(2, 450);
+}
+
 /** With `--redraw`, each page's frame count so far, in board order. */
 function frameCounts(page: Page): Promise<number[]> {
   return Promise.all(
@@ -234,6 +286,31 @@ function frameCounts(page: Page): Promise<number[]> {
   );
 }
 
+/** Pick an element in the screen at the middle of the board, once its inspector is there to hear it. */
+async function selectInScreen(page: Page): Promise<void> {
+  for (let tries = 0; tries < 20 && (await page.locator('.sel-name').count()) === 0; tries++) {
+    await page.mouse.click(700, 450);
+    await page.waitForTimeout(500);
+  }
+  if ((await page.locator('.sel-name').count()) === 0) throw new Error('Nothing in the screen could be selected.');
+}
+
+/** What draws the board, by the name WebGL gives it, and how many frames a second the window gets. */
+function drawnBy(page: Page): Promise<{ renderer: string; fps: number }> {
+  return page.evaluate(async () => {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const renderer = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'none';
+    let frames = 0;
+    const until = performance.now() + 1000;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      frames++;
+    }
+    return { renderer, fps: frames };
+  });
+}
+
 async function measure(browser: Browser, opts: Options) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   // Without --rest every screen is kept live, as the View menu would have it.
@@ -241,8 +318,10 @@ async function measure(browser: Browser, opts: Options) {
   await page.goto(`http://localhost:${opts.port}/__canvas/${opts.rest ? `?rest-after=${REST_AFTER_MS}` : ''}`);
   await page.waitForSelector('.device iframe');
   if (opts.hover) await page.mouse.move(700, 450);
+  if (opts.select) await selectInScreen(page);
   // A screen rests once its page's snapshot has been taken, which takes a few seconds.
   const resting = opts.rest ? await waitForResting(page, opts.screens) : 0;
+  if (opts.close) await goClose(page);
   await page.waitForTimeout(SETTLE_MS);
   const before = await chromeUse(browser);
   const countsBefore = await frameCounts(page);
@@ -256,14 +335,20 @@ async function measure(browser: Browser, opts: Options) {
     resting: await page.locator('.device.is-resting').count(),
     ...(opts.rest && { restingBeforeSettling: resting }),
     inView: await screensInView(page),
+    frames: page.frames().length - 1,
+    window: opts.window,
+    cards: opts.cards,
     motion: opts.motion,
     redraw: opts.redraw,
     clock: opts.clock,
     ping: opts.ping,
     poll: opts.poll,
     hover: opts.hover,
+    select: opts.select,
+    ...(await drawnBy(page)),
     cpuPercent: Math.round((used / opts.seconds) * 1000) / 10,
     memoryMB: after.memoryMB,
+    footprintMB: after.footprintMB,
     // With --redraw: how many screens' pages drew frames while measured.
     ...(opts.redraw && {
       drawing: counts.filter((n, i) => n > (countsBefore[i] ?? 0)).length,
@@ -282,7 +367,7 @@ async function main(): Promise<void> {
   let browser: Browser | undefined;
   try {
     canvas = await startCanvas(project, opts.port);
-    browser = await chromium.launch({ channel: 'chrome' });
+    browser = await chromium.launch({ channel: 'chrome', headless: !opts.window });
     console.log(JSON.stringify(await measure(browser, opts)));
   } finally {
     await browser?.close();
