@@ -51,7 +51,7 @@ const PAGES = [
 ];
 
 const rewrite: Rewrite = { shellPort: 4400, early: true };
-const whole = (page: string) => injectInspector(page, 4400, { early: true });
+const whole = (page: string, reviewed?: string) => injectInspector(page, 4400, { early: true, reviewed });
 
 /** The page fed in `pieces`, and everything that came out. */
 function streamed(pieces: string[], r = rewrite) {
@@ -106,7 +106,7 @@ describe('PageRewriter', () => {
   it("rewrites a reviewed site's links to itself, a tag cut anywhere", () => {
     const origin = 'https://site.example';
     const page = `<html><head></head><body><a class="x" href="${origin}/a">a</a> <a href='${origin}'>b</a></body></html>`;
-    const want = injectInspector(localizeLinks(page, origin), 4400);
+    const want = injectInspector(localizeLinks(page, origin), 4400, { reviewed: origin });
     const r = { shellPort: 4400, early: false, localizeFrom: origin };
     for (let at = 0; at <= page.length; at++) expect(streamed([page.slice(0, at), page.slice(at)], r)).toBe(want);
   });
@@ -191,7 +191,7 @@ describe('random pages, split at random', () => {
     const r: Rewrite = { ...rewrite, localizeFrom: review ? SITE : undefined };
     for (let n = 0; n < 20_000; n++) {
       const { page, pieces } = randomPage(pick);
-      const want = whole(review ? localizeLinks(page, SITE) : page);
+      const want = review ? whole(localizeLinks(page, SITE), SITE) : whole(page);
       expect(streamed(pieces, r), JSON.stringify(pieces)).toBe(want);
     }
   });

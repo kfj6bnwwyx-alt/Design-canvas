@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node dev.mjs",
-    "api": "node api.mjs"
+    "api": "node api.mjs",
+    "slow-api": "node api.mjs --slow"
   }
 }

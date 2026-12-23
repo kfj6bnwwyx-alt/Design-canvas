@@ -4,6 +4,7 @@ import type { AlsoStatus } from '../src/shared/appStatus.ts';
 import { withoutAgentMarks } from './agentEnv.ts';
 import { withoutSecrets } from './claude/command.ts';
 import { firstExisting } from './detect/files.ts';
+import { AnnouncementReader } from './devAddress.ts';
 import { readProjectFile } from './ownFile.ts';
 import { runnerOf, scriptText } from './scriptText.ts';
 
@@ -13,6 +14,15 @@ const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
 
 /** A script name is a name in the project's package.json and never an option or a command line. */
 const NAME = /^[A-Za-z0-9_][\w:.@/-]{0,99}$/;
+
+/**
+ * What a script that only rebuilds files prints: it never says an address, so there is nothing to wait for. Narrow on
+ * purpose, since servers that restart (nodemon) say they are watching too.
+ */
+const ONLY_WATCHES = /watching for file changes|\[watch\] build/i;
+
+/** The package manager's echo of the script before it runs (`> node api.js`), which is not the script speaking. */
+const ECHOED = /^>.*$/gm;
 
 const RUNNER_CONFIGS = ['.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs', 'bunfig.toml'];
 
@@ -44,6 +54,11 @@ class Also {
   private child: ChildProcess | null = null;
   private state: AlsoStatus['state'] = 'idle';
   private output = '';
+  /** Resolves once there's nothing more to wait for: it said where it is, it only watches files, or it's gone. */
+  private spoken: Promise<void> = Promise.resolve();
+  private speak: () => void = () => {};
+  private heard = true;
+  private unheard = false;
 
   constructor(
     private readonly root: string,
@@ -61,6 +76,7 @@ class Also {
       overriddenBy: await firstExisting(this.root, RUNNER_CONFIGS),
       state: this.state,
       output: this.output,
+      ...(this.unheard && { unheard: true }),
     };
   }
 
@@ -71,6 +87,37 @@ class Also {
       .map((l) => l.trim())
       .findLast(Boolean);
     if (last) this.output = last.slice(0, 200);
+  }
+
+  private settled(): void {
+    this.heard = true;
+    this.unheard = false;
+    this.speak();
+  }
+
+  /** When it has said where it is, or there's no point waiting. */
+  whenSpoken(): Promise<void> {
+    return this.spoken;
+  }
+
+  /** The app is starting without having heard from it. */
+  givenUpOn(): void {
+    if (!this.heard) this.unheard = true;
+  }
+
+  private listen(child: ChildProcess): void {
+    for (const stream of [child.stdout, child.stderr]) {
+      // What it says is only for knowing it's ready: it is never taken for where the app is.
+      const reader = new AnnouncementReader();
+      stream?.setEncoding('utf8');
+      stream?.on('data', (text: string) => {
+        const said = text.replace(ECHOED, '');
+        if (ONLY_WATCHES.test(said.replace(ANSI, ''))) this.settled();
+        this.note(text);
+        reader.push(said);
+        if (reader.found.length) this.settled();
+      });
+    }
   }
 
   /** Start it, in its own process group and with the app's own environment, unless it's already going. */
@@ -84,6 +131,11 @@ class Also {
       return;
     }
     this.state = 'running';
+    this.heard = false;
+    this.unheard = false;
+    this.spoken = new Promise((resolve) => {
+      this.speak = resolve;
+    });
     const runner = await runnerOf(this.root);
     const child = spawn(runner, ['run', this.script], {
       cwd: this.root,
@@ -92,14 +144,12 @@ class Also {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     this.child = child;
-    for (const stream of [child.stdout, child.stderr]) {
-      stream?.setEncoding('utf8');
-      stream?.on('data', (text: string) => this.note(text));
-    }
+    this.listen(child);
     const ended = (code?: number | null) => {
       if (this.child !== child) return;
       this.child = null;
       this.state = code === 0 ? 'ended' : 'failed';
+      this.settled();
     };
     child.once('error', (err) => {
       this.output = err.message;
@@ -112,6 +162,7 @@ class Also {
     const pid = this.child?.pid;
     this.child = null;
     if (this.state === 'running') this.state = 'idle';
+    this.settled();
     if (!pid) return;
     try {
       process.kill(-pid);
@@ -143,6 +194,22 @@ export class AlsoScripts {
 
   async start(env: NodeJS.ProcessEnv): Promise<void> {
     for (const script of this.scripts) await script.start(env);
+  }
+
+  /**
+   * Wait until each has said where it is, or there is nothing to wait for, and no longer than `limit` ms: what's still
+   * silent then is marked, and the app starts anyway.
+   */
+  async ready(limit: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        for (const script of this.scripts) script.givenUpOn();
+        resolve();
+      }, limit);
+    });
+    await Promise.race([Promise.all(this.scripts.map((s) => s.whenSpoken())), late]);
+    clearTimeout(timer);
   }
 
   stop(): void {

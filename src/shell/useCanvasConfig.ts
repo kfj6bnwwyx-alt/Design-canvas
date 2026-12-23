@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { type CodexNote, readCodexNote } from '../shared/codexNote.ts';
 import type { ProjectContext } from '../shared/context.ts';
 import { type ProjectInfo, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
@@ -18,6 +19,7 @@ interface CanvasConfig {
   notice?: string | null;
   /** More lines to tell, each one to dismiss. */
   notices?: unknown;
+  codexNote?: unknown;
   /** Which project this is, for what's kept in browser storage, which every project on the same port shares. */
   project?: string;
 }
@@ -37,6 +39,8 @@ export interface ShellConfig {
   notice: string | null;
   /** More to tell on opening, each dismissible: another canvas on this project, a folder the system clears. */
   notices: string[];
+  /** More for one of those to say while Codex is the agent. */
+  codexNote: CodexNote | null;
   /** The project's id from the server (`projectKey`), or null until it's known. */
   projectKey: string | null;
 }
@@ -58,6 +62,7 @@ export function useCanvasConfig(): ShellConfig {
   const [context, setContext] = useState<ProjectContext | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
+  const [codexNote, setCodexNote] = useState<CodexNote | null>(null);
   const [projectKey, setProjectKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,6 +77,7 @@ export function useCanvasConfig(): ShellConfig {
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
         setNotices(textsOf(c.notices));
+        setCodexNote(readCodexNote(c.codexNote));
         setProjectKey(typeof c.project === 'string' && c.project ? c.project : null);
       })
       .catch(() => setTarget('unknown'));
@@ -85,5 +91,5 @@ export function useCanvasConfig(): ShellConfig {
       .catch(() => {});
   }, []);
 
-  return { target, origins, safe, review, me, project, context, notice, notices, projectKey };
+  return { target, origins, safe, review, me, project, context, notice, notices, codexNote, projectKey };
 }

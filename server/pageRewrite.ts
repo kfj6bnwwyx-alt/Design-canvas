@@ -77,8 +77,8 @@ export class PageRewriter {
   }
 
   private inject(html: string): string {
-    const { shellPort, early, status } = this.rewrite;
-    return injectInspector(html, shellPort, { early, status });
+    const { shellPort, early, status, localizeFrom: reviewed } = this.rewrite;
+    return injectInspector(html, shellPort, { early, status, reviewed });
   }
 
   /** The review's link rewrite, holding back a tag cut off at the end until the rest of it comes. */

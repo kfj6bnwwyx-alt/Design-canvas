@@ -195,3 +195,12 @@ describe('only the document’s own head', () => {
     expect(atHead(page, M)).toBe(page.replace('<head>', `<head>${M}`));
   });
 });
+
+describe('injectInspector for a site under review', () => {
+  it('puts the early script first, told which origin to keep in the canvas, though frames are not held', () => {
+    const page = injectInspector('<head></head>', 4400, { reviewed: 'https://site.example' });
+    expect(page).toContain(
+      '<head><script src="/__canvas/early.js" data-canvas-early data-review-origin="https://site.example"></script>',
+    );
+  });
+});
