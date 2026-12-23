@@ -21,8 +21,9 @@ export function useKeptBoard(enabled: boolean): KeptNotice | null {
   useServerEvent(
     'board-unreadable',
     (data) => {
-      const said = data as { mergeable?: unknown; sides?: unknown } | null;
-      send({ type: 'unreadable', mergeable: said?.mergeable === true, sides: said?.sides });
+      const said = data as { mergeable?: unknown; sides?: unknown; newer?: unknown } | null;
+      const [mergeable, newer] = [said?.mergeable === true, said?.newer === true];
+      send({ type: 'unreadable', mergeable, sides: said?.sides, newer });
     },
     enabled,
   );

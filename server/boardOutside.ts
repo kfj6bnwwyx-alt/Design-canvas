@@ -3,7 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { isObject } from '../src/shared/guards.ts';
-import { isReadableVersion } from '../src/shell/boardParse.ts';
+import { BOARD_VERSION, isReadableVersion } from '../src/shell/boardParse.ts';
 import { withoutStamp } from './boardStamp.ts';
 
 /** What a look at `board.json` found. */
@@ -25,6 +25,16 @@ export const isReadableBoard = (board: unknown): board is Record<string, unknown
 export function canReadBoardText(text: string): boolean {
   try {
     return isReadableBoard(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the text is a board of a later version than this canvas reads: one an update of the canvas would open. */
+export function isNewerBoardText(text: string): boolean {
+  try {
+    const board: unknown = JSON.parse(text);
+    return isObject(board) && typeof board.version === 'number' && board.version > BOARD_VERSION;
   } catch {
     return false;
   }

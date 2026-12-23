@@ -111,3 +111,19 @@ describe('which side a merge keeps, and a file that reads again', () => {
     expect(keptText(run({ type: 'readable' }))).toBeNull();
   });
 });
+
+describe("a newer canvas's board on disk", () => {
+  const newer: KeptEvent = { type: 'unreadable', newer: true };
+
+  it('says to update the canvas, before a save keeps the file', () => {
+    const text = keptText(run(newer)) ?? '';
+    expect(text).toContain('from a newer version of the canvas');
+    expect(text).toContain('Update the canvas');
+  });
+
+  it('names the file to put back once a save has kept it', () => {
+    const text = keptText(run(newer, { type: 'kept', data: { kind: 'kept', kept: FIRST, newer: true } })) ?? '';
+    expect(text).toContain('Update the canvas');
+    expect(text).toContain(`rename ${FIRST} to board.json`);
+  });
+});

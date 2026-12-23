@@ -439,6 +439,43 @@ describe('BoardFile: a file taken away as it is being kept', () => {
   });
 });
 
+describe("BoardFile: a newer canvas's board", () => {
+  const newer = JSON.stringify({ version: 3, frames: [] });
+
+  it('says at start to update the canvas, and which file to put back', async () => {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.writeFile(path.join(root, '.canvas', 'board.json'), newer);
+    await fs.writeFile(path.join(root, '.canvas', 'board.json.unreadable'), 'something else');
+    const file = new BoardFile(root);
+    await file.load();
+    expect(file.notice).toContain('from a newer version of the canvas');
+    expect(file.notice).toContain('Update the canvas');
+    expect(file.notice).toContain('rename .canvas/board.json.2.unreadable to board.json');
+    await cleanUp(root);
+  });
+
+  it('says so while running too, before and after a save keeps the file', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const said: unknown[] = [];
+    file.onSaid((s) => said.push(s));
+    const stop = file.watch(() => {}, 20);
+    const onDisk = path.join(root, '.canvas', 'board.json');
+    await heardIn(path.dirname(onDisk));
+    await fs.writeFile(onDisk, newer);
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: false, newer: true }]), {
+      timeout: 20_000,
+    });
+    stop();
+    await file.set({ ...board, notes: [{ id: 'n' }] });
+    expect(said[1]).toEqual({ kind: 'kept', kept: '.canvas/board.json.unreadable', newer: true });
+    await cleanUp(root);
+  }, 60_000);
+});
+
 describe('BoardFile: a file left with the two sides of a merge', () => {
   const frame = (id: string, x: number) => ({ id, path: '/', device: 'Laptop', x, y: 0 });
   const board = (frames: ReturnType<typeof frame>[]) => ({ version: 2, frames, notes: [], connectors: [] });
