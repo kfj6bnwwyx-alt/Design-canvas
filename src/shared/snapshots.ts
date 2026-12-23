@@ -7,6 +7,7 @@ import { CANVAS_FOLDER } from './drafts.ts';
 import { isObject } from './guards.ts';
 import { isId } from './ids.ts';
 import { isPath, pageKey } from './paths.ts';
+import { parsePrivateSelectors } from './privateSelectors.ts';
 
 /** Where a snapshot is served, on the drafts' origin. */
 export const SNAPSHOT_BASE = '/__canvas-snapshot/';
@@ -63,6 +64,8 @@ export interface SnapshotInfo {
   scrollY: number;
   /** The error status the page was served with (a designed 404), when it was one. */
   status?: number;
+  /** The project's selectors it was written leaving out (privateSelectors.ts), when there were any. */
+  leftOut?: string[];
 }
 
 /** What the shell sends the server for a screen. */
@@ -73,6 +76,8 @@ export interface SnapshotUpload {
   scrollY: number;
   /** The status the screen says its page was loaded with: only ever made worse by, never better than, the server's own. */
   status?: number;
+  /** The project's selectors the page was written leaving out. */
+  leftOut?: string[];
 }
 
 export const snapshotPage = (id: string) => `${SNAPSHOT_BASE}${id}`;
@@ -95,6 +100,12 @@ const width = (v: unknown): v is number => Number.isInteger(v) && (v as number) 
 const page = (v: unknown): v is string => isPath(v);
 const httpStatus = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 100 && (v as number) < 600;
 
+/** The selectors it says it left out, if they read right: without them it counts as having left out none. */
+function withLeftOut<T extends { leftOut?: string[] }>(to: T, v: unknown): T {
+  const leftOut = parsePrivateSelectors(v);
+  return leftOut?.length ? { ...to, leftOut } : to;
+}
+
 /** A snapshot as the shell may send it, or null: it came from a page, which can say anything. */
 export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
   if (!isObject(v)) return null;
@@ -107,7 +118,7 @@ export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
     scrollY: Math.round(v.scrollY),
   };
   if (httpStatus(v.status)) upload.status = v.status;
-  return upload;
+  return withLeftOut(upload, v.leftOut);
 }
 
 /** One entry of the server's list, or null. */
@@ -119,5 +130,5 @@ export function parseSnapshotInfo(v: unknown): SnapshotInfo | null {
   const info: SnapshotInfo = { id, page: v.page, width: v.width, takenAt, scrollY };
   if (Number.isInteger(v.status) && (v.status as number) >= 400 && (v.status as number) < 600)
     info.status = v.status as number;
-  return info;
+  return withLeftOut(info, v.leftOut);
 }

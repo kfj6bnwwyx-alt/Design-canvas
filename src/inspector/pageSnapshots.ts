@@ -19,7 +19,7 @@ import { HandsOff } from './handsOff.ts';
 import { backgroundUrls } from './pageBackgrounds.ts';
 import { planFonts } from './pageFonts.ts';
 import { inlinePictures } from './pageImages.ts';
-import { underPrivate } from './pagePrivate.ts';
+import { leaveOut, leavingOut, underPrivate } from './pagePrivate.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
 import { looksLike, type PageShape, pageShape } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
@@ -181,7 +181,8 @@ export class PageSnapshots {
    * Start keeping snapshots of this page. Safe to call again. After an outage in which the page changed, it may still
    * show the error it showed then, so nothing more is taken until it reloads (a new inspector) or goes to another address.
    */
-  start(delay?: number): void {
+  start(delay?: number, selectors: readonly string[] = []): void {
+    if (leaveOut(selectors)) this.takeAfresh();
     if (delay !== undefined) this.jitter = heldToSpread(delay);
     if (!this.keeping) this.keptSince = Date.now();
     this.keeping = true;
@@ -198,6 +199,12 @@ export class PageSnapshots {
     window.addEventListener('input', this.changed, true);
     window.addEventListener('scroll', this.changed, { passive: true });
     setTimeout(this.look, CHECK);
+  }
+
+  /** What is left out has changed: the last one no longer stands, so the next needn't wait out the time between two. */
+  private takeAfresh(): void {
+    this.clock = { ...this.clock, takenAt: null };
+    this.again();
   }
 
   /** Someone is doing something in the screen: it's in use, and hasn't been left still. */
@@ -358,12 +365,17 @@ export class PageSnapshots {
       const assets = { data: shared.use, ...fonts?.assets };
       return serializePage(document, { ...base, assets, shared, remoteSheet: fonts?.remote });
     };
+    const leftOut = leavingOut();
     const html = snapshotHtml(withinLimit(rich, () => serializePage(document, base)));
-    this.deliver(html, scrollY, forced || asked, asked);
+    this.deliver(html, scrollY, { forced: forced || asked, asked, leftOut });
   }
 
   /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
-  private deliver(html: string, scrollY: number, forced = false, asked = false): void {
+  private deliver(
+    html: string,
+    scrollY: number,
+    { forced, asked, leftOut }: { forced: boolean; asked: boolean; leftOut: string[] },
+  ): void {
     const hash = pageHash(html);
     const page = pageHere();
     const reached = this.reached(page);
@@ -384,6 +396,7 @@ export class PageSnapshots {
     }
     // What its own load got, so the server judges it by this load, not a later one in another screen.
     const status = this.statusToSend();
-    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status, ...(asked && { fresh: true }) });
+    const extra = { ...(asked && { fresh: true }), ...(leftOut.length > 0 && { leftOut }) };
+    this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status, ...extra });
   }
 }

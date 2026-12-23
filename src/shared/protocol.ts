@@ -237,6 +237,8 @@ export type InspectorMessage =
       status?: number | null;
       /** Taken because the board asked (`snapshot-now`): sent at once, not held and spaced like the usual ones. */
       fresh?: boolean;
+      /** The project's selectors it was written leaving out (privateSelectors.ts). */
+      leftOut?: string[];
     };
 
 export type ShellMessage =
@@ -338,6 +340,8 @@ export type ShellMessage =
       type: 'keep-snapshots';
       /** How long to put each off once the page is still, the same for this screen on every load (snapshotDelay.ts). */
       delay?: number;
+      /** The project's selectors to leave out, beside what the page marks private itself (privateSelectors.ts). */
+      leaveOut?: string[];
     }
   /** The app is down: take no more of this page until told to keep them again. */
   | { type: 'stop-snapshots' }

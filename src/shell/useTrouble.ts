@@ -8,6 +8,8 @@ export interface Trouble {
   /** Say it. A newer one replaces the one showing and starts the time again. `keep` leaves it until it's dismissed. */
   say: (text: string, keep?: boolean) => void;
   dismiss: () => void;
+  /** Take this back, if it's what is being said: it no longer holds. */
+  unsay: (text: string) => void;
 }
 
 /** One line over the board for an action that failed with nothing else to show it (a request the server refused). */
@@ -18,10 +20,11 @@ export function useTrouble(): Trouble {
     [],
   );
   const dismiss = useCallback(() => setSaid(null), []);
+  const unsay = useCallback((text: string) => setSaid((last) => (last?.text === text ? null : last)), []);
   useEffect(() => {
     if (!said || said.keep) return;
     const t = setTimeout(() => setSaid(null), NOTICE_MS);
     return () => clearTimeout(t);
   }, [said]);
-  return { text: said?.text ?? null, say, dismiss };
+  return { text: said?.text ?? null, say, dismiss, unsay };
 }

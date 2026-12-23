@@ -637,3 +637,15 @@ describe('a screen in use', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
+
+it('takes a page again at once, left out as the project now asks, when what it names changes', async () => {
+  const { send, snaps } = await run('<h1>Team</h1><p class="who">Jane</p>');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0].leftOut).toBeUndefined();
+  snaps.start(0, ['.who']);
+  await vi.advanceTimersByTimeAsync(QUIET + JITTER + 1000);
+  snaps.start(0, []);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][0]).toMatchObject({ leftOut: ['.who'] });
+  expect(send.mock.calls[1][0].html).not.toContain('Jane');
+});

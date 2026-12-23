@@ -4,7 +4,9 @@
 // the screens it told to keep snapshots are told to stop, and nothing they send is saved, since a page left open after
 // its dev server stopped shows a broken state, not the app; once it's back they're told to keep them again.
 
+import { badSelectorProblem, NO_PRIVATE_SETTING, type PrivateSetting } from '../shared/privateSelectors.ts';
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
+import { isSelectorHere } from '../shared/selectorHere.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import { SnapshotChanges } from './snapshotChanges.ts';
@@ -31,6 +33,12 @@ interface FrameSnapshot {
 }
 
 type Fetch = typeof fetch;
+
+/** The setting, with a selector the browser refuses (which the server can't tell) made the problem it is. */
+function checked(setting: PrivateSetting): PrivateSetting {
+  const bad = setting.selectors.find((s) => !isSelectorHere(s));
+  return bad === undefined || setting.problem ? setting : { selectors: [], problem: badSelectorProblem(bad) };
+}
 
 /** A snapshot on its way: what's sent, and what must not have changed meanwhile for it still to be sent. */
 interface Pending {
@@ -76,6 +84,8 @@ export class SnapshotStore {
   /** Screens told to keep snapshots, and how to tell them to stop. */
   private readonly keeping = new Map<string, (msg: ShellMessage) => void>();
   private appUp: boolean | null = null;
+  /** What the project leaves out of its snapshots (`.canvas/private.json`). */
+  private leaveOut: PrivateSetting = NO_PRIVATE_SETTING;
   /** Snapshots that differ from the last of their page and width: a page changed with no reload (snapshotChanges.ts). */
   readonly changes: SnapshotChanges;
   private upAt: number | null = null;
@@ -102,8 +112,9 @@ export class SnapshotStore {
     return this.fetchFn(LIST)
       .then((res) => res.json())
       .then((body: unknown) => {
-        const { on, snapshots } = parseSnapshotList(body);
+        const { on, snapshots, leaveOut } = parseSnapshotList(body);
         this.on = on;
+        this.leaveOut = checked(leaveOut);
         this.listed = true;
         for (const s of snapshots) this.keep(s);
         for (const tell of this.waiting.values()) if (on) tell();
@@ -154,7 +165,8 @@ export class SnapshotStore {
     const tell = () => {
       this.keeping.set(frameId, send);
       if (!this.firstKept.has(frameId)) this.firstKept.set(frameId, this.now());
-      send(this.keepMessage(frameId));
+      // While what the project leaves out can't be read nothing is kept, so it isn't told to until it can be.
+      if (!this.leaveOut.problem) send(this.keepMessage(frameId));
     };
     if (this.listed) {
       if (this.on) tell();
@@ -170,7 +182,31 @@ export class SnapshotStore {
    */
   private keepMessage(frameId: string): ShellMessage {
     const since = this.lastSaved.get(frameId) ?? this.firstKept.get(frameId) ?? this.now();
-    return { type: 'keep-snapshots', delay: snapshotDelay(frameId, this.now() - since >= SAVE_GAP) };
+    const { selectors } = this.leaveOut;
+    const delay = snapshotDelay(frameId, this.now() - since >= SAVE_GAP);
+    return { type: 'keep-snapshots', delay, ...(selectors.length > 0 && { leaveOut: selectors }) };
+  }
+
+  /** Why the project's setting of what to leave out can't be used, or null: nothing is kept meanwhile. */
+  problem = (): string | null => (this.on ? this.leaveOut.problem : null);
+
+  /** The project's setting changed: read it and the list again, which has lost what may hold what it now names. */
+  settingChanged(): Promise<void> {
+    return this.reread();
+  }
+
+  /** Take the setting as the server has it, and tell the screens that keep snapshots when it differs. */
+  private setLeaveOut(next: PrivateSetting): void {
+    const before = this.leaveOut;
+    this.leaveOut = checked(next);
+    if (JSON.stringify(this.leaveOut) === JSON.stringify(before)) return;
+    // What is on its way was written out under the old one: the server would refuse it, and the next needn't wait for it.
+    this.next.clear();
+    this.holding.clear();
+    if (this.appUp === false || this.leaveOut.problem) return;
+    this.tellKeeping('keep-snapshots');
+    // What was sent meanwhile was let go, and a page sends nothing twice unless it's asked to.
+    if (before.problem) this.tellKeeping('snapshot-again');
   }
 
   /** A screen was taken off the board: what it had on its way isn't sent, though it comes back (undo). */
@@ -203,10 +239,11 @@ export class SnapshotStore {
     width: number | null,
   ): void {
     const page = origins && from === origins.app ? pagePath(msg.url, from) : null;
-    if (!this.on || !page || !width || this.appUp === false || !this.keeping.has(frameId)) return;
+    if (!this.on || !page || !width || !this.mayKeep(frameId)) return;
     this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
-    const body = JSON.stringify({ page, width, html: msg.html, scrollY: msg.scrollY, ...status });
+    const { html, scrollY, leftOut } = msg;
+    const body = JSON.stringify({ page, width, html, scrollY, ...status, ...(leftOut && { leftOut }) });
     const pending: Pending = {
       body,
       downs: this.downs,
@@ -223,6 +260,11 @@ export class SnapshotStore {
     }
     this.next.set(frameId, pending);
     this.pump(frameId);
+  }
+
+  /** Whether what this screen sends may be kept: it was told to, the app isn't down and the project's setting reads right. */
+  private mayKeep(frameId: string): boolean {
+    return this.appUp !== false && !this.leaveOut.problem && this.keeping.has(frameId);
   }
 
   /** Screens asked for a snapshot now (`takeNow`), each waiting for it to be kept. */
@@ -381,10 +423,10 @@ export class SnapshotStore {
     if (!up) {
       this.downs++;
       this.tellKeeping('stop-snapshots');
-      this.reread();
+      void this.reread();
     }
     if (up && this.appUp === false) {
-      this.tellKeeping('keep-snapshots');
+      if (!this.leaveOut.problem) this.tellKeeping('keep-snapshots');
       this.upAt = this.now();
       for (const fn of this.back.splice(0)) fn();
       // Once the grace is over, screens whose live page hasn't come yet go back to it.
@@ -399,20 +441,21 @@ export class SnapshotStore {
    * The list again, as screens are about to show what's in it: one deleted since the board loaded (by hand, or by
    * another canvas making room) shows as none, the screen's live state, rather than a page saying it's missing.
    */
-  private reread(): void {
-    this.fetchFn(LIST)
+  private reread(): Promise<void> {
+    return this.fetchFn(LIST)
       .then((res) => res.json())
       .then((body: unknown) => {
-        const { snapshots } = parseSnapshotList(body);
+        const { snapshots, leaveOut } = parseSnapshotList(body);
         this.byPage.clear();
         for (const s of snapshots) this.keep(s);
+        this.setLeaveOut(leaveOut);
         this.changed();
       })
       .catch(() => {});
   }
 
   /** Pause or resume every screen told to keep snapshots: the app went down, or came back. */
-  private tellKeeping(type: 'stop-snapshots' | 'keep-snapshots'): void {
+  private tellKeeping(type: 'stop-snapshots' | 'keep-snapshots' | 'snapshot-again'): void {
     for (const [frameId, send] of this.keeping) send(type === 'keep-snapshots' ? this.keepMessage(frameId) : { type });
   }
 

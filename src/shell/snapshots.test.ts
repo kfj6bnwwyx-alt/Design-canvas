@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NO_PRIVATE_SETTING } from '../shared/privateSelectors.ts';
 import type { SnapshotInfo } from '../shared/snapshots.ts';
 import {
   LIVE_GRACE,
@@ -75,9 +76,13 @@ describe('parseSnapshotList', () => {
       on: true,
       snapshots: [snapshot, { id: '../x', page: '/', width: 1280, takenAt: 1, scrollY: 0 }, null],
     };
-    expect(parseSnapshotList(body)).toEqual({ on: true, snapshots: [snapshot] });
-    expect(parseSnapshotList(null)).toEqual({ on: false, snapshots: [] });
-    expect(parseSnapshotList({ on: 'yes', snapshots: 'no' })).toEqual({ on: false, snapshots: [] });
+    expect(parseSnapshotList(body)).toEqual({ on: true, snapshots: [snapshot], leaveOut: NO_PRIVATE_SETTING });
+    expect(parseSnapshotList(null)).toEqual({ on: false, snapshots: [], leaveOut: NO_PRIVATE_SETTING });
+    expect(parseSnapshotList({ on: 'yes', snapshots: 'no' })).toEqual({
+      on: false,
+      snapshots: [],
+      leaveOut: NO_PRIVATE_SETTING,
+    });
   });
 });
 
