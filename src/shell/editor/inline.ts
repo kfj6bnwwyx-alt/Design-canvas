@@ -93,20 +93,20 @@ function leaf(node: PmNode, lineStart: boolean, ctx: Ctx): string {
   return escapeText(text, lineStart, ctx.place, !node.marks.some((m) => m.type.name === 'link'));
 }
 
-/** The run as plain text, if it's nothing but text with no marks besides the link: for `<https://…>`. */
-function plainText(pieces: Piece[], link: Mark): string | null {
+/** The run as plain text, if it's nothing but text with no marks besides the ones around it: for `<https://…>`. */
+function plainText(pieces: Piece[], around: readonly Mark[]): string | null {
   const [only, ...rest] = pieces;
-  if (!only || rest.length || !only.node.isText || only.node.marks.some((m) => m !== link)) return null;
+  if (!only || rest.length || !only.node.isText || only.node.marks.some((m) => !m.isInSet(around))) return null;
   return only.node.text ?? null;
 }
 
 /** An address as written where it goes: in a table cell, a `|` would end the cell. */
 const inPlace = (address: string, place: TextPlace) => (place === 'cell' ? address.replace(/\|/g, '\\|') : address);
 
-function linkText(inner: string, pieces: Piece[], mark: Mark, place: TextPlace): string {
+function linkText(inner: string, pieces: Piece[], open: readonly Mark[], mark: Mark, place: TextPlace): string {
   const href = safeHref(String(mark.attrs.href ?? ''));
   if (!href) return inner;
-  const plain = plainText(pieces, mark);
+  const plain = plainText(pieces, [...open, mark]);
   // An address shown as itself is written as one, as people do; not with a `|` in a table cell, which would end it.
   const bare = plain && /^https?:\/\/[^\s<>]+$/i.test(plain) && safeHref(plain) === href;
   if (bare && !(place === 'cell' && plain.includes('|'))) return `<${plain}>`;
@@ -116,14 +116,14 @@ function linkText(inner: string, pieces: Piece[], mark: Mark, place: TextPlace):
 const delimiter = (name: string, style: Style) =>
   name === 'bold' ? style.strong : name === 'italic' ? style.em : name === 'strike' ? '~~' : '';
 
-/** A mark around its content. Spaces and line ends at either end go outside it: `** bold**` wouldn't be bold. */
-function wrap(mark: Mark, inner: string, pieces: Piece[], ctx: Ctx): string {
+/** A mark around its content, inside those `open`. Spaces and line ends at either end go outside it: `** bold**` wouldn't be bold. */
+function wrap(mark: Mark, inner: string, pieces: Piece[], open: readonly Mark[], ctx: Ctx): string {
   const { style } = ctx;
   const lead = /^[ \t\n]*/.exec(inner)?.[0] ?? '';
   const trail = inner.length > lead.length ? (/[ \t\n]*$/.exec(inner)?.[0] ?? '') : '';
   const core = inner.slice(lead.length, inner.length - trail.length);
   if (!core) return inner;
-  if (mark.type.name === 'link') return lead + linkText(core, pieces, mark, ctx.place) + trail;
+  if (mark.type.name === 'link') return lead + linkText(core, pieces, open, mark, ctx.place) + trail;
   const d = delimiter(mark.type.name, style);
   return `${lead}${d}${core}${d}${trail}`;
 }
@@ -164,7 +164,7 @@ function render(pieces: Piece[], open: readonly Mark[], lineStart: boolean, ctx:
     let text: string;
     if (next) {
       const run = pieces.slice(i, i + next.length);
-      text = wrap(next.mark, render(run, [...open, next.mark], false, ctx), run, ctx);
+      text = wrap(next.mark, render(run, [...open, next.mark], false, ctx), run, open, ctx);
       i += next.length;
     } else {
       text = leaf(pieces[i]?.node as PmNode, atStart, ctx);

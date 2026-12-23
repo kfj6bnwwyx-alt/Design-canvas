@@ -1,5 +1,5 @@
 // The pieces of a line kept as written (`mdPiece`): raw HTML, a footnote's marker, a reference link or image, a link or
-// image with a title. Each is one inline node holding its Markdown, shown as its characters, moved and deleted whole and
+// image with a title or to an address the canvas doesn't follow (relative, `mailto:`, `javascript:`). Each is one inline node holding its Markdown, shown as its characters, moved and deleted whole and
 // never typed into, so the text around it stays formatted. `def` is a definition that makes a reference read as one:
 // a block is read back on its own, away from the document's definitions, so it's read with those its pieces need.
 

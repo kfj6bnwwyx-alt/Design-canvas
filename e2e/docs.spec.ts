@@ -665,6 +665,50 @@ test('a list with a footnote in it opens formatted, and editing an item changes 
   await expect.poll(() => fs.readFile(`${DOCS}/launch.md`, 'utf8')).toBe(changed.replace('[^1] over', ' over'));
 });
 
+test('a list of tasks and plain items with links the canvas doesn’t follow opens formatted, and an item changes alone', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const text =
+    '# Setup\n\n- [ ] Read [the guide](../guide.md)\n- See ![the plan](img/plan.png) first\n- [x] Run [it](javascript:run())\n\n1. [ ] Pack\n2. Ship\n\nLast para.\n';
+  await fs.writeFile(`${DOCS}/setup.md`, text);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: /^Place setup on the board/i }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  const rich = richText(page);
+  await expect(rich.locator('.md-kept')).toHaveCount(0);
+  await expect(rich.locator('li')).toHaveCount(5);
+  await expect(rich.locator('li input[type=checkbox]')).toHaveCount(3);
+  await expect(rich.locator('.md-piece')).toHaveText([
+    '[the guide](../guide.md)',
+    '![the plan](img/plan.png)',
+    '[it](javascript:run())',
+  ]);
+  // Nothing in it is a link to press.
+  await expect(rich.locator('a')).toHaveCount(0);
+  await rich.getByText('Last para.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  const more = text.replace('Last para.', 'Last para. More');
+  expect(await fs.readFile(`${DOCS}/setup.md`, 'utf8')).toBe(more);
+  // A plain item typed in stays plain, and Enter after it makes another plain one, moved in under it with Tab.
+  await rich.getByText('first').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Then wait');
+  await page.keyboard.press('Tab');
+  const waiting = more.replace(' first\n', ' first\n  - Then wait\n');
+  await expect.poll(() => fs.readFile(`${DOCS}/setup.md`, 'utf8')).toBe(waiting);
+  // The checkbox of a numbered item is one to tick.
+  await rich.locator('ol input[type=checkbox]').click();
+  await expect.poll(() => fs.readFile(`${DOCS}/setup.md`, 'utf8')).toBe(waiting.replace('1. [ ] Pack', '1. [x] Pack'));
+});
+
 test('editing one block formatted rewrites only that block; Source shows the Markdown and back loses nothing', async ({
   page,
 }) => {

@@ -29,7 +29,9 @@ export const CORPUS: Record<string, string> = {
   adjacentLists: '- a\n- b\n\n* c\n* d\n',
   tasks: '- [ ] to do\n- [x] done\n- [ ] later\n',
   mixedTasks: '- [ ] a task\n- not a task\n',
+  mixedNested: '- plain\n  - [x] done\n  - plain\n- [ ] a task\n  1. [ ] numbered\n  2. plain\n',
   orderedTasks: '1. [ ] numbered task\n',
+  relativeLinks: 'See [the plan](plan.md), [plan.md](plan.md), [up](../README.md "t") and [here](#here).\n',
   emptyItem: '- \n- b\n',
   quote: '> Quoted\n> over two lines\n\n> Another\n>\n> with two paragraphs\n',
   nestedQuote: '> outer\n>\n> > inner\n',
@@ -77,6 +79,11 @@ export const REFS: Record<string, string>[] = [
   { md: '[*a **b* `c`](https://e.com "t")', kind: 'titled' },
   { md: '[a](<https://e.com/(x>  \'a "t"\' )', kind: 'titled' },
   { md: '![i](https://e.com/i.png "a | b")', kind: 'titled' },
+  { md: '[a.md](a.md)', kind: 'link' },
+  { md: '[*a* `b`](../c.md#d)', kind: 'link' },
+  { md: '[j](javascript:a(1))', kind: 'link' },
+  { md: '[a|b](mailto:a@b.co "t")', kind: 'link' },
+  { md: '![i](./i.png)', kind: 'image' },
 ];
 
 /** A text with every line ending as CR LF. */

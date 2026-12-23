@@ -72,6 +72,14 @@ describe.each([
   ['a titled link', '[a](https://e.com/u "t")'],
   ['a titled link written another way', '[a *b*]( <https://e.com/u>  \'a "t"\' )'],
   ['a titled image', '![a](https://e.com/i.png (t))'],
+  ['a relative link', '[a *b*](./page.md#top)'],
+  ['a relative link whose text is its address', '[page.md](page.md)'],
+  ['a link to a heading', '[down](#more)'],
+  ['a mail link', '[me@e.com](mailto:me@e.com)'],
+  ['a link that is never followed', '[a](javascript:alert(1))'],
+  ['a relative link with a title', '[a](<../a b.md> "t")'],
+  ['a relative image', '![a *b*](./a.png)'],
+  ['a relative image with a title', "![](img/a.png 't')"],
 ])('%s in a line of text', (_, piece) => {
   const list = `* one\n* two ${piece}, and more\n* three\n`;
   const body = `${list}${DEFS}`;
@@ -132,6 +140,15 @@ describe.each([
 });
 
 describe('what follows a reference', () => {
+  it.each(['*see [ref]<https://e.com/a_b>*', '**~~a~~[ref]<https://e.com/a>**'])(
+    'an address after one, in the same emphasis, is written as an address, since a `[` would carry it on: %s',
+    (md) => {
+      const doc = readDoc(`${md}\n${DEFS}`, schema)?.doc as PmNode;
+      expect(doc.child(0).type.name).toBe('paragraph');
+      expect(writeBlock(doc.child(0), NONE).md).toBe(md);
+    },
+  );
+
   it.each([
     ['a [ref] (x) b\n', ' (x)', '(x)', 'a [ref]\\(x) b\n'],
     ['[ref] : x\n', ' : x', ': x', '[ref]\\: x\n'],
@@ -189,9 +206,8 @@ describe('a piece kept as written', () => {
   });
 
   it.each([
-    ['a relative image', '- ![a](./a.png)\n'],
-    ['a relative image with a title', '- ![a](./a.png "t")\n'],
-    ['a link that is never followed, with a title', '- [a](javascript:x "t")\n'],
+    ['a relative link over two lines', '- [a\n  b](./a.md)\n'],
+    ['a relative image over two lines', '- ![a\n  b](./a.png)\n'],
     ['a titled link over two lines', 'x [a\nb](https://e.com "t")\n'],
     ['a reference over two lines', 'x [a\nb][ref]\n\n[ref]: https://e.com\n'],
     ['one with a control character in it', 'x [a\u0007](https://e.com "t")\n'],
@@ -234,7 +250,10 @@ describe('a piece kept as written', () => {
   });
 
   it('is never made by pasting', () => {
-    const slice = markdownSlice('a[^1] [b][r] [c](https://e.com "t")\n\n[^1]: n\n\n[r]: https://e.com/r', schema);
+    const slice = markdownSlice(
+      'a[^1] [b][r] [c](https://e.com "t") [d](./d) ![e](./e.png)\n\n[^1]: n\n\n[r]: https://e.com/r',
+      schema,
+    );
     const doc = schema.node('doc', null, slice?.content);
     expect(piecesIn(doc)).toEqual([]);
   });

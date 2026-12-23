@@ -374,6 +374,16 @@
   align-items: baseline;
 }
 
+/* A plain item among tasks has its bullet back, and a numbered task its number, which a flex box wouldn't have. */
+.doc-reader-rich ul[data-type="taskList"] > li:not([data-checked]) {
+  margin-left: 1.85em;
+  list-style: disc;
+}
+
+.doc-reader-rich ol > li[data-checked] {
+  display: list-item;
+}
+
 .doc-reader-rich li[data-checked] > label {
   flex: none;
   user-select: none;
@@ -382,6 +392,11 @@
 .doc-reader-rich li[data-checked] > div {
   flex: 1;
   min-width: 0;
+}
+
+.doc-reader-rich ol > li[data-checked] > label {
+  float: left;
+  margin-right: 0.5em;
 }
 
 .doc-reader-rich li > p {
@@ -424,6 +439,11 @@
 .doc-reader-rich td > p,
 .doc-reader-rich th > p {
   margin: 0;
+}
+
+/* A task's text, as close to the next item as a plain item's. */
+.doc-reader-rich li[data-checked] > div > p {
+  margin-bottom: 0.3em;
 }
 
 .doc-reader-rich .selectedCell::after {

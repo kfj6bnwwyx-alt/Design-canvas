@@ -25,6 +25,7 @@ import { AutoLink } from './autoLink.ts';
 import { enterInCell, shiftEnterInCell } from './cellKeys.ts';
 import { CleanText } from './cleanText.ts';
 import { imageView } from './imageView.ts';
+import { MixedListKeys, MixedLists } from './mixedLists.ts';
 import { PieceInCode } from './pieceInCode.ts';
 import { pieceText } from './pieces.ts';
 import { StuckBlock } from './stuckBlock.ts';
@@ -98,11 +99,13 @@ const PIECE_TITLES: Record<PieceKind, string> = {
   ref: 'A reference, kept as written',
   short: 'A reference, kept as written',
   titled: 'A link or image with a title, kept as written',
+  link: 'A link the canvas doesn’t follow, kept as written',
+  image: 'An image the editor doesn’t show, kept as written',
 };
 
 /**
  * A piece of a line exactly as written (`pieces.ts`): raw HTML (`<kbd>`, `<br>`, a comment), a footnote's marker, a
- * reference, a link or image with a title. It's shown as its characters, moved or deleted whole and never typed into,
+ * reference, a link or image with a title or with an address that isn't `http` or `https`. It's shown as its characters, moved or deleted whole and never typed into,
  * so the text around it stays formatted. Like a block kept as written, it has no rule to be made from pasted HTML:
  * copied and pasted, it's text.
  */
@@ -126,7 +129,7 @@ const MdPiece = Node.create({
 });
 
 /**
- * Markdown the editor can't show formatted (a block of raw HTML, a footnote's or a link's definition, a list mixing tasks and items…),
+ * Markdown the editor can't show formatted (a block of raw HTML, a footnote's or a link's definition, code with more than a language after its fence…),
  * kept exactly as written and edited as text. It has no rule to be made from pasted HTML, so a paste can never write
  * raw markup into the file through it.
  */
@@ -210,8 +213,12 @@ const listStart = (raw: string | null): number => {
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_START) : 1;
 };
 
-/** A numbered list whose start, pasted, is one Markdown can write. */
+/** A list of tasks, or of tasks and plain items: Markdown says which for each. */
+const MixedTaskList = TaskList.extend({ content: '(taskItem | listItem)+' });
+
+/** A numbered list whose start, pasted, is one Markdown can write. Its items can be tasks too. */
 const NumberedList = OrderedList.extend({
+  content: '(listItem | taskItem)+',
   addAttributes() {
     const parent = this.parent?.() ?? {};
     return {
@@ -241,9 +248,10 @@ export function schemaExtensions(): AnyExtension[] {
     CodeBlock,
     HorizontalRule,
     BulletList,
+    // Before the numbered list, which can hold a task too: `[ ] ` typed starts the first list that can.
+    MixedTaskList,
     NumberedList,
     ListItem,
-    TaskList,
     TaskItem.configure({ nested: true }),
     Table.configure({ resizable: false }),
     TableRow,
@@ -259,6 +267,8 @@ export function schemaExtensions(): AnyExtension[] {
 export function editorExtensions(hooks: EditorHooks): AnyExtension[] {
   return [
     ...schemaExtensions(),
+    MixedLists,
+    MixedListKeys,
     ListKeymap,
     UndoRedo,
     Dropcursor,

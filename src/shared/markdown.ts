@@ -41,7 +41,7 @@ export type MdInline =
  * What a piece of a line kept as written is: raw HTML, a footnote's marker, a reference (`[a][ref]`, `[ref][]`), one of
  * a single part (`[ref]`), or a link or image with a title.
  */
-export type PieceKind = 'html' | 'note' | 'ref' | 'short' | 'titled';
+export type PieceKind = 'html' | 'note' | 'ref' | 'short' | 'titled' | 'link' | 'image';
 
 /** A footnote at the foot of a document: its number, how many times it's cited, and what it says. */
 export interface MdNote {
@@ -203,6 +203,12 @@ function linked(url: string | undefined, kids: PhrasingContent[], ctx: Ctx, dept
 /** `www` or `www.` with no name after it (`www.~`, `www._`): GFM links it, GitHub doesn't, the canvas shows text. */
 export const isNamelessWww = (text: string): boolean => /^www(\.?$|\.[^A-Za-z0-9])/i.test(text);
 
+/** Whether a link is written with its text and address apart, `[a.md](a.md)`, and not as one address, bare or in `<>`. */
+function isWrittenOut(node: Link, shown: Nodes): boolean {
+  const [end, textEnd] = [node.position?.end.offset, shown.position?.end.offset];
+  return end !== undefined && textEnd !== undefined && end - textEnd > 1;
+}
+
 /**
  * Whether a link is an address in text that GFM made a link of and the canvas shows as that text: one it won't follow
  * (an email, as `mailto:`; `xmpp:`; an address `safeHref` refuses), or `www` with no name after it. Its text is the
@@ -215,8 +221,10 @@ export function isTextAutolink(node: Link): boolean {
   // An email can start `www.` (`www.-@e.f`): that's a mail link, not a `www.` one.
   if (isNamelessWww(value) && !node.url.startsWith('mailto:'))
     return node.url.toLowerCase() === `http://${value.toLowerCase()}`;
-  const bare = node.url === value || node.url === `http://${value}` || node.url === `mailto:${value}`;
-  return bare && safeHref(node.url) === null;
+  if (safeHref(node.url) !== null) return false;
+  // `[www.…](http://www.…)` is how the editor writes such an address as text.
+  if (node.url === `http://${value}`) return true;
+  return (node.url === value || node.url === `mailto:${value}`) && !isWrittenOut(node, only);
 }
 
 function pictured(url: string | undefined, alt: string | null | undefined, ctx: Ctx): MdInline[] {
@@ -237,10 +245,14 @@ function cite(ctx: Ctx, id: string, label: string): MdInline[] {
 
 const kindOfReference = (node: LinkReference | ImageReference) => (node.referenceType === 'shortcut' ? 'short' : 'ref');
 
+const addressed = (node: Extract<Nodes, { type: 'link' | 'image' }>): PieceKind | null =>
+  safeHref(node.url) === null ? node.type : node.title ? 'titled' : null;
+
 /**
  * Which piece of a line a node is held as in the editor, exactly as written, as its tree has no place for all it says:
- * null for what it shows formatted, for one over two lines (which can't go where a line can't end), and for a titled
- * link or image whose address isn't one it may keep (`safeHref`).
+ * null for what it shows formatted and for one over two lines (which can't go where a line can't end). A link or image
+ * whose address the editor may not hold as one (`safeHref`: a relative path, `mailto:`, `javascript:`) is a piece, so
+ * it's in the file as it was and never an address the editor could follow or load.
  */
 export function pieceKind(node: Nodes): PieceKind | null {
   if (node.position?.start.line !== node.position?.end.line) return null;
@@ -251,8 +263,9 @@ export function pieceKind(node: Nodes): PieceKind | null {
     case 'imageReference':
       return kindOfReference(node);
     case 'link':
+      return isTextAutolink(node) ? null : addressed(node);
     case 'image':
-      return node.title && safeHref(node.url) !== null ? 'titled' : null;
+      return addressed(node);
     default:
       return null;
   }

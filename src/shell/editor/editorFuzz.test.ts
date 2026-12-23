@@ -15,6 +15,7 @@ import { hasStray } from './cleanText.ts';
 import { REFS } from './corpus.ts';
 import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
+import { FORMATS } from './formatting.ts';
 import { cleanPastedHtml, markdownSlice } from './paste.ts';
 import { isPiece } from './pieces.ts';
 import { readDefined } from './readDefined.ts';
@@ -44,6 +45,10 @@ const POOL = [
   '# Title',
   '1. one\n2. two\n\n   5. continued',
   '- [ ] t1\n- [x] t2\n  - sub',
+  '- [ ] task\n- plain\n- [x] done\n  - sub\n  - [ ] sub task',
+  '1. [ ] first\n2. plain\n3. [x] third',
+  '* see [a.md](a.md) and [b](../b.md#c)\n* ![i](./i.png "t")\n* [j](javascript:a(1))',
+  '| [a](./a) | ![b](b.png) |\n| - | - |\n| **[c](#c)** | [d@e.co](mailto:d@e.co) |',
   '> q **b**\n>\n> 1. in\n> 2. quote',
   '| h1 | h2 |\n| --- | :-: |\n| a@b.com | `c` |',
   '```\ncode\n```',
@@ -133,6 +138,8 @@ const TABLE_STEPS = [
   alignColumn('right'),
   alignColumn(null),
 ];
+/** The toolbar's buttons that make a list of one kind or another, or a quote. */
+const LIST_FORMATS = FORMATS.filter((f) => /list|Quote/.test(f.name));
 const MARK_KEYS = ['Mod-b', 'Mod-i', 'Mod-e', 'Mod-Shift-s'];
 
 /** Every place a caret can be: inside a text block. */
@@ -212,6 +219,12 @@ function pasteMarkdown(r: Random, ed: Editor, spots: number[]) {
   if (slice) ed.view.dispatch(ed.state.tr.replaceSelection(slice));
 }
 
+/** One of the toolbar's list buttons, or its quote. */
+function pressList(r: Random, ed: Editor, spots: number[]) {
+  ed.commands.setTextSelection(r.rnd() < 0.3 ? range(r, spots) : r.pick(spots));
+  r.pick(LIST_FORMATS).run(ed);
+}
+
 const undoOrRedo = (r: Random, ed: Editor) => (r.rnd() < 0.7 ? ed.commands.undo : ed.commands.redo)();
 
 /** One step a person could take; its name, for the log. */
@@ -237,6 +250,8 @@ function step(r: Random, s: Session): string {
     'undo',
     'table',
     'table',
+    'format',
+    'format',
   ]);
   if (kind === 'type') {
     ed.commands.setTextSelection(r.pick(spots));
@@ -264,7 +279,8 @@ function step(r: Random, s: Session): string {
     // Where there's no table the command does nothing, as a button isn't there.
     ed.commands.setTextSelection(r.pick(spots));
     r.pick(TABLE_STEPS)(ed.state, ed.view.dispatch);
-  } else if (kind === 'move') move(r, ed);
+  } else if (kind === 'format') pressList(r, ed, spots);
+  else if (kind === 'move') move(r, ed);
   else if (kind === 'replace' && r.rnd() < 0.3) replace(r, s);
   else if (kind === 'drag') ed.view.dispatch(dragged(r, ed, spots));
   else if (kind === 'undo') undoOrRedo(r, ed);
