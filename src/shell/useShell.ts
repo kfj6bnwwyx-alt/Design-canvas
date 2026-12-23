@@ -426,6 +426,7 @@ export function useShell(): ShellView {
       }),
       board: boardDomain({
         renameDoc,
+        snapshotBack: now.snapshotBack,
         trouble,
         boards,
         actions: menuActions,

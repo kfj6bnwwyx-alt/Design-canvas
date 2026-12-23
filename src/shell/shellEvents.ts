@@ -1,12 +1,14 @@
 import type { Action } from '../shared/input.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type ActionContext, runCanvasAction } from './canvasActions.ts';
-import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
+import { handleInspectorMessage, type MessageContext, snapshotBack } from './inspectorMessages.ts';
 import { onPage } from './snapshotMessages.ts';
 
 export interface ShellEvents {
   onMessage: (frameId: string, msg: InspectorMessage, from: string) => void;
   run: (action: Action) => void;
+  /** The Back on a screen's name bar, after a link followed on its last-seen snapshot. */
+  snapshotBack: (frameId: string) => void;
 }
 
 type MessageParts = Omit<MessageContext, 'run'>;
@@ -19,5 +21,5 @@ export function shellEvents(messages: MessageParts, actions: ActionContext): She
     const page = messages.boards.board?.frames.find((f) => f.id === frameId)?.path;
     handleInspectorMessage(frameId, page === undefined ? msg : onPage(msg, from, page), from, { ...messages, run });
   };
-  return { run, onMessage };
+  return { run, onMessage, snapshotBack: (frameId) => snapshotBack(frameId, { ...messages, run }) };
 }

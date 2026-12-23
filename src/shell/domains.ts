@@ -118,6 +118,8 @@ export interface BoardDomain
   docs: Pick<DocsApi, 'bySlug' | 'loaded' | 'save'>;
   /** Name a document's file after its new title, with its cards and undo following. */
   renameDoc: RenameDoc;
+  /** Back to the page a link followed on a screen's last-seen snapshot left (snapshotTrail.ts). */
+  snapshotBack: (frameId: string) => void;
   /** What an action on the board couldn't do, said over it. */
   trouble: Trouble;
   /** The target app. */
@@ -286,6 +288,7 @@ interface BoardParts
     | 'activityView'
     | 'activityFailed'
     | 'renameDoc'
+    | 'snapshotBack'
     | 'trouble'
   > {
   docs: DocsApi;

@@ -3,6 +3,7 @@ import type { Inspectors } from './bridge.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { moveOf } from './screenMoves.ts';
 import { frameOfSelection } from './selection.ts';
+import { snapshotTrail } from './snapshotTrail.ts';
 import { textHolds } from './textHolds.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
@@ -40,6 +41,8 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
 
   const navigate = (frameId: string, to: string) => {
     const path = to.startsWith('/') ? to : `/${to}`;
+    // Sent there by hand: no link of a snapshot's is owed to its live page any more.
+    snapshotTrail.forget(frameId);
     const move = moveOf(find(frameId)?.path, path);
     // A hash-only move is the same document: nothing will say hello, so the screen isn't muted to wait for one.
     if (move !== 'within') {

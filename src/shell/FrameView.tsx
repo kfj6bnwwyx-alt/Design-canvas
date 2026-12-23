@@ -1,5 +1,6 @@
 import { memo, type PointerEvent, useCallback, useState, useSyncExternalStore } from 'react';
 import { draftSlug } from '../shared/drafts.ts';
+import { BackMark } from './BackMark.tsx';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import { DeafMark } from './DeafMark.tsx';
 import { frameHearing } from './frameHearing.ts';
@@ -28,6 +29,8 @@ export interface FrameEvents {
   onFit: (frameId: string) => void;
   onReload: (frameId: string) => void;
   onPick: (frameId: string) => void;
+  /** Back to the page a link followed on its last-seen snapshot left. */
+  onSnapshotBack: (frameId: string) => void;
 }
 
 interface FrameViewProps {
@@ -83,6 +86,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
       {frame.ready && <span className="device-ready">Ready</span>}
       <HeldMark frameId={frame.id} />
       <RestingMark frameId={frame.id} />
+      <BackMark frameId={frame.id} path={frame.path} onBack={events.onSnapshotBack} />
       <DeafMark frameId={frame.id} connected={connected} onReload={events.onReload} />
       {frame.optionOf && choice === 'option' && <span className="device-option">Option</span>}
       {renaming !== null ? (

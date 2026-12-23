@@ -20,6 +20,7 @@ import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
 import { snapshotStore } from './snapshotStore.ts';
+import { snapshotTrail } from './snapshotTrail.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
 import { styleChanges } from './styleChanges.ts';
 import { textHolds } from './textHolds.ts';
@@ -127,13 +128,33 @@ function typing(frameId: string, active: boolean, ctx: MessageContext): void {
   void textHolds.end(frameId).then((owed) => owed && ctx.reloadScreen(frameId));
 }
 
-/** What the live page of a screen taken to another page by a link in its snapshot owes: to go there when the app is back. */
-const owed = new Map<string, string>();
+/**
+ * The screen shows another page's snapshot, as a page's own move does (no step of undo's); its live page, which the app
+ * being down left where it was, is sent to the page the screen shows once the app is back (snapshotTrail.ts).
+ */
+function showSnapshotOf(frameId: string, from: string, to: string, ctx: MessageContext): void {
+  pageAddress(frameId, from, to, ctx);
+  const { origins } = ctx;
+  if (!origins) return;
+  snapshotStore.whenBack(() => {
+    const path = snapshotTrail.settle(frameId);
+    if (path === null) return;
+    const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
+    live?.contentWindow?.location.replace(frameUrl(origins, path));
+  });
+}
+
+/** Back on a screen's name bar: to the snapshot the last link followed was on, while the app is down. */
+export function snapshotBack(frameId: string, ctx: MessageContext): void {
+  const from = ctx.boards.board?.frames.find((f) => f.id === frameId)?.path;
+  if (from === undefined || snapshotStore.isAppUp()) return;
+  const to = snapshotTrail.back(frameId, from);
+  if (to !== null) showSnapshotOf(frameId, from, to, ctx);
+}
 
 /**
- * A link clicked in a screen's snapshot (snapshotLinks.ts): the screen goes to that page's snapshot, as a page's own
- * move does (no step of undo's); its live page, which the app being down left where it was, is sent there once the
- * app is back. Where there's no snapshot of that page the screen stays and says so.
+ * A link clicked in a screen's snapshot (snapshotLinks.ts): the screen goes to that page's snapshot, with a way back on
+ * its name bar. Where there's no snapshot of that page the screen stays and says so.
  */
 function snapshotLinkClicked(frameId: string, frame: FrameModel, url: string, ctx: MessageContext): void {
   const width = deviceOf(frame).width;
@@ -147,16 +168,8 @@ function snapshotLinkClicked(frameId: string, frame: FrameModel, url: string, ct
   });
   if (move.kind === 'missing') ctx.say(noSnapshotNote(move.path));
   if (move.kind !== 'go') return;
-  pageAddress(frameId, frame.path, move.path, ctx);
-  const { origins } = ctx;
-  if (!origins) return;
-  owed.set(frameId, move.path);
-  snapshotStore.whenBack(() => {
-    if (owed.get(frameId) !== move.path) return;
-    owed.delete(frameId);
-    const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
-    live?.contentWindow?.location.replace(frameUrl(origins, move.path));
-  });
+  snapshotTrail.followed(frameId, frame.path, move.path);
+  showSnapshotOf(frameId, frame.path, move.path, ctx);
 }
 
 /** A page finished loading in a screen. Its address only counts if it's its own, and the rest is true of any load. */
