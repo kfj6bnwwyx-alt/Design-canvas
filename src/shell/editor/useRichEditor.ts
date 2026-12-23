@@ -7,6 +7,7 @@ import { useLatest } from '../useLatest.ts';
 import { cleanDocument } from './cleanText.ts';
 import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, fixName } from './fixes.ts';
+import { LaterCheck } from './laterCheck.ts';
 import { cleanPastedHtml, markdownSlice, pastesAsMarkdown, sliceMarkdown } from './paste.ts';
 import { editorSchema } from './schema.ts';
 import {
@@ -34,6 +35,8 @@ export interface RichEditorEvents {
   onDropped: (marks: string[]) => void;
   /** Whether the last change couldn't be written at all (a fault: it always can), so isn't saved. */
   onStuck: (stuck: boolean) => void;
+  /** A change in a large block waits to be checked: how to have it checked now; null once it has been. */
+  onWaiting: (flush: (() => void) | null) => void;
   onLink: () => void;
 }
 
@@ -50,6 +53,8 @@ export interface Session {
   fixing: boolean;
   /** The spots already told about (`spotOf`), so taking the same formatting off again isn't said again. */
   told: Set<string>;
+  /** When each change is checked. */
+  later?: LaterCheck;
 }
 
 function handlePaste(view: EditorView, event: ClipboardEvent): boolean {
@@ -138,7 +143,30 @@ export function bringInLine(editor: Pick<Editor, 'isDestroyed' | 'state' | 'view
   queueMicrotask(run);
 }
 
-function createEditor(element: HTMLElement, read: ReadDoc, events: RefObject<RichEditorEvents>, session: Session) {
+/** The document as it is now written as Markdown, and the outcome said: the text, what was changed, or a fault. */
+function checkChange(e: Editor, events: RefObject<RichEditorEvents>, session: Session) {
+  if (!session.sources) return;
+  const out = written(e.state.doc, session.sources);
+  const stuck = typeof out === 'number';
+  events.current.onStuck(stuck);
+  showStuck(e, stuck && out >= 0 ? out : null);
+  // Not written: the last version that was stands, and counts as unsaved until a change can be.
+  if (stuck) return;
+  if (out.fixes.length) {
+    bringInLine(e, session);
+    const names = untold(e.state.doc, out.fixes, session.told);
+    if (names.length) events.current.onDropped(names);
+  }
+  session.body = out.markdown;
+  if (out.markdown !== events.current.body) events.current.onBody(out.markdown);
+}
+
+export function createEditor(
+  element: HTMLElement,
+  read: ReadDoc,
+  events: RefObject<RichEditorEvents>,
+  session: Session,
+) {
   const editor = new Editor({
     element,
     extensions: editorExtensions({ onLink: () => events.current.onLink() }),
@@ -151,20 +179,7 @@ function createEditor(element: HTMLElement, read: ReadDoc, events: RefObject<Ric
       clipboardTextSerializer: (slice, view) => sliceMarkdown(slice, view.state.schema),
     },
     onUpdate: ({ editor: e }) => {
-      if (!session.sources) return;
-      const out = written(e.state.doc, session.sources);
-      const stuck = typeof out === 'number';
-      events.current.onStuck(stuck);
-      showStuck(e, stuck && out >= 0 ? out : null);
-      // Not written: the last version that was stands, and counts as unsaved until a change can be.
-      if (stuck) return;
-      if (out.fixes.length) {
-        bringInLine(e, session);
-        const names = untold(e.state.doc, out.fixes, session.told);
-        if (names.length) events.current.onDropped(names);
-      }
-      session.body = out.markdown;
-      if (out.markdown !== events.current.body) events.current.onBody(out.markdown);
+      if (session.sources) session.later?.changed(e.state.doc);
     },
     onBlur: () => events.current.onBlur(),
   });
@@ -172,6 +187,11 @@ function createEditor(element: HTMLElement, read: ReadDoc, events: RefObject<Ric
   const clean = cleanDocument(editor.state);
   if (clean) editor.view.dispatch(clean.setMeta('addToHistory', false));
   session.sources = sourcesOf(editor.state.doc, read);
+  session.later = new LaterCheck(
+    editor.state.doc,
+    () => checkChange(editor, events, session),
+    (flush) => events.current.onWaiting(flush),
+  );
   return editor;
 }
 
@@ -195,6 +215,7 @@ export function useRichEditor(host: RefObject<HTMLElement | null>, events: RichE
     const made = createEditor(element, read, latest, session.current);
     setEditor(made);
     return () => {
+      session.current.later?.flush();
       made.destroy();
       setEditor(null);
     };
@@ -209,6 +230,7 @@ export function useRichEditor(host: RefObject<HTMLElement | null>, events: RichE
     // Nothing the replacing does is the person's change.
     session.current.sources = null;
     replaceDoc(editor, read);
+    session.current.later?.replaced(editor.state.doc);
     latest.current.onStuck(false);
     Object.assign(session.current, { sources: sourcesOf(editor.state.doc, read), body });
   }, [editor, body]);

@@ -143,7 +143,7 @@ export function DocWriter({ editor, fresh }: DocWriterProps) {
   };
   const switchTo = (next: Mode) => {
     // Source shows the last text saved: a change that couldn't be would be lost.
-    if (editor.state === 'stuck' && !window.confirm(STUCK_CONFIRM)) return;
+    if (editor.settle() === 'stuck' && !window.confirm(STUCK_CONFIRM)) return;
     if (next === 'source') editor.setStuck(false);
     setNotice(null);
     setFocusAt('end');
@@ -168,6 +168,7 @@ export function DocWriter({ editor, fresh }: DocWriterProps) {
               onBlur={editor.flush}
               onUnreadable={(why) => toSource(UNREADABLE[why])}
               onStuck={editor.setStuck}
+              onWaiting={editor.setWaiting}
               focusAt={focusAt}
               handle={rich}
             >
