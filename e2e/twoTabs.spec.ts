@@ -380,3 +380,40 @@ test('a browser that missed another’s edit saves its own beside it, on the sam
   await expect(page.locator('.edit-list > li')).toHaveCount(1);
   await context.close();
 });
+
+/** A tab that wrote a note, then missed the other tab adding a screen. Undo there must go on taking back the note. */
+async function missesASave(page: Page, other: Page) {
+  await other.route(EVENTS, (route) => route.abort());
+  await open(page);
+  await open(other);
+  await other.keyboard.press('n');
+  await other.keyboard.type('Mine');
+  await other.keyboard.press('Escape');
+  await expect(page.locator('.note')).toHaveCount(1);
+  await page.keyboard.press('f');
+  await expect.poll(async () => (await saved(page)).frames?.length).toBe(2);
+  await expect(other.locator('.device')).toHaveCount(1);
+}
+
+async function undoesItsNoteOnly(page: Page, other: Page) {
+  await expect(other.locator('.device')).toHaveCount(2);
+  await other.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(other.locator('.note')).toHaveCount(0);
+  await expect(other.locator('.device')).toHaveCount(2);
+  await expect(page.locator('.note')).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(2);
+}
+
+test('a tab back in view keeps its undo over a save another tab made meanwhile', async ({ page, context }) => {
+  const other = await context.newPage();
+  await missesASave(page, other);
+  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await undoesItsNoteOnly(page, other);
+});
+
+test('a tab whose connection comes back takes the save it missed, and keeps its undo', async ({ page, context }) => {
+  const other = await context.newPage();
+  await missesASave(page, other);
+  await other.unroute(EVENTS);
+  await undoesItsNoteOnly(page, other);
+});

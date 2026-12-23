@@ -26,6 +26,7 @@ import { projectImageRoutes } from './routes/projectImage.ts';
 import { api, at } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
+import type { SaveChain } from './saveChain.ts';
 import type { SnapshotFiles } from './snapshots.ts';
 import type { TrackedEditsFile } from './trackedEdits.ts';
 
@@ -38,6 +39,8 @@ export interface RouteOptions {
   runs: ClaudeRuns;
   devServer: DevServer;
   savedBoard: BoardFile;
+  /** Which boards were tabs' saves, for a tab that missed some. */
+  saves: SaveChain;
   trackedEdits: TrackedEditsFile;
   fits: FitsFile;
   drafts: DraftFiles;

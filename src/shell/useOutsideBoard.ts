@@ -1,7 +1,7 @@
-import { type MutableRefObject, type RefObject, useEffect, useState } from 'react';
+import { type MutableRefObject, type RefObject, useCallback, useEffect, useState } from 'react';
 import type { Board } from './board.ts';
 import { boardText } from './boardParse.ts';
-import { fetchSaved, PAGE_ID, releaseHeldBoard } from './boardStore.ts';
+import { type FetchedBoard, fetchSaved, PAGE_ID, releaseHeldBoard } from './boardStore.ts';
 import { latestOnly } from './latestOnly.ts';
 import { changedBy, changedStamp, hasUnsaved, outsideAction } from './outsideBoard.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -46,12 +46,12 @@ function adopt(t: Tracked, board: Board, savedAt: number | null, carriedFrom: Bo
 }
 
 /** What to do with the project's board as just fetched: take it, merge it with this tab's changes, or nothing. */
-function lookedAt(t: Tracked, { board, savedAt, savedBy }: Awaited<ReturnType<typeof fetchSaved>>, byTab: boolean) {
+function lookedAt(t: Tracked, { board, savedAt, savedBy, byTabs }: FetchedBoard) {
   const mine = t.latest.current;
   const unsaved = !!mine && hasUnsaved(boardText(mine), t.savedText.current, t.queuedText.current);
   const action = outsideAction({ board, savedAt, base: t.base.current, unsaved, savedBy, me: PAGE_ID });
   if (!board || action === 'ignore') return;
-  if (action === 'adopt') adopt(t, board, savedAt, byTab ? mine : null);
+  if (action === 'adopt') adopt(t, board, savedAt, byTabs ? mine : null);
   else settle(t, savedAt === null ? null : { board, savedAt }, mine);
 }
 
@@ -63,10 +63,11 @@ function lookedAt(t: Tracked, { board, savedAt, savedBy }: Awaited<ReturnType<ty
 export function useOutsideBoard(t: Tracked): void {
   // Two events close together have their fetches answered in any order: only the latest ask's answer is taken.
   const [begin] = useState(latestOnly);
-  const take = (byTab: boolean) => {
+  const take = () => {
     const latest = begin();
-    fetchSaved().then((saved) => {
-      if (latest()) lookedAt(t, saved, byTab);
+    // Whose saves this tab missed is the server's to say: an announcement tells of the last one only.
+    fetchSaved(t.base.current).then((saved) => {
+      if (latest()) lookedAt(t, saved);
     });
   };
   const takeNow = useLatest(take);
@@ -75,20 +76,32 @@ export function useOutsideBoard(t: Tracked): void {
     (data) => {
       // This tab's own save is announced to the others, and it has what it saved.
       if (changedBy(data) === PAGE_ID || changedStamp(data) === t.base.current) return;
-      take(changedBy(data) !== null);
+      take();
     },
     !!t.target,
   );
   // A tab that was hidden may have missed an announcement: look when it's back in view. A save of its own still on its
   // way is left to its answer, which holds it back if the project's board moved on.
   const enabled = !!t.target;
+  const lookAgain = useCallback(() => {
+    if (t.queuedText.current === t.savedText.current) takeNow.current();
+  }, [t.queuedText, t.savedText, takeNow]);
+  // On connecting the server says which board it holds: another than this tab's was saved while the connection was
+  // down. Before the board is open there's nothing to compare, and it is on its way.
+  useServerEvent(
+    'board-now',
+    (data) => {
+      const savedAt = changedStamp(data);
+      if (t.latest.current && savedAt !== null && savedAt !== t.base.current) lookAgain();
+    },
+    !!t.target,
+  );
   useEffect(() => {
     if (!enabled) return;
     const back = () => {
-      if (document.visibilityState === 'visible' && t.queuedText.current === t.savedText.current)
-        takeNow.current(false);
+      if (document.visibilityState === 'visible') lookAgain();
     };
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
-  }, [enabled, t.queuedText, t.savedText, takeNow]);
+  }, [enabled, lookAgain]);
 }

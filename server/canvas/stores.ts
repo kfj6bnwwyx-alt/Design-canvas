@@ -7,6 +7,7 @@ import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
 import type { EventStream } from '../events.ts';
 import { FitsFile } from '../fitsFile.ts';
+import { SaveChain } from '../saveChain.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 
@@ -90,6 +91,7 @@ export async function openStores(root: string, events: EventStream, claude: Runs
     pictures,
     comments,
     savedBoard,
+    saves: new SaveChain(),
     trackedEdits,
     fits,
     docs,

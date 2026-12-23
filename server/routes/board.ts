@@ -3,10 +3,12 @@ import type { Actor } from '../../src/shared/activity.ts';
 import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
+import { SINCE } from '../../src/shared/savedBoard.ts';
 import { MAX_FITS_BYTES } from '../../src/shell/fitsParse.ts';
 import type { ActivityLog } from '../activity.ts';
 import type { BoardFile } from '../board.ts';
 import { boardConflict } from '../boardConflict.ts';
+import { stampOf } from '../boardStamp.ts';
 import { keepSavedDocSlugs } from '../documents.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { type EventStream, TAB_ID } from '../events.ts';
@@ -14,6 +16,7 @@ import type { FitsFile } from '../fitsFile.ts';
 import { BadRequest, json, readJson, refuse } from '../http.ts';
 import { readyChanges } from '../readyChanges.ts';
 import type { RouteOptions } from '../routes.ts';
+import type { SaveChain } from '../saveChain.ts';
 import { keepSavedHidden } from '../savedBoardKeep.ts';
 import type { TrackedEditsFile } from '../trackedEdits.ts';
 import { answer, api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
@@ -25,6 +28,12 @@ const MAX_DRAFT_BODY = MAX_DRAFT * 2 + 1000;
 function savedByOf(sent: Record<string, unknown>): string | undefined {
   const by = sent.savedBy;
   return typeof by === 'string' && by.length > 0 && by.length <= 64 ? by : undefined;
+}
+
+/** How the other tabs hear of a save: told at once, or able to ask later. */
+interface Announcing {
+  events: EventStream;
+  saves: SaveChain;
 }
 
 interface SignedBy {
@@ -44,7 +53,7 @@ function saveSent(
   body: unknown,
   savedBoard: BoardFile,
   signedBy: SignedBy,
-  events: EventStream,
+  { events, saves }: Announcing,
   res: ServerResponse,
 ): unknown {
   if (!isObject(body)) return json(res, { error: 'expected a board' }, 400);
@@ -58,12 +67,24 @@ function saveSent(
   // A document card already saved keeps its saved name: only the server renames one. The tab is told, to follow.
   const { board, corrected } = keepSavedDocSlugs(savedBoard.get(), safe);
   recordReady(savedBoard.get(), board, signedBy);
-  const before = (savedBoard.get() as { savedAt?: unknown } | null)?.savedAt;
+  const before = stampOf(savedBoard.get());
+  const savedBy = savedByOf(sent);
   return savedBoard.set(board).then((savedAt) => {
     // The other open tabs are told, as for a board changed outside: the saving tab is named so that it needn't reload.
-    if (savedAt !== before) events.send('board-changed', { savedAt, savedBy: savedByOf(sent) });
+    if (savedAt !== before) {
+      if (savedBy) saves.saved(before, savedAt);
+      events.send('board-changed', { savedAt, savedBy });
+    }
     json(res, { savedAt, ...(corrected && { docSlugs: corrected }), ...(kept && { kept }) });
   });
+}
+
+/** The board as saved, and, for a tab that has one already, whether everything since was saved by a tab. */
+function savedAnswer(req: IncomingMessage, savedBoard: BoardFile, saves: SaveChain): unknown {
+  const board = savedBoard.get();
+  const since = req.headers[SINCE];
+  if (typeof since !== 'string' || !isObject(board)) return board;
+  return { ...board, savedByTabs: saves.leads(since === 'none' ? null : Number(since), stampOf(board)) };
 }
 
 /** The saved board: `GET`, `POST` and `DELETE` of `.canvas/board.json`. Deleting it takes the edits made on it too. */
@@ -72,10 +93,10 @@ function savedBoardRoute(
   trackedEdits: TrackedEditsFile,
   fits: FitsFile,
   signedBy: SignedBy,
-  events: EventStream,
+  announcing: Announcing,
 ): Handler {
   return (req, res) => {
-    if (req.method === 'GET') return json(res, savedBoard.get());
+    if (req.method === 'GET') return json(res, savedAnswer(req, savedBoard, announcing.saves));
     if (req.method === 'DELETE') {
       // The edits made on a board's screens, and what their pages measured, go with it: they name screens that are no more.
       return Promise.all([savedBoard.clear(), trackedEdits.clear(), fits.clear()]).then(
@@ -85,7 +106,7 @@ function savedBoardRoute(
     }
     if (req.method !== 'POST') return json(res, { error: 'method not allowed' }, 405);
     return readJson(req)
-      .then((body) => saveSent(body, savedBoard, signedBy, events, res))
+      .then((body) => saveSent(body, savedBoard, signedBy, announcing, res))
       .catch((err: Error) => refuse(res, err));
   };
 }
@@ -172,7 +193,7 @@ export function boardRoutes(o: RouteOptions): Route[] {
     at(api('agent'), (_req, res) => json(res, o.claude.status())),
     at(
       api('board/saved'),
-      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }, o.events),
+      savedBoardRoute(o.savedBoard, o.trackedEdits, o.fits, { activity: o.activity, person: o.person }, o),
     ),
     at(
       api('board/merge-sides'),
