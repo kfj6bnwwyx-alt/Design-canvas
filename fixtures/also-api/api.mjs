@@ -10,10 +10,13 @@ const PORT = 5196;
 fs.mkdirSync('.pids', { recursive: true });
 fs.writeFileSync('.pids/api', String(process.pid));
 
-http
-  .createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }).end('from the API');
-  })
-  .listen(PORT, () => console.log(`  Local:   http://localhost:${PORT}/`));
+const server = http.createServer((_req, res) => {
+  res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }).end('from the API');
+});
+// `--slow` takes a few seconds to come up, as a real API that connects to its database first does.
+setTimeout(
+  () => server.listen(PORT, () => console.log(`  Local:   http://localhost:${PORT}/`)),
+  process.argv.includes('--slow') ? 3000 : 0,
+);
 
 setTimeout(() => process.exit(0), 120_000);

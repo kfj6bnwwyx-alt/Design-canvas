@@ -19,6 +19,8 @@ export interface AlsoStatus {
   state: 'idle' | 'running' | 'ended' | 'failed';
   /** The last line it printed. */
   output: string;
+  /** The app was started without this having said where it is, after waiting. */
+  unheard?: boolean;
 }
 
 /** Whether the app the canvas shows is running, and whether the canvas can start it. */

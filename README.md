@@ -62,7 +62,7 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 | `--port`, `-p` | The canvas's port. Default: 4400 |
 | `--app-port` | The port the proxied app is served on. Default: the canvas's + 1 |
 | `--draft-port` | The port draft screens are served on. Default: the app's + 1 |
-| `--also` | Start this script of the project's `package.json` too, before the app's, when the app is started from the canvas: an API the app needs, say. Repeatable. Only a script name from `package.json`, never a command line; a name it doesn't have is an error at start. It starts the same way and stops with the canvas, and the notice about starting the app names it, what it runs and how it's going (its last line if it stops with an error, while the app still starts). Its output is never read for where the app is |
+| `--also` | Start this script of the project's `package.json` too, before the app's, when the app is started from the canvas: an API the app needs, say. Repeatable. Only a script name from `package.json`, never a command line; a name it doesn't have is an error at start. It starts the same way and stops with the canvas, and the notice about starting the app names it, what it runs and how it's going (its last line if it stops with an error, while the app still starts). Its output is never read for where the app is. The app waits, up to 15 seconds, for each of these to print the address it listens on (one that ends, or says it is only watching files, is not waited for). |
 | `--safe` | Refuse the app's writes |
 | `--allow` | With `--safe`, let writes under this path through. Repeatable |
 | `--review` | The target is a deployed site: safe mode is on, and Claude doesn't run. Comments and edits collect in `.canvas/` |
