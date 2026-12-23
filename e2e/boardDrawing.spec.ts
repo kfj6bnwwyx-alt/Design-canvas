@@ -67,7 +67,8 @@ test('a dragged note moves its line as it goes, and the board takes the move onc
   const lineBefore = await line.getAttribute('d');
   // Let saves from making them settle, then watch.
   await page.waitForTimeout(1200);
-  const saves = boardSaves(page);
+  // The board's file, not the report of its notes: that one holds no places, so a move need not change it.
+  const saves = fileSaves(page);
   const note = page.locator('.note').nth(0);
   const start = await box(page, '.note >> nth=0');
 

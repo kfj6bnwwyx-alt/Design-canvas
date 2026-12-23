@@ -19,6 +19,8 @@ const MAX_RINGS = 20000;
 export interface NoteView {
   area: Box;
   z: number;
+  /** What else a spot in sight must do to be taken, so that nothing moves the note out of sight afterwards. */
+  allows?: (box: Box) => boolean;
 }
 
 /** The offsets on the ring `r` steps out, nearest the middle first. */
@@ -74,7 +76,11 @@ export function freeNoteSpot(
   if (view) {
     // Only so far as the view reaches from the wanted spot: past that nothing is in it.
     const far = Math.max(view.area.width, view.area.height) + Math.hypot(x - view.area.x, y - view.area.y);
-    const inSight = search(Math.ceil(far / step) + 1, (at) => clear(at) && within(boxAt(at), view.area));
+    const allows = view.allows ?? (() => true);
+    const inSight = search(Math.ceil(far / step) + 1, (at) => {
+      const box = boxAt(at);
+      return clear(at) && within(box, view.area) && allows(box);
+    });
     if (inSight) return inSight;
   }
   const found = search(MAX_RINGS, clear);

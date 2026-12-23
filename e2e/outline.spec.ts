@@ -185,6 +185,9 @@ test('what is added while the outline is open is brought into view clear of it',
       })
       .toBe(true);
 
+  // The screen at its page's height, which puts its bottom edge where a note is wanted: the harder case, every run.
+  await expect.poll(async () => (await page.locator('.device').first().boundingBox())?.height).toBeLessThan(450);
+
   // Notes made one after another, each to the nearest spot in sight: none comes up under the outline.
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('n');
