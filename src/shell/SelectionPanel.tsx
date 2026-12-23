@@ -5,7 +5,7 @@ import { ParentIcon, ResetIcon } from './icons.tsx';
 import { SimilarSection } from './SimilarSection.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
 import type { CssScale } from './scaleCore.ts';
-import { partOfFont, replacesToken } from './tokenField.ts';
+import { partOfFont, replacesToken, unreadFields } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
 import type { SimilarApi } from './useSimilar.ts';
 import { overriddenWarning, passingWarning } from './variantOverride.ts';
@@ -175,6 +175,7 @@ export function SelectionPanel({
     opacities: tokens.opacities,
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
   };
+  const unread = unreadFields(el.unreadable ?? []);
   return (
     <section className="selection">
       <SelectionHead
@@ -192,6 +193,11 @@ export function SelectionPanel({
         <ScopeSwitch scoped={!!scope} device={device} onChange={onScopeChange} />
       )}
       {similar && <SimilarSection similar={similar} />}
+      {unread && (
+        <p className="sel-readonly sel-unread" role="note">
+          {unread}
+        </p>
+      )}
       {/* A disabled fieldset turns off every control in it: nothing here can send a change. */}
       <fieldset className="sel-fields" disabled={readOnly}>
         <LayoutGroup {...group} />

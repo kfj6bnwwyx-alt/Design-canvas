@@ -34,14 +34,14 @@ export interface AddReport {
 
 const ALREADY_THERE = 'The board already had a screen of this page at this size, so it was reloaded, not added again.';
 
-/** What to tell Claude about a screen whose page sent it elsewhere. remove_screen takes every screen at a page and size. */
+/** What to tell Claude about a screen whose page sent it elsewhere. remove_screen takes one of them by its name. */
 export function movedNote(page: string, moved: MovedTo): string {
   const sent = `The app sent ${page} to ${moved.page}, so this screen shows ${moved.page} now (list_screens says so).`;
   if (!moved.sharedWith.length) return sent;
   const who = moved.sharedWith.map((n) => `"${n}"`).join(', ');
   return (
     `${sent} ${who} already showed ${moved.page} at this size, so the board now has two screens of it. ` +
-    'Tell the user: remove_screen takes every screen of a page at a size, so one of them is for the user to delete.'
+    'Tell the user. remove_screen takes one of them by its name in list_screens (by page and size it takes both).'
   );
 }
 

@@ -307,3 +307,30 @@ describe('copying a draft’s sets of pictures', () => {
     expect(asked).toEqual([]);
   });
 });
+
+describe('copying a draft’s other pictures', () => {
+  const png = (body: string) => ({ type: 'image/png', body });
+  const FILES = { '/p.png': png('P'), '/b.png': png('BB'), '/v.png': png('VVV'), '/x.png': png('XXXX') };
+
+  it('copies a video’s poster, an image button and an SVG image’s address', async () => {
+    const copier = appCopier(TARGET, app(FILES).fetchApp);
+    const html = await withAppFiles(
+      '<video poster="/p.png"></video><input type="IMAGE" src="/b.png">' +
+        '<svg><image href="/v.png"/><image xlink:href="/x.png"/></svg>',
+      copier,
+    );
+    expect(html).toMatch(/<video poster="\.\.\/app\/\w{16}\.png">/);
+    expect(html).toMatch(/<input type="IMAGE" src="\.\.\/app\/\w{16}\.png">/);
+    expect(html).toMatch(/<image href="\.\.\/app\/\w{16}\.png">/);
+    expect(html).toMatch(/<image xlink:href="\.\.\/app\/\w{16}\.png">/);
+    expect(copier.result().files.size).toBe(4);
+  });
+
+  it('leaves a text field’s src, a video’s own source and an SVG’s link alone', async () => {
+    const { fetchApp, asked } = app(FILES);
+    const source =
+      '<input type="text" src="/b.png"><video src="/p.png"><source src="/p.png"></video><svg><a href="/v.png"></a></svg>';
+    expect(await withAppFiles(source, appCopier(TARGET, fetchApp))).toBe(source);
+    expect(asked).toEqual([]);
+  });
+});

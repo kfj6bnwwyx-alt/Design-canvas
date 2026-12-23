@@ -16,13 +16,28 @@ const isElement = (node: Node): node is Element => 'attrs' in node;
 interface Slot {
   element: Element;
   attr: string;
+  /** Which of the element's attributes, when two share the name. */
+  at?: number;
   want: Want;
 }
 
+const value = (el: Element, name: string): string => el.attrs.find((a) => a.name === name)?.value ?? '';
+
 function linkSlot(el: Element): Slot | null {
-  const rel = (el.attrs.find((a) => a.name === 'rel')?.value ?? '').toLowerCase().split(/\s+/);
+  const rel = value(el, 'rel').toLowerCase().split(/\s+/);
   if (rel.includes('stylesheet')) return { element: el, attr: 'href', want: 'css' };
   return rel.includes('icon') ? { element: el, attr: 'href', want: 'image' } : null;
+}
+
+/** The elements' own pictures: an `<img>`, a video's poster, an image button and an SVG `<image>`. */
+function pictureSlots(el: Element): Slot[] {
+  const slot = (attr: string): Slot[] => [{ element: el, attr, want: 'image' }];
+  if (el.tagName === 'img') return slot('src');
+  if (el.tagName === 'video') return slot('poster');
+  if (el.tagName === 'input') return value(el, 'type').toLowerCase() === 'image' ? slot('src') : [];
+  // `xlink:href` is `href` to parse5, so one element can have both; each is pointed.
+  if (el.tagName !== 'image') return [];
+  return el.attrs.flatMap((a, at) => (a.name === 'href' ? [{ element: el, attr: 'href', at, want: 'image' }] : []));
 }
 
 /** The addresses to point, and the pieces of style to read for more. */
@@ -52,7 +67,7 @@ function hasSet(el: Element): boolean {
 function visitElement(el: Element, found: Found): void {
   const slot = el.tagName === 'link' ? linkSlot(el) : null;
   if (slot) found.slots.push(slot);
-  if (el.tagName === 'img') found.slots.push({ element: el, attr: 'src', want: 'image' });
+  found.slots.push(...pictureSlots(el));
   if (hasSet(el)) found.sets.push(el);
   if (el.tagName === 'style') styleText(el, found);
   for (const attr of el.attrs) {
@@ -68,7 +83,8 @@ function visit(node: Node, found: Found): void {
 
 /** Point the draft's address in a slot at its copy, when it has one; says whether it did. */
 async function pointSlot(slot: Slot, app: AppCopier): Promise<boolean> {
-  const attr = slot.element.attrs.find((a) => a.name === slot.attr);
+  const attr =
+    slot.at === undefined ? slot.element.attrs.find((a) => a.name === slot.attr) : slot.element.attrs[slot.at];
   if (!attr) return false;
   const address = await app.address(attr.value, slot.want, 'draft');
   if (address === null) return false;

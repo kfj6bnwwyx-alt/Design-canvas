@@ -26,7 +26,7 @@ test('add_screen says where a redirected screen ended and who already shows it, 
   const reply = await call('add_screen', { page: '/redirect-home.html' });
   expect(reply).toMatchObject({ ok: true, page: '/redirect-home.html', endedAt: '/', alsoShownBy: [FIRST] });
   expect(reply.note).toContain('sent /redirect-home.html to /');
-  expect(reply.note).toContain('remove_screen takes every screen');
+  expect(reply.note).toContain('remove_screen takes one of them by its name');
 
   await expect(page.locator('.app-down')).toContainText('was added at /redirect-home.html, which the app sends to /');
   await expect(page.locator('.app-down')).toContainText(`where ${FIRST} already shows it at this size`);
@@ -34,6 +34,13 @@ test('add_screen says where a redirected screen ended and who already shows it, 
   await expect(page.locator('.device')).toHaveCount(2);
   const screens = await call('list_screens', {});
   expect(screens.map((s: { page: string }) => s.page)).toEqual(['/', '/']);
+
+  // By its name, one of the two goes and the other stays.
+  const [kept, twin] = screens.map((s: { name: string }) => s.name);
+  expect(kept).toBe(FIRST);
+  expect(await call('remove_screen', { name: twin })).toEqual({ ok: true });
+  await expect(page.locator('.device')).toHaveCount(1);
+  expect((await call('list_screens', {})).map((s: { name: string }) => s.name)).toEqual([kept]);
   await claude.close();
 });
 

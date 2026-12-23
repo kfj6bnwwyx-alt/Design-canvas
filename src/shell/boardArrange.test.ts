@@ -122,6 +122,11 @@ describe('screensToRemove', () => {
     expect(screensToRemove(frames, '/nothing')).toEqual([]);
   });
 
+  it('takes one screen by its id, though another shows the same', () => {
+    const frames = [screen('/a', 'Laptop'), screen('/a', 'Laptop')];
+    expect(screensToRemove(frames, '/a', undefined, frames[1].id)).toEqual([frames[1]]);
+  });
+
   it('leaves variants, which hold edits of their own', () => {
     expect(screensToRemove([screen('/a', 'Laptop', { variant: { name: 'B', of: 'x' } })], '/a')).toEqual([]);
   });

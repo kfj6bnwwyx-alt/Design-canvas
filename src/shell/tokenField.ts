@@ -44,3 +44,10 @@ export function partOfFont(prop: string, changed: boolean, token: string | undef
   if (!token || !changed || !FONT_FIELDS.has(prop)) return undefined;
   return `Replaces part of the token ${token}: it sets the whole font. Sent as a plain value; edit the token to change them together.`;
 }
+
+/** The line over an element's fields where its page has stylesheets no script may read; null when it has none. */
+export function unreadFields(hosts: readonly string[]): string | null {
+  if (!hosts.length) return null;
+  const what = hosts.length === 1 ? 'a stylesheet from' : 'stylesheets from';
+  return `Can’t read ${what} ${hosts.join(', ')}, so a field may not name the token its value comes from. The Tokens panel says how to let it be read.`;
+}

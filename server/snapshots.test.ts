@@ -35,6 +35,38 @@ describe('SnapshotFiles', () => {
     expect(await fs.readFile(path.join(root, '.canvas/.gitignore'), 'utf8')).toMatch(/^snapshots\/$/m);
   });
 
+  const picture = (data: string) => `<h1>Shop</h1><img src="data:image/webp;base64,${data}" width="9">`;
+
+  it('keeps a picture drawn sharper for zoom when a plain copy of the unchanged page comes', async () => {
+    const soft = await files.write(upload(picture('c29mdA==')));
+    await files.write({ ...upload(picture('c2hhcnBlcg==')), sharp: true });
+    const again = await files.write(upload(picture('c29mdA==')));
+    expect(await files.read(soft.id)).toBe(picture('c2hhcnBlcg=='));
+    expect(again.takenAt).toBeGreaterThan(soft.takenAt);
+    // And still once a sharper step has replaced the sharp one, and after the canvas starts again.
+    await files.write({ ...upload(picture('c2hhcnBlc3Q=')), sharp: true });
+    const restarted = new SnapshotFiles(root, { on: true, now: () => clock++ });
+    await restarted.write(upload(picture('c29mdA==')));
+    expect(await restarted.read(soft.id)).toBe(picture('c2hhcnBlc3Q='));
+  });
+
+  it('takes a plain copy of a page that changed, in its words or its pictures, over the sharp one', async () => {
+    const soft = await files.write(upload(picture('c29mdA==')));
+    for (const changed of [picture('bmV3'), picture('c29mdA==').replace('Shop', 'Sale')]) {
+      await files.write(upload(picture('c29mdA==')));
+      await files.write({ ...upload(picture('c2hhcnA=')), sharp: true });
+      await files.write(upload(changed));
+      expect(await files.read(soft.id)).toBe(changed);
+    }
+  });
+
+  it('keeps no sharp one from a page that isn’t the plain one’s, so a later plain copy takes its place', async () => {
+    const soft = await files.write(upload(picture('c29mdA==')));
+    await files.write({ ...upload(picture('c2hhcnA=').replace('Shop', 'Sale')), sharp: true });
+    await files.write(upload(picture('c29mdA==')));
+    expect(await files.read(soft.id)).toBe(picture('c29mdA=='));
+  });
+
   it('says how large each page is, in bytes, for a board that opens it again', async () => {
     await files.write(upload('<p>é</p>'));
     const restarted = new SnapshotFiles(root, { on: true });

@@ -6,6 +6,7 @@ import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
 import { stableClassNames } from './stateClasses.ts';
+import { unreadableHosts } from './unreadableSheets.ts';
 import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 import { variantClassesSetting } from './variantSetting.ts';
 
@@ -30,7 +31,6 @@ export function snapshot(
   const used = tokens ? usedTokens(el) : {};
   const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
   const variantSet = tokens ? variantClassesSetting(el, STYLE_PROPS, MAX_RULES, true) : {};
-  const fontToken = tokens ? fontTokenOf(el) : undefined;
   return {
     id,
     tag: el.tagName.toLowerCase(),
@@ -52,8 +52,15 @@ export function snapshot(
     ...(Object.keys(setBy).length > 0 && { setBy }),
     ...(Object.keys(variantSet).length > 0 && { variantSet }),
     ...paintOf(el, cs),
-    ...(fontToken && { fontToken }),
+    ...(tokens && sheetFacts(el)),
   };
+}
+
+/** The token the whole `font` comes from, and the stylesheets that couldn't be read for token names. */
+function sheetFacts(el: Element): Pick<ElementSnapshot, 'fontToken' | 'unreadable'> {
+  const fontToken = fontTokenOf(el);
+  const unreadable = unreadableHosts(el.ownerDocument);
+  return { ...(fontToken && { fontToken }), ...(unreadable.length && { unreadable }) };
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

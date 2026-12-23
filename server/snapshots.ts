@@ -32,6 +32,7 @@ import {
   writeOwnFile,
 } from './ownFile.ts';
 import { mayKeep } from './pageStatuses.ts';
+import { type Copy, keptCopy } from './sharpSnapshot.ts';
 import { inspectableSnapshot, MAX_SNAPSHOT_TAGS, type SnapshotInspector } from './snapshotPage.ts';
 
 /** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
@@ -154,14 +155,24 @@ export class SnapshotFiles {
       ...(leftOut && { leftOut }),
       ...(elements !== undefined && { elements }),
     };
+    const copy = keptCopy(upload.html, upload.sharp === true, await this.copyFor(upload, index.get(id)));
+    if (copy.plain) info.plain = copy.plain;
     await keepLocalFilesOutOfGit(this.root);
-    await writeOwnFile(this.root, this.file(id, 'html'), upload.html);
+    await writeOwnFile(this.root, this.file(id, 'html'), copy.html);
     await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify(info)}\n`);
-    const size = Buffer.byteLength(upload.html);
+    const size = Buffer.byteLength(copy.html);
     index.set(id, { info, size });
     await this.ownChange();
     await this.trim(index, id);
     return { ...info, size };
+  }
+
+  /** The kept copy, where an upload could be measured against it: a sharp one, or a plain one over a sharp. */
+  private async copyFor(upload: SnapshotUpload, last: Entry | undefined): Promise<Copy | null> {
+    const info = last?.info;
+    if (!info || !(upload.sharp || info.plain)) return null;
+    const html = await this.read(info.id).catch(() => null);
+    return html === null ? null : { html, plain: info.plain };
   }
 
   /** Throws for a page written out without leaving out what the project names now, or while what it names can't be read. */

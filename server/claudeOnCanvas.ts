@@ -13,6 +13,7 @@ import type { DocCardQueue } from './docCardQueue.ts';
 import { DocPlacements } from './docPlacements.ts';
 import type { EventStream } from './events.ts';
 import { whyBoardFull } from './mcp/boardFull.ts';
+import { planRemoval } from './mcp/screenRemoval.ts';
 import { ShellOutcomes } from './shellOutcomes.ts';
 
 /** Why it wasn't even tried; or else what the canvas said came of it, null if it never said. */
@@ -118,16 +119,13 @@ export class ClaudeOnCanvas {
     return said;
   };
 
-  /** Screens Claude asks to take off the board, unless someone has signed them off. */
+  /** Screens Claude asks to take off the board, unless someone has signed them off (screenRemoval.ts). */
   readonly removeScreens = async (r: RemoveScreensRequest): Promise<string | null> => {
     if (!this.events.listeners) return NOT_OPEN;
-    const matches = (n: NamedThing) => samePage(n.page, r.page) && (!r.device || n.device === r.device);
-    const found = this.screens.filter(matches);
-    if (!found.length) return `No screen shows ${r.page}${r.device ? ` at ${r.device}` : ''}. See list_screens.`;
-    if (found.some((n) => n.ready)) return 'Someone marked that screen ready for dev. Ask the user before removing it.';
-    if (found.length >= this.screens.length) return "That's every screen on the board, and it has to keep one.";
-    this.events.send('remove-screens', r);
-    await this.until(() => !this.screens.some(matches));
+    const plan = planRemoval(this.screens, r);
+    if ('why' in plan) return plan.why;
+    this.events.send('remove-screens', plan.send);
+    await this.until(() => !this.screens.some(plan.takes));
     return null;
   };
 
