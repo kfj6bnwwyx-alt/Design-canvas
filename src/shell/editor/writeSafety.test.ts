@@ -8,7 +8,9 @@ import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { type MdBlock, parseMarkdown } from '../../shared/markdown.ts';
 import { anyEnds, cr, crlf, lfOnly, mixedEnds } from './corpus.ts';
 import { applyFixes, fixNames } from './fixes.ts';
+import { readBlock } from './fresh.ts';
 import { strictJson } from './fromMd.ts';
+import { holds, isPiece, standIns } from './pieces.ts';
 import { editorSchema } from './schema.ts';
 import {
   freshMarkdown,
@@ -115,15 +117,11 @@ describe('two blocks kept as written that become neighbours', () => {
 
   it.each([
     [
-      '- see [Ctrl](https://e.com "t")\n- two\n\nSome text between.\n\n- press [Esc](https://e.com "t")\n',
-      '- see [Ctrl](https://e.com "t")\n- two',
-      '- press [Esc](https://e.com "t")',
+      '- see [Ctrl](./page)\n- two\n\nSome text between.\n\n- press [Esc](./page)\n',
+      '- see [Ctrl](./page)\n- two',
+      '- press [Esc](./page)',
     ],
-    [
-      '- [docs](https://e.com "title")\n\nbetween\n\n- [more](https://e.com "t")\n',
-      '- [docs](https://e.com "title")',
-      '- [more](https://e.com "t")',
-    ],
+    ['- [docs](./page)\n\nbetween\n\n- [more](./page)\n', '- [docs](./page)', '- [more](./page)'],
   ])('keeps two lists kept as written apart with a line the reader shows as nothing: %j', (body, one, other) => {
     const out = edited(body, dropMiddle);
     expect(out).toBe(`${one}\n\n<!-- -->\n\n${other}\n`);
@@ -138,7 +136,7 @@ describe('two blocks kept as written that become neighbours', () => {
 });
 
 describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
-  const SEPARATED = '- see [A](https://e.com "t")\n\n<!-- -->\n\n- see [B](https://e.com "t")\n';
+  const SEPARATED = '- see [A](./page)\n\n<!-- -->\n\n- see [B](./page)\n';
 
   it('is space between blocks in the editor, not a block of its own', () => {
     const r = read(SEPARATED);
@@ -154,17 +152,17 @@ describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
 
   it('goes when a block between them keeps them apart', () => {
     const out = edited(SEPARATED, (n) => [n[0], para('Between.'), n[1]] as PmNode[]);
-    expect(out).toBe('- see [A](https://e.com "t")\n\nBetween.\n\n- see [B](https://e.com "t")\n');
+    expect(out).toBe('- see [A](./page)\n\nBetween.\n\n- see [B](./page)\n');
   });
 
   it('goes when one of them changed and they no longer run together', () => {
     const out = edited(SEPARATED, (n) => [para('Now a paragraph.'), n[1]] as PmNode[]);
-    expect(out).toBe('Now a paragraph.\n\n- see [B](https://e.com "t")\n');
+    expect(out).toBe('Now a paragraph.\n\n- see [B](./page)\n');
   });
 
   it('goes with the block it came after, when that one is deleted', () => {
     const out = edited(`Intro.\n\n${SEPARATED}`, (n) => [n[0], n[2]] as PmNode[]);
-    expect(out).toBe('Intro.\n\n- see [B](https://e.com "t")\n');
+    expect(out).toBe('Intro.\n\n- see [B](./page)\n');
   });
 
   it('does not pile up when a block is put between them and taken out again, three times', () => {
@@ -561,6 +559,14 @@ function randomInline({ rnd, pick }: ReturnType<typeof seeded>, alphabet: string
 
 const FUZZ_BLOCKS = [paraOf, (...c: PmNode[]) => schema.node('heading', { level: 2 }, c), cellOf];
 
+/** A written block read on its own: by the reader's parser, or the editor's where the block has pieces kept as written. */
+function readAlone(md: string, shown: PmNode): PmNode | null {
+  if (holds(shown, isPiece)) return readBlock(md, schema, standIns(shown));
+  const back = parseMarkdown(md);
+  const json = back.length === 1 && back[0] ? strictJson(back[0]) : null;
+  return json ? schema.nodeFromJSON(json) : null;
+}
+
 /**
  * How a block written afresh fares: written as what it is; written as what the editor then shows, with formatting
  * Markdown can't hold taken off; written as something else (never); or not written at all (never).
@@ -575,10 +581,9 @@ function outcome(node: PmNode): 'same' | 'dropped' | 'wrong' | 'unsaved' {
   const shown = fresh.node;
   // Nothing but spaces and line breaks: an empty paragraph, which is written as nothing.
   if (fresh.md === '' && meaning(shown) === meaning(schema.node('paragraph'))) return 'same';
-  const back = parseMarkdown(fresh.md);
-  const json = back.length === 1 && back[0] ? strictJson(back[0]) : null;
+  const back = readAlone(fresh.md, shown);
   // Exactly what the editor shows: emphasis left off punctuation, where it can't be written otherwise, is off it there too.
-  const same = json && meaning(schema.nodeFromJSON(json)) === meaning(shown);
+  const same = back && meaning(back) === meaning(shown);
   if (!same) return 'wrong';
   return fresh.fixes.length ? 'dropped' : 'same';
 }
@@ -604,6 +609,39 @@ function fuzz(seed: number, count: number, make: (r: ReturnType<typeof seeded>) 
 /** Random text, dense with punctuation, in a paragraph, heading or table cell. */
 const dense = (alphabet: string[]) => (r: ReturnType<typeof seeded>) =>
   r.pick(FUZZ_BLOCKS)(...randomInline(r, alphabet));
+
+/** What the editor keeps as pieces, each read from a line with what it's defined as. */
+const PIECES = [
+  '[^1]',
+  '[text][ref]',
+  '[ref][]',
+  '[ref]',
+  '![a][ref]',
+  '[a *b* `c`](https://e.com "t")',
+  '![i](https://e.com/i.png "t")',
+  '<br>',
+].map((md) => {
+  const found = readBlock(`a ${md} b`, schema, '[ref]: https://e.com/r\n\n[^1]: note\n\n<!-- -->\n\n')?.child(1);
+  if (!found || !isPiece(found)) throw new Error(`${md} is not a piece`);
+  return found;
+});
+
+/** The same random text with pieces kept as written in it, each with random marks. */
+const withPieces = (alphabet: string[]) => (r: ReturnType<typeof seeded>) => {
+  const nodes = randomInline(r, alphabet).flatMap((text) => [
+    text,
+    ...(r.rnd() < 0.5
+      ? [
+          r.pick(PIECES).mark(
+            FUZZ_MARKS.slice(0, 3)
+              .filter(() => r.rnd() < 0.2)
+              .map(markOf),
+          ),
+        ]
+      : []),
+  ]);
+  return r.pick(FUZZ_BLOCKS)(...(r.rnd() < 0.5 ? nodes.reverse() : nodes), r.pick(PIECES));
+};
 
 const ALPHA = ['a', 'b', ' ', '*', '_', '`', '\\', '[', ']', '(', ')', '!', '<', '>', '&', '#', '-', '+', '=', '|'];
 const ZERO_WIDTH = String.fromCharCode(0x200b);
@@ -640,6 +678,15 @@ describe('random formatted text', () => {
     expect(result.wrong + result.unsaved).toBe(0);
     // What's taken off stays rare even in text this dense with punctuation, most of it emphasis off a colon or stop.
     expect(result.dropped).toBeLessThan(result.total * 0.06);
+  });
+
+  it('is always written with footnotes, references and titled links in it, and never reads back as anything else', () => {
+    const result = fuzz(5, 3000, withPieces([...ALPHA, ...MORE]));
+    expect(result.samples).toEqual([]);
+    expect(result.wrong + result.unsaved).toBe(0);
+    // More than in text alone: each piece is one more place where emphasis can't open or close against punctuation, and
+    // about one in six of these is only the space that keeps `[ref]` apart from a bracket after it.
+    expect(result.dropped).toBeLessThan(result.total * 0.12);
   });
 });
 

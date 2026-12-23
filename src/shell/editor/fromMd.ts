@@ -1,4 +1,4 @@
-// The canvas's own Markdown tree (`parseMarkdown`, `src/shared/markdown.ts`) as the rich editor's document. The tree
+// The canvas's own Markdown tree (`src/shared/markdown.ts`) as the rich editor's document. The tree
 // already holds only what's safe to show (http(s) links and images, raw HTML as its characters), so the editor starts from the
 // same reading of a document as the reader does.
 
@@ -26,11 +26,15 @@ const withMark = (marks: JsonMark[], mark: JsonMark): JsonMark[] => [
 
 const marked = (node: JSONContent, marks: JsonMark[]): JSONContent => (marks.length ? { ...node, marks } : node);
 
+/** A piece of the line kept as written (`pieces.ts`). */
+const pieceJson = ({ kind, md, def }: Omit<Extract<MdInline, { t: 'piece' }>, 't'>, marks: JsonMark[]): JSONContent =>
+  marked({ type: 'mdPiece', attrs: { md, kind, def } }, marks);
+
 function inlineNode(node: MdInline, marks: JsonMark[], mode: Mode): JSONContent[] {
   switch (node.t) {
     case 'text':
       // Raw HTML is held as itself only when read from the file: pasted, it's text, so a paste can't write markup.
-      if (node.html && mode === 'strict') return [marked({ type: 'mdHtml', attrs: { html: node.text } }, marks)];
+      if (node.html && mode === 'strict') return [pieceJson({ kind: 'html', md: node.text, def: '' }, marks)];
       return node.text ? [marked({ type: 'text', text: node.text }, marks)] : [];
     case 'code':
       return node.text ? [marked({ type: 'text', text: node.text }, withMark(marks, { type: 'code' }))] : [];
@@ -44,7 +48,9 @@ function inlineNode(node: MdInline, marks: JsonMark[], mode: Mode): JSONContent[
       return [marked({ type: 'mdImage', attrs: { src: node.src, alt: node.alt } }, marks)];
     case 'br':
       return [{ type: 'hardBreak' }];
-    // Only a document being shown has one; a block with a footnote is kept as written, so is never made from the tree.
+    case 'piece':
+      return mode === 'strict' ? [pieceJson(node, marks)] : [marked({ type: 'text', text: node.md }, marks)];
+    // Only a document being shown has one: the editor reads a footnote's marker as a piece.
     case 'note':
       return [];
   }

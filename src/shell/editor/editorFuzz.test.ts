@@ -12,9 +12,12 @@ import { AllSelection } from '@tiptap/pm/state';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { hasStray } from './cleanText.ts';
+import { REFS } from './corpus.ts';
 import { editorExtensions } from './extensions.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
 import { cleanPastedHtml, markdownSlice } from './paste.ts';
+import { isPiece } from './pieces.ts';
+import { readDefined } from './readDefined.ts';
 import { isBlank, meaning, type ReadDoc, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
 import { addColumn, alignColumn, moveColumn, moveRow, removeColumn, removeRow } from './tableControls.ts';
 
@@ -55,6 +58,9 @@ const POOL = [
   '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
   'Text <!-- a note --> and **bold <i>x</i>** end',
   '| <b>h</b> | <a title="p\\|q">x</a> |\n| - | - |\n| a<br>b | c |',
+  '* one[^1]\n* two [text][ref] and [ref]\n\n[^1]: note\n\n[ref]: https://e.com/r',
+  '> [a](https://e.com "t") and ![b](https://e.com/b.png "t")[^n]\n\n[^n]: a note',
+  '| [h][] | [a\\|b][h] |\n| - | - |\n| [h]: x | **[h]** |\n\n[h]: https://e.com/h',
   // Blocks with what the editor takes out as it opens them (`cleanText.ts`), and twins of them without it.
   `a${ESC}b`,
   'ab',
@@ -171,6 +177,21 @@ function move(r: Random, ed: Editor) {
   ed.view.dispatch(tr.insert(to, node));
 }
 
+/** A piece kept as written put somewhere: one from the document, dragged, or one there was. */
+function dragged(r: Random, ed: Editor, spots: number[]) {
+  const pieces: number[] = [];
+  ed.state.doc.descendants((node, pos) => {
+    if (isPiece(node)) pieces.push(pos);
+  });
+  const { tr, schema } = ed.state;
+  const to = r.pick(spots);
+  if (!pieces.length || r.rnd() < 0.3) return tr.insert(to, schema.nodes.mdPiece.create(r.pick(REFS)));
+  const from = r.pick(pieces);
+  const piece = ed.state.doc.nodeAt(from) as PmNode;
+  tr.delete(from, from + 1);
+  return tr.insert(tr.mapping.map(to), piece);
+}
+
 interface Session {
   ed: Editor;
   sources: Sources;
@@ -191,6 +212,8 @@ function pasteMarkdown(r: Random, ed: Editor, spots: number[]) {
   if (slice) ed.view.dispatch(ed.state.tr.replaceSelection(slice));
 }
 
+const undoOrRedo = (r: Random, ed: Editor) => (r.rnd() < 0.7 ? ed.commands.undo : ed.commands.redo)();
+
 /** One step a person could take; its name, for the log. */
 function step(r: Random, s: Session): string {
   const { ed } = s;
@@ -209,6 +232,8 @@ function step(r: Random, s: Session): string {
     'move',
     'replace',
     'mark',
+    'drag',
+    'drag',
     'undo',
     'table',
     'table',
@@ -241,7 +266,8 @@ function step(r: Random, s: Session): string {
     r.pick(TABLE_STEPS)(ed.state, ed.view.dispatch);
   } else if (kind === 'move') move(r, ed);
   else if (kind === 'replace' && r.rnd() < 0.3) replace(r, s);
-  else if (kind === 'undo') (r.rnd() < 0.7 ? ed.commands.undo : ed.commands.redo)();
+  else if (kind === 'drag') ed.view.dispatch(dragged(r, ed, spots));
+  else if (kind === 'undo') undoOrRedo(r, ed);
   return kind;
 }
 
@@ -294,7 +320,7 @@ function blockFault(w: Shown, got: PmNode, text: string): string | null {
 
 /** Why the file doesn't read back as what's shown, or null. */
 function fault(md: string, shown: PmNode, sources: Sources): string | null {
-  const back = readDoc(md, shown.type.schema);
+  const back = readDefined(md, [shown]);
   if (!back) return 'not read';
   let at = 0;
   for (const w of shownBlocks(shown, sources)) {

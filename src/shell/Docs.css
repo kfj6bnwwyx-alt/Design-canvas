@@ -432,8 +432,9 @@
   font: 12.5px / 1.5 var(--mono);
 }
 
-/* Raw HTML in a line of text: its characters, one piece that isn't typed into. */
-.doc-reader-rich .md-html {
+/* A piece of a line kept as written (raw HTML, a footnote's marker, a reference, a titled link): its characters, one
+   piece that isn't typed into. */
+.doc-reader-rich .md-piece {
   padding: 0 3px;
   border: 1px dashed var(--line);
   border-radius: 4px;
