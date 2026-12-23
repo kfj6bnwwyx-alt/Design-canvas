@@ -23,6 +23,12 @@ describe('the notice for formatting taken off', () => {
     expect(droppedNotice(['bold', 'cell'])).toMatch(/^Bold was taken off .*\. A table cell holds one line/);
   });
 
+  it('says HTML was made plain text in a table cell', () => {
+    expect(droppedNotice(['html'])).toBe(
+      'HTML with a | in it can’t be in a table cell, so it’s now plain text. What you see is what’s saved.',
+    );
+  });
+
   it('says what is shown is what is saved', () => {
     expect(droppedNotice(['link'])).toMatch(/What you see is what’s saved\.$/);
   });
