@@ -240,3 +240,70 @@ describe('when the app can’t be copied from', () => {
     expect(copier.result().notices).toEqual([]);
   });
 });
+
+describe('copying a draft’s sets of pictures', () => {
+  const png = (body: string) => ({ type: 'image/png', body });
+  const SET = { '/s.png': png('S'), '/m.png': png('MM'), '/l.png': png('LLL') };
+  const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(html)?.[1];
+
+  it('copies every candidate of an img’s srcset and a picture’s source', async () => {
+    const { fetchApp } = app(SET);
+    const copier = appCopier(TARGET, fetchApp);
+    const html = await withAppFiles(
+      '<img srcset="/s.png 1x, /m.png?v=1 2x, https://cdn.example/x.png 3x"><picture><source srcset="/l.png" type="image/png"><img src="/s.png"></picture>',
+      copier,
+    );
+    expect(html).toMatch(
+      /srcset="\.\.\/app\/\w{16}\.png 1x, \.\.\/app\/\w{16}\.png 2x, https:\/\/cdn\.example\/x\.png 3x"/,
+    );
+    expect(html).toMatch(/<source srcset="\.\.\/app\/\w{16}\.png" type="image\/png">/);
+    expect(copier.result().files.size).toBe(3);
+  });
+
+  it('keeps only the largest that fits, when the set would pass the board’s bytes', async () => {
+    const half = APP_LIMITS.bytes / 2;
+    const { fetchApp } = app({
+      '/s.png': png('x'.repeat(half - 10)),
+      '/m.png': png('x'.repeat(half)),
+      '/l.png': png('x'.repeat(half + 20)),
+    });
+    const copier = appCopier(TARGET, fetchApp);
+    const html = await withAppFiles('<img srcset="/s.png 100w, /m.png 200w, /l.png 300w" sizes="50px">', copier);
+    expect(attr(html, 'srcset')).toMatch(/^\.\.\/app\/\w{16}\.png 300w$/);
+    expect(copier.result().files.size).toBe(1);
+    expect(copier.result().notices.join(' ')).toContain('only the largest');
+  });
+
+  it('keeps one when the board has room for one more file', async () => {
+    const many: Record<string, { type: string; body: string }> = { ...SET };
+    for (let i = 0; i < APP_LIMITS.files - 1; i++) many[`/i${i}.png`] = png(`P${i}`);
+    const { fetchApp } = app(many);
+    const copier = appCopier(TARGET, fetchApp);
+    const first = Array.from({ length: APP_LIMITS.files - 1 }, (_, i) => `<img src="/i${i}.png">`).join('');
+    await withAppFiles(first, copier);
+    const html = await withAppFiles('<img srcset="/s.png 1x, /l.png 2x">', copier);
+    expect(attr(html, 'srcset')).toMatch(/^\.\.\/app\/\w{16}\.png 2x$/);
+  });
+
+  it('drops what can’t be copied, so the plain picture shows', async () => {
+    const { fetchApp } = app(SET);
+    const copier = appCopier(TARGET, fetchApp);
+    const html = await withAppFiles(
+      '<img src="/s.png" srcset="/gone.png 2x"><picture><source srcset="/no.png"><img src="/m.png"></picture>',
+      copier,
+    );
+    expect(html).not.toContain('srcset');
+    expect(html).not.toContain('<source');
+    expect(html.match(/src="\.\.\/app\//g)).toHaveLength(2);
+  });
+
+  it('leaves a set alone with nothing to copy from, and a video’s source', async () => {
+    const source = '<img srcset="/s.png 1x, /m.png 2x"><video><source srcset="/s.png"></video>';
+    const none = appCopier(undefined, app(SET).fetchApp);
+    expect(await withAppFiles(source, none)).toBe(source);
+    const { fetchApp, asked } = app(SET);
+    const video = '<video><source srcset="/s.png"></video>';
+    expect(await withAppFiles(video, appCopier(TARGET, fetchApp))).toBe(video);
+    expect(asked).toEqual([]);
+  });
+});

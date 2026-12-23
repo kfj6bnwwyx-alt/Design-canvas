@@ -204,6 +204,20 @@ test('an element picked in a second screen has the first let go of its own, and 
   expect(await since('f_draft')).toBe(1);
 });
 
+test('a draft’s srcset and <source> pictures are copied with it', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  const draft = await frameOf(page, 'f_draft');
+  const natural = (selector: string) =>
+    draft
+      .locator(selector)
+      .evaluate((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth);
+  // Every candidate was copied, so the browser has one to show at this screen's density, and the source's is shown.
+  await expect.poll(() => natural('.app-sizes')).toBeGreaterThan(0);
+  await expect.poll(() => natural('.app-source')).toBe(12);
+  const srcset = await draft.locator('.app-sizes').getAttribute('srcset');
+  expect(srcset).toMatch(/^\.\.\/app\/[0-9a-f]{16}\.png 1x, \.\.\/app\/[0-9a-f]{16}\.png 2x$/);
+});
+
 test('a draft that links the app’s stylesheet and logo is styled with --target, and plain without it', async ({
   page,
 }) => {
@@ -234,7 +248,7 @@ test('a draft that links the app’s stylesheet and logo is styled with --target
 
   const folder = path.join(PUBLISHED_FOLDER, 'pictures');
   const copies = await fs.readdir(path.join(folder, 'app'));
-  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.css', '.css', '.png']);
+  expect(copies.map((f) => path.extname(f)).sort()).toEqual(['.css', '.css', '.css', '.png', '.png', '.png']);
   const draft = await fs.readFile(path.join(folder, 'drafts/home.html'), 'utf8');
   expect(draft).not.toContain('/app.css');
   expect(draft).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);
