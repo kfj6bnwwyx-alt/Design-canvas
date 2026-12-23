@@ -32,3 +32,23 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* The way back after a link followed on a last-seen snapshot (BackMark.tsx) */
+.device-back {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.device-back:hover {
+  background: color-mix(in srgb, var(--muted) 32%, transparent);
+}

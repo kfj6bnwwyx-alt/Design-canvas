@@ -57,6 +57,7 @@ import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { usePointing } from './usePointing.ts';
+import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
 import { useRefreshOnTheme } from './useRefreshOnTheme.ts';
 import { useResting } from './useResting.ts';
@@ -96,6 +97,7 @@ export function useShell(): ShellView {
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
   const trouble = useTrouble();
+  usePrivateSetting(trouble);
 
   const boards = useBoard(target, config.projectKey);
   const agentStatus = useAgentStatus();
@@ -428,6 +430,7 @@ export function useShell(): ShellView {
       }),
       board: boardDomain({
         renameDoc,
+        snapshotBack: now.snapshotBack,
         trouble,
         boards,
         actions: menuActions,

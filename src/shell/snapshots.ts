@@ -2,6 +2,8 @@
 // snapshots"), and how its tag reads. Plain functions; the store that feeds them is snapshotStore.ts.
 
 import { draftSlug } from '../shared/drafts.ts';
+import { isObject } from '../shared/guards.ts';
+import { NO_PRIVATE_SETTING, type PrivateSetting, parsePrivateSelectors } from '../shared/privateSelectors.ts';
 import { parseSnapshotInfo, type SnapshotInfo } from '../shared/snapshots.ts';
 
 /** How long a screen whose app came back keeps its snapshot while its live page loads. */
@@ -51,12 +53,21 @@ export function lastSeenLabel(takenAt: number, now: number, appUp: boolean | nul
   return `Last seen ${when}, ${appUp ? 'loading the live page' : 'app not running'}`;
 }
 
+/** What the project leaves out, from the server's list. One that doesn't read right is none, and the server still refuses. */
+function parseLeaveOut(v: unknown): PrivateSetting {
+  if (!isObject(v)) return NO_PRIVATE_SETTING;
+  return {
+    selectors: parsePrivateSelectors(v.selectors) ?? [],
+    problem: typeof v.problem === 'string' ? v.problem : null,
+  };
+}
+
 /** The server's list, keeping only entries that read right: anything in `.canvas/` could have been put there. */
-export function parseSnapshotList(v: unknown): { on: boolean; snapshots: SnapshotInfo[] } {
-  const body = v as { on?: unknown; snapshots?: unknown } | null;
+export function parseSnapshotList(v: unknown): { on: boolean; snapshots: SnapshotInfo[]; leaveOut: PrivateSetting } {
+  const body = v as { on?: unknown; snapshots?: unknown; leaveOut?: unknown } | null;
   const list = Array.isArray(body?.snapshots) ? body.snapshots : [];
   const snapshots = list.map(parseSnapshotInfo).filter((s): s is SnapshotInfo => s !== null);
-  return { on: body?.on === true, snapshots };
+  return { on: body?.on === true, snapshots, leaveOut: parseLeaveOut(body?.leaveOut) };
 }
 
 /** How long until a screen may send another snapshot (0 for now): a page can post as many as it likes. */

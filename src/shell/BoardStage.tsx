@@ -25,6 +25,7 @@ export interface BoardStageProps {
     | 'setFrameHeight'
     | 'fitFrame'
     | 'reloadFrame'
+    | 'snapshotBack'
     | 'updateNote'
     | 'updateHeading'
     | 'updateDoc'
@@ -78,6 +79,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       onFrameHeight={board.setFrameHeight}
       onFitFrame={board.fitFrame}
       onReloadFrame={board.reloadFrame}
+      onSnapshotBack={board.snapshotBack}
       onPick={(id) => claude.pickOption(id).catch(claude.report)}
       marker={<AgentMarker status={claude.status} board={ready.board} sizes={board.sizes} rects={comments.pinRects} />}
       onEditNote={board.setEditingNote}

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { deviceByName } from '../src/shared/devices.ts';
 import { isId } from '../src/shared/ids.ts';
 import { pageKey } from '../src/shared/paths.ts';
+import { coversPrivate, NO_PRIVATE_SETTING, type PrivateSetting } from '../src/shared/privateSelectors.ts';
 import {
   MAX_SNAPSHOT,
   MAX_SNAPSHOTS_COUNT,
@@ -35,8 +36,8 @@ import { inspectableSnapshot, MAX_SNAPSHOT_TAGS, type SnapshotInspector } from '
 
 /** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
 const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
-/** What a snapshot's notes can take: a path and two numbers. */
-const MAX_INFO_FILE = 8 * 1024;
+/** What a snapshot's notes can take: a path, two numbers and the selectors it left out. */
+const MAX_INFO_FILE = 48 * 1024;
 /** How many files are read at once when the folder is first looked at. */
 const READ_AT_ONCE = 16;
 
@@ -50,6 +51,8 @@ interface SnapshotOptions {
   appUp?: () => Promise<boolean>;
   /** The status the proxy last served this page (its path and query) with, or null (pageStatuses.ts). */
   pageStatus?: (page: string) => number | null;
+  /** What the project leaves out of its snapshots (privateSetting.ts). */
+  privateSetting?: () => Promise<PrivateSetting>;
 }
 
 /** What's known of one snapshot on disk: its notes, if they read right, and its page's size. */
@@ -83,6 +86,8 @@ export class SnapshotFiles {
   private readonly maxCount: number;
   private readonly appUp: () => Promise<boolean>;
   private readonly pageStatus: (page: string) => number | null;
+  /** What the project leaves out, as it is now. */
+  readonly privateSetting: () => Promise<PrivateSetting>;
 
   constructor(
     private readonly root: string,
@@ -94,6 +99,7 @@ export class SnapshotFiles {
     this.maxCount = o.maxCount ?? MAX_SNAPSHOTS_COUNT;
     this.appUp = o.appUp ?? (async () => true);
     this.pageStatus = o.pageStatus ?? (() => null);
+    this.privateSetting = o.privateSetting ?? (async () => NO_PRIVATE_SETTING);
   }
 
   private folder(): string {
@@ -133,7 +139,8 @@ export class SnapshotFiles {
   private async writeNow(upload: SnapshotUpload): Promise<SnapshotInfo> {
     if (!this.on) throw new Error('This canvas keeps no snapshots.');
     if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
-    const { width, scrollY } = upload;
+    await this.leavesOutEnough(upload);
+    const { width, scrollY, leftOut } = upload;
     const page = pageKey(upload.page);
     const id = snapshotKey(page, width);
     const index = await this.entries();
@@ -144,6 +151,7 @@ export class SnapshotFiles {
       takenAt: this.now(),
       scrollY,
       ...this.servedError(page, upload.status, index.get(id)),
+      ...(leftOut && { leftOut }),
     };
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), upload.html);
@@ -154,9 +162,31 @@ export class SnapshotFiles {
     return info;
   }
 
+  /** Throws for a page written out without leaving out what the project names now, or while what it names can't be read. */
+  private async leavesOutEnough(upload: SnapshotUpload): Promise<void> {
+    const { selectors, problem } = await this.privateSetting();
+    if (problem) throw new Error(problem);
+    if (!coversPrivate(upload.leftOut, selectors))
+      throw new Error('This page was written out before the project named what to leave out, so it isn’t kept.');
+  }
+
+  /**
+   * Remove the snapshots that may hold what the project now leaves out: those taken before it was named. While what it
+   * names can't be read none goes, as none can be told from another.
+   */
+  private async dropUncovered(): Promise<void> {
+    const { selectors } = await this.privateSetting();
+    if (!selectors.length) return;
+    for (const [id, { info }] of [...(await this.entries())])
+      if (!coversPrivate(info?.leftOut, selectors)) await this.remove(id);
+  }
+
   /** What's kept, newest first; nothing on a canvas that keeps none. */
   async list(): Promise<SnapshotInfo[]> {
     if (!this.on) return [];
+    const dropped = this.writing.then(() => this.dropUncovered());
+    this.writing = dropped.catch(() => {});
+    await dropped;
     const infos = [...(await this.entries()).values()].map((e) => e.info);
     return infos.filter((i): i is SnapshotInfo => i !== null).sort((a, b) => b.takenAt - a.takenAt);
   }

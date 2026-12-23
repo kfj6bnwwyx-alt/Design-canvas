@@ -21,9 +21,14 @@ function putSnapshot(snapshots: SnapshotFiles): Handler {
   };
 }
 
-/** The board's last-seen snapshots: whether it keeps them, the list, and a page's new one. */
+/** The board's last-seen snapshots: whether it keeps them, the list, what the project leaves out of them, and a page's new one. */
 export function snapshotRoutes({ snapshots }: { snapshots: SnapshotFiles }): Route[] {
-  const list = () => snapshots.list().then((all) => ({ on: snapshots.on, snapshots: all }));
+  const list = async () => {
+    const all = await snapshots.list();
+    const leaveOut = await snapshots.privateSetting();
+    const says = leaveOut.problem !== null || leaveOut.selectors.length > 0;
+    return { on: snapshots.on, snapshots: all, ...(says && { leaveOut }) };
+  };
   return [
     at(api('snapshots'), (_req, res) => answer(res, list()), 'GET'),
     at(api('snapshots'), putSnapshot(snapshots), 'PUT'),

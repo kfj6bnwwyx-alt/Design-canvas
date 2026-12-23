@@ -3,8 +3,10 @@
 // same length, the text in its attributes the same, and its pictures and backgrounds left out, its size kept. All that is
 // under it, in its open shadow roots too. Pictures and backgrounds are never fetched for it either (pageImages.ts,
 // pageBackgrounds.ts), so nothing of it is in the snapshot or asked for. Nor is an address of it: no link, svg picture
-// or url in its inline style (an address can say who or what).
+// or url in its inline style (an address can say who or what). A project can name more to leave out, without changing
+// the page (`.canvas/private.json`, src/shared/privateSelectors.ts): what its selectors match is taken as marked.
 
+import { isSelectorHere } from '../shared/selectorHere.ts';
 import { mapCssUrls, RawCss } from './cssUrls.ts';
 
 /** The marks, as selectors: the canvas's own, then those of session recorders (PostHog, FullStory, Hotjar, Sentry, rrweb, LogRocket's `data-private`). */
@@ -27,15 +29,29 @@ const SELECTOR = PRIVATE_MARKS.join(',');
 /** The attribute a masked element is given, which the snapshot's own rule for backgrounds goes by. */
 export const MASKED = 'data-canvas-masked';
 
-/** The rule that leaves backgrounds out of what is masked, in the tree it's written in. */
+/** The rule that leaves backgrounds, and the pictures of masks, borders and lists, out of what is masked, in the tree it's written in. */
 export const MASKED_RULE =
   `<style data-canvas-masked-style>[${MASKED}],[${MASKED}] *,[${MASKED}]::before,[${MASKED}]::after,` +
-  `[${MASKED}] *::before,[${MASKED}] *::after{background-image:none!important}</style>`;
+  `[${MASKED}] *::before,[${MASKED}] *::after{background-image:none!important;mask-image:none!important;` +
+  `border-image-source:none!important;list-style-image:none!important}</style>`;
 
-/** Whether an element carries one of the marks itself. */
+/** The project's selectors, and those of them this browser takes, which are all that is ever asked of `matches`. */
+let project: { given: readonly string[]; valid: string } = { given: [], valid: '' };
+
+/** Leave out what these match too, in place of the last ones given; whether they differ from those. */
+export function leaveOut(selectors: readonly string[]): boolean {
+  if (selectors.join('\n') === project.given.join('\n')) return false;
+  project = { given: [...selectors], valid: selectors.filter(isSelectorHere).join(',') };
+  return true;
+}
+
+/** The project's selectors being left out: those this browser takes, so a page never says it left out one it couldn't. */
+export const leavingOut = (): string[] => project.given.filter(isSelectorHere);
+
+/** Whether an element carries one of the marks itself, or is what the project leaves out. */
 export function markedPrivate(el: Element): boolean {
   try {
-    return el.matches(SELECTOR);
+    return el.matches(SELECTOR) || (project.valid !== '' && el.matches(project.valid));
   } catch {
     return false;
   }

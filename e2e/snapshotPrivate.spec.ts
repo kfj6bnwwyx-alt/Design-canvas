@@ -32,14 +32,22 @@ const PAGE = `<!doctype html><html><head><title>Private</title><style>
 </div>
 <div id="rec" class="ph-no-capture">Card ending 4242</div>
 </body></html>`;
+/** A page nothing is marked on: what to leave out of it is in the project's `.canvas/private.json`. */
+const UNMARKED = `<!doctype html><html><head><title>Team</title></head><body><h1>Team</h1>
+<p>Open to all</p><div id="lead" class="who"><b>${SECRET}</b> <img src="/face.png" alt="Portrait of Jane Doe" width="40" height="40"></div>
+<p id="later">Phone 555-0100</p></body></html>`;
 
 let site: http.Server | null = null;
 let canvas: ChildProcess;
 let project: string;
+/** What was asked for by a script's `fetch`, as a picture for a snapshot is, not by the page showing it. */
+let fetched: string[] = [];
 
 function startSite(): Promise<void> {
   site = http.createServer((req, res) => {
     const { pathname } = new URL(req.url ?? '/', 'http://x');
+    if (req.headers['sec-fetch-dest'] === 'empty') fetched.push(pathname);
+    if (pathname === '/team') return res.writeHead(200, { 'content-type': 'text/html' }).end(UNMARKED);
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
     if (pathname === '/face.png' || pathname === '/bg/photo.png')
       return res.writeHead(200, { 'content-type': 'image/png' }).end(LOGO);
@@ -70,9 +78,9 @@ async function waitFor(url: string): Promise<void> {
   throw new Error(`${url} never came up`);
 }
 
-const listed = async (request: APIRequestContext) =>
+const listed = async (request: APIRequestContext, page = '/') =>
   ((await (await request.get('/__canvas/api/snapshots')).json()).snapshots as { id: string; page: string }[]).find(
-    (s) => s.page === '/',
+    (s) => s.page === page,
   );
 
 test.use({ baseURL: `http://localhost:${CANVAS}` });
@@ -133,4 +141,59 @@ test('what a page marks private is blocks in its snapshot, with its picture and 
   expect(await size(frame, '#face')).toEqual(face);
   expect(await frame.locator('#photo').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
   expect(await frame.locator('#card').getAttribute('title')).toBe(SECRET.replace(/\S/g, '█'));
+});
+
+test('what the project names in .canvas/private.json is blocks too, on a page nothing is marked on, and a page kept before is dropped', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  if (!site) await startSite();
+  fetched = [];
+  const setting = path.join(project, '.canvas/private.json');
+  await fs.mkdir(path.dirname(setting), { recursive: true });
+  await fs.writeFile(setting, JSON.stringify({ selectors: ['.who'] }));
+  await request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 't0', path: '/team', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device > iframe').first().contentFrame().locator('h1')).toHaveText('Team');
+  await page.mouse.move(5, 450);
+  const markup = async () => {
+    const taken = await listed(request, '/team');
+    return taken ? fs.readFile(path.join(project, '.canvas/snapshots', `${taken.id}.html`), 'utf8') : '';
+  };
+  await expect.poll(markup, { timeout: 60_000, intervals: [1000] }).toContain('Open to all');
+  const html = await markup();
+  expect(html).not.toMatch(/Jane|Doe|120\.50|Portrait|face\.png|data:image/);
+  expect(html).toContain('████ ███ ████ ███████');
+  expect(html).toContain('555-0100');
+  // Its picture was only ever asked for by the page showing it.
+  expect(fetched).not.toContain('/face.png');
+
+  // Another named while the screen is open: the page kept without leaving it out is gone, and one without it comes.
+  await fs.writeFile(setting, JSON.stringify({ selectors: ['.who', '#later'] }));
+  await expect.poll(async () => (await markup()).includes('█████ ████████'), { timeout: 60_000 }).toBe(true);
+  expect(await markup()).not.toMatch(/555-0100|Jane/);
+
+  // One that can't be read is said, and keeps what there is.
+  await fs.writeFile(setting, '{ "selectors": [');
+  await expect(page.getByText(/private\.json isn’t JSON, so no last-seen pages are kept/)).toBeVisible();
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, 'private-setting-problem.png') });
+  await fs.rm(setting);
+  await expect(page.getByText(/private\.json isn’t JSON/)).toHaveCount(0);
+
+  await stopSite();
+  await page.reload();
+  const shot = page.locator('.device-snapshot').first();
+  await expect(shot).toBeVisible({ timeout: 30_000 });
+  await expect(shot.locator('iframe').contentFrame().locator('#later')).toHaveText('█████ ████████');
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, 'private-setting.png') });
 });
