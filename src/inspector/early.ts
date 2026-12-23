@@ -4,10 +4,22 @@
 // the canvas holds anything, and never throwing into the page whatever it finds.
 
 import { FRAMES_KEY, wrapFrames } from './frameWrap.ts';
+import { type Keeping, keepInCanvas } from './keepInCanvas.ts';
 import { ROOTS_KEY, wrapAttachShadow } from './shadowWrap.ts';
 
+// For a site under review this does one thing only, since that site isn't the person's to hold or watch: it keeps
+// the site's own scripts from taking the screen out of the canvas.
+const reviewed = document.currentScript?.getAttribute('data-review-origin');
+const holding = window.parent !== window && !reviewed;
+
 try {
-  if (window.parent !== window && !Object.hasOwn(window, FRAMES_KEY)) {
+  if (window.parent !== window && reviewed) keepInCanvas(window as Window & Keeping, reviewed);
+} catch {
+  // A page that has made its window strange goes where it says.
+}
+
+try {
+  if (holding && !Object.hasOwn(window, FRAMES_KEY)) {
     const control = wrapFrames(window);
     if (control) Object.defineProperty(window, FRAMES_KEY, { value: control, configurable: true });
   }
@@ -16,7 +28,7 @@ try {
 }
 
 try {
-  if (window.parent !== window && !Object.hasOwn(window, ROOTS_KEY)) {
+  if (holding && !Object.hasOwn(window, ROOTS_KEY)) {
     const control = wrapAttachShadow(window);
     if (control) Object.defineProperty(window, ROOTS_KEY, { value: control, configurable: true });
   }

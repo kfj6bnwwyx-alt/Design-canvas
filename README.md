@@ -65,7 +65,7 @@ Use the full address: the short `owner/name` form goes over SSH, and fails witho
 | `--also` | Start this script of the project's `package.json` too, before the app's, when the app is started from the canvas: an API the app needs, say. Repeatable. Only a script name from `package.json`, never a command line; a name it doesn't have is an error at start. It starts the same way and stops with the canvas, and the notice about starting the app names it, what it runs and how it's going (its last line if it stops with an error, while the app still starts). Its output is never read for where the app is. The app waits, up to 15 seconds, for each of these to print the address it listens on (one that ends, or says it is only watching files, is not waited for). |
 | `--safe` | Refuse the app's writes |
 | `--allow` | With `--safe`, let writes under this path through. Repeatable |
-| `--review` | The target is a deployed site: safe mode is on, and Claude doesn't run. Comments and edits collect in `.canvas/` |
+| `--review` | The target is a deployed site: safe mode is on, and Claude doesn't run. Its links to itself, and in a browser with the Navigation API (Chrome) its own scripts' moves to its full address, stay in the canvas. Comments and edits collect in `.canvas/` |
 | `--no-app` | No app to show: start with an empty canvas and draft screens |
 | `--no-claude` | Don't run an agent from the board. Claude can still connect over MCP |
 | `--agent` | Which agent runs from the board: `claude` (the default), `codex` or `devin` |
