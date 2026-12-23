@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import { DraftFiles, draftCsp, type PromoteDeps, pageServed, promoteDraft, serveDraft } from './drafts.ts';
 
 let root: string;
@@ -55,6 +56,7 @@ describe('DraftFiles.watch', () => {
     const heard: string[][] = [];
     const stop = drafts.watch((slugs) => heard.push(slugs), 250);
     try {
+      await heardIn(folder());
       // Its own writes are no news.
       await drafts.write('plan', 'two');
       await new Promise((r) => setTimeout(r, 700));
@@ -80,6 +82,7 @@ describe('DraftFiles.watch', () => {
     await drafts.write('plan', 'one');
     const heard: string[][] = [];
     const stop = drafts.watch((slugs) => heard.push(slugs), 250);
+    await heardIn(folder());
     await fs.mkdir(path.join(folder(), '.removed'));
     await fs.writeFile(path.join(folder(), '.removed', 'old.html'), 'x');
     await new Promise((r) => setTimeout(r, 700));

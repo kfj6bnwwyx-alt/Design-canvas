@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import type { CommentAnchor, Thread } from '../src/shared/comment.ts';
 import { awaitingClaude, parseAnchor, parseThread } from '../src/shared/comment.ts';
 import { ActivityLog } from './activity.ts';
@@ -114,8 +115,10 @@ describe('CommentStore', () => {
     const seen: Thread[][] = [];
     const store = new CommentStore(root, (l) => seen.push(l));
     await store.load();
+    await fs.mkdir(path.join(root, '.canvas'), { recursive: true });
     const stop = store.watch();
     try {
+      await heardIn(path.join(root, '.canvas'));
       await writeFromOutside(root, formatComments([theirs]));
       await expect.poll(() => store.get('t_theirs'), { timeout: 5000 }).toEqual(theirs);
       expect(seen.at(-1)).toEqual([theirs]);
@@ -460,14 +463,18 @@ describe('the comments API', () => {
     await send('/status', { id: 'e_t1', status: 'verified' });
     expect((await thread()).resolved).toBe(false);
     await send('/status', { id: 'e_t2', status: 'verified' });
-    await expect.poll(async () => (await thread()).resolved).toBe(true);
+    await expect.poll(async () => (await thread()).resolved, { timeout: 10_000 }).toBe(true);
 
     const log = new ActivityLog(root);
     await expect
-      .poll(async () => {
-        await log.load();
-        return log.recent().find((e) => e.thread === id && e.event === 'resolved')?.who.kind;
-      })
+      .poll(
+        async () => {
+          await log.load();
+          return log.recent().find((e) => e.thread === id && e.event === 'resolved')?.who.kind;
+        },
+        // The log is written after the answer: longer than the poll's one second on a busy machine.
+        { timeout: 10_000 },
+      )
       .toBe('canvas');
     await send('/withdraw', {});
     await post('/delete', { id });

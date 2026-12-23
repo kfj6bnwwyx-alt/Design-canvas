@@ -13,6 +13,7 @@ class FolderWatch {
   private stopped = false;
   // Looking for the folder now and then. Only ever once at a time: each registration is a listener `stop` must remove.
   private polling = false;
+  private look: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly dir: string,
@@ -59,11 +60,15 @@ class FolderWatch {
     if (this.stopped || this.polling) return;
     this.polling = true;
     watchFile(this.dir, { interval: LOOK_EVERY, persistent: false }, this.appeared);
+    // The poll says what changed since its first look, which is made a moment after it's asked: a folder made in that
+    // moment is there at the first look and never a change (99 of 200 made right after). So look once more ourselves.
+    this.look = setTimeout(this.appeared, LOOK_EVERY).unref();
   }
 
   private unpoll() {
     if (!this.polling) return;
     this.polling = false;
+    clearTimeout(this.look);
     unwatchFile(this.dir, this.appeared);
   }
 

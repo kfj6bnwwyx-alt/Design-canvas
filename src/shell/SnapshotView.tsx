@@ -47,37 +47,53 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const src = `${origins.draft}${snapshotPage(snapshot.id)}?v=${snapshot.takenAt}${mark}`;
   return (
     <>
-      <SnapshotFrame id={id} src={src} path={path} />
+      <SnapshotFrames id={id} latest={src} path={path} />
       {/* Below the screen, never over the page's top. A screen at rest says so on its name bar instead. */}
       {!resting && <LastSeenTag takenAt={snapshot.takenAt} appUp={appUp} />}
     </>
   );
 }
 
-interface SnapshotFrameProps {
+interface SnapshotFramesProps {
   id: string;
-  src: string;
+  latest: string;
   path: string;
 }
 
-/** The frame itself, there while the screen shows its snapshot: held by `snapshotWindows`, so the board can tell which window a message came from. */
-function SnapshotFrame({ id, src, path }: SnapshotFrameProps) {
+/**
+ * The frame itself, there while the screen shows its snapshot: held by `snapshotWindows`, so the board can tell which
+ * window a message came from. A newer snapshot of the same page loads in a second frame, unseen, and takes the first's
+ * place once it can be read (snapshotSwap.ts), so there is no moment a press on the screen can't be taken.
+ */
+function SnapshotFrames({ id, latest, path }: SnapshotFramesProps) {
   const readable = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
-  const register = useCallback((el: HTMLIFrameElement | null) => snapshotWindows.register(id, el), [id]);
+  useSyncExternalStore(snapshotWindows.subscribe, snapshotWindows.version);
+  // React calls the cleanup, not the ref with null, when a frame goes.
+  const register = useCallback(
+    (el: HTMLIFrameElement | null) => {
+      if (!el) return;
+      snapshotWindows.register(id, el, el.classList.contains('is-next'));
+      return () => snapshotWindows.release(id, el);
+    },
+    [id],
+  );
   const press = useReplayedPress(id);
   return (
     <div className={`device-snapshot${readable ? ' is-reading' : ''}`} data-snapshot={id} {...press}>
-      <iframe
-        // Another page is another frame: its inspector has to say hello again, and `ref` starts it over.
-        key={src}
-        ref={register}
-        src={src}
-        title={`Last seen: ${path}`}
-        sandbox="allow-scripts allow-same-origin"
-        referrerPolicy="no-referrer"
-        tabIndex={-1}
-        aria-hidden="true"
-      />
+      {snapshotWindows.sources(id, latest).map((src, i) => (
+        <iframe
+          // Another page is another frame: its inspector has to say hello again, and `ref` starts it over.
+          key={src}
+          ref={register}
+          className={i ? 'is-next' : undefined}
+          src={src}
+          title={`Last seen: ${path}`}
+          sandbox="allow-scripts allow-same-origin"
+          referrerPolicy="no-referrer"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
+      ))}
     </div>
   );
 }
@@ -92,9 +108,14 @@ function useReplayedPress(id: string) {
   const forget = useCallback(() => {
     down.current = null;
   }, []);
-  const onPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    down.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
-  }, []);
+  const onPointerDown = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      down.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      // A press the page didn't hear: its frame isn't replaced before it has been told.
+      snapshotWindows.pressStarted(id);
+    },
+    [id],
+  );
   const onPointerUp = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
       const start = down.current;

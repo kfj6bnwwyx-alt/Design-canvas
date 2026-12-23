@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import { type DocStamp, MAX_DOC, MAX_DOCS } from '../src/shared/docs.ts';
 import { DocFiles, docCardSlugs, docsHiddenFromAI, keepSavedDocSlugs, withDocCardsRenamed } from './documents.ts';
 
@@ -132,7 +133,9 @@ describe('DocFiles', () => {
     try {
       await settle();
       await fs.mkdir(folder(), { recursive: true });
+      // The folder is looked for by a poll, and then watched: give that a moment before asking whether it's heard.
       await settle();
+      await heardIn(folder());
       await fs.writeFile(path.join(folder(), 'by-hand.md'), 'Hello');
       await expect.poll(() => changes.at(-1)?.map((d) => d.slug), { timeout: 4000 }).toEqual(['by-hand']);
       const heard = changes.length;
@@ -412,6 +415,7 @@ describe('a file renamed by hand', () => {
     await mine.announce();
     const stop = mine.watch(20);
     try {
+      await heardIn(folder());
       await settle();
       await fs.rename(path.join(folder(), 'old.md'), path.join(folder(), 'new.md'));
       await expect.poll(() => moved, { timeout: 4000 }).toEqual([['old', 'new']]);
@@ -426,6 +430,7 @@ describe('a file renamed by hand', () => {
     await mine.announce();
     const stop = mine.watch(20);
     try {
+      await heardIn(folder());
       await settle();
       const before = changes.length;
       await fs.rename(path.join(folder(), 'a.md'), path.join(folder(), 'c.md'));
@@ -446,6 +451,7 @@ describe('a file renamed by hand', () => {
     expect(made.slug).toBe('plan');
     const stop = mine.watch(20);
     try {
+      await heardIn(folder());
       await settle();
       await mine.rename('plan', 'Roadmap');
       await settle();

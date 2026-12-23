@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
+import { yardstick } from '../../scripts/yardstick.ts';
 import { type MdBlock, PARSE_BUDGET, parseMarkdown } from './markdown.ts';
 import { seeded } from './seeded.ts';
 
@@ -7,6 +8,9 @@ import { seeded } from './seeded.ts';
 
 // Synchronous and CPU-bound: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
 vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });
+
+/** The 300 generated inputs take about 30 times the thirty yardsticks run among them, quiet or loaded. */
+const MOST_YARDSTICKS = 55;
 
 describe('bounding hostile Markdown: what stalled the parser', () => {
   // Each of these crashed the parser or held the page for seconds or minutes before it was bounded.
@@ -78,7 +82,11 @@ describe('bounding hostile Markdown: what stalled the parser', () => {
       '    ',
     ];
     let slowest = 0;
+    let parsing = 0;
+    let yard = 0;
     for (let n = 0; n < 300; n++) {
+      // Measured among what it bounds, so a machine that's busy for a while stretches both.
+      if (n % 10 === 0) yard += yardstick();
       const size = 1 + Math.floor(random() * 20_000);
       // Most inputs repeat a short pattern, which is what the slow cases look like; the rest are noise.
       const unit = Array.from(
@@ -96,8 +104,15 @@ describe('bounding hostile Markdown: what stalled the parser', () => {
               .slice(0, size);
       const ms = cpuTime(() => parseMarkdown(text));
       slowest = Math.max(slowest, ms);
-      expect(ms, JSON.stringify(text.slice(0, 80))).toBeLessThan(1500);
+      parsing += ms;
+      // A stall: what this guards against took 40 s and more.
+      expect(ms, JSON.stringify(text.slice(0, 80))).toBeLessThan(PARSE_BUDGET + 2500);
     }
-    console.info(`slowest of 300 generated inputs: ${slowest.toFixed(0)} ms`);
+    // A parser grown slower over the lot: all 300 against the machine's own speed, not a number of milliseconds, which a
+    // busy machine stretches.
+    console.info(
+      `300 generated inputs: slowest ${slowest.toFixed(0)} ms, all ${(parsing / yard).toFixed(1)} times the yardstick`,
+    );
+    expect(parsing / yard).toBeLessThan(MOST_YARDSTICKS);
   });
 });

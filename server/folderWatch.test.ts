@@ -1,7 +1,9 @@
+import { mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import { watchFolder } from './folderWatch.ts';
 
 /** Every watcher made and every poll registered, counted through to the real ones, so a leak shows. */
@@ -39,13 +41,18 @@ vi.mock('node:fs', async (original) => {
 let root: string;
 let heard: number;
 let stop: () => void = () => {};
-/** macOS's file events can miss what happens the moment watching starts, and a busy machine starts them later. */
-const settle = () => new Promise((r) => setTimeout(r, 300));
 /** Long enough for what's heard to come on a busy machine; a poll that's met returns at once. */
 const HEARD = { timeout: 10_000 };
 const hear = () => {
   heard++;
 };
+
+/** `dir`'s watch is live, and what was said of finding that out has been said. */
+async function live(dir: string) {
+  await heardIn(dir);
+  // Longer than any watch here waits for more.
+  await new Promise((r) => setTimeout(r, 600));
+}
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-watch-'));
@@ -61,7 +68,7 @@ describe('watchFolder', () => {
   it('hears a burst of changes once', async () => {
     // The writes can be spread out on a busy machine: the wait for more is long enough that they're still a burst.
     stop = watchFolder(root, hear, 400);
-    await settle();
+    await live(root);
     const before = heard;
     await Promise.all(['a', 'b', 'c'].map((n) => fs.writeFile(path.join(root, n), n)));
     await expect.poll(() => heard, HEARD).toBe(before + 1);
@@ -74,10 +81,26 @@ describe('watchFolder', () => {
     stop = watchFolder(dir, hear, 20);
     await fs.mkdir(dir);
     await expect.poll(() => heard, HEARD).toBeGreaterThan(0);
-    await settle();
+    await live(dir);
     const before = heard;
     await fs.writeFile(path.join(dir, 'x'), 'x');
     await expect.poll(() => heard, HEARD).toBeGreaterThan(before);
+  }, 30_000);
+
+  it('hears a folder made before the first look for it', async () => {
+    // Twenty at once: about half of such folders are there by the time the poll first looks, and that's no change to it.
+    const heardOf = new Set<number>();
+    const stops = Array.from({ length: 20 }, (_, i) => {
+      const dir = path.join(root, `made-${i}`);
+      const end = watchFolder(dir, () => heardOf.add(i), 20);
+      mkdirSync(dir);
+      return end;
+    });
+    try {
+      await expect.poll(() => heardOf.size, HEARD).toBe(20);
+    } finally {
+      for (const end of stops) end();
+    }
   }, 30_000);
 
   it('hears nothing once stopped', async () => {
@@ -115,7 +138,7 @@ describe('watchFolder after its watcher fails', () => {
     await new Promise((r) => setTimeout(r, 80));
     expect(polls.get(root) ?? 0).toBe(0);
     expect(watching.filter((w) => !closed.has(w))).toHaveLength(1);
-    await settle();
+    await live(root);
     const before = heard;
     await fs.writeFile(path.join(root, 'x'), 'x');
     await expect.poll(() => heard, HEARD).toBeGreaterThan(before);
