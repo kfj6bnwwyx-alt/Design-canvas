@@ -32,7 +32,7 @@ let site: http.Server;
 let canvas: ChildProcess;
 let project: string;
 
-test.beforeAll(async ({ playwright }) => {
+test.beforeAll(async () => {
   site = http.createServer((req, res) => {
     const body = PAGES[(req.url ?? '/').split('?')[0]] ?? '<h1>None</h1>';
     res
@@ -40,6 +40,13 @@ test.beforeAll(async ({ playwright }) => {
       .end(`<!doctype html><html><head></head><body>${body}</body></html>`);
   });
   await new Promise<void>((resolve) => site.listen(SITE_PORT, resolve));
+});
+test.afterAll(() => {
+  site.close();
+});
+
+// A canvas and a board for each test: a screen a script moves is saved where it went, which the next test mustn't get.
+test.beforeEach(async ({ request }) => {
   project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-review-'));
   canvas = spawn(
     'node',
@@ -59,7 +66,6 @@ test.beforeAll(async ({ playwright }) => {
     ],
     { stdio: 'ignore' },
   );
-  const request = await playwright.request.newContext();
   await expect
     .poll(() =>
       request.get(`http://localhost:${PORT}/__canvas/api/config`).then(
@@ -68,12 +74,11 @@ test.beforeAll(async ({ playwright }) => {
       ),
     )
     .toBe(true);
-  await request.dispose();
 });
-
-test.afterAll(async () => {
-  canvas?.kill('SIGKILL');
-  site.close();
+test.afterEach(async () => {
+  const gone = new Promise((resolve) => canvas.once('exit', resolve));
+  canvas.kill('SIGKILL');
+  await gone;
   await fs.rm(project, { recursive: true, force: true });
 });
 

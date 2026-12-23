@@ -668,6 +668,14 @@
   white-space: normal;
 }
 
+/* What is about to run is there to be read before saying yes, so it wraps, and scrolls when it is very long. */
+.app-runs {
+  max-height: 8em;
+  overflow: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .ui-hidden .notice-stack {
   opacity: 0;
 }

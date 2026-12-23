@@ -114,6 +114,22 @@ test('an API slow to come up is waited for, so the app asks it nothing it can fa
   await expect(screen.locator('#api')).toHaveText('from the API', { timeout: 20_000 });
 });
 
+test('what the script runs, with the scripts it calls, is shown whole rather than cut off', async ({
+  page,
+  request,
+}) => {
+  const pkg = JSON.parse(await fs.readFile(path.join(project, 'package.json'), 'utf8'));
+  pkg.scripts.dev = 'npm run prepare-the-local-database && node dev.mjs';
+  pkg.scripts['prepare-the-local-database'] = 'node -e 0 --a-long-flag-to-fill-the-line-well-past-the-notice';
+  await fs.writeFile(path.join(project, 'package.json'), JSON.stringify(pkg));
+  startCanvas();
+  await ready(request);
+  await page.goto(`http://localhost:${PORT}/__canvas/`);
+  const runs = page.locator('.app-down .app-down-output').filter({ hasText: 'It runs' });
+  await expect(runs).toContainText('prepare-the-local-database runs: node -e 0');
+  expect(await runs.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('a script the project does not have is an error at start, and nothing starts', async () => {
   startCanvas('--also', 'nothing');
   const code = await new Promise<number | null>((resolve) => canvas?.once('exit', resolve));

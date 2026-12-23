@@ -7,7 +7,7 @@ import { useAppStatus } from './useAppStatus.ts';
 /** The scripts started beside the app, one line each: what the canvas runs, what that runs, and how it's going. */
 function AlsoScripts({ also }: { also: AlsoStatus[] }) {
   return also.map((a) => (
-    <span className="app-down-output app-also" key={a.script}>
+    <span className="app-down-output app-runs app-also" key={a.script}>
       Also <code>{a.command}</code>, {alsoState(a)}
       {alsoRuns(a) !== null && (
         <>
@@ -61,7 +61,7 @@ function NotRunning({ status, start, host }: { status: AppStatus; start: () => v
       )}
       {status.command && <AlsoScripts also={status.also} />}
       {status.command && status.runs && (
-        <span className="app-down-output">
+        <span className="app-down-output app-runs">
           It runs <code>{status.runs}</code>, the project's own code, outside any sandbox and without the tokens in your
           shell.
           {status.overriddenBy && (
