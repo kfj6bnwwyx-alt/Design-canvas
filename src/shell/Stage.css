@@ -626,6 +626,7 @@
   pointer-events: auto;
 }
 
+/* Opaque: a notice sits over screens of any colour, and its quiet lines were 2.3:1 over a white page. */
 .app-down {
   display: flex;
   flex-wrap: wrap;
@@ -634,9 +635,10 @@
   justify-content: center;
   max-width: 100%;
   padding: 6px 12px;
+  border: 1px solid var(--line);
   border-radius: 8px;
   color: var(--text);
-  background: var(--float);
+  background: var(--bg);
 }
 
 .app-down code {

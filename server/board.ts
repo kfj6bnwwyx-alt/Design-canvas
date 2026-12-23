@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { isObject } from '../src/shared/guards.ts';
 import { canReadBoardText, isNewerBoardText, lookAtBoardFile, type OutsideLook, restamped } from './boardOutside.ts';
 import { boardSides, mergedFromMarkers, sideNames } from './boardSides.ts';
@@ -20,6 +21,9 @@ class UnreadableBoard extends Error {
     super();
   }
 }
+
+/** How long after reading text that isn't a board it is read again: another program may be part way through writing it. */
+const READ_AGAIN = 250;
 
 /** Stands for a file too large to read, which is kept like any other it can't read. */
 const UNREADABLE_TEXT = '\0';
@@ -178,18 +182,24 @@ export class BoardFile {
   /**
    * Hear the file changed by anything but this (a git pull, an editor), once for a burst of writes, and take the board it
    * now holds with a new stamp, so a tab that built on the old one is held back at its next save. What this writes
-   * itself isn't heard. Returns a function that stops listening.
+   * itself isn't heard. Text that can't be read is read once more after `again` before anything is made of it. Returns
+   * a function that stops listening.
    */
-  watch(onChanged: (savedAt: number) => void, wait?: number): () => void {
+  watch(
+    onChanged: (savedAt: number) => void,
+    wait?: number,
+    again: () => Promise<unknown> = () => delay(READ_AGAIN),
+  ): () => void {
     let looking: Promise<void> = Promise.resolve();
     let stopped = false;
     const look = async () => {
-      await this.writing;
-      const writes = this.writes;
-      const text = await readOwnFile(this.root, this.file());
-      // A write that came in while this read may have been read before or after: its own writes aren't news.
-      if (stopped || writes !== this.writes) return;
-      const found = lookAtBoardFile(this.lastText, text);
+      let seen = await this.lookAtFile();
+      if (seen?.found.kind === 'unreadable') {
+        await again();
+        seen = await this.lookAtFile();
+      }
+      if (stopped || !seen) return;
+      const { text, found } = seen;
       if (found.kind === 'gone') this.forgetFile();
       this.sayWhetherReadable(found.kind, text);
       if (found.kind !== 'changed' || text === null) return;
@@ -212,6 +222,17 @@ export class BoardFile {
       stopped = true;
       stop();
     };
+  }
+
+  /**
+   * The file as it is now, once what's queued is written. Null when a write of this canvas's came in while it was read:
+   * it may have been read before or after, and its own writes aren't news.
+   */
+  private async lookAtFile(): Promise<{ text: string | null; found: OutsideLook } | null> {
+    await this.writing;
+    const writes = this.writes;
+    const text = await readOwnFile(this.root, this.file());
+    return writes === this.writes ? { text, found: lookAtBoardFile(this.lastText, text) } : null;
   }
 
   /** Say that the file looked at can't be read, once for each text, and that it reads again once it does. */

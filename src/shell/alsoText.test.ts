@@ -7,6 +7,13 @@ describe('alsoState', () => {
     expect(alsoState({ state: 'running', output: 'Listening' })).toBe('running');
     expect(alsoState({ state: 'running', output: '', unheard: true })).toContain('had not said where it was');
     expect(alsoState({ state: 'ended', output: 'done' })).toBe('ended');
+    expect(alsoState({ state: 'idle', output: '', port: 4000 })).toBe(
+      'will start first, and the app waits for port 4000',
+    );
+    for (const state of ['running', 'ended'] as const)
+      expect(alsoState({ state, output: '', port: 4000, unheard: true })).toContain(
+        'nothing had answered on port 4000',
+      );
     expect(alsoState({ state: 'failed', output: 'no database' })).toBe('stopped with an error: no database');
     expect(alsoState({ state: 'failed', output: '' })).toBe('stopped with an error');
   });

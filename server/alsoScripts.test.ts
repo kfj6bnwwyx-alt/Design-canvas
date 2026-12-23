@@ -49,6 +49,13 @@ describe('alsoProblem', () => {
     }
   });
 
+  it('reads a port after the name, and checks the name without it', async () => {
+    await project({ dev: 'a', api: 'b' });
+    expect(await alsoProblem(dir, ['api@4000'])).toBeNull();
+    expect(await alsoProblem(dir, ['db@4000'])).toContain('no script named db');
+    expect(await alsoProblem(dir, ['api@70000'])).toContain('a local port from 1 to 65535');
+  });
+
   it('is an error when the project has no package.json to read', async () => {
     expect(await alsoProblem(dir, ['api'])).toContain('no readable package.json');
   });
@@ -222,6 +229,68 @@ describe('waiting for --also scripts', () => {
       20_000,
     );
     expect(took).toBeLessThan(10_000);
+  });
+});
+
+describe('waiting for a port named for an --also script', () => {
+  const quiet = (port: number, after: number) =>
+    `node -e "setTimeout(()=>require('http').createServer().listen(${port}),${after});setTimeout(()=>{},8000)"`;
+
+  it('ends as soon as the port answers, though the script says nothing', async () => {
+    const port = await freePort();
+    await project({ api: quiet(port, 600) });
+    const also = new AlsoScripts(dir, [`api@${port}`]);
+    const from = Date.now();
+    await also.start(process.env);
+    await also.ready(20_000);
+    expect(Date.now() - from).toBeGreaterThanOrEqual(600);
+    expect(Date.now() - from).toBeLessThan(10_000);
+    const [status] = await also.describe();
+    expect(status).toMatchObject({ script: 'api', port, state: 'running' });
+    expect(status.unheard).toBeUndefined();
+    also.stop();
+  });
+
+  it('does not take what the script prints for the port answering, and says so when it gives up', async () => {
+    const port = await freePort();
+    await project({
+      api: `node -e "console.log('Local: http://localhost:${port}/');setTimeout(()=>{},8000)"`,
+    });
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const also = new AlsoScripts(dir, [`api@${port}`]);
+    await also.start(process.env);
+    await also.ready(1500);
+    expect(said.mock.calls.join()).toContain(`nothing answered on port ${port}`);
+    expect((await also.describe())[0]).toMatchObject({ port, unheard: true });
+    said.mockRestore();
+    also.stop();
+  });
+
+  it('goes on waiting for a script that ends well, having put its server in the background', async () => {
+    const port = await freePort();
+    const server = http.createServer();
+    await project({ db: 'node -e 0' });
+    const also = new AlsoScripts(dir, [`db@${port}`]);
+    await also.start(process.env);
+    await vi.waitFor(async () => expect((await also.describe())[0].state).toBe('ended'), { timeout: 10_000 });
+    let ready = false;
+    const waiting = also.ready(20_000).then(() => {
+      ready = true;
+    });
+    expect(ready).toBe(false);
+    server.listen(port);
+    await waiting;
+    expect((await also.describe())[0].unheard).toBeUndefined();
+    server.close();
+  });
+
+  it('stops waiting for a script that stopped with an error', async () => {
+    await project({ db: 'node -e "process.exit(2)"' });
+    const also = new AlsoScripts(dir, [`db@${await freePort()}`]);
+    const from = Date.now();
+    await also.start(process.env);
+    await also.ready(20_000);
+    expect(Date.now() - from).toBeLessThan(10_000);
   });
 });
 

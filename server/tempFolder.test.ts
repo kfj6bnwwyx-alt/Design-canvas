@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isInTempFolder } from './tempFolder.ts';
+import { isInTempFolder, isUnderTmp } from './tempFolder.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -39,5 +39,13 @@ describe('isInTempFolder', () => {
     expect(isInTempFolder('/home/someone/tmp')).toBe(false);
     expect(isInTempFolder('/tmpfiles/app')).toBe(false);
     expect(isInTempFolder('/', '/nowhere-at-all')).toBe(false);
+  });
+});
+
+describe('isUnderTmp', () => {
+  it('is for /tmp alone: the folder $TMPDIR names on a Mac is not one Codex leaves readable', () => {
+    expect(isUnderTmp('/tmp/some-project')).toBe(true);
+    expect(isUnderTmp('/private/tmp/some-project')).toBe(true);
+    expect(isUnderTmp('/var/folders/ab/cd/T/some-project')).toBe(false);
   });
 });

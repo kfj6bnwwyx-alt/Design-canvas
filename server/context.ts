@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { ProjectContext, ProjectFolder, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import { isFile } from './detect/files.ts';
+import { findGenerated, generatedNotes } from './detect/generated.ts';
 import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
@@ -115,14 +116,18 @@ export async function buildContext(
   }
   const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
   gaps.push(...folderGaps(project, where, pkg !== ''));
+  const declaredIn = tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) })));
+  const components = await componentIndex(root, project.framework === 'angular');
+  const generated = await findGenerated(root, [...Object.values(declaredIn).flat(), ...components.map((c) => c.file)]);
 
   return {
-    project: { ...project, root: detected ? '.' : null },
+    project: { ...project, root: detected ? '.' : null, notes: [...project.notes, ...generatedNotes(generated)] },
     folder: where,
     breakpoints,
     tokens: readTokens(text),
-    tokenFiles: tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) }))),
-    components: await componentIndex(root, project.framework === 'angular'),
+    tokenFiles: declaredIn,
+    components,
+    generated,
     docs: await findDocs(root),
     theme: themeSwitch(text, pkg, config, project),
     gaps,

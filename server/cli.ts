@@ -34,7 +34,8 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
                  nothing is saved unless you pass it)
       --also     Start this script of the project's package.json too, before the app's, when
                  the app is started from the canvas (repeatable): an API the app needs, say.
-                 A name from package.json, never a command line
+                 A name from package.json, never a command line. Add @<port> (api@4000)
+                 to start the app once that local port answers
       --safe     Safe mode: refuse the app's writes (POST, PUT, PATCH, DELETE and
                  non-HMR websockets) so clicking around can't change your data
       --allow    With --safe, let writes under this path through (repeatable),

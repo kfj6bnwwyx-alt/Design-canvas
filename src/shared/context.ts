@@ -20,6 +20,16 @@ export interface ProjectFolder {
   canvasFiles: string | null;
 }
 
+/** What looks made by a build (`server/detect/generated.ts`), so that its source is changed instead. */
+export interface Generated {
+  /** Folders of the project that look generated, each with why. */
+  folders: Record<string, string>;
+  /** Files the context names that look generated, each with why. */
+  files: Record<string, string>;
+  /** The project folder's own name, when that is a build folder's. */
+  projectFolder?: string;
+}
+
 export interface ProjectContext {
   /** What was detected. Its `root` is `.` (the project root, which paths below are relative to) or null; never an absolute path. */
   project: ProjectInfo;
@@ -36,6 +46,8 @@ export interface ProjectContext {
   docs: string[];
   /** Null when no theme switching was found. */
   theme: ThemeSwitch | null;
+  /** What looks generated; absent when no folder was given. */
+  generated?: Generated;
   /** What couldn't be gathered, in plain words. */
   gaps: string[];
 }

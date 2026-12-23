@@ -114,6 +114,20 @@ test('an API slow to come up is waited for, so the app asks it nothing it can fa
   await expect(screen.locator('#api')).toHaveText('from the API', { timeout: 20_000 });
 });
 
+test('a port named for a script that says nothing is waited for, and no longer', async ({ page, request }) => {
+  startCanvas('--also', 'quiet-api@5196');
+  await ready(request);
+  await page.goto(`http://localhost:${PORT}/__canvas/`);
+  const notice = page.locator('.app-down').filter({ hasText: 'npm run dev' });
+  await expect(notice).toContainText('will start first, and the app waits for port 5196');
+  // Read over any page behind it: an opaque ground, or the quiet lines drop to 2.3:1 on a white one.
+  await expect(notice).toHaveCSS('background-color', 'rgb(30, 31, 34)');
+  await notice.getByRole('button', { name: /^Run npm run dev/ }).click();
+  const screen = page.locator('.device iframe').first().contentFrame();
+  // It comes up after 3 s: well before the 15 s a script that says nothing would hold the app without a port.
+  await expect(screen.locator('#api')).toHaveText('from the API', { timeout: 12_000 });
+});
+
 test('what the script runs, with the scripts it calls, is shown whole rather than cut off', async ({
   page,
   request,
