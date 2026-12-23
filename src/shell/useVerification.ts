@@ -19,6 +19,7 @@ import {
 } from './reloadForCheck.ts';
 import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
+import { useHeldLooks } from './useHeldLooks.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
 import type { Shadowed } from './variantOverride.ts';
@@ -95,7 +96,8 @@ function screenFindings(
   stateVariant: Options['stateVariant'],
 ): Finding[] {
   if (!m?.found) {
-    return [{ frameId, problem: notFoundOn(t.edit.element?.page) }];
+    const problem = notFoundOn(t.edit.element?.page);
+    return [{ frameId, problem, ...(m && { missing: true as const }) }];
   }
   return (Object.keys(expected) as (keyof Check['expected'])[]).flatMap((prop) => {
     const cls = m.variantSet?.[prop];
@@ -148,6 +150,8 @@ async function lookUntil(
 /** What's still wrong once the check is over, and whether a page was reloaded for it or left alone. */
 interface Settled {
   found: Finding[];
+  /** What was wrong before a page was reloaded for the check. */
+  before: Finding[];
   reloaded: string[];
   kept: string[];
   updated: string[];
@@ -163,8 +167,9 @@ async function problemsOnceSettled(
   checks: Check[],
   probe: Probe,
   latest: { current: Options },
+  mayReload: boolean,
 ): Promise<Settled | null> {
-  const pages = latest.current.pages;
+  const pages = mayReload ? latest.current.pages : undefined;
   const since = pages
     ? loadsOf(
         checks.map((c) => c.frameId),
@@ -182,11 +187,18 @@ async function problemsOnceSettled(
   if (!reload.length) return { ...settledAs(first), ...left };
   for (const frameId of reload) pages.reload(frameId);
   const again = await lookUntil(t, checks, probe, latest, afterReload(reload, since, pages));
-  return again && { found: again, reloaded: reload, ...left };
+  return again && { found: again, before: first, reloaded: reload, ...left };
 }
 
 /** Nothing reloaded, kept or updated: what was found is what there is. */
-const settledAs = (found: Finding[]): Settled => ({ found, reloaded: [], kept: [], updated: [], hot: [] });
+const settledAs = (found: Finding[]): Settled => ({
+  found,
+  before: found,
+  reloaded: [],
+  kept: [],
+  updated: [],
+  hot: [],
+});
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
 function tokenChecks(t: TrackedEdit, { frames, connected, declares }: Options): Check[] | null {
@@ -253,8 +265,8 @@ export function useVerification(opts: Options): Verification {
   const expectedIn = (checks: Check[]) => checks.reduce((n, c) => n + Object.keys(c.expected).length, 0);
 
   /** Leave the edit Applied, saying why, until something that could change the answer does. */
-  const hold = (t: TrackedEdit, checks: Check[], reason: string) => {
-    held.hold(t.edit.id, t.edit.changes, checks, reason);
+  const hold = (t: TrackedEdit, checks: Check[], reason: string, missing: boolean) => {
+    held.hold(t.edit.id, t.edit.changes, checks, reason, missing);
     setTurn((n) => n + 1);
   };
 
@@ -265,14 +277,15 @@ export function useVerification(opts: Options): Verification {
       ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
       : (edit, found) => problemsNow(edit, found, measure, latest.current.stateVariant);
     if (latest.current.review) return lookAtDeployed(t, checks, probe);
-    const settled = await problemsOnceSettled(t, checks, probe, latest);
+    const again = held.reloadedBefore(t.edit.id);
+    const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;
     const verdict = verdictOf({ ...settled, expected: expectedIn(checks) });
-    if (verdict.kind === 'held') return hold(t, checks, verdict.reason);
+    if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind === 'verified') return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
     latest.current.restorePreview(t);
     const outcome = {
-      reloaded: settled.reloaded.length > 0,
+      reloaded: again || settled.reloaded.length > 0,
       kept: settled.kept.length > 0,
       updated: settled.updated.length > 0,
       hot: settled.hot.length > 0,
@@ -285,8 +298,8 @@ export function useVerification(opts: Options): Verification {
     const until = Date.now() + LOOK_FOR;
     const found = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
     if (!found) return;
-    const verdict = verdictOf({ found, expected: expectedIn(checks) });
-    if (verdict.kind === 'held') return hold(t, checks, verdict.reason);
+    const verdict = verdictOf({ found, expected: expectedIn(checks), reloaded: [], before: found });
+    if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind === 'failed') latest.current.restorePreview(t);
     else await latest.current.setStatus(t.edit.id, 'verified', undefined);
   };
@@ -319,6 +332,9 @@ export function useVerification(opts: Options): Verification {
         .finally(() => running.current.delete(id));
     }
   }, [opts.edits, opts.sent, opts.frames, opts.connected, opts.learned, turn]);
+
+  // An element the check lost may be opened again: the screens are asked, and the edit is checked once one has it.
+  useHeldLooks(opts.edits, held, latest, measure, () => setTurn((n) => n + 1));
 
   return { answered: requests.answered, heldReason: (id) => held.reason(id) };
 }

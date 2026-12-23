@@ -10,7 +10,15 @@
       <section class="card">
         <div class="card-header">Recent orders</div>
         <p class="body">Three orders today.</p>
+        <button
+          type="button"
+          onclick="const note = document.getElementById('note'); note.innerHTML = '<p class=&quot;dialog-body&quot;>A note in a dialog.</p>'; note.showModal()"
+        >
+          Open note
+        </button>
       </section>
+      <!-- A dialog a click opens and fills: a reload of the page takes its text away. -->
+      <dialog id="note"></dialog>
     </main>
   </body>
 </html>

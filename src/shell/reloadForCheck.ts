@@ -6,6 +6,8 @@
 export interface Finding {
   frameId: string;
   problem: string;
+  /** The page answered that the element isn't on it. */
+  missing?: true;
   /** A class under a variant holds the property in that screen, so the change can't be seen there. */
   hidden?: true;
 }
