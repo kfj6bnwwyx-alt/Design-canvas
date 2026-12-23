@@ -329,7 +329,7 @@ An element's fields name the token a value comes from, a token can be chosen for
 - Comments written by an agent over MCP are signed with the name of the one running. With none running they say Claude, which is what connects from outside.
 - Devin can read `.env` and the like. The canvas can't tell it not to except by writing to its config files, which it shouldn't.
 - Codex's commands have no network, even after a yes, so `npm install` from a run fails.
-- A project under `/tmp` gets no secret-file protection from Codex's sandbox, which keeps `/tmp` readable.
+- A project under `/tmp` gets no secret-file protection from Codex's sandbox, which keeps `/tmp` readable. The canvas says so, on the board and, with Codex the agent at start, in the terminal; it does not stop the run. Whether the sandbox does the same for the other temporary folders (`/var/folders`, where `$TMPDIR` is on a Mac) has not been checked, and nothing is said for them.
 
 ## Flaky tests
 

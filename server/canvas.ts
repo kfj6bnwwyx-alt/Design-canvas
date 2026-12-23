@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
 import type { AgentId } from '../src/shared/claude.ts';
+import { type CodexNote, withCodexNote } from '../src/shared/codexNote.ts';
 import { draftPage } from '../src/shared/drafts.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
@@ -29,7 +30,7 @@ import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
-import { isInTempFolder, tempFolderNote } from './tempFolder.ts';
+import { codexTmpNote, isInTempFolder, isUnderTmp, tempFolderNote } from './tempFolder.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
@@ -89,6 +90,8 @@ interface CanvasConfig {
   notice: string | null;
   /** More to tell on opening, each a line the person can dismiss: another canvas on this project, a folder the system clears. */
   notices: string[];
+  /** For a project under `/tmp`: more for one of the notices to say while Codex is the agent. */
+  codexNote?: CodexNote;
   /**
    * Which project this is (`projectKey`): every project's canvas runs on the same port by default, so they share an
    * origin and its browser storage, and what a tab keeps there is kept under this.
@@ -345,6 +348,7 @@ async function buildServers(parts: Parts) {
 async function meetOthers({ root, config, keepsNothing }: Project, server: http.Server, port: number): Promise<void> {
   if (keepsNothing) return;
   if (isInTempFolder(root)) config.notices.push(tempFolderNote);
+  if (isUnderTmp(root)) config.codexNote = { after: tempFolderNote, add: codexTmpNote };
   const others = await otherCanvases(root, config.project, process.pid).catch(() => []);
   if (others.length) config.notices.push(otherCanvasNote(others));
   const stop = await announce(root, { pid: process.pid, port, startedAt: Date.now() });
@@ -424,7 +428,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     app,
     draftsServer,
     tidiedDrafts,
-    notices: config.notices,
+    notices: withCodexNote(config.notices, config.codexNote ?? null, runs.state().agent),
     ...(keepsNothing && { keepsNothingIn: root }),
   });
 }

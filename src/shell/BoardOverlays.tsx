@@ -1,3 +1,4 @@
+import { withCodexNote } from '../shared/codexNote.ts';
 import { AgentStatusLine } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
 import { AskBar } from './AskBar.tsx';
@@ -102,7 +103,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: A
 
 interface BoardOverlaysProps {
   ready: Ready;
-  config: Pick<ConfigDomain, 'target' | 'notice' | 'notices'>;
+  config: Pick<ConfigDomain, 'target' | 'notice' | 'notices' | 'codexNote'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
   board: PinsProps['board'] &
     Pick<BoardDomain, 'saveConflict' | 'saveTrouble' | 'mergedNotice' | 'keptNotice' | 'trouble' | 'openDoc'>;
@@ -114,7 +115,7 @@ interface BoardOverlaysProps {
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
 export function BoardOverlays({ ready, config, view, board, selection, comments, claude }: BoardOverlaysProps) {
   const camera = useView(view.store);
-  const told = useDismissable(config.notices);
+  const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
   return (
     <>
       <AgentStatusLine status={claude.status} />
