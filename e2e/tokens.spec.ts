@@ -936,3 +936,39 @@ test('a change of the system’s colour scheme, a sheet disabled from script and
     .evaluate((el) => el.insertAdjacentHTML('beforeend', '<style>:root { --scheme-mark: #00ff00 }</style>'));
   await expect(value('--scheme-mark')).toHaveValue('#00ff00');
 });
+
+/** How many pixels of a picture are pure red. */
+const redIn = (page: Page, png: string) =>
+  page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext(
+      '2d',
+    ) as OffscreenCanvasRenderingContext2D;
+    canvas.drawImage(bitmap, 0, 0);
+    const pixels = canvas.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let red = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 250 && pixels[i + 1] < 5 && pixels[i + 2] < 5) red++;
+    return red;
+  }, png);
+
+test('a screenshot wears a token edit that is waiting, and leaves it off the plain page', async ({ page }) => {
+  // The token is changed with one page on the board and worn on another that paints with it: it is the board's.
+  await openTwoSizes(page);
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  const shot = async (args: Record<string, unknown> = {}) => {
+    const r = await client.callTool({ name: 'screenshot_page', arguments: { page: '/fields.html', ...args } });
+    const content = r.content as { type: string; data?: string; text?: string }[];
+    expect(r.isError, JSON.stringify(content).slice(0, 300)).toBeFalsy();
+    return { png: content[0].data ?? '', said: content.find((c) => c.type === 'text')?.text ?? '' };
+  };
+  await setBrand(page, '#ff0000');
+  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toContain('wears 1 edit waiting');
+  const worn = await shot();
+  expect(worn.said).not.toContain('aren’t in the picture');
+  expect(await redIn(page, worn.png)).toBeGreaterThan(100);
+  expect(await redIn(page, (await shot({ edits: false })).png)).toBe(0);
+  await client.close();
+});
