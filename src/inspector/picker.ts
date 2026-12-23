@@ -1,4 +1,4 @@
-import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import type { ClickedElement, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { onceAtRest } from './atRest.ts';
 import { elementAt } from './elementAt.ts';
 import { embedUnder } from './embedShield.ts';
@@ -193,7 +193,15 @@ export class Picker {
   /** A right-click while the pointer is the inspector's: the board's menu for this screen opens there. */
   private menuAt(e: MouseEvent): void {
     if (!this.trusted(e) || this.mode() === 'interact' || this.leaveAlone(e)) return;
-    this.send({ type: 'context-menu', x: e.clientX, y: e.clientY });
+    const element = this.clicked(this.pick(e));
+    this.send({ type: 'context-menu', x: e.clientX, y: e.clientY, ...(element && { element }) });
+  }
+
+  /** The element a right-click was on, for the menu's rows about it; none for the page itself. */
+  private clicked(el: Element | null): ClickedElement | null {
+    if (!el || el === document.body) return null;
+    const { id, tag, selector, classes, text, html } = snapshot(el, this.registry.idOf(el), []);
+    return { id, tag, selector, classes, text, html };
   }
 
   /** A comment pin dropped on `el`, or on the page itself when that's the body. */

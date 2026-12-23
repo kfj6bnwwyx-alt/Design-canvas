@@ -75,6 +75,9 @@ export interface Rect {
 export type ResolvedValue = { computed: string } | { unresolved: string };
 
 /** Everything the shell knows about the selected element. */
+/** An element as a right-click tells of it: what names it, and what finds it again. */
+export type ClickedElement = Pick<ElementSnapshot, 'id' | 'tag' | 'selector' | 'classes' | 'text' | 'html'>;
+
 export interface ElementSnapshot {
   /** Inspector-assigned id, unique across page loads. Never written to the DOM. */
   id: string;
@@ -152,9 +155,9 @@ export type InspectorMessage =
   | { type: 'pointer-over'; page: boolean; selection: boolean }
   /**
    * A right-click in the page while the inspector has the pointer (not in Interact), at page client `x`/`y`: the board
-   * opens the screen's menu there.
+   * opens the screen's menu there, with rows for the `element` it was on when it was on one.
    */
-  | { type: 'context-menu'; x: number; y: number }
+  | { type: 'context-menu'; x: number; y: number; element?: ClickedElement }
   | { type: 'deselected' }
   /**
    * A wheel the canvas owns (pan, or pinch/⌘-scroll zoom) that happened over

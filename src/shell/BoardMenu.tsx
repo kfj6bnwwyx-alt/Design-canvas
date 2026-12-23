@@ -1,18 +1,23 @@
 import { useEffect } from 'react';
+import { flushSync } from 'react-dom';
+import type { ClickedElement } from '../shared/protocol.ts';
 import type { CanvasItem, FrameModel } from './board.ts';
 import { boardClipboard, type Clip, whyNotPasted } from './boardClipboard.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import {
   boardEntries,
   docEntries,
+  type ElementMenuActions,
   headingEntries,
   lineEntries,
+  type MenuAt,
   type MenuEntry,
   menuFits,
   noteEntries,
   type ScreenMenuActions,
   screenEntries,
   titled,
+  withElement,
 } from './contextMenu.ts';
 import type { BoardDomain, ClaudeDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNoDocCopy, whyNotDuplicated } from './duplicates.ts';
@@ -22,7 +27,10 @@ import { whyNoSizes } from './sizeSets.ts';
 
 export interface BoardMenuProps {
   ready: Ready;
-  view: Pick<ViewDomain, 'menu' | 'closeMenu' | 'takeUpMenu' | 'run' | 'store' | 'setTool' | 'uiHidden' | 'showUiThen'>;
+  view: Pick<
+    ViewDomain,
+    'menu' | 'closeMenu' | 'takeUpMenu' | 'run' | 'store' | 'setTool' | 'uiHidden' | 'showUiThen' | 'setPanelView'
+  >;
   board: Pick<
     BoardDomain,
     | 'duplicate'
@@ -45,16 +53,44 @@ export interface BoardMenuProps {
     | 'sizes'
     | 'docs'
   >;
-  selection: Pick<SelectionDomain, 'canvasSel'>;
+  selection: Pick<SelectionDomain, 'canvasSel' | 'selectClicked'>;
   claude: Pick<ClaudeDomain, 'focusAsk' | 'runs'>;
 }
 
-type Parts = Omit<BoardMenuProps, 'selection'>;
+type Parts = BoardMenuProps;
 
-function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts): ScreenMenuActions {
-  const { id, path } = frame;
+/** Copying what's selected's name and asking about it: for the screen, and for an element of its page. */
+function selectionActions({ view, claude }: Parts) {
   // Both work through the panel and the ask box, which hiding the interface takes away: choosing one shows them again.
   const whenShown = (act: () => void) => () => (view.uiHidden ? view.showUiThen(act) : act());
+  return {
+    copyName: whenShown(() => view.run('copy-name')),
+    askClaude: claude.runs.unavailable
+      ? undefined
+      : whenShown(() => {
+          view.setTool('inspect');
+          claude.focusAsk();
+        }),
+  };
+}
+
+/** The same two for the element the menu was opened on, once it is what's selected. */
+function elementActions(frameId: string, element: ClickedElement, parts: Parts): ElementMenuActions {
+  const { copyName, askClaude } = selectionActions(parts);
+  const onIt = (act: () => void) => () => parts.selection.selectClicked(frameId, element, act);
+  return {
+    copyName: onIt(() => {
+      // The panel's name control does the copying, and while Claude works a pick leaves its conversation showing.
+      flushSync(() => parts.view.setPanelView('design'));
+      copyName();
+    }),
+    askClaude: askClaude && onIt(askClaude),
+  };
+}
+
+function screenActions(frame: FrameModel, parts: Parts): ScreenMenuActions {
+  const { ready, board } = parts;
+  const { id, path } = frame;
   const items = ready.board;
   return {
     whyNot: {
@@ -72,13 +108,7 @@ function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts)
     fitHeight: () => board.fitFrame(id),
     setReady: (ready) => board.updateFrame(id, { ready }),
     detach: () => board.detachSizes(id),
-    copyName: whenShown(() => view.run('copy-name')),
-    askClaude: claude.runs.unavailable
-      ? undefined
-      : whenShown(() => {
-          view.setTool('inspect');
-          claude.focusAsk();
-        }),
+    ...selectionActions(parts),
     remove: () => board.deleteItem({ kind: 'frame', id }),
   };
 }
@@ -96,10 +126,12 @@ const pasteWhy = (items: Parameters<typeof whyNotPasted>[0], sizes: Parameters<t
 const duplicateOrWhy = (why: string | null, duplicate: () => void) => (why ? { whyNotDuplicated: why } : { duplicate });
 
 /** The entries for what was right-clicked, or null when it's no longer on the board. */
-function entriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
+function entriesFor(item: CanvasItem | null, parts: Parts, menuAt: MenuAt): MenuEntry[] | null {
   const entries = bareEntriesFor(item, parts, menuAt);
   if (!entries || !item) return entries;
-  return titled(menuTitle(item, parts.ready.board, parts.board.docs.bySlug), entries);
+  const whole = titled(menuTitle(item, parts.ready.board, parts.board.docs.bySlug), entries);
+  const { element } = menuAt;
+  return element ? withElement(element, elementActions(item.id, element, parts), whole) : whole;
 }
 
 function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
@@ -168,10 +200,10 @@ const LABELS: Record<CanvasItem['kind'], string> = {
 };
 
 /** The right-click menu, for what it was opened on; it goes when that's no longer what's selected. */
-export function BoardMenu({ selection, ...parts }: BoardMenuProps) {
+export function BoardMenu(parts: BoardMenuProps) {
   const { menu, closeMenu, store, takeUpMenu } = parts.view;
   const item = menu?.item ?? null;
-  const entries = menu && menuFits(menu, selection.canvasSel) ? entriesFor(item, parts, menu) : null;
+  const entries = menu && menuFits(menu, parts.selection.canvasSel) ? entriesFor(item, parts, menu) : null;
   const stale = !!menu && !entries;
   useEffect(() => {
     if (stale) closeMenu();

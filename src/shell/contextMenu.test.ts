@@ -19,6 +19,7 @@ import {
   selectionMenuAt,
   startRow,
   stepTo,
+  withElement,
 } from './contextMenu.ts';
 import { FULL_BOARD, NO_ROOM } from './duplicates.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
@@ -207,6 +208,26 @@ describe('the other menus', () => {
     expect(labels(doc)).toEqual(['Open', 'Edit', 'Duplicate', 'Hide from AI', '—', 'Remove card']);
     choose(doc, 'Duplicate');
     expect(copyDoc).toHaveBeenCalled();
+  });
+
+  it('puts an element’s name and two rows above its screen’s own, told apart in their names', () => {
+    const act = { copyName: vi.fn(), askClaude: vi.fn() };
+    const buy = { id: 'e1', tag: 'button', selector: '#buy', classes: 'btn big', text: '', html: '<button>' };
+    const own: MenuEntry[] = [{ kind: 'item', label: 'Copy name', run: vi.fn() }];
+    const entries = withElement(buy, act, own);
+    expect(entries.slice(0, 5)).toEqual([
+      { kind: 'heading', label: 'Element · button.btn' },
+      { kind: 'separator' },
+      expect.objectContaining({ label: 'Copy name', about: 'button.btn' }),
+      expect.objectContaining({ label: 'Ask Claude', about: 'button.btn', disabled: false }),
+      { kind: 'separator' },
+    ]);
+    expect(entries.slice(5)).toEqual(own);
+    choose(entries, 'Copy name');
+    choose(entries, 'Ask Claude');
+    expect([act.copyName.mock.calls.length, act.askClaude.mock.calls.length]).toEqual([1, 1]);
+    const unasked = withElement(buy, { copyName: vi.fn() }, own)[3];
+    expect(unasked.kind === 'item' && unasked.disabled).toBe(true);
   });
 
   it("the board's adds things and fits the view", () => {

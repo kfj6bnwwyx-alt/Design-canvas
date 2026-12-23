@@ -77,6 +77,7 @@ const snapshot = shape({
   likeness: optional(isLikeness),
   tokens: optional(someProps(isTokenName)),
 });
+const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
 const themeDeclaration = shape({
   selector: isThemeSelector,
   declared: isTokenValue,
@@ -146,7 +147,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     at: optional(shape({ x: num, y: num })),
   },
   'pointer-over': { page: bool, selection: bool },
-  'context-menu': { x: num, y: num },
+  'context-menu': { x: num, y: num, element: optional(clicked) },
   deselected: {},
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
   'wheel-kept': {},

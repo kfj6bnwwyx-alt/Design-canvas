@@ -4,10 +4,12 @@
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import { isTyping } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
+import type { ClickedElement } from '../shared/protocol.ts';
 import { showsPage } from './addPages.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
+import { elementLabel } from './names.ts';
 import { type Selection, selectionBox } from './selection.ts';
 import { inSizeSet } from './sizeSets.ts';
 import type { View } from './viewport.ts';
@@ -24,6 +26,8 @@ export interface MenuAt {
   byKey?: boolean;
   /** For a screen's menu: what was selected when it opened. It isn't selected itself until the person takes it up. */
   before?: CanvasItem | null;
+  /** The element of the screen's page it was opened on, which has rows of its own above the screen's. */
+  element?: ClickedElement;
 }
 
 const same = (a: CanvasItem | null | undefined, b: CanvasItem | null) =>
@@ -39,6 +43,8 @@ export type MenuEntry =
   | {
       kind: 'item';
       label: string;
+      /** What it acts on, said in its name to assistive technology where another row of the menu reads the same. */
+      about?: string;
       /** The shortcut that does the same, shown beside it. */
       keys?: string;
       disabled?: boolean;
@@ -288,6 +294,26 @@ const isChoosable = (e: MenuEntry): boolean => e.kind !== 'separator' && e.kind 
 /** A menu with its title as the first row, and a rule under it. */
 export const titled = (title: string | null, entries: MenuEntry[]): MenuEntry[] =>
   title ? [{ kind: 'heading', label: title }, SEPARATOR, ...entries] : entries;
+
+/** What the menu does for the element it was opened on: what the selection has, with it selected first. */
+export interface ElementMenuActions {
+  copyName: () => void;
+  /** Absent when Claude can't be asked. */
+  askClaude?: () => void;
+}
+
+/** A screen's menu opened on an element of its page: the element's name and its two rows, then the menu as it is. */
+export function withElement(element: ClickedElement, act: ElementMenuActions, entries: MenuEntry[]): MenuEntry[] {
+  const about = elementLabel(element.text, element.tag, element.classes);
+  return [
+    { kind: 'heading', label: `Element · ${about}` },
+    SEPARATOR,
+    { kind: 'item', label: 'Copy name', about, run: act.copyName },
+    { kind: 'item', label: 'Ask Claude', about, disabled: !act.askClaude, run: () => act.askClaude?.() },
+    SEPARATOR,
+    ...entries,
+  ];
+}
 
 /** The next choosable entry from `from` in `dir`, wrapping round; -1 when there's none. */
 export function stepTo(entries: MenuEntry[], from: number, dir: 1 | -1): number {
