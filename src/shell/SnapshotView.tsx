@@ -1,7 +1,10 @@
 import { type PointerEvent, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
 import { deviceOf, type FrameModel } from './board.ts';
+import { mayLeaveFrameOut } from './farFrames.ts';
+import { followedScreens } from './followedScreens.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
+import { useNearView } from './nearView.ts';
 import { restingScreens } from './restingScreens.ts';
 import { boardClock } from './slowClock.ts';
 import { type Down, pagePoint, shouldFollow, shouldReplay } from './snapshotPress.ts';
@@ -38,6 +41,7 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   // A screen at rest stands as its snapshot until its live page is there again (restingScreens.ts).
   const resting = useSyncExternalStore(restingScreens.subscribe, () => restingScreens.showsSnapshot(id));
   const shown = !!snapshot && showsSnapshot({ snapshot, path, appUp, upAt, connected, now, resting });
+  const followed = useSyncExternalStore(followedScreens.subscribe, () => followedScreens.has(id));
   // Said to the board, whose sizes then leave out a dialog that was open in the page under it.
   useEffect(() => {
     snapshotStore.setShowing(id, shown);
@@ -47,7 +51,12 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
   const src = `${origins.draft}${snapshotPage(snapshot.id)}?v=${snapshot.takenAt}${mark}`;
   return (
     <>
-      <SnapshotFrames id={id} latest={src} path={path} />
+      <SnapshotFrames
+        id={id}
+        latest={src}
+        path={path}
+        onlyNear={mayLeaveFrameOut({ resting, followed, appUp, size: snapshot.size })}
+      />
       {/* Below the screen, never over the page's top. A screen at rest says so on its name bar instead. */}
       {!resting && <LastSeenTag takenAt={snapshot.takenAt} appUp={appUp} />}
     </>
@@ -58,6 +67,8 @@ interface SnapshotFramesProps {
   id: string;
   latest: string;
   path: string;
+  /** Only while the screen is near what's being looked at; far from it, it's a blank of its size (farFrames.ts). */
+  onlyNear: boolean;
 }
 
 /**
@@ -65,7 +76,9 @@ interface SnapshotFramesProps {
  * window a message came from. A newer snapshot of the same page loads in a second frame, unseen, and takes the first's
  * place once it can be read (snapshotSwap.ts), so there is no moment a press on the screen can't be taken.
  */
-function SnapshotFrames({ id, latest, path }: SnapshotFramesProps) {
+function SnapshotFrames({ id, latest, path, onlyNear }: SnapshotFramesProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNearView(box, onlyNear);
   const readable = useSyncExternalStore(snapshotWindows.subscribe, () => !!snapshotWindows.reading()[id]);
   useSyncExternalStore(snapshotWindows.subscribe, snapshotWindows.version);
   // React calls the cleanup, not the ref with null, when a frame goes.
@@ -79,8 +92,8 @@ function SnapshotFrames({ id, latest, path }: SnapshotFramesProps) {
   );
   const press = useReplayedPress(id);
   return (
-    <div className={`device-snapshot${readable ? ' is-reading' : ''}`} data-snapshot={id} {...press}>
-      {snapshotWindows.sources(id, latest).map((src, i) => (
+    <div ref={box} className={`device-snapshot${readable ? ' is-reading' : ''}`} data-snapshot={id} {...press}>
+      {(near ? snapshotWindows.sources(id, latest) : []).map((src, i) => (
         <iframe
           // Another page is another frame: its inspector has to say hello again, and `ref` starts it over.
           key={src}
