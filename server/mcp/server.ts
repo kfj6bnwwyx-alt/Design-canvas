@@ -145,6 +145,7 @@ export function createMcpServer(
     addHeading,
     pageExists,
     catchAll,
+    routes,
     setStatus,
     screenshot,
     seen,

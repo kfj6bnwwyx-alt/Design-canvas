@@ -92,7 +92,7 @@ When the user pastes a name like "Recent orders · /orders · Tablet", call reso
    login: as_seen: true pictures the screen's last-seen snapshot (the user's signed-in view, a saved copy) instead.
 Pages that need building: build each in source the way the project builds pages (its router and components, from
 canvas://context) first. A single-page app answers every path, so add_screen can't tell it's missing there: its reply
-(and promote_draft's) carries a note when the app is like that. Check with screenshot_page. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
+carries a note for a page the project's routes don't name or can't settle (promote_draft's when the app is like that). Check with screenshot_page. A screen on a page that doesn't exist yet may be the user asking for one: comment threads on it say what they want.
 
 Being seen: call set_status with a few words when you start each piece of work, so the user can see what you're doing
 on the canvas; give it the page, and the selector of the element when you work on one, so the marker sits there. Before calling a screen done, call screenshot_page to check how it looks. list_screens marks screens
