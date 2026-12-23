@@ -8,11 +8,15 @@ import { samePage } from '../../src/shared/paths.ts';
 import { isBalanced, isThemeSelector, isTokenName, isTokenValue } from '../../src/shared/tokens.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
 import { changeKey, type TrackedEdit } from '../../src/shell/edits.ts';
-import type { ShadowStyle } from '../screenshot.ts';
+import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 
 /** A stylesheet and how many changes are in it. */
 export interface UnsentStyle {
+  /** Everything as one stylesheet, for a draft, which runs no script. */
   css: string;
+  /** For a picture: the element rules, with the token values apart to be worn by the canvas's preview. */
+  elementCss: string;
+  tokenValues: TokenValue[];
   /** Rules for inside web components: those of each shadow root together. */
   shadow: ShadowStyle[];
   /** Changes in `css`, and in `shadow`. */
@@ -72,13 +76,18 @@ function ruleFor(edit: TrackedEdit, change: TrackedEdit['edit']['changes'][numbe
  * A token's declaration on the root, or on the theme's or body's rule the edit names. The selector goes into the rule's
  * text, so it must be one that closes what it opens, and the value one `tokenValueProblem` accepts.
  */
-function tokenRule(t: TrackedEdit & { edit: TokenEdit }): Rule | null {
-  const { name, selector = ':root' } = t.edit.token;
+function tokenValue(t: TrackedEdit & { edit: TokenEdit }): TokenValue | null {
+  const { name, selector } = t.edit.token;
   const value = t.values[changeKey(name, null)]?.to;
-  const safe = isThemeSelector(selector) && safeSelector(selector) && isBalanced(selector);
+  const safe = !selector || (isThemeSelector(selector) && safeSelector(selector) && isBalanced(selector));
   if (!safe || !isTokenName(name) || !isTokenValue(value)) return null;
-  return { hosts: [], text: `${selector} { ${name}: ${value} !important; }` };
+  return { name, value, ...(selector && { selector }) };
 }
+
+const tokenRule = ({ name, value, selector = ':root' }: TokenValue): Rule => ({
+  hosts: [],
+  text: `${selector} { ${name}: ${value} !important; }`,
+});
 
 /** The shadow roots' rules, together for each root, in the order the roots were first edited. */
 function byRoot(rules: Rule[]): ShadowStyle[] {
@@ -91,13 +100,13 @@ function byRoot(rules: Rule[]): ShadowStyle[] {
 }
 
 /**
- * The token rules, the root's base ones before those for a theme or the body: of two `!important` rules that weigh the
+ * The token values, the root's base ones before those for a theme or the body: of two `!important` rules that weigh the
  * same, the later wins, which is how a theme's rule shows over `:root` in the page.
  */
-function tokenRules(edits: TrackedEdit[]): Rule[] {
+function tokenValues(edits: TrackedEdit[]): TokenValue[] {
   const tokens = edits.filter(isToken);
   const ordered = [...tokens.filter((t) => !t.edit.token.selector), ...tokens.filter((t) => t.edit.token.selector)];
-  return ordered.map(tokenRule).filter((r): r is Rule => r !== null);
+  return ordered.map(tokenValue).filter((v): v is TokenValue => v !== null);
 }
 
 /** The stylesheets for this screen's edits, in the order they were made; the changes with no safe rule are left out. */
@@ -107,13 +116,16 @@ export function unsentStyle(edits: TrackedEdit[], frame: FrameModel): UnsentStyl
 
 /** The stylesheets for exactly these edits (screenshot_page chooses its own: waitingEdits.ts). */
 export function styleOf(edits: TrackedEdit[]): UnsentStyle {
-  const tokens = tokenRules(edits);
+  const values = tokenValues(edits);
+  const tokens = values.map(tokenRule);
   const rules = edits.filter((t) => !isToken(t)).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
   const kept = [...tokens, ...rules.filter((r): r is Rule => r !== null)];
   const inside = kept.filter((r) => r.hosts.length > 0);
   const css = kept.filter((r) => !r.hosts.length).map((r) => r.text);
   return {
     css: css.join('\n'),
+    elementCss: css.slice(tokens.length).join('\n'),
+    tokenValues: values,
     shadow: byRoot(inside),
     changes: css.length,
     shadowChanges: inside.length,

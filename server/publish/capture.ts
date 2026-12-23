@@ -1,7 +1,7 @@
 import { ELEMENT_MAP_VERSION, mapOmitted, parseElementMap } from '../../src/shared/elementMap.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
-import type { FoundRect, ScreenBrowser, ShadowStyle, Size } from '../screenshot.ts';
+import type { FoundRect, ScreenBrowser, ShadowStyle, Size, TokenValue } from '../screenshot.ts';
 
 /** A picture to take of a screen, and the elements whose pins need placing on it. */
 export interface CaptureJob {
@@ -16,6 +16,8 @@ export interface CaptureJob {
   css?: string;
   /** The same for edits inside web components' shadow roots. */
   shadow?: ShadowStyle[];
+  /** Waiting design token values, worn by the canvas's preview. */
+  tokens?: TokenValue[];
 }
 
 export type CaptureResult =
@@ -57,6 +59,7 @@ async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSet
       collect: s.collect,
       css: job.css,
       shadow: job.shadow,
+      tokens: job.tokens,
     });
     // A picture of an error page would pass for the screen: say the page isn't there instead.
     if (status !== undefined && status >= 400) return { ok: false, why: `the page answered ${status}` };

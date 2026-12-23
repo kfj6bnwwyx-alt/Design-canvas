@@ -109,12 +109,17 @@ describe('a Bootstrap project with a customised build and no Sass', () => {
   it('takes what differs from Bootstrap and says where from', async () => {
     await put('public/css/site.css', compiled({ ...BLUE, p3: '22px' }));
     const found = await detect();
-    expect(found.bootstrap).toEqual({
+    expect(found.bootstrap).toMatchObject({
       spacers: [0, 4, 8, 22, 24, 48],
       fontSizes: [44, 32, 28, 24, 20, 16],
       radii: { lg: 11.2 },
       colors: { primary: '#0a58ca' },
     });
+    // What the build didn't settle (Bootstrap's own, or no rule) is asked of the page; what it did isn't.
+    expect(found.bootstrap?.unread?.spacers).toBeUndefined();
+    expect(found.bootstrap?.unread?.fontSizes).toEqual([2, 3, 4, 5, 6]);
+    expect(found.bootstrap?.unread?.radii).not.toContain('lg');
+    expect(found.bootstrap?.unread?.colors).not.toContain('primary');
     expect(found.note).toContain('there is no Sass');
     expect(found.note).toContain('from the compiled CSS (public/css/site.css)');
     expect(found.note).toContain('p-*');
@@ -123,7 +128,7 @@ describe('a Bootstrap project with a customised build and no Sass', () => {
   it('takes nothing from an unmodified build, or one that another sheet disagrees with', async () => {
     const stock = compiled().replace('.7rem', '.5rem').replace('2.75rem', '2.5rem');
     await put('dist/a.css', stock);
-    expect((await detect()).bootstrap).toBeUndefined();
+    expect((await detect()).bootstrap).toEqual({ unread: expect.objectContaining({ whole: true }) });
     await put('dist/a.css', compiled(BLUE));
     await put('public/b.css', compiled({ primary: '#aa0000', rgb: '170,0,0' }));
     expect((await detect()).bootstrap?.colors).toBeUndefined();
@@ -133,7 +138,26 @@ describe('a Bootstrap project with a customised build and no Sass', () => {
     const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'outside-'));
     await fs.writeFile(path.join(outside, 'x.css'), compiled(BLUE));
     await fs.symlink(outside, path.join(dir, 'dist'));
-    expect((await detect()).bootstrap).toBeUndefined();
+    expect((await detect()).bootstrap).toEqual({ unread: expect.objectContaining({ whole: true }) });
     await fs.rm(outside, { recursive: true, force: true });
+  });
+
+  it('asks the live page for every value where there is no Sass and no build, as with CSS kept in memory', async () => {
+    const found = await detect();
+    expect(found.bootstrap).toEqual({
+      unread: {
+        whole: true,
+        spacers: true,
+        fontSizes: [1, 2, 3, 4, 5, 6],
+        radii: ['sm', 'base', 'lg', 'xl', 'xxl', 'pill'],
+        colors: ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'light', 'dark', 'white', 'black'],
+      },
+    });
+    expect(found.note).toContain('the canvas asks the live page');
+  });
+
+  it('asks for every value too where the Sass there is sets none of them', async () => {
+    await put('src/app.scss', '.card { padding: 1px; }');
+    expect((await detect()).bootstrap?.unread).toMatchObject({ whole: true, spacers: true });
   });
 });

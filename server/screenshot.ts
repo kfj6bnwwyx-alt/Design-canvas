@@ -1,6 +1,8 @@
+import fs from 'node:fs/promises';
 import type { Page } from 'playwright-core';
 import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
+import { builtFiles } from './publish/built.ts';
 import { withStyle } from './publish/draftStyle.ts';
 
 const LOAD_TIMEOUT = 20_000;
@@ -30,10 +32,19 @@ export interface ShadowStyle {
   css: string;
 }
 
+/** A waiting design token edit's value, for the root's declaration or the theme's or body's rule `selector` names. */
+export interface TokenValue {
+  name: string;
+  value: string;
+  selector?: string;
+}
+
 /** The edits a picture wears, and the selectors to look for them by. */
 export interface Wear {
   css: string;
   shadow: ShadowStyle[];
+  /** Token values, shown by the canvas's own preview once the page is up (`wearTokens`). */
+  tokens?: TokenValue[];
   find: string[];
 }
 
@@ -64,6 +75,8 @@ export interface CaptureOptions {
   css?: string;
   /** Stylesheets for inside open shadow roots, put there once the page has made them. */
   shadow?: ShadowStyle[];
+  /** Design token values the picture wears, as the canvas's preview shows them. */
+  tokens?: TokenValue[];
 }
 
 /** A browser nobody sees, kept open to take several pictures in turn. */
@@ -82,6 +95,25 @@ const CAPTURE_GLOBAL = '__canvasCapture';
  */
 export const collectScript = (bundle: string, picture: Size): string =>
   `${bundle}\n;${CAPTURE_GLOBAL}.collect(${Number(picture.width)}, ${Number(picture.height)})`;
+
+/**
+ * Put the token values on the page by the canvas's own preview (`TokenPreview`, in the capture bundle), so a picture
+ * holds a base value back where a theme on the page sets the token itself, as a screen does. Whether it did anything.
+ */
+async function wearTokens(page: Page, tokens: TokenValue[] | undefined): Promise<boolean> {
+  if (!tokens?.length) return false;
+  const bundle = await fs.readFile((await builtFiles()).capture, 'utf8').catch(() => {
+    throw new Error('The canvas isn’t built, so a picture can’t wear token edits: run npm run build.');
+  });
+  await page.evaluate(`${bundle}\n;${CAPTURE_GLOBAL}.wearTokens(${JSON.stringify(tokens)})`);
+  return true;
+}
+
+/** What goes on once the page is up and has made its shadow roots and theme classes. Whether anything did. */
+async function wearLate(page: Page, shadow: ShadowStyle[] | undefined, tokens: TokenValue[] | undefined) {
+  const dressed = shadow?.length ? await page.evaluate(wearShadow, shadow) : 0;
+  return (await wearTokens(page, tokens)) || dressed > 0;
+}
 
 /**
  * In the canvas the screen's frame is as tall as the screen, while the page's window units stay the device's. Here the
@@ -214,8 +246,9 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   if (css) await page.addStyleTag({ content: css });
   const height = clip?.height ?? viewport.height;
   await settle(page, requests, height);
-  // A component makes its shadow root when its script runs, so these go in after the page is at rest, and it rests again.
-  if (options.shadow?.length && (await page.evaluate(wearShadow, options.shadow))) await settle(page, requests, height);
+  // A component makes its shadow root, and a script its theme class, after the page loads: these go on once it's at
+  // rest, and it rests again.
+  if (await wearLate(page, options.shadow, options.tokens)) await settle(page, requests, height);
   if (clip) await page.evaluate(reachScript(clip));
   await page.evaluate(TO_TOP);
   const found = find.length ? await page.evaluate(findRects, find) : [];
@@ -270,7 +303,7 @@ export async function takeSavedPicture(
     const page = await context.newPage();
     // Put in the markup: `addStyleTag` never returns in a page with scripts off.
     await page.setContent(wear?.css ? withStyle(html, wear.css) : html, { waitUntil: 'load' });
-    if (wear?.shadow.length) await page.evaluate(wearShadow, wear.shadow);
+    await wearLate(page, wear?.shadow, wear?.tokens);
     const found = wear?.find.length ? await page.evaluate(findRects, wear.find) : [];
     return { png: await page.screenshot({ fullPage }), notFound: missing(found) };
   } finally {

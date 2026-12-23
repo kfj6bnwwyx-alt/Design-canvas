@@ -91,6 +91,7 @@ function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]):
             find: [...elementsToFind(threads, f), ...endsToFind(board, f)],
             css: plan.css,
             shadow: plan.shadow,
+            tokens: plan.tokens,
           },
         ]
       : [];

@@ -5,7 +5,7 @@
 import { DRAFT_BASE, draftSlug } from '../../src/shared/drafts.ts';
 import { isPublicUrl } from '../../src/shared/published.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
-import type { ShadowStyle } from '../screenshot.ts';
+import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 import { withoutAddresses, withoutCredentials } from './addresses.ts';
 import type { Landing } from './redirects.ts';
 
@@ -33,6 +33,8 @@ export type Plan =
       site?: true /** The unsent edits' stylesheet, with `--unsent-edits`. */;
       css?: string /** And those inside web components' shadow roots. */;
       shadow?: ShadowStyle[];
+      /** With `--unsent-edits`: the waiting token values a picture wears. */
+      tokens?: TokenValue[];
     }
   | { kind: 'none'; why: string };
 
