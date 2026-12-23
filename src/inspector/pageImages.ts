@@ -11,7 +11,7 @@
 import { imageAllowances } from '../shared/imageShares.ts';
 import { MAX_SNAPSHOT_IMAGE, MAX_SNAPSHOT_IMAGES } from '../shared/snapshots.ts';
 import { ImageMemory } from './imageMemory.ts';
-import { drawDensity, shrinkPicture } from './imageShrink.ts';
+import { pictureDensity, shrinkPicture } from './imageShrink.ts';
 
 interface ImageBudget {
   total: number;
@@ -142,7 +142,7 @@ const memory = new ImageMemory();
 function shrinkKey(el: Element): string | null {
   if (!(el instanceof HTMLImageElement)) return null;
   const r = el.getBoundingClientRect();
-  return `${el.currentSrc || el.src}|${Math.round(r.width)}x${Math.round(r.height)}@${drawDensity(window.devicePixelRatio)}`;
+  return `${el.currentSrc || el.src}|${Math.round(r.width)}x${Math.round(r.height)}@${pictureDensity()}`;
 }
 
 /** `shrink`, each picture at its shown size made once. */

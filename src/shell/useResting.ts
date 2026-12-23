@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from 'react';
+import { pageKey } from '../shared/paths.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import { codeChanges } from './codeChanges.ts';
@@ -10,6 +11,7 @@ import { restTimes } from './restingFacts.ts';
 import { editShows, screensNeedingPage } from './restingNeeds.ts';
 import { screensToRefresh } from './restingRefresh.ts';
 import { restingScreens } from './restingScreens.ts';
+import { sharpener } from './restingSharpen.ts';
 import { screenHover } from './screenHover.ts';
 import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
@@ -128,7 +130,7 @@ function keepingCounted(facts: Facts, now: number): Facts {
  * Wake the screens at rest whose page has something to tell: its count for Show similar, or a new snapshot. A couple at
  * a time either way, so not both in one look: the next sees what this one woke.
  */
-function wakeToTell(cands: Candidate[], now: number): void {
+function wakeToTell(cands: Candidate[], now: number, o: Options): void {
   const count = screensToCount(cands, similarCounts, calm);
   for (const id of count) {
     similarCounts.woke(id, now);
@@ -138,6 +140,17 @@ function wakeToTell(cands: Candidate[], now: number): void {
   const refresh = screensToRefresh(cands, staleSince(now), calm);
   if (refresh.length > 0) codeChanges.woke(now);
   for (const id of refresh) restingScreens.wake(id, true);
+  if (refresh.length === 0) for (const id of toSharpen(cands, now, o)) restingScreens.wake(id, true);
+}
+
+/** The resting screens looked at closely enough that their saved pictures are soft (restingSharpen.ts). */
+function toSharpen(cands: Candidate[], now: number, o: Options): string[] {
+  const key = (id: string) => {
+    const f = o.frames.find((x) => x.id === id);
+    return f ? `${deviceOf(f).width}\n${pageKey(f.path)}` : id;
+  };
+  const zoom = o.getView().z;
+  return sharpener.plan(cands, { zoom, density: window.devicePixelRatio || 1, now, calm, keyOf: (c) => key(c.id) });
 }
 
 /** One look at the board: who has been using what, then who rests and who wakes. */
@@ -155,7 +168,7 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
   const cands = candidates(facts);
   const plan = planResting(cands, now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
-  wakeToTell(cands, now);
+  wakeToTell(cands, now, o);
   // Their pages are gone: nothing is to be applied to or measured in them until they load again. A screen the plan
   // chose but that stays live (Keep every screen live) has its page, and so is still heard.
   for (const id of restingScreens.rest(plan.rest)) o.pageLeaving(id);

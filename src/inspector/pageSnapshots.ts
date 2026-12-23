@@ -16,6 +16,7 @@ import { pageArrived } from './arrival.ts';
 import { attempt } from './attempt.ts';
 import { brokenPage, loadStatus } from './brokenPage.ts';
 import { HandsOff } from './handsOff.ts';
+import { drawForZoom } from './imageShrink.ts';
 import { backgroundUrls } from './pageBackgrounds.ts';
 import { planFonts } from './pageFonts.ts';
 import { inlinePictures } from './pageImages.ts';
@@ -181,8 +182,9 @@ export class PageSnapshots {
    * Start keeping snapshots of this page. Safe to call again. After an outage in which the page changed, it may still
    * show the error it showed then, so nothing more is taken until it reloads (a new inspector) or goes to another address.
    */
-  start(delay?: number, selectors: readonly string[] = []): void {
-    if (leaveOut(selectors)) this.takeAfresh();
+  start(delay?: number, selectors: readonly string[] = [], zoom = 1): void {
+    const sharper = drawForZoom(zoom);
+    if (leaveOut(selectors) || sharper) this.takeAfresh();
     if (delay !== undefined) this.jitter = heldToSpread(delay);
     if (!this.keeping) this.keptSince = Date.now();
     this.keeping = true;
