@@ -72,8 +72,11 @@ export class ScreenPresses {
 
   constructor(private readonly pointerOn: (iframe: Element | undefined) => boolean) {}
 
-  pressed(frameId: string, iframe: Element | undefined, now: number): void {
-    if (this.pointerOn(iframe)) this.chose(frameId, now);
+  /** Take a screen's word; whether it was believed. */
+  pressed(frameId: string, iframe: Element | undefined, now: number): boolean {
+    const believed = this.pointerOn(iframe);
+    if (believed) this.chose(frameId, now);
+    return believed;
   }
 
   /** A press the board saw itself, as on a comment's pin over the screen: no page said it, so nothing to believe. */
@@ -145,8 +148,11 @@ export class ScreenKeys {
     private readonly focused: (iframe: Element | undefined) => boolean = (i) => !!i && document.activeElement === i,
   ) {}
 
-  keyed(frameId: string, iframe: Element | undefined, now: number): void {
-    if (iframe && this.focused(iframe)) this.at.set(frameId, now);
+  /** Take a screen's word; whether it was believed. */
+  keyed(frameId: string, iframe: Element | undefined, now: number): boolean {
+    const believed = !!iframe && this.focused(iframe);
+    if (believed) this.at.set(frameId, now);
+    return believed;
   }
 
   last(frameId: string): number | undefined {

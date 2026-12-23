@@ -238,6 +238,7 @@ export function useShell(): ShellView {
     selection,
     layers,
     verified: (t) => isVerified(t, editing.sentEdits.sent),
+    ledger: editing.ledger,
     report: claude.report,
     typedLost: (typed) =>
       trouble.say(
@@ -345,6 +346,7 @@ export function useShell(): ShellView {
       inSource: sending.inSource,
       sendSettings,
       pageMoved,
+      personActed: history.personActed,
       draftText: (frameId, page, change) => {
         history.checkpoint();
         return draftText.commit(frameId, page, change).catch(claude.report);

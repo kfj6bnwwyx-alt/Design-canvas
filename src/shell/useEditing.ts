@@ -1,14 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { isVerified, sendState } from './editSending.ts';
+import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { pageLoads } from './pageLoads.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
+import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
 import { themesEdited, tokenEdits } from './tokenEdits.ts';
 import { noScreenCanCheck } from './tokenVerify.ts';
@@ -46,6 +47,8 @@ export interface EditingApi {
   sentEdits: SentEditsApi;
   edits: EditsApi;
   sending: EditSendingApi;
+  /** What the source was seen to hold as edits verified. */
+  ledger: SourceLedger;
   onMeasured: (msg: Measured) => void;
   /** The design tokens of the page, and changing them. */
   tokens: TokensApi;
@@ -87,7 +90,17 @@ export function useEditing({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` stands for what the page said
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
-  const edits = useEdits(board, inspectors, scale, project.framework, target, (t) => isVerified(t, sentEdits.sent));
+  const edits = useEdits(board, inspectors, scale, project.framework, target, {
+    verified: (t) => isVerified(t, sentEdits.sent),
+    inSource: (t) => isInSource(t, sentEdits.sent),
+    isSent: (id) => id in sentEdits.sent,
+  });
+  // What each edit leaves in the source as it verifies, for undo to go from (undoRebase.ts).
+  const ledger = useRef<SourceLedger>(new Map());
+  useEffect(
+    () => noteVerified(ledger.current, edits.edits, (t) => isVerified(t, sentEdits.sent)),
+    [edits.edits, sentEdits.sent],
+  );
   const sending = useEditSending({
     frames,
     edits,
@@ -152,6 +165,7 @@ export function useEditing({
     sentEdits,
     edits,
     sending,
+    ledger: ledger.current,
     onMeasured,
     tokens,
     onTokensRead: reads.answered,

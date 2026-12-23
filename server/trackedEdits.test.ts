@@ -49,4 +49,38 @@ describe('TrackedEditsFile', () => {
     await expect(fs.stat(path.join(root, '.canvas', 'tracked-edits.json.unreadable'))).resolves.toBeTruthy();
     await cleanUp(root);
   });
+
+  it('holds back a save built on another list than the one kept, in this run or an earlier one', async () => {
+    const root = await tempDir();
+    const file = new TrackedEditsFile(root);
+    await file.load();
+    // Nothing is kept, so a tab that never had a list overwrites nothing; a script says no base at all.
+    expect(file.isBehind(null)).toBe(false);
+    const first = await file.set(saved);
+    expect(file.isBehind(first)).toBe(false);
+    expect(file.isBehind(null)).toBe(true);
+    expect(file.isBehind(undefined)).toBe(false);
+    const second = await file.set({ version: 1, edits: [] });
+    expect(second).not.toBe(first);
+    // A tab still holding the edits another discarded is behind, though none are kept.
+    expect(file.isBehind(first)).toBe(true);
+    const again = new TrackedEditsFile(root);
+    await again.load();
+    expect(again.isBehind(second)).toBe(true);
+    await cleanUp(root);
+  });
+
+  it('does not take a list that could not be written as kept', async () => {
+    const root = await tempDir();
+    const file = new TrackedEditsFile(root);
+    await file.load();
+    const first = await file.set(saved);
+    const at = path.join(root, '.canvas', 'tracked-edits.json');
+    await fs.rm(at);
+    await fs.mkdir(path.join(at, 'in-the-way'), { recursive: true });
+    await expect(file.set({ version: 1, edits: [{ later: true }] })).rejects.toThrow();
+    expect(file.get()).toEqual(saved);
+    expect(file.isBehind(first)).toBe(true);
+    await cleanUp(root);
+  });
 });

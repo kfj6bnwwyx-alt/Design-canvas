@@ -226,6 +226,36 @@ test('undoing a Page change goes back to the address before it, whatever the pag
   await expect(path).toHaveValue('/tall.html?n=2');
 });
 
+test('undo passes over a Page change the page itself took back home, to the step before it', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add a screen' }).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await page.locator('.device-label').nth(0).click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/tall.html');
+  await path.press('Enter');
+  await expect(screen(page, 0).locator('.long')).toBeVisible();
+
+  // A press ends the step that set the Page.
+  await page.locator('.device-label').nth(0).click();
+  // The page goes Home by itself, as a link followed there would.
+  await screen(page, 0)
+    .locator('body')
+    .evaluate(() => {
+      location.href = '/';
+    });
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  await expect(path).toHaveValue('/');
+
+  // Undoing the Page change would change nothing, so one press takes back the screen; redo has one step too.
+  await undo(page).click();
+  await expect(page.locator('.device')).toHaveCount(1);
+  await expect(undo(page)).toBeDisabled();
+  await redo(page).click();
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(redo(page)).toBeDisabled();
+});
+
 test("a page the screen was sent away from can't move its address back while the new one loads", async ({ page }) => {
   await page.request.post('/__canvas/api/board/saved', {
     data: {

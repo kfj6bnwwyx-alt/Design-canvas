@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import type { EditsCarried } from './carriedEdits.ts';
 import { changedIn, offScaleIn, overriddenIn, replacedIn } from './editMessages.ts';
 import {
   applyChange,
@@ -38,6 +39,8 @@ export interface EditsApi {
   resetAll: () => void;
   /** Go back to a list from before (undo). */
   restore: (to: TrackedEdit[]) => void;
+  /** The last list taken with another browser's changes in it, for undo's history to take them too. */
+  carried: EditsCarried | null;
   /** Drop every edit in a group (a discarded variant). */
   removeGroup: (group: string) => void;
   /** Start a new variant with copies of the edits its source shows. */
@@ -69,6 +72,15 @@ export interface EditsApi {
   overriddenProps: (sel: ElementSelection, scope: Scope | null) => Map<string, string>;
 }
 
+/** Where an edit stands with Claude, as the server says; without it, none was sent. */
+export interface Standing {
+  /** Verified: a change to it then starts from what the source holds. */
+  verified: (t: TrackedEdit) => boolean;
+  /** Applied or verified: its preview stays off. */
+  inSource: IsInSource;
+  isSent: (id: string) => boolean;
+}
+
 /**
  * Pending edits and their live previews. A change previews in every screen
  * showing the same page; screens that load a page later get its edits replayed.
@@ -80,18 +92,24 @@ export function useEdits(
   framework: EditContext['framework'],
   /** The target app: edits are saved per target and come back after a reload. */
   target: string | null = null,
-  /** Whether an edit has been verified: a change to it then starts from what the source holds. */
-  verified?: EditContext['verified'],
+  standing?: Standing,
 ): EditsApi {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const { latest, change: changeEdits } = useChanges(edits, setEdits);
-  useSavedEdits(target, edits, setEdits);
   const ids = useEditContext(framework, scale.css);
 
   const frames = board?.frames ?? [];
   const previews = editPreviews(frames, inspectors);
-  const context: EditContext = { ...ids, ...(verified && { verified }) };
+  const context: EditContext = { ...ids, ...(standing && { verified: standing.verified }) };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
+
+  const [carried, setCarried] = useState<EditsCarried | null>(null);
+  const adopt = (merged: TrackedEdit[]) => {
+    const before = latest.current;
+    restoreList(work, merged, standing?.inSource);
+    setCarried((last) => ({ before, after: merged, n: (last?.n ?? 0) + 1 }));
+  };
+  useSavedEdits(target, { edits, setEdits, latest, adopt, ...(standing && { isSent: standing.isSent }) });
 
   return {
     edits,
@@ -100,6 +118,7 @@ export function useEdits(
     resetElement: (elementId) => resetElement(work, elementId),
     resetAll: () => resetEverything(work),
     restore: (to) => restoreList(work, to),
+    carried,
     removeGroup: (group) => changeEdits((list) => list.filter((t) => t.group !== group)),
     fork: (...args) => forkInto(work, ...args),
     reopen: (page) => reopenPage(work, page),

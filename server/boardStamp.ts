@@ -61,3 +61,9 @@ export function stampOnLoad(text: string, board: Record<string, unknown>, note: 
   if (note === null && embedded !== null) return embedded;
   return Math.max(now, known + 1);
 }
+
+/** The stamp of a board held in memory, or null for none. */
+export function stampOf(board: unknown): number | null {
+  const savedAt = isObject(board) ? board.savedAt : null;
+  return typeof savedAt === 'number' ? savedAt : null;
+}
