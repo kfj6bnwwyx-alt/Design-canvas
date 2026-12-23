@@ -4,10 +4,11 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
+import { takeThreads } from '../canvas/threadTakes.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
-import type { Taker } from '../editTakes.ts';
+import { RUN_TAKER, type Taker } from '../editTakes.ts';
 import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
@@ -34,11 +35,18 @@ export function registerEditTools(
 }
 
 /** A client that has no name of its own to be told apart by. */
-export const OUTSIDE: Taker = { id: 'outside', name: 'another connected session' };
+export const OUTSIDE: Taker = { id: 'outside', name: 'a connected session' };
 
 const TAKEN_NOTE =
   'These edits are being applied by someone else: leave their source alone and mark nothing for them. ' +
-  'If they never get applied, the person can press Send again in the canvas.';
+  'If they never get applied, the person can press Send again in the canvas. If you reconnected and one was yours ' +
+  'before, call get_pending_edits again with `holder` set to the code it gave you.';
+
+const TAKEN_COMMENTS_NOTE =
+  'These comment threads are being answered by someone else: leave them alone and change nothing for them.';
+
+/** Whether a session has something to say it had, should it reconnect. The run and a nameless client have no code. */
+const holds = (taker: Taker, count: number) => count > 0 && taker.id !== RUN_TAKER.id && taker.id !== OUTSIDE.id;
 
 /** The waiting edits that are now this asker's to apply, and those someone else has. */
 function takeFrom(store: EditStore, taker: Taker) {
@@ -60,7 +68,7 @@ function toReport(store: EditStore, id: string, taker: Taker): Edit | string {
   if (e.status !== 'pending') return `Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`;
   const held = store.takes.heldFrom(id, taker);
   if (held)
-    return `Edit ${id} is being applied by ${held.by.name}: don't apply it too, and tell the person if you did.`;
+    return `Edit ${id} is being applied by ${held.by.name}: don't apply it too, and tell the person if you did. If that was you before reconnecting, call get_pending_edits with your \`holder\` first.`;
   store.takes.heard(taker);
   return e;
 }
@@ -80,26 +88,34 @@ function registerGetPendingEdits(
         'The visual edits the user sent from the canvas that are waiting to be applied to source, with the element ' +
         'each one targets and its changes (from → to), or, for an edit with a token instead of an element, the design ' +
         'token whose declaration is to change and the files that declare it, plus the comment threads the user asked you about that ' +
-        'are waiting for an answer. Empty when nothing is waiting. An edit is handed to whoever asks for it first; ' +
-        'those someone else has are listed under `taken`, not to be applied.',
+        'are waiting for an answer. Empty when nothing is waiting. An edit or thread is handed to whoever asks for it ' +
+        'first; those someone else has are listed under `taken` and `takenComments`, not to be applied or answered.',
+      inputSchema: {
+        holder: z
+          .string()
+          .max(64)
+          .optional()
+          .describe(
+            'The `holder` an earlier call gave you, if you reconnected since: what you took then is yours again.',
+          ),
+      },
       // Asking does take the edits, but it changes nothing of the person's: a client needn't ask them first.
       annotations: { readOnlyHint: true },
     },
-    async () => {
-      const waiting = comments
-        ? comments
-            .list()
-            .filter(awaitingClaude)
-            .map((t) => threadForClaude(t, comments))
-        : [];
+    async ({ holder }) => {
+      if (holder) store.takes.resume(holder, taker);
+      const threads = takeThreads(store.takes, comments?.list().filter(awaitingClaude) ?? [], taker);
+      const waiting = comments ? threads.mine.map((t) => threadForClaude(t, comments)) : [];
       const { mine, taken } = takeFrom(store, taker);
       const edits = mine.map((e) => forClaude(e, pictures));
       return text({
         edits,
         ...(edits.length && { editsNote: EDITS_NOTE }),
+        ...(holds(taker, edits.length + waiting.length) && { holder: taker.id }),
         ...(taken.length && { taken, takenNote: TAKEN_NOTE }),
         comments: waiting,
         ...(waiting.length && { commentsNote: COMMENTS_NOTE }),
+        ...(threads.taken.length && { takenComments: threads.taken, takenCommentsNote: TAKEN_COMMENTS_NOTE }),
       });
     },
   );

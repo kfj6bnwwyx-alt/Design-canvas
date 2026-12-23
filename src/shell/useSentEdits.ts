@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
+import { type EditHolds, parseHolds } from '../shared/editHolds.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 const API = '/__canvas/api/edits';
@@ -20,6 +21,8 @@ async function post(path: string, body: unknown): Promise<Record<string, Edit>> 
 
 export interface SentEditsApi {
   sent: Record<string, Edit>;
+  /** Who has each waiting edit that's been taken. */
+  holds: EditHolds;
   /** The first list has arrived. */
   loaded: boolean;
   unreachable: boolean;
@@ -35,6 +38,7 @@ export interface SentEditsApi {
  */
 export function useSentEdits(): SentEditsApi {
   const [sent, setSent] = useState<Record<string, Edit>>({});
+  const [holds, setHolds] = useState<EditHolds>({});
   const [loaded, setLoaded] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
 
@@ -47,6 +51,7 @@ export function useSentEdits(): SentEditsApi {
   }, []);
 
   useServerEvent('edits', (list) => setSent(byId(list)));
+  useServerEvent('edit-takes', (data) => setHolds(parseHolds(data)));
 
   /** Whether the server took it. If not, the edits list says so, so no caller has to. */
   const attempt = useCallback(async (path: string, body: unknown): Promise<boolean> => {
@@ -66,5 +71,5 @@ export function useSentEdits(): SentEditsApi {
     [attempt],
   );
 
-  return { sent, loaded, unreachable, send, withdraw, setStatus };
+  return { sent, holds, loaded, unreachable, send, withdraw, setStatus };
 }

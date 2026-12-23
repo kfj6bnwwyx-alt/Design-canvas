@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { Edit } from '../shared/edit.ts';
+import { type EditHolds, holdOn } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
@@ -18,6 +19,8 @@ interface Props {
   scaleName: string;
   /** Edits as the server holds them, by id. */
   sent: Record<string, Edit>;
+  /** Who has each waiting edit that's been taken. */
+  holds: EditHolds;
   onSend: () => void;
   /** The last thing sent didn't reach the server. */
   unreachable: boolean;
@@ -47,6 +50,7 @@ export function EditsList(props: Props) {
     selectedId,
     scaleName,
     sent,
+    holds,
     onSelect,
     onRemove,
     onWithdraw,
@@ -60,7 +64,7 @@ export function EditsList(props: Props) {
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
   const now = useSyncExternalStore(boardClock.subscribe, boardClock.now);
-  const stale = staleIds(sent, now, props.working);
+  const stale = staleIds(sent, now, props.working, holds);
   const staleProps = { now, onResend, onWithdraw };
 
   return (
@@ -74,6 +78,7 @@ export function EditsList(props: Props) {
               tracked={t}
               selected={t.elementId === selectedId}
               sent={sent[t.edit.id]}
+              hold={holdOn(holds, t.edit.id, now)}
               stale={stale.has(t.edit.id)}
               {...staleProps}
               held={held.has(t.edit.id)}
@@ -93,7 +98,13 @@ export function EditsList(props: Props) {
           <h4>Sent earlier</h4>
           <ol className="edit-list">
             {earlier.map((e) => (
-              <EarlierEdit key={e.id} edit={e} stale={stale.has(e.id)} {...staleProps} />
+              <EarlierEdit
+                key={e.id}
+                edit={e}
+                hold={holdOn(holds, e.id, now)}
+                stale={stale.has(e.id)}
+                {...staleProps}
+              />
             ))}
           </ol>
         </section>

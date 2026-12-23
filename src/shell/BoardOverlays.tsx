@@ -108,7 +108,10 @@ interface BoardOverlaysProps {
   config: Pick<ConfigDomain, 'target' | 'notice' | 'notices' | 'codexNote'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
   board: PinsProps['board'] &
-    Pick<BoardDomain, 'saveConflict' | 'saveTrouble' | 'mergedNotice' | 'keptNotice' | 'trouble' | 'openDoc'>;
+    Pick<
+      BoardDomain,
+      'saveConflict' | 'saveTrouble' | 'mergedNotice' | 'keptNotice' | 'editsNotice' | 'trouble' | 'openDoc'
+    >;
   selection: AskProps['selection'];
   comments: PinsProps['comments'];
   claude: AskProps['claude'] & Pick<ClaudeDomain, 'status'>;
@@ -133,6 +136,7 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
             action={board.keptNotice.merge ? { label: 'Merge both sides', run: board.keptNotice.merge } : undefined}
           />
         )}
+        {board.editsNotice && <TroubleNotice text={board.editsNotice.text} dismiss={board.editsNotice.dismiss} />}
         {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
         {board.trouble.text && !board.openDoc && (
           <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />

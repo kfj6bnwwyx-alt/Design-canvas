@@ -23,6 +23,10 @@ export class RunQueue {
     return this.prompts.get(id);
   }
 
+  keyOf(id: string): string | undefined {
+    return this.keys.get(id);
+  }
+
   /** It's running, so the same request can be queued again. Its prompt stays, in case the run has to start over. */
   started(id: string) {
     for (const [key, queued] of this.queuedOnce) if (queued === id) this.queuedOnce.delete(key);

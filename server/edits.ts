@@ -1,9 +1,10 @@
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
+import type { EditHolds } from '../src/shared/editHolds.ts';
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
-import { EditTakes } from './editTakes.ts';
+import { EditTakes, RUN_TAKER } from './editTakes.ts';
 import {
   canvasFile,
   isFileError,
@@ -32,9 +33,6 @@ const FILE_NOTE =
 export class EditStore {
   private readonly edits = new Map<string, Edit>();
   private writing: Promise<void> = Promise.resolve();
-  /** Who is applying which of them (editTakes.ts). */
-  readonly takes = new EditTakes();
-
   constructor(
     /** The project folder to write `.canvas/edits.json` in; null to keep edits in memory only. */
     private readonly root: string | null,
@@ -43,6 +41,8 @@ export class EditStore {
     private readonly onEvent: (event: EditActivity, edit: Edit, who: Actor, detail?: string) => void = () => {},
     /** Someone sent edits: once for the send, however many it held. */
     private readonly onSent: (who: Actor) => void = () => {},
+    /** Who is applying which of them (editTakes.ts), and which asked threads are being answered. */
+    readonly takes = new EditTakes(),
   ) {}
 
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */
@@ -63,6 +63,14 @@ export class EditStore {
 
   get(id: string): Edit | undefined {
     return this.edits.get(id);
+  }
+
+  /** Who has each waiting edit, as the board is told: the run or a session, never which session. */
+  holds(): EditHolds {
+    const held = this.takes.holders(this.pending().map((e) => e.id));
+    return Object.fromEntries(
+      held.map(({ id, by, until }) => [id, { by: by.id === RUN_TAKER.id ? 'run' : 'session', until }]),
+    );
   }
 
   pending(): Edit[] {

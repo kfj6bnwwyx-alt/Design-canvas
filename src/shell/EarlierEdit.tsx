@@ -1,8 +1,10 @@
 import type { Edit } from '../shared/edit.ts';
+import type { EditHold } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import { editName } from './EditRow.tsx';
 import { CloseIcon } from './icons.tsx';
 import { StaleNotice } from './StaleNotice.tsx';
+import { holdLabel } from './staleEdits.ts';
 
 // Earlier edits can't be verified here: their previews and elements belong to a page load that's gone.
 const EARLIER_LABEL: Record<Edit['status'], string> = {
@@ -15,13 +17,15 @@ const EARLIER_LABEL: Record<Edit['status'], string> = {
 /** An edit sent before this page loaded: all that can be done with it is to withdraw it. */
 interface Props {
   edit: Edit;
+  /** Who has it, while it waits. */
+  hold?: EditHold;
   stale: boolean;
   now: number;
   onResend: (id: string) => void;
   onWithdraw: (id: string) => void;
 }
 
-export function EarlierEdit({ edit: e, stale, now, onResend, onWithdraw }: Props) {
+export function EarlierEdit({ edit: e, hold, stale, now, onResend, onWithdraw }: Props) {
   const agent = useAgentName();
   return (
     <li>
@@ -41,7 +45,7 @@ export function EarlierEdit({ edit: e, stale, now, onResend, onWithdraw }: Props
       </div>
       {stale && <StaleNotice edit={e} now={now} onResend={onResend} onWithdraw={onWithdraw} />}
       <p className={`edit-state is-${e.status}`} title={e.reason ?? e.note}>
-        {EARLIER_LABEL[e.status]}
+        {e.status === 'pending' && hold ? holdLabel(hold, agent) : EARLIER_LABEL[e.status]}
       </p>
     </li>
   );

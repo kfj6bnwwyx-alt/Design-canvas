@@ -10,8 +10,10 @@ import { changeKey, isTokenTracked, onPage, type TrackedEdit, type ValuePair } f
 export interface EditsMergeOptions {
   /** Whose value stands where both changed the same property: this tab's (its save is the later one) unless said. */
   prefer?: 'mine' | 'theirs';
-  /** Whether Claude has been sent an edit: one that was keeps its id, so it is never folded into another. */
+  /** Whether Claude has been sent an edit: one that was keeps its id when two of one element are put together. */
   isSent?: (id: string) => boolean;
+  /** Whether a sent edit is in the source, checked. */
+  isVerified?: (t: TrackedEdit) => boolean;
 }
 
 /** One property's change and its raw values, which only make sense together. */
@@ -114,25 +116,46 @@ function sameThing(a: TrackedEdit, b: TrackedEdit): boolean {
   return a.group === b.group && page !== undefined && b.edit.element?.selector === selector && onPage(b, page);
 }
 
+/** `t` under this id, in the place of `held`: the same element's edit, as the list has it. */
+const inPlaceOf = (held: TrackedEdit, t: TrackedEdit, id: string): TrackedEdit => ({
+  ...t,
+  frameId: held.frameId,
+  elementId: held.elementId,
+  edit: { ...t.edit, id },
+});
+
 /**
- * An edit new in this tab, put with one new in the other on the same element: a tab makes one edit per element, and two
- * tabs that each began one mean the same. Not when either went to Claude, who knows it by its id.
+ * The one edit that `had`, the project's, and `added`, this tab's, make. With neither sent to Claude, the project's
+ * keeps its id and the preferred side's values stand. With one sent, that one keeps its id, so it reads as changed
+ * since sent, and the unsent values stand over what was sent, which Claude still has: nothing typed and not yet sent is
+ * lost without a word. Once the sent one is verified the source holds it, so what's left is the unsent changes alone, as
+ * a later change in one tab starts over (editRestart.ts).
+ */
+function oneOf(had: TrackedEdit, added: TrackedEdit, options: Required<EditsMergeOptions>): TrackedEdit | null {
+  const { isSent, isVerified, prefer } = options;
+  const sent = [had, added].find((t) => isSent(t.edit.id));
+  if (!sent) return mergedEdit(undefined, inPlaceOf(had, added, had.edit.id), had, prefer);
+  const over = inPlaceOf(had, sent === had ? added : had, sent.edit.id);
+  return isVerified(sent) ? over : mergedEdit(undefined, over, inPlaceOf(had, sent, sent.edit.id), 'mine');
+}
+
+/**
+ * An edit new in this tab, put with one on the same element that's in the project: a tab makes one edit per element, so
+ * two tabs that each began one mean the same. With both sent, Claude knows both, and both stay.
  */
 function foldInto(list: TrackedEdit[], added: TrackedEdit, options: Required<EditsMergeOptions>): TrackedEdit[] {
-  const at = list.findIndex((t) => sameThing(t, added) && !options.isSent(t.edit.id));
-  if (at < 0 || options.isSent(added.edit.id)) return [...list, added];
-  const had = list[at];
-  // The project's edit keeps its id and place; this tab's gives its changes.
-  const as = { ...added, frameId: had.frameId, elementId: had.elementId, edit: { ...added.edit, id: had.edit.id } };
-  const both = mergedEdit(undefined, as, had, options.prefer);
-  return both ? list.map((t, i) => (i === at ? both : t)) : list;
+  const sent = options.isSent(added.edit.id);
+  const at = list.findIndex((t) => sameThing(t, added) && !(sent && options.isSent(t.edit.id)));
+  if (at < 0) return [...list, added];
+  const one = oneOf(list[at], added, options);
+  return one ? list.map((t, i) => (i === at ? one : t)) : list;
 }
 
 export function mergeEdits(
   base: readonly TrackedEdit[],
   mine: readonly TrackedEdit[],
   theirs: readonly TrackedEdit[],
-  { prefer = 'mine', isSent = () => false }: EditsMergeOptions = {},
+  { prefer = 'mine', isSent = () => false, isVerified = () => false }: EditsMergeOptions = {},
 ): TrackedEdit[] {
   const byId = (list: readonly TrackedEdit[]) => new Map(list.map((t) => [t.edit.id, t]));
   const [was, here, there] = [byId(base), byId(mine), byId(theirs)];
@@ -144,7 +167,8 @@ export function mergeEdits(
   for (const [id, m] of here) {
     if (there.has(id)) continue;
     const merged = mergedEdit(was.get(id), m, undefined, prefer);
-    if (merged) out = was.has(id) ? [...out, merged] : foldInto(out, merged, { prefer, isSent });
+    // One discarded there but changed here since is folded too: a fold is what may have discarded it.
+    if (merged) out = foldInto(out, merged, { prefer, isSent, isVerified });
   }
   return out;
 }

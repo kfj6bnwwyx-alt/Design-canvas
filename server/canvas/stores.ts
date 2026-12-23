@@ -6,14 +6,28 @@ import { CommentStore } from '../comments.ts';
 import { DocFiles, docCardSlugs, docsHiddenFromAI, withDocCardsRenamed } from '../documents.ts';
 import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
-import { RUN_TAKER } from '../editTakes.ts';
+import { EditTakes, RUN_TAKER } from '../editTakes.ts';
 import type { EventStream } from '../events.ts';
 import { FitsFile } from '../fitsFile.ts';
 import { SaveChain } from '../saveChain.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
+import { claimThread, freeThread } from './threadTakes.ts';
 
-type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
+/** `say`, once after the changes of this turn are all in. */
+function soon(say: () => void): () => void {
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    waiting = true;
+    queueMicrotask(() => {
+      waiting = false;
+      say();
+    });
+  };
+}
+
+type Runs = HandOver & Pick<ClaudeRuns, 'onRequestStarting' | 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
 async function openComments(
@@ -22,18 +36,21 @@ async function openComments(
   activity: ActivityLog,
   claude: Runs,
   hidden: () => Set<string>,
+  takes: EditTakes,
 ) {
   const comments = new CommentStore(
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
     (event, thread, who, body) => {
       activity.recordThread(event, thread, who, body, claude.agentName());
+      freeThread(takes, event, thread);
       // A thread on a document hidden from Claude is never handed to it, so it doesn't stay waiting either.
       if (isHiddenThread(thread, hidden())) releaseThread(`thread:${thread.id}`, comments);
       else handOverThread(claude, event, thread, who, body);
     },
   );
-  claude.onRequestEnded((key) => releaseThread(key, comments));
+  claude.onRequestStarting((key) => claimThread(key, takes, (id) => comments.get(id)));
+  claude.onRequestEnded((key) => releaseThread(key, comments, takes));
   await comments.load();
   return comments;
 }
@@ -45,6 +62,7 @@ async function openEdits(
   comments: CommentStore,
   claude: HandOver,
   pictures: EditPictures,
+  takes: EditTakes,
 ) {
   const edits: EditStore = new EditStore(
     root,
@@ -57,6 +75,7 @@ async function openEdits(
       if (event === 'verified' && edit.thread) resolveIfVerified(edit.thread, edits, comments);
     },
     (who) => handOverEdits(claude, who),
+    takes,
   );
   await edits.load();
   return edits;
@@ -71,9 +90,13 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   const savedBoard = new BoardFile(root);
   await savedBoard.load();
   const hidden = () => docsHiddenFromAI(savedBoard.get());
-  const comments = await openComments(root, events, activity, claude, hidden);
+  // Who has which sent edit and asked thread.
+  const takes = new EditTakes();
+  const comments = await openComments(root, events, activity, claude, hidden, takes);
   const pictures = new EditPictures();
-  const edits = await openEdits(root, events, activity, comments, claude, pictures);
+  const edits = await openEdits(root, events, activity, comments, claude, pictures, takes);
+  // Every tab is told who has what, once for a burst of changes.
+  takes.onChange(soon(() => events.send('edit-takes', edits.holds())));
   // What a run took and didn't apply is free for whoever asks next.
   claude.onRunEnded(() => edits.takes.releaseAll(RUN_TAKER));
   // The edits made on the canvas, sent or not, in .canvas/tracked-edits.json: shared through git like the board.
@@ -96,11 +119,13 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   });
   // A file of the project's that couldn't be read, found while running, is told to every tab (`useKeptBoard`).
   savedBoard.onSaid((saying) => events.send(`board-${saying.kind}`, saying));
+  trackedEdits.onSaid((saying) => events.send('edits-file', saying));
   // A pull or an edit of board.json by hand reaches every open tab, as comments do (`useOutsideBoard`).
   const watching = [
     comments.watch(),
     docs.watch(),
     savedBoard.watch((savedAt) => events.send('board-changed', { savedAt })),
+    trackedEdits.watch((revision) => events.send('tracked-edits', { revision })),
   ];
   return {
     activity,
