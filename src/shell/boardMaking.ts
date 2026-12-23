@@ -5,15 +5,18 @@
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
 import { type Board, DOC_WIDTH, type Doc, type FrameModel, type Heading, type Note } from './board.ts';
-import { arrangeScreens, cornerOf, newScreensAt } from './boardArrange.ts';
+import { arrangeWith, cornerOf, newScreensAt } from './boardArrange.ts';
 import { newDoc, newHeading, newNote } from './boardChanges.ts';
 import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
 import { obstaclesFor } from './freeSpace.ts';
-import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize } from './headings.ts';
+import { type Rider, ridersOf, withRidersAt } from './headingRiders.ts';
+import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize, headingBox } from './headings.ts';
 import { freeDocAt, freeHeadingAt, freeNoteAt } from './newCardSpot.ts';
 import { freeNoteSpot, type NoteView } from './noteSpot.ts';
+import type { Riding } from './placed.ts';
 import { type SizeRow, sizeRow } from './sizeSets.ts';
+import { tidyWith } from './tidyGrid.ts';
 
 type Sizes = Record<string, Size>;
 
@@ -77,17 +80,32 @@ export function sizesAdded(
   return row;
 }
 
-/** The board with its screens laid out as asked, told to `track`. */
+/** The board with its screens laid out as asked, told to `track`, and the headings that name them carried along. */
 export function arrangedBoard(
   b: Board,
   pageSizes: Sizes,
   request: ArrangeRequest,
-  track: (frames: FrameModel[], origin: { x: number; y: number }) => void,
+  track: (frames: FrameModel[], origin: { x: number; y: number }, riding: Riding) => void,
 ): Board {
   const everyScreen = new Set(b.frames.map((f) => f.id));
-  const around = obstaclesFor(b, pageSizes, cardHeights.all(), everyScreen);
+  const { riders, staying } = headingsOf(b, pageSizes);
+  const around = obstaclesFor({ ...b, headings: staying }, pageSizes, cardHeights.all(), everyScreen);
   const origin = cornerOf(b.frames);
-  const frames = arrangeScreens(b.frames, pageSizes, request, around, origin);
-  track(frames, origin);
-  return { ...b, frames };
+  const out = arrangeWith(b.frames, pageSizes, request, { obstacles: around, origin, riders });
+  track(out.frames, origin, { riders, at: Object.fromEntries(out.headings) });
+  return { ...b, frames: out.frames, ...(b.headings && { headings: withRidersAt(b.headings, out.headings) }) };
+}
+
+/** The board tidied up (tidyGrid.ts), the headings that name its screens carried along and its rows clear of the rest. */
+export function tidiedBoard(b: Board, pageSizes: Sizes, max?: number): Board {
+  const { riders, staying } = headingsOf(b, pageSizes);
+  const out = tidyWith(b.frames, pageSizes, { riders, obstacles: staying.map(headingBox) }, max);
+  return { ...b, frames: out.frames, ...(b.headings && { headings: withRidersAt(b.headings, out.headings) }) };
+}
+
+/** Which headings name screens and ride with them, and which stay. */
+function headingsOf(b: Board, pageSizes: Sizes): { riders: Rider[]; staying: Heading[] } {
+  const riders = ridersOf(b.headings, b.frames, pageSizes);
+  const riding = new Set(riders.map((r) => r.id));
+  return { riders, staying: (b.headings ?? []).filter((h) => !riding.has(h.id)) };
 }

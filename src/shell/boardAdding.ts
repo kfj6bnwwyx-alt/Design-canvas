@@ -210,6 +210,7 @@ function cardAdding(
       view.bringIntoView(noteBox(note, NOTE_SIZE.height));
     },
     addHeading: () => {
+      opts.show('headings');
       const c = camera.worldCenter();
       const heading = boards.addHeadingNear(c.x, c.y);
       if (!heading) return;

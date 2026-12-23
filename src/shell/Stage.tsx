@@ -19,6 +19,7 @@ import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { HeadingCard, type HeadingEvents } from './HeadingCard.tsx';
+import type { Yields } from './headingYield.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles, pickRole } from './options.ts';
 import type { PinRectStore } from './pins.ts';
@@ -26,6 +27,7 @@ import type { Pointing } from './pointing.ts';
 import { StageGrid } from './StageGrid.tsx';
 import type { Heights } from './shapes.ts';
 import { stageClass } from './stageClass.ts';
+import { useHeadingYields } from './useHeadingYields.ts';
 import { useItemDrag } from './useItemDrag.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
 import { useStableEvents } from './useStableEvents.ts';
@@ -166,12 +168,14 @@ function StageCards({
   docEvents,
   noteEvents,
   headingEvents,
+  yields,
 }: {
   props: Props;
   linkTarget: string | null;
   docEvents: DocEvents;
   noteEvents: NoteEvents;
   headingEvents: HeadingEvents;
+  yields: Yields;
 }) {
   const { board } = props;
   return (
@@ -194,6 +198,7 @@ function StageCards({
           selected={props.selected?.kind === 'heading' && props.selected.id === h.id}
           editing={props.editingNote === h.id}
           events={headingEvents}
+          yieldRank={yields.rank.get(h.id)}
         />
       ))}
       {board.notes.map((n) => (
@@ -221,7 +226,8 @@ export function Stage(props: Props) {
   const [heights, setHeights] = useState<Heights>({});
   const canPan = spaceHeld || tool === 'hand';
   const { panning, handlers } = useStagePan(viewport, view, setView, canPan, onBackgroundClick);
-  useZoomStyle(view.z, boardSheets);
+  const { yields, sheetsFor } = useHeadingYields(board.headings, boardSheets);
+  useZoomStyle(view.z, sheetsFor);
   const { link, over, onConnectPress, onLinePointerDown, onHandlePointerDown } = useLinkDrag({
     viewport,
     board,
@@ -328,6 +334,7 @@ export function Stage(props: Props) {
           docEvents={docEvents}
           noteEvents={noteEvents}
           headingEvents={headingEvents}
+          yields={yields}
         />
         {props.marker}
       </div>

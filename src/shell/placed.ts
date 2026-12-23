@@ -7,10 +7,11 @@
 
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import { type Board, type FrameModel, sizeOf } from './board.ts';
-import { arrangeScreens } from './boardArrange.ts';
+import { arrangeWith } from './boardArrange.ts';
 import type { Size } from './camera.ts';
 import { fitsAt } from './duplicates.ts';
 import { clearOfOthers, freeRow, obstaclesFor } from './freeSpace.ts';
+import type { Rider } from './headingRiders.ts';
 import type { Heights } from './shapes.ts';
 
 /** How long after placing a layout may still change with its pages' heights. A page not measured by then keeps it. */
@@ -42,7 +43,15 @@ export interface PlacedGroup {
   stale?: boolean;
   /** Where a grid was first laid from (its top left), which laying it out again starts from. */
   origin?: { x: number; y: number };
+  /** The headings a grid carried along (headingRiders.ts), and where it left each: one moved since stays put. */
+  riding?: Riding;
   since: number;
+}
+
+/** Headings carried along with a layout, and where it left them. */
+export interface Riding {
+  riders: Rider[];
+  at: Record<string, { x: number; y: number }>;
 }
 
 export interface Move {
@@ -67,10 +76,19 @@ export function placedGroup(
   now: number,
   source?: FrameModel,
   origin?: { x: number; y: number },
+  riding?: Riding,
 ): PlacedGroup {
   const recorded = Object.fromEntries([...members, ...(source ? [source] : [])].map((f) => [f.id, recOf(f)]));
   const heights = Object.fromEntries(members.map((f) => [f.id, sizeOf(f, sizes).height]));
-  return { layout, members: members.map((f) => f.id), recorded, heights, ...(origin && { origin }), since: now };
+  return {
+    layout,
+    members: members.map((f) => f.id),
+    recorded,
+    heights,
+    ...(origin && { origin }),
+    ...(riding?.riders.length && { riding }),
+    since: now,
+  };
 }
 
 /** Whether a screen's height is a guess: one with a height of its own is what it was told. */
@@ -103,14 +121,15 @@ function laidOut(group: PlacedGroup, board: Board, members: FrameModel[], sizes:
   const { layout } = group;
   if (layout.kind === 'grid') {
     const own = new Set([...group.members, ...on.beside]);
-    const placed = arrangeScreens(
-      members,
-      sizes,
-      layout.request,
-      obstaclesFor(board, sizes, on.cards, own),
-      group.origin,
-    );
-    return new Map(placed.map((f) => [f.id, { x: f.x, y: f.y }]));
+    const riders = stillRiding(group, board);
+    const riding = new Set(riders.map((r) => r.id));
+    const rest = board.headings ? { ...board, headings: board.headings.filter((h) => !riding.has(h.id)) } : board;
+    const out = arrangeWith(members, sizes, layout.request, {
+      obstacles: obstaclesFor(rest, sizes, on.cards, own),
+      origin: group.origin,
+      riders,
+    });
+    return new Map([...out.frames.map((f) => [f.id, { x: f.x, y: f.y }] as const), ...out.headings]);
   }
   const source = board.frames.find((f) => f.id === layout.source);
   if (!source) return null;
@@ -124,15 +143,46 @@ function laidOut(group: PlacedGroup, board: Board, members: FrameModel[], sizes:
   return new Map(members.map((f, i) => [f.id, { x: xs[i], y: source.y }]));
 }
 
-/** What changed place between two boards, as moves. */
-function changesBetween(from: Board, to: Board): Move[] {
-  const was = new Map(from.frames.map((f) => [f.id, f]));
-  return to.frames.flatMap((f) => {
+/** The riders of a group whose headings are still where it left them: one someone moved stays where they put it. */
+function stillRiding(group: PlacedGroup, board: Board) {
+  const { riding } = group;
+  if (!riding) return [];
+  const here = new Map((board.headings ?? []).map((h) => [h.id, h]));
+  return riding.riders.filter((r) => {
+    const h = here.get(r.id);
+    const at = riding.at[r.id];
+    return !!h && !!at && h.x === at.x && h.y === at.y;
+  });
+}
+
+interface Placed {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** What of `from` is somewhere else in `to`, as moves. */
+function movedBetween(from: Placed[], to: Placed[]): Move[] {
+  const was = new Map(from.map((f) => [f.id, f]));
+  return to.flatMap((f) => {
     const old = was.get(f.id);
     return old && (old.x !== f.x || old.y !== f.y)
       ? [{ id: f.id, from: { x: old.x, y: old.y }, to: { x: f.x, y: f.y } }]
       : [];
   });
+}
+
+/** What changed place between two boards, as moves: screens, and headings carried along with them. */
+function changesBetween(from: Board, to: Board): Move[] {
+  return [...movedBetween(from.frames, to.frames), ...movedBetween(from.headings ?? [], to.headings ?? [])];
+}
+
+/** The group told where its headings went. */
+function withHeadingsAt(group: PlacedGroup, moves: Move[]): PlacedGroup {
+  if (!group.riding) return group;
+  const to = new Map(moves.map((m) => [m.id, m.to]));
+  const at = Object.fromEntries(Object.entries(group.riding.at).map(([id, p]) => [id, to.get(id) ?? p]));
+  return { ...group, riding: { ...group.riding, at } };
 }
 
 /** `group` told where screens went, so what another layout moved (a row's source) is still where it was left. */
@@ -145,8 +195,8 @@ function withRecorded(group: PlacedGroup, moves: Move[]): PlacedGroup {
   return { ...group, recorded };
 }
 
-/** The moves that put each of `frames` where `to` has it. */
-function movesTo(frames: FrameModel[], to: Map<string, { x: number; y: number }> | null): Move[] {
+/** The moves that put each of `frames` (and headings) where `to` has it. */
+function movesTo(frames: Placed[], to: Map<string, { x: number; y: number }> | null): Move[] {
   return frames.flatMap((f) => {
     const at = to?.get(f.id);
     return at && (at.x !== f.x || at.y !== f.y) ? [{ id: f.id, from: { x: f.x, y: f.y }, to: at }] : [];
@@ -180,10 +230,11 @@ function settled(group: PlacedGroup, board: Board, sizes: Record<string, Size>, 
   const frames = mine.members.map((id) => byId.get(id) as FrameModel);
   const heights = Object.fromEntries(frames.map((f) => [f.id, sizeOf(f, sizes).height]));
   if (!followed && frames.every((f) => heights[f.id] === mine.heights[f.id])) return { group: mine, moves: [] };
-  const moves = movesTo(frames, laidOut(mine, board, frames, sizes, on));
+  const to = laidOut(mine, board, frames, sizes, on);
+  const moves = [...movesTo(frames, to), ...movesTo(stillRidingHeadings(mine, board), to)];
   if (!coversNothing(mine, withMoves(board, moves), sizes, on)) return null;
   const { stale: _done, ...laid } = mine;
-  return { group: withRecorded({ ...laid, heights }, moves), moves };
+  return { group: withHeadingsAt(withRecorded({ ...laid, heights }, moves), moves), moves };
 }
 
 /** For each group, the rows laid out beside its screens, and the screens of the group its own row's source is in. */
@@ -245,17 +296,31 @@ export function reflowPlaced(
   return { groups: kept, moves: changesBetween(board, current) };
 }
 
-/** The board with screens moved: only those still where the move found them. */
-export function withMoves(board: Board, moves: Move[]): Board {
-  const to = new Map(moves.map((m) => [m.id, m]));
+/** The headings of the group that still ride with it, as they stand. */
+const stillRidingHeadings = (group: PlacedGroup, board: Board) => {
+  const ids = new Set(stillRiding(group, board).map((r) => r.id));
+  return (board.headings ?? []).filter((h) => ids.has(h.id));
+};
+
+/** `items` with the moves made: only those still where the move found them. The same list when none was. */
+function moved<T extends Placed>(items: T[], to: Map<string, Move>): T[] {
   let changed = false;
-  const frames = board.frames.map((f) => {
+  const out = items.map((f) => {
     const m = to.get(f.id);
     if (!m || f.x !== m.from.x || f.y !== m.from.y) return f;
     changed = true;
     return { ...f, ...m.to };
   });
-  return changed ? { ...board, frames } : board;
+  return changed ? out : items;
+}
+
+/** The board with screens, and the headings carried with them, moved: only those still where the move found them. */
+export function withMoves(board: Board, moves: Move[]): Board {
+  const to = new Map(moves.map((m) => [m.id, m]));
+  const frames = moved(board.frames, to);
+  const headings = board.headings && moved(board.headings, to);
+  if (frames === board.frames && headings === board.headings) return board;
+  return { ...board, frames, ...(headings && { headings }) };
 }
 
 /** The groups without those holding a screen that someone has picked up: that's touching it. */

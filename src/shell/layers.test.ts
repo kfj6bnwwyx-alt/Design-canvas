@@ -47,3 +47,23 @@ describe('the Documents layer', () => {
     expect(parseLayers({ docs: false })).toEqual({ ...ALL_LAYERS, docs: false });
   });
 });
+
+describe('the Headings layer', () => {
+  const withHeading: Board = { ...board, headings: [{ id: 'h', x: 0, y: 0, text: 'Main site', size: 'm' }] };
+
+  it('hides headings on their own, and nothing else', () => {
+    const hidden = visibleBoard(withHeading, { ...ALL_LAYERS, headings: false });
+    expect(hidden.headings).toEqual([]);
+    expect(hidden.notes).toEqual(withHeading.notes);
+    expect(visibleBoard(withHeading, { ...ALL_LAYERS, notes: false }).headings).toEqual(withHeading.headings);
+  });
+
+  it('leaves a board without headings without the field', () => {
+    expect('headings' in visibleBoard(board, { ...ALL_LAYERS, headings: false })).toBe(false);
+  });
+
+  it('is remembered, and an older saved setting shows them', () => {
+    expect(parseLayers({ headings: false })).toEqual({ ...ALL_LAYERS, headings: false });
+    expect(parseLayers({ notes: false }).headings).toBe(true);
+  });
+});

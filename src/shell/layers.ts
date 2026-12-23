@@ -1,4 +1,4 @@
-// What the board shows: comments, notes, documents and connector lines can each be hidden,
+// What the board shows: comments, notes, headings, documents and connector lines can each be hidden,
 // to look at the screens alone. It's a way of looking, so it's saved per browser
 // and changes nothing Claude reads.
 import type { Board } from './board.ts';
@@ -6,15 +6,23 @@ import type { Board } from './board.ts';
 export interface Layers {
   comments: boolean;
   notes: boolean;
+  headings: boolean;
   docs: boolean;
   connectors: boolean;
 }
 
-export const ALL_LAYERS: Layers = { comments: true, notes: true, docs: true, connectors: true };
+export const ALL_LAYERS: Layers = {
+  comments: true,
+  notes: true,
+  headings: true,
+  docs: true,
+  connectors: true,
+};
 
 export const LAYER_LABELS: { layer: keyof Layers; label: string }[] = [
   { layer: 'comments', label: 'Comments' },
   { layer: 'notes', label: 'Notes' },
+  { layer: 'headings', label: 'Headings' },
   { layer: 'docs', label: 'Documents' },
   { layer: 'connectors', label: 'Connectors' },
 ];
@@ -24,6 +32,7 @@ export function visibleBoard(board: Board, layers: Layers): Board {
   return {
     ...board,
     notes: layers.notes ? board.notes : [],
+    ...(board.headings && { headings: layers.headings ? board.headings : [] }),
     ...(board.docs && { docs: layers.docs ? board.docs : [] }),
     connectors: layers.connectors ? board.connectors : [],
   };
@@ -35,6 +44,7 @@ export function parseLayers(data: unknown): Layers {
   return {
     comments: d.comments !== false,
     notes: d.notes !== false,
+    headings: d.headings !== false,
     docs: d.docs !== false,
     connectors: d.connectors !== false,
   };

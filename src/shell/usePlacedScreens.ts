@@ -10,6 +10,7 @@ import {
   type PlacedGroup,
   type PlacedLayout,
   placedGroup,
+  type Riding,
   reflowPlaced,
   withMoves,
   withoutHeld,
@@ -28,6 +29,8 @@ interface PlacedScreensApi {
     sizes: Record<string, Size>,
     request: ArrangeRequest,
     origin?: { x: number; y: number },
+    /** Headings carried along with the grid, which are laid out again with it. */
+    riding?: Riding,
   ) => void;
   /** A row of other sizes of `source` just placed. */
   trackRow: (frames: FrameModel[], source: FrameModel, sizes: Record<string, Size>) => void;
@@ -56,14 +59,19 @@ export function usePlacedScreens(
       sizes: Record<string, Size>,
       source?: FrameModel,
       origin?: { x: number; y: number },
+      riding?: Riding,
     ) => {
       if (!frames.some(followsPage)) return;
-      groups.current = withPlaced(groups.current, placedGroup(layout, frames, sizes, Date.now(), source, origin));
+      groups.current = withPlaced(
+        groups.current,
+        placedGroup(layout, frames, sizes, Date.now(), source, origin, riding),
+      );
     },
     [],
   );
   const trackGrid = useCallback<PlacedScreensApi['trackGrid']>(
-    (frames, sizes, request, origin) => track({ kind: 'grid', request }, frames, sizes, undefined, origin),
+    (frames, sizes, request, origin, riding) =>
+      track({ kind: 'grid', request }, frames, sizes, undefined, origin, riding),
     [track],
   );
   const trackRow = useCallback<PlacedScreensApi['trackRow']>(

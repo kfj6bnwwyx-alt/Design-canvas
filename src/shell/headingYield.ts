@@ -1,0 +1,84 @@
+// Far out, a heading's floor on screen (headings.ts) makes it larger on the board than its own size, so two headings
+// with room between them at their own sizes can run into each other. Where they would, one gives way: the smaller size,
+// or of two the same size the later on the board. It is hidden from the zoom where they meet and further out. What
+// gives way is worked out when the headings change, never during a zoom; the rules for each zoom (zoomStyle.ts) hide
+// it by its rank, so a board's ids never go into rule text. A heading that is selected or being written is never hidden.
+
+import type { Heading } from './board.ts';
+import { boxesOverlap } from './freeSpace.ts';
+import { lineEm } from './headingMeasure.ts';
+import { HEADING_SIZES, headingFont, subFont } from './headings.ts';
+import type { Box } from './viewport.ts';
+import { MIN_ZOOM } from './viewport.ts';
+
+/** `line-height` of a heading and the space over its second line (Headings.css). */
+const LINE = 1.1;
+const SUB_GAP = 0.3;
+
+type Placed = Pick<Heading, 'x' | 'y' | 'text' | 'sub' | 'size' | 'align'>;
+
+/** The box a heading is drawn in at zoom `z`, in world px, its text measured. */
+export function drawnBox(h: Placed, z: number): Box {
+  const font = headingFont(h.size, z);
+  const sub = h.sub ? subFont(h.size, z) : 0;
+  const width = Math.max(lineEm(h.text) * font, h.sub ? lineEm(h.sub, 'sub') * sub : 0);
+  const height = font * LINE + (h.sub ? sub * (LINE + SUB_GAP) : 0);
+  return { x: h.align === 'right' ? h.x - width : h.x, y: h.y, width, height };
+}
+
+const meet = (a: Placed, b: Placed, z: number) => boxesOverlap(drawnBox(a, z), drawnBox(b, z));
+
+/**
+ * The zoom below which two headings run into each other, or 0 when they never do. Boxes only grow as the zoom falls, so
+ * it is one zoom, found by halving in steps of the zoom's logarithm. Two that meet at their own sizes were put so by
+ * someone, and neither gives way.
+ */
+export function meetZoom(a: Placed, b: Placed): number {
+  if (meet(a, b, 1) || !meet(a, b, MIN_ZOOM)) return 0;
+  let lo = Math.log(MIN_ZOOM);
+  let hi = 0;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (meet(a, b, Math.exp(mid))) lo = mid;
+    else hi = mid;
+  }
+  return Math.exp(lo);
+}
+
+const sizeRank = (h: Placed) => HEADING_SIZES.indexOf(h.size);
+
+/** Whether `a` gives way to `b`: a smaller size, or the same size later on the board. */
+const givesWayTo = (a: Placed, ai: number, b: Placed, bi: number) =>
+  sizeRank(a) < sizeRank(b) || (sizeRank(a) === sizeRank(b) && ai > bi);
+
+/** Headings that give way, each with the zoom it is hidden below, the first hidden first (`rank` is the index). */
+export interface Yields {
+  rank: Map<string, number>;
+  zooms: number[];
+}
+
+export const NO_YIELDS: Yields = { rank: new Map(), zooms: [] };
+
+/** Which headings give way, and from what zoom. */
+export function headingYields(headings: Heading[] = []): Yields {
+  const found = headings.flatMap((h, i) => {
+    let zoom = 0;
+    headings.forEach((o, j) => {
+      if (j !== i && givesWayTo(h, i, o, j)) zoom = Math.max(zoom, meetZoom(h, o));
+    });
+    return zoom > 0 ? [{ id: h.id, zoom }] : [];
+  });
+  found.sort((a, b) => b.zoom - a.zoom);
+  return { rank: new Map(found.map((f, i) => [f.id, i])), zooms: found.map((f) => f.zoom) };
+}
+
+/** The rule hiding, at zoom `z`, the headings that give way there: never one selected or being written. */
+export function yieldRules(zooms: readonly number[], z: number): string {
+  const hidden = zooms.filter((at) => z < at).length;
+  if (!hidden) return '';
+  const selectors = Array.from(
+    { length: hidden },
+    (_, i) => `.heading[data-yield="${i}"]:not(.is-selected):not(:has(.heading-input))`,
+  );
+  return `${selectors.join(',\n')} { visibility: hidden; }\n`;
+}

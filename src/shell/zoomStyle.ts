@@ -6,6 +6,7 @@
 
 import { letterSpacing, type TrackingTable } from './fontTracking.ts';
 import { HEADING_SIZES, headingFont, subFont } from './headings.ts';
+import { yieldRules } from './headingYield.ts';
 
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */
 export interface ZoomSheets {
@@ -85,7 +86,11 @@ const headingRules = (z: number) =>
   ).join('')}.heading.is-selected { ${outline(2, 4, z)} }\n`;
 
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
-export function boardSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
+export function boardSheets(
+  z: number,
+  tracking: TrackingTable | null = null,
+  yields: readonly number[] = [],
+): ZoomSheets {
   return {
     sizes: `.device { box-shadow: ${ring(1, z)}; }
 .device::before { --edge: ${at(2, z)}; --in: ${at(0.5, z)}; --hair: ${at(0.01, z)}; }
@@ -102,14 +107,18 @@ export function boardSheets(z: number, tracking: TrackingTable | null = null): Z
 .connector-label { stroke-width: ${at(4, z)}; font-size: ${at(12, z)}; }
 .connector-port, .connector-handle { stroke-width: ${at(2, z)}; }
 .agent-marker .agent-avatar { transform: ${unzoom(z)}; }
-${headingRules(z)}${labelFit(z)}`,
+${headingRules(z)}${yieldRules(yields, z)}${labelFit(z)}`,
     optical: optical('.device-label, .device-snapshot-tag', 11, z, tracking),
   };
 }
 
 /** The published board's viewer: the board's rules and its own (viewer.css). */
-export function viewerSheets(z: number, tracking: TrackingTable | null = null): ZoomSheets {
-  const board = boardSheets(z, tracking);
+export function viewerSheets(
+  z: number,
+  tracking: TrackingTable | null = null,
+  yields: readonly number[] = [],
+): ZoomSheets {
+  const board = boardSheets(z, tracking, yields);
   return {
     sizes: `${board.sizes}.viewer .device.is-open { box-shadow: ${ring(2, z)}; }
 .viewer .shield:focus-visible { ${outline(2, 2, z)} }

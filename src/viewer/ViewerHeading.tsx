@@ -4,9 +4,15 @@ import { headingClass } from '../shell/HeadingCard.tsx';
 import '../shell/Headings.css';
 
 /** A heading, as the canvas draws it: type with the floor on screen that zoom gives it (zoomStyle.ts), read only. */
-export const ViewerHeading = memo(function ViewerHeading({ heading }: { heading: Heading }) {
+export const ViewerHeading = memo(function ViewerHeading({
+  heading,
+  yieldRank,
+}: {
+  heading: Heading;
+  yieldRank?: number;
+}) {
   return (
-    <div className={headingClass(heading)} style={{ left: heading.x, top: heading.y }}>
+    <div className={headingClass(heading)} data-yield={yieldRank} style={{ left: heading.x, top: heading.y }}>
       <span className="heading-text">{heading.text}</span>
       {heading.sub && <span className="heading-sub">{heading.sub}</span>}
     </div>
