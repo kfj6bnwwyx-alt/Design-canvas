@@ -51,7 +51,7 @@ test('opens from its sub-path fitted, with every kind of screen, the notes and l
   await expect(published.locator('.heading-sub')).toHaveText('From the e2e fixture');
   expect((await published.locator('.heading-text').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(20);
   await expect(page.locator('.connectors .connector-line')).toHaveCount(3);
-  await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(3);
+  await expect(page.locator('.viewer-comments .viewer-thread')).toHaveCount(5);
   await expect(page.locator('.viewer-comments')).toContainText('Bigger button');
 
   // A board published with --target shows the site's pages as pictures.
@@ -625,6 +625,20 @@ test('with --unsent-edits, a picture and a draft show the edits not yet sent, an
   };
   expect(await price('pictures')).toBe('2px');
   expect(await price('unsent')).toBe('27px');
+});
+
+test('a comment on something a picture doesn’t show says it isn’t placed, and can still be read', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  for (const [id, body] of [
+    ['t_gone', 'This line went missing'],
+    ['t_ghost', 'This one is invisible'],
+  ]) {
+    const card = page.locator(`.viewer-thread[data-thread=${id}]`);
+    await expect(card).toContainText('Not placed on the board');
+    await expect(card).toContainText(body);
+    await expect(page.locator(`.comment-pin[data-thread=${id}]`)).toHaveCount(0);
+  }
+  await expect(page.locator('.viewer-thread[data-thread=t_button]')).not.toContainText('Not placed');
 });
 
 test('a line from an element starts at it in a picture, where publishing found it', async ({ page }) => {

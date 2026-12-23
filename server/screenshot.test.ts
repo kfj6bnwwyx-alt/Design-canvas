@@ -44,6 +44,14 @@ it('puts a stylesheet in the open shadow root its hosts lead to, and none where 
   expect(document.querySelector('style')).toBeNull();
 });
 
+it('gives no place to an element that isn’t shown, though it has a box', () => {
+  document.body.innerHTML = '<p id="ghost">Hi</p>';
+  const ghost = document.getElementById('ghost') as HTMLElement;
+  ghost.getBoundingClientRect = () => DOMRect.fromRect({ x: 1, y: 2, width: 3, height: 4 });
+  ghost.checkVisibility = () => false;
+  expect(findRects(['#ghost'])).toEqual([null]);
+});
+
 /** Run as the capture browser runs it: by `eval`, from no scope but the global one. */
 // biome-ignore lint/security/noGlobalEval: what the capture browser does with it
 const globalEval = eval;

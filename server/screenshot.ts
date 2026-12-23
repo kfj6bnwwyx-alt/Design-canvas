@@ -113,7 +113,9 @@ export function findRects(selectors: string[]): (FoundRect | null)[] {
         el = root?.querySelector(part) ?? null;
         root = el?.shadowRoot ?? null;
       }
-      const r = el?.getBoundingClientRect();
+      // One that isn't shown has no place on the picture, though a `visibility: hidden` one still has a box.
+      const shown = !el?.checkVisibility || el.checkVisibility({ visibilityProperty: true });
+      const r = shown ? el?.getBoundingClientRect() : undefined;
       return r ? { x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height } : null;
     } catch {
       return null; // not a selector this browser reads
