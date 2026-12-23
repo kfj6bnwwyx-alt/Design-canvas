@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { CanvasItem, FrameModel } from './board.ts';
-import { boardClipboard, whyNotPasted } from './boardClipboard.ts';
+import { boardClipboard, type Clip, whyNotPasted } from './boardClipboard.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import {
   boardEntries,
@@ -58,7 +58,7 @@ function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts)
   return {
     whyNot: {
       duplicate: whyNotDuplicated(items, { kind: 'frame', id }, board.sizes),
-      paste: whyNotPasted(items, boardClipboard.get(), board.sizes),
+      paste: pasteWhy(items, board.sizes),
       sizes: (devices) => whyNoSizes(items, frame, devices, board.sizes),
     },
     duplicate: () => board.duplicate({ kind: 'frame', id }),
@@ -82,6 +82,16 @@ function screenActions(frame: FrameModel, { ready, view, board, claude }: Parts)
   };
 }
 
+/**
+ * What Paste is judged by: this tab's copy, if it made one. With none the system clipboard may still hold one from
+ * another tab, which can't be looked at without a read that may ask the person, so Paste stays on and says on click.
+ */
+const menuClip = (): Clip | null => boardClipboard.get();
+const pasteWhy = (items: Parameters<typeof whyNotPasted>[0], sizes: Parameters<typeof whyNotPasted>[2]) => {
+  const clip = menuClip();
+  return clip ? whyNotPasted(items, clip, sizes) : null;
+};
+
 const duplicateOrWhy = (why: string | null, duplicate: () => void) => (why ? { whyNotDuplicated: why } : { duplicate });
 
 /** The entries for what was right-clicked, or null when it's no longer on the board. */
@@ -98,7 +108,7 @@ function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: num
     const at = menuAt && { x: menuAt.x, y: menuAt.y };
     return boardEntries(view.run, {
       run: () => board.paste(at),
-      why: whyNotPasted(items, boardClipboard.get(), board.sizes),
+      why: pasteWhy(items, board.sizes),
     });
   }
   if (item.kind === 'connector')
@@ -115,7 +125,7 @@ function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: num
           ...duplicateOrWhy(whyNotDuplicated(items, item, board.sizes), () => board.duplicate(item)),
           copy: () => board.copy(item),
           paste: () => board.paste(),
-          whyNotPasted: whyNotPasted(items, boardClipboard.get(), board.sizes),
+          whyNotPasted: pasteWhy(items, board.sizes),
           hiddenFromAI: !!note.hiddenFromAI,
           setHiddenFromAI: (hiddenFromAI) => board.updateNote(note.id, { hiddenFromAI }),
           remove: () => board.deleteItem(item),
@@ -130,7 +140,7 @@ function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: num
           ...duplicateOrWhy(whyNotDuplicated(items, item, board.sizes), () => board.duplicate(item)),
           copy: () => board.copy(item),
           paste: () => board.paste(),
-          whyNotPasted: whyNotPasted(items, boardClipboard.get(), board.sizes),
+          whyNotPasted: pasteWhy(items, board.sizes),
           remove: () => board.deleteItem(item),
         })
       : null;

@@ -1,6 +1,7 @@
 import { memo, type PointerEvent, useCallback, useState, useSyncExternalStore } from 'react';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
+import { DeafMark } from './DeafMark.tsx';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { HeldMark } from './HeldMark.tsx';
@@ -25,6 +26,7 @@ export interface FrameEvents {
   onRename: (frameId: string, name: string) => void;
   onHeightPointerDown: (e: PointerEvent<HTMLElement>, frame: FrameModel, height: number) => void;
   onFit: (frameId: string) => void;
+  onReload: (frameId: string) => void;
   onPick: (frameId: string) => void;
 }
 
@@ -81,6 +83,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
       {frame.ready && <span className="device-ready">Ready</span>}
       <HeldMark frameId={frame.id} />
       <RestingMark frameId={frame.id} />
+      <DeafMark frameId={frame.id} connected={connected} onReload={events.onReload} />
       {frame.optionOf && choice === 'option' && <span className="device-option">Option</span>}
       {renaming !== null ? (
         <input

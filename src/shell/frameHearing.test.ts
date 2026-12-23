@@ -68,3 +68,34 @@ describe('FrameHearing', () => {
     vi.useRealTimers();
   });
 });
+
+describe('FrameHearing, deaf', () => {
+  it('is deaf only once a load gave up waiting, and not for a load still waiting', () => {
+    vi.useFakeTimers();
+    const hearing = new FrameHearing();
+    const told = vi.fn();
+    hearing.subscribe(told);
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS - 1);
+    expect(hearing.isDeaf('f1')).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(hearing.isDeaf('f1')).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('stops being deaf when a late hello comes or the screen loads again', () => {
+    vi.useFakeTimers();
+    const hearing = new FrameHearing();
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    hearing.heard('f1');
+    expect(hearing.isDeaf('f1')).toBe(false);
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(hearing.isDeaf('f1')).toBe(true);
+    hearing.loaded('f1');
+    expect(hearing.isDeaf('f1')).toBe(false);
+    vi.useRealTimers();
+  });
+});

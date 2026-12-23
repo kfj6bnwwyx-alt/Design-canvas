@@ -422,4 +422,35 @@ describe('SnapshotStore', () => {
     expect(JSON.parse(state.bodies[0]).status).toBe(401);
     expect(JSON.parse(state.bodies[1])).not.toHaveProperty('status');
   });
+
+  describe('takeNow', () => {
+    it('asks the screen and keeps what it sends at once, ahead of the hold and the spacing', async () => {
+      const { state, fetchFn } = fakeServer();
+      const store = new SnapshotStore(fetchFn, () => 100_000, 60_000);
+      const sent: ShellMessage[] = [];
+      await ready(store, sent);
+      // One was just sent: the next of the usual ones would wait out the spacing and the hold.
+      store.save('f1', page, origins.app, origins, 1280);
+      const asked = store.takeNow('f1');
+      expect(sent.at(-1)).toEqual({ type: 'snapshot-now' });
+      store.save('f1', { ...page, fresh: true }, origins.app, origins, 1280);
+      expect(await asked).toBe(true);
+      expect(state.puts).toBe(1);
+    });
+
+    it('says no for a screen that keeps none, the app being down, or a page that never answers', async () => {
+      vi.useFakeTimers();
+      const { fetchFn } = fakeServer();
+      const store = new SnapshotStore(fetchFn, () => 100_000, 0);
+      expect(await store.takeNow('nobody')).toBe(false);
+      const sent: ShellMessage[] = [];
+      store.pageReady('f1', origins.app, origins, (m) => sent.push(m));
+      await vi.advanceTimersByTimeAsync(10);
+      const slow = store.takeNow('f1', 1000);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await slow).toBe(false);
+      store.setAppUp(false);
+      expect(await store.takeNow('f1')).toBe(false);
+    });
+  });
 });

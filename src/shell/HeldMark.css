@@ -10,3 +10,25 @@
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   color: var(--muted);
 }
+
+/* A screen whose page isn't answering: said in words, with the way out beside it */
+.device-deaf {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  color: var(--muted);
+}
+
+.device-deaf-reload {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

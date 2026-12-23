@@ -92,11 +92,13 @@ export function mcpEndpoint({
         const wanted = deviceByName(device).width;
         const refused = whyNoSavedCopy(page, !!promote.noApp, snapshots.on);
         if (refused) return refused;
+        // An open live screen is asked for a fresh one first, so the picture isn't up to a minute and a half old.
+        const fresh = await claude.freshSnapshot(page, wanted).catch(() => false);
         const kept = await snapshots.lastSeen(page, wanted);
         if (!kept)
           return `There is no snapshot of ${page} yet. Open it on the canvas while the app runs, then try again.`;
         const png = await takeSavedPicture(disarmedSnapshot(kept.html), deviceByName(device), fullPage);
-        return { png, takenAt: kept.info.takenAt, width: kept.info.width, wanted };
+        return { png, takenAt: kept.info.takenAt, width: kept.info.width, wanted, fresh };
       },
       addScreen: claude.addScreen,
       removeScreens: claude.removeScreens,

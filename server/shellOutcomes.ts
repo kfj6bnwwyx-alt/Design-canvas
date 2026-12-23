@@ -29,10 +29,10 @@ export class ShellOutcomes {
   ) {}
 
   /** A new request, and what comes of it: null if the canvas never said. */
-  start(): { requestId: string; outcome: Promise<ShellOutcome | null> } {
+  start(patience = this.patience): { requestId: string; outcome: Promise<ShellOutcome | null> } {
     const requestId = `o${++this.seq}`;
     const outcome = new Promise<ShellOutcome | null>((resolve) => {
-      const timer = setTimeout(() => this.finish(requestId, null), this.patience);
+      const timer = setTimeout(() => this.finish(requestId, null), patience);
       timer.unref();
       this.unclaimed.set(requestId, { parked: [] });
       this.waiting.set(requestId, (value) => {

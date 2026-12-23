@@ -22,6 +22,8 @@ export interface ScreenActions {
   /** A variant's name is its variant's; any other screen's is its own. */
   renameFrame: (frameId: string, name: string) => void;
   fitFrame: (frameId: string) => void;
+  /** Load the screen's page again, which works for a page with no inspector to ask (`reload` is asked of one). */
+  reloadFrame: (frameId: string) => void;
   resizeFrame: (frameId: string, device: string) => void;
   navigate: (frameId: string, to: string) => void;
   /** Screens showing one page go to another: a draft became a real page. */
@@ -56,6 +58,13 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
     renameFrame: (frameId, name) => {
       if (find(frameId)?.variant) boards.renameVariant(frameId, name);
       else boards.updateFrame(frameId, { name });
+    },
+    reloadFrame: (frameId) => {
+      const path = find(frameId)?.path;
+      if (!path || !opts.origins) return;
+      opts.pageLeaving(frameId);
+      inspectors.leaving(frameId);
+      inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));
     },
     fitFrame: (frameId) => {
       boards.fitToPage(frameId);

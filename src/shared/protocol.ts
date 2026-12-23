@@ -230,6 +230,8 @@ export type InspectorMessage =
       scrollY: number;
       /** The HTTP status the page's own load got, as the page says; the server takes the worse of it and its own. */
       status?: number | null;
+      /** Taken because the board asked (`snapshot-now`): sent at once, not held and spaced like the usual ones. */
+      fresh?: boolean;
     };
 
 export type ShellMessage =
@@ -339,6 +341,8 @@ export type ShellMessage =
    * shows what the source has and the screen may rest on it (src/shell/restingNeeds.ts). Held to the usual spacing.
    */
   | { type: 'snapshot-again' }
+  /** Take one now and send it marked `fresh` (the board asked for it; pageSnapshots.ts `now`). */
+  | { type: 'snapshot-now' }
   /**
    * Show the page in one of the app's own themes by setting its class or
    * attribute on <html>; `value: null` restores what the page had. Throwaway, like previews.

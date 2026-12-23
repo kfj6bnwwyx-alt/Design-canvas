@@ -906,7 +906,7 @@ body {
 }
 
 /* What set the padding and margin, under the figure, read as the rows below it are. */
-.ep-box-from {
+.ep-rows.ep-box-from {
   margin-top: 8px;
   text-align: start;
 }

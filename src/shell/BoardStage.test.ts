@@ -57,6 +57,7 @@ const props = (): BoardStageProps => ({
     renameFrame: () => {},
     setFrameHeight: () => {},
     fitFrame: () => {},
+    reloadFrame: () => {},
     updateNote: () => {},
     updateHeading: () => {},
     updateDoc: () => {},
