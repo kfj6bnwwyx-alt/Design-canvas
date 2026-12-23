@@ -23,6 +23,13 @@ async function pullOneMoreScreen(name?: string): Promise<void> {
   await fs.writeFile(FILE, JSON.stringify(board, null, 2));
 }
 
+/** How many screens the board file holds, or nothing while there is no file. */
+const screensOnDisk = () =>
+  fs.readFile(FILE, 'utf8').then(
+    (text) => (JSON.parse(text) as { frames: unknown[] }).frames.length,
+    () => null,
+  );
+
 /** Wait until the project's board holds `n` screens, so a change made next is made on top of a saved one. */
 const savedScreens = (page: Page, n: number) =>
   expect
@@ -168,8 +175,9 @@ test('a file left with merge markers is kept aside before the next save replaces
     await page.keyboard.press('f');
     await expect(page.locator('.device')).toHaveCount(3);
     await savedScreens(page, 3);
+    // The API answers from memory: the file is moved aside and then written, so wait for the file itself.
+    await expect.poll(() => screensOnDisk()).toBe(3);
     expect(await fs.readFile(kept, 'utf8')).toBe(marked);
-    expect(JSON.parse(await fs.readFile(FILE, 'utf8')).frames).toHaveLength(3);
 
     // Both tabs say which file was kept, with only its name in .canvas/, in place of the warning.
     for (const p of [page, other]) {
