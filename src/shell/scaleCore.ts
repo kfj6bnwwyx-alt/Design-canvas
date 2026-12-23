@@ -30,6 +30,11 @@ export interface CssScale {
    * wide, when there is one: it, not the base class, is what the page shows there. Absent where a framework has no variants.
    */
   inForce?(prop: StyleProp, classes: string, width: number): string | null;
+  /**
+   * Whether a class is under a variant that depends on more than the screen's width (`dark:p-6`, `hover:p-6`): only
+   * the page can say whether it's in force.
+   */
+  stateVariant?(cls: string): boolean;
   /** Whether a class under a width variant (`md:p-6`) applies at a screen `width` px wide; false for any other class. */
   appliesAt?(cls: string, width: number): boolean;
   /** Whether `value` is on the framework's scale; false flags an edit for the guardrails. */

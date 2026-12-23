@@ -31,12 +31,12 @@ export const GUIDES = {
    value it came to. canvas://edits/{id}/context lists where each token is declared. A change with "fromToken" and no
    "token" replaces a token with a plain value: the canvas warned the user, and they sent it anyway, so apply it, and
    say in the note that the token was replaced.
-   A change may carry "overriddenBy", a class under a width variant (md:p-6). At the width of the screen the user made
+   A change may carry "overriddenBy", a class under a variant (md:p-6, dark:p-6). In the screen the user made
    the change in, that class sets the property, so the page showed its value, not the base class's that "from" names.
    The change is to the base class (an all-widths change), which the page doesn't show at that width: make it on the
    base class and keep the variant class as it is, unless the project's code shows the user meant the variant's. The
    canvas verifies it in a screen where the base class applies; if none is open it stays applied. Say in the note
-   that the variant still overrides at that width.
+   that the variant still overrides there.
 4. If the element is rendered from a shared component, change the component unless that would clearly affect
    other places the user didn't mean to change; say which you chose in the note.
    An edit may carry "similar" (similarOnBoard in canvas://edits/{id}/context): the user had the canvas count the

@@ -111,6 +111,11 @@ export interface ElementSnapshot {
    * (`.p-3`, `.card .title`), that class's name, without the dot (`src/inspector/setByClass.ts`).
    */
   setBy?: Partial<Record<StyleProp, string>>;
+  /**
+   * For each prop whose value the cascade takes from a class of the element's own under a variant (`dark:p-6`), that
+   * class, as the page rests: not one that only the pointer or the focus brings about (`src/inspector/variantSetting.ts`).
+   */
+  variantSet?: Partial<Record<StyleProp, string>>;
   /** The computed `fill` and `stroke` of a shape inside an `svg` (a path, rect, circle...), which the style props leave out. */
   paint?: { fill: string; stroke: string };
   /** The token that is the element's whole `font` (`font: var(--font-body)`): no longhand field can be given it, but the type comes from it. */
@@ -180,6 +185,8 @@ export type InspectorMessage =
       found: boolean;
       styles: Partial<Record<StyleProp, string>>;
       wanted: Partial<Record<StyleProp, ResolvedValue>>;
+      /** The props a class under a variant sets on the element as it is now, pointer and focus included. */
+      variantSet?: Partial<Record<StyleProp, string>>;
     }
   /**
    * The answer to `read-tokens`: the tokens the page declares on its root, with what the page computes them to, at most

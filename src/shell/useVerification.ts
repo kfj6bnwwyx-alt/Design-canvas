@@ -7,6 +7,7 @@ import type { Inspectors } from './bridge.ts';
 import { DeployLooks, LOOK_FOR } from './deployWait.ts';
 import { sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
+import { HeldChecks } from './heldChecks.ts';
 import {
   afterReload,
   type Finding,
@@ -21,6 +22,7 @@ import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
 import type { Shadowed } from './variantOverride.ts';
+import { verdictOf } from './verdict.ts';
 import { type Check, differences, notFoundOn, plan } from './verify.ts';
 
 /** How long to keep re-measuring while the app reloads (HMR, or a full reload). */
@@ -55,6 +57,8 @@ interface Options {
   pages?: Pages;
   /** Which screens show a variant's class where a change is to the base class's: the change is looked for in the others. */
   shadowed?: Shadowed;
+  /** Whether a class is under a variant only the page can tell is in force (`dark:`, `hover:`). */
+  stateVariant?: (cls: string) => boolean;
   /** The screens show a deployed site: an edit they don't show yet waits for a deploy, and never fails for it. */
   review?: boolean;
 }
@@ -83,13 +87,35 @@ async function tokenProblemsNow(
   return found;
 }
 
+/** What one screen shows of a check: what differs, and which of it a class under a variant holds there. */
+function screenFindings(
+  t: TrackedEdit,
+  { frameId, expected }: Check,
+  m: Measured | null,
+  stateVariant: Options['stateVariant'],
+): Finding[] {
+  if (!m?.found) {
+    return [{ frameId, problem: notFoundOn(t.edit.element?.page) }];
+  }
+  return (Object.keys(expected) as (keyof Check['expected'])[]).flatMap((prop) => {
+    const cls = m.variantSet?.[prop];
+    const hidden = !!cls && !!stateVariant?.(cls);
+    const problems = differences({ [prop]: expected[prop] }, m.styles, m.wanted);
+    return problems.map((problem) => ({ frameId, problem, ...(hidden && { hidden }) }));
+  });
+}
+
 /** What's wrong in the screens right now, measured one after the other. */
-async function problemsNow(t: TrackedEdit, checks: Check[], measure: Measure): Promise<Finding[]> {
+async function problemsNow(
+  t: TrackedEdit,
+  checks: Check[],
+  measure: Measure,
+  stateVariant: Options['stateVariant'],
+): Promise<Finding[]> {
   const found: Finding[] = [];
   for (const check of checks) {
     const m = await measure(check.frameId, t, check.expected);
-    const problems = m?.found ? differences(check.expected, m.styles, m.wanted) : [notFoundOn(t.edit.element?.page)];
-    found.push(...problems.map((problem) => ({ frameId: check.frameId, problem })));
+    found.push(...screenFindings(t, check, m, stateVariant));
   }
   return found;
 }
@@ -147,15 +173,20 @@ async function problemsOnceSettled(
     : new Map<string, Seen>();
   const until = Date.now() + VERIFY_FOR;
   const first = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
-  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [], updated: [], hot: [] };
+  if (!first?.length || !pages) return first && settledAs(first);
   // An adopted sheet replaced is announced by nothing: the screens are asked to look before one is taken to have had no update.
   await pages.refresh?.([...new Set(first.map((f) => f.frameId))]);
-  const { reload, ...left } = toReload(first, since, pages, latest.current.sent[t.edit.id]?.sentAt);
-  if (!reload.length) return { found: first, reloaded: [], ...left };
+  // A value a variant's class holds is there whatever the page loaded: no reason to reload it.
+  const wrong = first.filter((f) => !f.hidden);
+  const { reload, ...left } = toReload(wrong, since, pages, latest.current.sent[t.edit.id]?.sentAt);
+  if (!reload.length) return { ...settledAs(first), ...left };
   for (const frameId of reload) pages.reload(frameId);
   const again = await lookUntil(t, checks, probe, latest, afterReload(reload, since, pages));
   return again && { found: again, reloaded: reload, ...left };
 }
+
+/** Nothing reloaded, kept or updated: what was found is what there is. */
+const settledAs = (found: Finding[]): Settled => ({ found, reloaded: [], kept: [], updated: [], hot: [] });
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
 function tokenChecks(t: TrackedEdit, { frames, connected, declares }: Options): Check[] | null {
@@ -188,18 +219,27 @@ export function sharedReads(readTokens: Options['readTokens'], now = () => Date.
   };
 }
 
+export interface Verification {
+  /** Hand on an inspector's `measured` reply. */
+  answered: (msg: Measured) => void;
+  /** Why an applied edit was looked for and left Applied, for its row. */
+  heldReason: (id: string) => string | undefined;
+}
+
 /**
  * Verify edits Claude marked applied: clear their previews, re-measure the
  * element in every screen that can show the change until the styles match or
  * time runs out, then report `verified` or `failed` with the difference. An
- * edit whose page isn't on any screen waits until one shows it. Returns the
- * handler for the inspectors' `measured` replies.
+ * edit whose page isn't on any screen waits until one shows it.
  */
-export function useVerification(opts: Options): (msg: Measured) => void {
+export function useVerification(opts: Options): Verification {
   const latest = useLatest(opts);
   const running = useRef(new Set<string>());
   const requests = useRequests<Measured>('m', MEASURE_TIMEOUT);
   const [looks] = useState(() => new DeployLooks((frameId) => latest.current.pages?.loads(frameId) ?? 0));
+  const [held] = useState(() => new HeldChecks((frameId) => latest.current.pages?.loads(frameId) ?? 0));
+  /** Moves as an edit is held or let go, to look at the list again. */
+  const [turn, setTurn] = useState(0);
   const [reads] = useState(() => sharedReads((frameId) => latest.current.readTokens(frameId)));
 
   const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
@@ -210,17 +250,26 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     );
   };
 
+  const expectedIn = (checks: Check[]) => checks.reduce((n, c) => n + Object.keys(c.expected).length, 0);
+
+  /** Leave the edit Applied, saying why, until something that could change the answer does. */
+  const hold = (t: TrackedEdit, checks: Check[], reason: string) => {
+    held.hold(t.edit.id, t.edit.changes, checks, reason);
+    setTurn((n) => n + 1);
+  };
+
   const verify = async (t: TrackedEdit, checks: Check[]) => {
     latest.current.clearPreview(t);
     reads.forget();
     const probe: Probe = isTokenTracked(t)
       ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
-      : (edit, found) => problemsNow(edit, found, measure);
+      : (edit, found) => problemsNow(edit, found, measure, latest.current.stateVariant);
     if (latest.current.review) return lookAtDeployed(t, checks, probe);
     const settled = await problemsOnceSettled(t, checks, probe, latest);
     if (!settled) return;
-    const unique = [...new Set(settled.found.map((f) => f.problem))];
-    if (!unique.length) return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
+    const verdict = verdictOf({ ...settled, expected: expectedIn(checks) });
+    if (verdict.kind === 'held') return hold(t, checks, verdict.reason);
+    if (verdict.kind === 'verified') return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
     latest.current.restorePreview(t);
     const outcome = {
       reloaded: settled.reloaded.length > 0,
@@ -228,15 +277,18 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       updated: settled.updated.length > 0,
       hot: settled.hot.length > 0,
     };
-    await latest.current.setStatus(t.edit.id, 'failed', failureReason(unique, outcome));
+    await latest.current.setStatus(t.edit.id, 'failed', failureReason(verdict.problems, outcome));
   };
 
   /** One look at a deployed site: verified if it shows the change, else left Applied with its preview back. */
   const lookAtDeployed = async (t: TrackedEdit, checks: Check[], probe: Probe) => {
     const until = Date.now() + LOOK_FOR;
     const found = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
-    if (found?.length) latest.current.restorePreview(t);
-    else if (found) await latest.current.setStatus(t.edit.id, 'verified', undefined);
+    if (!found) return;
+    const verdict = verdictOf({ found, expected: expectedIn(checks) });
+    if (verdict.kind === 'held') return hold(t, checks, verdict.reason);
+    if (verdict.kind === 'failed') latest.current.restorePreview(t);
+    else await latest.current.setStatus(t.edit.id, 'verified', undefined);
   };
 
   /** The screens to check an edit in now, or null: it isn't applied, is being checked, has none, or waits for a deploy. */
@@ -245,11 +297,13 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
     if (sendState(t, opts.sent[id]) !== 'applied') {
       looks.forget(id);
+      held.forget(id);
       return null;
     }
     if (running.current.has(id)) return null;
     const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected, opts.shadowed);
-    return checks && opts.review && !looks.due(id, checks) ? null : checks;
+    if (!checks || held.holds(id, t.edit.changes, checks)) return null;
+    return opts.review && !looks.due(id, checks) ? null : checks;
   };
 
   // Start on every edit that's newly applied and has screens to check in; others wait for one.
@@ -264,7 +318,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
         .catch((err: Error) => console.warn(`canvas: couldn't check edit ${id}: ${err.message}`))
         .finally(() => running.current.delete(id));
     }
-  }, [opts.edits, opts.sent, opts.frames, opts.connected, opts.learned]);
+  }, [opts.edits, opts.sent, opts.frames, opts.connected, opts.learned, turn]);
 
-  return requests.answered;
+  return { answered: requests.answered, heldReason: (id) => held.reason(id) };
 }

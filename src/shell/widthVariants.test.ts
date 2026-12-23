@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appliesAt, widthRange } from './widthVariants.ts';
+import { appliesAt, variantPrefix, widthRange } from './widthVariants.ts';
 
 const BP = { sm: 640, md: 768, lg: 1024, xl: 1280 };
 
@@ -31,5 +31,14 @@ describe('appliesAt', () => {
     expect(appliesAt(range, 1279)).toBe(true);
     expect(appliesAt(range, 1280)).toBe(false);
     expect(appliesAt(range, 767)).toBe(false);
+  });
+});
+
+describe('variantPrefix', () => {
+  it('cuts at the last : outside brackets', () => {
+    expect(variantPrefix('dark:md:p-6')).toBe('dark:md:');
+    expect(variantPrefix('[&:hover]:p-2')).toBe('[&:hover]:');
+    expect(variantPrefix('dark:bg-[url(a:b)]')).toBe('dark:');
+    expect(variantPrefix('p-2')).toBe('');
   });
 });

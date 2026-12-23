@@ -115,8 +115,9 @@ export function useEditing({
   });
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
-  const onMeasured = useVerification({
+  const verification = useVerification({
     shadowed,
+    stateVariant: scale.stateVariant,
     review,
     edits: edits.edits,
     sent: sentEdits.sent,
@@ -169,6 +170,8 @@ export function useEditing({
     if (state !== 'applied') return null;
     if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported)) return NO_SCREEN_TO_CHECK;
     if (unshowable(t, showingFrames(t, frames, status.connected), shadowed)) return NO_SCREEN_SHOWS_BASE;
+    const held = verification.heldReason(t.edit.id);
+    if (held) return held;
     return review ? WAITS_FOR_DEPLOY : null;
   };
   return {
@@ -177,7 +180,7 @@ export function useEditing({
     edits,
     sending,
     ledger: ledger.current,
-    onMeasured,
+    onMeasured: verification.answered,
     tokens,
     onTokensRead: reads.answered,
     uncheckable,

@@ -6,6 +6,8 @@
 export interface Finding {
   frameId: string;
   problem: string;
+  /** A class under a variant holds the property in that screen, so the change can't be seen there. */
+  hidden?: true;
 }
 
 /** What verification may do to a screen's page, and what it knows of it. */

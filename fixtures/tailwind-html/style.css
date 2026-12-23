@@ -69,3 +69,16 @@ body {
     padding: 24px;
   }
 }
+/* variants.html: variants of state, in Tailwind 4's form (nested, after the base utilities). */
+.dark\:p-6 {
+  &:where(.dark, .dark *) {
+    padding: 24px;
+  }
+}
+.hover\:p-6 {
+  &:hover {
+    @media (hover: hover) {
+      padding: 24px;
+    }
+  }
+}

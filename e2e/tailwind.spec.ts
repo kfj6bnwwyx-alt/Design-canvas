@@ -419,3 +419,90 @@ test('a change in a screen where the base class is in force carries no warning',
   await expect(top).not.toHaveClass(/is-off-scale/);
   await expect(change(page, 'padding-top')).not.toContainText('sets this at this width');
 });
+
+// variants.html has a card with `p-2 dark:p-6` (24px while the root has `.dark`) and one with `p-2 hover:p-6`.
+/** Turn screen `i` dark or light, as a theme toggle in the page would. */
+const theme = (page: Page, i: number, dark: boolean) =>
+  screenAt(page, i)
+    .locator('html')
+    .evaluate((el, on) => el.classList.toggle('dark', on), dark);
+
+/** Select `card` in screen `i`, step its top padding up once and send it. */
+async function sendCardStep(page: Page, i: number, card: string) {
+  await screenAt(page, i).locator(card).click();
+  await expect(page.locator('.sel-name')).toHaveText(`div${card}`);
+  const top = page.locator('.field[title^="padding-top"]');
+  await top.locator('input').click();
+  await top.locator('input').press('ArrowUp');
+  return top;
+}
+
+const send = async (page: Page) => {
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+};
+
+/** The source change, as HMR delivers it to a screen: the new class joins the old ones. */
+const applied = (page: Page, i: number, card: string, cls: string) =>
+  screenAt(page, i)
+    .locator(card)
+    .evaluate((el, name) => el.classList.add(name), cls);
+
+test('a change under a dark: class in force is warned about, and stays applied where no screen can show it', async ({
+  page,
+}) => {
+  await showVariants(page, ['Laptop']);
+  await theme(page, 1, true);
+  const top = await sendCardStep(page, 1, '.theme-card');
+  await expect(top).toHaveAttribute('title', /dark:p-6 sets this here.*base class/);
+  await expect(change(page, 'padding-top')).toHaveText(/p-2\s*pt-7\s*dark:p-6 sets this here/);
+  await send(page);
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(held.changes).toEqual([
+    expect.objectContaining({ prop: 'padding-top', from: 'p-2', to: 'pt-7', overriddenBy: 'dark:p-6' }),
+  ]);
+  await applied(page, 1, '.theme-card', 'pt-7');
+  await claudeApplies(page);
+  await expect(page.locator('.edit-unchecked')).toContainText('base class', { timeout: 20_000 });
+  await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('a change under a dark: class is verified in a screen that shows the light theme', async ({ page }) => {
+  await showVariants(page, ['Laptop', 'Tablet']);
+  await theme(page, 1, true);
+  await sendCardStep(page, 1, '.theme-card');
+  await send(page);
+  for (const i of [1, 2]) await applied(page, i, '.theme-card', 'pt-7');
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('a change the source never got still fails where the dark: class is not in force', async ({ page }) => {
+  await showVariants(page, ['Laptop']);
+  await sendCardStep(page, 1, '.theme-card');
+  await expect(change(page, 'padding-top')).not.toContainText('sets this');
+  await send(page);
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toContainText('Failed: padding-top: wanted 10px, got 8px', {
+    timeout: 30_000,
+  });
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('a change under a hover: class is never failed for the hover: with the pointer on the element it stays applied', async ({
+  page,
+}) => {
+  await showVariants(page, ['Laptop']);
+  // The click that selects leaves the pointer on the card, which shows its hover padding then: no warning for that.
+  await sendCardStep(page, 1, '.hover-card');
+  await expect(change(page, 'padding-top')).not.toContainText('sets this');
+  await send(page);
+  await applied(page, 1, '.hover-card', 'pt-7');
+  await screenAt(page, 1).locator('.hover-card').hover();
+  await claudeApplies(page);
+  await expect(page.locator('.edit-unchecked')).toContainText('base class', { timeout: 20_000 });
+  await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
